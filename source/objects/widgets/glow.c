@@ -829,8 +829,13 @@ static void get_particle_world_position(
 
 	for (marker_index = 0; marker_index < glow->number_of_markers - 1; marker_index++)
 	{
+		/* port: the last segment also takes a time at the trail's end (the
+		boundary effects and a random start give exactly the total), which
+		failed the assert below and, with three markers, left the spline's
+		middle points unset */
 		if (glow->marker_time_index[marker_index] <= particle->t &&
-			glow->marker_time_index[marker_index + 1] > particle->t)
+			(glow->marker_time_index[marker_index + 1] > particle->t ||
+			marker_index == glow->number_of_markers - 2))
 		{
 			break;
 		}
