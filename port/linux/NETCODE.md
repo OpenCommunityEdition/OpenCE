@@ -527,7 +527,11 @@ rider ejection are put back to the host's, and what it draws of the world
 to what everyone's draws (no wireframe, debug drawing mode, environment
 left out, fog, grass or water off), as set before joining too
 (`cheats_network_client_enforce`); its camera stays the player's own
-(no flying or following camera). The host keeps its own.
+(no flying or following camera). The host keeps its own. What the map's
+scripts set of the cheats, autoaim, magnetism and rider ejection (as
+Extinction's turn rider ejection off each tick) is the host's rules, as its
+scripts set the same: a client keeps it until the next map
+(`cheats_network_client_scripts_ran`).
 
 The host also finds a client whose game runs faster than time (a speed
 hack, which speeds up the machine's own clock, so that nothing on it can
