@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 
 # what each notice is for, and its file
 NOTICES = [
+    ("DualSense trigger effect packing (John Nielk1 Klein)", "port/third_party/dualsense/TriggerEffectGenerator-LICENSE.txt"),
     ("Expat (the menus' XML)", "port/third_party/expat/COPYING"),
     ("Opus (voice chat's and the talking timer's codec)", "port/third_party/opus/COPYING"),
     ("zlib", "port/third_party/zlib/LICENSE"),
