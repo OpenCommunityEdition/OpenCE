@@ -2255,6 +2255,7 @@ void server_update(
 		if (line[0])
 			server_run_line(line, _server_role_owner, origin);
 	}
+	server_commands_op_update();
 	server_http_main_thread();
 	if (!server.quitting)
 	{

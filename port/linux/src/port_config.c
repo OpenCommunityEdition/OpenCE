@@ -711,7 +711,7 @@ static const struct config_setting config_settings[] =
 		"custom_maps folder for Custom Edition maps and their bitmaps.map,\n"
 		"sounds.map and loc.map (game.custom_edition); empty for none." },
 	{ "paths.logs", _config_string, "\"\"", "HALO_LOG_ROOT", _environment_value, _platform_desktop,
-		"Where debug.txt, bans.txt and cheaters.txt go; empty for the data\n"
+		"Where debug.txt, bans.txt, cheaters.txt and ops.txt go; empty for the data\n"
 		"folder. Lets the data folder be read-only (a dedicated server's maps\n"
 		"mounted so)." },
 	{ "paths.custom_maps", _config_string, "\"\"", "HALO_CUSTOM_MAPS_ROOT", _environment_value, _platform_desktop,

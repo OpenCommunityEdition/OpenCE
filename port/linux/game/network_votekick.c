@@ -43,7 +43,9 @@ chooses:
   TARGET_PROTECTION_SECONDS, both by address and hardware id.
 - The host's own players are never voted against; the host kicks and bans
   as it likes (network_server_manager.c), and its machine votes as any
-  other.
+  other. Nor is a dedicated server's OP (server_commands.c), whose hardware
+  id is a stable id but no proof: a vote against one is refused, one running
+  when the player becomes an OP ends, and an OP is never kept out.
 - Only the host speaks: what a client did wrong is told to it alone, at
   most once a second; the votes to everyone, only as they change.
 - A machine kicked by a vote is kept out of the host's games, by address
@@ -498,6 +500,9 @@ boolean network_votekick_kept_out(
 {
 	unsigned long real_address = distributed_real_address(address);
 
+	/* (a dedicated server's OP never is) */
+	if (server_commands_hardware_id_is_op(hardware_id))
+		return FALSE;
 	/* (nor the player a vote runs against, joining again during it: it
 	would drop the machine voted against for a new one, out of the vote) */
 	if (votekick.active && votekick_host() &&
@@ -917,6 +922,11 @@ static void votekick_host_request(
 			votekick_refuse(machine_index, "votekick: not against your own players");
 			return;
 		}
+		if (server_commands_machine_is_op(target_machine))
+		{
+			votekick_refuse(machine_index, "votekick: that player is an OP and cannot be voted out");
+			return;
+		}
 		votekick_voter_get(target_machine, &target);
 		target.target = TRUE;
 	}
@@ -1072,6 +1082,13 @@ void network_votekick_host_tick(
 	}
 	if (!votekick.active)
 		return;
+	/* (the player made an OP as it ran: over, here or gone, nobody kept out) */
+	if (votekick.kind == _network_vote_kick && server_commands_hardware_id_is_op(votekick.target_hardware_id))
+	{
+		distributed_send_notice("The vote to kick ended: that player is an OP");
+		votekick_end();
+		return;
+	}
 	/* (the player left: the vote passes) */
 	if (!votekick_target_present())
 	{

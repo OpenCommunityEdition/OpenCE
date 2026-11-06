@@ -54,6 +54,62 @@ int main(int argc, char **argv)
 		CHECK(clean(text, "a~!{}", 64) == 5 && !strcmp(text, "a~!{}"), "'%s'", text);
 	}
 
+	/* an OP's line: the tag before the name, and who it is to */
+	CASE("op-line")
+	{
+		long taken = chat_op_line(text, sizeof(text), "Guven", _chat_channel_everyone, "hello");
+
+		CHECK(!strcmp(text, "[OP] Guven: hello"), "'%s'", text);
+		CHECK(taken == 5, "took %ld", taken);
+		chat_op_line(text, sizeof(text), "Guven", _chat_channel_team, "hello");
+		CHECK(!strcmp(text, "[OP] Guven (team): hello"), "'%s'", text);
+		chat_op_line(text, sizeof(text), "Guven", _chat_channel_vehicle, "hello");
+		CHECK(!strcmp(text, "[OP] Guven (vehicle): hello"), "'%s'", text);
+	}
+
+	/* a long line goes on in the next, all of it said and none overrun */
+	CASE("op-line-long")
+	{
+		static char const *const lines[] =
+		{
+			"one two three four five six seven eight nine ten eleven twelve",
+			"abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijk",
+		};
+		short index;
+
+		for (index = 0; index < 2; index++)
+		{
+			char const *rest = lines[index];
+			char said[256] = "";
+			short parts = 0;
+
+			while (*rest && parts < 8)
+			{
+				rest += chat_op_line(text, sizeof(text), "ElevenChars", _chat_channel_vehicle, rest);
+				CHECK(strlen(text) < sizeof(text), "overran");
+				CHECK(!strncmp(text, "[OP] ElevenChars (vehicle): ", 28), "'%s'", text);
+				if (said[0] && index == 0)
+					strcat(said, " ");
+				strcat(said, text + 28);
+				parts++;
+			}
+			CHECK(parts >= 2 && parts < 8, "%d parts", parts);
+			CHECK(!strcmp(said, lines[index]), "'%s'", said);
+		}
+	}
+
+	/* a name that claims the tag, wherever and in either case */
+	CASE("op-name-claim")
+	{
+		CHECK(chat_name_claims_op("[OP] Guven"), "the tag");
+		CHECK(chat_name_claims_op("[op]Guven"), "in lower case");
+		CHECK(chat_name_claims_op("x[Op]"), "at the end");
+		CHECK(!chat_name_claims_op("Guven"), "a name");
+		CHECK(!chat_name_claims_op("OP"), "the word");
+		CHECK(!chat_name_claims_op("[OP"), "half of it");
+		CHECK(!chat_name_claims_op(""), "no name");
+	}
+
 	/* control characters, DEL and bytes past ASCII never reach the screen */
 	CASE("text-control-characters")
 	{

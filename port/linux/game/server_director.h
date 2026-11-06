@@ -136,6 +136,16 @@ succeeded */
 char *server_commands_run(char const *line, int role, int origin, boolean *succeeded);
 /* the role of the command being run (the owner's when none runs) */
 int server_commands_role(void);
+/* whether a hardware id, or a machine's, is an OP's (ops.txt): no vote kicks
+it. FALSE but on a dedicated server */
+boolean server_commands_hardware_id_is_op(char const *hardware_id);
+boolean server_commands_machine_is_op(long machine_index);
+/* (network_chat.c) a line a machine's player said: TRUE if it is an OP's
+command (!kick, !ban, !mute, !unmute, !next, !map), kept for
+server_commands_op_update and not said */
+boolean server_commands_op_chat(long machine_index, char const *name, char const *text);
+/* each frame of the director: the OPs' commands run */
+void server_commands_op_update(void);
 
 /* ---------- the game's events (server_status.c; nothing but on a dedicated
 server) */

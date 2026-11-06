@@ -61,9 +61,34 @@ enum
 	SAY_PER_MINUTE = 20,
 	MAXIMUM_SLOTS = HALO_PORT_MAXIMUM_NETWORK_PLAYERS,
 	NOTICE_SIZE = 128,
+	/* the OPs of ops.txt, and their chat's commands waiting for a frame */
+	MAXIMUM_OPS = 64,
+	OP_HARDWARE_ID_SIZE = 2 * P2P_HARDWARE_ID_BYTES + 1,
+	MAXIMUM_OP_LINES_PENDING = 8,
 };
 
 #define BANS_FILE "d:\\bans.txt"
+#define OPS_FILE "d:\\ops.txt"
+
+struct server_op
+{
+	char hardware_id[OP_HARDWARE_ID_SIZE];
+	char name[16];
+};
+
+static struct
+{
+	struct server_op list[MAXIMUM_OPS];
+	long count;
+	boolean loaded;
+	struct
+	{
+		long machine_index;
+		char name[32];
+		char line[SERVER_COMMAND_LINE_SIZE];
+	} pending[MAXIMUM_OP_LINES_PENDING];
+	long pending_count;
+} server_ops;
 
 static struct
 {
@@ -1745,6 +1770,336 @@ static boolean command_mute(char const *line, long count, char **words)
 	return TRUE;
 }
 
+/* ---------- OPs: players known by their hardware ids (ops.txt, a line of
+"<hardware id><tab><name>" each). A machine tells its hardware id, and could
+tell another's: a stable id, not a proof (p2p_hardware_id) */
+
+/* an OP's place in a list, by hardware id; NONE if not there (no id is
+never an OP's) */
+static long op_find(
+	struct server_op const *ops,
+	long count,
+	char const *hardware_id)
+{
+	long index;
+
+	if (!hardware_id || !hardware_id[0])
+		return NONE;
+	for (index = 0; index < count; index++)
+	{
+		if (!strcmp(ops[index].hardware_id, hardware_id))
+			return index;
+	}
+	return NONE;
+}
+
+/* a line of ops.txt into an OP: FALSE if it is none (a hardware id of its
+exact length, then nothing or a tab and a name) */
+static boolean op_parse_line(
+	char const *line,
+	struct server_op *op)
+{
+	size_t length = strspn(line, "0123456789abcdef");
+
+	if (length != OP_HARDWARE_ID_SIZE - 1 || (line[length] && line[length] != '\t'))
+		return FALSE;
+	snprintf(op->hardware_id, sizeof(op->hardware_id), "%.*s", (int)length, line);
+	snprintf(op->name, sizeof(op->name), "%s", line[length] ? line + length + 1 : "");
+	return TRUE;
+}
+
+/* the server's command an OP's chat line asks for, into line: FALSE if the
+text is none of OP_CHAT_WORDS's (a word of its own, in either case: "!mapper"
+is not "!map"). The rest of the text only ever follows the command's name */
+static boolean op_chat_line(
+	char const *text,
+	char *line,
+	long size)
+{
+	static struct
+	{
+		char const *word;
+		char const *command;
+	} const chat_words[] =
+	{
+		{ "!kick", "kick" },
+		{ "!ban", "ban" },
+		{ "!mute", "mute" },
+		{ "!unmute", "unmute" },
+		{ "!next", "sv_map_next" },
+		{ "!map", "sv_map" },
+	};
+	long index;
+
+	for (index = 0; index < (long)(sizeof(chat_words) / sizeof(chat_words[0])); index++)
+	{
+		char const *word = chat_words[index].word;
+		long length = 0;
+
+		while (word[length] && tolower((unsigned char)text[length]) == word[length])
+			length++;
+		if (!word[length] && (!text[length] || text[length] == ' '))
+		{
+			snprintf(line, (size_t)size, "%s%s", chat_words[index].command, text + length);
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+static void server_ops_load(
+	void)
+{
+	FILE *file;
+	char line[128];
+
+	if (server_ops.loaded)
+		return;
+	server_ops.loaded = TRUE;
+	server_ops.count = 0;
+	file = fopen(OPS_FILE, "r");
+	if (!file)
+		return;
+	while (server_ops.count < MAXIMUM_OPS && fgets(line, sizeof(line), file))
+	{
+		line[strcspn(line, "\r\n")] = 0;
+		if (op_parse_line(line, &server_ops.list[server_ops.count]))
+			server_ops.count++;
+	}
+	fclose(file);
+}
+
+static boolean server_ops_save(
+	void)
+{
+	FILE *file = fopen(OPS_FILE, "w");
+	long index;
+
+	if (!file)
+		return FALSE;
+	for (index = 0; index < server_ops.count; index++)
+		fprintf(file, "%s\t%s\n", server_ops.list[index].hardware_id, server_ops.list[index].name);
+	return fclose(file) == 0;
+}
+
+boolean server_commands_hardware_id_is_op(
+	char const *hardware_id)
+{
+	char kept[OP_HARDWARE_ID_SIZE];
+
+	if (!halo_server_mode())
+		return FALSE;
+	server_ops_load();
+	p2p_hardware_id_sanitize(kept, sizeof(kept), hardware_id);
+	return op_find(server_ops.list, server_ops.count, kept) != NONE;
+}
+
+boolean server_commands_machine_is_op(
+	long machine_index)
+{
+	return server_commands_hardware_id_is_op(network_game_server_machine_hardware_id(machine_index));
+}
+
+static boolean command_op(char const *line, long count, char **words)
+{
+	struct network_game *game = server_game();
+	struct server_op op;
+	long slot;
+	long machine_index;
+	long index;
+
+	if (count < 2)
+	{
+		say("sv_op: give a player's slot (sv_players) or name");
+		return FALSE;
+	}
+	slot = find_player("sv_op", words[1]);
+	if (slot == NONE)
+		return FALSE;
+	machine_index = game->players[slot].machine_index;
+	server_ops_load();
+	p2p_hardware_id_sanitize(op.hardware_id, sizeof(op.hardware_id), network_game_server_machine_hardware_id(machine_index));
+	server_status_player_name(slot, op.name, sizeof(op.name));
+	if (strlen(op.hardware_id) != OP_HARDWARE_ID_SIZE - 1)
+	{
+		say("sv_op: %s's machine tells no hardware id", op.name);
+		return FALSE;
+	}
+	if (op_find(server_ops.list, server_ops.count, op.hardware_id) != NONE)
+	{
+		say("sv_op: %s is an OP already", op.name);
+		return FALSE;
+	}
+	if (server_ops.count == MAXIMUM_OPS)
+	{
+		say("sv_op: %d OPs at most (sv_ops lists them)", MAXIMUM_OPS);
+		return FALSE;
+	}
+	for (index = 0; op.name[index]; index++)
+	{
+		if ((unsigned char)op.name[index] < ' ')
+			op.name[index] = ' ';
+	}
+	server_ops.list[server_ops.count++] = op;
+	if (!server_ops_save())
+	{
+		server_ops.count--;
+		say("sv_op: could not write ops.txt");
+		return FALSE;
+	}
+	server_log(_server_log_info, "moderation", "%s is an OP now (%s)", op.name, server_role_name(server_commands.role));
+	moderation_event("op", op.name, NULL, 0);
+	send_notice(machine_index, "You are an OP on this server: !kick, !ban, !mute, !unmute, !next and !map in the chat");
+	return TRUE;
+}
+
+/* sv_deop: an OP by #number (sv_ops), hardware id or name in the list, else
+a player in the game by slot or name */
+static boolean command_deop(char const *line, long count, char **words)
+{
+	struct network_game *game = server_game();
+	char name[sizeof(server_ops.list[0].name)];
+	long found = NONE;
+	long index;
+
+	if (count < 2)
+	{
+		say("sv_deop: give a player, or an OP's #number (sv_ops) or hardware id");
+		return FALSE;
+	}
+	server_ops_load();
+	if (words[1][0] == '#')
+	{
+		long number;
+
+		if (parse_integer(words[1] + 1, 0, server_ops.count - 1, &number))
+			found = number;
+	}
+	else
+	{
+		found = op_find(server_ops.list, server_ops.count, words[1]);
+		for (index = 0; found == NONE && !isdigit((unsigned char)words[1][0]) && index < server_ops.count; index++)
+		{
+			if (!csstrcasecmp(server_ops.list[index].name, words[1]))
+				found = index;
+		}
+		if (found == NONE)
+		{
+			long slot = find_player("sv_deop", words[1]);
+			char kept[OP_HARDWARE_ID_SIZE];
+
+			if (slot == NONE)
+				return FALSE;
+			p2p_hardware_id_sanitize(kept, sizeof(kept),
+				network_game_server_machine_hardware_id(game->players[slot].machine_index));
+			found = op_find(server_ops.list, server_ops.count, kept);
+		}
+	}
+	if (found == NONE)
+	{
+		say("sv_deop: %s is not an OP (sv_ops lists them)", words[1]);
+		return FALSE;
+	}
+	snprintf(name, sizeof(name), "%s", server_ops.list[found].name);
+	for (index = found; index + 1 < server_ops.count; index++)
+		server_ops.list[index] = server_ops.list[index + 1];
+	server_ops.count--;
+	if (!server_ops_save())
+	{
+		server_ops.loaded = FALSE;
+		say("sv_deop: could not write ops.txt");
+		return FALSE;
+	}
+	server_log(_server_log_info, "moderation", "%s is no OP now (%s)", name, server_role_name(server_commands.role));
+	moderation_event("deop", name, NULL, 0);
+	return TRUE;
+}
+
+static boolean command_ops(char const *line, long count, char **words)
+{
+	boolean addresses = server_commands.role >= _server_role_owner || config_boolean("server.log_addresses");
+	long index;
+
+	server_ops_load();
+	if (!server_ops.count)
+		say("no OPs (sv_op <player> makes one)");
+	for (index = 0; index < server_ops.count; index++)
+	{
+		if (addresses)
+			say("#%ld %s  hwid %s", index, server_ops.list[index].name, server_ops.list[index].hardware_id);
+		else
+			say("#%ld %s", index, server_ops.list[index].name);
+	}
+	return TRUE;
+}
+
+/* (network_chat.c, as the host hears a line) an OP's command in the chat:
+TRUE if the line was one, and is not said. It is kept for
+server_commands_op_update: a kick must not drop a machine while the
+machines' messages are being read */
+boolean server_commands_op_chat(
+	long machine_index,
+	char const *name,
+	char const *text)
+{
+	char line[SERVER_COMMAND_LINE_SIZE];
+
+	if (!halo_server_mode() || !op_chat_line(text, line, sizeof(line)))
+		return FALSE;
+	if (!server_commands_machine_is_op(machine_index))
+	{
+		distributed_send_notice_to_machine(machine_index, "That command is for this server's OPs");
+		return TRUE;
+	}
+	if (server_ops.pending_count == MAXIMUM_OP_LINES_PENDING)
+	{
+		distributed_send_notice_to_machine(machine_index, "Too many commands at once: say it again");
+		return TRUE;
+	}
+	server_ops.pending[server_ops.pending_count].machine_index = machine_index;
+	snprintf(server_ops.pending[server_ops.pending_count].name, sizeof(server_ops.pending[0].name), "%s", name);
+	snprintf(server_ops.pending[server_ops.pending_count].line, sizeof(server_ops.pending[0].line), "%s", line);
+	server_ops.pending_count++;
+	return TRUE;
+}
+
+/* (the director, each frame) the OPs' commands heard: run with the moderator's
+role, the answer told to the OP who asked */
+void server_commands_op_update(
+	void)
+{
+	long index;
+	long pending_count = server_ops.pending_count;
+
+	server_ops.pending_count = 0;
+	for (index = 0; index < pending_count; index++)
+	{
+		long machine_index = server_ops.pending[index].machine_index;
+		boolean succeeded = FALSE;
+		char *output;
+
+		/* (still one in the game, and still an OP) */
+		if (!server_commands_machine_is_op(machine_index))
+			continue;
+		server_log(_server_log_info, "moderation", "%s (OP): %s", server_ops.pending[index].name,
+			server_ops.pending[index].line);
+		output = server_commands_run(server_ops.pending[index].line, _server_role_moderator, _server_origin_web, &succeeded);
+		if (server_commands_machine_is_op(machine_index))
+		{
+			if (output && output[0])
+			{
+				output[strcspn(output, "\n")] = 0;
+				send_notice(machine_index, output);
+			}
+			else
+			{
+				send_notice(machine_index, succeeded ? "Done" : "That did not work");
+			}
+		}
+		server_console_free(output);
+	}
+}
+
 static boolean command_map(char const *line, long count, char **words)
 {
 	char entry[SERVER_ENTRY_TEXT_SIZE];
@@ -2001,6 +2356,7 @@ static boolean command_vpn_fetch(char const *line, long count, char **words)
 
 static boolean command_reload(char const *line, long count, char **words)
 {
+	server_ops.loaded = FALSE;
 	server_director_reload();
 	return TRUE;
 }
@@ -2094,6 +2450,10 @@ static struct server_command const server_command_table[] =
 	{ "mute", NULL, _server_role_moderator, "<player> [minutes]", "mutes a player's chat and voice for everyone",
 		command_mute },
 	{ "unmute", NULL, _server_role_moderator, "<player>", "unmutes a player", command_mute },
+	{ "sv_op", "op", _server_role_admin, "<player>",
+		"makes a player an OP, by hardware id: no vote kicks them, and they have the chat's commands", command_op },
+	{ "sv_deop", "deop", _server_role_admin, "<player|#number|hardware id>", "makes an OP a player again", command_deop },
+	{ "sv_ops", NULL, _server_role_admin, "", "ops.txt's OPs", command_ops },
 	{ "sv_map", NULL, _server_role_moderator, "<map> [gametype]", "plays that game now (the rotation goes on after)",
 		command_map },
 	{ "sv_map_next", "sv_next", _server_role_moderator, "", "ends the game, no scores, and plays the next",
@@ -2207,6 +2567,25 @@ char *server_commands_run(char const *line, int role, int origin, boolean *succe
 {
 	*succeeded = FALSE;
 	return NULL;
+}
+
+boolean server_commands_hardware_id_is_op(char const *hardware_id)
+{
+	return FALSE;
+}
+
+boolean server_commands_machine_is_op(long machine_index)
+{
+	return FALSE;
+}
+
+boolean server_commands_op_chat(long machine_index, char const *name, char const *text)
+{
+	return FALSE;
+}
+
+void server_commands_op_update(void)
+{
 }
 
 int server_commands_role(void)

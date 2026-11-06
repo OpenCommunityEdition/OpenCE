@@ -211,6 +211,7 @@ the game's console commands of those names.
 | `sv_vpn_check <address>` | moderator | Whether an IPv4 address is refused as a VPN's, and by what (`netlist`, `vpn_block.txt`, `vpn_allow.txt`) |
 | `sv_vpn_fetch` | admin | Fetches the masters' netlists now |
 | `mute <player> [<minutes>]`, `unmute <player>` | moderator | The host's mute of a player's chat and voice for everyone |
+| `sv_op <player>` (`op`), `sv_deop <player\|#number\|hardware id>` (`deop`), `sv_ops` | admin | Makes a player an OP, a player again, and lists the OPs ("OPs", below) |
 | `sv_map <map> [<gametype>]`, `sv_map <entry>` | moderator | Plays that game (or a rotation entry, `map:gametype+rule=value`; a co-op one too), below |
 | `sv_map_next` (`sv_next`) | moderator | Ends the game without its scores and plays the rotation's next |
 | `sv_end_game` | moderator | Ends the game: its scores, then the next |
@@ -364,6 +365,39 @@ kick never more than those who can vote yes. At least 2 either way, and
 more yes than no; a vote the no votes have made lost ends at once. A vote to end the game may start from 30 seconds played on the
 server, not in a game's first minute, and ends it as `sv_end_game` does,
 its scores and postgame shown (`game_ended`'s reason `vote`).
+
+### OPs
+
+An OP is a player an admin trusts in the game: the Players section's **Make
+OP**, or `sv_op <player>`. No vote can kick an OP: a vote against one is
+refused, one already running ends, and an OP is never kept out by an earlier
+vote. An OP's chat runs these commands with the moderator's role (a ban is
+for a day at most), answers them to the OP alone, and says them to nobody:
+
+| In the chat | Runs |
+| --- | --- |
+| `!kick <player>` | `kick` |
+| `!ban <player> <duration> [<reason>]` | `ban` |
+| `!mute <player> [<minutes>]`, `!unmute <player>` | `mute`, `unmute` |
+| `!next` | `sv_map_next` |
+| `!map <map> [<gametype>]`, `!map <entry>` | `sv_map` |
+
+A player who is no OP is told so, and those words are not said. An OP's
+other lines show as `[OP] Guven: hello`: the host sends them as its notices
+(a pale gold unless a machine draws its chat white), which every build
+shows and no other machine can send, cut into more lines when they are long.
+A player's scoreboard mute does not hide them. Nobody else can look the same:
+the chat of a player whose name has `[OP]` in it, in either case, and who is
+no OP is refused. OPs are kept
+in `ops.txt` (in `paths.logs`, else the data root), a line of `<hardware
+id><tab><name>` each, 64 at most, which `sv_reload` reads again. An OP is
+known by the machine's hardware id, so each of a person's devices is made an
+OP on its own, and a machine without one cannot be. A hardware id is a stable
+id, not a proof: a machine tells its own, every host it joins logs it, and a
+machine that told an OP's would be taken for that OP. Keep OP to those you
+can stand behind, and remove it with `sv_deop` if a device changes hands. It
+is the host's alone: no machine needs a new build, and the network version
+does not change.
 
 `server.map_vote` (off by default) lets the players choose the next game:
 as the lobby opens after a game with players in it, the server offers
@@ -658,6 +692,7 @@ are checked in all. `/api/login` takes `POST` alone (any other method:
 | `POST /api/players/{slot}/mute` | moderator | `{"name":…,"minutes":10}` |
 | `POST /api/players/{slot}/unmute` | moderator | `{"name":…}` |
 | `POST /api/players/{slot}/tell` | moderator | `{"name":…,"text":"…"}` |
+| `POST /api/players/{slot}/op`, `/deop` | admin | `{"name":…}` ("OPs") |
 | `POST /api/say` | moderator | `{"text":"…"}` |
 | `GET /api/rotation` | viewer | `{"ok":true,"index":0,"entries":[<entry>…],"next":<entry>}` |
 | `PUT /api/rotation` | admin | `{"entries":["bloodgulch:ctf",…]}` → the rotation, or `400 rejected` with `"error":{…,"rejected":[{"index":1,"entry":"…","reason":"…"}]}` and nothing changed |
@@ -726,7 +761,7 @@ and `web_port` `server.web_port`. `capabilities` is the RCON's hello's. The rota
 the entry after the one played last (the first while none has been).
 
 A player is
-`{"slot":0,"name":"Player1","team":0,"score":3,"kills":3,"deaths":1,"assists":0,"ping":42,"machine":1,"joined":1760899000,"muted":false}`;
+`{"slot":0,"name":"Player1","team":0,"score":3,"kills":3,"deaths":1,"assists":0,"ping":42,"machine":1,"joined":1760899000,"muted":false,"op":false}`;
 with the owner role, or `server.log_addresses`, also
 `"address":"203.0.113.5","hwid":"…"`. `team` is 0 (red), 1 (blue) or -1
 (no teams); `ping` is in milliseconds, `null` when it is not known yet.
@@ -763,7 +798,7 @@ Every frame is text holding one JSON object. The server speaks first:
 
 ```
 → {"type":"hello","protocol":1,"server":"OpenCE Server","build":"build-206","network_version":38,
-   "capabilities":["events","status","rotation","settings","bans","owner_web","ban_address","stop","event_addresses","identity","vpn","link"]}
+   "capabilities":["events","status","rotation","settings","bans","owner_web","ban_address","stop","event_addresses","identity","vpn","link","ops"]}
 ← {"type":"auth","password":"…","by":"paul"}       or {"type":"auth","token":"<session token>"}
 → {"type":"auth","ok":true,"role":"admin"}
 → {"type":"auth","ok":false,"error":{"code":"denied"}}  and the connection closes (1008)
@@ -787,7 +822,8 @@ The `capabilities` say what the server has beyond the first release's
 (`events`, `status`, `rotation`, `settings`, `bans`): `owner_web`,
 `ban_address`, `stop`, `event_addresses` and `identity` ("Panels and
 fleets"), `vpn` (the VPN policy, `/api/vpn`, `join_refused`) and `link`
-(verified Discord accounts: `discord_*` in players, bans by `discord_id`);
+(verified Discord accounts: `discord_*` in players, bans by `discord_id`),
+`ops` (OPs: `op` in players, `/api/players/{slot}/op` and `/deop`);
 a client checks for one before it uses it. The owner's password
 signs in from the server's own machine alone ("Signing in").
 A command is a `line`, or a `command` and its `args`, which the server
@@ -810,7 +846,7 @@ event groups are `player` (`player_joined`, `player_left`, `map_share`), `chat`
 (`chat`), `game` (`lobby_opened`, `countdown`, `game_started`,
 `game_ended`, `postgame`, `score`, `kill`, `afk_kick`, `coop_bsp_switch`,
 `map_vote_started`, `map_vote_ended`), `moderation` (`kick`, `ban`,
-`unban`, `mute`, `unmute`, `speed_hack`, `join_refused`), `status` (`status`), `log`
+`unban`, `mute`, `unmute`, `op`, `deop`, `speed_hack`, `join_refused`), `status` (`status`), `log`
 (`log`, each log line as `{"n","level","cat","text"}`), `master`
 (`master`), and `server` (`server_started`, `reloaded`, `warning`,
 `drain`, `shutdown`), which every subscriber gets.
@@ -850,7 +886,7 @@ Every event has `seq` (rising, never reused while the server runs; a
 | `chat` | `channel` (`everyone`, `team`, `vehicle`), `slot, name, text` (admins only; the lines the host sends on) |
 | `kill` | `killer, victim` (slots; -1 for none), `weapon` (the killer's weapon's or the killing object's tag name, or null), `friendly_fire` |
 | `score` | `map, gametype, variant, teams, team_scores[]` (team games), `players[]` (once a second at most, on a change) |
-| `kick`, `ban`, `unban`, `mute`, `unmute` | `name, by, reason?, until?` |
+| `kick`, `ban`, `unban`, `mute`, `unmute`, `op`, `deop` | `name, by, reason?, until?` |
 | `speed_hack` | `machine, names, rate, ahead_ticks, action` (`kicked`, or `unverified`: its datagrams alone said so, and it stays) |
 | `map_share` | `machine, map, state` (`asked`, `downloading` at each tenth, `downloaded` or `failed` once for each request), `progress` (0 to 100: a percentage already). An MCC package's download (`map` is its `mcc_maps\…` level) has `downloading` when its first bytes go and at each tenth of its files' bytes sent or already on the joiner's machine, then `downloaded` once the joiner has checked and installed it; it has no `asked` or `failed` |
 | `warning` | `text` (a newer release, with `server.auto_update`) |
@@ -1021,7 +1057,7 @@ lists;
 | `gametypes/<name>.gametype` | Gametypes saved by a player's game (`file=<name>` in the rotation): the same `gametypes` folder |
 | `publisher.key` | The publisher key for the master servers (beside `config.toml`). On Windows, a server's `config.toml` and `publisher.key` are given an access list of their owner alone (the entries inherited for Administrators and SYSTEM taken out) |
 | `masters.txt` | The master servers (`server.masters_file`: beside `config.toml`, else beside the executable); one that names none leaves the official masters, built in: the server publishes to each, checks addresses against all their netlists and takes passes any of them signed (`docs/master_protocol.md`) |
-| `bans.txt`, `cheaters.txt`, `debug.txt` | In `paths.logs`, else the data root |
+| `bans.txt`, `cheaters.txt`, `debug.txt`, `ops.txt` | In `paths.logs`, else the data root |
 | `vpn_allow.txt`, `vpn_block.txt`, `netlist-<master key id>.bin` | Beside `bans.txt`: ranges never refused as a VPN's, ranges refused besides, and the masters' netlists held ("VPNs and linked Discord accounts") |
 | `status.json` (`server.status_file`) | The status, written every 2 seconds |
 | A password's file (`HALO_SERVER_WEB_PASSWORD_FILE`, `HALO_SERVER_WEB_OWNER_PASSWORD_FILE`, `HALO_SERVER_WEB_MODERATOR_PASSWORD_FILE`, `HALO_SERVER_WEB_VIEWER_PASSWORD_FILE`, `HALO_SERVER_PASSWORD_FILE`) | A container's secret: when the plain variable is not set, the file's first line (its CR and LF off) is the setting's value, which is then pinned as the plain variable's would be (`sv_set` and `PUT /api/settings` refuse it, `409 pinned`). Read once, at the start; a file that cannot be read is logged, and the setting is `config.toml`'s |
