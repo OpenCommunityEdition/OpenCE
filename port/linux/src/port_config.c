@@ -829,8 +829,9 @@ static const struct config_setting config_settings[] =
 	{ "network.host_ping_limit", _config_integer, "0", "HALO_NET_HOST_PING_LIMIT", _environment_value,
 		_platform_all,
 		"Hosting: kick an internet player whose ping to this machine stays above\n"
-		"this many milliseconds (the median of 5 seconds), in the lobby or in\n"
-		"their first 10 seconds in a match; they may join again. 0: no limit.\n"
+		"this many milliseconds (the median of its last 5 round trips, one a\n"
+		"second, from the third), in the lobby or in the first 10 seconds of a\n"
+		"match they join in progress; they may join again. 0: no limit.\n"
 		"A system link (LAN) player has none." },
 	{ "network.map_share", _config_boolean, "true", "HALO_NET_MAP_SHARE", _environment_value, _platform_all,
 		"Hosting: share CE maps and MCC packages automatically. MCC base\n"
