@@ -220,7 +220,6 @@ SCREENS = {
              "Join the game of an invite link copied before\nswitching to the game.", "desktop android"),
             ("CHECK FOR UPDATES:", "update.auto", ON_OFF,
              "Look for a new version when the game starts.", "desktop android"),
-            # (port/linux/game/network_ping_limit.c)
             ("HOST PING LIMIT:", "network.host_ping_limit",
              [("OFF", "0")] + [(f"{ms} MS", str(ms)) for ms in HOST_PING_LIMITS],
              "Hosting: kick internet players whose ping to you\nstays above this in your lobby.", None),
