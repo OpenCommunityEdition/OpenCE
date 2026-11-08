@@ -1176,7 +1176,6 @@ static void peer_send(struct peer *peer, const unsigned char *inner, int size)
 	if (!peer->connected)
 		return;
 	peer_send_to(peer, &peer->endpoint, inner, size);
-	peer->sent_time = p2p_now();
 }
 
 static void peer_ping(struct peer *peer, const struct p2p_candidate *to)
@@ -1546,6 +1545,7 @@ static void update_peers(void)
 				drop_peer(peer, "lost the connection");
 				continue;
 			}
+			/* (every second, traffic or not: the host's ping limit reads round_trip) */
 			if (elapsed(peer->sent_time, PING_INTERVAL))
 			{
 				peer_ping(peer, &peer->endpoint);
