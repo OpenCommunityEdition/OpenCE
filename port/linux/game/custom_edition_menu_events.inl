@@ -49,6 +49,12 @@ static short custom_edition_menu_event(struct widget_instance *widget,
 
 		return pc_menu_activate_screen(widget, event, widget_deleted);
 	}
+	if (function_index == _halo_pc_function_choose_team)
+	{
+		extern boolean pc_menu_team_choose(struct widget_instance *widget, struct event_record *event);
+
+		return pc_menu_team_choose(widget, event);
+	}
 	if (function_index == _halo_pc_function_restart)
 	{
 		extern boolean pc_menu_restart_game(boolean *widget_deleted);

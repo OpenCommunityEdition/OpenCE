@@ -945,6 +945,7 @@ enum
 	_halo_pc_function_change_settings = 137,
 	_halo_pc_function_map_row = 160,
 	_halo_pc_function_restart = 163,
+	_halo_pc_function_choose_team = 157,
 	_halo_pc_function_map_ok = 164
 };
 
