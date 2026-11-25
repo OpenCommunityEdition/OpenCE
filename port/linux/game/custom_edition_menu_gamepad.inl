@@ -804,6 +804,7 @@ static boolean gp_activate(struct widget_instance *widget)
 		return TRUE;
 	if (code > GP_CATEGORY && code < GP_PLAYER)
 	{
+		ui_play_audio_feedback_sound(SOUND_FORWARD);
 		gp.pending = (short)(code - GP_CATEGORY);
 		gp.focus_col = NONE;
 	}
@@ -904,7 +905,21 @@ short pc_menu_gamepad_function(struct widget_instance *widget, word function)
 		controller_remap_capture_end();
 	}
 	else if (function == 131)
-		return gp_save(widget);
+	{
+		boolean saved = gp_save(widget);
+
+		/* port: a submenu's OK saves and returns to the main page. Failing the function skips the OK
+		handler's own go back, as the audio screen's does (the log says "event handler function 131 failed":
+		harmless). The back sound still plays, from the sound table in ui_widget_event_handler_functions.c. */
+		if (saved && gp.page != 0)
+		{
+			gp.pending = 0;
+			gp.focus_col = 1;
+			gp.focus_row = (short)(2 + gp.page - 1);
+			return FALSE;
+		}
+		return saved;
+	}
 	else if (function == 132)
 	{
 		if (gp.active)
@@ -917,6 +932,17 @@ short pc_menu_gamepad_function(struct widget_instance *widget, word function)
 
 void custom_edition_menu_widget_deleted(struct widget_instance *widget)
 {
+	short index;
+
+	if (ce_audio_list == widget)
+		ce_audio_list = NULL;
+	if (widget == audio_entries[0])
+		audio_entries[0] = NULL;
+	for (index = 0; index < VIDEO_ENTRIES; index++)
+	{
+		if (video_entries[index] == widget)
+			video_entries[index] = NULL;
+	}
 	if (ce_video_list == widget)
 		ce_video_list = NULL;
 	if (ce_network_list == widget)
