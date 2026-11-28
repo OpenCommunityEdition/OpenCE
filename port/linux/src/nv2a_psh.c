@@ -98,6 +98,12 @@ static const char *register_expression(unsigned long reg, int stage, BOOL unique
 	}
 }
 
+static BOOL is_zero_register(unsigned long reg, int stage)
+{
+	return reg == _register_zero || reg == 6 || reg == 7 ||
+		(stage >= 0 && (reg == _register_v1r0_sum || reg == _register_ef_product));
+}
+
 /* one combiner input byte as a vec3 (rgb) or float (alpha) expression */
 static void combiner_input(struct xgpu_text *text, unsigned long input, BOOL alpha_portion, int stage,
 	BOOL unique_c0, BOOL unique_c1)
@@ -105,9 +111,30 @@ static void combiner_input(struct xgpu_text *text, unsigned long input, BOOL alp
 	unsigned long reg = input & 0x0f;
 	BOOL alpha_channel = (input & 0x10) != 0;
 	unsigned long mapping = input & 0xe0;
-	const char *source = register_expression(reg, stage, unique_c0, unique_c1);
+	const char *source;
 	char value[64];
 
+	if (is_zero_register(reg, stage))
+	{
+		const char *constant;
+
+		switch (mapping)
+		{
+		case 0x20:
+		case 0x60: constant = "1.0"; break;
+		case 0x40: constant = "-1.0"; break;
+		case 0x80: constant = "-0.5"; break;
+		case 0xa0: constant = "0.5"; break;
+		default: constant = "0.0"; break;
+		}
+		if (alpha_portion)
+			xgpu_text_append(text, "%s", constant);
+		else
+			xgpu_text_append(text, "vec3(%s)", constant);
+		return;
+	}
+
+	source = register_expression(reg, stage, unique_c0, unique_c1);
 	if (alpha_portion)
 		snprintf(value, sizeof(value), "%s.%s", source, alpha_channel ? "a" : "b");
 	else if (alpha_channel)
@@ -133,9 +160,21 @@ static void final_input(struct xgpu_text *text, unsigned long input, BOOL alpha_
 {
 	unsigned long reg = input & 0x0f;
 	BOOL alpha_channel = (input & 0x10) != 0;
-	const char *source = register_expression(reg, -1, FALSE, FALSE);
+	const char *source;
 	char value[64];
 
+	if (is_zero_register(reg, -1))
+	{
+		const char *constant = (input & 0x20) ? "1.0" : "0.0";
+
+		if (alpha_portion)
+			xgpu_text_append(text, "%s", constant);
+		else
+			xgpu_text_append(text, "vec3(%s)", constant);
+		return;
+	}
+
+	source = register_expression(reg, -1, FALSE, FALSE);
 	if (alpha_portion)
 		snprintf(value, sizeof(value), "%s.%s", source, alpha_channel ? "a" : "b");
 	else if (alpha_channel)
@@ -179,6 +218,13 @@ static const char *output_mapping(unsigned long flags)
 
 /* ---------- one general combiner stage */
 
+static BOOL portion_has_output(DWORD outputs)
+{
+	return destination_name((outputs >> 4) & 0x0f) != NULL ||
+		destination_name(outputs & 0x0f) != NULL ||
+		destination_name((outputs >> 8) & 0x0f) != NULL;
+}
+
 static void combiner_stage(struct xgpu_text *text, const DWORD *state, int stage, BOOL mcc_bump)
 {
 	DWORD combiner_count = state[D3DRS_PSCOMBINERCOUNT];
@@ -187,62 +233,87 @@ static void combiner_stage(struct xgpu_text *text, const DWORD *state, int stage
 	BOOL mux_msb = (combiner_count & 0x100) != 0;
 	int portion;
 
+	if (!portion_has_output(state[D3DRS_PSRGBOUTPUTS0 + stage]) &&
+		!portion_has_output(state[D3DRS_PSALPHAOUTPUTS0 + stage]))
+	{
+		return;
+	}
 	xgpu_text_append(text, "\t/* combiner stage %d */\n\t{\n", stage);
 	for (portion = 0; portion < 2; portion++)
 	{
 		BOOL alpha = portion == 1;
 		DWORD inputs = alpha ? state[D3DRS_PSALPHAINPUTS0 + stage] : state[D3DRS_PSRGBINPUTS0 + stage];
 		DWORD outputs = alpha ? state[D3DRS_PSALPHAOUTPUTS0 + stage] : state[D3DRS_PSRGBOUTPUTS0 + stage];
+		const char *ab = destination_name((outputs >> 4) & 0x0f);
+		const char *cd = destination_name(outputs & 0x0f);
+		const char *sum = destination_name((outputs >> 8) & 0x0f);
 		unsigned long flags = outputs >> 12;
 		const char *type = alpha ? "float" : "vec3";
 		const char *prefix = alpha ? "a" : "c";
 		const char *mapping = output_mapping(flags);
 		char mapped[64];
 
-		xgpu_text_append(text, "\t\t%s %sA = ", type, prefix);
-		combiner_input(text, (inputs >> 24) & 0xff, alpha, stage, unique_c0, unique_c1);
-		xgpu_text_append(text, ";\n\t\t%s %sB = ", type, prefix);
-		combiner_input(text, (inputs >> 16) & 0xff, alpha, stage, unique_c0, unique_c1);
-		xgpu_text_append(text, ";\n\t\t%s %sC = ", type, prefix);
-		combiner_input(text, (inputs >> 8) & 0xff, alpha, stage, unique_c0, unique_c1);
-		xgpu_text_append(text, ";\n\t\t%s %sD = ", type, prefix);
-		combiner_input(text, inputs & 0xff, alpha, stage, unique_c0, unique_c1);
-		xgpu_text_append(text, ";\n");
-
-		if (mcc_bump && !alpha && inputs == 0x484B0A01 && (flags & 0x02))
-			mcc_environment_shader_emit(text);
-		else if (!alpha && (flags & 0x02))
-			xgpu_text_append(text, "\t\tvec3 cAB = vec3(dot(cA, cB));\n");
-		else
-			xgpu_text_append(text, "\t\t%s %sAB = %sA * %sB;\n", type, prefix, prefix, prefix);
-		if (!alpha && (flags & 0x01))
-			xgpu_text_append(text, "\t\tvec3 cCD = vec3(dot(cC, cD));\n");
-		else
-			xgpu_text_append(text, "\t\t%s %sCD = %sC * %sD;\n", type, prefix, prefix, prefix);
-		if (flags & 0x04)
+		if (!ab && !cd && !sum)
+			continue;
+		if (ab || sum)
 		{
-			if (mux_msb)
-				xgpu_text_append(text, "\t\t%s %sSUM = r0.a >= 0.5 ? %sCD : %sAB;\n", type, prefix, prefix, prefix);
+			xgpu_text_append(text, "\t\t%s %sA = ", type, prefix);
+			combiner_input(text, (inputs >> 24) & 0xff, alpha, stage, unique_c0, unique_c1);
+			xgpu_text_append(text, ";\n\t\t%s %sB = ", type, prefix);
+			combiner_input(text, (inputs >> 16) & 0xff, alpha, stage, unique_c0, unique_c1);
+			xgpu_text_append(text, ";\n");
+			if (mcc_bump && !alpha && inputs == 0x484B0A01 && (flags & 0x02))
+				mcc_environment_shader_emit(text);
+			else if (!alpha && (flags & 0x02))
+				xgpu_text_append(text, "\t\tvec3 cAB = vec3(dot(cA, cB));\n");
 			else
-				xgpu_text_append(text, "\t\t%s %sSUM = (int(r0.a * 255.0 + 0.5) & 1) != 0 ? %sCD : %sAB;\n",
-					type, prefix, prefix, prefix);
+				xgpu_text_append(text, "\t\t%s %sAB = %sA * %sB;\n", type, prefix, prefix, prefix);
 		}
-		else
+		if (cd || sum)
 		{
-			xgpu_text_append(text, "\t\t%s %sSUM = %sAB + %sCD;\n", type, prefix, prefix, prefix);
+			xgpu_text_append(text, "\t\t%s %sC = ", type, prefix);
+			combiner_input(text, (inputs >> 8) & 0xff, alpha, stage, unique_c0, unique_c1);
+			xgpu_text_append(text, ";\n\t\t%s %sD = ", type, prefix);
+			combiner_input(text, inputs & 0xff, alpha, stage, unique_c0, unique_c1);
+			xgpu_text_append(text, ";\n");
+			if (!alpha && (flags & 0x01))
+				xgpu_text_append(text, "\t\tvec3 cCD = vec3(dot(cC, cD));\n");
+			else
+				xgpu_text_append(text, "\t\t%s %sCD = %sC * %sD;\n", type, prefix, prefix, prefix);
 		}
-		snprintf(mapped, sizeof(mapped), mapping, "%sAB");
-		xgpu_text_append(text, "\t\t%sAB = clamp(", prefix);
-		xgpu_text_append(text, mapped, prefix);
-		xgpu_text_append(text, ", -1.0, 1.0);\n");
-		snprintf(mapped, sizeof(mapped), mapping, "%sCD");
-		xgpu_text_append(text, "\t\t%sCD = clamp(", prefix);
-		xgpu_text_append(text, mapped, prefix);
-		xgpu_text_append(text, ", -1.0, 1.0);\n");
-		snprintf(mapped, sizeof(mapped), mapping, "%sSUM");
-		xgpu_text_append(text, "\t\t%sSUM = clamp(", prefix);
-		xgpu_text_append(text, mapped, prefix);
-		xgpu_text_append(text, ", -1.0, 1.0);\n");
+		if (sum)
+		{
+			if (flags & 0x04)
+			{
+				if (mux_msb)
+					xgpu_text_append(text, "\t\t%s %sSUM = r0.a >= 0.5 ? %sCD : %sAB;\n", type, prefix, prefix, prefix);
+				else
+					xgpu_text_append(text, "\t\t%s %sSUM = (int(r0.a * 255.0 + 0.5) & 1) != 0 ? %sCD : %sAB;\n",
+						type, prefix, prefix, prefix);
+			}
+			else
+			{
+				xgpu_text_append(text, "\t\t%s %sSUM = %sAB + %sCD;\n", type, prefix, prefix, prefix);
+			}
+			snprintf(mapped, sizeof(mapped), mapping, "%sSUM");
+			xgpu_text_append(text, "\t\t%sSUM = clamp(", prefix);
+			xgpu_text_append(text, mapped, prefix);
+			xgpu_text_append(text, ", -1.0, 1.0);\n");
+		}
+		if (ab)
+		{
+			snprintf(mapped, sizeof(mapped), mapping, "%sAB");
+			xgpu_text_append(text, "\t\t%sAB = clamp(", prefix);
+			xgpu_text_append(text, mapped, prefix);
+			xgpu_text_append(text, ", -1.0, 1.0);\n");
+		}
+		if (cd)
+		{
+			snprintf(mapped, sizeof(mapped), mapping, "%sCD");
+			xgpu_text_append(text, "\t\t%sCD = clamp(", prefix);
+			xgpu_text_append(text, mapped, prefix);
+			xgpu_text_append(text, ", -1.0, 1.0);\n");
+		}
 	}
 
 	/* write back only after both portions have read their inputs */
@@ -372,18 +443,26 @@ static void sample(struct xgpu_text *text, const struct nv2a_pixel_shader_key *k
 	}
 }
 
+static BOOL samples_texture(unsigned long mode)
+{
+	return mode != _mode_none && mode != _mode_passthru && mode != _mode_clipplane &&
+		mode != _mode_dot_product && mode != _mode_dot_zw &&
+		mode != _mode_brdf && mode <= _mode_dot_reflect_specular_constant;
+}
+
 static void texture_stage(struct xgpu_text *text, const struct nv2a_pixel_shader_key *key, int stage)
 {
 	const DWORD *state = key->combiner_state;
 	unsigned long mode = stage_mode(key, stage);
 	char coordinates[96];
 
-	xgpu_text_append(text, "\t/* texture stage %d, mode %lu */\n", stage, mode);
-	if (key->sampler_type[stage] == _xgpu_sampler_none &&
-		mode != _mode_passthru && mode != _mode_clipplane && mode != _mode_dot_product && mode != _mode_dot_zw)
+	if (key->sampler_type[stage] == _xgpu_sampler_none && samples_texture(mode))
 	{
 		mode = _mode_none;
 	}
+	if (mode == _mode_none)
+		return;
+	xgpu_text_append(text, "\t/* texture stage %d, mode %lu */\n", stage, mode);
 	switch (mode)
 	{
 	case _mode_project2d:
@@ -561,7 +640,34 @@ writes. */
 
 static BOOL tracked_register(unsigned long reg)
 {
-	return reg == _register_v0 || reg == _register_v1 || (reg >= _register_t0 && reg <= _register_r1);
+	return reg == _register_fog || reg == _register_v0 || reg == _register_v1 ||
+		(reg >= _register_t0 && reg <= _register_r1);
+}
+
+static unsigned long canonical_combiner_input(unsigned long input)
+{
+	unsigned long reg = input & 0x0f;
+
+	if (is_zero_register(reg, 0))
+	{
+		unsigned long mapping = input & 0xe0;
+
+		if (mapping == 0xc0 || mapping == 0xe0)
+			mapping = 0x00;
+		else if (mapping == 0x60)
+			mapping = 0x20;
+		return mapping;
+	}
+	return input;
+}
+
+static unsigned long canonical_final_input(unsigned long input)
+{
+	unsigned long reg = input & 0x0f;
+
+	if (is_zero_register(reg, -1))
+		return input & 0x20;
+	return input & 0x3f;
 }
 
 /* what a combiner input byte reads (the alpha portion reads blue as rgb) */
@@ -589,12 +695,6 @@ static unsigned long final_input_reads(unsigned long input, DWORD final_efg)
 	}
 }
 
-static BOOL samples_texture(unsigned long mode)
-{
-	return mode != _mode_none && mode != _mode_passthru && mode != _mode_clipplane &&
-		mode != _mode_dot_product && mode != _mode_dot_zw;
-}
-
 static BOOL takes_dot_product(unsigned long mode)
 {
 	return mode == _mode_dot_product || mode == _mode_dot_st || mode == _mode_dot_zw ||
@@ -611,85 +711,10 @@ void nv2a_pixel_shader_key_canonicalize(struct nv2a_pixel_shader_key *key)
 	unsigned long combiner_count = count_word & 0xff;
 	unsigned long live = 0, compare = 0, dot_mapping = 0, input_texture = 0;
 	unsigned long modes[4];
+	BOOL tex_live[4], dot_live[4] = { FALSE, FALSE, FALSE, FALSE };
 	BOOL reads_c0_late = FALSE, reads_c1_late = FALSE, mux = FALSE, uses_mcc = FALSE;
+	BOOL debug_expression = *config_string("debug.gpu_debug_expression") != 0;
 	int stage;
-
-	/* ---- the texture stages: what each one's mode leaves unused */
-	key->texture_modes &= 0xfffffUL;
-	for (stage = 0; stage < 4; stage++)
-	{
-		modes[stage] = stage_mode(key, stage);
-		/* (as texture_stage: a stage that would sample nothing is none) */
-		if (key->sampler_type[stage] == _xgpu_sampler_none && samples_texture(modes[stage]))
-			modes[stage] = _mode_none;
-	}
-	for (stage = 0; stage < 4; stage++)
-	{
-		unsigned long mode = modes[stage];
-		/* (stage 2 reflecting for the diffuse takes stage 3's dot product too) */
-		BOOL dot = takes_dot_product(mode) || (stage == 3 && modes[2] == _mode_dot_reflect_diffuse);
-
-		key->texture_modes = (key->texture_modes & ~(0x1fUL << (5 * stage))) | (mode << (5 * stage));
-		if (!samples_texture(mode))
-			key->sampler_type[stage] = _xgpu_sampler_none;
-		if (mode == _mode_none)
-		{
-			key->color_sign[stage] = 0;
-			key->alpha_kill[stage] = 0;
-		}
-		if (mode == _mode_clipplane)
-			compare |= state[D3DRS_PSCOMPAREMODE] & (0xfUL << (4 * stage));
-		if (stage >= 1 && dot)
-		{
-			unsigned long mapping = (state[D3DRS_PSDOTMAPPING] >> ((stage - 1) * 4)) & 7;
-
-			if (mapping != 0 && mapping != 1 && mapping != 3)
-				mapping = 2;
-			dot_mapping |= mapping << ((stage - 1) * 4);
-		}
-		if ((stage == 2 || stage == 3) && (dot || mode == _mode_dependent_ar || mode == _mode_dependent_gb))
-			input_texture |= state[D3DRS_PSINPUTTEXTURE] & (stage == 2 ? 0x10000UL : 0x300000UL);
-	}
-	if (modes[0] != _mode_project2d && modes[0] != _mode_project3d)
-	{
-		key->ce_meter_channels = 0;
-		key->point_threshold = 0;
-	}
-	else if (key->sampler_type[0] != _xgpu_sampler_2d)
-	{
-		key->point_threshold = 0;
-	}
-	if (!key->fog_enable)
-	{
-		key->fog_table_mode = 0;
-	}
-	else if (key->fog_table_mode != D3DFOG_EXP && key->fog_table_mode != D3DFOG_EXP2 &&
-		key->fog_table_mode != D3DFOG_LINEAR)
-	{
-		key->fog_table_mode = 0;
-	}
-	if (key->alpha_test_function)
-	{
-		unsigned long fn = key->alpha_test_function;
-
-		if (fn != D3DCMP_NEVER && fn != D3DCMP_LESS && fn != D3DCMP_EQUAL && fn != D3DCMP_LESSEQUAL &&
-			fn != D3DCMP_GREATER && fn != D3DCMP_NOTEQUAL && fn != D3DCMP_GREATEREQUAL)
-		{
-			key->alpha_test_function = 0;
-			key->alpha_test_samples = 0;
-		}
-		else if (fn == D3DCMP_NEVER || fn == D3DCMP_EQUAL || fn == D3DCMP_NOTEQUAL)
-		{
-			key->alpha_test_samples = 0;
-		}
-	}
-	else
-	{
-		key->alpha_test_samples = 0;
-	}
-	state[D3DRS_PSCOMPAREMODE] = compare;
-	state[D3DRS_PSDOTMAPPING] = dot_mapping;
-	state[D3DRS_PSINPUTTEXTURE] = input_texture;
 
 	/* ---- the final combiner: what it reads */
 	if (combiner_count > 8)
@@ -706,20 +731,31 @@ void nv2a_pixel_shader_key_canonicalize(struct nv2a_pixel_shader_key *key)
 
 		final_abcd &= 0x3f3f3f3fUL;
 		final_efg &= 0x3f3f3fe0UL;
-		used[0] = (final_abcd >> 24) & 0xff;
-		used[1] = (final_abcd >> 16) & 0xff;
-		used[2] = (final_abcd >> 8) & 0xff;
-		used[3] = final_abcd & 0xff;
-		used[4] = (final_efg >> 8) & 0xff;
+		used[0] = canonical_final_input((final_abcd >> 24) & 0xff);
+		used[1] = canonical_final_input((final_abcd >> 16) & 0xff);
+		used[2] = canonical_final_input((final_abcd >> 8) & 0xff);
+		used[3] = canonical_final_input(final_abcd & 0xff);
+		used[4] = canonical_final_input((final_efg >> 8) & 0xff);
+		final_abcd = (used[0] << 24) | (used[1] << 16) | (used[2] << 8) | used[3];
+		final_efg = (final_efg & 0xffff00ffUL) | (used[4] << 8);
 		for (i = 0; i < 5; i++)
 		{
 			live |= final_input_reads(used[i], final_efg);
 			sum_used = sum_used || (used[i] & 0x0f) == _register_v1r0_sum;
 			product_used = product_used || (used[i] & 0x0f) == _register_ef_product;
 		}
-		if (!product_used)
+		if (product_used || debug_expression)
+		{
+			unsigned long in_e = canonical_final_input((final_efg >> 24) & 0xff);
+			unsigned long in_f = canonical_final_input((final_efg >> 16) & 0xff);
+
+			final_efg = (final_efg & 0x0000ffffUL) | (in_e << 24) | (in_f << 16);
+		}
+		else
+		{
 			final_efg &= 0x0000ffffUL;
-		if (!sum_used)
+		}
+		if (!sum_used && !debug_expression)
 			final_efg &= ~0xe0UL;
 		/* (never collapse an enabled final combiner to all zeroes, which
 		means no final combiner) */
@@ -729,8 +765,10 @@ void nv2a_pixel_shader_key_canonicalize(struct nv2a_pixel_shader_key *key)
 		state[D3DRS_PSFINALCOMBINERINPUTSEFG] = final_efg;
 	}
 	/* coverage_alpha mixes result.a with t0.g after all general combiners */
-	if (key->coverage_alpha)
+	if (key->coverage_alpha || config_boolean("debug.gpu_debug_texture0"))
 		live |= LIVE_RGB(_register_t0);
+	if (debug_expression)
+		live = ~0UL;
 
 	/* ---- the general combiners, last to first */
 	for (stage = 7; stage >= (int)combiner_count; stage--)
@@ -832,13 +870,14 @@ void nv2a_pixel_shader_key_canonicalize(struct nv2a_pixel_shader_key *key)
 			}
 			*outputs[portion] = out;
 			{
-				DWORD in = *inputs[portion];
+				DWORD in = *inputs[portion], clean = 0;
 				int byte;
 
 				for (byte = 0; byte < 4; byte++)
 				{
-					unsigned long input = (in >> (8 * byte)) & 0xff;
+					unsigned long input = canonical_combiner_input((in >> (8 * byte)) & 0xff);
 
+					clean |= input << (8 * byte);
 					reads |= input_reads(input);
 					if (stage > 0)
 					{
@@ -846,6 +885,7 @@ void nv2a_pixel_shader_key_canonicalize(struct nv2a_pixel_shader_key *key)
 						reads_c1_late = reads_c1_late || (input & 0x0f) == _register_c1;
 					}
 				}
+				*inputs[portion] = clean;
 			}
 			if (kept[2] && ((out >> 12) & 0x04))
 			{
@@ -853,7 +893,7 @@ void nv2a_pixel_shader_key_canonicalize(struct nv2a_pixel_shader_key *key)
 				mux = TRUE;
 			}
 		}
-		live = (live & ~killed) | reads;
+		live = debug_expression ? ~0UL : ((live & ~killed) | reads);
 	}
 	/* trailing stages left empty: fewer stages */
 	while (combiner_count > 0 && !state[D3DRS_PSRGBINPUTS0 + combiner_count - 1] &&
@@ -872,6 +912,204 @@ void nv2a_pixel_shader_key_canonicalize(struct nv2a_pixel_shader_key *key)
 	if (!mux)
 		count_word &= ~0x100UL;
 	state[D3DRS_PSCOMBINERCOUNT] = count_word;
+
+	/* ---- what enters stage 0: r0.a starts from t0.a; strip dead per-pixel
+	lighting, fog and texture stages */
+	if (live & LIVE_ALPHA(_register_r0))
+		live |= LIVE_ALPHA(_register_t0);
+	if (!(live & LIVE_RGB(_register_v0)))
+		key->per_pixel_lighting = 0;
+	if (!(live & LIVE_ALPHA(_register_fog)))
+	{
+		key->fog_enable = 0;
+		key->fog_table_mode = 0;
+	}
+	else if (!key->fog_enable)
+	{
+		key->fog_table_mode = 0;
+	}
+	else if (key->fog_table_mode != D3DFOG_EXP && key->fog_table_mode != D3DFOG_EXP2 &&
+		key->fog_table_mode != D3DFOG_LINEAR)
+	{
+		key->fog_table_mode = 0;
+	}
+
+	/* ---- the texture stages, last to first: strip stages nothing reads and
+	that have no side effect (clip plane, depth replace, alpha kill) */
+	key->texture_modes &= 0xfffffUL;
+	for (stage = 0; stage < 4; stage++)
+	{
+		modes[stage] = stage_mode(key, stage);
+		/* (as texture_stage: a stage that would sample nothing is none) */
+		if (key->sampler_type[stage] == _xgpu_sampler_none && samples_texture(modes[stage]))
+			modes[stage] = _mode_none;
+		if ((modes[stage] == _mode_brdf || modes[stage] > _mode_dot_reflect_specular_constant) &&
+			!key->alpha_kill[stage])
+		{
+			modes[stage] = _mode_none;
+		}
+		tex_live[stage] = (live & (LIVE_RGB(_register_t0 + stage) | LIVE_ALPHA(_register_t0 + stage))) != 0;
+	}
+	for (stage = 3; stage >= 0; stage--)
+	{
+		unsigned long mode = modes[stage];
+		BOOL side_effect = mode == _mode_clipplane || (mode == _mode_dot_zw && stage >= 1) ||
+			(key->alpha_kill[stage] && mode != _mode_none);
+		BOOL writes_t = mode != _mode_none && mode != _mode_clipplane &&
+			mode != _mode_dot_product && mode != _mode_dot_zw &&
+			mode != _mode_brdf && mode <= _mode_dot_reflect_specular_constant;
+		BOOL writes_dot = takes_dot_product(mode);
+		BOOL needed = side_effect || (writes_t && tex_live[stage]) ||
+			(writes_dot && dot_live[stage]) ||
+			(mode == _mode_dot_reflect_diffuse && stage < 3 && dot_live[3]);
+
+		if (!needed)
+		{
+			modes[stage] = _mode_none;
+			continue;
+		}
+		switch (mode)
+		{
+		case _mode_bumpenvmap:
+		case _mode_bumpenvmap_luminance:
+			if (stage >= 1)
+				tex_live[stage - 1] = TRUE;
+			break;
+		case _mode_dot_product:
+			if (stage >= 1)
+			{
+				int in = stage_input(state, stage);
+
+				if (in < stage)
+					tex_live[in] = TRUE;
+			}
+			break;
+		case _mode_dot_st:
+		case _mode_dot_zw:
+			if (stage >= 1)
+			{
+				int in = stage_input(state, stage);
+
+				if (in < stage)
+					tex_live[in] = TRUE;
+				dot_live[stage - 1] = TRUE;
+			}
+			break;
+		case _mode_dot_reflect_diffuse:
+			if (stage >= 1)
+			{
+				int in = stage_input(state, stage);
+
+				if (in < stage)
+					tex_live[in] = TRUE;
+			}
+			{
+				int in3 = stage_input(state, 3);
+
+				if (in3 < stage)
+					tex_live[in3] = TRUE;
+			}
+			if (stage > 1)
+				dot_live[1] = TRUE;
+			if (stage > 2)
+				dot_live[2] = TRUE;
+			break;
+		case _mode_dot_reflect_specular:
+		case _mode_dot_reflect_specular_constant:
+		case _mode_dot_str_3d:
+		case _mode_dot_str_cube:
+			if (stage >= 1)
+			{
+				int in = stage_input(state, stage);
+
+				if (in < stage)
+					tex_live[in] = TRUE;
+			}
+			if (stage > 1)
+				dot_live[1] = TRUE;
+			if (stage > 2)
+				dot_live[2] = TRUE;
+			break;
+		case _mode_dependent_ar:
+		case _mode_dependent_gb:
+			if (stage >= 1)
+			{
+				int in = stage_input(state, stage);
+
+				if (in < stage)
+					tex_live[in] = TRUE;
+			}
+			break;
+		default:
+			break;
+		}
+	}
+	for (stage = 0; stage < 4; stage++)
+	{
+		unsigned long mode = modes[stage];
+		/* (dot_reflect_diffuse takes stage 3's dot product too) */
+		BOOL dot = takes_dot_product(mode) || (stage == 3 &&
+			(modes[0] == _mode_dot_reflect_diffuse ||
+			modes[1] == _mode_dot_reflect_diffuse ||
+			modes[2] == _mode_dot_reflect_diffuse));
+		BOOL writes_t = mode != _mode_none && mode != _mode_clipplane &&
+			mode != _mode_dot_product && mode != _mode_dot_zw &&
+			mode != _mode_brdf && mode <= _mode_dot_reflect_specular_constant;
+
+		key->texture_modes = (key->texture_modes & ~(0x1fUL << (5 * stage))) | (mode << (5 * stage));
+		if (!samples_texture(mode))
+			key->sampler_type[stage] = _xgpu_sampler_none;
+		if (!writes_t)
+			key->color_sign[stage] = 0;
+		if (mode == _mode_none)
+			key->alpha_kill[stage] = 0;
+		if (mode == _mode_clipplane)
+			compare |= state[D3DRS_PSCOMPAREMODE] & (0xfUL << (4 * stage));
+		if (stage >= 1 && dot)
+		{
+			unsigned long mapping = (state[D3DRS_PSDOTMAPPING] >> ((stage - 1) * 4)) & 7;
+
+			if (mapping != 0 && mapping != 1 && mapping != 3)
+				mapping = 2;
+			dot_mapping |= mapping << ((stage - 1) * 4);
+		}
+		if ((stage == 2 || stage == 3) && (dot || mode == _mode_dependent_ar || mode == _mode_dependent_gb))
+			input_texture |= state[D3DRS_PSINPUTTEXTURE] & (stage == 2 ? 0x10000UL : 0x300000UL);
+	}
+	if (modes[0] != _mode_project2d && modes[0] != _mode_project3d)
+	{
+		key->ce_meter_channels = 0;
+		key->point_threshold = 0;
+	}
+	else if (key->sampler_type[0] != _xgpu_sampler_2d)
+	{
+		key->point_threshold = 0;
+	}
+	if (key->alpha_test_function)
+	{
+		unsigned long fn = key->alpha_test_function;
+
+		if (fn != D3DCMP_NEVER && fn != D3DCMP_LESS && fn != D3DCMP_EQUAL && fn != D3DCMP_LESSEQUAL &&
+			fn != D3DCMP_GREATER && fn != D3DCMP_NOTEQUAL && fn != D3DCMP_GREATEREQUAL)
+		{
+			key->alpha_test_function = 0;
+			key->alpha_test_samples = 0;
+		}
+		else if (fn == D3DCMP_NEVER || fn == D3DCMP_EQUAL || fn == D3DCMP_NOTEQUAL)
+		{
+			key->alpha_test_samples = 0;
+		}
+	}
+	else
+	{
+		key->alpha_test_samples = 0;
+	}
+	/* (WebGL source_blend 1..4 are evaluated on the CPU into blend_constant) */
+	if (key->source_blend)
+		key->source_blend = 1;
+	state[D3DRS_PSCOMPAREMODE] = compare;
+	state[D3DRS_PSDOTMAPPING] = dot_mapping;
+	state[D3DRS_PSINPUTTEXTURE] = input_texture;
 }
 
 /* ---------- the whole shader */
@@ -904,13 +1142,19 @@ world position the vertex program hands on and the same constants
 terms, clamped where the programs clamp them. The diffuse alpha, which the
 programs write apart (0, or planar fog's), is kept. */
 
+#ifdef HALO_GLES
+#define VARYING_IN(loc) "in "
+#else
+#define VARYING_IN(loc) "layout(location = " #loc ") in "
+#endif
+
 static void model_lighting(struct xgpu_text *text, BOOL point_lights)
 {
 	int light;
 
 	xgpu_text_append(text,
 		"uniform vec4 model_lights[%d];\n"
-		"in vec4 xWorldNormal;\n"
+		VARYING_IN(9) "vec4 xWorldNormal;\n"
 		"%s"
 		"vec3 model_lighting()\n"
 		"{\n"
@@ -923,7 +1167,7 @@ static void model_lighting(struct xgpu_text *text, BOOL point_lights)
 		"\tfloat facing = dot(n, -model_lights[7].xyz);\n"
 		"\tvec3 light = model_lights[11].xyz + max(max(facing, -facing * model_lights[0].z), 0.0) * model_lights[8].xyz +\n"
 		"\t\tmax(dot(n, -model_lights[9].xyz), 0.0) * model_lights[10].xyz;\n",
-		XGPU_MODEL_LIGHT_COUNT, point_lights ? "in vec3 xWorldPosition;\n" : "");
+		XGPU_MODEL_LIGHT_COUNT, point_lights ? VARYING_IN(10) "vec3 xWorldPosition;\n" : "");
 	/* each point light: its position and 1 / radius squared, its cone's axis
 	and falloff scale, its color and falloff offset */
 	for (light = 0; point_lights && light < 2; light++)
@@ -944,6 +1188,54 @@ static void model_lighting(struct xgpu_text *text, BOOL point_lights)
 	xgpu_text_append(text, "\treturn clamp(light, 0.0, 1.0);\n}\n");
 }
 
+static unsigned long combiner_fog_reads(const DWORD *state, unsigned long combiner_count,
+	DWORD final_abcd, DWORD final_efg)
+{
+	unsigned long reads = 0;
+	unsigned long stage;
+
+	for (stage = 0; stage < combiner_count; stage++)
+	{
+		int portion, byte;
+
+		for (portion = 0; portion < 2; portion++)
+		{
+			DWORD outputs = portion ? state[D3DRS_PSALPHAOUTPUTS0 + stage] : state[D3DRS_PSRGBOUTPUTS0 + stage];
+			DWORD inputs = portion ? state[D3DRS_PSALPHAINPUTS0 + stage] : state[D3DRS_PSRGBINPUTS0 + stage];
+			BOOL ab = destination_name((outputs >> 4) & 0x0f) != NULL;
+			BOOL cd = destination_name(outputs & 0x0f) != NULL;
+			BOOL sum = destination_name((outputs >> 8) & 0x0f) != NULL;
+
+			if (!ab && !cd && !sum)
+				continue;
+			for (byte = 0; byte < 4; byte++)
+			{
+				unsigned long input;
+
+				if ((byte >= 2 && !ab && !sum) || (byte < 2 && !cd && !sum))
+					continue;
+				input = (inputs >> (8 * byte)) & 0xff;
+				if ((input & 0x0f) == _register_fog)
+					reads |= (input & 0x10) ? LIVE_ALPHA(_register_fog) : LIVE_RGB(_register_fog);
+			}
+		}
+	}
+	if (final_abcd != 0 || final_efg != 0)
+	{
+		unsigned long used[5];
+		int i;
+
+		used[0] = (final_abcd >> 24) & 0xff;
+		used[1] = (final_abcd >> 16) & 0xff;
+		used[2] = (final_abcd >> 8) & 0xff;
+		used[3] = final_abcd & 0xff;
+		used[4] = (final_efg >> 8) & 0xff;
+		for (i = 0; i < 5; i++)
+			reads |= final_input_reads(used[i], final_efg) & (LIVE_RGB(_register_fog) | LIVE_ALPHA(_register_fog));
+	}
+	return reads;
+}
+
 char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 {
 	const DWORD *state = key->combiner_state;
@@ -951,10 +1243,37 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 	unsigned long combiner_count = state[D3DRS_PSCOMBINERCOUNT] & 0xff;
 	DWORD final_abcd = state[D3DRS_PSFINALCOMBINERINPUTSABCD];
 	DWORD final_efg = state[D3DRS_PSFINALCOMBINERINPUTSEFG];
+	BOOL debug_expression = *config_string("debug.gpu_debug_expression") != 0;
+	BOOL uses_dots = debug_expression, uses_signed = debug_expression;
+	unsigned long fog_reads;
 	int stage;
 
 	if (combiner_count > 8)
 		combiner_count = 8;
+	for (stage = 0; stage < 4; stage++)
+	{
+		unsigned long mode = stage_mode(key, stage);
+
+		if (key->sampler_type[stage] == _xgpu_sampler_none && samples_texture(mode))
+			mode = _mode_none;
+		if (takes_dot_product(mode))
+		{
+			uses_dots = TRUE;
+			if (stage >= 1 && (((state[D3DRS_PSDOTMAPPING] >> ((stage - 1) * 4)) & 7) == 3))
+				uses_signed = TRUE;
+		}
+		if (mode == _mode_dot_reflect_diffuse &&
+			(((state[D3DRS_PSDOTMAPPING] >> 8) & 7) == 3))
+		{
+			uses_signed = TRUE;
+		}
+		if (mode == _mode_bumpenvmap || mode == _mode_bumpenvmap_luminance)
+			uses_signed = TRUE;
+		if (key->color_sign[stage] && mode != _mode_none)
+			uses_signed = TRUE;
+	}
+	fog_reads = debug_expression ? (LIVE_RGB(_register_fog) | LIVE_ALPHA(_register_fog)) :
+		combiner_fog_reads(state, combiner_count, final_abcd, final_efg);
 
 #ifdef HALO_GLES
 	xgpu_text_append(&text, "#version %s\n", xgpu_capabilities.shading_language);
@@ -969,39 +1288,49 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 #endif
 	xgpu_text_append(&text,
 		SHADER_VERSION
-		"in vec4 xD0;\n"
-		"in vec4 xD1;\n"
-		"in vec4 xB0;\n"
-		"in vec4 xB1;\n"
-		"in vec4 xT0;\n"
-		"in vec4 xT1;\n"
-		"in vec4 xT2;\n"
-		"in vec4 xT3;\n"
-		"in float xFog;\n"
+		VARYING_IN(0) "vec4 xD0;\n"
+		VARYING_IN(1) "vec4 xD1;\n"
+		VARYING_IN(2) "vec4 xB0;\n"
+		VARYING_IN(3) "vec4 xB1;\n"
+		VARYING_IN(4) "vec4 xT0;\n"
+		VARYING_IN(5) "vec4 xT1;\n"
+		VARYING_IN(6) "vec4 xT2;\n"
+		VARYING_IN(7) "vec4 xT3;\n"
+		VARYING_IN(8) "float xFog;\n"
 		"layout(location = 0) out vec4 fragment_color;\n"
 		XGPU_PIXEL_UNIFORMS);
 	for (stage = 0; stage < 4; stage++)
-		xgpu_text_append(&text, "uniform %s tex%d;\n", sampler_declaration(key->sampler_type[stage]), stage);
+	{
+		unsigned long mode = stage_mode(key, stage);
+
+		if (key->sampler_type[stage] != _xgpu_sampler_none && samples_texture(mode))
+			xgpu_text_append(&text, "uniform %s tex%d;\n", sampler_declaration(key->sampler_type[stage]), stage);
+	}
 	if (key->source_blend)
 		xgpu_text_append(&text, "uniform vec4 blend_constant;\n");
 	if (key->per_pixel_lighting)
 		model_lighting(&text, key->per_pixel_lighting == 2);
+	if (uses_signed)
+	{
+		xgpu_text_append(&text,
+			"float signed_byte(float x)\n"
+			"{\n"
+			"	float b = floor(x * 255.0 + 0.5);\n"
+			"	return (b >= 128.0 ? b - 256.0 : b) / 127.0;\n"
+			"}\n"
+			"vec3 signed_bytes(vec3 x)\n"
+			"{\n"
+			"	return vec3(signed_byte(x.r), signed_byte(x.g), signed_byte(x.b));\n"
+			"}\n");
+	}
 	xgpu_text_append(&text,
-		"float signed_byte(float x)\n"
-		"{\n"
-		"	float b = floor(x * 255.0 + 0.5);\n"
-		"	return (b >= 128.0 ? b - 256.0 : b) / 127.0;\n"
-		"}\n"
-		"vec3 signed_bytes(vec3 x)\n"
-		"{\n"
-		"	return vec3(signed_byte(x.r), signed_byte(x.g), signed_byte(x.b));\n"
-		"}\n"
 		"void main()\n"
 		"{\n"
 		"\tvec4 v0 = xD0;\n"
 		"\tvec4 v1 = xD1;\n"
-		"\tvec4 t0 = vec4(0.0), t1 = vec4(0.0), t2 = vec4(0.0), t3 = vec4(0.0);\n"
-		"\tfloat dot0 = 0.0, dot1 = 0.0, dot2 = 0.0, dot3 = 0.0;\n");
+		"\tvec4 t0 = vec4(0.0), t1 = vec4(0.0), t2 = vec4(0.0), t3 = vec4(0.0);\n");
+	if (uses_dots)
+		xgpu_text_append(&text, "\tfloat dot0 = 0.0, dot1 = 0.0, dot2 = 0.0, dot3 = 0.0;\n");
 	if (key->per_pixel_lighting)
 		xgpu_text_append(&text, "\tv0.rgb = model_lighting();\n");
 	if (replaces_depth(key))
@@ -1011,30 +1340,37 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 		texture_stage(&text, key, stage);
 
 	/* the fog register: rgb is the fog color, alpha the fog factor */
-	if (key->fog_enable)
+	if (fog_reads & LIVE_ALPHA(_register_fog))
 	{
-		switch (key->fog_table_mode)
+		if (key->fog_enable)
 		{
-		case D3DFOG_EXP:
-			xgpu_text_append(&text, "\tfloat fog_factor = exp(-fog_parameters.z * xFog);\n");
-			break;
-		case D3DFOG_EXP2:
-			xgpu_text_append(&text, "\tfloat fog_factor = exp(-(fog_parameters.z * xFog) * (fog_parameters.z * xFog));\n");
-			break;
-		case D3DFOG_LINEAR:
-			xgpu_text_append(&text, "\tfloat fog_factor = (fog_parameters.y - xFog) / max(fog_parameters.y - fog_parameters.x, 1.0e-6);\n");
-			break;
-		default:
-			xgpu_text_append(&text, "\tfloat fog_factor = xFog;\n");
-			break;
+			switch (key->fog_table_mode)
+			{
+			case D3DFOG_EXP:
+				xgpu_text_append(&text, "\tfloat fog_factor = exp(-fog_parameters.z * xFog);\n");
+				break;
+			case D3DFOG_EXP2:
+				xgpu_text_append(&text, "\tfloat fog_factor = exp(-(fog_parameters.z * xFog) * (fog_parameters.z * xFog));\n");
+				break;
+			case D3DFOG_LINEAR:
+				xgpu_text_append(&text, "\tfloat fog_factor = (fog_parameters.y - xFog) / max(fog_parameters.y - fog_parameters.x, 1.0e-6);\n");
+				break;
+			default:
+				xgpu_text_append(&text, "\tfloat fog_factor = xFog;\n");
+				break;
+			}
 		}
+		else
+		{
+			xgpu_text_append(&text, "\tfloat fog_factor = 1.0;\n");
+		}
+		xgpu_text_append(&text, "\tvec4 fog = vec4(fog_color.rgb, clamp(fog_factor, 0.0, 1.0));\n");
 	}
-	else
+	else if (fog_reads & LIVE_RGB(_register_fog))
 	{
-		xgpu_text_append(&text, "\tfloat fog_factor = 1.0;\n");
+		xgpu_text_append(&text, "\tvec4 fog = vec4(fog_color.rgb, 1.0);\n");
 	}
 	xgpu_text_append(&text,
-		"\tvec4 fog = vec4(fog_color.rgb, clamp(fog_factor, 0.0, 1.0));\n"
 		"\tvec4 r0 = vec4(0.0, 0.0, 0.0, t0.a);\n"
 		"\tvec4 r1 = vec4(0.0);\n");
 
@@ -1048,27 +1384,48 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 	else
 	{
 		unsigned long settings = final_efg & 0xff;
+		unsigned long used[5];
+		BOOL need_ef = debug_expression, need_sum = debug_expression;
+		int i;
 
-		xgpu_text_append(&text, "\tvec4 ef_product = vec4(");
-		final_input(&text, (final_efg >> 24) & 0xff, FALSE);
-		xgpu_text_append(&text, " * ");
-		final_input(&text, (final_efg >> 16) & 0xff, FALSE);
-		xgpu_text_append(&text, ", 0.0);\n");
-		xgpu_text_append(&text, "\tvec4 v1r0_sum = vec4(%s + %s, 0.0);\n",
-			(settings & 0x40) ? "(1.0 - clamp(v1.rgb, 0.0, 1.0))" : "clamp(v1.rgb, 0.0, 1.0)",
-			(settings & 0x20) ? "(1.0 - clamp(r0.rgb, 0.0, 1.0))" : "clamp(r0.rgb, 0.0, 1.0)");
-		if (settings & 0x80)
-			xgpu_text_append(&text, "\tv1r0_sum = clamp(v1r0_sum, 0.0, 1.0);\n");
+		used[0] = (final_abcd >> 24) & 0xff;
+		used[1] = (final_abcd >> 16) & 0xff;
+		used[2] = (final_abcd >> 8) & 0xff;
+		used[3] = final_abcd & 0xff;
+		used[4] = (final_efg >> 8) & 0xff;
+		for (i = 0; i < 5; i++)
+		{
+			if ((used[i] & 0x0f) == _register_ef_product)
+				need_ef = TRUE;
+			if ((used[i] & 0x0f) == _register_v1r0_sum)
+				need_sum = TRUE;
+		}
+		if (need_ef)
+		{
+			xgpu_text_append(&text, "\tvec4 ef_product = vec4(");
+			final_input(&text, (final_efg >> 24) & 0xff, FALSE);
+			xgpu_text_append(&text, " * ");
+			final_input(&text, (final_efg >> 16) & 0xff, FALSE);
+			xgpu_text_append(&text, ", 0.0);\n");
+		}
+		if (need_sum)
+		{
+			xgpu_text_append(&text, "\tvec4 v1r0_sum = vec4(%s + %s, 0.0);\n",
+				(settings & 0x40) ? "(1.0 - clamp(v1.rgb, 0.0, 1.0))" : "clamp(v1.rgb, 0.0, 1.0)",
+				(settings & 0x20) ? "(1.0 - clamp(r0.rgb, 0.0, 1.0))" : "clamp(r0.rgb, 0.0, 1.0)");
+			if (settings & 0x80)
+				xgpu_text_append(&text, "\tv1r0_sum = clamp(v1r0_sum, 0.0, 1.0);\n");
+		}
 		xgpu_text_append(&text, "\tvec3 fA = ");
-		final_input(&text, (final_abcd >> 24) & 0xff, FALSE);
+		final_input(&text, used[0], FALSE);
 		xgpu_text_append(&text, ";\n\tvec3 fB = ");
-		final_input(&text, (final_abcd >> 16) & 0xff, FALSE);
+		final_input(&text, used[1], FALSE);
 		xgpu_text_append(&text, ";\n\tvec3 fC = ");
-		final_input(&text, (final_abcd >> 8) & 0xff, FALSE);
+		final_input(&text, used[2], FALSE);
 		xgpu_text_append(&text, ";\n\tvec3 fD = ");
-		final_input(&text, final_abcd & 0xff, FALSE);
+		final_input(&text, used[3], FALSE);
 		xgpu_text_append(&text, ";\n\tfloat fG = ");
-		final_input(&text, (final_efg >> 8) & 0xff, TRUE);
+		final_input(&text, used[4], TRUE);
 		xgpu_text_append(&text, ";\n\tvec4 result = vec4(fA * fB + (1.0 - fA) * fC + fD, fG);\n");
 	}
 
@@ -1116,13 +1473,7 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 		xgpu_text_append(&text, "\tgl_FragDepth = %sreplaced_depth;\n", xgpu_reversed_depth ? "1.0 - " : "");
 	if (key->source_blend)
 	{
-		static const char *const factors[] =
-		{
-			"blend_constant", "(1.0 - blend_constant)", "vec4(blend_constant.a)", "vec4(1.0 - blend_constant.a)"
-		};
-
-		xgpu_text_append(&text, "\tfragment_color = clamp(result, 0.0, 1.0) * %s;\n}\n",
-			factors[(key->source_blend - 1) & 3]);
+		xgpu_text_append(&text, "\tfragment_color = clamp(result, 0.0, 1.0) * blend_constant;\n}\n");
 		return text.buffer;
 	}
 	xgpu_text_append(&text, "\tfragment_color = clamp(result, 0.0, 1.0);\n}\n");

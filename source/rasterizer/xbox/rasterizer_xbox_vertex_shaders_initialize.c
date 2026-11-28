@@ -37,6 +37,7 @@ symbols in this file:
 #define D3DINLINE static
 #include <xtl.h>
 #include "rasterizer/xbox/rasterizer_xbox.h"
+#include "shader_precompile.h" /* port: port/linux/game/shader_precompile.c */
 
 /* ---------- constants */
 
@@ -191,6 +192,7 @@ boolean rasterizer_vertex_shaders_initialize(
 		halo_vertex_shader_lighting(vertex_shader_table[10].handle);
 		halo_vertex_shader_lighting(vertex_shader_table[17].handle);
 		halo_vertex_shader_lighting(vertex_shader_table[27].handle);
+		shader_precompile_vertex_shaders();
 	}
 
 	return success;
