@@ -3882,7 +3882,9 @@ static GLuint vertex_shader_get(struct vertex_shader_object *program, BOOL immed
 	return *shader;
 }
 
-typedef char pixel_shader_key_size_assert[sizeof(struct nv2a_pixel_shader_key) % 4 == 0 ? 1 : -1];
+typedef char pixel_shader_key_size_assert[
+	sizeof(struct nv2a_pixel_shader_key) % 4 == 0 &&
+	sizeof(struct nv2a_pixel_shader_key) == sizeof(DWORD) * (D3DRS_PS_MAX + 2) + 24 ? 1 : -1];
 
 static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
 {
@@ -3894,6 +3896,7 @@ static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
 	unsigned long hash, index;
 	struct fragment_entry **bucket;
 	struct fragment_entry *entry;
+	struct nv2a_pixel_shader_key canonical;
 	char *source;
 
 	for (index = 0; index < RECENT_FRAGMENT_COUNT; index++)
@@ -3913,7 +3916,22 @@ static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
 	}
 	entry = device_record_new(sizeof(*entry));
 	entry->hash = hash;
-	entry->key = *key;
+	memcpy(&entry->key, key, sizeof(*key));
+	/* port: a key whose GLSL does not depend on all of its bits (state the
+	game left set from an earlier draw) is another name for the shader of
+	the key with those bits cleared, so that each shader is compiled once
+	(nv2a_pixel_shader_key_canonicalize) */
+	memcpy(&canonical, key, sizeof(canonical));
+	nv2a_pixel_shader_key_canonicalize(&canonical);
+	if (!words_equal(&canonical, key, sizeof(*key)))
+	{
+		entry->shader = fragment_shader_get(&canonical);
+		entry->next = *bucket;
+		*bucket = entry;
+		if (entry->shader)
+			recent[recent_next++ % RECENT_FRAGMENT_COUNT] = entry;
+		return entry->shader;
+	}
 	source = nv2a_pixel_shader_to_glsl(key);
 	entry->shader = xgpu_compile_shader(GL_FRAGMENT_SHADER, source, "pixel");
 	shader_hash_set(entry->shader, source);
