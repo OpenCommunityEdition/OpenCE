@@ -636,6 +636,8 @@ struct vertex_program_entry
 	/* vertex_uniforms_serial when the uniforms below were brought up to date */
 	unsigned long uniforms_serial;
 	struct vertex_draw_uniforms uniforms;
+	/* precompile_warm.generation at which a 1x1 pre-warm draw finalized driver SASS */
+	unsigned long warmed_generation;
 };
 
 struct fragment_program_entry
@@ -651,6 +653,8 @@ struct fragment_program_entry
 	/* fragment_uniforms_serial when the uniforms below were brought up to date */
 	unsigned long uniforms_serial;
 	struct fragment_draw_uniforms uniforms;
+	/* precompile_warm.generation at which a 1x1 pre-warm draw finalized driver SASS */
+	unsigned long warmed_generation;
 };
 #else
 /* the uniforms a draw sets besides the vertex constants */
@@ -4016,6 +4020,43 @@ static struct fragment_program_entry *fragment_program_init(GLuint prog)
 	return entry;
 }
 
+/* NVIDIA desktop drivers can crash inside glDraw* on a newly linked separable
+fragment program whose source referenced uniforms/samplers that backend DCE
+collapsed completely to a constant (GL_ACTIVE_UNIFORMS == 0); reloading the
+serialized binary via glProgramBinary initializes the driver's runtime state
+cleanly and avoids the crash. */
+static GLuint separable_fragment_sanitize(GLuint prog)
+{
+	GLint active_uniforms = 0, length = 0, status = 0;
+	GLenum format = 0;
+	void *binary;
+	GLuint reloaded;
+
+	glGetProgramiv(prog, GL_ACTIVE_UNIFORMS, &active_uniforms);
+	if (active_uniforms > 0)
+		return prog;
+	glGetProgramiv(prog, GL_PROGRAM_BINARY_LENGTH, &length);
+	if (length <= 0 || !(binary = malloc((size_t)length)))
+		return prog;
+	glGetProgramBinary(prog, length, &length, &format, binary);
+	reloaded = glCreateProgram();
+	if (reloaded)
+	{
+		glProgramParameteri(reloaded, GL_PROGRAM_SEPARABLE, GL_TRUE);
+		glProgramBinary(reloaded, format, binary, length);
+		glGetProgramiv(reloaded, GL_LINK_STATUS, &status);
+		if (status)
+		{
+			glDeleteProgram(prog);
+			free(binary);
+			return reloaded;
+		}
+		glDeleteProgram(reloaded);
+	}
+	free(binary);
+	return prog;
+}
+
 static GLuint separable_program_build(GLenum type, const char *source, const char *what,
 	unsigned long long cache_vertex, unsigned long long cache_fragment)
 {
@@ -4032,7 +4073,7 @@ static GLuint separable_program_build(GLenum type, const char *source, const cha
 		return 0;
 	prog = glCreateProgram();
 	glProgramParameteri(prog, GL_PROGRAM_SEPARABLE, GL_TRUE);
-	if (program_cache.enabled)
+	if (program_cache.enabled || type == GL_FRAGMENT_SHADER)
 		glProgramParameteri(prog, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
 	glAttachShader(prog, shader);
 	glLinkProgram(prog);
@@ -4051,6 +4092,8 @@ static GLuint separable_program_build(GLenum type, const char *source, const cha
 	}
 	program_cache.linked++;
 	program_cache_store(prog, cache_vertex, cache_fragment);
+	if (type == GL_FRAGMENT_SHADER)
+		prog = separable_fragment_sanitize(prog);
 	return prog;
 }
 #endif
@@ -6082,6 +6125,370 @@ static void precompile_check_shader_log(GLuint shader, const char *what)
 	}
 }
 
+/* Pure-GL 1x1 offscreen pre-warm state: forces desktop drivers (especially
+NVIDIA) that defer backend SASS finalization and GLCache writes on
+glLinkProgram / glProgramBinary until the first glDraw* to finish all shader
+codegen during precompile rather than stalling gameplay frames. */
+static struct
+{
+	BOOL initialized;
+	BOOL failed;
+	GLuint fbo, color_rbo, depth_rbo;
+	GLuint vao, vs_vao, vbo;
+	GLuint tex_2d, tex_cube, tex_3d;
+	GLuint vs_prog, fs_prog;
+	int samples;
+	BOOL hdr_active;
+	BOOL reversed_depth;
+	unsigned long generation;
+} precompile_warm;
+
+static GLuint precompile_warm_build_stage(GLenum stage, const char *source)
+{
+	GLuint shader = glCreateShader(stage), prog = 0;
+	GLint ok = 0;
+
+	if (!shader)
+		return 0;
+	glShaderSource(shader, 1, &source, NULL);
+	glCompileShader(shader);
+	glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+	if (!ok)
+	{
+		glDeleteShader(shader);
+		return 0;
+	}
+	prog = glCreateProgram();
+	if (!prog)
+	{
+		glDeleteShader(shader);
+		return 0;
+	}
+	glProgramParameteri(prog, GL_PROGRAM_SEPARABLE, GL_TRUE);
+	glAttachShader(prog, shader);
+	glLinkProgram(prog);
+	glDeleteShader(shader);
+	glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+	if (!ok)
+	{
+		glDeleteProgram(prog);
+		return 0;
+	}
+	return prog;
+}
+
+static BOOL precompile_warm_prepare(void)
+{
+	static const char warm_vs_source[] =
+		"#version 450 core\n"
+		"out gl_PerVertex { vec4 gl_Position; float gl_PointSize; };\n"
+		"layout(location = 0) out vec4 xD0;\n"
+		"layout(location = 1) out vec4 xD1;\n"
+		"layout(location = 2) out vec4 xB0;\n"
+		"layout(location = 3) out vec4 xB1;\n"
+		"layout(location = 4) out vec4 xT0;\n"
+		"layout(location = 5) out vec4 xT1;\n"
+		"layout(location = 6) out vec4 xT2;\n"
+		"layout(location = 7) out vec4 xT3;\n"
+		"layout(location = 8) out float xFog;\n"
+		"layout(location = 9) out vec4 xWorldNormal;\n"
+		"layout(location = 10) out vec3 xWorldPosition;\n"
+		"void main()\n"
+		"{\n"
+		"\tvec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n"
+		"\tgl_Position = vec4(p, 0.5, 1.0);\n"
+		"\tgl_PointSize = 1.0;\n"
+		"\txD0 = vec4(1.0); xD1 = vec4(1.0);\n"
+		"\txB0 = vec4(1.0); xB1 = vec4(1.0);\n"
+		"\txT0 = vec4(0.5, 0.5, 0.5, 1.0); xT1 = xT0; xT2 = xT0; xT3 = xT0;\n"
+		"\txFog = 1.0;\n"
+		"\txWorldNormal = vec4(0.0, 0.0, 1.0, 1.0);\n"
+		"\txWorldPosition = vec3(0.0);\n"
+		"}\n";
+	static const char warm_fs_source[] =
+		"#version 450 core\n"
+		"layout(location = 0) in vec4 xD0;\n"
+		"layout(location = 1) in vec4 xD1;\n"
+		"layout(location = 2) in vec4 xB0;\n"
+		"layout(location = 3) in vec4 xB1;\n"
+		"layout(location = 4) in vec4 xT0;\n"
+		"layout(location = 5) in vec4 xT1;\n"
+		"layout(location = 6) in vec4 xT2;\n"
+		"layout(location = 7) in vec4 xT3;\n"
+		"layout(location = 8) in float xFog;\n"
+		"layout(location = 0) out vec4 frag_color;\n"
+		"void main()\n"
+		"{\n"
+		"\tfrag_color = xD0 + xD1 + xB0 + xB1 + xT0 + xT1 + xT2 + xT3 + vec4(xFog);\n"
+		"}\n";
+	int samples = anti_aliasing() == _anti_aliasing_msaa ? anti_aliasing_samples : 0;
+	BOOL hdr_on = hdr.active ? TRUE : FALSE;
+	BOOL rev_depth = xgpu_reversed_depth ? TRUE : FALSE;
+	BOOL storage_changed;
+
+	if (precompile_warm.failed || !device.program_pipeline)
+		return FALSE;
+	if (!precompile_warm.initialized)
+	{
+		static const unsigned char white[4] = { 255, 255, 255, 255 };
+		static const GLenum draw_buf = GL_COLOR_ATTACHMENT0;
+		int face;
+
+		precompile_warm.vs_prog = precompile_warm_build_stage(GL_VERTEX_SHADER, warm_vs_source);
+		precompile_warm.fs_prog = precompile_warm_build_stage(GL_FRAGMENT_SHADER, warm_fs_source);
+		if (!precompile_warm.vs_prog || !precompile_warm.fs_prog)
+		{
+			if (precompile_warm.vs_prog) glDeleteProgram(precompile_warm.vs_prog);
+			if (precompile_warm.fs_prog) glDeleteProgram(precompile_warm.fs_prog);
+			precompile_warm.vs_prog = precompile_warm.fs_prog = 0;
+			precompile_warm.failed = TRUE;
+			return FALSE;
+		}
+		static const unsigned char zero_verts[64] = { 0 };
+
+		glGenFramebuffers(1, &precompile_warm.fbo);
+		glGenRenderbuffers(1, &precompile_warm.color_rbo);
+		glGenRenderbuffers(1, &precompile_warm.depth_rbo);
+		glGenVertexArrays(1, &precompile_warm.vao);
+		glGenVertexArrays(1, &precompile_warm.vs_vao);
+		glGenBuffers(1, &precompile_warm.vbo);
+		glBindBuffer(GL_ARRAY_BUFFER, precompile_warm.vbo);
+		glBufferData(GL_ARRAY_BUFFER, sizeof(zero_verts), zero_verts, GL_STATIC_DRAW);
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+		glBindVertexArray(precompile_warm.vs_vao);
+		glBindVertexBuffer(0, precompile_warm.vbo, 0, 16);
+		glBindVertexArray(0);
+		glGenTextures(1, &precompile_warm.tex_2d);
+		glGenTextures(1, &precompile_warm.tex_cube);
+		glGenTextures(1, &precompile_warm.tex_3d);
+
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, precompile_warm.tex_2d);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+		glBindTexture(GL_TEXTURE_2D, 0);
+
+		glBindTexture(GL_TEXTURE_CUBE_MAP, precompile_warm.tex_cube);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, 0);
+		for (face = 0; face < 6; face++)
+			glTexImage2D((GLenum)(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face), 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+		glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+
+		glBindTexture(GL_TEXTURE_3D, precompile_warm.tex_3d);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAX_LEVEL, 0);
+		glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA8, 1, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+		glBindTexture(GL_TEXTURE_3D, 0);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, precompile_warm.fbo);
+		glDrawBuffers(1, &draw_buf);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+		precompile_warm.samples = -1;
+		precompile_warm.initialized = TRUE;
+	}
+	storage_changed = precompile_warm.samples != samples ||
+		precompile_warm.hdr_active != hdr_on ||
+		precompile_warm.reversed_depth != rev_depth;
+	if (storage_changed)
+	{
+		GLenum color_fmt = hdr_on ? GL_RGBA16F : GL_RGBA8;
+		GLenum depth_fmt = rev_depth ? GL_DEPTH32F_STENCIL8 : GL_DEPTH24_STENCIL8;
+
+		glBindRenderbuffer(GL_RENDERBUFFER, precompile_warm.color_rbo);
+		glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, color_fmt, 1, 1);
+		glBindRenderbuffer(GL_RENDERBUFFER, precompile_warm.depth_rbo);
+		glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, depth_fmt, 1, 1);
+		glBindRenderbuffer(GL_RENDERBUFFER, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, precompile_warm.fbo);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, precompile_warm.color_rbo);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, precompile_warm.depth_rbo);
+		precompile_warm.samples = samples;
+		precompile_warm.hdr_active = hdr_on;
+		precompile_warm.reversed_depth = rev_depth;
+		precompile_warm.generation++;
+		if (precompile_warm.generation == 0)
+			precompile_warm.generation = 1;
+	}
+	else
+		glBindFramebuffer(GL_FRAMEBUFFER, precompile_warm.fbo);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+	{
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		xgpu_gl_state_invalidate();
+		return FALSE;
+	}
+	return TRUE;
+}
+
+static void precompile_warm_begin_state(void)
+{
+	int unit;
+
+	glViewport(0, 0, 1, 1);
+	glDisable(GL_SCISSOR_TEST);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_BLEND);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_POLYGON_OFFSET_FILL);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glDepthMask(GL_FALSE);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glBindVertexArray(precompile_warm.vao);
+	glUseProgram(0);
+	glBindProgramPipeline(device.program_pipeline);
+	for (unit = 0; unit < D3DTSS_MAXSTAGES; unit++)
+	{
+		glActiveTexture((GLenum)(GL_TEXTURE0 + unit));
+		glBindSampler((GLuint)unit, 0);
+		glBindTexture(GL_TEXTURE_2D, precompile_warm.tex_2d);
+		glBindTexture(GL_TEXTURE_CUBE_MAP, precompile_warm.tex_cube);
+		glBindTexture(GL_TEXTURE_3D, precompile_warm.tex_3d);
+	}
+}
+
+static void precompile_warm_end_state(void)
+{
+	int unit;
+	unsigned long attr;
+
+	glFinish();
+	glBindProgramPipeline(0);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glBindVertexArray(device.vertex_array);
+	for (unit = 0; unit < D3DTSS_MAXSTAGES; unit++)
+	{
+		glActiveTexture((GLenum)(GL_TEXTURE0 + unit));
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+		glBindTexture(GL_TEXTURE_3D, 0);
+	}
+	glActiveTexture(GL_TEXTURE0);
+	glDepthMask(GL_TRUE);
+	for (attr = 0; attr < XGPU_VERTEX_ATTRIBUTE_COUNT; attr++)
+		glVertexAttrib4fv((GLuint)attr, device.attributes[attr]);
+	xgpu_gl_state_invalidate();
+}
+
+static unsigned long precompile_warm_vertex_list(const unsigned long *handles, unsigned long count)
+{
+	unsigned long index, warmed = 0;
+
+	if (!precompile_warm_prepare())
+		return 0;
+	precompile_warm_begin_state();
+	glBindVertexArray(precompile_warm.vs_vao);
+	glUseProgramStages(device.program_pipeline, GL_FRAGMENT_SHADER_BIT, precompile_warm.fs_prog);
+	for (index = 0; index <= count; index++)
+	{
+		struct vertex_shader_object *obj = index < count ?
+			vertex_shader_from_handle((DWORD)handles[index]) : fixed_function_program();
+		unsigned long enabled_mask = 0, elem;
+		int variant, pass;
+
+		if (!obj)
+			continue;
+		if (obj->element_count > 0)
+		{
+			for (elem = 0; elem < obj->element_count; elem++)
+			{
+				if (obj->elements[elem].type != D3DVSDT_NONE &&
+					obj->elements[elem].reg < XGPU_VERTEX_ATTRIBUTE_COUNT)
+				{
+					enabled_mask |= 1UL << obj->elements[elem].reg;
+				}
+			}
+		}
+		else
+		{
+			/* fixed-function loading/UI immediate quads */
+			enabled_mask = (1UL << 0) | (1UL << 3) | (1UL << 9);
+		}
+		for (variant = 0; variant < 2; variant++)
+		{
+			unsigned long packed_mask = variant == 0 ? obj->packed_mask : 0;
+
+			for (pass = 0; pass < 2; pass++)
+			{
+				struct vertex_program_entry *entry = pass == 0 ? obj->program[variant] : obj->lit_program[variant];
+				unsigned long attr;
+
+				if (!entry || !entry->program || entry->warmed_generation == precompile_warm.generation)
+					continue;
+				for (attr = 0; attr < XGPU_VERTEX_ATTRIBUTE_COUNT; attr++)
+				{
+					if (enabled_mask & (1UL << attr))
+					{
+						glEnableVertexAttribArray((GLuint)attr);
+						if (packed_mask & (1UL << attr))
+							glVertexAttribIFormat((GLuint)attr, 1, GL_UNSIGNED_INT, 0);
+						else
+							glVertexAttribFormat((GLuint)attr, 4, GL_FLOAT, GL_FALSE, 0);
+						glVertexAttribBinding((GLuint)attr, 0);
+					}
+					else
+					{
+						glDisableVertexAttribArray((GLuint)attr);
+						if (packed_mask & (1UL << attr))
+							glVertexAttribI4ui((GLuint)attr, 0, 0, 0, 1);
+						else
+							glVertexAttrib4fv((GLuint)attr, device.attributes[attr]);
+					}
+				}
+				glUseProgramStages(device.program_pipeline, GL_VERTEX_SHADER_BIT, entry->program);
+				glDrawArrays(GL_TRIANGLES, 0, 3);
+				entry->warmed_generation = precompile_warm.generation;
+				warmed++;
+			}
+		}
+	}
+	precompile_warm_end_state();
+	return warmed;
+}
+
+static unsigned long precompile_warm_fragments(void)
+{
+	unsigned long bucket, warmed = 0;
+
+	if (!precompile_warm_prepare())
+		return 0;
+	precompile_warm_begin_state();
+	glUseProgramStages(device.program_pipeline, GL_VERTEX_SHADER_BIT, precompile_warm.vs_prog);
+	for (bucket = 0; bucket < FRAGMENT_BUCKETS; bucket++)
+	{
+		struct fragment_entry *entry;
+
+		for (entry = fragment_buckets[bucket]; entry; entry = entry->next)
+		{
+			if (!entry->program || !entry->program->program ||
+				entry->program->warmed_generation == precompile_warm.generation)
+			{
+				continue;
+			}
+			glUseProgramStages(device.program_pipeline, GL_FRAGMENT_SHADER_BIT, entry->program->program);
+			glDrawArrays(GL_TRIANGLES, 0, 3);
+			entry->program->warmed_generation = precompile_warm.generation;
+			warmed++;
+		}
+	}
+	precompile_warm_end_state();
+	return warmed;
+}
+
 void halo_precompile_vertex_shaders(const unsigned long *handles, unsigned long count)
 {
 	struct precompile_vs_item *queue = NULL;
@@ -6187,10 +6594,15 @@ void halo_precompile_vertex_shaders(const unsigned long *handles, unsigned long 
 	free(queue);
 	/* ensure the fixed-function loading screen vertex program is ready too */
 	fixed_function_program();
-	if (cached || compiled)
 	{
-		platform_log("shader precompile (vertex): %lu cached, %lu compiled in %.1f ms",
-			cached, compiled, shader_clock() - start);
+		double warm_start = shader_clock();
+		unsigned long warmed = precompile_warm_vertex_list(handles, count);
+
+		if (cached || compiled || warmed)
+		{
+			platform_log("shader precompile (vertex): %lu cached, %lu compiled, %lu warmed in %.1f ms (warm %.1f ms)",
+				cached, compiled, warmed, shader_clock() - start, shader_clock() - warm_start);
+		}
 	}
 }
 
@@ -6292,8 +6704,7 @@ void halo_precompile_end(const char *label)
 		GLuint prog = glCreateProgram();
 
 		glProgramParameteri(prog, GL_PROGRAM_SEPARABLE, GL_TRUE);
-		if (program_cache.enabled)
-			glProgramParameteri(prog, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+		glProgramParameteri(prog, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
 		glAttachShader(prog, precompile_fs_queue[index].shader);
 		glLinkProgram(prog);
 		precompile_fs_queue[index].program = prog;
@@ -6315,19 +6726,27 @@ void halo_precompile_end(const char *label)
 		}
 		else
 		{
+			GLuint prog = item->program;
+
 			program_cache.linked++;
-			program_cache_store(item->program, PROGRAM_CACHE_SEPARABLE_FS, item->hash);
-			item->entry->program = fragment_program_init(item->program);
+			program_cache_store(prog, PROGRAM_CACHE_SEPARABLE_FS, item->hash);
+			prog = separable_fragment_sanitize(prog);
+			item->entry->program = fragment_program_init(prog);
 			compiled++;
 		}
 		glDeleteShader(item->shader);
 	}
 	precompile_fs_count = 0;
-	if (precompile_batch_cached || compiled)
 	{
-		platform_log("shader precompile (%s): %lu cached, %lu compiled in %.1f ms",
-			label ? label : "map", precompile_batch_cached, compiled,
-			shader_clock() - precompile_batch_start);
+		double warm_start = shader_clock();
+		unsigned long warmed = precompile_warm_fragments();
+
+		if (precompile_batch_cached || compiled || warmed)
+		{
+			platform_log("shader precompile (%s): %lu cached, %lu compiled, %lu warmed in %.1f ms (warm %.1f ms)",
+				label ? label : "map", precompile_batch_cached, compiled, warmed,
+				shader_clock() - precompile_batch_start, shader_clock() - warm_start);
+		}
 	}
 }
 #else
