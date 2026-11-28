@@ -6384,6 +6384,34 @@ static void precompile_warm_end_state(void)
 	xgpu_gl_state_invalidate();
 }
 
+static void precompile_warm_set_attribs(unsigned long enabled_mask, unsigned long packed_mask, unsigned long bgra_mask)
+{
+	unsigned long attr;
+
+	for (attr = 0; attr < XGPU_VERTEX_ATTRIBUTE_COUNT; attr++)
+	{
+		if (enabled_mask & (1UL << attr))
+		{
+			glEnableVertexAttribArray((GLuint)attr);
+			if (packed_mask & (1UL << attr))
+				glVertexAttribIFormat((GLuint)attr, 1, GL_UNSIGNED_INT, 0);
+			else if (bgra_mask & (1UL << attr))
+				glVertexAttribFormat((GLuint)attr, GL_BGRA, GL_UNSIGNED_BYTE, GL_TRUE, 0);
+			else
+				glVertexAttribFormat((GLuint)attr, 4, GL_FLOAT, GL_FALSE, 0);
+			glVertexAttribBinding((GLuint)attr, 0);
+		}
+		else
+		{
+			glDisableVertexAttribArray((GLuint)attr);
+			if (packed_mask & (1UL << attr))
+				glVertexAttribI4ui((GLuint)attr, 0, 0, 0, 1);
+			else
+				glVertexAttrib4fv((GLuint)attr, device.attributes[attr]);
+		}
+	}
+}
+
 static unsigned long precompile_warm_vertex_list(const unsigned long *handles, unsigned long count)
 {
 	unsigned long index, warmed = 0;
@@ -6397,7 +6425,7 @@ static unsigned long precompile_warm_vertex_list(const unsigned long *handles, u
 	{
 		struct vertex_shader_object *obj = index < count ?
 			vertex_shader_from_handle((DWORD)handles[index]) : fixed_function_program();
-		unsigned long enabled_mask = 0, elem;
+		unsigned long enabled_mask = 0, bgra_mask = 0, elem;
 		int variant, pass;
 
 		if (!obj)
@@ -6410,13 +6438,15 @@ static unsigned long precompile_warm_vertex_list(const unsigned long *handles, u
 					obj->elements[elem].reg < XGPU_VERTEX_ATTRIBUTE_COUNT)
 				{
 					enabled_mask |= 1UL << obj->elements[elem].reg;
+					if (obj->elements[elem].type == D3DVSDT_D3DCOLOR)
+						bgra_mask |= 1UL << obj->elements[elem].reg;
 				}
 			}
 		}
 		else
 		{
-			/* fixed-function loading/UI immediate quads */
-			enabled_mask = (1UL << 0) | (1UL << 3) | (1UL << 9);
+			/* fixed-function immediate quads use immediate_array (all 16 enabled) */
+			enabled_mask = (1UL << XGPU_VERTEX_ATTRIBUTE_COUNT) - 1;
 		}
 		for (variant = 0; variant < 2; variant++)
 		{
@@ -6425,32 +6455,19 @@ static unsigned long precompile_warm_vertex_list(const unsigned long *handles, u
 			for (pass = 0; pass < 2; pass++)
 			{
 				struct vertex_program_entry *entry = pass == 0 ? obj->program[variant] : obj->lit_program[variant];
-				unsigned long attr;
 
 				if (!entry || !entry->program || entry->warmed_generation == precompile_warm.generation)
 					continue;
-				for (attr = 0; attr < XGPU_VERTEX_ATTRIBUTE_COUNT; attr++)
-				{
-					if (enabled_mask & (1UL << attr))
-					{
-						glEnableVertexAttribArray((GLuint)attr);
-						if (packed_mask & (1UL << attr))
-							glVertexAttribIFormat((GLuint)attr, 1, GL_UNSIGNED_INT, 0);
-						else
-							glVertexAttribFormat((GLuint)attr, 4, GL_FLOAT, GL_FALSE, 0);
-						glVertexAttribBinding((GLuint)attr, 0);
-					}
-					else
-					{
-						glDisableVertexAttribArray((GLuint)attr);
-						if (packed_mask & (1UL << attr))
-							glVertexAttribI4ui((GLuint)attr, 0, 0, 0, 1);
-						else
-							glVertexAttrib4fv((GLuint)attr, device.attributes[attr]);
-					}
-				}
 				glUseProgramStages(device.program_pipeline, GL_VERTEX_SHADER_BIT, entry->program);
+				precompile_warm_set_attribs(enabled_mask, packed_mask, bgra_mask);
 				glDrawArrays(GL_TRIANGLES, 0, 3);
+				if (!packed_mask && (enabled_mask != ((1UL << XGPU_VERTEX_ATTRIBUTE_COUNT) - 1) || bgra_mask))
+				{
+					/* also warm the all-enabled float immediate_array layout for
+					shaders used by D3DDevice_End() */
+					precompile_warm_set_attribs((1UL << XGPU_VERTEX_ATTRIBUTE_COUNT) - 1, 0, 0);
+					glDrawArrays(GL_TRIANGLES, 0, 3);
+				}
 				entry->warmed_generation = precompile_warm.generation;
 				warmed++;
 			}
@@ -8751,6 +8768,30 @@ void WINAPI D3DDevice_End(void)
 #ifdef HALO_WEB
 	vertex_array_cache_bind(NULL);
 #endif
+#ifndef HALO_GLES
+	/* Desktop GL: always bind one fixed all-enabled VAO (immediate_array)
+	directly over device.immediate_vertices, which already holds all 16
+	attributes per vertex. Repacking per device.immediate_written saves a few
+	dozen bytes on 4-vertex UI quads but switches the VAO's enabled-attribute
+	bitmask, forcing desktop drivers (NVIDIA) to recompile vertex shaders
+	mid-frame based on GL state. */
+	offset = stream_upload(device.immediate_vertices, count * stride);
+	{
+		static struct vertex_array_entry *immediate_array;
+
+		if (!immediate_array)
+		{
+			struct vertex_layout layout;
+
+			memset(&layout, 0, sizeof(layout));
+			for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
+				layout_attribute(&layout, index, 0, 4, GL_FLOAT, GL_FALSE, FALSE, index * 4 * sizeof(float));
+			immediate_array = vertex_array_get(&layout);
+		}
+		state_vertex_array(immediate_array);
+		state_vertex_buffer(0, device.stream_buffer, offset, (GLsizei)stride);
+	}
+#else
 	{
 		/* Only the registers written since Begin are uploaded, one after
 		another in each vertex; the others are constants (most draws write 3
@@ -8794,7 +8835,6 @@ void WINAPI D3DDevice_End(void)
 						attribute_size);
 				}
 			}
-#ifdef HALO_GLES
 			offset = stream_upload_aligned(packed, count * vertex_size, vertex_size);
 			first_vertex = offset / vertex_size;
 			for (slot = 0; slot < register_count; slot++)
@@ -8802,39 +8842,6 @@ void WINAPI D3DDevice_End(void)
 				state_attribute_stream(registers[slot], 0, device.stream_buffer, 4, GL_FLOAT, GL_FALSE, FALSE,
 					(GLsizei)vertex_size, 0, slot * attribute_size);
 			}
-#else
-			offset = stream_upload(packed, count * vertex_size);
-			{
-				/* (the vertex array of the last few sets of registers) */
-				static struct
-				{
-					unsigned long written;
-					struct vertex_array_entry *entry;
-				} arrays[8];
-				static unsigned long next_array;
-				struct vertex_array_entry *entry = NULL;
-
-				for (slot = 0; slot < 8; slot++)
-				{
-					if (arrays[slot].entry && arrays[slot].written == device.immediate_written)
-						entry = arrays[slot].entry;
-				}
-				if (!entry)
-				{
-					struct vertex_layout layout;
-
-					memset(&layout, 0, sizeof(layout));
-					for (slot = 0; slot < register_count; slot++)
-						layout_attribute(&layout, registers[slot], 0, 4, GL_FLOAT, GL_FALSE, FALSE, slot * attribute_size);
-					entry = vertex_array_get(&layout);
-					arrays[next_array % 8].written = device.immediate_written;
-					arrays[next_array % 8].entry = entry;
-					next_array++;
-				}
-				state_vertex_array(entry);
-				state_vertex_buffer(0, device.stream_buffer, offset, (GLsizei)vertex_size);
-			}
-#endif
 			for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
 			{
 				if (!(device.immediate_written & (1UL << index)))
@@ -8858,34 +8865,17 @@ void WINAPI D3DDevice_End(void)
 				state_attribute_stream(index, 0, device.stream_buffer, 4, GL_FLOAT, GL_FALSE, FALSE,
 					(GLsizei)attribute_size, offset, index * count * attribute_size);
 			}
-#elif defined(HALO_GLES)
+#else
 			offset = stream_upload(device.immediate_vertices, count * stride);
 			for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
 			{
 				state_attribute_stream(index, 0, device.stream_buffer, 4, GL_FLOAT, GL_FALSE, FALSE, (GLsizei)stride,
 					offset, index * 4 * sizeof(float));
 			}
-#else
-			offset = stream_upload(device.immediate_vertices, count * stride);
-			{
-				/* every attribute four floats, one after another */
-				static struct vertex_array_entry *immediate_array;
-
-				if (!immediate_array)
-				{
-					struct vertex_layout layout;
-
-					memset(&layout, 0, sizeof(layout));
-					for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
-						layout_attribute(&layout, index, 0, 4, GL_FLOAT, GL_FALSE, FALSE, index * 4 * sizeof(float));
-					immediate_array = vertex_array_get(&layout);
-				}
-				state_vertex_array(immediate_array);
-				state_vertex_buffer(0, device.stream_buffer, offset, (GLsizei)stride);
-			}
 #endif
 		}
 	}
+#endif
 	if (type == D3DPT_QUADLIST)
 	{
 		unsigned long index_count;
