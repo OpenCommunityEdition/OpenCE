@@ -985,37 +985,84 @@ static void emit_schi_shader(
 	}
 }
 
+enum
+{
+	PRECOMPILE_SOTR_STAGE_INPUTS = 25,
+	PRECOMPILE_SOTR_STAGE_INPUT_MAPPINGS = 8,
+	PRECOMPILE_SOTR_STAGE_OUTPUTS = 9,
+	PRECOMPILE_SOTR_STAGE_OUTPUT_MAPPINGS = 6,
+	PRECOMPILE_SOTR_STAGE_OUTPUT_FUNCTIONS = 2,
+};
+
 struct precompile_sotr_stage
 {
 	word flags;
 	byte reserved_before_color1[42];
 	real_argb_color color1;
-	byte reserved_after_color1[52];
+	short color_input_A;
+	short color_input_A_mapping;
+	short color_input_B;
+	short color_input_B_mapping;
+	short color_input_C;
+	short color_input_C_mapping;
+	short color_input_D;
+	short color_input_D_mapping;
+	short color_output_AB;
+	short color_output_AB_function;
+	short color_output_CD;
+	short color_output_CD_function;
+	short color_output_AB_CD_mux_sum;
+	short color_output_mapping;
+	short alpha_input_A;
+	short alpha_input_A_mapping;
+	short alpha_input_B;
+	short alpha_input_B_mapping;
+	short alpha_input_C;
+	short alpha_input_C_mapping;
+	short alpha_input_D;
+	short alpha_input_D_mapping;
+	short alpha_output_A;
+	short alpha_output_B;
+	short alpha_output_C;
+	short alpha_output_mapping;
 };
 
 typedef char precompile_sotr_stage_color1_offset_assert[
 	offsetof(struct precompile_sotr_stage, color1) == 0x2C ? 1 : -1];
+typedef char precompile_sotr_stage_alpha_map_offset_assert[
+	offsetof(struct precompile_sotr_stage, alpha_output_mapping) == 0x6E ? 1 : -1];
 typedef char precompile_sotr_stage_size_assert[
 	sizeof(struct precompile_sotr_stage) == 0x70 ? 1 : -1];
 
-static boolean sotr_stages_have_valid_color1(const struct precompile_sotr_definition *sotr)
+static boolean sotr_stage_enums_valid(const struct precompile_sotr_stage *s)
 {
-	short i, count = (short)MIN(sotr->stages.count, PRECOMPILE_MAXIMUM_GENERIC_STAGES);
-
-	for (i = 0; i < count; i++)
-	{
-		const struct precompile_sotr_stage *stage = TAG_BLOCK_GET_ELEMENT(
-			&sotr->stages, i, struct precompile_sotr_stage);
-
-		if (!stage)
-			return FALSE;
-		if (!(stage->color1.alpha >= 0.0f && stage->color1.alpha <= 1.0f &&
-			stage->color1.red >= 0.0f && stage->color1.red <= 1.0f &&
-			stage->color1.green >= 0.0f && stage->color1.green <= 1.0f &&
-			stage->color1.blue >= 0.0f && stage->color1.blue <= 1.0f))
-			return FALSE;
-	}
-	return TRUE;
+	return
+		s->color_input_A >= 0 && s->color_input_A < PRECOMPILE_SOTR_STAGE_INPUTS &&
+		s->color_input_B >= 0 && s->color_input_B < PRECOMPILE_SOTR_STAGE_INPUTS &&
+		s->color_input_C >= 0 && s->color_input_C < PRECOMPILE_SOTR_STAGE_INPUTS &&
+		s->color_input_D >= 0 && s->color_input_D < PRECOMPILE_SOTR_STAGE_INPUTS &&
+		s->color_input_A_mapping >= 0 && s->color_input_A_mapping < PRECOMPILE_SOTR_STAGE_INPUT_MAPPINGS &&
+		s->color_input_B_mapping >= 0 && s->color_input_B_mapping < PRECOMPILE_SOTR_STAGE_INPUT_MAPPINGS &&
+		s->color_input_C_mapping >= 0 && s->color_input_C_mapping < PRECOMPILE_SOTR_STAGE_INPUT_MAPPINGS &&
+		s->color_input_D_mapping >= 0 && s->color_input_D_mapping < PRECOMPILE_SOTR_STAGE_INPUT_MAPPINGS &&
+		s->color_output_AB >= 0 && s->color_output_AB < PRECOMPILE_SOTR_STAGE_OUTPUTS &&
+		s->color_output_CD >= 0 && s->color_output_CD < PRECOMPILE_SOTR_STAGE_OUTPUTS &&
+		s->color_output_AB_CD_mux_sum >= 0 && s->color_output_AB_CD_mux_sum < PRECOMPILE_SOTR_STAGE_OUTPUTS &&
+		s->color_output_mapping >= 0 && s->color_output_mapping < PRECOMPILE_SOTR_STAGE_OUTPUT_MAPPINGS &&
+		s->color_output_AB_function >= 0 && s->color_output_AB_function < PRECOMPILE_SOTR_STAGE_OUTPUT_FUNCTIONS &&
+		s->color_output_CD_function >= 0 && s->color_output_CD_function < PRECOMPILE_SOTR_STAGE_OUTPUT_FUNCTIONS &&
+		s->alpha_input_A >= 0 && s->alpha_input_A < PRECOMPILE_SOTR_STAGE_INPUTS &&
+		s->alpha_input_B >= 0 && s->alpha_input_B < PRECOMPILE_SOTR_STAGE_INPUTS &&
+		s->alpha_input_C >= 0 && s->alpha_input_C < PRECOMPILE_SOTR_STAGE_INPUTS &&
+		s->alpha_input_D >= 0 && s->alpha_input_D < PRECOMPILE_SOTR_STAGE_INPUTS &&
+		s->alpha_input_A_mapping >= 0 && s->alpha_input_A_mapping < PRECOMPILE_SOTR_STAGE_INPUT_MAPPINGS &&
+		s->alpha_input_B_mapping >= 0 && s->alpha_input_B_mapping < PRECOMPILE_SOTR_STAGE_INPUT_MAPPINGS &&
+		s->alpha_input_C_mapping >= 0 && s->alpha_input_C_mapping < PRECOMPILE_SOTR_STAGE_INPUT_MAPPINGS &&
+		s->alpha_input_D_mapping >= 0 && s->alpha_input_D_mapping < PRECOMPILE_SOTR_STAGE_INPUT_MAPPINGS &&
+		s->alpha_output_A >= 0 && s->alpha_output_A < PRECOMPILE_SOTR_STAGE_OUTPUTS &&
+		s->alpha_output_B >= 0 && s->alpha_output_B < PRECOMPILE_SOTR_STAGE_OUTPUTS &&
+		s->alpha_output_C >= 0 && s->alpha_output_C < PRECOMPILE_SOTR_STAGE_OUTPUTS &&
+		s->alpha_output_mapping >= 0 && s->alpha_output_mapping < PRECOMPILE_SOTR_STAGE_OUTPUT_MAPPINGS;
 }
 
 static void emit_sotr_shader(
@@ -1023,20 +1070,42 @@ static void emit_sotr_shader(
 	struct shader *shader)
 {
 	struct precompile_sotr_definition *sotr = (struct precompile_sotr_definition *)shader;
+	struct precompile_sotr_definition sotr_copy;
+	struct precompile_sotr_stage stages_copy[PRECOMPILE_MAXIMUM_GENERIC_STAGES];
 	struct pixel_shader_definition base_ps, ps;
 	struct halo_precompile_pixel_shader spec;
 	short vs_indices[6];
 	unsigned long vs_count;
-	short stage_count;
+	short i, raw_stage_count, stage_count;
 	unsigned long alpha_test;
 
 	if (sotr->maps.count <= 0 && sotr->stages.count <= 0)
 		return;
 	if (sotr->maps.count < 0 || sotr->stages.count < 0)
 		return;
-	if (!sotr_stages_have_valid_color1(sotr))
-		return;
-	shader_transparent_generic_create(shader, &base_ps);
+	/* Copy stages into a local scratch buffer, validate all enum ranges that
+	shader_transparent_generic_create() asserts on (protecting debug builds
+	from malformed unused CE tags), and zero runtime-only color1 (ps_c1 is
+	stripped from the shader key anyway, so out-of-range color1 floats never
+	skip valid shaders or trip real_argb_color_to_pixel32 assertions). */
+	sotr_copy = *sotr;
+	raw_stage_count = (short)MIN(sotr->stages.count, PRECOMPILE_MAXIMUM_GENERIC_STAGES);
+	for (i = 0; i < raw_stage_count; i++)
+	{
+		const struct precompile_sotr_stage *stage = TAG_BLOCK_GET_ELEMENT(
+			&sotr->stages, i, struct precompile_sotr_stage);
+
+		if (!stage || !sotr_stage_enums_valid(stage))
+			return;
+		stages_copy[i] = *stage;
+		csmemset(&stages_copy[i].color1, 0, sizeof(stages_copy[i].color1));
+	}
+	if (raw_stage_count > 0)
+	{
+		sotr_copy.stages.count = raw_stage_count;
+		sotr_copy.stages.address = stages_copy;
+	}
+	shader_transparent_generic_create((struct shader *)&sotr_copy, &base_ps);
 	stage_count = (short)FLOOR(
 		MIN(sotr->stages.count, PRECOMPILE_MAXIMUM_GENERIC_STAGES), 1);
 	alpha_test = TEST_FLAG(sotr->flags, PRECOMPILE_TRANSPARENT_ALPHA_TESTED_BIT) ?
@@ -2169,7 +2238,7 @@ static void precompile_fixed_screen_effects_hud_ui(const struct halo_precompile_
 	init_spec_from_ps(&spec, &ps, 0, 0);
 	submit_ps_with_vs(&spec, settings, hud_vs, 1);
 
-	/* Text (rasterizer_xbox_text.c:379-423, covers both alpha_test=0 and inherited alpha_test=5) */
+	/* Text (rasterizer_xbox_text.c:379-423, covers both alpha_test=0 and inherited D3DCMP_GREATER) */
 	for (at = 0; at < 2; at++)
 	{
 		csmemset(&ps, 0, sizeof(ps));
@@ -2215,7 +2284,7 @@ static void precompile_fixed_screen_effects_hud_ui(const struct halo_precompile_
 	init_spec_from_ps(&spec, &ps, 0, 0);
 	submit_ps_with_vs(&spec, settings, widget_vs, NUMBEROF(widget_vs));
 
-	/* Loading screen progress bar (progress_bar.c:2218-2241, fixed-function VS, at=0/5) */
+	/* Loading screen progress bar (progress_bar.c:2218-2241, fixed-function VS, at=0/D3DCMP_GREATER) */
 	for (at = 0; at < 2; at++)
 	{
 		csmemset(&ps, 0, sizeof(ps));

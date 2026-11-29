@@ -716,6 +716,25 @@ void nv2a_pixel_shader_key_canonicalize(struct nv2a_pixel_shader_key *key)
 	BOOL debug_expression = *config_string("debug.gpu_debug_expression") != 0;
 	int stage;
 
+	/* ---- normalize caller-supplied non-combiner fields */
+	key->fog_enable = key->fog_enable != 0;
+	key->mcc_bump_attenuation = key->mcc_bump_attenuation != 0;
+	key->coverage_alpha = key->coverage_alpha != 0;
+	key->point_threshold = key->point_threshold != 0;
+	key->ce_meter_channels = key->ce_meter_channels != 0;
+#ifdef HALO_GLES
+	key->count_samples = key->count_samples != 0;
+#else
+	key->count_samples = 0;
+#endif
+	key->pad[0] = 0;
+	key->pad[1] = 0;
+	for (stage = 0; stage < 4; stage++)
+	{
+		key->alpha_kill[stage] = key->alpha_kill[stage] != 0;
+		key->color_sign[stage] &= 0x0f;
+	}
+
 	/* ---- the final combiner: what it reads */
 	if (combiner_count > 8)
 		combiner_count = 8;

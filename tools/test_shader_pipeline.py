@@ -450,6 +450,32 @@ static void test_sso_varying_interface(void)
 	free(fs_glsl);
 }
 
+static void test_self_normalizing_canonicalize(void)
+{
+	struct nv2a_pixel_shader_key k, ref;
+
+	memset(&k, 0, sizeof(k));
+	k.texture_modes = 1;
+	k.combiner_state[D3DRS_PSCOMBINERCOUNT] = 1;
+	k.combiner_state[D3DRS_PSFINALCOMBINERINPUTSABCD] = 0x00000008;
+	k.combiner_state[D3DRS_PSFINALCOMBINERINPUTSEFG] = 0x00001800;
+	ref = k;
+	ref.fog_enable = 1;
+	ref.alpha_kill[0] = 1;
+	ref.color_sign[0] = 0x05;
+	k.fog_enable = 7;
+	k.alpha_kill[0] = 5;
+	k.color_sign[0] = 0xF5;
+	k.pad[0] = 0xAA;
+	k.pad[1] = 0xBB;
+#ifndef HALO_GLES
+	k.count_samples = 1;
+#endif
+	nv2a_pixel_shader_key_canonicalize(&k);
+	nv2a_pixel_shader_key_canonicalize(&ref);
+	CHECK(memcmp(&k, &ref, sizeof(k)) == 0, "canonicalize self-normalizes booleans, padding, color_sign, count_samples");
+}
+
 int main(void)
 {
 	test_idempotency_randomized();
@@ -459,6 +485,7 @@ int main(void)
 	test_debug_flags_preserved();
 	test_audit_regressions();
 	test_sso_varying_interface();
+	test_self_normalizing_canonicalize();
 	if (failures)
 		return 1;
 	printf("ALL OK\n");
@@ -584,6 +611,7 @@ def test_shader_pipeline_variants(tmp_path, name, defines):
 @pytest.mark.parametrize("name,defines", [
     ("desktop_sso_syntax", []),
     ("gles300_syntax", ["-DHALO_GLES=1"]),
+    ("android_gles300_syntax", ["-DHALO_GLES=1", "-DHALO_ANDROID=1"]),
     ("webgl2_syntax", ["-DHALO_GLES=1", "-DHALO_WEB=1"]),
 ])
 def test_d3d8_gl_cross_platform_syntax(tmp_path, name, defines):
@@ -606,6 +634,53 @@ def test_d3d8_gl_cross_platform_syntax(tmp_path, name, defines):
         str(ROOT / "port/linux/src/nv2a_psh.c"),
         str(ROOT / "port/linux/src/nv2a_vsh.c"),
         str(ROOT / "port/linux/src/xgpu_post.c"),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_shader_precompile_syntax():
+    compiler = shutil.which(os.environ.get("CC", "clang"))
+    if not compiler:
+        pytest.skip("clang required")
+    if os.name == "nt":
+        target = ["--target=i686-pc-windows-msvc"]
+        platform_flags = [
+            "-D_USE_32BIT_TIME_T", "-D_CRT_SECURE_NO_WARNINGS",
+            "-include", str(ROOT / "port/windows/include/halo_windows_prefix.h"),
+            "-I", str(ROOT / "port/windows/include/crt"),
+            "-I", str(ROOT / "port/windows/include"),
+        ]
+    else:
+        target = ["-m32"]
+        platform_flags = [
+            "-include", str(ROOT / "port/linux/include/halo_linux_prefix.h"),
+            "-I", str(ROOT / "port/linux/include"),
+        ]
+    cmd = [
+        compiler, *target, "-fsyntax-only", "-std=gnu89", "-fms-extensions",
+        "-Wall", "-Werror", "-Wno-unused-function", "-Wno-unused-variable",
+        "-Wno-unknown-pragmas", "-Wno-microsoft-anon-tag", "-Wno-pragma-pack",
+        "-Wno-ignored-attributes", "-Wno-duplicate-decl-specifier",
+        "-Wno-missing-braces", "-Wno-ignored-pragmas", "-Wno-visibility", "-Wno-c99-compat",
+        "-Wno-microsoft-enum-forward-reference", "-Wno-language-extension-token",
+        "-Wno-nonportable-include-path",
+        "-Dxbox",
+        *platform_flags,
+        "-iquote", str(ROOT / "port/linux/include"),
+        "-iquote", str(ROOT / "port/linux/game"),
+        "-I", str(ROOT / "source"),
+        "-I", str(ROOT / "source/cseries"),
+        "-I", str(ROOT / "source/cache"),
+        "-I", str(ROOT / "source/math"),
+        "-I", str(ROOT / "source/memory"),
+        "-I", str(ROOT / "source/shaders"),
+        "-I", str(ROOT / "source/tag_files"),
+        "-I", str(ROOT / "source/rasterizer"),
+        "-I", str(ROOT / "source/bitmaps"),
+        "-I", str(ROOT / "source/interface"),
+        "-I", str(ROOT / "port/include/xdk"),
+        str(ROOT / "port/linux/game/shader_precompile.c"),
     ]
     res = subprocess.run(cmd, capture_output=True, text=True)
     assert res.returncode == 0, res.stdout + res.stderr
