@@ -1205,11 +1205,13 @@ static void cache_file_windows_thread_proc(
 			{
 				struct cache_file_request *request = cache_request_get(request_index);
 
+				/* port: prefer blocking requests, then lowest file offset */
 				if (request->pending &&
 					!request->running &&
 					(!best_request ||
-						(best_request->blocking > request->blocking &&
-						best_request->overlapped.Offset > request->overlapped.Offset)))
+						request->blocking > best_request->blocking ||
+						(request->blocking == best_request->blocking &&
+						request->overlapped.Offset < best_request->overlapped.Offset)))
 				{
 					best_request = request;
 				}

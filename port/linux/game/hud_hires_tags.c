@@ -405,8 +405,9 @@ long hud_hires_asset_stock_custom_edition(
 	{
 		struct bitmap_data *bitmap = hires_bitmaps[index].bitmap;
 
-		if (hires_bitmaps[index].asset == asset && hud_hires_bitmap_resident(bitmap) &&
-			(unsigned long)bitmap->base_address == address && bitmap->width == width && bitmap->height == height)
+		if (hires_bitmaps[index].asset == asset &&
+			(unsigned long)bitmap->base_address == address && bitmap->width == width && bitmap->height == height &&
+			hud_hires_bitmap_resident(bitmap))
 		{
 			return hires_bitmaps[index].stock_custom_edition;
 		}
@@ -426,10 +427,10 @@ long hud_hires_asset_at(
 	{
 		struct bitmap_data *bitmap = hires_bitmaps[index].bitmap;
 
-		if (hud_hires_bitmap_resident(bitmap) &&
-			(unsigned long)bitmap->base_address == address &&
+		if ((unsigned long)bitmap->base_address == address &&
 			bitmap->width == width &&
-			bitmap->height == height)
+			bitmap->height == height &&
+			hud_hires_bitmap_resident(bitmap))
 		{
 			return hires_bitmaps[index].asset;
 		}
@@ -445,8 +446,9 @@ long hud_hires_upscale_at(unsigned long address, long width, long height)
 	for (index = 0; index < ce_stock_bitmap_count; index++)
 	{
 		struct bitmap_data const *bitmap = ce_stock_bitmaps[index].bitmap;
-		if (hud_hires_bitmap_resident(bitmap) && (unsigned long)bitmap->base_address == address &&
+		if ((unsigned long)bitmap->base_address == address &&
 			bitmap->width == width && bitmap->height == height &&
+			hud_hires_bitmap_resident(bitmap) &&
 			hud_hires_ce_stock_matches(ce_stock_bitmaps[index].signature, address, width, height,
 				(unsigned long)bitmap_mipmap_get_pixel_data_size(bitmap, 0)))
 			return 4;
@@ -456,8 +458,9 @@ long hud_hires_upscale_at(unsigned long address, long width, long height)
 	{
 		struct bitmap_data const *bitmap = upscale_bitmaps[index].bitmap;
 
-		if (hud_hires_bitmap_resident(bitmap) && (unsigned long)bitmap->base_address == address &&
-			bitmap->width == width && bitmap->height == height)
+		if ((unsigned long)bitmap->base_address == address &&
+			bitmap->width == width && bitmap->height == height &&
+			hud_hires_bitmap_resident(bitmap))
 			return upscale_bitmaps[index].kind;
 	}
 	return FALSE;

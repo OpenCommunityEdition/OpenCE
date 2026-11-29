@@ -1771,6 +1771,12 @@ void WINAPI D3DDevice_SetVerticalBlankCallback(D3DCALLBACK callback)
 }
 
 static void front_buffer_take(void);
+static BOOL loading_screen_pulsing = FALSE;
+
+void halo_loading_screen_set_pulsing(int pulsing)
+{
+	loading_screen_pulsing = pulsing ? TRUE : FALSE;
+}
 
 void WINAPI D3DDevice_BlockUntilVerticalBlank(void)
 {
@@ -1779,6 +1785,10 @@ void WINAPI D3DDevice_BlockUntilVerticalBlank(void)
 	/* (the loading screen's last call: its frame, for the next frame's
 	trails) */
 	front_buffer_take();
+	/* Synchronous loading-screen pulses pace themselves; sleeping on the 60 Hz
+	vertical blank timer stalls map-load / texture pre-upload work. */
+	if (loading_screen_pulsing)
+		return;
 
 	vertical_blank_start();
 	pthread_mutex_lock(&vertical_blank_lock);
@@ -3548,6 +3558,20 @@ void WINAPI D3DDevice_SetPalette(DWORD stage, D3DPalette *palette)
 {
 	if (stage < D3DTSS_MAXSTAGES)
 		device.palettes[stage] = palette;
+}
+
+int halo_texture_prepare(const void *d3d_texture)
+{
+	const D3DBaseTexture *texture = (const D3DBaseTexture *)d3d_texture;
+	const D3DCOLOR *palette;
+
+	if (!device.gl_ready || !texture || !texture->Data)
+		return 0;
+	if (xgpu_render_target_find(texture->Data))
+		return 0;
+	palette = device.palettes[0] && device.palettes[0]->Data ?
+		(const D3DCOLOR *)PLATFORM_PHYSICAL_TO_VIRTUAL(device.palettes[0]->Data) : NULL;
+	return xgpu_texture_prepare((const DWORD *)texture, palette);
 }
 
 void WINAPI D3DDevice_SetPixelShaderProgram(D3DPIXELSHADERDEF *definition)
@@ -7973,7 +7997,8 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 		platform_video_swap();
 #ifndef HALO_GLES
-		frame_pacing_wait();
+		if (!loading_screen_pulsing)
+			frame_pacing_wait();
 		visibility_read_batch();
 #endif
 		xgpu_gl_state_invalidate();

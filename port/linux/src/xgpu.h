@@ -236,7 +236,15 @@ unsigned long xgpu_texture_level_pitch(const struct xgpu_texture_description *de
 from guest memory as needed; *target receives GL_TEXTURE_2D etc. */
 GLuint xgpu_texture_get(const DWORD *resource, const D3DCOLOR *palette, GLenum *target,
 	struct xgpu_texture_description *description);
+/* Pre-upload a texture header without triggering lazy high-res HUD PNG decode
+or CPU HUD upscaling for sheets that may never be drawn. Returns non-zero if
+the texture is prepared and GPU-resident (0 if skipped or failed). */
+int xgpu_texture_prepare(const DWORD *resource, const D3DCOLOR *palette);
 void xgpu_texture_cache_begin_frame(void);
+/* explicit lifetime for textures owned by xbox_texture_cache.c */
+void xgpu_texture_cache_set_resident_range(const void *base, unsigned long size);
+void xgpu_texture_cache_flush_resident(void);
+void xgpu_texture_cache_forget_header(const DWORD *resource);
 /* (debug.gpu_stats) a texture of this many bytes uploaded to GL (d3d8_gl.c) */
 void xgpu_statistics_texture_upload(unsigned long bytes);
 

@@ -185,6 +185,7 @@ struct game_options;
 #include "units/bipeds.h" /* port: bipeds_riding_latch */
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 #include "mcc_loading.h" /* port: port/linux/game/mcc_loading.c */
+#include "loading_screen.h" /* port: port/linux/game/loading_screen.c */
 #ifdef HALO_PROFILE
 #include "profile_console.h" /* port: port/linux/game/profile_console.c */
 #endif
@@ -641,13 +642,20 @@ boolean game_load(
 
 	random_seed_debug_log(TRUE);
 	mcc_loading_begin(options->map_name); /* port: no-op for Xbox/CE loads */
+	loading_screen_begin(FALSE); /* port: deferred for Xbox/CE, no-op if MCC already started */
 	csmemcpy(&game_globals->options, options, sizeof(*options));
 	if (scenario_load(options->map_name))
 	{
 		game_globals->map_loaded = TRUE;
+		mcc_loading_end(TRUE); /* port: MCC manages its own loading/pre-upload lifecycle */
+		loading_screen_set_progress(0.25f);
+	}
+	else
+	{
+		mcc_loading_end(FALSE); /* port: includes failed MCC loads */
+		loading_screen_end(FALSE);
 	}
 
-	mcc_loading_end(game_globals->map_loaded); /* port: includes failed MCC loads */
 	return game_globals->map_loaded;
 }
 
@@ -722,6 +730,7 @@ void game_initialize_for_new_map(
 	from now on go elsewhere, port/linux/game/network_objects.c) */
 	network_objects_placed();
 	ui_widgets_safe_to_load(TRUE);
+	loading_screen_end(TRUE); /* port: close map-load progress bar */
 
 	return;
 }
@@ -889,6 +898,8 @@ void game_precache_new_map(
 			ui_widgets_close_all();
 			if (map_status == _cached_map_file_failed)
 				display_error_damaged_media();
+			else
+				loading_screen_note_precached(); /* port: keep loading screen visible into game_load */
 			cache_files_precache_map_end();
 			match_assert(
 				"c:\\halo\\SOURCE\\game\\game.c",

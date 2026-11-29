@@ -196,6 +196,7 @@ symbols in this file:
 #include "structures/structure_bsp_definitions.h"
 #include "units/units.h"
 #include "structure_culling.h" /* port: port/linux/game/structure_culling.c */
+#include "texture_preupload.h" /* port: port/linux/game/texture_preupload.c */
 #include "rasterizer/rasterizer.h" /* port: rasterizer_lights_reset_for_new_structure_bsp */
 
 /* ---------- constants */
@@ -1175,7 +1176,11 @@ boolean scenario_switch_structure_bsp(
 			if (had_old_structure_bsp)
 			{
 				if (result)
+				{
 					objects_clear_activating_cluster();
+					/* port: pre-upload the new BSP's textures during the BSP switch. */
+					texture_preupload_structure_bsp();
+				}
 				scenario_call_reconnect_to_structure_bsp_procs();
 			}
 		}

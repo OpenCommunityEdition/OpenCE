@@ -20,6 +20,7 @@ struct collision_bsp { int unused; };
 #define main_goto_main_menu() CHECK(FALSE, "original BSP should recover")
 #define structure_culling_structure_bsp_loaded() ((void)0)
 #define rasterizer_lights_reset_for_new_structure_bsp() ((void)0)
+#define texture_preupload_structure_bsp() ((void)0)
 
 enum { _pvs_activation_normal, _pvs_activation_object, _pvs_activation_cluster };
 static struct { short pvs_activation_type; } activation, *object_globals = &activation;

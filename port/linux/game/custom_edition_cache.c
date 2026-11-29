@@ -55,18 +55,11 @@ after the largest map it takes, bitmaps.map, sounds.map */
 #define COMBINED_SOUNDS_OFFSET 0x60000000UL
 #define COMBINED_OFFSET_LIMIT 0x80000000UL
 
-/* The renderer write-protects the memory it has made textures of and learns
-of changes to it from the faults writes take (port/linux/src/memory_watch.c);
-the kernel fails a read into such memory instead of faulting. Reads for the
-game therefore land here first and are copied, as the platform's own file
-layer does (port/linux/src/xbox_files.c, read_at). */
-#define READ_STAGING_BYTES 0x10000
-
 /* ---------- structures */
 
 struct custom_edition_file
 {
-	FILE *stream;
+	HANDLE handle;
 	struct cache_file_source source;
 };
 
@@ -90,7 +83,6 @@ struct custom_edition_cache_globals
 	struct custom_edition_file resource_files[NUMBER_OF_RESOURCE_MAP_TYPES];
 	struct resource_map resource_map_storage[NUMBER_OF_RESOURCE_MAP_TYPES];
 	struct resource_map *resource_maps[NUMBER_OF_RESOURCE_MAP_TYPES];
-	byte read_staging[READ_STAGING_BYTES];
 };
 
 /* ---------- globals */
@@ -122,29 +114,39 @@ static int custom_edition_file_read(
 	uint32_t size,
 	void *buffer)
 {
-	FILE *stream = context;
+	HANDLE handle = (HANDLE)context;
+	OVERLAPPED overlapped;
+	DWORD bytes_read = 0;
 
-	return fseek(stream, (long)offset, SEEK_SET) == 0 && fread(buffer, 1, size, stream) == size;
+	if (!size)
+		return 1;
+	memset(&overlapped, 0, sizeof(overlapped));
+	overlapped.Offset = offset;
+	return ReadFile(handle, buffer, size, &bytes_read, &overlapped) && bytes_read == size;
 }
 
 static boolean custom_edition_file_open(
 	struct custom_edition_file *file,
 	char const *path)
 {
-	long size;
+	HANDLE handle;
+	DWORD size, high = 0;
 
-	file->stream = fopen(path, "rb");
-	if (!file->stream)
+	handle = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (handle == INVALID_HANDLE_VALUE || !handle)
 	{
+		file->handle = NULL;
 		return FALSE;
 	}
-	if (fseek(file->stream, 0, SEEK_END) != 0 || (size = ftell(file->stream)) < 0)
+	size = GetFileSize(handle, &high);
+	if (high != 0 || (size == INVALID_FILE_SIZE && GetLastError() != ERROR_SUCCESS))
 	{
-		fclose(file->stream);
-		file->stream = NULL;
+		CloseHandle(handle);
+		file->handle = NULL;
 		return FALSE;
 	}
-	file->source.context = file->stream;
+	file->handle = handle;
+	file->source.context = handle;
 	file->source.read = custom_edition_file_read;
 	file->source.size = (uint32_t)size;
 
@@ -154,10 +156,10 @@ static boolean custom_edition_file_open(
 static void custom_edition_file_close(
 	struct custom_edition_file *file)
 {
-	if (file->stream)
+	if (file->handle)
 	{
-		fclose(file->stream);
-		file->stream = NULL;
+		CloseHandle(file->handle);
+		file->handle = NULL;
 	}
 
 	return;
@@ -631,12 +633,12 @@ static boolean custom_edition_cache_tags_validate(
 	ranges[range_count++].size = report->identity.file_length;
 	ranges[range_count].offset = COMBINED_DECODED_OFFSET;
 	ranges[range_count++].size = custom_edition_sounds_decoded_bytes();
-	if (globals->resource_files[_resource_map_bitmaps].stream)
+	if (globals->resource_files[_resource_map_bitmaps].handle)
 	{
 		ranges[range_count].offset = COMBINED_BITMAPS_OFFSET;
 		ranges[range_count++].size = globals->resource_files[_resource_map_bitmaps].source.size;
 	}
-	if (globals->resource_files[_resource_map_sounds].stream)
+	if (globals->resource_files[_resource_map_sounds].handle)
 	{
 		ranges[range_count].offset = COMBINED_SOUNDS_OFFSET;
 		ranges[range_count++].size = globals->resource_files[_resource_map_sounds].source.size;
@@ -978,7 +980,7 @@ unsigned long custom_edition_map_resource_maps_needed(
 char const *custom_edition_cache_loaded_path(
 	void)
 {
-	return custom_edition_cache_globals.map.stream ? custom_edition_cache_globals.map_path : NULL;
+	return custom_edition_cache_globals.map.handle ? custom_edition_cache_globals.map_path : NULL;
 }
 
 boolean custom_edition_map_file_present(
@@ -1182,9 +1184,9 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 
 	/* the combined offset space serves bitmaps.map and sounds.map after the
 	map itself */
-	if ((globals->resource_files[_resource_map_bitmaps].stream &&
+	if ((globals->resource_files[_resource_map_bitmaps].handle &&
 		globals->resource_files[_resource_map_bitmaps].source.size > COMBINED_SOUNDS_OFFSET - COMBINED_BITMAPS_OFFSET) ||
-		(globals->resource_files[_resource_map_sounds].stream &&
+		(globals->resource_files[_resource_map_sounds].handle &&
 		globals->resource_files[_resource_map_sounds].source.size > COMBINED_OFFSET_LIMIT - COMBINED_SOUNDS_OFFSET))
 	{
 		error(_error_silent, "custom edition: a resource map is too large for this loader");
@@ -1312,7 +1314,6 @@ void custom_edition_cache_read(
 	struct custom_edition_cache_globals *globals = &custom_edition_cache_globals;
 	struct custom_edition_file *file;
 	unsigned long file_offset;
-	long read_bytes;
 	boolean read;
 
 	if ((unsigned long)offset >= COMBINED_SOUNDS_OFFSET)
@@ -1337,19 +1338,12 @@ void custom_edition_cache_read(
 		file_offset = (unsigned long)offset;
 	}
 
-	/* the game reads its map from its main thread only (scenario and
-	structure BSP loading, the texture and sound caches), so the streams and
-	the staging buffer need no lock */
-	read = file->stream && size >= 0;
-	for (read_bytes = 0; read && read_bytes < size; read_bytes += READ_STAGING_BYTES)
+	/* Positioned ReadFile via file->source.read delegates range I/O and
+	contiguous-memory write preparation to xbox_files.c. */
+	read = file->handle && size >= 0;
+	if (read && size > 0)
 	{
-		long chunk_bytes = MIN(size - read_bytes, READ_STAGING_BYTES);
-
-		read = file->source.read(file->source.context, file_offset + read_bytes, (uint32_t)chunk_bytes, globals->read_staging);
-		if (read)
-		{
-			csmemcpy((byte *)buffer + read_bytes, globals->read_staging, chunk_bytes);
-		}
+		read = file->source.read(file->source.context, file_offset, (uint32_t)size, buffer);
 	}
 	if (!read)
 	{

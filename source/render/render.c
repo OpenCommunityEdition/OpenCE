@@ -90,6 +90,7 @@ symbols in this file:
 /* port: static transparent part links for the newly loaded model tags. */
 #include "models/models.h"
 #include "structure_culling.h" /* port: port/linux/game/structure_culling.c */
+#include "texture_preupload.h" /* port: port/linux/game/texture_preupload.c */
 
 /* ---------- constants */
 
@@ -178,6 +179,8 @@ void render_initialize_for_new_map(
 	/* port: preserve retail's energy-then-two-sided-glass compositing. */
 	models_fix_transparent_part_links();
 	render_objects_initialize_for_new_map();
+	/* port: decode and upload map textures before the first frame. */
+	texture_preupload_new_map();
 }
 
 void render_dispose_from_old_map(

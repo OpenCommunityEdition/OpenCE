@@ -645,17 +645,22 @@ long lruv_block_new(
 
 	if (found_hole)
 	{
-		data_iterator_new(&iterator, cache->blocks);
-		while ((block = data_iterator_next(&iterator)) != NULL)
+		/* port: last_used_tick == 0 means the hole spans completely unoccupied
+		pages, so no existing block can overlap it */
+		if (best_hole.last_used_tick != 0)
 		{
-			if (block->first_page_index < best_hole.first_page_index + desired_page_count &&
-				block->first_page_index + block->page_count > best_hole.first_page_index)
+			data_iterator_new(&iterator, cache->blocks);
+			while ((block = data_iterator_next(&iterator)) != NULL)
 			{
-				match_assert(
-					"c:\\halo\\SOURCE\\memory\\lruv_cache.c",
-					375,
-					!cache->locked_block_proc || !cache->locked_block_proc(iterator.index));
-				lruv_block_delete(cache, iterator.datum_index);
+				if (block->first_page_index < best_hole.first_page_index + desired_page_count &&
+					block->first_page_index + block->page_count > best_hole.first_page_index)
+				{
+					match_assert(
+						"c:\\halo\\SOURCE\\memory\\lruv_cache.c",
+						375,
+						!cache->locked_block_proc || !cache->locked_block_proc(iterator.index));
+					lruv_block_delete(cache, iterator.datum_index);
+				}
 			}
 		}
 
@@ -771,6 +776,8 @@ static void lruv_cache_verify(
 
 	match_assert("c:\\halo\\SOURCE\\memory\\lruv_cache.c", 754, cache);
 	match_assert("c:\\halo\\SOURCE\\memory\\lruv_cache.c", 755, cache->signature==LRUV_CACHE_SIGNATURE);
+	/* port: skip O(N) block-list verification in release builds */
+#ifndef HALO_RELEASE
 	data_verify(cache->blocks);
 
 	if (verify_blocks)
@@ -830,6 +837,13 @@ static void lruv_cache_verify(
 			block_index = block->next_block_index;
 		}
 	}
+#else
+	(void)verify_blocks;
+	(void)block_index;
+	(void)block;
+	(void)next_block;
+	(void)previous_block;
+#endif
 
 	return;
 }
