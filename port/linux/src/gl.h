@@ -138,12 +138,14 @@ this list to generate the guest's entry points */
 	X(glEndQuery) \
 	X(glGetQueryObjectuiv) \
 	X(glGetInternalformativ)
-/* entry points of extensions, which a driver may lack: loaded where the
-context has the extension, never required (gl_functions.c). On ES 3.0 and
-3.1 these stand in for glDrawElementsBaseVertex */
+/* optional entry points (extensions or ES 3.0+ features absent in WebGL 2):
+loaded where present, never required (gl_functions.c). */
 #define GL_OPTIONAL_FUNCTIONS(X) \
 	X(glDrawElementsBaseVertexEXT) \
-	X(glDrawElementsBaseVertexOES)
+	X(glDrawElementsBaseVertexOES) \
+	X(glGetProgramBinary) \
+	X(glProgramBinary) \
+	X(glProgramParameteri)
 /* ANDROID_GL_FUNCTIONS_END */
 #else
 #define GL_FUNCTIONS(X) \
@@ -390,6 +392,9 @@ pointers, sees the declarations without these aliases */
 #define glGetProgramiv halo_glGetProgramiv
 #define glGetProgramInfoLog halo_glGetProgramInfoLog
 #define glDeleteProgram halo_glDeleteProgram
+#define glGetProgramBinary halo_glGetProgramBinary
+#define glProgramBinary halo_glProgramBinary
+#define glProgramParameteri halo_glProgramParameteri
 #define glUseProgram halo_glUseProgram
 #define glGetUniformLocation halo_glGetUniformLocation
 #define glUniform1i halo_glUniform1i

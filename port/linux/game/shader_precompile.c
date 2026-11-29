@@ -29,6 +29,8 @@ only the exact vertex shader handles that draw site can bind.
 #include "cseries.h"
 #include "cseries/errors.h"
 #include "cache/cache_files.h"
+#include "scenario/scenario.h"
+#include "scenario/scenario_definitions.h"
 #include "shaders/shader_definitions.h"
 #include "tag_files/tag_groups.h"
 #include "rasterizer/xbox/rasterizer_xbox_pixel_shader.h"
@@ -60,7 +62,25 @@ enum
 	PRECOMPILE_SHADER_TYPE_MODEL = 4,
 	PRECOMPILE_SHADER_TYPE_TRANSPARENT_GENERIC = 5,
 	PRECOMPILE_SHADER_TYPE_TRANSPARENT_CHICAGO = 6,
+	PRECOMPILE_SHADER_TYPE_TRANSPARENT_WATER = 7,
 	PRECOMPILE_SHADER_TYPE_TRANSPARENT_GLASS = 8,
+	PRECOMPILE_SHADER_TYPE_TRANSPARENT_METER = 9,
+	PRECOMPILE_SHADER_TYPE_TRANSPARENT_PLASMA = 10,
+};
+
+struct precompile_map_features
+{
+	boolean is_main_menu;
+	boolean has_senv;
+	boolean has_swat;
+	boolean has_sgla;
+	boolean has_smet;
+	boolean has_spla;
+	boolean has_deca;
+	boolean has_dobj;
+	boolean has_fog;
+	boolean has_lens;
+	boolean has_effe;
 };
 
 enum
@@ -908,35 +928,40 @@ static unsigned long select_transparent_vs_indices(
 {
 	unsigned long n = 0;
 
-	if (TEST_FLAG(flags, PRECOMPILE_TRANSPARENT_FIRST_MAP_SCREENSPACE_BIT))
-	{
-		out[n++] = 35;
-		out[n++] = 62;
-	}
+	/* Exact permutation mapping from shaders.c:291-336 + vertex_shader_translation_tables:
+	env [0..4] = {24, 48, 34, 19, 35}, model [0..5] = {47, 60, 57, 45, 62, 31}. */
 	switch (first_map_type)
 	{
 	case 0:
-		out[n++] = 24;
-		out[n++] = 47;
+		if (TEST_FLAG(flags, PRECOMPILE_TRANSPARENT_FIRST_MAP_SCREENSPACE_BIT))
+		{
+			out[n++] = 48;
+			out[n++] = 60;
+		}
+		else
+		{
+			out[n++] = 24;
+			out[n++] = 47;
+		}
 		break;
 	case 1:
-		out[n++] = 48;
-		out[n++] = 60;
-		break;
-	case 2:
 		out[n++] = 34;
 		out[n++] = 57;
 		break;
-	case 3:
+	case 2:
 		out[n++] = 19;
 		out[n++] = 45;
+		break;
+	case 3:
+		out[n++] = 35;
+		out[n++] = 62;
 		break;
 	default:
 		out[n++] = 24;
 		out[n++] = 47;
 		break;
 	}
-	/* Model/zsprite permutation */
+	/* Lit model transparent permutation (perm 5) */
 	out[n++] = 31;
 	return n;
 }
@@ -1289,7 +1314,9 @@ static void precompile_fixed_water(const struct halo_precompile_settings *settin
 	}
 }
 
-static void precompile_fixed_glass_meter_plasma_cortana(const struct halo_precompile_settings *settings)
+static void precompile_fixed_glass_meter_plasma_cortana(
+	const struct halo_precompile_settings *settings,
+	const struct precompile_map_features *features)
 {
 	static const short glass_tint_vs[2] = { 46, 30 };
 	static const short glass_refl_vs[5] = { 28, 43, 61, 63, 36 };
@@ -1301,6 +1328,8 @@ static void precompile_fixed_glass_meter_plasma_cortana(const struct halo_precom
 	struct halo_precompile_pixel_shader spec;
 	int camo, at, refl_type, bump_none, bump_mask, flash_neg, sb;
 
+	if (features->has_sgla)
+	{
 	/* Glass tint (rasterizer_xbox_transparent_geometry.c:2948-2965) */
 	for (camo = 0; camo < 2; camo++)
 	{
@@ -1394,7 +1423,10 @@ static void precompile_fixed_glass_meter_plasma_cortana(const struct halo_precom
 	ps.final_combiner_inputs_efg = 0x00001C00;
 	init_spec_from_ps(&spec, &ps, PRECOMPILE_D3DCMP_GREATER, 0);
 	submit_ps_with_vs(&spec, settings, glass_diff_vs, NUMBEROF(glass_diff_vs));
+	}
 
+	if (features->has_smet)
+	{
 	/* Transparent meter (rasterizer_xbox_transparent_geometry.c:3484-3516) */
 	for (flash_neg = 0; flash_neg < 2; flash_neg++)
 	{
@@ -1429,7 +1461,10 @@ static void precompile_fixed_glass_meter_plasma_cortana(const struct halo_precom
 			submit_ps_with_vs(&spec, settings, meter_vs, NUMBEROF(meter_vs));
 		}
 	}
+	}
 
+	if (features->has_spla)
+	{
 	/* Transparent plasma (rasterizer_xbox_plasma_energy.c:326-347) */
 	csmemset(&ps, 0, sizeof(ps));
 	ps.texture_modes = 0x00000042; /* 3D, 3D */
@@ -1450,15 +1485,21 @@ static void precompile_fixed_glass_meter_plasma_cortana(const struct halo_precom
 	ps.final_combiner_inputs_efg = 0x1C1C1400;
 	init_spec_from_ps(&spec, &ps, 0, 0);
 	submit_ps_with_vs(&spec, settings, plasma_vs, NUMBEROF(plasma_vs));
+	}
 
+	if (!features->is_main_menu)
+	{
 	/* Cortana depth prepass (rasterizer_xbox_transparent_geometry.c:1342-1344) */
 	csmemset(&ps, 0, sizeof(ps));
 	ps.combiner_count = 1;
 	init_spec_from_ps(&spec, &ps, 0, 0);
 	submit_ps_with_vs(&spec, settings, cortana_vs, NUMBEROF(cortana_vs));
+	}
 }
 
-static void precompile_fixed_effects_decals_shadows(const struct halo_precompile_settings *settings)
+static void precompile_fixed_effects_decals_shadows(
+	const struct halo_precompile_settings *settings,
+	const struct precompile_map_features *features)
 {
 	static const short effect_vs[4] = { 65, 2, 12, 66 };
 	static const short decal_vs[1] = { 1 };
@@ -1469,6 +1510,8 @@ static void precompile_fixed_effects_decals_shadows(const struct halo_precompile
 	struct halo_precompile_pixel_shader spec;
 	int nonlinear, sec_mode, fog_case, layer_mode, blend_case;
 
+	if (features->has_effe)
+	{
 	/* Effects / particles / contrails (rasterizer_xbox_transparent_geometry.c:1772-1895) */
 	for (nonlinear = 0; nonlinear < 2; nonlinear++)
 	{
@@ -1555,7 +1598,10 @@ static void precompile_fixed_effects_decals_shadows(const struct halo_precompile
 			}
 		}
 	}
+	}
 
+	if (features->has_deca)
+	{
 	/* Decals (rasterizer_xbox_decals.c:719-835, ALPHABLENDENABLE = TRUE always) */
 	for (layer_mode = 0; layer_mode < 3; layer_mode++) /* 0=at, 1=normal, 2=fog_hack */
 	{
@@ -1618,8 +1664,10 @@ static void precompile_fixed_effects_decals_shadows(const struct halo_precompile
 			submit_ps_with_vs(&spec, settings, decal_vs, NUMBEROF(decal_vs));
 		}
 	}
+	}
 
-	/* Shadows: model silhouette (tm=0 and tm=1; target 2 is non-MSAA -> samples=0) */
+	/* Shadows: model silhouette (tm=0 and tm=1; target 2 is non-MSAA -> samples=0;
+	render_object_shadows runs unconditionally including on custom 3D ui.map) */
 	for (layer_mode = 0; layer_mode < 2; layer_mode++)
 	{
 		csmemset(&ps, 0, sizeof(ps));
@@ -1661,7 +1709,9 @@ static void precompile_fixed_effects_decals_shadows(const struct halo_precompile
 	submit_ps_with_vs(&spec, settings, shadow_proj_vs, NUMBEROF(shadow_proj_vs));
 }
 
-static void precompile_fixed_fog_detail_sun_camo(const struct halo_precompile_settings *settings)
+static void precompile_fixed_fog_detail_sun_camo(
+	const struct halo_precompile_settings *settings,
+	const struct precompile_map_features *features)
 {
 	static const short fog_world_vs[2] = { 8, 5 };
 	static const short fog_model_vs[1] = { 5 };
@@ -1676,6 +1726,8 @@ static void precompile_fixed_fog_detail_sun_camo(const struct halo_precompile_se
 	struct halo_precompile_pixel_shader spec;
 	int alpha_kill_on, layers, edge_tint;
 
+	if (features->has_fog)
+	{
 	/* Fog screen depth write (no-tex & tex, plus alpha_kill[1] variant on models: environment_fog.c:1408-1467) */
 	for (alpha_kill_on = 0; alpha_kill_on < 2; alpha_kill_on++)
 	{
@@ -1746,7 +1798,10 @@ static void precompile_fixed_fog_detail_sun_camo(const struct halo_precompile_se
 	ps.combiner_count = 1;
 	init_spec_from_ps(&spec, &ps, 0, 0);
 	submit_ps_with_vs(&spec, settings, fog_screen_vs, NUMBEROF(fog_screen_vs));
+	}
 
+	if (features->has_dobj)
+	{
 	/* Detail objects (rasterizer_xbox_detail_objects.c:436-445) */
 	csmemset(&ps, 0, sizeof(ps));
 	ps.texture_modes = 1;
@@ -1759,7 +1814,10 @@ static void precompile_fixed_fog_detail_sun_camo(const struct halo_precompile_se
 	ps.final_combiner_inputs_efg = 0x00001C00;
 	init_spec_from_ps(&spec, &ps, 0, 0);
 	submit_ps_with_vs(&spec, settings, detail_vs, NUMBEROF(detail_vs));
+	}
 
+	if (features->has_lens)
+	{
 	/* Sun glows (rasterizer_xbox_lights.c:296-300, 386-392, 485-496, 884-892, 1043-1054) */
 	csmemset(&ps, 0, sizeof(ps));
 	ps.combiner_count = 1;
@@ -1810,7 +1868,10 @@ static void precompile_fixed_fog_detail_sun_camo(const struct halo_precompile_se
 	ps.final_combiner_inputs_abcd = 0x0000000C;
 	init_spec_from_ps(&spec, &ps, 0, 0);
 	submit_ps_with_vs(&spec, settings, sun_conv_vs, NUMBEROF(sun_conv_vs));
+	}
 
+	if (!features->is_main_menu)
+	{
 	/* Active camouflage: cache copy (active_camouflage.c:387-399) */
 	csmemset(&ps, 0, sizeof(ps));
 	ps.texture_modes = 1;
@@ -1845,12 +1906,22 @@ static void precompile_fixed_fog_detail_sun_camo(const struct halo_precompile_se
 		init_spec_from_ps(&spec, &ps, 0, 0);
 		submit_ps_with_vs(&spec, settings, camo_distort_vs, NUMBEROF(camo_distort_vs));
 	}
+	}
 }
 
-static void precompile_fixed_screen_effects_hud_ui(const struct halo_precompile_settings *settings)
+static void precompile_fixed_screen_effects_hud_ui(
+	const struct halo_precompile_settings *settings,
+	const struct precompile_map_features *features)
 {
-	static const short screen_vs[2] = { 4, 38 };
-	static const short hud_vs[2] = { 4, 3 };
+	/* Exact vertex_shader_table indices from vertex_shader_translation_tables:
+	screen effects (screen_effect.c:699) -> 38;
+	screen flash (screen_effect.c:1532) & motion sensor (motion_sensor.c:197) -> (4,8,0) = 4;
+	dynavobgeom HUD meters & UI/HUD quads (dynavobgeom.c:142-144) -> (4,8,1) = 3;
+	text (text.c:372,430) -> (4,8,0/1) = {4, 3}. */
+	static const short screen_vs[1] = { 38 };
+	static const short screen_perm0_vs[1] = { 4 };
+	static const short screen_perm1_vs[1] = { 3 };
+	static const short text_vs[2] = { 4, 3 };
 	static const short widget_vs[1] = { 56 };
 	static const short ff_vs[1] = { -1 };
 	struct pixel_shader_definition ps;
@@ -1858,6 +1929,8 @@ static void precompile_fixed_screen_effects_hud_ui(const struct halo_precompile_
 	int mode, base_case, le_mode, desat_mode, desat_add, flash_type;
 	int flash_neg, ce_ch, hud_mode, m1, m2, aw, at;
 
+	if (!features->is_main_menu)
+	{
 	/* Screen effect: video pass 0 & pass 1 (screen_effect.c:889-928) */
 	csmemset(&ps, 0, sizeof(ps));
 	ps.texture_modes = 1;
@@ -2007,28 +2080,6 @@ static void precompile_fixed_screen_effects_hud_ui(const struct halo_precompile_
 		}
 	}
 
-	/* Screen flash (rasterizer_xbox_screen_effect.c:1415-1575) */
-	{
-		static const unsigned long flash_rgb[5] =
-			{ 0x01200000, 0x01201140, 0x01201120, 0x01411120, 0x11200000 };
-		static const unsigned long flash_alpha[5] =
-			{ 0x11200000, 0, 0, 0, 0 };
-
-		for (flash_type = 0; flash_type < 5; flash_type++)
-		{
-			csmemset(&ps, 0, sizeof(ps));
-			ps.combiner_count = 1;
-			ps.alpha_inputs[0] = flash_alpha[flash_type];
-			ps.alpha_outputs[0] = 0x00000C00;
-			ps.rgb_inputs[0] = flash_rgb[flash_type];
-			ps.rgb_outputs[0] = 0x00000C00;
-			ps.final_combiner_inputs_abcd = 0x0000000C;
-			ps.final_combiner_inputs_efg = 0x00001C00;
-			init_spec_from_ps(&spec, &ps, 0, 0);
-			submit_ps_with_vs(&spec, settings, hud_vs, 1);
-		}
-	}
-
 	/* HUD meter (rasterizer_xbox_dynavobgeom.c:445-481) */
 	for (flash_neg = 0; flash_neg < 2; flash_neg++)
 	{
@@ -2065,8 +2116,32 @@ static void precompile_fixed_screen_effects_hud_ui(const struct halo_precompile_
 				spec.ce_meter_channels = (unsigned char)ce_ch;
 				spec.coverage_alpha = (hud_mode >= 1) ? 1 : 0;
 				spec.point_threshold = (hud_mode == 2) ? 1 : 0;
-				submit_ps_with_vs(&spec, settings, hud_vs, NUMBEROF(hud_vs));
+				submit_ps_with_vs(&spec, settings, screen_perm1_vs, NUMBEROF(screen_perm1_vs));
 			}
+		}
+	}
+	}
+
+	/* Screen flash (rasterizer_xbox_screen_effect.c:1415-1575; runs unconditionally
+	including scripted fade_in/fade_out on ui.map) */
+	{
+		static const unsigned long flash_rgb[5] =
+			{ 0x01200000, 0x01201140, 0x01201120, 0x01411120, 0x11200000 };
+		static const unsigned long flash_alpha[5] =
+			{ 0x11200000, 0, 0, 0, 0 };
+
+		for (flash_type = 0; flash_type < 5; flash_type++)
+		{
+			csmemset(&ps, 0, sizeof(ps));
+			ps.combiner_count = 1;
+			ps.alpha_inputs[0] = flash_alpha[flash_type];
+			ps.alpha_outputs[0] = 0x00000C00;
+			ps.rgb_inputs[0] = flash_rgb[flash_type];
+			ps.rgb_outputs[0] = 0x00000C00;
+			ps.final_combiner_inputs_abcd = 0x0000000C;
+			ps.final_combiner_inputs_efg = 0x00001C00;
+			init_spec_from_ps(&spec, &ps, 0, 0);
+			submit_ps_with_vs(&spec, settings, screen_perm0_vs, NUMBEROF(screen_perm0_vs));
 		}
 	}
 
@@ -2088,13 +2163,15 @@ static void precompile_fixed_screen_effects_hud_ui(const struct halo_precompile_
 		ps.final_combiner_inputs_abcd = aw ? 0x0C1C0000 : 0x0000000C;
 		ps.final_combiner_inputs_efg = 0x00001C00;
 		init_spec_from_ps(&spec, &ps, 0, 0);
-		submit_ps_with_vs(&spec, settings, hud_vs, NUMBEROF(hud_vs));
+		submit_ps_with_vs(&spec, settings, screen_perm1_vs, NUMBEROF(screen_perm1_vs));
 
-		/* 2-map quads (6 blend functions) and 3-map quads (plasma & menu/HUD blends) */
+		/* 2-map quads (6 blend functions) and 3-map quads (gameplay HUD + main-menu plasma panel) */
 		for (m1 = 0; m1 < 6; m1++)
 		{
-			/* 2-map */
-			for (m2 = -1; m2 < 5; m2++)
+			int max_m2 = features->is_main_menu ? (m1 == 5 ? 1 : 0) : 5;
+
+			/* 2-map (m2 == -1) and 3-map (m2 >= 0) */
+			for (m2 = -1; m2 < max_m2; m2++)
 			{
 				int plasma_variants = (m1 == 5 && m2 == 0) ? 2 : 1;
 				int pf;
@@ -2207,19 +2284,21 @@ static void precompile_fixed_screen_effects_hud_ui(const struct halo_precompile_
 					ps.final_combiner_inputs_abcd = aw ? 0x0C1C0000 : 0x0000000C;
 					ps.final_combiner_inputs_efg = 0x00001C00;
 					init_spec_from_ps(&spec, &ps, 0, 0);
-					submit_ps_with_vs(&spec, settings, hud_vs, NUMBEROF(hud_vs));
+					submit_ps_with_vs(&spec, settings, screen_perm1_vs, NUMBEROF(screen_perm1_vs));
 				}
 			}
 		}
 	}
 
+	if (!features->is_main_menu)
+	{
 	/* Motion sensor (rasterizer_xbox_motion_sensor.c:225-229, 436-445, 482-487) */
 	csmemset(&ps, 0, sizeof(ps));
 	ps.texture_modes = 1;
 	ps.combiner_count = 1;
 	ps.final_combiner_inputs_abcd = 0x08040000;
 	init_spec_from_ps(&spec, &ps, 0, 0);
-	submit_ps_with_vs(&spec, settings, hud_vs, 1);
+	submit_ps_with_vs(&spec, settings, screen_perm0_vs, NUMBEROF(screen_perm0_vs));
 
 	csmemset(&ps, 0, sizeof(ps));
 	ps.texture_modes = 1;
@@ -2231,7 +2310,7 @@ static void precompile_fixed_screen_effects_hud_ui(const struct halo_precompile_
 	ps.final_combiner_inputs_abcd = 0x0000000C;
 	ps.final_combiner_inputs_efg = 0x00001C00;
 	init_spec_from_ps(&spec, &ps, 0, 0);
-	submit_ps_with_vs(&spec, settings, hud_vs, 1);
+	submit_ps_with_vs(&spec, settings, screen_perm0_vs, NUMBEROF(screen_perm0_vs));
 
 	csmemset(&ps, 0, sizeof(ps));
 	ps.texture_modes = 1;
@@ -2239,7 +2318,8 @@ static void precompile_fixed_screen_effects_hud_ui(const struct halo_precompile_
 	ps.final_combiner_inputs_abcd = 0x00000008;
 	ps.final_combiner_inputs_efg = 0x00001800;
 	init_spec_from_ps(&spec, &ps, 0, 0);
-	submit_ps_with_vs(&spec, settings, hud_vs, 1);
+	submit_ps_with_vs(&spec, settings, screen_perm0_vs, NUMBEROF(screen_perm0_vs));
+	}
 
 	/* Text (rasterizer_xbox_text.c:379-423, covers both alpha_test=0 and inherited D3DCMP_GREATER) */
 	for (at = 0; at < 2; at++)
@@ -2258,7 +2338,7 @@ static void precompile_fixed_screen_effects_hud_ui(const struct halo_precompile_
 		ps.final_combiner_inputs_abcd = 0x0000000C;
 		ps.final_combiner_inputs_efg = 0x00001C00;
 		init_spec_from_ps(&spec, &ps, at ? PRECOMPILE_D3DCMP_GREATER : 0, 0);
-		submit_ps_with_vs(&spec, settings, hud_vs, NUMBEROF(hud_vs));
+		submit_ps_with_vs(&spec, settings, text_vs, NUMBEROF(text_vs));
 	}
 
 	/* Widgets: occlusion test & lens flare sprite (rasterizer_xbox_widgets.c:445-453, 536-584) */
@@ -2322,8 +2402,19 @@ static void precompile_fixed_screen_effects_hud_ui(const struct halo_precompile_
 
 /* ---------- map shader tag walker */
 
-static void precompile_map_tags(const struct halo_precompile_settings *settings)
+static boolean map_has_tag_group(tag group_tag)
 {
+	struct tag_iterator iterator;
+
+	tag_iterator_new(&iterator, group_tag);
+	return tag_iterator_next(&iterator) != NONE;
+}
+
+static void precompile_map_tags(
+	const struct halo_precompile_settings *settings,
+	struct precompile_map_features *features)
+{
+	struct scenario *scenario = global_scenario_try_and_get();
 	struct tag_iterator iterator;
 	long tag_index;
 	boolean mcc_loaded = mcc_cache_tags_loaded();
@@ -2336,6 +2427,22 @@ static void precompile_map_tags(const struct halo_precompile_settings *settings)
 	unsigned long senv_spec_lm_mask = 0;         /* bit = (mask<<2)|(over<<1)|shiny */
 	unsigned long senv_refl_mask = 0;            /* bit = kind*4 + bump_none*2 + bump_mask */
 	unsigned long senv_model_mask = 0;           /* bit = detail*4 + fog*2 + at */
+
+	csmemset(features, 0, sizeof(*features));
+	features->is_main_menu = (scenario != NULL && scenario->type == _scenario_type_main_menu);
+	features->has_deca = map_has_tag_group('deca');
+	features->has_dobj = map_has_tag_group('dobc');
+	features->has_fog = map_has_tag_group('fog ');
+	features->has_lens = map_has_tag_group('lens');
+	features->has_effe =
+		map_has_tag_group('part') ||
+		map_has_tag_group('cont') ||
+		map_has_tag_group('pctl') ||
+		map_has_tag_group('effe') ||
+		map_has_tag_group('rain') ||
+		map_has_tag_group('elec') ||
+		map_has_tag_group('ant!') ||
+		map_has_tag_group('glw!');
 
 	tag_iterator_new(&iterator, SHADER_DEFINITION_TAG);
 	while ((tag_index = tag_iterator_next(&iterator)) != NONE)
@@ -2358,6 +2465,8 @@ static void precompile_map_tags(const struct halo_precompile_settings *settings)
 			short env_type = senv->type;
 			short detail_fn = senv->diffuse.detail_map_function;
 			short micro_fn = senv->diffuse.micro_detail_map_function;
+
+			features->has_senv = TRUE;
 
 			senv_lightmap_mask |= 1UL << ((has_illum ? 4 : 0) | (alpha_tested ? 2 : 0) | (mcc_bump ? 1 : 0));
 
@@ -2446,6 +2555,22 @@ static void precompile_map_tags(const struct halo_precompile_settings *settings)
 			emit_sotr_shader(settings, shader);
 			break;
 
+		case PRECOMPILE_SHADER_TYPE_TRANSPARENT_WATER:
+			features->has_swat = TRUE;
+			break;
+
+		case PRECOMPILE_SHADER_TYPE_TRANSPARENT_GLASS:
+			features->has_sgla = TRUE;
+			break;
+
+		case PRECOMPILE_SHADER_TYPE_TRANSPARENT_METER:
+			features->has_smet = TRUE;
+			break;
+
+		case PRECOMPILE_SHADER_TYPE_TRANSPARENT_PLASMA:
+			features->has_spla = TRUE;
+			break;
+
 		default:
 			break;
 		}
@@ -2505,18 +2630,21 @@ void shader_precompile_vertex_shaders(void)
 void shader_precompile_new_map(void)
 {
 	struct halo_precompile_settings settings;
+	struct precompile_map_features features;
 
 	halo_precompile_begin(&settings);
 	if (!settings.enabled)
 		return;
 
-	precompile_fixed_environment(&settings);
-	precompile_fixed_water(&settings);
-	precompile_fixed_glass_meter_plasma_cortana(&settings);
-	precompile_fixed_effects_decals_shadows(&settings);
-	precompile_fixed_fog_detail_sun_camo(&settings);
-	precompile_fixed_screen_effects_hud_ui(&settings);
-	precompile_map_tags(&settings);
+	precompile_map_tags(&settings, &features);
+	if (features.has_senv)
+		precompile_fixed_environment(&settings);
+	if (features.has_swat)
+		precompile_fixed_water(&settings);
+	precompile_fixed_glass_meter_plasma_cortana(&settings, &features);
+	precompile_fixed_effects_decals_shadows(&settings, &features);
+	precompile_fixed_fog_detail_sun_camo(&settings, &features);
+	precompile_fixed_screen_effects_hud_ui(&settings, &features);
 
 	halo_precompile_end("map");
 }
