@@ -90,7 +90,7 @@ def test_the_platform_layer_leaves_out_what_a_browser_has_not():
         assert f"port/linux/src/{name}" not in text, name
     for source in sorted((ROOT / "port/web/src").glob("*.c")):
         compile_flags(text, f"port/web/src/{source.name}")
-    compile_flags(text, "port/android/host/host_watch_hash.c")
+    compile_flags(text, "port/linux/src/memory_watch.c")
     # the C library's side keeps its own ABI (no MSVC semantics header)
     assert "msvc_semantics" not in compile_flags(text, "port/web/src/web_net.c")
     assert "platform_msvc_semantics.h" in compile_flags(text, "port/linux/src/d3d8_gl.c")

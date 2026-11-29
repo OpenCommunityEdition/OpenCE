@@ -63,9 +63,6 @@ PAGE_EXPORTS = ["_main", "_malloc", "_free", "_web_state", "_web_net_receive", "
                 "_web_p2p_fingerprint", "_web_p2p_described", "_web_p2p_receive"]
 # the page's fonts, the menus' own (port/assets/fonts)
 SITE_FONTS = ["OpenCE-Regular.ttf", "Overpass-750.ttf", "Overpass-900.ttf"]
-# the memory watch by page contents, shared with the Android host
-# (port/web/src/web_memory_watch.c)
-WATCH_HASH = ANDROID_DIR / "host" / "host_watch_hash.c"
 
 # The Xbox window (port/linux/src/platform.h) is the top 128 MB of the
 # WebAssembly memory, 0x80000000 to 0x88000000; the C heap has everything
@@ -108,7 +105,7 @@ PROTOTYPE_FILES = {
 # platform units a browser does without (updater.c and xiso.c compile to
 # nothing there: the site updates itself, and the page reads the disc image)
 WEB_EXCLUDE = {
-    "memory_watch.c",       # page protection: port/web/src/web_memory_watch.c
+    "posix_crash.c",        # Linux crash signal handler
     "posix_net.c",          # sockets: port/web/src/web_net.c
     "posix_update.c",       # the self-updater's downloads
     "posix_upnp.c",         # internet play's router (port/web/src/web_stubs.c)
@@ -236,7 +233,7 @@ def generate_web_build(n: Writer, sln: Any) -> None:
     platform_cflags = " ".join([
         abi, code, sdl_flag, "-std=gnu11", "-D_GNU_SOURCE", "-DHALO_LINUX_PLATFORM_LAYER", "-w",
         f"-include {prefix_header}", f"-include {platform_semantics_header}",
-        f"-I{platform_dir}", f"-I{LINUX_DIR}/include", f"-I{PORT_DIR}/src", f"-I{ANDROID_DIR}/host",
+        f"-I{platform_dir}", f"-I{LINUX_DIR}/include", f"-I{PORT_DIR}/src",
         *THIRD_PARTY_INCLUDES,
         "-Isource -Isource/cseries", f"-idirafter {XDK_INCLUDE}",
     ])
@@ -252,7 +249,6 @@ def generate_web_build(n: Writer, sln: Any) -> None:
         add_object(source, platform_cflags)
     for source in sorted((PORT_DIR / "src").glob("*.c")):
         add_object(source, posix_cflags if source.name in WEB_POSIX_SOURCES else platform_cflags)
-    add_object(WATCH_HASH, " ".join([abi, "-std=gnu11", "-w"]))
 
     # ---------- third-party libraries, as the other builds have them
 

@@ -3,7 +3,7 @@
   "replaced_platform_sources": [
     "posix_files.c",
     "posix_net.c",
-    "memory_watch.c",
+    "posix_crash.c",
     "msvc_crt.c",
     "msvc_wide.c",
     "posix_update.c",

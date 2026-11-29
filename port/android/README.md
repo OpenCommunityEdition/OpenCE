@@ -357,7 +357,6 @@ These settings are only for Android:
 | `display.stats_log` | `false` (the default): `true` writes a line a second to the log with the frame rate, the mode, the map, the renderer and the size of the 3D view, for a bug report or to compare two builds. |
 | `display.resolution_scaling` | Also Linux's, with another default on Android. `"original"` (the default): the game draws the 480 lines of the Xbox, which the display scales up. `"native"`: the game draws at the display's resolution (1080 lines on a 1080p phone). `"75%"`, `"50%"` or `"25%"`: that part of the display's resolution each way, scaled up: less for the GPU to draw, for more frames a second and less heat. Video Setup's Resolution Scaling sets it, from the next frame. |
 | `debug.sample_seconds` | Refer to "Find problems". |
-| `debug.memory_watch` | `true` (the default): the app notices the game's writes to cached textures by page protection. `false`: it compares page contents once a frame instead, which is slower. Geometry uses the streaming path in either mode. Refer to "Limits". |
 
 ## Internet play
 
@@ -672,8 +671,6 @@ and reload, address reuse and allocation failure.
   at this interval. This finds hangs on devices without root access.
 - Set `gl_debug = true` in `[debug]` of `config.toml`. The log then shows
   the OpenGL ES errors.
-- The log says which write tracking the app uses: "page protection"
-  (devices) or "page hashes" (the emulator, or `debug.memory_watch = false`).
 
 ## Limits
 
@@ -688,12 +685,7 @@ and reload, address reuse and allocation failure.
 - Kernels with 16 KB pages (a developer option of Android 15) do not
   operate. The Xbox memory uses 4 KB pages.
 - The x86 Android emulator runs the app through its ARM translation. The
-  translation cannot deliver the page faults that the renderer uses to
-  notice changed textures. On the emulator the app compares
-  page contents once a frame instead ("write tracking: page hashes" in the
-  log). This is slower, and texture changes may appear one frame later.
-  `debug.memory_watch = false` does the same on a device. The translation
-  also has no scalar conversion from floating
+  translation has no scalar conversion from floating
   point to an integer in a SIMD register (`fcvtzs s0, s1`, an illegal
   instruction there), so `tools/android_asm_convert.py` writes each as the
   vector form, which leaves the register and the exception flags the same.

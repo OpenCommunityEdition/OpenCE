@@ -378,13 +378,9 @@ multiply-adds). `tools/web_build.py` writes the graph.
     an array it keeps is written into one as that frame begins: written
     into a single buffer the moment it was kept, every few frames while a
     level was explored, each was a wait of 20 to 40 ms.
-- **Memory watch.** WebAssembly cannot protect pages, so the textures'
-  memory is watched by hashing it once a frame, as the Android host does
-  under the x86 emulator (`port/web/src/web_memory_watch.c`,
-  `port/android/host/host_watch_hash.c`). A page that has stayed the same
-  for 30 checks is hashed every 60 frames, until the game locks it or a
-  file is read into it (no other write into such a page was seen in a
-  match).
+- **Memory watch.** Uses the shared lock-free explicit invalidation module
+  (`port/linux/src/memory_watch.c`), with no page protection or per-frame
+  hashing.
 - **Sockets.** `port/web/src/web_net.c` gives `posix.h`'s sockets inside
   the page: one machine with a loopback address and an address of its own
   network (`10.0.0.1`, or the room's); datagrams to either, or broadcast,
@@ -416,8 +412,8 @@ multiply-adds). `tools/web_build.py` writes the graph.
   needs no change for it.
 - **Left out.** The self-updater (the site updates itself), the disc image
   reader (the page's `xiso-worker.js` is), STUN, UPnP and Discord (a page
-  reaches none: its WebRTC finds its own addresses), and the page-fault
-  memory watch.
+  reaches none: its WebRTC finds its own addresses), and Linux crash signal
+  reporting (`posix_crash.c`).
 - **The page and the game.** The memory is shared, so the page reads and
   writes a few words of it itself (`port/web/src/web_shared.h`): the frames
   shown, whose count standing still while a map loads makes the page say
@@ -502,7 +498,6 @@ jsDelivr).
 | `port/web/src/web_mcc_storage.c`, `web_mcc_library.js` | MCC download publication, visibility, quota and bounded page requests |
 | `port/web/src/web_net.c` | The sockets inside the page, the room's other browsers, and the brokers' WebSockets |
 | `port/web/src/web_p2p.c` | Internet play's WebRTC connections |
-| `port/web/src/web_memory_watch.c` | The memory watch by hashing |
 | `port/web/src/web_gl_host.c` | The renderer's services for WebGL 2 |
 | `port/web/src/web_stubs.c` | UPnP and an MSVC intrinsic |
 | `port/web/src/web_shared.h`, `web_touch.c` | The words of memory the page reads and writes: frames shown, the touch controls' state |

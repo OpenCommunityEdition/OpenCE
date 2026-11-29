@@ -43,17 +43,6 @@ Reserve returns the address or negative errno; release returns zero or negative 
 long long host_mcc_memory_reserve(unsigned int address, unsigned int size);
 int host_mcc_memory_release(unsigned int address, unsigned int size);
 
-/* ---------- memory write tracking (port/linux/src/memory_watch.c) */
-
-void host_memory_watch_initialize(void);
-void host_memory_watch_protect(unsigned int address, unsigned int size);
-unsigned int host_memory_watch_generation(unsigned int address, unsigned int size);
-unsigned int host_memory_watch_serial(void);
-void host_memory_watch_prepare_write(unsigned int address, unsigned int size);
-void host_memory_watch_forget(unsigned int address, unsigned int size);
-/* memory_watch_begin_frame (port/linux/src/platform.h) */
-void host_memory_watch_begin_frame(void);
-
 /* ---------- SDL (guest/runtime/guest_sdl.c)
 
 Window, context, gamepad and audio stream objects are small integer

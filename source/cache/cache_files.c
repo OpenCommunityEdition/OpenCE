@@ -1338,6 +1338,8 @@ long scenario_tags_load(
 		if (cache_file_header_verify(&cache_file_globals.header, scenario_name, TRUE))
 		{
 			csmemset(tag_cache_base_address, 0xCD, 0x01600000);
+			/* port: wipe clears any mirrored vertex/index pages from the prior map */
+			memory_watch_forget(tag_cache_base_address, 0x01600000);
 			cache_file_read(
 				NONE,
 				cache_file_globals.header.tag_data_offset,
@@ -1515,6 +1517,10 @@ boolean scenario_structure_bsp_load(
 			tag_cache_base_address + cache_file_globals.header.tag_data_size,
 			0xCD,
 			0x01600000 - cache_file_globals.header.tag_data_size);
+		/* port: wipe clears any mirrored vertex/index pages from the prior BSP */
+		memory_watch_forget(
+			tag_cache_base_address + cache_file_globals.header.tag_data_size,
+			(unsigned long)(0x01600000 - cache_file_globals.header.tag_data_size));
 	}
 #ifdef HALO_ANDROID
 	else

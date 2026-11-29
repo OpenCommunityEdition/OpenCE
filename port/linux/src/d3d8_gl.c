@@ -2609,7 +2609,9 @@ static void gl_initialize(void)
 		device.attributes[index][3] = 1.0f;
 		glVertexAttrib4fv(index, device.attributes[index]);
 	}
-	memory_watch_initialize();
+#if defined(__linux__) && !defined(HALO_ARM64_GUEST) && !defined(HALO_WEB)
+	posix_crash_install();
+#endif
 	debug_settings.skip_vertex_shaders = config_string("debug.gpu_skip_vertex_shaders");
 	debug_settings.dump_shaders = *config_string("debug.gpu_dump_shaders") ?
 		config_string("debug.gpu_dump_shaders") : NULL;
@@ -5417,11 +5419,10 @@ static void buffer_upload(GLenum target, unsigned long offset, unsigned long siz
 Vertex and index buffers live in the Xbox's contiguous memory, where most
 never change once loaded. The mirror keeps a copy of that memory in GL
 buffers (one per segment, created when first needed) and uploads a page
-only when it is first drawn from or after the game has written it: pages
-are write-protected once uploaded, as cached textures are (memory_watch.c).
-Pages the game rewrites frame after frame (dynamic vertices) would fault on
-every write; after a few such rewrites a page counts as volatile for a
-while, and draws that use it stream their data as before. */
+only when it is first drawn from or after the game has written it, tracked
+via explicit write notifications (memory_watch.c). Pages the game rewrites
+frame after frame (dynamic vertices) count as volatile after a few rewrites
+and stream their data instead. */
 
 #define MIRROR_SEGMENT_SIZE 0x400000UL
 #define MIRROR_SEGMENT_COUNT (PLATFORM_CONTIGUOUS_SIZE / MIRROR_SEGMENT_SIZE)
@@ -5491,6 +5492,10 @@ static BOOL mirror_refresh(unsigned long first, unsigned long last)
 			if (mirror.rewrites[page] >= MIRROR_VOLATILE_REWRITES)
 			{
 				mirror.state[page] = _mirror_page_volatile;
+				/* (unwatch volatile geometry pages so per-frame dynamic VB locks stop
+				advancing memory_watch_serial() and keep the texture cache fast path hot) */
+				memory_watch_forget((void *)(PLATFORM_CONTIGUOUS_BASE + page * MIRROR_PAGE_SIZE),
+					MIRROR_PAGE_SIZE);
 				volatile_page = TRUE;
 			}
 		}
@@ -8109,7 +8114,6 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 		visibility_read_batch();
 #endif
 		xgpu_gl_state_invalidate();
-		memory_watch_begin_frame();
 		xgpu_texture_cache_begin_frame();
 #ifdef HALO_GLES
 		if (xgpu_capabilities.atomic_counters)

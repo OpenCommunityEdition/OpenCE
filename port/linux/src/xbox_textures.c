@@ -11,7 +11,7 @@ DXT textures are stored as plain 4x4 blocks. Everything except DXT is
 converted to 32-bit BGRA on upload.
 
 A cached texture stays valid until any page it was read from is written;
-memory_watch.c detects that by write-protecting the pages.
+memory_watch.c tracks those writes via explicit invalidation.
 */
 
 #include "xgpu.h"

@@ -916,6 +916,8 @@ boolean game_state_image_accept(
 	if (!hs_console_state_validate(image, game_state_globals.base_address, size))
 		return FALSE;
 	csmemcpy(game_state_globals.base_address, image, size);
+	/* port: checkpoint/core/save restore overwrites the GPU decal vertex buffer in place */
+	memory_watch_prepare_write(game_state_globals.base_address, (unsigned long)size);
 	hs_console_state_restore(); /* port: restore the syntax before threads run. */
 	if (mcc_cache_tags_loaded() && !mcc_checkpoint_restore(game_state_globals.base_address, size,
 		game_state_globals.cpu_allocation_size, GAME_STATE_CPU_SIZE))

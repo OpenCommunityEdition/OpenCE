@@ -96,6 +96,7 @@ static unsigned long memory_watch_generation(unsigned long address, unsigned lon
     return newest;
 }
 static void memory_watch_protect(unsigned long address, unsigned long size) { (void)address; (void)size; protections++; }
+static void memory_watch_forget(void *address, unsigned long size) { (void)address; (void)size; }
 static void write_pages(unsigned first, unsigned count, unsigned char value)
 {
     unsigned page;
