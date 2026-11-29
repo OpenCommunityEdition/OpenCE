@@ -9720,6 +9720,14 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 			window[3] = height;
 			hdr_calibration_draw(back_buffer, window);
 		}
+#ifndef HALO_GLES
+		/* Unbind the separable pipeline before switching to the empty default
+		VAO so the next frame's scissored glClear() does not validate the last
+		frame's vertex shader against an all-disabled VAO and trigger a spurious
+		driver recompile. */
+		glBindProgramPipeline(0);
+#endif
+		glUseProgram(0);
 		glBindVertexArray(device.vertex_array);
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 		platform_video_swap();
