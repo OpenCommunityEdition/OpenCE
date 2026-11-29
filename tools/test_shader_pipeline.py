@@ -526,6 +526,18 @@ GLAPI void GL_APIENTRY glDrawElementsBaseVertexOES(GLenum mode, GLsizei count, G
 '''
 
 
+def linux_sdl3_include_flags():
+    for candidate in (ROOT / "build/linux/third_party/SDL3/include", Path("/usr/include")):
+        if (candidate / "SDL3/SDL_opengl.h").is_file():
+            return ["-isystem", str(candidate)]
+    pkg_config = shutil.which("pkg-config")
+    if pkg_config:
+        res = subprocess.run([pkg_config, "--cflags-only-I", "sdl3"], capture_output=True, text=True)
+        if res.returncode == 0 and res.stdout.strip():
+            return res.stdout.strip().split()
+    pytest.skip("SDL3 headers not found in build/linux/third_party/SDL3/include or system")
+
+
 def common_include_flags(work, defines):
     flags = [
         "-D_CRT_SECURE_NO_WARNINGS", "-DHALO_LINUX_PLATFORM_LAYER",
@@ -545,9 +557,13 @@ def common_include_flags(work, defines):
             "-I", str(sdl_dirs[0]),
         ]
     else:
+        plat_sem = ROOT / "build/linux/platform_msvc_semantics.h"
+        if plat_sem.is_file():
+            flags += ["-include", str(plat_sem)]
         flags += [
             "-I", str(ROOT / "port/linux/src"),
             "-I", str(ROOT / "port/linux/include"),
+            *linux_sdl3_include_flags(),
         ]
     flags += [
         "-I", str(ROOT / "port/third_party/tomlc17"),
@@ -591,6 +607,7 @@ def build_and_run(tmp_path, name, defines):
         str(ROOT / "port/linux/src/nv2a_vsh.c"),
         str(ROOT / "port/linux/src/mcc_environment_shader_gl.c"),
         "-o", str(exe),
+        *([] if os.name == "nt" else ["-lm"]),
     ]
     res = subprocess.run(cmd, capture_output=True, text=True)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -657,6 +674,9 @@ def test_shader_precompile_syntax():
             "-include", str(ROOT / "port/linux/include/halo_linux_prefix.h"),
             "-I", str(ROOT / "port/linux/include"),
         ]
+        game_sem = ROOT / "build/linux/halo_msvc_semantics.h"
+        if game_sem.is_file():
+            platform_flags += ["-include", str(game_sem)]
     cmd = [
         compiler, *target, "-fsyntax-only", "-std=gnu89", "-fms-extensions",
         "-Wall", "-Werror", "-Wno-unused-function", "-Wno-unused-variable",

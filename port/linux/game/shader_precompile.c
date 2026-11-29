@@ -954,7 +954,7 @@ static void emit_schi_shader(
 	short stage_count;
 	unsigned long alpha_test;
 
-	if (schi->maps.count <= 0)
+	if (schi->maps.count <= 0 || !schi->maps.address)
 		return;
 	shader_transparent_chicago_create(shader, &base_ps);
 	stage_count = (short)PIN(schi->maps.count, 0, PRECOMPILE_MAXIMUM_CHICAGO_MAPS);
@@ -1082,6 +1082,9 @@ static void emit_sotr_shader(
 	if (sotr->maps.count <= 0 && sotr->stages.count <= 0)
 		return;
 	if (sotr->maps.count < 0 || sotr->stages.count < 0)
+		return;
+	if ((sotr->maps.count > 0 && !sotr->maps.address) ||
+		(sotr->stages.count > 0 && !sotr->stages.address))
 		return;
 	/* Copy stages into a local scratch buffer, validate all enum ranges that
 	shader_transparent_generic_create() asserts on (protecting debug builds

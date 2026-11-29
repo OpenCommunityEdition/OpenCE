@@ -719,8 +719,9 @@ hashes of its shader GLSL: the next time the program is wanted, in this
 run or another, it is loaded from that instead of linked, in under 2 ms
 (display.shader_cache). Separable vertex programs are keyed by
 (vs_hash, PROGRAM_CACHE_SEPARABLE_VS) and separable fragment programs by
-(PROGRAM_CACHE_SEPARABLE_FS, fs_hash), which never collide with monolithic
-entries in existing cache files. The binaries share one file, opened once:
+(PROGRAM_CACHE_SEPARABLE_FS, fs_hash) under magic "HPC2"; opening a legacy
+"HPC1" monolithic cache file truncates it cleanly so upgrading users reclaim
+old storage instead of hitting the 64 MiB size cap. The binaries share one file, opened once:
 on Windows opening or making a file of its own for each took 3-110 ms (the
 antivirus's look at it), as much as the link it saved. A binary the driver
 refuses is forgotten and the program linked again. OpenGL ES keeps its
@@ -756,7 +757,7 @@ the file is read through once for its index (the place of each entry), and
 a program found in it is read from the open file. Reading stops at the first
 entry that is not whole (a write a crash cut short): the next entry is
 written over it. */
-#define PROGRAM_CACHE_MAGIC 0x31435048 /* "HPC1" */
+#define PROGRAM_CACHE_MAGIC 0x32435048 /* "HPC2" (separable programs) */
 #define PROGRAM_CACHE_BUCKETS 1024
 /* a file grown past this starts again empty (each binary is 10-60 KB) */
 #define PROGRAM_CACHE_MAXIMUM_SIZE (64UL * 1024 * 1024)
@@ -869,6 +870,7 @@ static void program_cache_initialize(void)
 	char path[512];
 	unsigned long long driver;
 	const char *strings[3];
+	unsigned long file_size = 0;
 	int index;
 
 	program_cache.enabled = FALSE;
@@ -893,10 +895,12 @@ static void program_cache_initialize(void)
 	if (program_cache.file)
 	{
 		fseek(program_cache.file, 0, SEEK_END);
-		if ((unsigned long)ftell(program_cache.file) > PROGRAM_CACHE_MAXIMUM_SIZE)
+		file_size = (unsigned long)ftell(program_cache.file);
+		if (file_size > PROGRAM_CACHE_MAXIMUM_SIZE)
 		{
 			fclose(program_cache.file);
 			program_cache.file = NULL;
+			file_size = 0;
 		}
 	}
 	if (!program_cache.file)
@@ -907,6 +911,18 @@ static void program_cache_initialize(void)
 		return;
 	}
 	program_cache_index();
+	if (file_size > 0 && program_cache.end == 0)
+	{
+		/* Legacy "HPC1" monolithic cache or corrupt header: truncate so old
+		entries cannot occupy the 64 MiB cap and starve new separable binaries. */
+		fclose(program_cache.file);
+		program_cache.file = fopen(path, "w+b");
+		if (!program_cache.file)
+		{
+			platform_log("shader cache: off (%s cannot be reopened)", path);
+			return;
+		}
+	}
 	program_cache.enabled = TRUE;
 	platform_log("shader cache: %s, %lu KB", path, program_cache.end / 1024);
 }
@@ -4033,8 +4049,7 @@ static GLuint separable_fragment_sanitize(GLuint prog)
 	if (length <= 0 || !(binary = malloc((size_t)length)))
 		return prog;
 	glGetProgramBinary(prog, length, &length, &format, binary);
-	reloaded = glCreateProgram();
-	if (reloaded)
+	if (length > 0 && (reloaded = glCreateProgram()) != 0)
 	{
 		glProgramParameteri(reloaded, GL_PROGRAM_SEPARABLE, GL_TRUE);
 		glProgramBinary(reloaded, format, binary, length);
@@ -4292,6 +4307,8 @@ static struct fragment_entry *fragment_entry_get(const struct nv2a_pixel_shader_
 		{
 #ifndef HALO_GLES
 			if (entry->program)
+#else
+			if (entry->shader)
 #endif
 				recent[recent_next++ % RECENT_FRAGMENT_COUNT] = entry;
 			return entry;
@@ -4360,6 +4377,8 @@ static struct fragment_entry *fragment_entry_get(const struct nv2a_pixel_shader_
 	*bucket = entry;
 #ifndef HALO_GLES
 	if (entry->program)
+#else
+	if (entry->shader)
 #endif
 		recent[recent_next++ % RECENT_FRAGMENT_COUNT] = entry;
 	return entry;
@@ -6227,10 +6246,31 @@ static void precompile_warm_end_state(void)
 	xgpu_gl_state_invalidate();
 }
 
-static void precompile_warm_set_attribs(unsigned long enabled_mask, unsigned long packed_mask, unsigned long bgra_mask)
-{
-	unsigned long attr;
+static void attribute_format(const struct vertex_element *element, GLint *size, GLenum *type, GLboolean *normalized);
 
+static void precompile_warm_set_attribs(const struct vertex_shader_object *obj, unsigned long packed_mask)
+{
+	unsigned long enabled_mask = 0, elem, attr;
+	const struct vertex_element *by_reg[XGPU_VERTEX_ATTRIBUTE_COUNT];
+
+	memset(by_reg, 0, sizeof(by_reg));
+	if (obj && obj->element_count > 0)
+	{
+		for (elem = 0; elem < obj->element_count; elem++)
+		{
+			if (obj->elements[elem].type != D3DVSDT_NONE &&
+				obj->elements[elem].reg < XGPU_VERTEX_ATTRIBUTE_COUNT)
+			{
+				enabled_mask |= 1UL << obj->elements[elem].reg;
+				by_reg[obj->elements[elem].reg] = &obj->elements[elem];
+			}
+		}
+	}
+	else
+	{
+		/* immediate_array / fixed-function: all 16 float4 attributes enabled */
+		enabled_mask = (1UL << XGPU_VERTEX_ATTRIBUTE_COUNT) - 1;
+	}
 	for (attr = 0; attr < XGPU_VERTEX_ATTRIBUTE_COUNT; attr++)
 	{
 		if (enabled_mask & (1UL << attr))
@@ -6238,8 +6278,15 @@ static void precompile_warm_set_attribs(unsigned long enabled_mask, unsigned lon
 			glEnableVertexAttribArray((GLuint)attr);
 			if (packed_mask & (1UL << attr))
 				glVertexAttribIFormat((GLuint)attr, 1, GL_UNSIGNED_INT, 0);
-			else if (bgra_mask & (1UL << attr))
-				glVertexAttribFormat((GLuint)attr, GL_BGRA, GL_UNSIGNED_BYTE, GL_TRUE, 0);
+			else if (by_reg[attr])
+			{
+				GLint size;
+				GLenum type;
+				GLboolean normalized;
+
+				attribute_format(by_reg[attr], &size, &type, &normalized);
+				glVertexAttribFormat((GLuint)attr, size, type, normalized, 0);
+			}
 			else
 				glVertexAttribFormat((GLuint)attr, 4, GL_FLOAT, GL_FALSE, 0);
 			glVertexAttribBinding((GLuint)attr, 0);
@@ -6268,29 +6315,10 @@ static unsigned long precompile_warm_vertex_list(const unsigned long *handles, u
 	{
 		struct vertex_shader_object *obj = index < count ?
 			vertex_shader_from_handle((DWORD)handles[index]) : fixed_function_program();
-		unsigned long enabled_mask = 0, bgra_mask = 0, elem;
 		int variant, pass;
 
 		if (!obj)
 			continue;
-		if (obj->element_count > 0)
-		{
-			for (elem = 0; elem < obj->element_count; elem++)
-			{
-				if (obj->elements[elem].type != D3DVSDT_NONE &&
-					obj->elements[elem].reg < XGPU_VERTEX_ATTRIBUTE_COUNT)
-				{
-					enabled_mask |= 1UL << obj->elements[elem].reg;
-					if (obj->elements[elem].type == D3DVSDT_D3DCOLOR)
-						bgra_mask |= 1UL << obj->elements[elem].reg;
-				}
-			}
-		}
-		else
-		{
-			/* fixed-function immediate quads use immediate_array (all 16 enabled) */
-			enabled_mask = (1UL << XGPU_VERTEX_ATTRIBUTE_COUNT) - 1;
-		}
 		for (variant = 0; variant < 2; variant++)
 		{
 			unsigned long packed_mask = variant == 0 ? obj->packed_mask : 0;
@@ -6302,13 +6330,13 @@ static unsigned long precompile_warm_vertex_list(const unsigned long *handles, u
 				if (!entry || !entry->program || entry->warmed_generation == precompile_warm.generation)
 					continue;
 				glUseProgramStages(device.program_pipeline, GL_VERTEX_SHADER_BIT, entry->program);
-				precompile_warm_set_attribs(enabled_mask, packed_mask, bgra_mask);
+				precompile_warm_set_attribs(obj, packed_mask);
 				glDrawArrays(GL_TRIANGLES, 0, 3);
-				if (!packed_mask && (enabled_mask != ((1UL << XGPU_VERTEX_ATTRIBUTE_COUNT) - 1) || bgra_mask))
+				if (!packed_mask && obj->element_count > 0)
 				{
 					/* also warm the all-enabled float immediate_array layout for
 					shaders used by D3DDevice_End() */
-					precompile_warm_set_attribs((1UL << XGPU_VERTEX_ATTRIBUTE_COUNT) - 1, 0, 0);
+					precompile_warm_set_attribs(NULL, 0);
 					glDrawArrays(GL_TRIANGLES, 0, 3);
 				}
 				entry->warmed_generation = precompile_warm.generation;
