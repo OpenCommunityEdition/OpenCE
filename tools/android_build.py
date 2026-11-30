@@ -26,10 +26,12 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from .linux_build import (LINUX_PROFILE, MINIUPNPC_DEFINES, MINIUPNPC_DIR, MUSL_MATH_DIR, XDK_INCLUDE,
+from .linux_build import (EXPAT_DIR, EXPAT_SOURCES, GAME_FLAGS, KCP_DIR, LINUX_PROFILE, MBEDTLS_DIR, MINIUPNPC_DEFINES,
+                          MINIUPNPC_DIR, MONOCYPHER_DIR, MONOCYPHER_SOURCES, MUSL_MATH_DIR, NO_BUILTIN_WCS_FLAGS,
+                          THIRD_PARTY_INCLUDES, TOML_DIR, XDK_INCLUDE, ZLIB_DEFINES, ZLIB_DIR, ZLIB_SOURCES,
                           compile_launcher, configuration_defines, game_defines_and_includes, game_sources,
-                          miniupnpc_sources, musl_math_sources, opus_cflags, opus_sources, pgo_mode, pgo_profile,
-                          profile_use_flags, updater_defines, xdk_headers)
+                          mbedtls_sources, miniupnpc_sources, musl_math_sources, opus_cflags, opus_sources, pgo_mode,
+                          pgo_profile, profile_use_flags, updater_defines, xdk_headers)
 from .embed_assets import hud_assets_build, hud_configure_inputs
 from .ninja_syntax import Writer
 
@@ -37,22 +39,6 @@ PORT_DIR = Path("port/android")
 LINUX_DIR = Path("port/linux")
 BUILD = Path("build/android")
 THIRD_PARTY = BUILD / "third_party"
-# the TOML parser config.toml is read with (port/linux/src/port_config.c)
-TOML_DIR = Path("port/third_party/tomlc17")
-EXPAT_DIR = Path("port/third_party/expat")
-EXPAT_SOURCES = ("xmlparse.c", "xmlrole.c", "xmltok.c")
-KCP_DIR = Path("port/third_party/kcp")
-# internet play's DTLS with browsers (port/linux/src/posix_dtls.c, in the host)
-MBEDTLS_DIR = Path("port/third_party/mbedtls")
-MONOCYPHER_DIR = Path("port/third_party/monocypher")
-# the port's zlib (port/third_party/zlib/zlib_prefixed.h): what inflates the
-# maps, the menus' and the HUD's PNGs and the updates, data from anywhere,
-# instead of the game's own 1.1.3 (its inflate only, its names prefixed z_)
-ZLIB_DIR = Path("port/third_party/zlib")
-ZLIB_SOURCES = ("adler32.c", "crc32.c", "inffast.c", "inflate.c", "inftrees.c", "uncompr.c", "zutil.c")
-# (its names prefixed, and the one Z_PREFIX leaves, its error messages, which
-# the game's zlib names the same)
-ZLIB_DEFINES = ("-DZ_PREFIX", "-Dz_errmsg=z_port_errmsg")
 MUSL_VERSION = "1.2.5"
 MUSL_DIR = THIRD_PARTY / f"musl-{MUSL_VERSION}"
 MUSL_URL = f"https://musl.libc.org/releases/musl-{MUSL_VERSION}.tar.gz"
@@ -109,11 +95,7 @@ GUEST_CODE_FLAGS = [
     "-fwrapv",
     "-fno-delete-null-pointer-checks",
     "-fno-omit-frame-pointer",
-    *(f"-fno-builtin-{name}" for name in (
-        "wcslen", "wcsnlen", "wcschr", "wcsrchr", "wcscmp", "wcsncmp", "wcscpy",
-        "wcsncpy", "wcscat", "wcsncat", "wmemchr", "wmemcmp", "wmemcpy",
-        "wmemmove", "wmemset",
-    )),
+    *NO_BUILTIN_WCS_FLAGS,
 ]
 
 MUSL_DIRECTORIES = [
@@ -159,11 +141,6 @@ VARIADIC_PROTOTYPE_FILES = {
 }
 
 HOST_LIBRARIES = ["SDL3", "GLESv3", "EGL", "log", "android", "m", "dl"]
-
-
-def _quote(path: Any) -> str:
-    text = str(path).replace(os.sep, "/")
-    return f'"{text}"' if " " in text else text
 
 
 def _find_ndk() -> Optional[Path]:
@@ -442,17 +419,8 @@ def generate_android_build(n: Writer, sln: Any) -> None:
 
     # the game
     objects: List[Path] = []
-    game_flags = [
-        "-std=gnu89", "-D__STRICT_ANSI__", "-w",
-        "-Wno-error=incompatible-pointer-types",
-        "-Wno-error=incompatible-function-pointer-types",
-        "-Wno-error=int-conversion",
-        "-Wno-error=implicit-function-declaration",
-        "-Wno-error=implicit-int",
-        "-Wno-error=return-type",
-    ]
     game_cflags = " ".join([
-        guest_abi, guest_code, " ".join(game_flags), profile_flags,
+        guest_abi, guest_code, " ".join(GAME_FLAGS), profile_flags,
         f"-include {prefix_header}", f"-include {semantics_header}",
         f"-I{LINUX_DIR}/include",
         # the headers of the port's own game units (port/linux/game), for the
@@ -475,8 +443,7 @@ def generate_android_build(n: Writer, sln: Any) -> None:
         guest_abi, guest_code, "-std=gnu11", "-D_GNU_SOURCE", "-DHALO_LINUX_PLATFORM_LAYER", "-w", profile_flags,
         f"-include {prefix_header}", f"-include {platform_semantics_header}",
         f"-I{LINUX_DIR}/src", f"-I{LINUX_DIR}/include", f"-I{PORT_DIR}/guest/runtime",
-        f"-I{PORT_DIR}/include", f"-I{TOML_DIR}", f"-I{EXPAT_DIR}", f"-I{KCP_DIR}", f"-I{MONOCYPHER_DIR}",
-        f"-I{ZLIB_DIR}", "-Isource -Isource/cseries",
+        f"-I{PORT_DIR}/include", *THIRD_PARTY_INCLUDES, "-Isource -Isource/cseries",
         f"-I{SDL_DIR}/include", f"-I{gl_include}", *libc_includes, f"-idirafter {XDK_INCLUDE}",
     ])
     guest_host_only = {"memory_watch.c"}  # replaced by guest_memory_watch.c
@@ -500,7 +467,7 @@ def generate_android_build(n: Writer, sln: Any) -> None:
         objects.append(guest_object(source, " ".join([opus_cflags(guest_abi), *libc_includes])))
     # internet play's signatures, for public games' listings
     # (port/third_party/monocypher; p2p_crypto.c)
-    for name in ("monocypher.c", "monocypher-ed25519.c"):
+    for name in MONOCYPHER_SOURCES:
         objects.append(guest_object(MONOCYPHER_DIR / name, platform_cflags))
     # the port's zlib
     for name in ZLIB_SOURCES:
@@ -626,7 +593,7 @@ def generate_android_build(n: Writer, sln: Any) -> None:
     # (and the server browser's requests to the master servers: posix_update.c's,
     # host_https.c)
     for source in [LINUX_DIR / "src" / "posix_dtls.c", LINUX_DIR / "src" / "posix_update.c",
-                   *sorted((MBEDTLS_DIR / "library").glob("*.c"))]:
+                   *mbedtls_sources()]:
         obj = host_obj_dir / ("mbedtls_" + source.name + ".o" if source.parent.parent == MBEDTLS_DIR
                               else source.name + ".o")
         n.build(outputs=obj, rule="android_host_cc", inputs=source,
