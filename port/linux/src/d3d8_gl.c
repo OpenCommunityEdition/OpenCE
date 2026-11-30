@@ -3848,6 +3848,50 @@ static BOOL words_equal(const void *a, const void *b, unsigned long size)
 	return difference == 0;
 }
 
+/* the shaders compiled, by their GLSL's hash: the same GLSL is one shader.
+The game makes its vertex shaders again for each map, and pixel shaders of
+different keys can have the same GLSL; each copy was a program of its own,
+linked or loaded from the shader cache again and readied again at its first
+draw. On AMD's legacy Windows driver (Radeon HD 5000) that stalled frames
+for 80-190 ms after each map load. */
+#define COMPILED_SHADER_BUCKETS 256
+
+static struct shader_compiled
+{
+	struct shader_compiled *next;
+	unsigned long long hash;
+	GLenum type;
+	GLuint shader;
+} *shaders_compiled[COMPILED_SHADER_BUCKETS];
+
+static GLuint shader_compile_shared(GLenum type, const char *source, const char *what)
+{
+	unsigned long long hash = source_hash(source);
+	struct shader_compiled **bucket = &shaders_compiled[(unsigned long)(hash ^ hash >> 32) %
+		COMPILED_SHADER_BUCKETS];
+	struct shader_compiled *compiled;
+	GLuint shader;
+
+	for (compiled = *bucket; compiled; compiled = compiled->next)
+	{
+		if (compiled->hash == hash && compiled->type == type)
+			return compiled->shader;
+	}
+	shader = xgpu_compile_shader(type, source, what);
+	shader_hash_set(shader, source);
+	/* (a shader that cannot be compiled is tried again by the next object
+	that has it, as before) */
+	if (shader && (compiled = malloc(sizeof(*compiled))) != NULL)
+	{
+		compiled->hash = hash;
+		compiled->type = type;
+		compiled->shader = shader;
+		compiled->next = *bucket;
+		*bucket = compiled;
+	}
+	return shader;
+}
+
 /* lit: the shader that hands the lighting's normal and position on
 (vertex_shader_object lit_shader) */
 static GLuint vertex_shader_get(struct vertex_shader_object *program, BOOL immediate, BOOL lit)
@@ -3862,8 +3906,7 @@ static GLuint vertex_shader_get(struct vertex_shader_object *program, BOOL immed
 			immediate ? 0 : device.vertex_shader->packed_mask, lit ? &program->lighting : NULL);
 
 		program->shaders_tried |= tried;
-		*shader = xgpu_compile_shader(GL_VERTEX_SHADER, source, "vertex");
-		shader_hash_set(*shader, source);
+		*shader = shader_compile_shared(GL_VERTEX_SHADER, source, "vertex");
 		if (debug_settings.dump_shaders)
 		{
 			char path[512];
@@ -3915,8 +3958,7 @@ static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
 	entry->hash = hash;
 	entry->key = *key;
 	source = nv2a_pixel_shader_to_glsl(key);
-	entry->shader = xgpu_compile_shader(GL_FRAGMENT_SHADER, source, "pixel");
-	shader_hash_set(entry->shader, source);
+	entry->shader = shader_compile_shared(GL_FRAGMENT_SHADER, source, "pixel");
 	if (debug_settings.dump_shaders)
 	{
 		char path[512];
