@@ -27,7 +27,6 @@ extern BOOL xgpu_reversed_depth;
 /* OpenGL ES features that are optional (d3d8_gl.c gl_initialize) */
 struct xgpu_capabilities
 {
-	BOOL copy_image;
 	BOOL border_clamp;
 	BOOL anisotropy;
 	BOOL s3tc;
@@ -278,9 +277,6 @@ struct xgpu_render_target
 	bind_targets) */
 	unsigned long written;
 };
-
-/* the GL texture holding a render target with this physical address, or 0 */
-struct xgpu_render_target *xgpu_render_target_find(unsigned long data);
 
 /* ---------- anti-aliasing
 

@@ -32,7 +32,6 @@ this list to generate the guest's entry points */
 #define GL_FUNCTIONS(X) \
 	X(glGetString) \
 	X(glGetIntegerv) \
-	X(glCopyImageSubData) \
 	X(glGenerateMipmap) \
 	X(glGetError) \
 	X(glEnable) \
@@ -149,7 +148,6 @@ context has the extension, never required (gl_functions.c). On ES 3.0 and
 	X(glGetString) \
 	X(glGetIntegerv) \
 	X(glGetTexImage) \
-	X(glCopyImageSubData) \
 	X(glGenerateMipmap) \
 	X(glGetError) \
 	X(glEnable) \
@@ -286,7 +284,6 @@ pointers, sees the declarations without these aliases */
 #ifdef HALO_GLES
 #define glGetString halo_glGetString
 #define glGetIntegerv halo_glGetIntegerv
-#define glCopyImageSubData halo_glCopyImageSubData
 #define glGenerateMipmap halo_glGenerateMipmap
 #define glGetError halo_glGetError
 #define glEnable halo_glEnable
@@ -395,7 +392,6 @@ pointers, sees the declarations without these aliases */
 #define glGetString halo_glGetString
 #define glGetIntegerv halo_glGetIntegerv
 #define glGetTexImage halo_glGetTexImage
-#define glCopyImageSubData halo_glCopyImageSubData
 #define glGenerateMipmap halo_glGenerateMipmap
 #define glGetError halo_glGetError
 #define glEnable halo_glEnable
