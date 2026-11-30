@@ -348,19 +348,6 @@ static void mcc_bitmap_decode(unsigned char const *input,uint32_t *output,
     }
 }
 
-static uint32_t mcc_morton_axis(unsigned value,unsigned width,unsigned height,unsigned depth,unsigned axis)
-{
-    unsigned dimensions[3]={width,height,depth},bit,position=0,n;
-    uint32_t address=0;
-    for (bit=1;bit<width || bit<height || bit<depth;bit<<=1) {
-        for (n=0;n<3;n++) if (bit<dimensions[n]) {
-            if (n==axis && (value&bit)) address|=1u<<position;
-            position++;
-        }
-    }
-    return address;
-}
-
 /* MCC input is mip-major. Native textures have Morton-ordered uncompressed
  * texels, six face-major cube chains, and explicit row/face alignment. Pack
  * directly into an owned, zeroed buffer so allocation failure is observable. */
@@ -368,7 +355,7 @@ static int mcc_bitmap_pack(struct bitmap_data *bitmap,unsigned char const *sourc
     uint32_t source_size,unsigned char *target,uint32_t target_size)
 {
     static unsigned const cube_face[6]={0,2,1,3,4,5};
-    uint32_t x_address[8192],y_address[8192],z_address[512],out=0;
+    uint32_t out=0;
     unsigned face,faces=bitmap->type==2 ? 6 : 1;
     unsigned maximum=rasterizer_xbox_bitmap_get_max_mipmap_count(bitmap);
     unsigned bytes=mcc_bitmap_bytes(bitmap->format);
@@ -376,7 +363,6 @@ static int mcc_bitmap_pack(struct bitmap_data *bitmap,unsigned char const *sourc
      * the GPU descriptor stops at 4 texels. A 2D chain has identical CPU/GPU
      * prefix layout, so retain its complete source tail in owned storage. */
     if (bitmap->type==0 && (bitmap->flags&2)) maximum=bitmap->mipmap_count;
-    memset(target,0,target_size);
     for (face=0;face<faces;face++) {
         unsigned level;
         uint32_t input=0;
@@ -384,7 +370,7 @@ static int mcc_bitmap_pack(struct bitmap_data *bitmap,unsigned char const *sourc
             unsigned width=MAX(bitmap->width>>level,1),height=MAX(bitmap->height>>level,1),depth=MAX(bitmap->depth>>level,1);
             uint32_t size=bytes ? width*height*depth*bytes : ((width+3)/4)*((height+3)/4)*depth*(bitmap->format==14 ? 8 : 16);
             uint32_t at=input+(faces==6 ? cube_face[face] : 0)*size;
-            unsigned x,y,z;
+            unsigned y;
             if (at>source_size || size>source_size-at || out>target_size) return 0;
             if (bitmap->flags&16) {
                 unsigned pitch=(width*bytes+63)&~63u;
@@ -396,12 +382,16 @@ static int mcc_bitmap_pack(struct bitmap_data *bitmap,unsigned char const *sourc
                 if (!bytes) memcpy(target+out,source+at,size);
                 else {
                     if (width>8192 || height>8192 || depth>512) return 0;
-                    for (x=0;x<width;x++) x_address[x]=mcc_morton_axis(x,width,height,depth,0);
-                    for (y=0;y<height;y++) y_address[y]=mcc_morton_axis(y,width,height,depth,1);
-                    for (z=0;z<depth;z++) z_address[z]=mcc_morton_axis(z,width,height,depth,2);
-                    for (z=0;z<depth;z++) for (y=0;y<height;y++) for (x=0;x<width;x++) {
-                        uint32_t address=x_address[x]|y_address[y]|z_address[z];
-                        memcpy(target+out+address*bytes,source+at+((z*height+y)*width+x)*bytes,bytes);
+                    if (depth>1) {
+                        if (bytes==1) rasterizer_xbox_bitmap_swizzle3d_byte(target+out,source+at,(short)width,(short)height,(short)depth);
+                        else if (bytes==2) rasterizer_xbox_bitmap_swizzle3d_word(target+out,source+at,(short)width,(short)height,(short)depth);
+                        else if (bytes==4) rasterizer_xbox_bitmap_swizzle3d_long(target+out,source+at,(short)width,(short)height,(short)depth);
+                        else return 0;
+                    } else {
+                        if (bytes==1) rasterizer_xbox_bitmap_swizzle2d_byte(target+out,source+at,(short)width,(short)height);
+                        else if (bytes==2) rasterizer_xbox_bitmap_swizzle2d_word(target+out,source+at,(short)width,(short)height);
+                        else if (bytes==4) rasterizer_xbox_bitmap_swizzle2d_long(target+out,source+at,(short)width,(short)height);
+                        else return 0;
                     }
                 }
                 out+=size;
