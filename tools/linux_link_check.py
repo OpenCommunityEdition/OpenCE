@@ -10,15 +10,20 @@ check has to look at the input objects rather than the output.
 It also rejects an executable that imports glibc's wide character
 functions: the game uses a 16-bit wchar_t, so they would misread its strings.
 
+It also rejects any weak fallback in halo_linker_common.o that another object
+already defines: on Windows COFF a weak fallback can override a tentative
+COMMON definition in the owning unit.
+
 Usage: linux_link_check.py <response file listing the objects> [executable]
 """
 
+import os
 import re
 import shlex
 import shutil
 import subprocess
 import sys
-from typing import Dict, List, Set
+from typing import Dict, List, Set, Tuple
 
 # Weak references the C runtime and libgcc make themselves.
 RUNTIME_WEAK_REFERENCES = {
@@ -36,33 +41,47 @@ RUNTIME_WEAK_REFERENCES = {
 NM = shutil.which("llvm-nm") or "nm"
 
 
-def symbol_table(objects: List[str]) -> Dict[str, Set[str]]:
-    """Map each object symbol name to the set of nm type letters seen."""
+# global definitions only: a file-local static copy (t, d, ...) cannot
+# satisfy a reference from another object
+DEFINED_TYPES = set("TDBRCVW")
+
+
+def symbol_table(objects: List[str]) -> Tuple[Dict[str, Set[str]], List[str]]:
+    """Map each object symbol name to its nm type letters, and list redundant halo_linker_common.o fallbacks."""
     output = subprocess.run(
-        [NM, "--format=posix", *objects],
+        [NM, "--format=posix", "-A", *objects],
         check=True, capture_output=True, text=True,
     ).stdout
     symbols: Dict[str, Set[str]] = {}
+    common_defined: Set[str] = set()
+    other_defined: Set[str] = set()
     for line in output.splitlines():
-        fields = line.split()
-        # "name type [value size]"; object headers end with ':'
-        if len(fields) >= 2 and not fields[0].endswith(":") and len(fields[1]) == 1:
-            symbols.setdefault(fields[0], set()).add(fields[1])
-    return symbols
+        if ": " not in line:
+            continue
+        obj_path, rest = line.split(": ", 1)
+        fields = rest.split()
+        # "<path>: name type [value size]"
+        if len(fields) >= 2 and len(fields[1]) == 1:
+            name, sym_type = fields[0], fields[1]
+            symbols.setdefault(name, set()).add(sym_type)
+            if os.path.basename(obj_path) == "halo_linker_common.o":
+                # only halo_linker_common.c's own weak fallbacks, not compiler/PGO metadata
+                if sym_type in {"W", "V"} and not name.startswith("__"):
+                    common_defined.add(name)
+            elif sym_type in DEFINED_TYPES:
+                other_defined.add(name)
+    return symbols, sorted(common_defined & other_defined)
 
 
 def main() -> None:
     with open(sys.argv[1], "r", encoding="utf-8") as response:
         objects = [path for line in response for path in shlex.split(line)]
-    symbols = symbol_table(objects)
-    # global definitions only: a file-local static copy (t, d, ...) cannot
-    # satisfy a reference from another object
-    defined_types = set("TDBRCVW")
+    symbols, redundant_common = symbol_table(objects)
     missing = sorted(
         name
         for name, types in symbols.items()
         if types & {"w", "v"}
-        and not types & defined_types
+        and not types & DEFINED_TYPES
         and name not in RUNTIME_WEAK_REFERENCES
     )
     if len(sys.argv) > 2:
@@ -78,6 +97,12 @@ def main() -> None:
             print("the executable imports glibc wide character functions, which assume "
                   "a 32-bit wchar_t: " + ", ".join(wide))
             sys.exit(1)
+    if redundant_common:
+        print(f"{len(redundant_common)} weak fallback(s) in halo_linker_common.c already defined "
+              "by another object (remove them; on Windows COFF they can override tentative COMMON storage):")
+        for name in redundant_common:
+            print(f"  {name}")
+        sys.exit(1)
     if missing:
         print(f"{len(missing)} weak reference(s) that no object defines "
               "(they would silently resolve to address 0):")

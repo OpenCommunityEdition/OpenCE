@@ -1960,7 +1960,7 @@ definition. Without this check, the linker gives the reference the address
 - The other files include the SDK declarations through `platform.h`. Thus
   the compiler examines each definition against the SDK prototype.
 - `src/halo_linker_common.c` gives weak storage for some globals of the
-  January link, and for `fast_ftol_C` and `main_crash`.
+  January link, and for `fast_ftol_C`.
 - `main/d3d_intimacy.cpp` reads a private structure of the Xbox Direct3D.
   The Linux build does not use this file. `src/d3d8_gl.c` gives
   `d3d_find_flipcount`.
