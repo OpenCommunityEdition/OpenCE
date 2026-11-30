@@ -1,20 +1,16 @@
 {
   "comment": "Native build inputs, shared by the Windows and Android builds. See port/linux/README.md.",
   "game": {
-    "comment": "The game: every C file under root but those excluded (a folder ends in /: libtiff and the TIFF writer that uses it, port/linux/game/tiff_file.c has why; zlib's own programs), built with these defines and include directories.",
+    "comment": "The game: every C file under root but those excluded (a folder ends in /: libtiff and the TIFF writer that uses it, port/linux/game/tiff_file.c has why; legacy zlib 1.1.3 and its sole unused caller chain data_compress.c <- bitmap_extract.c along with bitmap_extract's unused tool-only callees bitmaps_quantitize.c and texture_page.c, since cache_files_decompress_windows.c uses port/third_party/zlib), built with these defines and include directories.",
     "root": "source",
     "exclude": [
+      "source/bitmaps/bitmap_extract.c",
+      "source/bitmaps/bitmaps_quantitize.c",
       "source/bitmaps/libtiff/",
       "source/bitmaps/tiff_file.c",
-      "source/memory/zlib/contrib/asm386/gvmat32c.c",
-      "source/memory/zlib/contrib/minizip/miniunz.c",
-      "source/memory/zlib/contrib/minizip/minizip.c",
-      "source/memory/zlib/contrib/minizip/unzip.c",
-      "source/memory/zlib/contrib/minizip/zip.c",
-      "source/memory/zlib/contrib/untgz/untgz.c",
-      "source/memory/zlib/example.c",
-      "source/memory/zlib/maketree.c",
-      "source/memory/zlib/minigzip.c"
+      "source/memory/data_compress.c",
+      "source/memory/texture_page.c",
+      "source/memory/zlib/"
     ],
     "defines": [
       "DEBUG",
@@ -44,7 +40,6 @@
       "source/networking",
       "source/models",
       "source/memory",
-      "source/memory/zlib",
       "source/math",
       "source/tool",
       "source/items",
