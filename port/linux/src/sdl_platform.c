@@ -1071,6 +1071,34 @@ static SDL_Surface *menu_cursor_picture;
 static SDL_Cursor *menu_cursor;
 static int menu_cursor_height;
 
+#ifdef HALO_WINDOWS
+/* a cursor of the standard sizes (32 or 64 pixels square) the graphics card
+draws itself; with AMD's legacy driver (Radeon HD 5000) one of another size
+did not show at all in fullscreen or borderless, where Windows 10 shows the
+game without the desktop's compositor. So the arrow, at most 64 pixels tall,
+goes in the top left of such a square, transparent around it (the tip, the
+hot spot, stays where it was). */
+#define MENU_CURSOR_HARDWARE_SIZE 64
+
+static SDL_Surface *menu_cursor_hardware_canvas(SDL_Surface *arrow)
+{
+	int side = arrow->w <= 32 && arrow->h <= 32 ? 32 : MENU_CURSOR_HARDWARE_SIZE;
+	SDL_Surface *canvas;
+
+	if (arrow->w > side || arrow->h > side)
+		return arrow;
+	canvas = SDL_CreateSurface(side, side, arrow->format);
+	if (!canvas || !SDL_FillSurfaceRect(canvas, NULL, 0) || !SDL_SetSurfaceBlendMode(arrow, SDL_BLENDMODE_NONE) ||
+		!SDL_BlitSurface(arrow, NULL, canvas, NULL))
+	{
+		SDL_DestroySurface(canvas);
+		return arrow;
+	}
+	SDL_DestroySurface(arrow);
+	return canvas;
+}
+#endif
+
 /* the picture at a height, halved first while it is twice that or more (one
 linear scaling to less than half the size skips pixels) */
 static SDL_Surface *menu_cursor_scale(int height)
@@ -1129,7 +1157,7 @@ points, with the pixels' image as its alternate. Off, the system's pointer
 again. */
 static void menu_cursor_fit(void)
 {
-	int width = 0, height = 0, lines, cursor_height, size = menu_cursor_size();
+	int width = 0, height = 0, lines, cursor_height, size = menu_cursor_size(), arrow_width, arrow_height;
 	float density;
 	SDL_Surface *pixels, *points;
 	SDL_Cursor *cursor = NULL;
@@ -1152,16 +1180,29 @@ static void menu_cursor_fit(void)
 	cursor_height = lines * size / 480;
 	if (cursor_height < 16)
 		cursor_height = 16;
+#ifdef HALO_WINDOWS
+	if (cursor_height > MENU_CURSOR_HARDWARE_SIZE)
+		cursor_height = MENU_CURSOR_HARDWARE_SIZE;
+#endif
 	if (cursor_height == menu_cursor_height)
 		return;
 	menu_cursor_height = cursor_height;
 	density = SDL_GetWindowPixelDensity(platform_window);
 	pixels = menu_cursor_scale(cursor_height);
 	points = density > 1.0f ? menu_cursor_scale((int)(cursor_height / density + 0.5f)) : pixels;
+	/* (the tip by the arrow's own size, before any canvas around it) */
+	arrow_width = points ? points->w : 0;
+	arrow_height = points ? points->h : 0;
+#ifdef HALO_WINDOWS
+	/* (a desktop scaled past 100% has the points' image and the pixels' as
+	its alternate: left as they are) */
+	if (pixels && points == pixels)
+		points = pixels = menu_cursor_hardware_canvas(pixels);
+#endif
 	if (pixels && points && (points == pixels || SDL_AddSurfaceAlternateImage(points, pixels)))
 		cursor = SDL_CreateColorCursor(points,
-			(MENU_CURSOR_TIP * points->w + menu_cursor_picture->w / 2) / menu_cursor_picture->w,
-			(MENU_CURSOR_TIP * points->h + menu_cursor_picture->h / 2) / menu_cursor_picture->h);
+			(MENU_CURSOR_TIP * arrow_width + menu_cursor_picture->w / 2) / menu_cursor_picture->w,
+			(MENU_CURSOR_TIP * arrow_height + menu_cursor_picture->h / 2) / menu_cursor_picture->h);
 	if (cursor && SDL_SetCursor(cursor))
 	{
 		SDL_DestroyCursor(menu_cursor);
