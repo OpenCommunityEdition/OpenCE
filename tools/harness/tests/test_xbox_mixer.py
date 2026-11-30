@@ -30,14 +30,17 @@ CASES = ['output-level',
 NEGATIVE_CONTROLS = {
  'output-too-loud': (('output[sample] *= 0.5f;', 'output[sample] *= 1.0f;'), 'output-level'),
  'output-extra-headroom': (('#define LIMITER_CEILING 1.0f', '#define LIMITER_CEILING 0.891f'), 'output-level'),
-'adpcm-high-nibble-first': (('ima_expand(nibbles[byte] & 0xf, &predictor, &index)',
-                              'ima_expand(nibbles[byte] >> 4, &predictor, &index)'),
+ 'adpcm-high-nibble-first': (('xbox_adpcm_expand(nibbles[byte_index] & 0xf, &predictor, &index)',
+                              'xbox_adpcm_expand(nibbles[byte_index] >> 4, &predictor, &index)'),
                              'adpcm'),
- 'adpcm-no-header-sample': (('unsigned long sample = group * 8 + byte * 2 + 1;',
-                             'unsigned long sample = group * 8 + byte * 2;'),
+ 'adpcm-no-header-sample': (('unsigned long sample = group * 8 + byte_index * 2 + 1;\n\n'
+                             '\t\t\t\toutput[sample * channels + channel]',
+                             'unsigned long sample = group * 8 + byte_index * 2;\n\n'
+                             '\t\t\t\toutput[sample * channels + channel]'),
                             'adpcm'),
  'adpcm-index-87': (('if (*index > 88) *index = 88;', 'if (*index > 87) *index = 87;'), 'adpcm'),
- 'adpcm-not-interleaved': (('(group * channels + channel) * 4', '(channel * 8 + group) * 4'), 'adpcm'),
+ 'adpcm-not-interleaved': (('data + 4 * channels + (group * channels + channel) * 4',
+                            'data + 4 * channels + (channel * 8 + group) * 4'), 'adpcm'),
  'doppler-off': (('\t\tdoppler_heard(stream);', '\t\t1.0;'), 'doppler'),
  'doppler-glide': (('stream->current_doppler = doppler_ratio(stream);',
                     'stream->current_doppler += (doppler_ratio(stream) - stream->current_doppler) *\n'

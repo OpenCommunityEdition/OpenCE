@@ -75,7 +75,7 @@ def channel_selection(fault=None):
 def mixer_source(source=None):
     """The shared backend with its private DSP includes, for source-based tests."""
     text = source if source is not None else read("port/linux/src/dsound_sdl.c")
-    for name in ("dsound_xbox_types.h", "dsound_xbox_hrtf.inl", "dsound_xbox_reverb.inl", "dsound_xbox_lfe.inl"):
+    for name in ("dsound_xbox_types.h", "xbox_adpcm.h", "dsound_xbox_hrtf.inl", "dsound_xbox_reverb.inl", "dsound_xbox_lfe.inl"):
         text = text.replace(f'#include "{name}"', read("port/linux/src/" + name))
     return text
 
