@@ -45,6 +45,7 @@ async function build() {
       .map((name) => [path.join(mbedtls, 'library', name), ['-w']]),
     [path.join(root, 'port/linux/src/posix_dtls.c'), []],
     [path.join(root, 'port/linux/src/p2p_webrtc.c'), []],
+    [path.join(root, 'port/linux/src/sha256.c'), []],
     [path.join(root, 'port/linux/src/p2p_crypto.c'), []],
     [path.join(monocypher, 'monocypher.c'), ['-w']],
     [path.join(monocypher, 'monocypher-ed25519.c'), ['-w']],

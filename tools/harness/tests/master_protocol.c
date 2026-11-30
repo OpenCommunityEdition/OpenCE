@@ -39,6 +39,7 @@ answers, and its answer to a master's probe and the probes' limits
 #undef WIPE_BUFFER
 #undef MIN
 
+#include "sha256.inc"
 #include "p2p_crypto.inc"
 #include "server_json.inc"
 

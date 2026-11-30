@@ -101,10 +101,10 @@ static unsigned char *read_file(char const *path, unsigned *size)
 
 static void sha_of(unsigned char const *data, unsigned size, unsigned char out[32])
 {
-    struct mcc_sha256 h;
-    mcc_sha256_begin(&h);
-    mcc_sha256_add(&h,data,(int)size);
-    mcc_sha256_end(&h,out);
+    struct sha256 h;
+    sha256_begin(&h);
+    sha256_add(&h,data,(int)size);
+    sha256_end(&h,out);
 }
 
 static int same_file(char const *a, char const *b)
@@ -199,9 +199,9 @@ static void env_offered(void *u, uint64_t bytes, char const *credit)
 static int env_taken(void *u, char const *level) { (void)u;(void)level; return W.taken; }
 static void identity_digest(char const *dir, unsigned char out[32], int *ok)
 {
-    struct mcc_sha256 h;
+    struct sha256 h;
     unsigned i;
-    mcc_sha256_begin(&h);
+    sha256_begin(&h);
     *ok=1;
     for (i=0;i<3;i++) {
         char path[300];
@@ -210,10 +210,10 @@ static void identity_digest(char const *dir, unsigned char out[32], int *ok)
         snprintf(path,sizeof(path),"%s/%s",dir,names[i]);
         data=read_file(path,&size);
         if (!data) {*ok=0;break;}
-        mcc_sha256_add(&h,data,(int)size);
+        sha256_add(&h,data,(int)size);
         free(data);
     }
-    mcc_sha256_end(&h,out);
+    sha256_end(&h,out);
 }
 static int env_identity(void *u, char const *dir)
 {
@@ -287,7 +287,7 @@ static int env_hash_begin(void *u, char const *path)
 }
 static int env_hash_poll(void *u, int job, uint8_t digest[32], uint64_t *size)
 {
-    struct mcc_sha256 h;
+    struct sha256 h;
     unsigned char *data;
     unsigned bytes;
     (void)u;
@@ -296,7 +296,7 @@ static int env_hash_poll(void *u, int job, uint8_t digest[32], uint64_t *size)
     if (W.hash_fail) return -1;
     data=read_file(W.hash_paths[job],&bytes);
     if (!data) return -1;
-    mcc_sha256_begin(&h);mcc_sha256_add(&h,data,(int)bytes);mcc_sha256_end(&h,digest);
+    sha256_begin(&h);sha256_add(&h,data,(int)bytes);sha256_end(&h,digest);
     free(data);
     *size=bytes;
     return 1;

@@ -26,7 +26,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORM = "windows" if os.name == "nt" else "linux"
 OBJECTS = [
-    "port/linux/src/p2p", "port/linux/src/p2p_signal", "port/linux/src/p2p_crypto", "port/linux/src/log_address",
+    "port/linux/src/p2p", "port/linux/src/p2p_signal", "port/linux/src/sha256", "port/linux/src/p2p_crypto", "port/linux/src/log_address",
     "port/third_party/kcp/ikcp", "port/third_party/monocypher/monocypher",
     "port/third_party/monocypher/monocypher-ed25519",
 ] + (["port/windows/src/win32_net", "port/windows/src/win32_posix"] if PLATFORM == "windows"

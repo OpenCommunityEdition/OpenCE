@@ -389,7 +389,8 @@ def test_p2p_signatures_and_listings(tmp_path):
             flags.append(word)
     program = tmp_path / "p2p_lobby_check"
     built = subprocess.run(["clang", *flags, "-O1", "-no-pie", "-Wl,--unresolved-symbols=ignore-all", "-o",
-                            str(program), "tools/p2p_lobby_check.c", "port/linux/src/p2p_crypto.c",
+                            str(program), "tools/p2p_lobby_check.c", "port/linux/src/sha256.c",
+                            "port/linux/src/p2p_crypto.c",
                             "port/linux/src/p2p_lobby.c", "port/third_party/monocypher/monocypher.c",
                             "port/third_party/monocypher/monocypher-ed25519.c"],
                            capture_output=True, text=True)

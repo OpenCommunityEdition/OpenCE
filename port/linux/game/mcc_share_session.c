@@ -252,25 +252,25 @@ static void host_send_manifest(struct mcc_share *share, struct mcc_share_host_tr
 
 static void host_offer(struct mcc_share *share, struct mcc_share_host_transfer *transfer, int hashed);
 
-static void hash_text(struct mcc_sha256 *hash, char const *text, unsigned size)
+static void hash_text(struct sha256 *hash, char const *text, unsigned size)
 {
     char const *end=memchr(text,0,size);
-    mcc_sha256_add(hash,text,end ? (int)(end-text)+1 : (int)size);
+    sha256_add(hash,text,end ? (int)(end-text)+1 : (int)size);
 }
 
 /* What the package is made of: its level and its files' kinds, leaves and paths. */
 static void host_package_key(struct mcc_share_host_transfer const *transfer, uint8_t key[32])
 {
-    struct mcc_sha256 hash;
+    struct sha256 hash;
     int i;
-    mcc_sha256_begin(&hash);
+    sha256_begin(&hash);
     hash_text(&hash,transfer->level,sizeof(transfer->level));
     for (i=0;i<transfer->package.count;i++) {
-        mcc_sha256_add(&hash,&transfer->package.files[i].kind,1);
+        sha256_add(&hash,&transfer->package.files[i].kind,1);
         hash_text(&hash,transfer->package.files[i].leaf,sizeof(transfer->package.files[i].leaf));
         hash_text(&hash,transfer->package.files[i].path,sizeof(transfer->package.files[i].path));
     }
-    mcc_sha256_end(&hash,key);
+    sha256_end(&hash,key);
 }
 
 /* Take the digests of the package hashed last if it is the same package and its
@@ -415,7 +415,7 @@ static void host_hash(struct mcc_share *share, struct mcc_share_host_transfer *t
             }
             file->size=(uint32_t)size;
             transfer->hash_offset=0;
-            mcc_sha256_begin(&transfer->hash);
+            sha256_begin(&transfer->hash);
         }
         {
             uint32_t want=file->size-transfer->hash_offset;
@@ -427,12 +427,12 @@ static void host_hash(struct mcc_share *share, struct mcc_share_host_transfer *t
                 host_fail(share,transfer,MCC_SHARE_RESULT_UNAVAILABLE,"a file read short");
                 return;
             }
-            mcc_sha256_add(&transfer->hash,block,(int)got);
+            sha256_add(&transfer->hash,block,(int)got);
             transfer->hash_offset+=(uint32_t)got;
             budget-=(uint32_t)got;
         }
         if (transfer->hash_offset==file->size) {
-            mcc_sha256_end(&transfer->hash,file->sha256);
+            sha256_end(&transfer->hash,file->sha256);
             fclose(transfer->hash_stream);
             transfer->hash_stream=NULL;
             transfer->hash_file++;

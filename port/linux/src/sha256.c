@@ -1,9 +1,15 @@
-/* Streaming SHA-256 for MCC content identity. Adapted from this repository's
- * CC0 p2p_crypto.c (FIPS 180-4); no changes to the transport crypto. */
-#include "mcc_sha256.h"
+/*
+SHA256.C
+
+Streaming SHA-256 (FIPS 180-4) shared by internet play (p2p_crypto.c) and
+MCC content identity and package sharing.
+*/
+
+#include "sha256.h"
+
 #include <string.h>
 
-static const unsigned int mcc_sha256_constants[64] =
+static const unsigned int sha256_constants[64] =
 {
 	0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
 	0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -17,7 +23,7 @@ static const unsigned int mcc_sha256_constants[64] =
 
 #define ROTATE_RIGHT(value, count) (((value) >> (count)) | ((value) << (32 - (count))))
 
-static void mcc_sha256_block(struct mcc_sha256 *context, const unsigned char *block)
+static void sha256_block(struct sha256 *context, const unsigned char *block)
 {
 	unsigned int words[64];
 	unsigned int a, b, c, d, e, f, g, h;
@@ -43,7 +49,7 @@ static void mcc_sha256_block(struct mcc_sha256 *context, const unsigned char *bl
 	{
 		unsigned int s1 = ROTATE_RIGHT(e, 6) ^ ROTATE_RIGHT(e, 11) ^ ROTATE_RIGHT(e, 25);
 		unsigned int choice = (e & f) ^ (~e & g);
-		unsigned int first = h + s1 + choice + mcc_sha256_constants[index] + words[index];
+		unsigned int first = h + s1 + choice + sha256_constants[index] + words[index];
 		unsigned int s0 = ROTATE_RIGHT(a, 2) ^ ROTATE_RIGHT(a, 13) ^ ROTATE_RIGHT(a, 22);
 		unsigned int majority = (a & b) ^ (a & c) ^ (b & c);
 		unsigned int second = s0 + majority;
@@ -55,7 +61,7 @@ static void mcc_sha256_block(struct mcc_sha256 *context, const unsigned char *bl
 	context->state[4] += e; context->state[5] += f; context->state[6] += g; context->state[7] += h;
 }
 
-void mcc_sha256_begin(struct mcc_sha256 *context)
+void sha256_begin(struct sha256 *context)
 {
 	static const unsigned int initial[8] =
 	{
@@ -67,10 +73,12 @@ void mcc_sha256_begin(struct mcc_sha256 *context)
 	context->used = 0;
 }
 
-void mcc_sha256_add(struct mcc_sha256 *context, const void *data, int size)
+void sha256_add(struct sha256 *context, const void *data, int size)
 {
 	const unsigned char *bytes = data;
 
+	if (size <= 0)
+		return;
 	context->length += (unsigned long long)size;
 	while (size > 0)
 	{
@@ -82,13 +90,13 @@ void mcc_sha256_add(struct mcc_sha256 *context, const void *data, int size)
 		size -= count;
 		if (context->used == 64)
 		{
-			mcc_sha256_block(context, context->block);
+			sha256_block(context, context->block);
 			context->used = 0;
 		}
 	}
 }
 
-void mcc_sha256_end(struct mcc_sha256 *context, unsigned char *digest)
+void sha256_end(struct sha256 *context, unsigned char digest[32])
 {
 	unsigned long long bits = context->length * 8;
 	unsigned char length[8];
@@ -96,10 +104,10 @@ void mcc_sha256_end(struct mcc_sha256 *context, unsigned char *digest)
 
 	for (index = 0; index < 8; index++)
 		length[index] = (unsigned char)(bits >> (56 - index * 8));
-	mcc_sha256_add(context, "\x80", 1);
+	sha256_add(context, "\x80", 1);
 	while (context->used != 56)
-		mcc_sha256_add(context, "", 1);
-	mcc_sha256_add(context, length, 8);
+		sha256_add(context, "", 1);
+	sha256_add(context, length, 8);
 	for (index = 0; index < 8; index++)
 	{
 		digest[index * 4] = (unsigned char)(context->state[index] >> 24);

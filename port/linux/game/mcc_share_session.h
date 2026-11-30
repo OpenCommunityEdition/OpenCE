@@ -160,7 +160,7 @@ struct mcc_share_host_transfer {
     struct mcc_share_file files[MCC_SHARE_STAGE_FILES];
     int hash_file;                   /* hashing: the file in hand and how far */
     uint32_t hash_offset;
-    struct mcc_sha256 hash;
+    struct sha256 hash;
     FILE *hash_stream;
     /* hash_begin's job for the file in hand (hash_job_active: there is one),
      * and what releases it should the transfer end first */
