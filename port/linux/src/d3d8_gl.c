@@ -716,6 +716,9 @@ struct program_cache_entry
 	unsigned long long data_hash;
 	/* where its binary starts in the file */
 	unsigned long offset;
+	/* loaded and drawn with at start-up (program_cache_warm_up), for its
+	first program_cache_load */
+	GLuint warm_program;
 };
 
 static struct
@@ -859,6 +862,13 @@ static GLuint program_cache_load(unsigned long long vertex_hash, unsigned long l
 	if (!program_cache.enabled || !vertex_hash || !fragment_hash)
 		return 0;
 	entry = program_cache_find(vertex_hash, fragment_hash);
+	if (entry && entry->warm_program)
+	{
+		program = entry->warm_program;
+		entry->warm_program = 0;
+		program_cache.loaded++;
+		return program;
+	}
 	if (!entry || !entry->length || !(binary = malloc(entry->length)))
 		return 0;
 	if (fseek(program_cache.file, (long)entry->offset, SEEK_SET) == 0 &&
@@ -1393,6 +1403,96 @@ void xgpu_gl_state_invalidate(void)
 	vertex_array_cache_invalidate();
 #endif
 }
+
+#ifndef HALO_GLES
+/* display.shader_warmup: every program in the shader cache loaded at
+start-up and drawn with once, a point into a pixel of its own. AMD's legacy
+Windows driver (Radeon HD 5000) takes about 1 ms to load a program's binary
+and readies it for the GPU only at its first draw, some 16 ms in all: a
+match's first seconds stalled for up to two thirds of a second. The time is
+spent before the menus instead. */
+static void program_cache_warm_up(void)
+{
+	Uint64 started;
+	unsigned long bucket, warmed = 0, refused = 0;
+	GLuint texture = 0, framebuffer = 0, vertex_array = 0;
+
+	if (!program_cache.enabled || !config_boolean("display.shader_warmup"))
+		return;
+	started = SDL_GetTicks();
+	glGenTextures(1, &texture);
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glGenFramebuffers(1, &framebuffer);
+	glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+	/* (no attributes: each reads its constant value. Kept: gl.h has no
+	glDeleteVertexArrays) */
+	glGenVertexArrays(1, &vertex_array);
+	glBindVertexArray(vertex_array);
+	glViewport(0, 0, 1, 1);
+	glDisable(GL_SCISSOR_TEST);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_BLEND);
+	for (bucket = 0; bucket < PROGRAM_CACHE_BUCKETS; bucket++)
+	{
+		struct program_cache_entry *entry;
+
+		for (entry = program_cache.buckets[bucket]; entry; entry = entry->next)
+		{
+			void *binary;
+			GLuint program;
+			GLint status = 0;
+			int stage;
+
+			if (!entry->length || entry->warm_program || !(binary = malloc(entry->length)))
+				continue;
+			if (fseek(program_cache.file, (long)entry->offset, SEEK_SET) != 0 ||
+				fread(binary, entry->length, 1, program_cache.file) != 1 ||
+				data_hash(binary, entry->length) != entry->data_hash)
+			{
+				free(binary);
+				continue;
+			}
+			program = glCreateProgram();
+			glProgramBinary(program, (GLenum)entry->format, binary, (GLsizei)entry->length);
+			free(binary);
+			glGetProgramiv(program, GL_LINK_STATUS, &status);
+			if (!status)
+			{
+				/* (left to program_cache_load, which forgets it) */
+				glDeleteProgram(program);
+				refused++;
+				continue;
+			}
+			glUseProgram(program);
+			/* (as program_get sets them: two kinds of sampler on one unit
+			would refuse the draw) */
+			for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
+			{
+				char name[8];
+
+				snprintf(name, sizeof(name), "tex%d", stage);
+				glUniform1i(glGetUniformLocation(program, name), stage);
+			}
+			glDrawArrays(GL_POINTS, 0, 1);
+			entry->warm_program = program;
+			warmed++;
+		}
+	}
+	glFinish();
+	glUseProgram(0);
+	glBindVertexArray(device.vertex_array);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glDeleteFramebuffers(1, &framebuffer);
+	glDeleteTextures(1, &texture);
+	xgpu_gl_state_invalidate();
+	platform_log("shader cache: %lu programs warmed up in %lu ms (%lu refused)", warmed,
+		(unsigned long)(SDL_GetTicks() - started), refused);
+}
+#endif
 
 /* (a unit the shadows still said had it would never be bound to a new
 texture GL gives its name to; and a stage no draw samples keeps what was
@@ -2616,6 +2716,7 @@ static void gl_initialize(void)
 	debug_settings.statistics = config_boolean("debug.gpu_stats");
 #ifndef HALO_GLES
 	program_cache_initialize();
+	program_cache_warm_up();
 	frame_pacing.limit = config_integer("display.frames_in_flight");
 	if (frame_pacing.limit < 0)
 		frame_pacing.limit = 0;
