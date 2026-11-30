@@ -59,6 +59,7 @@ a frame may still draw from it.
 #include "rasterizer/rasterizer_geometry.h"
 #include "rasterizer/rasterizer_model_types.h"
 #include "tag_files/tag_groups.h"
+#include "model_geometry_types.h"
 #include "mods.h"
 
 #include <math.h>
@@ -139,8 +140,6 @@ vertices name nodes through their parts' tables (Halo PC's: as
 custom_edition_geometry.c's _gbxmodel_parts_have_local_nodes_bit) */
 #define MODEL_BLEND_SHARED_NORMALS_BIT 0
 #define MODEL_PARTS_HAVE_LOCAL_NODES_BIT 1
-/* a part's flags: its vertices name local nodes (custom_edition_geometry.c) */
-#define PART_LOCAL_NODES_BIT 1
 /* a permutation's flags the machines agree on */
 #define PERMUTATION_FLAGS_MASK FLAG(_model_region_permutation_cannot_be_chosen_randomly_bit)
 
@@ -172,40 +171,6 @@ window of it in all); past it, their geometry is drawn from the heap */
 #endif
 
 /* ---------- structures */
-
-/* this build's model geometry, part and shader reference, as models.c and
-rasterizer.c each define them for themselves */
-struct model_geometry
-{
-	byte reserved[0x24];
-	struct tag_block parts;
-};
-
-struct model_geometry_part
-{
-	unsigned long flags;
-	short shader_index;
-	char previous_part_index;
-	char next_part_index;
-	short centroid_primary_node_index;
-	short centroid_secondary_node_index;
-	real centroid_primary_node_weight;
-	real centroid_secondary_node_weight;
-	real_point3d centroid;
-	struct tag_block uncompressed_vertices;
-	struct tag_block compressed_vertices;
-	struct tag_block triangles;
-	struct triangle_buffer triangle_buffer;
-	struct vertex_buffer vertex_buffer;
-};
-
-struct model_shader_reference
-{
-	struct tag_reference shader;
-	short permutation_index;
-	word pad;
-	long unused[3];
-};
 
 typedef char verify_model_size[sizeof(struct model) == MODEL_SIZE ? 1 : -1];
 typedef char verify_model_node_size[sizeof(struct model_node) == NODE_SIZE ? 1 : -1];
@@ -1509,7 +1474,7 @@ static boolean geometries_make(
 			byte const *element = file->bytes + source->offset;
 			long strip_index;
 
-			part->flags = mods_read_be32(element) & ~FLAG(PART_LOCAL_NODES_BIT);
+			part->flags = mods_read_be32(element) & ~FLAG(_model_geometry_part_local_nodes_bit);
 			part->shader_index = mods_read_short(element + PART_SHADER_OFFSET);
 			part->previous_part_index = part_link(element, PART_PREVIOUS_OFFSET) == NULL_LINK ? NONE :
 				(char)part_link(element, PART_PREVIOUS_OFFSET);

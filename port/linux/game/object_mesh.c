@@ -24,6 +24,7 @@ asks: about 400 KB).
 #include "tag_files/tag_groups.h"
 #include "tag_files/tag_files.h"
 
+#include "model_geometry_types.h"
 #include "object_mesh.h"
 
 #include <xtl.h>
@@ -35,50 +36,6 @@ asks: about 400 KB).
 enum
 {
 	OBJECT_MESH_DETAIL_LEVELS = 5, /* (models.c's NUMBER_OF_DETAIL_LEVELS_PER_MODEL) */
-};
-
-enum
-{
-	_object_mesh_part_stripped_bit = 0,
-	_object_mesh_part_local_nodes_bit,
-};
-
-/* ---------- structures */
-
-/* this build's model geometry and part (models.c's; no header declares
-them) */
-struct object_mesh_model_geometry
-{
-	byte reserved[0x24];
-	struct tag_block parts;
-};
-
-struct object_mesh_model_geometry_part
-{
-	unsigned long flags;
-	short shader_index;
-	char previous_part_index;
-	char next_part_index;
-	short centroid_primary_node_index;
-	short centroid_secondary_node_index;
-	real centroid_primary_node_weight;
-	real centroid_secondary_node_weight;
-	real_point3d centroid;
-	struct tag_block uncompressed_vertices;
-	struct tag_block compressed_vertices;
-	struct tag_block triangles;
-	struct triangle_buffer triangle_buffer;
-	struct vertex_buffer vertex_buffer;
-};
-
-typedef char verify_object_mesh_model_geometry_part_size[sizeof(struct object_mesh_model_geometry_part) == 0x68 ? 1 : -1];
-
-struct object_mesh_model_shader_reference
-{
-	struct tag_reference shader;
-	short permutation_index;
-	word pad;
-	long unused[3];
 };
 
 /* ---------- globals */
@@ -107,7 +64,7 @@ static long object_mesh_key(
 static boolean object_mesh_add_part(
 	struct object_mesh *mesh,
 	struct model const *model,
-	struct object_mesh_model_geometry_part const *part)
+	struct model_geometry_part const *part)
 {
 	struct vertex_buffer const *vertex_buffer = &part->vertex_buffer;
 	struct triangle_buffer const *triangle_buffer = &part->triangle_buffer;
@@ -119,12 +76,12 @@ static boolean object_mesh_add_part(
 	long index;
 
 	/* (only what the game draws, opaque) */
-	if (TEST_FLAG(part->flags, _object_mesh_part_stripped_bit))
+	if (TEST_FLAG(part->flags, _model_geometry_part_stripped_bit))
 		return TRUE;
 	if (VALID_INDEX(part->shader_index, model->shaders.count))
 	{
-		struct object_mesh_model_shader_reference const *reference = TAG_BLOCK_GET_ELEMENT(
-			&model->shaders, part->shader_index, struct object_mesh_model_shader_reference);
+		struct model_shader_reference const *reference = TAG_BLOCK_GET_ELEMENT(
+			&model->shaders, part->shader_index, struct model_shader_reference);
 		struct shader *shader = reference->shader.index != NONE && reference->shader.index != 0 ?
 			shader_definition_get(reference->shader.index) : NULL;
 
@@ -193,7 +150,7 @@ static boolean object_mesh_add_part(
 		}
 		/* (a part with its own node map, which this build's part doesn't
 		carry: held to the node its middle is on; a tree's trunk, a rock) */
-		if (TEST_FLAG(part->flags, _object_mesh_part_local_nodes_bit))
+		if (TEST_FLAG(part->flags, _model_geometry_part_local_nodes_bit))
 		{
 			node0 = node1 = VALID_INDEX(part->centroid_primary_node_index, mesh->node_count) ?
 				part->centroid_primary_node_index : 0;
@@ -294,16 +251,16 @@ static boolean object_mesh_build(
 		if (!VALID_INDEX(geometry_index, model->geometries.count))
 			continue;
 		{
-			struct object_mesh_model_geometry const *geometry = TAG_BLOCK_GET_ELEMENT(
-				&model->geometries, geometry_index, struct object_mesh_model_geometry);
+			struct model_geometry const *geometry = TAG_BLOCK_GET_ELEMENT(
+				&model->geometries, geometry_index, struct model_geometry);
 			long part_index;
 
 			if (geometry->parts.count <= 0 || geometry->parts.count > MAXIMUM_PARTS_PER_MODEL_GEOMETRY || !geometry->parts.address)
 				continue;
 			for (part_index = 0; part_index < geometry->parts.count; part_index++)
 			{
-				struct object_mesh_model_geometry_part const *part = TAG_BLOCK_GET_ELEMENT(
-					&geometry->parts, part_index, struct object_mesh_model_geometry_part);
+				struct model_geometry_part const *part = TAG_BLOCK_GET_ELEMENT(
+					&geometry->parts, part_index, struct model_geometry_part);
 
 				/* (full: what it has) */
 				if (!object_mesh_add_part(mesh, model, part))

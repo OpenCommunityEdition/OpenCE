@@ -10,6 +10,7 @@
 #include "structures/structure_bsp_definitions.h"
 #include "mcc_runtime.h"
 #include "mcc_loading.h"
+#include "model_geometry_types.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -19,18 +20,6 @@
  * part to a 2 MiB plus four-byte index stream and 12 MiB of tangent-repair links. This
  * also keeps all count/byte arithmetic within signed 32-bit engine APIs. */
 #define MCC_MODEL_MAXIMUM_STRIP_TRIANGLES 1048576u
-
-struct mcc_render_part {
-    unsigned long flags;
-    short shader;
-    signed char previous, next;
-    short centroid_nodes[2];
-    float centroid_weights[2];
-    real_point3d centroid;
-    struct tag_block uncompressed, compressed, triangles;
-    struct triangle_buffer indices;
-    struct vertex_buffer vertices;
-};
 
 struct mcc_geometry_buffer {
     struct mcc_geometry_buffer *next;
@@ -53,8 +42,6 @@ struct mcc_geometry_state {
     struct mcc_geometry_buffer *buffers;
     struct mcc_converted_model *models;
 };
-
-typedef char mcc_render_part_size_check[sizeof(struct mcc_render_part)==0x68 ? 1 : -1];
 
 static uint16_t mg_u16(void const *p) {
     unsigned char const *v=p;
@@ -197,7 +184,7 @@ static int mg_model_tangents(struct mcc_runtime *r,struct model_vertex_uncompres
 }
 
 static int mg_part(struct mcc_runtime *r,struct model const *model,unsigned char const *wire,
-    uint32_t part_index,uint32_t part_count,struct mcc_render_part *part) {
+    uint32_t part_index,uint32_t part_count,struct model_geometry_part *part) {
     uint32_t count=mg_u32(wire+0x58), triangles=mg_u32(wire+0x48);
     uint32_t vertex_offset=mg_u32(wire+0x64), index_offset=mg_u32(wire+0x4C);
     uint32_t i,raw_bytes,vertex_bytes,index_bytes;
@@ -270,24 +257,27 @@ static int mg_part(struct mcc_runtime *r,struct model const *model,unsigned char
      * material. MacWorld's damaged Elite torso references one past the end.
      * Keep the geometry; the caller reports the visible fallback. */
     if (mg_u16(wire+4)!=0xFFFFu && mg_u16(wire+4)>=(uint32_t)model->shaders.count)
-        part->shader=0;
+        part->shader_index=0;
     part->flags&=~2u;
     if (local) {
+        short *centroid_nodes[2];
+        centroid_nodes[0]=&part->centroid_primary_node_index;
+        centroid_nodes[1]=&part->centroid_secondary_node_index;
         for (i=0;i<2;i++) {
-            short node=part->centroid_nodes[i];
+            short node=*centroid_nodes[i];
             if (node!=-1 && (node<0 || node>=palette_count)) {reason="centroid node references a missing local bone";goto fail;}
-            if (node!=-1) part->centroid_nodes[i]=palette[node];
+            if (node!=-1) *centroid_nodes[i]=palette[node];
         }
     }
     rasterizer_geometry_compress_vertices(_rasterizer_vertex_type_model_uncompressed,
         (long)count,compressed,(long)vertex_bytes,vertices,(long)raw_bytes);
     free(vertices); vertices=NULL;
-    record=mg_vertices(r,&part->vertices,_rasterizer_vertex_type_model_compressed,count,
+    record=mg_vertices(r,&part->vertex_buffer,_rasterizer_vertex_type_model_compressed,count,
         compressed,vertex_bytes,compressed,vertex_bytes,0);
     compressed=NULL;
     if (!record) {reason="could not allocate or upload model vertex buffer";goto fail;}
     if (many) { memcpy(record->palette,palette,palette_count); record->palette_count=palette_count; }
-    if (!mg_indices(r,&part->indices,triangles,indices,index_bytes)) { indices=NULL; reason="could not allocate or upload model triangle buffer";goto fail; }
+    if (!mg_indices(r,&part->triangle_buffer,triangles,indices,index_bytes)) { indices=NULL; reason="could not allocate or upload model triangle buffer";goto fail; }
     return 1;
 fail:
     if (vertices) free(vertices);
@@ -300,29 +290,29 @@ fail:
  * buffers. Validate exact descriptor ownership as well as their byte spans;
  * the legacy schema callback intentionally retains its Xbox/CE count limit. */
 int mcc_geometry_part_valid(struct mcc_runtime *r,void const *address) {
-    struct mcc_render_part const *part=address;
+    struct model_geometry_part const *part=address;
     struct mcc_geometry_state *state=r ? r->geometry : NULL;
     struct mcc_geometry_buffer const *b,*vertices=NULL,*indices=NULL;
     uint32_t count,triangles,i;
     unsigned short const *stream;
     if (!state || !part) return 0;
-    if (part->uncompressed.count || part->compressed.count || part->triangles.count ||
-        part->uncompressed.address || part->compressed.address || part->triangles.address ||
-        part->vertices.type!=_rasterizer_vertex_type_model_compressed || part->vertices.offset ||
-        part->indices.type!=_triangle_buffer_type_precompiled_strip ||
-        !part->vertices.hardware_format || !part->indices.hardware_format ||
-        part->vertices.count<1 || part->vertices.count>65535 || part->indices.count<1 ||
-        (uint32_t)part->indices.count>MCC_MODEL_MAXIMUM_STRIP_TRIANGLES) return 0;
-    count=(uint32_t)part->vertices.count; triangles=(uint32_t)part->indices.count;
+    if (part->uncompressed_vertices.count || part->compressed_vertices.count || part->triangles.count ||
+        part->uncompressed_vertices.address || part->compressed_vertices.address || part->triangles.address ||
+        part->vertex_buffer.type!=_rasterizer_vertex_type_model_compressed || part->vertex_buffer.offset ||
+        part->triangle_buffer.type!=_triangle_buffer_type_precompiled_strip ||
+        !part->vertex_buffer.hardware_format || !part->triangle_buffer.hardware_format ||
+        part->vertex_buffer.count<1 || part->vertex_buffer.count>65535 || part->triangle_buffer.count<1 ||
+        (uint32_t)part->triangle_buffer.count>MCC_MODEL_MAXIMUM_STRIP_TRIANGLES) return 0;
+    count=(uint32_t)part->vertex_buffer.count; triangles=(uint32_t)part->triangle_buffer.count;
     for (b=state->buffers;b;b=b->next) {
         if (b->is_bsp) continue;
-        if (!b->is_index && b->descriptor==&part->vertices) vertices=b;
-        if (b->is_index && b->descriptor==&part->indices) indices=b;
+        if (!b->is_index && b->descriptor==&part->vertex_buffer) vertices=b;
+        if (b->is_index && b->descriptor==&part->triangle_buffer) indices=b;
     }
     if (!vertices || !indices || vertices->bytes!=count*32 || indices->bytes!=(triangles+2)*2 ||
         vertices->payload!=vertices->allocation || indices->payload!=indices->allocation ||
         vertices->allocation_bytes!=vertices->bytes || indices->allocation_bytes!=indices->bytes ||
-        part->vertices.base_address!=vertices->payload || part->indices.base_address!=indices->payload)
+        part->vertex_buffer.base_address!=vertices->payload || part->triangle_buffer.base_address!=indices->payload)
         return 0;
     stream=indices->payload;
     for (i=0;i<triangles+2;i++) if (stream[i]>=count) return 0;
@@ -362,7 +352,7 @@ int mcc_geometry_prepare(struct mcc_runtime *r) {
             struct tag_block *block=(struct tag_block *)(geometries+g*0x30+0x24);
             struct tag_block *destination=(struct tag_block *)(new_geometries+g*0x30+0x24);
             unsigned char *parts=mg_block(r,block,0x84);
-            struct mcc_render_part *new_parts;
+            struct model_geometry_part *new_parts;
             long p;
             mcc_diagnostic_at(r,"geometries[%ld].parts",g);
             if (!parts || block->count>128) return mg_error(r,"invalid model parts block");
@@ -371,7 +361,7 @@ int mcc_geometry_prepare(struct mcc_runtime *r) {
             for (p=0;p<block->count;p++) {
                 mcc_diagnostic_at(r,"geometries[%ld].parts[%ld] (shader index %u)",g,p,(unsigned)mg_u16(parts+p*0x84+4));
                 if (!mg_part(r,model,parts+p*0x84,(uint32_t)p,(uint32_t)block->count,&new_parts[p])) return 0;
-                if (new_parts[p].shader!=(short)mg_u16(parts+p*0x84+4))
+                if (new_parts[p].shader_index!=(short)mg_u16(parts+p*0x84+4))
                     error(_error_silent,"MCC geometry: tag #%lu, geometry %ld, part %ld: missing material %u; using material 0 (appearance may differ)",
                         (unsigned long)i,g,p,(unsigned)mg_u16(parts+p*0x84+4));
             }
