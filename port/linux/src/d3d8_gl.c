@@ -4663,6 +4663,71 @@ static GLenum blend_equation(DWORD operation)
 	}
 }
 
+/* debug.gpu_fixed_viewport: GL's viewport one fixed square, the game's
+viewport reached through the viewport uniforms instead (fixed_viewport_map)
+and kept to by the scissor. AMD's legacy Windows driver (Radeon HD 5000)
+spent about 0.1 ms in each glViewport that changed it, and every object's
+shadow changes it twice (its map's target and back): 2-4 ms a frame in a
+crowded fight. OpenGL ES's y and depth go through the vertex program's own
+flip (nv2a_vsh.c), which this does not follow: off there. */
+#define FIXED_VIEWPORT_SIZE 8192
+
+static BOOL fixed_viewport_enabled(void)
+{
+#ifdef HALO_GLES
+	return FALSE;
+#else
+	static int enabled = -1;
+
+	if (enabled < 0)
+	{
+		long setting = config_integer("debug.gpu_fixed_viewport");
+		const char *vendor = (const char *)glGetString(GL_VENDOR);
+		GLint dimensions[2] = { 0, 0 };
+
+		/* (-1: with AMD's own driver, whose name for itself is ATI's) */
+		enabled = setting > 0 || (setting < 0 && vendor && !strcmp(vendor, "ATI Technologies Inc."));
+		if (enabled)
+		{
+			glGetIntegerv(GL_MAX_VIEWPORT_DIMS, dimensions);
+			enabled = dimensions[0] >= FIXED_VIEWPORT_SIZE && dimensions[1] >= FIXED_VIEWPORT_SIZE;
+			platform_log("GPU: %s", enabled ? "one fixed viewport (debug.gpu_fixed_viewport)" :
+				"no fixed viewport: the driver's largest is too small");
+		}
+	}
+	return enabled != 0;
+#endif
+}
+
+/* the viewport uniforms the vertex program gets: the game's own (its c[-38]
+and c[-37]), or with the fixed viewport the same pixels through it. The
+game's viewport put a screen coordinate x at pixel x0 + (x - X) * w / W (x0,
+w its pixels, X, W its units) and y, rows from the top (glClipControl's
+GL_UPPER_LEFT), at y0 + (y - Y) * h / H; the fixed viewport's NDC is
+2 * pixel / size - 1 across and 1 - 2 * pixel / size down. The fixed-function
+program's positions come in clip space, so its draws keep the game's. */
+static float gl_viewport_scale[4], gl_viewport_offset[4];
+
+static BOOL fixed_viewport_map(const GLint viewport[4])
+{
+	float width = (float)device.viewport.Width, height = (float)device.viewport.Height;
+	float size = (float)FIXED_VIEWPORT_SIZE;
+
+	memcpy(gl_viewport_scale, device.viewport_scale, sizeof(gl_viewport_scale));
+	memcpy(gl_viewport_offset, device.viewport_offset, sizeof(gl_viewport_offset));
+	if (!fixed_viewport_enabled() || device.fixed_function || width <= 0.0f || height <= 0.0f ||
+		viewport[2] <= 0 || viewport[3] <= 0 || viewport[0] < 0 || viewport[1] < 0 ||
+		viewport[0] + viewport[2] > FIXED_VIEWPORT_SIZE || viewport[1] + viewport[3] > FIXED_VIEWPORT_SIZE)
+	{
+		return FALSE;
+	}
+	gl_viewport_scale[0] = width * size / (2.0f * (float)viewport[2]);
+	gl_viewport_offset[0] = (float)device.viewport.X - (2.0f * (float)viewport[0] / size - 1.0f) * gl_viewport_scale[0];
+	gl_viewport_scale[1] = -height * size / (2.0f * (float)viewport[3]);
+	gl_viewport_offset[1] = (float)device.viewport.Y - (1.0f - 2.0f * (float)viewport[1] / size) * gl_viewport_scale[1];
+	return TRUE;
+}
+
 static void apply_raster_state(BOOL has_depth)
 {
 	DWORD *rs = D3D__RenderState;
@@ -4677,10 +4742,23 @@ static void apply_raster_state(BOOL has_depth)
 	viewport[1] = target_pixel((float)device.viewport.Y, 1);
 	viewport[2] = target_pixel((float)(device.viewport.X + device.viewport.Width), 0) - viewport[0];
 	viewport[3] = target_pixel((float)(device.viewport.Y + device.viewport.Height), 1) - viewport[1];
-	if (memcmp(gl_state.viewport, viewport, sizeof(viewport)))
 	{
-		memcpy(gl_state.viewport, viewport, sizeof(viewport));
-		glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+		GLint gl_viewport[4];
+
+		if (fixed_viewport_map(viewport))
+		{
+			gl_viewport[0] = gl_viewport[1] = 0;
+			gl_viewport[2] = gl_viewport[3] = FIXED_VIEWPORT_SIZE;
+		}
+		else
+		{
+			memcpy(gl_viewport, viewport, sizeof(gl_viewport));
+		}
+		if (memcmp(gl_state.viewport, gl_viewport, sizeof(gl_viewport)))
+		{
+			memcpy(gl_state.viewport, gl_viewport, sizeof(gl_viewport));
+			glViewport(gl_viewport[0], gl_viewport[1], gl_viewport[2], gl_viewport[3]);
+		}
 	}
 	/* the game never issues a scissor rectangle, and the NV2A scissor register
 	defaults to the viewport, so fragment clipping follows the viewport: this is
@@ -5179,9 +5257,9 @@ static struct program_entry *prepare_draw(BOOL immediate)
 		DWORD inputs[DRAW_UNIFORM_INPUT_COUNT];
 		unsigned long count = 0;
 
-		memcpy(&inputs[count], device.viewport_scale, sizeof(device.viewport_scale));
+		memcpy(&inputs[count], gl_viewport_scale, sizeof(gl_viewport_scale));
 		count += 4;
-		memcpy(&inputs[count], device.viewport_offset, sizeof(device.viewport_offset));
+		memcpy(&inputs[count], gl_viewport_offset, sizeof(gl_viewport_offset));
 		count += 4;
 		memcpy(&inputs[count], uniforms.texture_scale, sizeof(uniforms.texture_scale));
 		count += 16;
@@ -5221,8 +5299,8 @@ static struct program_entry *prepare_draw(BOOL immediate)
 
 			memcpy(draw_uniform_inputs, inputs, sizeof(inputs));
 			draw_uniforms_serial++;
-			memcpy(converted->viewport_scale, device.viewport_scale, sizeof(converted->viewport_scale));
-			memcpy(converted->viewport_offset, device.viewport_offset, sizeof(converted->viewport_offset));
+			memcpy(converted->viewport_scale, gl_viewport_scale, sizeof(converted->viewport_scale));
+			memcpy(converted->viewport_offset, gl_viewport_offset, sizeof(converted->viewport_offset));
 			memcpy(converted->texture_scale, uniforms.texture_scale, sizeof(converted->texture_scale));
 			converted->point_size = D3D__RenderState[D3DRS_POINTSIZE] ?
 				dword_to_float(D3D__RenderState[D3DRS_POINTSIZE]) : 1.0f;
