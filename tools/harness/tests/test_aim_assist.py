@@ -3,10 +3,11 @@ import re,sys
 from pathlib import Path
 import pytest
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
-from harness import build,read,function,mutated,run,CHECK_FAILED
+from harness import build,read,enum_with,function,mutated,run,CHECK_FAILED
 
 def generated(fault=None):
-    policy=re.sub(r'^#include "[^"\n]+"\n','',read('port/linux/game/network_aim_assist.c'),flags=re.M)
+    enums=enum_with(read('port/linux/game/network_host_policy.h'),'_shield_effects_stock')+'\n'
+    policy=enums+re.sub(r'^#include "[^"\n]+"\n','',read('port/linux/game/network_host_policy.c'),flags=re.M)
     input_source=read('port/linux/src/xinput_sdl.c')
     inp='\n'.join(function(input_source,n) for n in ('mouse_is_aim_device','halo_linux_mouse_aiming'))
     if fault=='authority': policy=mutated(policy,'machine_index != NONE ||','FALSE ||')

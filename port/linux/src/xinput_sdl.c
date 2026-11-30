@@ -42,7 +42,7 @@ drive the controller.
 #include "port_config.h"
 #include "touch_input.h"
 #include "dualsense.h"
-/* port/linux/game/network_aim_assist.c */
+/* port/linux/game/network_host_policy.c */
 extern unsigned char network_aim_assist_block_mouse(void);
 #include "halo_keyboard.h"
 #include "keyboard_prompts.h"

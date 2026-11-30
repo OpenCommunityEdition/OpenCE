@@ -22,54 +22,62 @@ static int received_count, forgotten;
 static void vehicle_riding_latched_get(struct distributed_riding_latched *out) { *out = latched; }
 static void vehicle_riding_latched_received(struct distributed_riding_latched const *in) { received_values = *in; received_count++; }
 static void vehicle_riding_latched_forget(void) { forgotten++; }
+int config_boolean(char const *name) { (void)name; return 0; }
+char const *config_string(char const *name) { (void)name; return "stock"; }
+unsigned long config_changes(void) { return 0; }
+static boolean network_coop_active(void) { return FALSE; }
 static void distributed_send(void *data, byte type, int count, word size, int destination)
 {
     struct distributed_message_header *h = (void *)wire;
     CHECK(destination == _distributed_to_clients_reliably, "not reliable broadcast");
+    if (type != _distributed_message_vehicle_riding_map) return;
     CHECK(size <= sizeof(wire), "wire overflow");
     memcpy(wire, data, size); h->header = 8; h->type = type; h->count = count; wire_size = size; sends++;
 }
 static void distributed_send_to_machine_reliably(long machine, void *data, byte type, int count, word size)
-{ last_machine = machine; distributed_send(data, type, count, size, _distributed_to_clients_reliably); }
+{
+    if (type != _distributed_message_vehicle_riding_map) return;
+    last_machine = machine; distributed_send(data, type, count, size, _distributed_to_clients_reliably);
+}
 #include "under_test.inc"
 static void receive(int from, int value, int count, int size, int reserved)
 {
     struct distributed_riding_map_message m = {{8, _distributed_message_vehicle_riding_map, count, 0}, value, reserved};
     m.values = latched;
-    network_riding_map_handle_message(from, (word *)&m, size);
+    network_host_policy_handle_message(from, (word *)&m, size);
 }
 int main(int argc, char **argv)
 {
     CHECK(argc == 2, "case");
     char const *case_name = argv[1];
-    network_riding_map_reset();
+    network_host_policy_reset();
     CASE("replication") {
-        network_riding_map_update(); CHECK(sends == 1 && wire_size == 32 && ((struct distributed_riding_map_message *)wire)->map == 0, "none not sent");
-        network_riding_map_update(); CHECK(sends == 1, "none spam");
-        network_riding_map_send(7); CHECK(sends == 2 && last_machine == 7 && ((struct distributed_riding_map_message *)wire)->map == 0, "none late join missing");
-        map_value = TRUE; network_riding_map_update();
+        network_host_policy_update(); CHECK(sends == 1 && wire_size == 32 && ((struct distributed_riding_map_message *)wire)->map == 0, "none not sent");
+        network_host_policy_update(); CHECK(sends == 1, "none spam");
+        network_host_policy_send(7); CHECK(sends == 2 && last_machine == 7 && ((struct distributed_riding_map_message *)wire)->map == 0, "none late join missing");
+        map_value = TRUE; network_host_policy_update();
         CHECK(sends == 3 && wire_size == 32 && ((struct distributed_riding_map_message *)wire)->map == 2, "on wire layout");
-        CHECK(network_riding_map_handles_message((word *)wire, wire_size), "dispatch missing");
-        CHECK(!network_riding_map_handles_message((word *)wire, 7), "short dispatch");
-        network_riding_map_update(); CHECK(sends == 3, "unchanged spam");
-        network_riding_map_send(7); CHECK(sends == 4 && last_machine == 7, "late join missing");
-        map_value = FALSE; network_riding_map_update();
+        CHECK(network_host_policy_handles_message((word *)wire, wire_size), "dispatch missing");
+        CHECK(!network_host_policy_handles_message((word *)wire, 7), "short dispatch");
+        network_host_policy_update(); CHECK(sends == 3, "unchanged spam");
+        network_host_policy_send(7); CHECK(sends == 4 && last_machine == 7, "late join missing");
+        map_value = FALSE; network_host_policy_update();
         CHECK(sends == 5 && ((struct distributed_riding_map_message *)wire)->map == 1 && !((struct distributed_riding_map_message *)wire)->reserved, "off wire layout");
-        connection = _game_connection_network_client; network_riding_map_update(); network_riding_map_send(7);
+        connection = _game_connection_network_client; network_host_policy_update(); network_host_policy_send(7);
         CHECK(sends == 5, "client sent");
-        connection = _game_connection_network_server; map_value = TRUE; playing = 0; network_riding_map_update();
-        playing = 1; menu = 1; network_riding_map_update(); CHECK(sends == 5, "outside game sent");
+        connection = _game_connection_network_server; map_value = TRUE; playing = 0; network_host_policy_update();
+        playing = 1; menu = 1; network_host_policy_update(); CHECK(sends == 5, "outside game sent");
     }
     else CASE("values") {
         struct distributed_riding_map_message *m = (struct distributed_riding_map_message *)wire;
-        network_riding_map_update();
+        network_host_policy_update();
         CHECK(sends == 1 && m->map == 0, "sent only with a map choice");
         CHECK(m->values.damage_speed == .5f && m->values.teleport_step == 6.f && m->values.moved_alone == .3f &&
             m->values.air_grip == .2f && m->values.look_carry == 1 && m->values.cabin_grace == 7, "values not on the wire");
-        network_riding_map_update(); CHECK(sends == 1, "unchanged values resent");
-        latched.air_grip = .9f; network_riding_map_update();
+        network_host_policy_update(); CHECK(sends == 1, "unchanged values resent");
+        latched.air_grip = .9f; network_host_policy_update();
         CHECK(sends == 2 && m->values.air_grip == .9f, "changed latch not resent");
-        latched.damage_speed = 2.f; network_riding_map_send(7);
+        latched.damage_speed = 2.f; network_host_policy_send(7);
         CHECK(sends == 3 && last_machine == 7 && m->values.damage_speed == 2.f && m->values.air_grip == .9f, "joiner not given latched values");
     }
     else CASE("admission") {
@@ -93,23 +101,23 @@ int main(int argc, char **argv)
         struct distributed_riding_map_message m = {{8, _distributed_message_vehicle_riding_map, 1, 0}, 2, 0};
         connection = _game_connection_network_client;
         m.values = latched; m.values.air_grip = .77f;
-        network_riding_map_handle_message(NONE, (word *)&m, 32);
+        network_host_policy_handle_message(NONE, (word *)&m, 32);
         CHECK(received_count == 1 && received_values.air_grip == .77f && received_values.cabin_grace == 7 &&
             received_values.damage_speed == .5f, "host values not handed on");
-        m.values.look_carry = 2; network_riding_map_handle_message(NONE, (word *)&m, 32);
+        m.values.look_carry = 2; network_host_policy_handle_message(NONE, (word *)&m, 32);
         CHECK(received_count == 1, "bad look carry accepted");
-        unreliable = 1; m.values.look_carry = 1; network_riding_map_handle_message(NONE, (word *)&m, 32);
+        unreliable = 1; m.values.look_carry = 1; network_host_policy_handle_message(NONE, (word *)&m, 32);
         CHECK(received_count == 1, "datagram values accepted");
-        unreliable = 0; connection = _game_connection_network_server; network_riding_map_handle_message(NONE, (word *)&m, 32);
+        unreliable = 0; connection = _game_connection_network_server; network_host_policy_handle_message(NONE, (word *)&m, 32);
         CHECK(received_count == 1, "host took values");
-        connection = _game_connection_network_client; forgotten = 0; network_riding_map_reset();
+        connection = _game_connection_network_client; forgotten = 0; network_host_policy_reset();
         CHECK(forgotten == 1, "host values kept past the game");
     }
     else CASE("reset") {
         connection = _game_connection_network_client; receive(NONE, 2, 1, 32, 0);
-        CHECK(received == TRUE, "setup"); network_riding_map_reset(); CHECK(received == NONE, "client not reset");
-        connection = _game_connection_network_server; map_value = TRUE; network_riding_map_update();
-        CHECK(sends == 1, "host setup"); network_riding_map_reset(); network_riding_map_update(); CHECK(sends == 2, "host not reset");
+        CHECK(received == TRUE, "setup"); network_host_policy_reset(); CHECK(received == NONE, "client not reset");
+        connection = _game_connection_network_server; map_value = TRUE; network_host_policy_update();
+        CHECK(sends == 1, "host setup"); network_host_policy_reset(); network_host_policy_update(); CHECK(sends == 2, "host not reset");
     }
     else return 2;
     return 0;

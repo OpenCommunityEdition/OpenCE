@@ -54,7 +54,7 @@ hit can still light the body through the cloak.
 
 The state belongs to this machine's presentation. It is not replicated and
 does not change protocol data or gameplay. The existing host policy remains
-in [network_shield_effects.c](../../port/linux/game/network_shield_effects.c).
+in [network_host_policy.c](../../port/linux/game/network_host_policy.c).
 The port retains the existing projectile hit-effect eligibility checks.
 There is no Shield Look integration.
 
