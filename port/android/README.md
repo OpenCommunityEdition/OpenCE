@@ -534,7 +534,6 @@ functions of OpenGL ES 3.2 if they are available:
 - BGRA textures go to the GPU as RGBA with a swizzle. If the driver has no
   S3TC (Mali GPUs), the CPU decodes the DXT textures.
 - The pixel shaders apply the LOD bias of the sampler.
-- The upload changes the byte order of `D3DCOLOR` vertex attributes.
 - Dynamic vertex and index data goes into a ring of three buffers, one for
   each frame. On Mali, other methods used too much memory.
 - On OpenGL ES 3.2, indexed draws use a base vertex. Before 3.2, the CPU

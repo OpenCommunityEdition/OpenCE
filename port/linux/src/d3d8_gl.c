@@ -533,6 +533,7 @@ struct vertex_shader_object
 	struct vertex_element elements[XGPU_VERTEX_ATTRIBUTE_COUNT];
 	unsigned long element_count;
 	unsigned long packed_mask;
+	unsigned long color_mask;
 	/* [0] streams per the declaration, [1] immediate mode (all floats) */
 	GLuint shader[2];
 	/* one of the game's model lighting programs (halo_vertex_shader_lighting),
@@ -3636,6 +3637,8 @@ static void parse_declaration(struct vertex_shader_object *object, const DWORD *
 				offsets[stream] += element->bytes;
 				if (element->type == D3DVSDT_NORMPACKED3)
 					object->packed_mask |= 1UL << element->reg;
+				else if (element->type == D3DVSDT_D3DCOLOR)
+					object->color_mask |= 1UL << element->reg;
 			}
 			break;
 		case D3DVSD_TOKEN_CONSTMEM:
@@ -3859,7 +3862,8 @@ static GLuint vertex_shader_get(struct vertex_shader_object *program, BOOL immed
 	if (!*shader && !(program->shaders_tried & tried))
 	{
 		char *source = nv2a_vertex_shader_to_glsl(program->instructions, program->instruction_count,
-			immediate ? 0 : device.vertex_shader->packed_mask, lit ? &program->lighting : NULL);
+			immediate ? 0 : device.vertex_shader->packed_mask,
+			immediate ? 0 : device.vertex_shader->color_mask, lit ? &program->lighting : NULL);
 
 		program->shaders_tried |= tried;
 		*shader = xgpu_compile_shader(GL_VERTEX_SHADER, source, "vertex");
@@ -6235,54 +6239,6 @@ static unsigned long stream_upload(const void *data, unsigned long size)
 	return offset;
 }
 
-#ifdef HALO_GLES
-/* stream_upload, with the D3DCOLOR elements of the stream turned from BGRA
-into the RGBA byte order ES reads */
-static unsigned long stream_upload_swizzled(const struct vertex_shader_object *declaration, unsigned long stream,
-	const unsigned char *data, unsigned long size, unsigned long stride)
-{
-	static unsigned char *scratch;
-	static unsigned long scratch_size;
-	unsigned long offsets[XGPU_VERTEX_ATTRIBUTE_COUNT];
-	unsigned long count = 0, index, vertex;
-
-	for (index = 0; index < declaration->element_count; index++)
-	{
-		const struct vertex_element *element = &declaration->elements[index];
-
-		if (element->stream == stream && element->type == D3DVSDT_D3DCOLOR)
-			offsets[count++] = element->offset;
-	}
-	if (!count || !stride)
-		return stream_upload(data, size);
-	if (scratch_size < size)
-	{
-		free(scratch);
-		scratch_size = size + 65536;
-		scratch = malloc(scratch_size);
-		/* (out of memory: the colours go up unswapped) */
-		if (!scratch)
-		{
-			scratch_size = 0;
-			return stream_upload(data, size);
-		}
-	}
-	memcpy(scratch, data, size);
-	for (vertex = 0; vertex + stride <= size; vertex += stride)
-	{
-		for (index = 0; index < count; index++)
-		{
-			unsigned char *color = scratch + vertex + offsets[index];
-			unsigned char blue = color[0];
-
-			color[0] = color[2];
-			color[2] = blue;
-		}
-	}
-	return stream_upload(scratch, size);
-}
-#endif
-
 static unsigned long index_upload(const void *data, unsigned long size)
 {
 	unsigned long offset;
@@ -6342,12 +6298,8 @@ static void attribute_format(const struct vertex_element *element, GLint *size, 
 	case D3DVSDT_FLOAT2: *size = 2; *type = GL_FLOAT; break;
 	case D3DVSDT_FLOAT3: case D3DVSDT_FLOAT2H: *size = 3; *type = GL_FLOAT; break;
 	case D3DVSDT_FLOAT4: *size = 4; *type = GL_FLOAT; break;
-#ifdef HALO_GLES
-	/* ES has no BGRA attributes: stream_upload_swizzled swaps the bytes */
+	/* (D3DCOLOR bytes are BGRA in memory; the vertex shader swizzles .bgra) */
 	case D3DVSDT_D3DCOLOR: *size = 4; *type = GL_UNSIGNED_BYTE; *normalized = GL_TRUE; break;
-#else
-	case D3DVSDT_D3DCOLOR: *size = GL_BGRA; *type = GL_UNSIGNED_BYTE; *normalized = GL_TRUE; break;
-#endif
 	case D3DVSDT_SHORT1: *size = 1; *type = GL_SHORT; break;
 	case D3DVSDT_SHORT2: *size = 2; *type = GL_SHORT; break;
 	case D3DVSDT_SHORT3: *size = 3; *type = GL_SHORT; break;
@@ -6364,24 +6316,24 @@ static void attribute_format(const struct vertex_element *element, GLint *size, 
 	}
 }
 
-/* upload vertices [first, first + count) of every stream the declaration
-uses and point the attributes at them; attribute data then starts at
-vertex 0 of the uploaded range */
-#ifdef HALO_GLES
-/* ES has no BGRA attributes, so a stream with colours is swizzled as it is
-uploaded (stream_upload_swizzled) and cannot come from the mirror */
-static BOOL stream_has_colors(const struct vertex_shader_object *declaration, unsigned long stream)
+/* the constant value an unbound attribute reads: NULL for packed integer
+inputs, and BGRA-ordered for D3DCOLOR inputs whose shader swizzles .bgra */
+static const float *attribute_constant(const struct vertex_shader_object *declaration,
+	unsigned long index, float swapped[4])
 {
-	unsigned long index;
+	const float *value;
 
-	for (index = 0; index < declaration->element_count; index++)
-	{
-		if (declaration->elements[index].stream == stream && declaration->elements[index].type == D3DVSDT_D3DCOLOR)
-			return TRUE;
-	}
-	return FALSE;
+	if (declaration->packed_mask & (1UL << index))
+		return NULL;
+	value = device.attributes[index];
+	if (!(declaration->color_mask & (1UL << index)))
+		return value;
+	swapped[0] = value[2];
+	swapped[1] = value[1];
+	swapped[2] = value[0];
+	swapped[3] = value[3];
+	return swapped;
 }
-#endif
 
 #ifdef HALO_WEB
 /* Each draw's attributes would be pointed again (a call into the browser
@@ -6575,6 +6527,9 @@ static BOOL vertex_array_cache_use(const struct vertex_shader_object *declaratio
 }
 #endif
 
+/* upload vertices [first, first + count) of every stream the declaration
+uses and point the attributes at them; attribute data then starts at
+vertex 0 of the uploaded range */
 static void setup_streams(unsigned long first, unsigned long count)
 {
 	struct vertex_shader_object *declaration = device.vertex_shader;
@@ -6607,14 +6562,8 @@ static void setup_streams(unsigned long first, unsigned long count)
 		base = (unsigned long)PLATFORM_PHYSICAL_TO_VIRTUAL(device.streams[stream].data) + first * stride;
 #ifdef HALO_ANDROID
 		/* (a model's or the BSP's vertices, uploaded once) */
-		if (!stream_has_colors(declaration, stream) &&
-			static_buffer_range(base, bytes, FALSE, &stream_buffers[stream], &stream_offsets[stream], NULL))
-		{
+		if (static_buffer_range(base, bytes, FALSE, &stream_buffers[stream], &stream_offsets[stream], NULL))
 			continue;
-		}
-#endif
-#ifdef HALO_GLES
-		if (!stream_has_colors(declaration, stream))
 #endif
 		if (mirror_range(base, bytes, &stream_buffers[stream], &stream_offsets[stream], NULL))
 			continue;
@@ -6643,8 +6592,10 @@ static void setup_streams(unsigned long first, unsigned long count)
 			}
 			for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
 			{
+				float swapped[4];
+
 				if (!enabled[index])
-					state_attribute_constant(index, declaration->packed_mask & (1UL << index) ? NULL : device.attributes[index]);
+					state_attribute_constant(index, attribute_constant(declaration, index, swapped));
 			}
 			return;
 		}
@@ -6668,11 +6619,7 @@ static void setup_streams(unsigned long first, unsigned long count)
 			const unsigned char *base = PLATFORM_PHYSICAL_TO_VIRTUAL(device.streams[stream].data);
 			unsigned long bytes = stride ? stride * count : 64;
 
-#ifdef HALO_GLES
-			stream_offsets[stream] = stream_upload_swizzled(declaration, stream, base + first * stride, bytes, stride);
-#else
 			stream_offsets[stream] = stream_upload(base + first * stride, bytes);
-#endif
 			stream_buffers[stream] = device.stream_buffer;
 			stats.streamed_bytes += bytes;
 		}
@@ -6720,8 +6667,10 @@ static void setup_streams(unsigned long first, unsigned long count)
 #endif
 	for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
 	{
+		float swapped[4];
+
 		if (!enabled[index])
-			state_attribute_value(index, declaration->packed_mask & (1UL << index) ? NULL : device.attributes[index]);
+			state_attribute_value(index, attribute_constant(declaration, index, swapped));
 	}
 }
 

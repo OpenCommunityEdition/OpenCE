@@ -42,9 +42,7 @@ def programs(tmp_path_factory):
     renderer = (ROOT / "port/linux/src/d3d8_gl.c").read_text()
     directory = tmp_path_factory.mktemp("android-static-geometry")
     static = between(renderer, "#ifdef HALO_ANDROID\n/* ---------- static geometry", "/* ---------- vertex data */")
-    pooled = (between(renderer, "#ifdef HALO_GLES\n/* port: WebGL on Metal",
-                      "#ifdef HALO_GLES\n/* stream_upload, with the D3DCOLOR")
-              + between(renderer, "static unsigned long index_upload(", "static void attribute_format("))
+    pooled = between(renderer, "#ifdef HALO_GLES\n/* port: WebGL on Metal", "static void attribute_format(")
     return {
         "static": compile_test(directory, "port/android/tests/static_geometry_test.c",
                                ("static_geometry.inc", static), "static"),
