@@ -106,6 +106,9 @@ jobs:
             tools/test_checkpoint_epoch.py tools/test_coop_checkpoint.py tools/test_coop_checkpoint_recovery.py \
             tools/test_mcc_checkpoint.py tools/test_steam_client.py tools/test_host_mcc_hash.py tools/test_mcc_workshop_modinfo.py
           python -m pytest -q tools/test_keyboard_glyphs.py tools/test_menu_button_glyphs.py tools/test_mcc_keyboard_glyphs.py tools/test_controller_buttons.py tools/test_controller_remap.py tools/test_controller_remap_context.py tools/test_dualsense.py tools/test_hud_button_style.py tools/test_hud_corrections.py
+          python -m pytest -q tools/test_bmp_files.py tools/test_cinematic_video_borders.py tools/test_text_filter_terms.py
+          python tools/test_death_timing.py
+          python tools/test_checkpoint_timing.py
 
       - name: Compile cache
         run: ccache --show-stats
@@ -317,7 +320,7 @@ jobs:
           fi
           ~/emsdk/emsdk activate "$EMSDK_VERSION"
           sudo apt-get update -q
-          sudo apt-get install -y -q ninja-build ccache python3-pytest mosquitto
+          sudo apt-get install -y -q ninja-build ccache python3-pytest mosquitto rsync
 
       - uses: actions/cache@v4
         with:
@@ -342,6 +345,8 @@ jobs:
           # (the dedicated server's admin page, port/assets/server_ui, against tools/server_sim.py)
           node --test tools/server_ui_tests/
           python3 -m pytest -q tools/test_web_build.py
+          # (non-root Ubuntu has rsync and enforces chmod 0000/0500, unlike the root Arch container)
+          python3 -m pytest -q tools/test_wsl_sync_tree.py
 
       - name: Test in Chromium and Firefox
         run: |
