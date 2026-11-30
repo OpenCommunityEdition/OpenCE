@@ -561,8 +561,9 @@ static const struct config_setting config_settings[] =
 		"The overshield as this machine draws it: its flare rising up the body as\n"
 		"it charges (2 seconds, 3 from a shield that was down) and staying lit,\n"
 		"its energy slower, green above 200% shield and pink through 200%; on the\n"
-		"arms too with viewmodel_shield; a hit on it plays what the projectile\n"
-		"plays on an Elite's shield. Only what is drawn and heard changes.\n"
+		"arms too with viewmodel_shield, and as faint as a cloak is strong; a hit\n"
+		"on it plays what the projectile plays on an Elite's shield. Only what is\n"
+		"drawn and heard changes.\n"
 		"In a network game, the host's network.shield_effects decides, unless\n"
 		"it is \"players\" (each player's own) or the game is co-op." },
 	{ "display.shield_glow", _config_boolean, "false", "HALO_SHIELD_GLOW", _environment_value, _platform_all,
@@ -658,6 +659,10 @@ static const struct config_setting config_settings[] =
 		"networks whose NAT stops connections: when a player joins this\n"
 		"machine's game, and when joining a game takes too long. False never\n"
 		"asks." },
+	{ "network.ipv6", _config_boolean, "true", "HALO_NET_IPV6", _environment_value, _platform_all,
+		"Let internet play reach machines over IPv6 too, where this machine has\n"
+		"a global IPv6 address: IPv6 has no NAT, so it connects machines whose\n"
+		"carrier NATs stop IPv4 connections. False uses IPv4 alone." },
 	{ "network.public_lobby", _config_boolean, "true", "HALO_NET_PUBLIC_LOBBY", _environment_value, _platform_all,
 		"The server browser: public games are listed through the signalling\n"
 		"brokers, and Join Game > Server Browser shows them. False lists no\n"

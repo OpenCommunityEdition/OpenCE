@@ -27,7 +27,14 @@ with ideas from VALORANT's netcode articles, keeping the 30 Hz tick:
   impulses) with the units' state, those near a client's players every
   tick and others less often; a client drives each unit with the latest
   it has, as it drives a remote player's, until it hears nothing of it for
-  two seconds (`port/linux/game/network_actors.c`).
+  two seconds (`port/linux/game/network_actors.c`). A recording's control
+  goes the same way, a vehicle's too (a cutscene's dropships, and the
+  Falcons that fly their recordings): possessed and kept active as on the
+  host, it keeps that control rather than take its driver's, and updates
+  where a cutscene's camera watches it, far from the players. The host's
+  path still places a vehicle no player drives, but its speed, its wheels'
+  turn and its seat's power, which its rotors, wheels and engine animate
+  by, are what the control makes of them.
 - **Co-op.** A network game on a campaign level with no game engine
   (Create Game's Map screen, its SINGLEPLAYER maps, over LAN and the
   internet) is co-op. Only the host runs the
@@ -528,7 +535,12 @@ added to `bans.txt` beside `debug.txt` (a line each, as in `cheaters.txt`,
 with `ip=` and `hwid=`): the host refuses a machine joining whose address or
 hardware id is in it (a line taken out unbans). Both are as the player's
 machine tells them: anyone with administrator or root access can change
-them, and players behind one address share it. The console's `kick <player
+them, and players behind one address share it. An internet play peer the
+tunnel reaches over IPv6 is known by its /64, the network its router hands
+out, in which it picks its addresses at will: `ip=2001:db8:1:2::/64`
+(`p2p_peer_endpoint_text`, as RFC 5952 writes it; a line's IPv6 address or
+/64 matches however it is written, `2001:DB8:1:2:0::/64` or an address in it), and for the votes a stand-in address in
+240.0.0.0/4 made from it (`p2p_peer_endpoint_address`). The console's `kick <player
 name>` drops a player as `ban` does (every machine told), but adds no line
 and keeps no address out: the player may join again at once. Besides
 `bans.txt`, the host keeps out a machine dropped for cheating or banned for
