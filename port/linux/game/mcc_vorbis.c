@@ -1,8 +1,10 @@
-/* MCC's private instance of the unmodified generic Vorbis dependency. Every
- * public dependency symbol is namespaced so Xbox/CE keep their existing decoder.
- * Empty residue vector books add nothing in Xiph's reference decoder; stb treats
- * an attempted read from one as an error and abandons the remaining residue.
- * Normalize only those vector-book references before decoding any audio packet.
+/* Shared stb_vorbis compilation unit for Custom Edition, mods and MCC.
+ * Public stb_vorbis_* pull-memory symbols serve Custom Edition and mods
+ * (custom_edition_sounds.c); MCC uses mcc_vorbis_decode[_ex]() below, which
+ * needs stb_vorbis internals to normalize empty residue vector books before
+ * decoding any audio packet (empty vector books add nothing in Xiph's
+ * reference decoder, whereas stb treats an attempted read from one as an
+ * error and abandons the remaining residue).
  * Reference: https://github.com/xiph/vorbis/blob/v1.3.7/lib/codebook.c
  * (vorbis_book_decodevs_add, vorbis_book_decodev_add, vorbis_book_decodevv_add).
  */
@@ -14,26 +16,6 @@
 
 #define STB_VORBIS_NO_STDIO
 #define STB_VORBIS_NO_PUSHDATA_API
-#define stb_vorbis_get_info mcc_stb_get_info
-#define stb_vorbis_get_comment mcc_stb_get_comment
-#define stb_vorbis_get_error mcc_stb_get_error
-#define stb_vorbis_close mcc_stb_close
-#define stb_vorbis_get_sample_offset mcc_stb_get_sample_offset
-#define stb_vorbis_get_file_offset mcc_stb_get_file_offset
-#define stb_vorbis_decode_memory mcc_stb_decode_memory
-#define stb_vorbis_open_memory mcc_stb_open_memory
-#define stb_vorbis_seek_frame mcc_stb_seek_frame
-#define stb_vorbis_seek mcc_stb_seek
-#define stb_vorbis_seek_start mcc_stb_seek_start
-#define stb_vorbis_stream_length_in_samples mcc_stb_stream_length_in_samples
-#define stb_vorbis_stream_length_in_seconds mcc_stb_stream_length_in_seconds
-#define stb_vorbis_get_frame_float mcc_stb_get_frame_float
-#define stb_vorbis_get_frame_short_interleaved mcc_stb_get_frame_short_interleaved
-#define stb_vorbis_get_frame_short mcc_stb_get_frame_short
-#define stb_vorbis_get_samples_float_interleaved mcc_stb_get_samples_float_interleaved
-#define stb_vorbis_get_samples_float mcc_stb_get_samples_float
-#define stb_vorbis_get_samples_short_interleaved mcc_stb_get_samples_short_interleaved
-#define stb_vorbis_get_samples_short mcc_stb_get_samples_short
 #include "../../third_party/stb_vorbis/stb_vorbis.c"
 
 static uint32_t mcc_ogg_u32(unsigned char const *p)
@@ -109,7 +91,7 @@ static int mcc_ogg_validate(unsigned char const *bytes, uint32_t size, uint32_t 
 /* stb's page reader uses a stale lacing entry for an empty terminal page. Give
  * only this case a private equivalent framing: finish the last complete packet
  * page with the already-validated EOS granule. This also preserves final-block
- * trimming. Source bytes and the shared Xbox/CE decoder remain untouched. */
+ * trimming. Source bytes and stb_vorbis's shared page reader remain untouched. */
 static unsigned char *mcc_ogg_terminal_page(unsigned char const *bytes,
     uint32_t size, uint32_t offset, uint32_t frames)
 {
@@ -236,7 +218,7 @@ int mcc_vorbis_decode_ex(unsigned char const *bytes, uint32_t size, uint32_t fra
     *reason="not enough memory for decoded Vorbis samples";
     if (!pcm) goto done;
     /* Normalization precedes the discarded overlap packet, which can itself use
-     * an empty residue vector book. No Xbox/CE decoder state is accessible here. */
+     * an empty residue vector book; it mutates only this call's local stream. */
     *reason="Vorbis first audio packet could not be decoded";
     if (!vorbis_pump_first_frame(&stream) || stream.error) goto done;
     for (;;) {
