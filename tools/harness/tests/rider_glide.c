@@ -6,6 +6,7 @@ correction goes to its riders too. One node each, no turn. */
 #include "harness.h"
 #include <math.h>
 
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 #include "config.inc"
 
 #define MAXIMUM_LOCAL_PLAYERS 4

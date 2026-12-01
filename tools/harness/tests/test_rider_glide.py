@@ -48,6 +48,7 @@ def generated(fault=None):
         [re.search(r'^static ' + name + r';$', render, re.M).group() for name in
          [r'struct interpolated_object \*interpolated_objects',
           r'struct interpolated_camera interpolated_cameras\[MAXIMUM_LOCAL_PLAYERS\]',
+          'boolean interpolation_cut_pending', 'long interpolation_cut_tick = NONE',
           'long interpolation_tick', 'long interpolation_frame', 'boolean interpolation_rendering',
           'boolean interpolation_drawing', r'struct observer_result carried_cameras\[MAXIMUM_LOCAL_PLAYERS\]',
           r'struct carried_rider carried_riders\[HALO_PORT_MAXIMUM_NETWORK_PLAYERS\]',
@@ -60,7 +61,7 @@ def generated(fault=None):
         [function(render, name) for name in
          ['lerp', 'point_lerp', 'vector_length', 'vector_nlerp', 'basis_is_rotation', 'quaternion_from_basis',
           'basis_from_quaternion', 'rotation_from_matrix', 'matrix_blend_rotations', 'correction_significant', 'correction_advance',
-          'correction_drawn', 'correction_add', 'distance_squared', 'render_interpolation_tick',
+          'correction_drawn', 'correction_add', 'distance_squared', 'pose_jumps', 'render_interpolation_tick',
           'render_interpolation_frame_begin', 'render_interpolation_frame_end',
           'render_interpolation_carry_family', 'render_interpolation_carried_nodes',
           'render_interpolation_object_node_matrices', 'render_interpolation_object_point',
