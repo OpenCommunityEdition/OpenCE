@@ -9647,6 +9647,7 @@ boolean game_engine_should_spawn_player(
 		{
 			should_spawn = FALSE;
 		}
+		/* port: a team switch can leave a dead unit without adding a death to the player's score */
 		else if (player->statistics.deaths == 0 && player->dead_unit_index == NONE)
 		{
 			should_spawn = TRUE;
