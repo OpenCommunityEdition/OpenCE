@@ -15,7 +15,7 @@ NETWORK = "port/linux/game/network_distributed.c"
 RIDING = "port/linux/game/vehicle_riding.c"
 CASES = ["host-deck-lagging", "host-deck-relative-speed", "host-deck-advance-refused", "host-deck-anchor-walk",
          "host-deck-node-forgery", "host-deck-temporaries", "host-deck-host-moved", "host-along-written", "host-take-carried"]
-NETWORK_FUNCTIONS = ("distributed_apply_state", "distributed_riding_transition", "distributed_on_foot_bound", "distributed_on_foot_fall_speed",
+NETWORK_FUNCTIONS = ("distributed_apply_state_with_blend", "distributed_apply_state", "distributed_riding_transition", "distributed_on_foot_bound", "distributed_on_foot_fall_speed",
                      "distributed_on_foot_ceiling", "distributed_on_foot_move_valid",
                       "distributed_supported_elevator", "distributed_riding_elevator", "distributed_air_part_vehicle", "distributed_take_riding", "distributed_take_prediction",
                      "distributed_prediction_rides", "distributed_apply_predictions")

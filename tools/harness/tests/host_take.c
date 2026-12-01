@@ -408,13 +408,15 @@ int main(int argc, char **argv)
     {
         static real const writes[2] = { 0.1f, 0.3f };
         long at;
-        for (at = 0; at < 4; at++)
+        for (at = 0; at < 8; at++)
         {
+            boolean snap = at >= 4;
+            real write = writes[(at / 2) % 2];
             real_point3d place = body_place, half = body_place, base;
             real h, w;
             setup();
-            vehicles[0].position.x += writes[at / 2];
-            place.y += 0.06f; half.y += 0.03f;
+            vehicles[0].position.x += write;
+            place.y += snap ? 0.6f : 0.06f; half.y += snap ? 0.6f : 0.03f;
             prediction(0, place);
             if (at & 1)
             {
@@ -422,13 +424,15 @@ int main(int argc, char **argv)
                 distributed_predictions[0].state.position = to_world(&place);
                 distributed_predictions[0].state.position.z += 0.1f;
             }
-            CHECK(take(&b), "word refused (write %f, part %d)", writes[at / 2], !(at & 1));
+            distributed_statistics.corrections = 0;
+            CHECK(take(&b), "word refused (write %f, part %d)", write, !(at & 1));
+            CHECK(distributed_statistics.corrections == (snap ? 1 : 0), "wrong snap count %ld", distributed_statistics.corrections);
             biped_get_physics_pill(0, &base, &h, &w);
             {
                 real_point3d expected = to_world(&half);
                 CHECK(distance_squared3d(&base, &expected) < 1e-8f,
                     "copy %f off half way from its carried place to the word (write %f, part %d)",
-                    distance3d(&base, &expected), writes[at / 2], !(at & 1));
+                    distance3d(&base, &expected), write, !(at & 1));
             }
         }
         return 0;

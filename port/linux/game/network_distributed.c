@@ -2183,7 +2183,7 @@ static word distributed_unit_state_read(
 tolerance from it: within blend_distance part of the way, further all of it,
 no faster than maximum_speed across and up and maximum_fall_speed down (0
 for any); a negative tolerance always reconciles; FALSE for a state that cannot be */
-static boolean distributed_apply_state(
+static boolean distributed_apply_state_with_blend(
 	long unit_index,
 	struct distributed_unit_state const *state,
 	real_point3d const *position,
@@ -2191,7 +2191,8 @@ static boolean distributed_apply_state(
 	real tolerance,
 	real blend_distance,
 	real maximum_speed,
-	real maximum_fall_speed)
+	real maximum_fall_speed,
+	boolean already_blended)
 {
 	struct object_datum *object = object_get(unit_index);
 	real_vector3d error;
@@ -2232,9 +2233,24 @@ static boolean distributed_apply_state(
 	recover that orientation, even when position already agrees. */
 	if (tolerance >= 0.0f && !state->scripted_pose && error.i * error.i + error.j * error.j + error.k * error.k <= tolerance * tolerance)
 		return TRUE;
-	if (network_objects_reconcile(unit_index, position, &forward, &up, &taken_velocity, NULL, blend_distance, _network_vehicle_write_state))
+	if (network_objects_reconcile(unit_index, position, &forward, &up, &taken_velocity, NULL, blend_distance, _network_vehicle_write_state) &&
+		!already_blended)
 		distributed_statistics.corrections++;
 	return TRUE;
+}
+
+static boolean distributed_apply_state(
+	long unit_index,
+	struct distributed_unit_state const *state,
+	real_point3d const *position,
+	real_vector3d const *velocity,
+	real tolerance,
+	real blend_distance,
+	real maximum_speed,
+	real maximum_fall_speed)
+{
+	return distributed_apply_state_with_blend(unit_index, state, position, velocity, tolerance, blend_distance,
+		maximum_speed, maximum_fall_speed, FALSE);
 }
 
 /* the elevator a unit stands on this tick, or NONE. A remembered elevator
@@ -3221,6 +3237,7 @@ static boolean distributed_take_riding(
 	boolean leash;
 	boolean landing;
 	boolean keep_air;
+	boolean blended;
 	boolean client_node;
 	short path;
 
@@ -3332,8 +3349,9 @@ static boolean distributed_take_riding(
 	aim = target;
 	/* (so written that a place not a number is put in full; a co-op cutscene puts it in full as
 	distributed_object_follows_host does, to keep up with the host's camera) */
-	if (!leash && !landing && !(network_coop_active() && cinematic_in_progress()) &&
-		distance_squared3d(&target, &carried) <= HOST_BLEND_DISTANCE * HOST_BLEND_DISTANCE)
+	blended = !leash && !landing && !(network_coop_active() && cinematic_in_progress()) &&
+		distance_squared3d(&target, &carried) <= HOST_BLEND_DISTANCE * HOST_BLEND_DISTANCE;
+	if (blended)
 	{
 		aim.x = carried.x + (target.x - carried.x) * 0.5f;
 		aim.y = carried.y + (target.y - carried.y) * 0.5f;
@@ -3342,7 +3360,7 @@ static boolean distributed_take_riding(
 	if (deck_part || leash)
 	{
 		/* (the aim is already blended above, from where the carry will leave the copy) */
-		if (!distributed_apply_state(unit_index, state, &aim, &world_velocity, 0.0f, 0.0f, 0.0f, 0.0f))
+		if (!distributed_apply_state_with_blend(unit_index, state, &aim, &world_velocity, 0.0f, 0.0f, 0.0f, 0.0f, blended))
 			return FALSE;
 		if (leash)
 			accepted.transition_leash_time = now;
@@ -3350,8 +3368,8 @@ static boolean distributed_take_riding(
 	}
 	else
 	{
-		if (!distributed_apply_state(unit_index, state, &aim, NULL, 0.0f, 0.0f, bound->speed,
-			distributed_on_foot_fall_speed(bound, target.z)))
+		if (!distributed_apply_state_with_blend(unit_index, state, &aim, NULL, 0.0f, 0.0f, bound->speed,
+			distributed_on_foot_fall_speed(bound, target.z), blended))
 			return FALSE;
 		/* (the target is placed by the deck as the vehicle pass left it, while the copy's snapshot is still the one its last
 		tick left: its next carry would add the pass's write a second time, or find it moved alone and open its
