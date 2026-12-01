@@ -23,6 +23,7 @@ lists (next_animation_index) end.
 #include "objects/object_definitions.h"
 #include "rasterizer/rasterizer_geometry.h"
 #include "units/units.h"
+#include "model_geometry_types.h"
 
 #include <string.h>
 
@@ -66,40 +67,6 @@ enum
 
 /* ---------- structures */
 
-/* models.c's */
-
-struct model_shader_reference
-{
-	struct tag_reference shader;
-	short permutation_index;
-	word pad;
-	long unused[3];
-};
-
-struct model_geometry
-{
-	byte reserved[0x24];
-	struct tag_block parts;
-};
-
-struct model_geometry_part
-{
-	unsigned long flags;
-	short shader_index;
-	char previous_part_index;
-	char next_part_index;
-	short centroid_primary_node_index;
-	short centroid_secondary_node_index;
-	real centroid_primary_node_weight;
-	real centroid_secondary_node_weight;
-	real_point3d centroid;
-	struct tag_block uncompressed_vertices;
-	struct tag_block compressed_vertices;
-	struct tag_block triangles;
-	struct triangle_buffer triangle_buffer;
-	struct vertex_buffer vertex_buffer;
-};
-
 /* a region permutation's marker (model_definitions.h's markers block, which
 the game never reads) */
 struct model_region_permutation_marker
@@ -129,9 +96,6 @@ struct model_triangle_element
 	short vertex_indices[3];
 };
 
-typedef char verify_model_shader_reference_size[sizeof(struct model_shader_reference) == 0x20 ? 1 : -1];
-typedef char verify_model_geometry_size[sizeof(struct model_geometry) == 0x30 ? 1 : -1];
-typedef char verify_model_geometry_part_size[sizeof(struct model_geometry_part) == 0x68 ? 1 : -1];
 typedef char verify_model_region_permutation_marker_size[
 	sizeof(struct model_region_permutation_marker) == 0x50 ? 1 : -1];
 typedef char verify_model_marker_instance_size[sizeof(struct model_marker_instance) == 0x20 ? 1 : -1];

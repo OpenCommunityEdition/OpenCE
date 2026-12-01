@@ -13,7 +13,7 @@ import sys
 
 import pytest
 
-from harness import function, structure
+from harness import function
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -85,6 +85,7 @@ def geometry_tool(tmp_path_factory):
 #include "tag_files/tag_groups.h"
 #include "rasterizer/rasterizer_geometry.h"
 #include "models/model_definitions.h"
+#include "model_geometry_types.h"
 #include "tag_schema.h"
 #include <string.h>
 static byte vertex_data[96];
@@ -96,7 +97,7 @@ boolean tag_validate_contains(struct tag_validation *v,void const *p,unsigned lo
 boolean tag_validate_any_claimed(void const *p,unsigned long n) {(void)p;(void)n;return FALSE;}
 void *tag_validate_vertex_buffer_data(struct tag_validation *v,void const *p) {(void)v;(void)p;return vertex_data;}
 void *tag_validate_index_buffer_data(struct tag_validation *v,void const *p) {(void)v;(void)p;return index_data;}
-""" + structure(schema, "model_geometry_part") + "\n" + sizes + "\n" +
+""" + sizes + "\n" +
         function(schema, "model_geometry_part_check") + """
 int legacy_model_limits_check(void) {
     struct model_geometry_part part;
