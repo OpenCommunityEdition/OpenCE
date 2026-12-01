@@ -6491,6 +6491,8 @@ void network_distributed_handle_message(
 		network_shield_effects_send(machine_index);
 		network_riding_map_send(machine_index);
 		network_objects_client_asked(machine_index, header.count != 0);
+		/* (the client accepts chat settings after the snapshot's end marker) */
+		network_chat_send_config(machine_index);
 		/* (a machine new at its index, which may have joined the game in
 		progress: every player's statistics and the game type's state, after
 		the objects it names) */

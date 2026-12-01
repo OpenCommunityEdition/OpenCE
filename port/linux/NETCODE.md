@@ -652,9 +652,11 @@ machine's own scoreboard mute stays its own: it plays none of that
 machine's voice and shows none of its players' lines, and tells no one.
 The host's chat settings (`network.text_chat`: on, links allowed, or off),
 in every game, listed in the server browser or not, go to every client in
-`_distributed_message_chat_config` (one byte of flags), reliably, as they
-change and every 3 seconds. A client without them (from a host without the
-chat, or before they come) has the chat off. (Older builds keep the chat
+`_distributed_message_chat_config` (one byte of flags), reliably, after the
+joining client's initial object snapshot, whenever the settings change, and
+every 3 seconds. Until the settings arrive, the client blocks outgoing chat
+and shows "Waiting for host chat settings" if a player tries to chat.
+(Older builds keep the chat
 off in a public game a player hosts, whatever its host sends: they take no
 line from that host and send none, so their players there have no chat;
 the messages are unchanged, and the network version with them.) A client refuses a line the
