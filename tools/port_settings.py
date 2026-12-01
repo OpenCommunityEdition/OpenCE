@@ -1148,8 +1148,12 @@ MAP_KIND_CHOOSER = "main_menu/new_select/list_item_0_map_kind"
 # changes to the PC version's widgets (by our names): attributes set, all
 # their handlers replaced, children added, game data inputs added
 WIDGET_PATCHES = {
-    # The map rows begin at 20. Their open outline meets the preview border at 402.
-    **{f"main_menu/new_select/list_item_{index}": {"set": {"width": 382}} for index in range(11)},
+    # The selected row and the preview share screen-space plasma, even when
+    # focus moves to the buttons. The row's plain fill covers the filtered
+    # edge one unit past the ends of its horizontal strokes.
+    "main_menu/new_select/sel_list_desc_bkd": {"set": {"flags": "nifty_fx"}},
+    **{f"main_menu/new_select/list_item_{index}": {"set": {"width": 383, "flags": "nifty_fx"}}
+       for index in range(11)},
     f"{VEHICLE_EDIT}/vehicle_options_menu": {"insert_before": {
         f"{VEHICLE_EDIT}/op_team": [
             f'<child widget="{VEHICLE_EDIT}/op_vehicle_riding" x="54" y="100"/>']}},
@@ -1321,6 +1325,20 @@ WIDGET_PATCHES = {
         f"{MT}/join_game/join_game_button_update": f"{MT}/join_game/join_game_button_refresh",
     }},
 }
+
+# The outer panel supplies the plasma behind these pictures and labels.
+# The inset's translucent bitmap would dim a second rectangle inside it.
+PREVIEW_CONTENT_WIDGETS = (
+    "main_menu/campaign_select/load_level_right_item",
+    "main_menu/gametype_select/gametype_right_item",
+    f"{MT}/mp_map_select/mp_map_right_item",
+    "main_menu/player_profiles_select/player_profile_right_item",
+    f"{PE}/color_edit/color_right_item",
+    "main_menu/solo_level_select/replay_level_right_item",
+)
+for preview in PREVIEW_CONTENT_WIDGETS:
+    WIDGET_PATCHES.setdefault(preview, {}).setdefault("set", {})["bitmap"] = None
+
 
 # frames added after a PC bitmap's (by our names): (the Xbox map's bitmap,
 # its frame, the size drawn at, where in the widget). The profile settings'
@@ -1941,8 +1959,7 @@ def _lobby() -> list:
                      ['<child widget="main_menu/current_profile_name"/>',
                       f'<child widget="{base}/lobby_right_item" x="22" y="2"/>'])
     lines += _widget(f"{base}/lobby_right_item", [("controller", 1), ("left", 406), ("top", 75), ("width", 162),
-                                                  ("height", 326),
-                                                  ("bitmap", "bitmaps/spinner_list_3_wide_item_background")],
+                                                  ("height", 326)],
                      # (a campaign level's picture and name in place of the
                      # map's, for network co-op: menu_functions.c's
                      # lobby_map_show)
