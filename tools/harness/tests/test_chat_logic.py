@@ -14,12 +14,12 @@ from harness import CHECK_FAILED, build, constant, enum_with, function, mutated,
 CASES = ["text-printable", "text-control-characters", "text-pipe", "text-bounds", "text-empty", "append", "rate-burst",
          "rate-refill", "rate-wrap", "hears", "hears-vehicle", "flags", "alpha", "command-mute", "command-unmute",
          "command-not", "command-usage", "name-match", "name-bounds", "mute-time", "mute-wrap", "mute-again",
-         "mute-full", "link-found", "link-written-out", "link-spaced", "link-word-domains", "link-not", "refused", "filter", "keyboard-character",
+         "mute-full", "link-found", "link-written-out", "link-spaced", "link-word-domains", "link-not", "join-settings", "refused", "filter", "keyboard-character",
          "keyboard-move", "keyboard-tap"]
 FUNCTIONS = ("chat_text_clean", "chat_text_append", "chat_rate_take", "chat_hears", "chat_channel_from_flags",
              "chat_channel_flags", "chat_line_alpha", "chat_lower", "chat_command_word", "chat_command_parse",
              "chat_name_match", "chat_names_equal", "chat_mute_minutes_left", "chat_mute_find", "chat_mute_set", "chat_minutes_plural",
-             "chat_alphanumeric", "chat_link_domain", "chat_text_has_link", "chat_refused",
+             "chat_alphanumeric", "chat_link_domain", "chat_text_has_link", "chat_refused", "chat_config_flags", "network_chat_handle_config",
              "chat_filter_mode", "chat_filter_level", "chat_filter_star",
              "chat_keyboard_character",
              "chat_keyboard_move", "chat_keyboard_key_at")
@@ -87,6 +87,8 @@ NEGATIVE_CONTROLS = {
                           "if (end - index - 1 < 2)"), "chat_text_has_link", "link-not"),
     "links-always-allowed": (("if (!TEST_FLAG(flags, _chat_config_links_bit) && chat_text_has_link(text))", "if (0)"),
                              "chat_refused", "refused"),
+    "unknown-is-off": (("chat_config.known ? chat_config.flags : NONE", "chat_config.known ? chat_config.flags : 0"),
+                       "chat_config_flags", "join-settings"),
     "chat-always-allowed": (("if (!TEST_FLAG(flags, _chat_config_allowed_bit))", "if (0)"), "chat_refused",
                             "refused"),
     "filter-blocks-for-censor": (('chat_names_equal(setting, "censor"))\n\t\treturn _chat_filter_censor;',
@@ -121,6 +123,8 @@ def generated(fault=None, faulty_function=None):
                  "CHAT_KEYBOARD_WIDE_COLUMNS"):
         config += f"#define {name} {constant(source, name)}\n"
     config += f"#define CHAT_NAME_AMBIGUOUS ({re.search(r'CHAT_NAME_AMBIGUOUS = (-?[0-9]+)', source).group(1)})\n"
+    config += structure(source, "distributed_chat_config") + "\n"
+    config += re.search(r"^static struct\n\{[^{}]*\} chat_config;", source, re.M).group(0) + "\n"
     config += structure(source, "chat_rate") + "\n"
     config += structure(source, "chat_mute") + "\n"
     config += enum_with(source, "_chat_line_team_bit,") + "\n"

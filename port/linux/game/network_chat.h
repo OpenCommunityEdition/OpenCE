@@ -26,6 +26,7 @@ enum
 
 /* every frame (main.c): the keys that start typing a line, and those typed */
 void network_chat_update(void);
+void network_chat_send_config(long machine_index);
 /* (a dedicated server) whether a player's name has words its word filter
 keeps out at the door (server.chat_filter "block") */
 boolean network_chat_name_blocked(wchar_t const *name, short length);

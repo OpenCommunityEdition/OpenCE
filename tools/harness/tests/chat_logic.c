@@ -21,6 +21,14 @@ code (under_test.inc).
 #define csstrncpy strncpy
 
 #include "config.inc"
+#define csmemcpy memcpy
+enum { _game_connection_network_client, _game_connection_network_server };
+static short connection = _game_connection_network_client;
+static boolean chat_off_noticed;
+static short game_connection(void) { return connection; }
+static boolean chat_host(void) { return connection == _game_connection_network_server; }
+static byte chat_host_config_flags(void) { return FLAG(_chat_config_allowed_bit); }
+
 #include "under_test.inc"
 
 /* the text cleaned from a source of size bytes */
@@ -432,8 +440,28 @@ int main(int argc, char **argv)
 			CHECK(!chat_text_has_link(lines[index]), "a link: '%s'", lines[index]);
 	}
 
-	/* the host's settings: no chat refuses every line; links refused unless
-	allowed */
+	CASE("join-settings")
+	{
+		struct distributed_chat_config config = { 0 };
+		char const *reason = chat_refused(chat_config_flags(), "");
+		CHECK(reason && !strcmp(reason, "Waiting for host chat settings"), "opening chat before settings arrive");
+		reason = chat_refused(chat_config_flags(), "hello");
+		CHECK(reason && !strcmp(reason, "Waiting for host chat settings"), "sending before settings arrive");
+
+		chat_off_noticed = TRUE;
+		network_chat_handle_config(&config, TRUE);
+		reason = chat_refused(chat_config_flags(), "");
+		CHECK(reason && !strcmp(reason, "Text chat is off in this game"), "host explicitly disabled chat");
+		CHECK(!chat_off_noticed, "waiting notice suppressed the confirmed off notice");
+		config.flags = FLAG(_chat_config_allowed_bit);
+		network_chat_handle_config(&config, TRUE);
+		CHECK(!chat_refused(chat_config_flags(), "") && !chat_refused(chat_config_flags(), "hello"),
+			"enabled host blocked chat");
+		connection = _game_connection_network_server;
+		chat_config.known = FALSE;
+		CHECK(!chat_refused(chat_config_flags(), "hello"), "host waited for its own settings");
+	}
+	/* the host's settings: no chat refuses every line; links refused unless allowed */
 	CASE("refused")
 	{
 		byte on = (byte)FLAG(_chat_config_allowed_bit);
