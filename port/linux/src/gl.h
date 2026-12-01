@@ -67,9 +67,13 @@ this list to generate the guest's entry points */
 	X(glActiveTexture) \
 	X(glTexImage2D) \
 	X(glTexImage3D) \
+	X(glTexStorage2D) \
+	X(glTexStorage3D) \
 	X(glTexSubImage2D) \
+	X(glTexSubImage3D) \
 	X(glCompressedTexImage2D) \
 	X(glCompressedTexImage3D) \
+	X(glCompressedTexSubImage2D) \
 	X(glTexParameteri) \
 	X(glTexParameteriv) \
 	X(glTexParameterf) \
@@ -186,9 +190,13 @@ context has the extension, never required (gl_functions.c). On ES 3.0 and
 	X(glActiveTexture) \
 	X(glTexImage2D) \
 	X(glTexImage3D) \
+	X(glTexStorage2D) \
+	X(glTexStorage3D) \
 	X(glTexSubImage2D) \
+	X(glTexSubImage3D) \
 	X(glCompressedTexImage2D) \
 	X(glCompressedTexImage3D) \
+	X(glCompressedTexSubImage2D) \
 	X(glTexParameteri) \
 	X(glTexParameteriv) \
 	X(glTexParameterf) \
@@ -321,9 +329,13 @@ pointers, sees the declarations without these aliases */
 #define glActiveTexture halo_glActiveTexture
 #define glTexImage2D halo_glTexImage2D
 #define glTexImage3D halo_glTexImage3D
+#define glTexStorage2D halo_glTexStorage2D
+#define glTexStorage3D halo_glTexStorage3D
 #define glTexSubImage2D halo_glTexSubImage2D
+#define glTexSubImage3D halo_glTexSubImage3D
 #define glCompressedTexImage2D halo_glCompressedTexImage2D
 #define glCompressedTexImage3D halo_glCompressedTexImage3D
+#define glCompressedTexSubImage2D halo_glCompressedTexSubImage2D
 #define glTexParameteri halo_glTexParameteri
 #define glTexParameteriv halo_glTexParameteriv
 #define glTexParameterf halo_glTexParameterf
@@ -432,9 +444,13 @@ pointers, sees the declarations without these aliases */
 #define glActiveTexture halo_glActiveTexture
 #define glTexImage2D halo_glTexImage2D
 #define glTexImage3D halo_glTexImage3D
+#define glTexStorage2D halo_glTexStorage2D
+#define glTexStorage3D halo_glTexStorage3D
 #define glTexSubImage2D halo_glTexSubImage2D
+#define glTexSubImage3D halo_glTexSubImage3D
 #define glCompressedTexImage2D halo_glCompressedTexImage2D
 #define glCompressedTexImage3D halo_glCompressedTexImage3D
+#define glCompressedTexSubImage2D halo_glCompressedTexSubImage2D
 #define glTexParameteri halo_glTexParameteri
 #define glTexParameteriv halo_glTexParameteriv
 #define glTexParameterf halo_glTexParameterf

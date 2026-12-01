@@ -348,6 +348,13 @@ struct texture_cache_debug_options texture_cache_debug_options = {0};
 boolean debug_texture_cache = FALSE;
 static unsigned long texture_cache_last_failure_time = 0;
 
+/* port: GPU texture cache lifetime hooks (port/linux/src/xbox_textures.c) */
+extern void xgpu_texture_cache_set_resident_range(const void *base, unsigned long size);
+extern void xgpu_texture_cache_flush_resident(void);
+extern void xgpu_texture_cache_forget_header(const unsigned long *resource);
+
+static boolean texture_cache_flushing = FALSE;
+
 /* ---------- public code */
 
 void texture_cache_delete(
@@ -357,6 +364,9 @@ void texture_cache_delete(
 	/* port: release CE heap pixels before their bitmap owners disappear. */
 	android_ce_texture_reset();
 #endif
+	/* port: drop GPU textures resident in the cache arena before disposal */
+	xgpu_texture_cache_flush_resident();
+	xgpu_texture_cache_set_resident_range(NULL, 0);
 	data_dispose(xbox_texture_cache_globals.textures);
 	lruv_delete(xbox_texture_cache_globals.cache);
 
@@ -573,7 +583,11 @@ void texture_cache_flush(
 	/* port: include CE pixels in map unload, reload and explicit flush. */
 	android_ce_texture_reset();
 #endif
+	/* port: bulk-flush resident GPU textures once rather than per-block */
+	xgpu_texture_cache_flush_resident();
+	texture_cache_flushing = TRUE;
 	lruv_flush(xbox_texture_cache_globals.cache);
+	texture_cache_flushing = FALSE;
 
 	return;
 }
@@ -611,6 +625,11 @@ static void texture_cache_delete_block_proc(
 		"c:\\halo\\SOURCE\\cache\\xbox_texture_cache.c",
 		0x187,
 		texture->bitmap->cache_block_index==block_index);
+	/* port: release the evicted block's GPU texture handle */
+	if (!texture_cache_flushing)
+	{
+		xgpu_texture_cache_forget_header((const unsigned long *)&texture->hardware_format);
+	}
 	texture->bitmap->cache_block_index = NONE;
 	texture->bitmap->base_address = NULL;
 	datum_delete(
@@ -742,6 +761,10 @@ void texture_cache_new(
 		105,
 		xbox_texture_cache_globals.base_address != NULL,
 		"xbox_texture_cache_globals.base_address");
+	/* port: register cache arena bounds for resident GPU texture lifetime */
+	xgpu_texture_cache_set_resident_range(
+		xbox_texture_cache_globals.base_address,
+		XBOX_TEXTURE_CACHE_SIZE);
 
 	return;
 }

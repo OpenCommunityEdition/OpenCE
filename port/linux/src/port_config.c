@@ -274,6 +274,10 @@ static const struct config_setting config_settings[] =
 		"Keep the GPU programs the game links under the save root (shader_cache),\n"
 		"and load them from there next time instead of linking them again, which\n"
 		"stalls a frame on some drivers; false links each every run." },
+	{ "display.texture_preupload", _config_boolean, "true", "HALO_TEXTURE_PREUPLOAD", _environment_value, _platform_all,
+		"Decode and upload a map's textures during map load and BSP switches\n"
+		"instead of on the first frame that draws each material; false uploads\n"
+		"each texture on first use." },
 	{ "display.mcc_texture_prepare_mb", _config_integer, "0", "HALO_MCC_TEXTURE_PREPARE_MB", _environment_value, _platform_desktop,
 		"MCC only: prepare large non-paletted textures during loading, within\n"
 		"this estimated GPU memory budget in MiB (0 disables, maximum 512).\n"
