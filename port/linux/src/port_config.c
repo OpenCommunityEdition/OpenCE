@@ -270,10 +270,14 @@ static const struct config_setting config_settings[] =
 		"screen's top right, with bars (the host: its slowest player's), and\n"
 		"\"Connection problem\" when the host has sent nothing for two seconds;\n"
 		"the scoreboard's pings in the same colours, as this machine times them." },
-	{ "display.shader_cache", _config_boolean, "true", "HALO_SHADER_CACHE", _environment_value, _platform_desktop,
+	{ "display.shader_cache", _config_boolean, "true", "HALO_SHADER_CACHE", _environment_value, _platform_all,
 		"Keep the GPU programs the game links under the save root (shader_cache),\n"
 		"and load them from there next time instead of linking them again, which\n"
 		"stalls a frame on some drivers; false links each every run." },
+	{ "display.shader_precompile", _config_boolean, "true", "HALO_SHADER_PRECOMPILE", _environment_value, _platform_all,
+		"Compile a map's GPU shaders during map load (with display.shader_cache,\n"
+		"loaded from there) instead of on the first frame that draws each material;\n"
+		"false compiles each shader on first use." },
 	{ "display.mcc_texture_prepare_mb", _config_integer, "0", "HALO_MCC_TEXTURE_PREPARE_MB", _environment_value, _platform_desktop,
 		"MCC only: prepare large non-paletted textures during loading, within\n"
 		"this estimated GPU memory budget in MiB (0 disables, maximum 512).\n"
@@ -1329,6 +1333,9 @@ static const struct config_setting config_settings[] =
 		"Run without a window, drawing nothing." },
 	{ "debug.gl_debug", _config_boolean, "false", "HALO_GL_DEBUG", _environment_set_is_true, _platform_all,
 		"Report OpenGL errors in the log." },
+	{ "debug.shader_times", _config_boolean, "false", "HALO_SHADER_TIMES", _environment_value, _platform_all,
+		"Log how long the driver took to compile and link each shader program\n"
+		"(programs loaded from display.shader_cache are not linked)." },
 	{ "debug.menu_open", _config_string, "\"\"", "HALO_MENU_OPEN", _environment_value, _platform_all,
 		"Start on this screen of the menus (port/assets/menus) instead of the main\n"
 		"menu, a player profile being edited; empty for the main menu." },

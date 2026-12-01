@@ -125,6 +125,7 @@ this list to generate the guest's entry points */
 	X(glLinkProgram) \
 	X(glGetProgramiv) \
 	X(glGetProgramInfoLog) \
+	X(glDeleteProgram) \
 	X(glUseProgram) \
 	X(glGetUniformLocation) \
 	X(glUniform1i) \
@@ -137,12 +138,14 @@ this list to generate the guest's entry points */
 	X(glEndQuery) \
 	X(glGetQueryObjectuiv) \
 	X(glGetInternalformativ)
-/* entry points of extensions, which a driver may lack: loaded where the
-context has the extension, never required (gl_functions.c). On ES 3.0 and
-3.1 these stand in for glDrawElementsBaseVertex */
+/* optional entry points (extensions or ES 3.0+ features absent in WebGL 2):
+loaded where present, never required (gl_functions.c). */
 #define GL_OPTIONAL_FUNCTIONS(X) \
 	X(glDrawElementsBaseVertexEXT) \
-	X(glDrawElementsBaseVertexOES)
+	X(glDrawElementsBaseVertexOES) \
+	X(glGetProgramBinary) \
+	X(glProgramBinary) \
+	X(glProgramParameteri)
 /* ANDROID_GL_FUNCTIONS_END */
 #else
 #define GL_FUNCTIONS(X) \
@@ -253,12 +256,21 @@ context has the extension, never required (gl_functions.c). On ES 3.0 and
 	X(glProgramBinary) \
 	X(glDeleteProgram) \
 	X(glUseProgram) \
+	X(glGenProgramPipelines) \
+	X(glDeleteProgramPipelines) \
+	X(glBindProgramPipeline) \
+	X(glUseProgramStages) \
 	X(glGetUniformLocation) \
 	X(glUniform1i) \
 	X(glUniform1iv) \
 	X(glUniform1f) \
 	X(glUniform4fv) \
 	X(glUniform2f) \
+	X(glProgramUniform1i) \
+	X(glProgramUniform1iv) \
+	X(glProgramUniform1f) \
+	X(glProgramUniform4fv) \
+	X(glProgramUniform2f) \
 	X(glGenQueries) \
 	X(glBeginQuery) \
 	X(glEndQuery) \
@@ -379,6 +391,10 @@ pointers, sees the declarations without these aliases */
 #define glLinkProgram halo_glLinkProgram
 #define glGetProgramiv halo_glGetProgramiv
 #define glGetProgramInfoLog halo_glGetProgramInfoLog
+#define glDeleteProgram halo_glDeleteProgram
+#define glGetProgramBinary halo_glGetProgramBinary
+#define glProgramBinary halo_glProgramBinary
+#define glProgramParameteri halo_glProgramParameteri
 #define glUseProgram halo_glUseProgram
 #define glGetUniformLocation halo_glGetUniformLocation
 #define glUniform1i halo_glUniform1i
@@ -499,12 +515,21 @@ pointers, sees the declarations without these aliases */
 #define glProgramBinary halo_glProgramBinary
 #define glDeleteProgram halo_glDeleteProgram
 #define glUseProgram halo_glUseProgram
+#define glGenProgramPipelines halo_glGenProgramPipelines
+#define glDeleteProgramPipelines halo_glDeleteProgramPipelines
+#define glBindProgramPipeline halo_glBindProgramPipeline
+#define glUseProgramStages halo_glUseProgramStages
 #define glGetUniformLocation halo_glGetUniformLocation
 #define glUniform1i halo_glUniform1i
 #define glUniform1iv halo_glUniform1iv
 #define glUniform1f halo_glUniform1f
 #define glUniform4fv halo_glUniform4fv
 #define glUniform2f halo_glUniform2f
+#define glProgramUniform1i halo_glProgramUniform1i
+#define glProgramUniform1iv halo_glProgramUniform1iv
+#define glProgramUniform1f halo_glProgramUniform1f
+#define glProgramUniform4fv halo_glProgramUniform4fv
+#define glProgramUniform2f halo_glProgramUniform2f
 #define glGenQueries halo_glGenQueries
 #define glBeginQuery halo_glBeginQuery
 #define glEndQuery halo_glEndQuery

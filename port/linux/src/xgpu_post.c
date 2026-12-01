@@ -712,6 +712,7 @@ static void pass_state(void)
 	glDisable(GL_POLYGON_OFFSET_FILL);
 #ifndef HALO_GLES
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glBindProgramPipeline(0);
 #endif
 	glBindVertexArray(post.vertex_array);
 }

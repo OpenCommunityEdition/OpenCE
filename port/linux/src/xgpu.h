@@ -145,7 +145,7 @@ struct nv2a_pixel_shader_key
 	D3DTSIGN_*) that hold signed data in an unsigned texture format */
 	unsigned char color_sign[4];
 	/* D3DCMP_* function for the alpha test, or 0 when disabled */
-	unsigned long alpha_test_function;
+	DWORD alpha_test_function;
 	unsigned char fog_enable;
 	unsigned char fog_table_mode;
 	/* inside a visibility test: count the samples that pass (Android) */
@@ -177,9 +177,14 @@ struct nv2a_pixel_shader_key
 	unsigned char source_blend;
 	/* MCC environment lightmap pass only; part of the compiled shader key. */
 	unsigned char mcc_bump_attenuation;
+	/* explicit tail padding so the key has zero implicit compiler padding
+	across 32-bit and 64-bit ABIs (hashed and compared as 32-bit words) */
+	unsigned char pad[2];
 };
 
 char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key);
+/* the key with what its GLSL does not depend on cleared (nv2a_psh.c) */
+void nv2a_pixel_shader_key_canonicalize(struct nv2a_pixel_shader_key *key);
 
 #ifdef HALO_GLES
 /* ES samplers have no LOD bias of their own */

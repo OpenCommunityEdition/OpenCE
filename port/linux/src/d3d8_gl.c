@@ -23,6 +23,7 @@ Conventions carried over from the Xbox:
 
 #include "xgpu.h"
 #include "mcc_environment_shader.h"
+#include "shader_precompile_gl.h"
 #include "sdl_platform.h"
 #include "halo_ui_pointer.h"
 #include "port_config.h"
@@ -524,6 +525,11 @@ struct vertex_element
 	unsigned short offset;
 };
 
+#ifndef HALO_GLES
+struct vertex_program_entry;
+struct fragment_program_entry;
+#endif
+
 struct vertex_shader_object
 {
 	unsigned long signature;
@@ -533,14 +539,29 @@ struct vertex_shader_object
 	struct vertex_element elements[XGPU_VERTEX_ATTRIBUTE_COUNT];
 	unsigned long element_count;
 	unsigned long packed_mask;
+#ifndef HALO_GLES
+	/* [0] packed streams per the declaration, [1] unpacked / immediate mode */
+	struct vertex_program_entry *program[2];
+#else
 	/* [0] streams per the declaration, [1] immediate mode (all floats) */
 	GLuint shader[2];
+#ifndef HALO_WEB
+	unsigned long long shader_hash[2];
+#endif
+#endif
 	/* one of the game's model lighting programs (halo_vertex_shader_lighting),
 	whose draws can be lit for each pixel (display.per_pixel_lighting): where
 	its lighting's normal and position are (lighting.lights is 0 for the
-	others), and its shaders that hand them on, as shader[] */
+	others), and its shaders that hand them on, as shader[] / program[] */
 	struct nv2a_vertex_lighting lighting;
+#ifndef HALO_GLES
+	struct vertex_program_entry *lit_program[2];
+#else
 	GLuint lit_shader[2];
+#ifndef HALO_WEB
+	unsigned long long lit_shader_hash[2];
+#endif
+#endif
 	/* a shader lit for each pixel failed to compile or link: lit as the
 	vertex shader lights it from then on */
 	BOOL lighting_failed;
@@ -550,9 +571,9 @@ struct vertex_shader_object
 	struct vertex_array_entry *vertex_array;
 	unsigned long vertex_array_streams;
 #endif
-	/* which of shader[] and lit_shader[] have been compiled (bits 0 and 1,
-	and 2 and 3): one that failed stays 0 and is not compiled again at each
-	draw */
+	/* which of shader[]/program[] and lit_shader[]/lit_program[] have been
+	compiled (bits 0 and 1, and 2 and 3): one that failed stays 0 and is not
+	compiled again at each draw */
 	unsigned char shaders_tried;
 };
 
@@ -563,15 +584,32 @@ struct fragment_entry
 	struct fragment_entry *next;
 	unsigned long hash;
 	struct nv2a_pixel_shader_key key;
+#ifndef HALO_GLES
+	struct fragment_program_entry *program;
+#else
 	GLuint shader;
+#ifndef HALO_WEB
+	unsigned long long source_hash;
+#endif
+#endif
 };
 
-/* the uniforms a draw sets besides the vertex constants */
-struct draw_uniforms
+/* The non-constant uniforms a draw sets, split by stage so Desktop SSO uploads
+only the stage whose state changed and GLES/WebGL2 shares the exact same input
+packing and conversion logic without drift. */
+struct vertex_draw_uniforms
 {
 	float viewport_scale[4];
 	float viewport_offset[4];
 	float point_size;
+	float screen_offset;
+	float height_fade[4];
+	/* display.reversed_depth: a z bias's depth units (nv2a_vsh.c) */
+	float depth_bias;
+};
+
+struct fragment_draw_uniforms
+{
 	float ps_c0[8][4];
 	float ps_c1[8][4];
 	float ps_final_c0[4];
@@ -582,13 +620,58 @@ struct draw_uniforms
 	float bump_matrix[4][4];
 	float bump_luminance[4][4];
 	float texture_scale[4][4];
-	float screen_offset;
+#ifdef HALO_GLES
 	float texture_lod_bias[4];
-	float height_fade[4];
-	/* display.reversed_depth: a z bias's depth units (nv2a_vsh.c) */
-	float depth_bias;
+#endif
 };
 
+#ifndef HALO_GLES
+/* Desktop GL 4.5 Separate Shader Objects: each vertex shader and each
+canonical pixel shader is linked once as its own separable program and
+combined via device.program_pipeline (glUseProgramStages). Uniforms live on
+their owning stage, so changing pixel shader never re-uploads vertex constants
+or viewport uniforms and changing vertex shader never re-uploads combiner
+constants. */
+struct vertex_program_entry
+{
+	GLuint program;
+	GLint constants;
+	GLint viewport_scale;
+	GLint viewport_offset;
+	GLint point_size;
+	GLint screen_offset;
+	GLint height_fade;
+	GLint depth_bias;
+	/* the vertex constants c[0..constant_count) the program uses; with
+	consecutive locations, a changed range is uploaded by itself */
+	unsigned long constant_count;
+	BOOL constants_consecutive;
+	/* constants_serial at the program's last constant upload (constants_store) */
+	unsigned long long constants_serial;
+	/* vertex_uniforms_serial when the uniforms below were brought up to date */
+	unsigned long uniforms_serial;
+	struct vertex_draw_uniforms uniforms;
+	/* precompile_warm.generation at which a 1x1 pre-warm draw finalized driver SASS */
+	unsigned long warmed_generation;
+};
+
+struct fragment_program_entry
+{
+	GLuint program;
+	GLint ps_c0, ps_c1, ps_final_c0, ps_final_c1;
+	GLint fog_color, fog_parameters, alpha_reference;
+	GLint bump_matrix, bump_luminance, texture_scale;
+	/* the lights of a draw lit for each pixel (XGPU_MODEL_LIGHT_COUNT), and
+	constants_serial at their last upload */
+	GLint model_lights;
+	unsigned long long model_lights_serial;
+	/* fragment_uniforms_serial when the uniforms below were brought up to date */
+	unsigned long uniforms_serial;
+	struct fragment_draw_uniforms uniforms;
+	/* precompile_warm.generation at which a 1x1 pre-warm draw finalized driver SASS */
+	unsigned long warmed_generation;
+};
+#else
 struct program_entry
 {
 	struct program_entry *next;
@@ -620,14 +703,19 @@ struct program_entry
 	BOOL constants_consecutive;
 	/* constants_serial at the program's last constant upload (constants_store) */
 	unsigned long long constants_serial;
-	/* draw_uniforms_serial when the uniforms below were brought up to date */
-	unsigned long uniforms_serial;
+	/* vertex_uniforms_serial / fragment_uniforms_serial at last upload */
+	unsigned long vertex_uniforms_serial;
+	unsigned long fragment_uniforms_serial;
 	/* what the program's other uniforms hold (all ones: unknown) */
-	struct draw_uniforms uniforms;
+	struct vertex_draw_uniforms vertex_uniforms;
+	struct fragment_draw_uniforms fragment_uniforms;
 };
+#endif
 
 #define FRAGMENT_BUCKETS 1024
+#ifdef HALO_GLES
 #define PROGRAM_BUCKETS 1024
+#endif
 
 /* ---------- the program cache on disk (desktop)
 
@@ -636,17 +724,24 @@ graphics on Windows up to 70 ms a program, and a large Custom Edition map
 makes a hundred or more as new things come into view, each a stalled frame.
 A linked program's binary (glGetProgramBinary) is kept in a file of the
 driver's (its vendor, renderer and version) under the save root, by the
-hashes of its two shaders' GLSL: the next time the program is wanted, in this
+hashes of its shader GLSL: the next time the program is wanted, in this
 run or another, it is loaded from that instead of linked, in under 2 ms
-(display.shader_cache). The binaries share one file, opened once: on Windows
-opening or making a file of its own for each took 3-110 ms (the antivirus's
-look at it), as much as the link it saved. A binary the driver refuses is
-forgotten and the program linked again. OpenGL ES keeps its programs to
-itself: its drivers' binaries are not all to be trusted. */
+(display.shader_cache). Separable vertex programs are keyed by
+(vs_hash, PROGRAM_CACHE_SEPARABLE_VS) and separable fragment programs by
+(PROGRAM_CACHE_SEPARABLE_FS, fs_hash) under magic "HPC2"; opening a legacy
+"HPC1" monolithic cache file truncates it cleanly so upgrading users reclaim
+old storage instead of hitting the 64 MiB size cap. The binaries share one file, opened once:
+on Windows opening or making a file of its own for each took 3-110 ms (the
+antivirus's look at it), as much as the link it saved. A binary the driver
+refuses is forgotten and the program linked again. Android (OpenGL ES 3.0+)
+caches monolithic (vs_hash, fs_hash) programs in the same format; WebGL 2
+exposes no program binary API. */
 
-/* each compiled shader's GLSL hash, by its name (shader_hash_set) */
-static unsigned long long *shader_hashes;
-static GLuint shader_hashes_size;
+#ifndef HALO_WEB
+#ifndef HALO_GLES
+#define PROGRAM_CACHE_SEPARABLE_VS 1ULL
+#define PROGRAM_CACHE_SEPARABLE_FS 2ULL
+#endif
 
 static unsigned long long source_hash(const char *source)
 {
@@ -657,31 +752,14 @@ static unsigned long long source_hash(const char *source)
 	return hash;
 }
 
-static void shader_hash_set(GLuint shader, const char *source)
+static unsigned long long separable_source_hash(const char *source)
 {
-	if (!shader)
-		return;
-	if (shader >= shader_hashes_size)
-	{
-		GLuint size = shader_hashes_size ? shader_hashes_size : 256;
-		unsigned long long *grown;
+	unsigned long long hash = source_hash(source);
 
-		while (size <= shader)
-			size *= 2;
-		grown = realloc(shader_hashes, size * sizeof(*grown));
-		if (!grown)
-			return;
-		memset(grown + shader_hashes_size, 0, (size - shader_hashes_size) * sizeof(*grown));
-		shader_hashes = grown;
-		shader_hashes_size = size;
-	}
-	shader_hashes[shader] = source_hash(source);
-}
-
-#ifndef HALO_GLES
-static unsigned long long shader_hash(GLuint shader)
-{
-	return shader < shader_hashes_size ? shader_hashes[shader] : 0;
+	/* reserve 0, 1 and 2 for invalid / separable stage sentinel hashes */
+	if (hash <= 2ULL)
+		hash |= 4ULL;
+	return hash;
 }
 
 /* the cache file: entries one after another, each a header (magic, the two
@@ -691,7 +769,7 @@ the file is read through once for its index (the place of each entry), and
 a program found in it is read from the open file. Reading stops at the first
 entry that is not whole (a write a crash cut short): the next entry is
 written over it. */
-#define PROGRAM_CACHE_MAGIC 0x31435048 /* "HPC1" */
+#define PROGRAM_CACHE_MAGIC 0x32435048 /* "HPC2" (separable programs) */
 #define PROGRAM_CACHE_BUCKETS 1024
 /* a file grown past this starts again empty (each binary is 10-60 KB) */
 #define PROGRAM_CACHE_MAXIMUM_SIZE (64UL * 1024 * 1024)
@@ -804,11 +882,19 @@ static void program_cache_initialize(void)
 	char path[512];
 	unsigned long long driver;
 	const char *strings[3];
+	unsigned long file_size = 0;
 	int index;
 
 	program_cache.enabled = FALSE;
 	if (!config_boolean("display.shader_cache"))
 		return;
+#ifdef HALO_GLES
+	if (!glGetProgramBinary || !glProgramBinary || !glProgramParameteri)
+	{
+		platform_log("shader cache: off (program binary entry points unavailable)");
+		return;
+	}
+#endif
 	glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formats);
 	if (formats <= 0)
 	{
@@ -828,10 +914,12 @@ static void program_cache_initialize(void)
 	if (program_cache.file)
 	{
 		fseek(program_cache.file, 0, SEEK_END);
-		if ((unsigned long)ftell(program_cache.file) > PROGRAM_CACHE_MAXIMUM_SIZE)
+		file_size = (unsigned long)ftell(program_cache.file);
+		if (file_size > PROGRAM_CACHE_MAXIMUM_SIZE)
 		{
 			fclose(program_cache.file);
 			program_cache.file = NULL;
+			file_size = 0;
 		}
 	}
 	if (!program_cache.file)
@@ -842,6 +930,18 @@ static void program_cache_initialize(void)
 		return;
 	}
 	program_cache_index();
+	if (file_size > 0 && program_cache.end == 0)
+	{
+		/* Legacy "HPC1" monolithic cache or corrupt header: truncate so old
+		entries cannot occupy the 64 MiB cap and starve new separable binaries. */
+		fclose(program_cache.file);
+		program_cache.file = fopen(path, "w+b");
+		if (!program_cache.file)
+		{
+			platform_log("shader cache: off (%s cannot be reopened)", path);
+			return;
+		}
+	}
 	program_cache.enabled = TRUE;
 	platform_log("shader cache: %s, %lu KB", path, program_cache.end / 1024);
 }
@@ -865,9 +965,28 @@ static GLuint program_cache_load(unsigned long long vertex_hash, unsigned long l
 		fread(binary, entry->length, 1, program_cache.file) == 1 &&
 		data_hash(binary, entry->length) == entry->data_hash)
 	{
+#ifndef HALO_GLES
+		BOOL separable = vertex_hash == PROGRAM_CACHE_SEPARABLE_FS ||
+			fragment_hash == PROGRAM_CACHE_SEPARABLE_VS;
+#endif
+
 		program = glCreateProgram();
+#ifndef HALO_GLES
+		if (separable)
+			glProgramParameteri(program, GL_PROGRAM_SEPARABLE, GL_TRUE);
+#endif
 		glProgramBinary(program, (GLenum)entry->format, binary, (GLsizei)entry->length);
 		glGetProgramiv(program, GL_LINK_STATUS, &status);
+#ifndef HALO_GLES
+		if (status && separable)
+		{
+			GLint is_separable = 0;
+
+			glGetProgramiv(program, GL_PROGRAM_SEPARABLE, &is_separable);
+			if (!is_separable)
+				status = 0;
+		}
+#endif
 		if (!status)
 		{
 			glDeleteProgram(program);
@@ -943,7 +1062,9 @@ static void program_cache_store(GLuint program, unsigned long long vertex_hash, 
 #endif
 
 static struct fragment_entry *fragment_buckets[FRAGMENT_BUCKETS];
+#ifdef HALO_GLES
 static struct program_entry *program_buckets[PROGRAM_BUCKETS];
+#endif
 
 /* ---------- render targets */
 
@@ -1094,6 +1215,9 @@ struct gl_device
 	unsigned long immediate_capacity;
 
 	GLuint vertex_array;
+#ifndef HALO_GLES
+	GLuint program_pipeline;
+#endif
 	GLuint stream_buffer;
 #ifdef HALO_GLES
 	GLuint stream_buffers[STREAM_BUFFER_RING];
@@ -1341,6 +1465,11 @@ static struct vertex_array_entry *current_vertex_array;
 static struct
 {
 	GLuint program;
+#ifndef HALO_GLES
+	GLuint pipeline;
+	GLuint vertex_program;
+	GLuint fragment_program;
+#endif
 	GLuint framebuffer;
 	GLint viewport[4];
 	GLint scissor[4];
@@ -1453,6 +1582,28 @@ static void state_program(GLuint program)
 		glUseProgram(program);
 	}
 }
+
+#ifndef HALO_GLES
+static void state_pipeline(GLuint vertex_program, GLuint fragment_program)
+{
+	state_program(0);
+	if (gl_state.pipeline != device.program_pipeline)
+	{
+		gl_state.pipeline = device.program_pipeline;
+		glBindProgramPipeline(device.program_pipeline);
+	}
+	if (gl_state.vertex_program != vertex_program)
+	{
+		gl_state.vertex_program = vertex_program;
+		glUseProgramStages(device.program_pipeline, GL_VERTEX_SHADER_BIT, vertex_program);
+	}
+	if (gl_state.fragment_program != fragment_program)
+	{
+		gl_state.fragment_program = fragment_program;
+		glUseProgramStages(device.program_pipeline, GL_FRAGMENT_SHADER_BIT, fragment_program);
+	}
+}
+#endif
 
 static void state_framebuffer(GLuint framebuffer)
 {
@@ -1815,6 +1966,12 @@ GLuint xgpu_link_program(GLuint vertex_shader, GLuint fragment_shader, const cha
 	GLuint program = glCreateProgram();
 	GLint status = 0;
 
+	if (!program)
+		return 0;
+#ifndef HALO_WEB
+	if (program_cache.enabled)
+		glProgramParameteri(program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+#endif
 	glAttachShader(program, vertex_shader);
 	glAttachShader(program, fragment_shader);
 	glLinkProgram(program);
@@ -1825,6 +1982,7 @@ GLuint xgpu_link_program(GLuint vertex_shader, GLuint fragment_shader, const cha
 
 		glGetProgramInfoLog(program, sizeof(log), NULL, log);
 		platform_log("cannot link the %s program: %s", what, log);
+		glDeleteProgram(program);
 		return 0;
 	}
 	return program;
@@ -2536,6 +2694,9 @@ static void gl_initialize(void)
 #endif
 	glGenVertexArrays(1, &device.vertex_array);
 	glBindVertexArray(device.vertex_array);
+#ifndef HALO_GLES
+	glGenProgramPipelines(1, &device.program_pipeline);
+#endif
 #ifdef HALO_GLES
 	{
 		int ring;
@@ -2614,8 +2775,10 @@ static void gl_initialize(void)
 	debug_settings.dump_shaders = *config_string("debug.gpu_dump_shaders") ?
 		config_string("debug.gpu_dump_shaders") : NULL;
 	debug_settings.statistics = config_boolean("debug.gpu_stats");
-#ifndef HALO_GLES
+#ifndef HALO_WEB
 	program_cache_initialize();
+#endif
+#ifndef HALO_GLES
 	frame_pacing.limit = config_integer("display.frames_in_flight");
 	if (frame_pacing.limit < 0)
 		frame_pacing.limit = 0;
@@ -3774,6 +3937,211 @@ static struct vertex_shader_object *current_program(void)
 	return program ? program : device.vertex_shader;
 }
 
+/* debug.shader_times: elapsed milliseconds (monotonic clock across all ports) */
+static double shader_clock(void)
+{
+	struct timespec now;
+
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (double)now.tv_sec * 1000.0 + (double)now.tv_nsec * 1.0e-6;
+}
+
+static double shader_time(double start)
+{
+	static int enabled = -1;
+
+	if (enabled < 0)
+		enabled = config_boolean("debug.shader_times") ? 1 : 0;
+	if (!enabled)
+		return -1.0;
+	return shader_clock() - start;
+}
+
+static void parallel_shader_compile_enable(void)
+{
+	static BOOL done;
+
+	if (done)
+		return;
+	done = TRUE;
+#ifndef HALO_GLES
+	{
+		typedef void (GLAPIENTRY *threads_function)(GLuint count);
+		threads_function threads = NULL;
+
+		if (SDL_GL_ExtensionSupported("GL_KHR_parallel_shader_compile"))
+			threads = (threads_function)SDL_GL_GetProcAddress("glMaxShaderCompilerThreadsKHR");
+		else if (SDL_GL_ExtensionSupported("GL_ARB_parallel_shader_compile"))
+			threads = (threads_function)SDL_GL_GetProcAddress("glMaxShaderCompilerThreadsARB");
+		if (threads)
+			threads(0xFFFFFFFFu);
+	}
+#endif
+}
+
+/* c[i] is usually at c's location plus i, and the compiler may drop registers
+past the last one the program reads */
+static void probe_vertex_constants(GLuint prog, GLint *out_constants,
+	unsigned long *out_count, BOOL *out_consecutive)
+{
+	GLint base = glGetUniformLocation(prog, "c");
+
+	*out_constants = base;
+	*out_count = XGPU_VERTEX_CONSTANT_COUNT;
+	*out_consecutive = FALSE;
+	if (base >= 0)
+	{
+		unsigned long index;
+
+		*out_consecutive = TRUE;
+		for (index = 1; index < XGPU_VERTEX_CONSTANT_COUNT; index++)
+		{
+			char name[16];
+			GLint location;
+
+			snprintf(name, sizeof(name), "c[%lu]", index);
+			location = glGetUniformLocation(prog, name);
+			if (location < 0)
+			{
+				*out_count = index;
+				break;
+			}
+			if (location != base + (GLint)index)
+			{
+				*out_consecutive = FALSE;
+				*out_count = XGPU_VERTEX_CONSTANT_COUNT;
+				break;
+			}
+		}
+	}
+}
+
+#ifndef HALO_GLES
+static struct vertex_program_entry *vertex_program_init(GLuint prog)
+{
+	struct vertex_program_entry *entry = device_record_new(sizeof(*entry));
+
+	entry->program = prog;
+	memset(&entry->uniforms, 0xff, sizeof(entry->uniforms));
+	probe_vertex_constants(prog, &entry->constants, &entry->constant_count, &entry->constants_consecutive);
+	entry->viewport_scale = glGetUniformLocation(prog, "viewport_scale");
+	entry->viewport_offset = glGetUniformLocation(prog, "viewport_offset");
+	entry->point_size = glGetUniformLocation(prog, "point_size");
+	entry->screen_offset = glGetUniformLocation(prog, "screen_offset");
+	entry->height_fade = glGetUniformLocation(prog, "height_fade");
+	entry->depth_bias = glGetUniformLocation(prog, "depth_bias");
+	return entry;
+}
+
+static struct fragment_program_entry *fragment_program_init(GLuint prog)
+{
+	struct fragment_program_entry *entry = device_record_new(sizeof(*entry));
+	int stage;
+
+	entry->program = prog;
+	memset(&entry->uniforms, 0xff, sizeof(entry->uniforms));
+	entry->ps_c0 = glGetUniformLocation(prog, "ps_c0");
+	entry->ps_c1 = glGetUniformLocation(prog, "ps_c1");
+	entry->ps_final_c0 = glGetUniformLocation(prog, "ps_final_c0");
+	entry->ps_final_c1 = glGetUniformLocation(prog, "ps_final_c1");
+	entry->fog_color = glGetUniformLocation(prog, "fog_color");
+	entry->fog_parameters = glGetUniformLocation(prog, "fog_parameters");
+	entry->alpha_reference = glGetUniformLocation(prog, "alpha_reference");
+	entry->bump_matrix = glGetUniformLocation(prog, "bump_matrix");
+	entry->bump_luminance = glGetUniformLocation(prog, "bump_luminance");
+	entry->texture_scale = glGetUniformLocation(prog, "texture_scale");
+	entry->model_lights = glGetUniformLocation(prog, "model_lights");
+	for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
+	{
+		char name[8];
+		GLint location;
+
+		snprintf(name, sizeof(name), "tex%d", stage);
+		location = glGetUniformLocation(prog, name);
+		if (location >= 0)
+			glProgramUniform1i(prog, location, stage);
+	}
+	return entry;
+}
+
+/* NVIDIA desktop drivers can crash inside glDraw* on a newly linked separable
+fragment program whose source referenced uniforms/samplers that backend DCE
+collapsed completely to a constant (GL_ACTIVE_UNIFORMS == 0); reloading the
+serialized binary via glProgramBinary initializes the driver's runtime state
+cleanly and avoids the crash. */
+static GLuint separable_fragment_sanitize(GLuint prog)
+{
+	GLint active_uniforms = 0, length = 0, status = 0, is_separable = 0;
+	GLenum format = 0;
+	void *binary;
+	GLuint reloaded;
+
+	glGetProgramiv(prog, GL_ACTIVE_UNIFORMS, &active_uniforms);
+	if (active_uniforms > 0)
+		return prog;
+	glGetProgramiv(prog, GL_PROGRAM_BINARY_LENGTH, &length);
+	if (length <= 0 || !(binary = malloc((size_t)length)))
+		return prog;
+	glGetProgramBinary(prog, length, &length, &format, binary);
+	if (length > 0 && (reloaded = glCreateProgram()) != 0)
+	{
+		glProgramParameteri(reloaded, GL_PROGRAM_SEPARABLE, GL_TRUE);
+		glProgramBinary(reloaded, format, binary, length);
+		glGetProgramiv(reloaded, GL_LINK_STATUS, &status);
+		glGetProgramiv(reloaded, GL_PROGRAM_SEPARABLE, &is_separable);
+		if (status && is_separable)
+		{
+			glDeleteProgram(prog);
+			free(binary);
+			return reloaded;
+		}
+		glDeleteProgram(reloaded);
+	}
+	free(binary);
+	return prog;
+}
+
+static GLuint separable_program_build(GLenum type, const char *source, const char *what,
+	unsigned long long cache_vertex, unsigned long long cache_fragment)
+{
+	GLuint prog = program_cache_load(cache_vertex, cache_fragment);
+	GLuint shader;
+	GLint status = 0;
+	double start, milliseconds;
+
+	if (prog)
+		return prog;
+	start = shader_clock();
+	shader = xgpu_compile_shader(type, source, what);
+	if (!shader)
+		return 0;
+	prog = glCreateProgram();
+	glProgramParameteri(prog, GL_PROGRAM_SEPARABLE, GL_TRUE);
+	if (program_cache.enabled || type == GL_FRAGMENT_SHADER)
+		glProgramParameteri(prog, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+	glAttachShader(prog, shader);
+	glLinkProgram(prog);
+	glGetProgramiv(prog, GL_LINK_STATUS, &status);
+	glDeleteShader(shader);
+	if ((milliseconds = shader_time(start)) >= 0.0)
+		platform_log("shader times: %s separable program built in %.1f ms", what, milliseconds);
+	if (!status)
+	{
+		char log[4096];
+
+		glGetProgramInfoLog(prog, sizeof(log), NULL, log);
+		platform_log("cannot link the %s program: %s", what, log);
+		glDeleteProgram(prog);
+		return 0;
+	}
+	program_cache.linked++;
+	program_cache_store(prog, cache_vertex, cache_fragment);
+	if (type == GL_FRAGMENT_SHADER)
+		prog = separable_fragment_sanitize(prog);
+	return prog;
+}
+#endif
+
 /* the fixed-function pipeline as a program (SetVertexShader with 0): its
 immediate-mode draws only, whose positions D3DDevice_End
 transforms by the world, view and projection matrices (nv2a_fixed_function_glsl).
@@ -3790,8 +4158,21 @@ static struct vertex_shader_object *fixed_function_program(void)
 
 		program.signature = VERTEX_SHADER_SIGNATURE;
 		program.instructions = no_instructions;
+#ifndef HALO_GLES
+		{
+			GLuint prog = separable_program_build(GL_VERTEX_SHADER, source, "fixed-function vertex",
+				separable_source_hash(source), PROGRAM_CACHE_SEPARABLE_VS);
+
+			if (prog)
+				program.program[1] = vertex_program_init(prog);
+		}
+#else
 		program.shader[1] = xgpu_compile_shader(GL_VERTEX_SHADER, source, "fixed-function vertex");
-		/* (vertex_shader_get: neither variant compiled from instructions) */
+#ifndef HALO_WEB
+		program.shader_hash[1] = separable_source_hash(source);
+#endif
+#endif
+		/* (vertex_shader_get / vertex_program_get: neither variant compiled from instructions) */
 		program.shaders_tried = 1 | 2;
 		free(source);
 	}
@@ -3848,22 +4229,74 @@ static BOOL words_equal(const void *a, const void *b, unsigned long size)
 	return difference == 0;
 }
 
+typedef char pixel_shader_key_size_assert[
+	sizeof(struct nv2a_pixel_shader_key) % 4 == 0 &&
+	sizeof(struct nv2a_pixel_shader_key) == sizeof(DWORD) * (D3DRS_PS_MAX + 2) + 24 ? 1 : -1];
+
+#ifndef HALO_GLES
+/* lit: the separable vertex program that hands the lighting's normal and
+position on (vertex_shader_object lit_program) */
+static struct vertex_program_entry *vertex_program_get(struct vertex_shader_object *program, BOOL immediate, BOOL lit)
+{
+	unsigned long packed_mask = immediate ? 0 :
+		(device.vertex_shader ? device.vertex_shader->packed_mask : program->packed_mask);
+	int variant = packed_mask ? 0 : 1;
+	struct vertex_program_entry **slot = lit ? &program->lit_program[variant] : &program->program[variant];
+	unsigned char tried = (unsigned char)(1 << (variant + (lit ? 2 : 0)));
+
+	if (!*slot && !(program->shaders_tried & tried))
+	{
+		char *source = nv2a_vertex_shader_to_glsl(program->instructions, program->instruction_count,
+			packed_mask, lit ? &program->lighting : NULL);
+		GLuint prog;
+
+		program->shaders_tried |= tried;
+		prog = separable_program_build(GL_VERTEX_SHADER, source, "vertex",
+			separable_source_hash(source), PROGRAM_CACHE_SEPARABLE_VS);
+		if (prog)
+			*slot = vertex_program_init(prog);
+		if (debug_settings.dump_shaders)
+		{
+			char path[512];
+			FILE *file;
+
+			snprintf(path, sizeof(path), "%s/vs%03lu_%d%s.glsl", debug_settings.dump_shaders, program->id, variant,
+				lit ? "_lit" : "");
+			if ((file = fopen(path, "w")) != NULL)
+			{
+				fputs(source, file);
+				fclose(file);
+			}
+		}
+		free(source);
+	}
+	return *slot;
+}
+#else
 /* lit: the shader that hands the lighting's normal and position on
 (vertex_shader_object lit_shader) */
-static GLuint vertex_shader_get(struct vertex_shader_object *program, BOOL immediate, BOOL lit)
+static GLuint vertex_shader_get_packed(struct vertex_shader_object *program, unsigned long packed_mask, BOOL lit)
 {
-	int variant = immediate ? 1 : 0;
+	int variant = packed_mask ? 0 : 1;
 	GLuint *shader = lit ? &program->lit_shader[variant] : &program->shader[variant];
 	unsigned char tried = (unsigned char)(1 << (variant + (lit ? 2 : 0)));
 
 	if (!*shader && !(program->shaders_tried & tried))
 	{
 		char *source = nv2a_vertex_shader_to_glsl(program->instructions, program->instruction_count,
-			immediate ? 0 : device.vertex_shader->packed_mask, lit ? &program->lighting : NULL);
+			packed_mask, lit ? &program->lighting : NULL);
+		double start = shader_clock(), milliseconds;
 
 		program->shaders_tried |= tried;
+#ifndef HALO_WEB
+		if (lit)
+			program->lit_shader_hash[variant] = separable_source_hash(source);
+		else
+			program->shader_hash[variant] = separable_source_hash(source);
+#endif
 		*shader = xgpu_compile_shader(GL_VERTEX_SHADER, source, "vertex");
-		shader_hash_set(*shader, source);
+		if ((milliseconds = shader_time(start)) >= 0.0)
+			platform_log("shader times: vertex shader compiled in %.1f ms", milliseconds);
 		if (debug_settings.dump_shaders)
 		{
 			char path[512];
@@ -3882,9 +4315,16 @@ static GLuint vertex_shader_get(struct vertex_shader_object *program, BOOL immed
 	return *shader;
 }
 
-typedef char pixel_shader_key_size_assert[sizeof(struct nv2a_pixel_shader_key) % 4 == 0 ? 1 : -1];
+static GLuint vertex_shader_get(struct vertex_shader_object *program, BOOL immediate, BOOL lit)
+{
+	unsigned long packed_mask = immediate ? 0 :
+		(device.vertex_shader ? device.vertex_shader->packed_mask : program->packed_mask);
 
-static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
+	return vertex_shader_get_packed(program, packed_mask, lit);
+}
+#endif
+
+static struct fragment_entry *fragment_entry_get(const struct nv2a_pixel_shader_key *key)
 {
 	/* consecutive draws mostly use one of a few pixel shaders (an object's
 	parts take turns) */
@@ -3894,12 +4334,13 @@ static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
 	unsigned long hash, index;
 	struct fragment_entry **bucket;
 	struct fragment_entry *entry;
+	struct nv2a_pixel_shader_key canonical;
 	char *source;
 
 	for (index = 0; index < RECENT_FRAGMENT_COUNT; index++)
 	{
 		if (recent[index] && words_equal(&recent[index]->key, key, sizeof(*key)))
-			return recent[index]->shader;
+			return recent[index];
 	}
 	hash = hash_words(key, sizeof(*key));
 	bucket = &fragment_buckets[hash % FRAGMENT_BUCKETS];
@@ -3907,16 +4348,67 @@ static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
 	{
 		if (entry->hash == hash && words_equal(&entry->key, key, sizeof(*key)))
 		{
-			recent[recent_next++ % RECENT_FRAGMENT_COUNT] = entry;
-			return entry->shader;
+#ifndef HALO_GLES
+			if (entry->program)
+#else
+			if (entry->shader)
+#endif
+				recent[recent_next++ % RECENT_FRAGMENT_COUNT] = entry;
+			return entry;
 		}
 	}
 	entry = device_record_new(sizeof(*entry));
 	entry->hash = hash;
-	entry->key = *key;
+	memcpy(&entry->key, key, sizeof(*key));
+	/* port: a key whose GLSL does not depend on all of its bits (state the
+	game left set from an earlier draw) is another name for the shader of
+	the key with those bits cleared, so that each shader is compiled once
+	(nv2a_pixel_shader_key_canonicalize) */
+	memcpy(&canonical, key, sizeof(canonical));
+	nv2a_pixel_shader_key_canonicalize(&canonical);
+	if (!words_equal(&canonical, key, sizeof(*key)))
+	{
+		struct fragment_entry *target = fragment_entry_get(&canonical);
+
+#ifndef HALO_GLES
+		entry->program = target ? target->program : NULL;
+		entry->next = *bucket;
+		*bucket = entry;
+		if (entry->program)
+			recent[recent_next++ % RECENT_FRAGMENT_COUNT] = entry;
+#else
+		entry->shader = target ? target->shader : 0;
+#ifndef HALO_WEB
+		entry->source_hash = target ? target->source_hash : 0;
+#endif
+		entry->next = *bucket;
+		*bucket = entry;
+		if (entry->shader)
+			recent[recent_next++ % RECENT_FRAGMENT_COUNT] = entry;
+#endif
+		return entry;
+	}
 	source = nv2a_pixel_shader_to_glsl(key);
-	entry->shader = xgpu_compile_shader(GL_FRAGMENT_SHADER, source, "pixel");
-	shader_hash_set(entry->shader, source);
+#ifndef HALO_GLES
+	{
+		GLuint prog = separable_program_build(GL_FRAGMENT_SHADER, source, "pixel",
+			PROGRAM_CACHE_SEPARABLE_FS, separable_source_hash(source));
+
+		if (prog)
+			entry->program = fragment_program_init(prog);
+	}
+#else
+	{
+		double start = shader_clock(), milliseconds;
+
+#ifndef HALO_WEB
+		entry->source_hash = separable_source_hash(source);
+#endif
+		entry->shader = xgpu_compile_shader(GL_FRAGMENT_SHADER, source, "pixel");
+		if ((milliseconds = shader_time(start)) >= 0.0)
+			platform_log("shader times: pixel shader compiled in %.1f ms", milliseconds);
+	}
+#endif
 	if (debug_settings.dump_shaders)
 	{
 		char path[512];
@@ -3932,101 +4424,29 @@ static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
 	free(source);
 	entry->next = *bucket;
 	*bucket = entry;
-	recent[recent_next++ % RECENT_FRAGMENT_COUNT] = entry;
-	return entry->shader;
+#ifndef HALO_GLES
+	if (entry->program)
+#else
+	if (entry->shader)
+#endif
+		recent[recent_next++ % RECENT_FRAGMENT_COUNT] = entry;
+	return entry;
 }
 
-static struct program_entry *program_get(GLuint vertex_shader, GLuint fragment_shader)
+#ifndef HALO_GLES
+static struct fragment_program_entry *fragment_program_get(const struct nv2a_pixel_shader_key *key)
 {
-	static struct program_entry *last;
-	unsigned long hash = (vertex_shader * 2654435761UL) ^ fragment_shader;
-	struct program_entry **bucket = &program_buckets[hash % PROGRAM_BUCKETS];
-	struct program_entry *entry;
+	struct fragment_entry *entry = fragment_entry_get(key);
+
+	return entry ? entry->program : NULL;
+}
+#else
+static void program_init_uniforms(struct program_entry *entry)
+{
 	int stage;
 
-	if (last && last->vertex_shader == vertex_shader && last->fragment_shader == fragment_shader)
-		return last;
-	for (entry = *bucket; entry; entry = entry->next)
-	{
-		if (entry->vertex_shader == vertex_shader && entry->fragment_shader == fragment_shader)
-		{
-			if (!entry->program)
-				return NULL;
-			last = entry;
-			return entry;
-		}
-	}
-	entry = device_record_new(sizeof(*entry));
-	entry->vertex_shader = vertex_shader;
-	entry->fragment_shader = fragment_shader;
-	memset(&entry->uniforms, 0xff, sizeof(entry->uniforms));
-	entry->next = *bucket;
-	*bucket = entry;
-	if (!vertex_shader || !fragment_shader)
-		return NULL;
-
-#ifndef HALO_GLES
-	entry->program = program_cache_load(shader_hash(vertex_shader), shader_hash(fragment_shader));
-	if (!entry->program)
-	{
-		/* (linked as xgpu_link_program does, keeping its binary) */
-		GLint status = 0;
-
-		entry->program = glCreateProgram();
-		glAttachShader(entry->program, vertex_shader);
-		glAttachShader(entry->program, fragment_shader);
-		if (program_cache.enabled)
-			glProgramParameteri(entry->program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
-		glLinkProgram(entry->program);
-		glGetProgramiv(entry->program, GL_LINK_STATUS, &status);
-		if (!status)
-		{
-			char log[4096];
-
-			glGetProgramInfoLog(entry->program, sizeof(log), NULL, log);
-			platform_log("cannot link the shader program: %s", log);
-			glDeleteProgram(entry->program);
-			entry->program = 0;
-			return NULL;
-		}
-		program_cache.linked++;
-		program_cache_store(entry->program, shader_hash(vertex_shader), shader_hash(fragment_shader));
-	}
-#else
-	entry->program = xgpu_link_program(vertex_shader, fragment_shader, "shader");
-	if (!entry->program)
-		return NULL;
-#endif
 	state_program(entry->program);
-	entry->constants = glGetUniformLocation(entry->program, "c");
-	entry->constant_count = XGPU_VERTEX_CONSTANT_COUNT;
-	if (entry->constants >= 0)
-	{
-		unsigned long index;
-
-		/* c[i] is usually at c's location plus i, and the compiler may
-		drop registers past the last one the program reads */
-		entry->constants_consecutive = TRUE;
-		for (index = 1; index < XGPU_VERTEX_CONSTANT_COUNT; index++)
-		{
-			char name[16];
-			GLint location;
-
-			snprintf(name, sizeof(name), "c[%lu]", index);
-			location = glGetUniformLocation(entry->program, name);
-			if (location < 0)
-			{
-				entry->constant_count = index;
-				break;
-			}
-			if (location != entry->constants + (GLint)index)
-			{
-				entry->constants_consecutive = FALSE;
-				entry->constant_count = XGPU_VERTEX_CONSTANT_COUNT;
-				break;
-			}
-		}
-	}
+	probe_vertex_constants(entry->program, &entry->constants, &entry->constant_count, &entry->constants_consecutive);
 	entry->viewport_scale = glGetUniformLocation(entry->program, "viewport_scale");
 	entry->viewport_offset = glGetUniformLocation(entry->program, "viewport_offset");
 	entry->point_size = glGetUniformLocation(entry->program, "point_size");
@@ -4049,13 +4469,94 @@ static struct program_entry *program_get(GLuint vertex_shader, GLuint fragment_s
 	for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
 	{
 		char name[8];
+		GLint location;
 
 		snprintf(name, sizeof(name), "tex%d", stage);
-		glUniform1i(glGetUniformLocation(entry->program, name), stage);
+		location = glGetUniformLocation(entry->program, name);
+		if (location >= 0)
+			glUniform1i(location, stage);
 	}
+}
+
+static struct program_entry *program_get(struct vertex_shader_object *vs_obj, BOOL immediate, BOOL lit,
+	struct fragment_entry *fs_entry)
+{
+	static struct program_entry *last;
+	GLuint vertex_shader = vertex_shader_get(vs_obj, immediate, lit);
+	GLuint fragment_shader = fs_entry ? fs_entry->shader : 0;
+	unsigned long hash;
+	struct program_entry **bucket;
+	struct program_entry *entry;
+#ifndef HALO_WEB
+	unsigned long packed_mask;
+	int variant;
+	unsigned long long vs_hash, fs_hash;
+#endif
+	double start, milliseconds;
+
+	if (!vertex_shader || !fragment_shader)
+		return NULL;
+	if (last && last->vertex_shader == vertex_shader && last->fragment_shader == fragment_shader)
+		return last;
+	hash = (vertex_shader * 2654435761UL) ^ fragment_shader;
+	bucket = &program_buckets[hash % PROGRAM_BUCKETS];
+	for (entry = *bucket; entry; entry = entry->next)
+	{
+		if (entry->vertex_shader == vertex_shader && entry->fragment_shader == fragment_shader)
+		{
+			if (!entry->program)
+				return NULL;
+			last = entry;
+			return entry;
+		}
+	}
+	entry = device_record_new(sizeof(*entry));
+	entry->vertex_shader = vertex_shader;
+	entry->fragment_shader = fragment_shader;
+	memset(&entry->vertex_uniforms, 0xff, sizeof(entry->vertex_uniforms));
+	memset(&entry->fragment_uniforms, 0xff, sizeof(entry->fragment_uniforms));
+	entry->next = *bucket;
+	*bucket = entry;
+
+#ifndef HALO_WEB
+	packed_mask = immediate ? 0 :
+		(device.vertex_shader ? device.vertex_shader->packed_mask : vs_obj->packed_mask);
+	variant = packed_mask ? 0 : 1;
+	vs_hash = lit ? vs_obj->lit_shader_hash[variant] : vs_obj->shader_hash[variant];
+	fs_hash = fs_entry->source_hash;
+	entry->program = program_cache_load(vs_hash, fs_hash);
+	if (!entry->program)
+#endif
+	{
+		start = shader_clock();
+		entry->program = xgpu_link_program(vertex_shader, fragment_shader, "shader");
+		if ((milliseconds = shader_time(start)) >= 0.0)
+		{
+			platform_log("shader times: shader program linked in %.1f ms "
+				"(vs=%lu lit=%d imm=%d tm=%08lx cc=%08lx abcd=%08lx efg=%08lx at=%lu ppl=%u)",
+				milliseconds, vs_obj->id, lit ? 1 : 0, immediate ? 1 : 0,
+				(unsigned long)fs_entry->key.texture_modes,
+				(unsigned long)fs_entry->key.combiner_state[D3DRS_PSCOMBINERCOUNT],
+				(unsigned long)fs_entry->key.combiner_state[D3DRS_PSFINALCOMBINERINPUTSABCD],
+				(unsigned long)fs_entry->key.combiner_state[D3DRS_PSFINALCOMBINERINPUTSEFG],
+				(unsigned long)fs_entry->key.alpha_test_function,
+				(unsigned)fs_entry->key.per_pixel_lighting);
+		}
+#ifndef HALO_WEB
+		if (entry->program)
+		{
+			program_cache.linked++;
+			program_cache_store(entry->program, vs_hash, fs_hash);
+		}
+#endif
+	}
+	if (!entry->program)
+		return NULL;
+	program_init_uniforms(entry);
 	last = entry;
 	return entry;
 }
+#endif
 
 /* ---------- per-draw state */
 
@@ -4891,10 +5392,6 @@ static void gl_check_errors(const char *where)
 #define gl_check_errors(where) ((void)0)
 #endif
 
-/* the uniforms of the latest draws, converted from these inputs; the serial
-counts the conversions */
-#define DRAW_UNIFORM_INPUT_COUNT (4 + 4 + 16 + 1 + 16 + 2 + 4 + 1 + 1 + 7 * D3DTSS_MAXSTAGES + 4 + 2)
-
 /* the height fade of the draws that follow (d3d8_gl_set_height_fade): off
 while its scale is zero */
 static float height_fade_value[4];
@@ -4913,10 +5410,198 @@ void d3d8_gl_set_height_fade(float inverse_softness, float height, float offset,
 	height_fade_value[3] = scale;
 }
 
-static DWORD draw_uniform_inputs[DRAW_UNIFORM_INPUT_COUNT];
-static struct draw_uniforms draw_uniforms;
-static unsigned long draw_uniforms_serial;
+#define VERTEX_UNIFORM_INPUT_COUNT (4 + 4 + 1 + 1 + 4 + 2)
+#ifdef HALO_GLES
+#define FRAGMENT_UNIFORM_INPUT_COUNT (16 + 16 + 2 + 4 + 1 + 7 * D3DTSS_MAXSTAGES)
+#else
+#define FRAGMENT_UNIFORM_INPUT_COUNT (16 + 16 + 2 + 4 + 1 + 6 * D3DTSS_MAXSTAGES)
+#endif
 
+static DWORD vertex_uniform_inputs[VERTEX_UNIFORM_INPUT_COUNT];
+static struct vertex_draw_uniforms vertex_draw_uniforms;
+static unsigned long vertex_uniforms_serial;
+
+static DWORD fragment_uniform_inputs[FRAGMENT_UNIFORM_INPUT_COUNT];
+static struct fragment_draw_uniforms fragment_draw_uniforms;
+static unsigned long fragment_uniforms_serial;
+
+static void sync_vertex_draw_uniforms(void)
+{
+	DWORD inputs[VERTEX_UNIFORM_INPUT_COUNT];
+	unsigned long count = 0;
+
+	memcpy(&inputs[count], device.viewport_scale, sizeof(device.viewport_scale));
+	count += 4;
+	memcpy(&inputs[count], device.viewport_offset, sizeof(device.viewport_offset));
+	count += 4;
+	inputs[count++] = D3D__RenderState[D3DRS_POINTSIZE];
+	inputs[count++] = (DWORD)UI_OFFSET;
+	memcpy(&inputs[count], height_fade_value, sizeof(height_fade_value));
+	count += 4;
+	inputs[count++] = D3D__RenderState[D3DRS_SOLIDOFFSETENABLE];
+	inputs[count++] = D3D__RenderState[D3DRS_POLYGONOFFSETZOFFSET];
+	if (!vertex_uniforms_serial || !words_equal(inputs, vertex_uniform_inputs, sizeof(inputs)))
+	{
+		struct vertex_draw_uniforms *converted = &vertex_draw_uniforms;
+
+		memcpy(vertex_uniform_inputs, inputs, sizeof(inputs));
+		vertex_uniforms_serial++;
+		memcpy(converted->viewport_scale, device.viewport_scale, sizeof(converted->viewport_scale));
+		memcpy(converted->viewport_offset, device.viewport_offset, sizeof(converted->viewport_offset));
+		converted->point_size = D3D__RenderState[D3DRS_POINTSIZE] ?
+			dword_to_float(D3D__RenderState[D3DRS_POINTSIZE]) : 1.0f;
+		converted->screen_offset = (float)UI_OFFSET;
+		memcpy(converted->height_fade, height_fade_value, sizeof(converted->height_fade));
+		converted->depth_bias = xgpu_reversed_depth && D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] &&
+			device.viewport_scale[2] != 0.0f ?
+			-dword_to_float(D3D__RenderState[D3DRS_POLYGONOFFSETZOFFSET]) / device.viewport_scale[2] : 0.0f;
+	}
+}
+
+static void sync_fragment_draw_uniforms(const float texture_scale[4][4])
+{
+	DWORD inputs[FRAGMENT_UNIFORM_INPUT_COUNT];
+	unsigned long count = 0;
+	int stage;
+
+	memcpy(&inputs[count], texture_scale, 16 * sizeof(float));
+	count += 16;
+	for (stage = 0; stage < 8; stage++)
+	{
+		inputs[count++] = D3D__RenderState[D3DRS_PSCONSTANT0_0 + stage];
+		inputs[count++] = D3D__RenderState[D3DRS_PSCONSTANT1_0 + stage];
+	}
+	inputs[count++] = D3D__RenderState[D3DRS_PSFINALCOMBINERCONSTANT0];
+	inputs[count++] = D3D__RenderState[D3DRS_PSFINALCOMBINERCONSTANT1];
+	inputs[count++] = D3D__RenderState[D3DRS_FOGCOLOR];
+	inputs[count++] = D3D__RenderState[D3DRS_FOGSTART];
+	inputs[count++] = D3D__RenderState[D3DRS_FOGEND];
+	inputs[count++] = D3D__RenderState[D3DRS_FOGDENSITY];
+	inputs[count++] = D3D__RenderState[D3DRS_ALPHAREF];
+	for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
+	{
+		DWORD *state = D3D__TextureState[stage];
+
+		inputs[count++] = state[D3DTSS_BUMPENVMAT00];
+		inputs[count++] = state[D3DTSS_BUMPENVMAT01];
+		inputs[count++] = state[D3DTSS_BUMPENVMAT10];
+		inputs[count++] = state[D3DTSS_BUMPENVMAT11];
+		inputs[count++] = state[D3DTSS_BUMPENVLSCALE];
+		inputs[count++] = state[D3DTSS_BUMPENVLOFFSET];
+#ifdef HALO_GLES
+		inputs[count++] = state[D3DTSS_MIPMAPLODBIAS];
+#endif
+	}
+	if (!fragment_uniforms_serial || !words_equal(inputs, fragment_uniform_inputs, sizeof(inputs)))
+	{
+		struct fragment_draw_uniforms *converted = &fragment_draw_uniforms;
+
+		memcpy(fragment_uniform_inputs, inputs, sizeof(inputs));
+		fragment_uniforms_serial++;
+		memcpy(converted->texture_scale, texture_scale, sizeof(converted->texture_scale));
+		for (stage = 0; stage < 8; stage++)
+		{
+			color_to_vec4(D3D__RenderState[D3DRS_PSCONSTANT0_0 + stage], converted->ps_c0[stage]);
+			color_to_vec4(D3D__RenderState[D3DRS_PSCONSTANT1_0 + stage], converted->ps_c1[stage]);
+		}
+		color_to_vec4(D3D__RenderState[D3DRS_PSFINALCOMBINERCONSTANT0], converted->ps_final_c0);
+		color_to_vec4(D3D__RenderState[D3DRS_PSFINALCOMBINERCONSTANT1], converted->ps_final_c1);
+		color_to_vec4(D3D__RenderState[D3DRS_FOGCOLOR], converted->fog_color);
+		converted->fog_parameters[0] = dword_to_float(D3D__RenderState[D3DRS_FOGSTART]);
+		converted->fog_parameters[1] = dword_to_float(D3D__RenderState[D3DRS_FOGEND]);
+		converted->fog_parameters[2] = dword_to_float(D3D__RenderState[D3DRS_FOGDENSITY]);
+		converted->fog_parameters[3] = 0.0f;
+		converted->alpha_reference = (float)(D3D__RenderState[D3DRS_ALPHAREF] & 0xff);
+		for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
+		{
+			DWORD *state = D3D__TextureState[stage];
+
+			converted->bump_matrix[stage][0] = dword_to_float(state[D3DTSS_BUMPENVMAT00]);
+			converted->bump_matrix[stage][1] = dword_to_float(state[D3DTSS_BUMPENVMAT01]);
+			converted->bump_matrix[stage][2] = dword_to_float(state[D3DTSS_BUMPENVMAT10]);
+			converted->bump_matrix[stage][3] = dword_to_float(state[D3DTSS_BUMPENVMAT11]);
+			converted->bump_luminance[stage][0] = dword_to_float(state[D3DTSS_BUMPENVLSCALE]);
+			converted->bump_luminance[stage][1] = dword_to_float(state[D3DTSS_BUMPENVLOFFSET]);
+			converted->bump_luminance[stage][2] = converted->bump_luminance[stage][3] = 0.0f;
+#ifdef HALO_GLES
+			converted->texture_lod_bias[stage] = dword_to_float(state[D3DTSS_MIPMAPLODBIAS]);
+#endif
+		}
+	}
+}
+
+/* computes [first, last] of vertex constants c[] dirty since *entry_serial;
+updates *entry_serial and the shared checkpoint, returning TRUE if an upload is needed */
+static BOOL vertex_constants_dirty_range(unsigned long long *entry_serial, unsigned long constant_count,
+	unsigned long *out_first, unsigned long *out_last)
+{
+	unsigned long first = constant_count, last = 0, index;
+
+	if (*entry_serial == constants_serial)
+		return FALSE;
+	if (*entry_serial == constants_checkpoint_serial && constants_checkpoint_last < constant_count)
+	{
+		if (constants_checkpoint_first <= constants_checkpoint_last)
+		{
+			first = constants_checkpoint_first;
+			last = constants_checkpoint_last;
+		}
+	}
+	else if (constants_serial - *entry_serial <= XGPU_VERTEX_CONSTANT_COUNT)
+	{
+		unsigned long long serial;
+
+		for (serial = *entry_serial + 1; serial <= constants_serial; serial++)
+		{
+			index = constant_log[serial % CONSTANT_LOG_SIZE];
+			if (index >= constant_count)
+				continue;
+			if (first > index)
+				first = index;
+			if (last < index)
+				last = index;
+		}
+	}
+	else
+	{
+		for (index = 0; index < constant_count; index++)
+		{
+			if (constant_serials[index] > *entry_serial)
+			{
+				if (first > index)
+					first = index;
+				last = index;
+			}
+		}
+	}
+	*entry_serial = constants_serial;
+	constants_checkpoint_serial = constants_serial;
+	constants_checkpoint_first = XGPU_VERTEX_CONSTANT_COUNT;
+	constants_checkpoint_last = 0;
+	if (first >= constant_count)
+		return FALSE;
+	*out_first = first;
+	*out_last = last;
+	return TRUE;
+}
+
+#ifndef HALO_GLES
+static void prog_uniform_vec4(GLuint program, GLint location, float *shadow, const float *value, int count)
+{
+	if (location < 0 || !memcmp(shadow, value, (size_t)count * 4 * sizeof(float)))
+		return;
+	memcpy(shadow, value, (size_t)count * 4 * sizeof(float));
+	glProgramUniform4fv(program, location, count, value);
+}
+
+static void prog_uniform_float(GLuint program, GLint location, float *shadow, float value)
+{
+	if (location < 0 || !memcmp(shadow, &value, sizeof(value)))
+		return;
+	*shadow = value;
+	glProgramUniform1f(program, location, value);
+}
+#else
 /* sets a program's uniform unless it already holds value */
 static void uniform_vec4(GLint location, float *shadow, const float *value, int count)
 {
@@ -4933,6 +5618,7 @@ static void uniform_float(GLint location, float *shadow, float value)
 	*shadow = value;
 	glUniform1f(location, value);
 }
+#endif
 
 /* Intel's graphics with Mesa's driver can hang the GPU in a long run of
 draws with no pipeline flush between them, which the game's effects make
@@ -4976,15 +5662,41 @@ static unsigned long model_light_register(int light)
 	return (unsigned long)(XGPU_VERTEX_CONSTANT_BIAS + (light ? -80 + light : -82));
 }
 
-static struct program_entry *prepare_draw(BOOL immediate)
+/* gathers per-pixel model light constants when any light register changed
+since *entry_serial; updates *entry_serial and returns TRUE if upload is needed */
+static BOOL model_lights_gather(unsigned long long *entry_serial, float out_lights[XGPU_MODEL_LIGHT_COUNT][4])
+{
+	int light;
+
+	if (*entry_serial == constants_serial)
+		return FALSE;
+	for (light = 0; light < XGPU_MODEL_LIGHT_COUNT; light++)
+	{
+		if (constant_serials[model_light_register(light)] > *entry_serial)
+			break;
+	}
+	*entry_serial = constants_serial;
+	if (light >= XGPU_MODEL_LIGHT_COUNT)
+		return FALSE;
+	for (light = 0; light < XGPU_MODEL_LIGHT_COUNT; light++)
+		memcpy(out_lights[light], device.constants[model_light_register(light)], sizeof(out_lights[0]));
+	return TRUE;
+}
+
+static BOOL prepare_draw(BOOL immediate)
 {
 	/* (the fixed-function program compiled only with OpenGL there: not by
 	the null renderer) */
 	struct vertex_shader_object *program = !device.gl_ready ? NULL :
 		device.fixed_function ? fixed_function_program() : current_program();
 	struct nv2a_pixel_shader_key key;
-	struct program_entry *entry;
-	struct draw_uniforms uniforms;
+	float texture_scale[4][4];
+#ifndef HALO_GLES
+	struct vertex_program_entry *vs_entry = NULL;
+	struct fragment_program_entry *fs_entry = NULL;
+#else
+	struct program_entry *entry = NULL;
+#endif
 	BOOL has_depth = FALSE;
 	int stage;
 
@@ -4993,7 +5705,7 @@ static struct program_entry *prepare_draw(BOOL immediate)
 		(device.fixed_function && !immediate))
 	{
 		stats.skipped_no_program++;
-		return NULL;
+		return FALSE;
 	}
 	{
 		const char *skip = debug_settings.skip_vertex_shaders;
@@ -5001,7 +5713,7 @@ static struct program_entry *prepare_draw(BOOL immediate)
 		while (skip && *skip)
 		{
 			if ((unsigned long)atol(skip) == program->id)
-				return NULL;
+				return FALSE;
 			skip = strchr(skip, ',');
 			if (skip)
 				skip++;
@@ -5019,11 +5731,11 @@ static struct program_entry *prepare_draw(BOOL immediate)
 	has its multisampled pixels resolved by a blit (render_target_resolve),
 	which binds framebuffers of its own, and the back buffer can be both
 	sampled and drawn into */
-	bind_textures(&key, uniforms.texture_scale);
+	bind_textures(&key, texture_scale);
 	if (!bind_targets(&has_depth))
 	{
 		stats.skipped_no_target++;
-		return NULL;
+		return FALSE;
 	}
 	apply_raster_state(has_depth);
 	for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
@@ -5049,11 +5761,114 @@ static struct program_entry *prepare_draw(BOOL immediate)
 	key.count_samples = device.visibility_test_active && xgpu_capabilities.atomic_counters;
 #endif
 
-	entry = NULL;
+#ifndef HALO_GLES
 	if (program->lighting.lights && !program->lighting_failed && per_pixel_lighting())
 	{
 		key.per_pixel_lighting = (unsigned char)program->lighting.lights;
-		entry = program_get(vertex_shader_get(program, immediate, TRUE), fragment_shader_get(&key));
+		vs_entry = vertex_program_get(program, immediate, TRUE);
+		fs_entry = vs_entry ? fragment_program_get(&key) : NULL;
+		if (!vs_entry || !fs_entry)
+		{
+			/* drawn as the vertex shader lights it instead (not at all,
+			were it to fail too) */
+			platform_log("GPU: vertex shader %lu cannot be lit for each pixel here (refer to the shader log above): "
+				"lit for each vertex", program->id);
+			program->lighting_failed = TRUE;
+			key.per_pixel_lighting = 0;
+			vs_entry = NULL;
+			fs_entry = NULL;
+		}
+	}
+	if (!vs_entry || !fs_entry)
+	{
+		vs_entry = vertex_program_get(program, immediate, FALSE);
+		fs_entry = vs_entry ? fragment_program_get(&key) : NULL;
+	}
+	if (!vs_entry || !fs_entry)
+	{
+		stats.skipped_link++;
+		gl_check_errors("program");
+		return FALSE;
+	}
+	gl_check_errors("state");
+	if (immediate)
+		stats.immediate_draws++;
+	else
+		stats.draws++;
+	draw_flush();
+	state_pipeline(vs_entry->program, fs_entry->program);
+
+	if (vs_entry->constants >= 0)
+	{
+		unsigned long first, last;
+
+		if (vertex_constants_dirty_range(&vs_entry->constants_serial, vs_entry->constant_count, &first, &last))
+		{
+			if (vs_entry->constants_consecutive)
+				glProgramUniform4fv(vs_entry->program, vs_entry->constants + (GLint)first,
+					(GLsizei)(last - first + 1), device.constants[first]);
+			else
+				glProgramUniform4fv(vs_entry->program, vs_entry->constants,
+					XGPU_VERTEX_CONSTANT_COUNT, &device.constants[0][0]);
+		}
+	}
+	if (fs_entry->model_lights >= 0)
+	{
+		float lights[XGPU_MODEL_LIGHT_COUNT][4];
+
+		if (model_lights_gather(&fs_entry->model_lights_serial, lights))
+			glProgramUniform4fv(fs_entry->program, fs_entry->model_lights, XGPU_MODEL_LIGHT_COUNT, lights[0]);
+	}
+
+	sync_vertex_draw_uniforms();
+	if (vs_entry->uniforms_serial != vertex_uniforms_serial)
+	{
+		vs_entry->uniforms_serial = vertex_uniforms_serial;
+		prog_uniform_vec4(vs_entry->program, vs_entry->viewport_scale, vs_entry->uniforms.viewport_scale,
+			vertex_draw_uniforms.viewport_scale, 1);
+		prog_uniform_vec4(vs_entry->program, vs_entry->viewport_offset, vs_entry->uniforms.viewport_offset,
+			vertex_draw_uniforms.viewport_offset, 1);
+		prog_uniform_float(vs_entry->program, vs_entry->point_size, &vs_entry->uniforms.point_size,
+			vertex_draw_uniforms.point_size);
+		prog_uniform_float(vs_entry->program, vs_entry->screen_offset, &vs_entry->uniforms.screen_offset,
+			vertex_draw_uniforms.screen_offset);
+		prog_uniform_vec4(vs_entry->program, vs_entry->height_fade, vs_entry->uniforms.height_fade,
+			vertex_draw_uniforms.height_fade, 1);
+		prog_uniform_float(vs_entry->program, vs_entry->depth_bias, &vs_entry->uniforms.depth_bias,
+			vertex_draw_uniforms.depth_bias);
+	}
+
+	sync_fragment_draw_uniforms(texture_scale);
+	if (fs_entry->uniforms_serial != fragment_uniforms_serial)
+	{
+		fs_entry->uniforms_serial = fragment_uniforms_serial;
+		prog_uniform_vec4(fs_entry->program, fs_entry->ps_c0, fs_entry->uniforms.ps_c0[0],
+			fragment_draw_uniforms.ps_c0[0], 8);
+		prog_uniform_vec4(fs_entry->program, fs_entry->ps_c1, fs_entry->uniforms.ps_c1[0],
+			fragment_draw_uniforms.ps_c1[0], 8);
+		prog_uniform_vec4(fs_entry->program, fs_entry->ps_final_c0, fs_entry->uniforms.ps_final_c0,
+			fragment_draw_uniforms.ps_final_c0, 1);
+		prog_uniform_vec4(fs_entry->program, fs_entry->ps_final_c1, fs_entry->uniforms.ps_final_c1,
+			fragment_draw_uniforms.ps_final_c1, 1);
+		prog_uniform_vec4(fs_entry->program, fs_entry->fog_color, fs_entry->uniforms.fog_color,
+			fragment_draw_uniforms.fog_color, 1);
+		prog_uniform_vec4(fs_entry->program, fs_entry->fog_parameters, fs_entry->uniforms.fog_parameters,
+			fragment_draw_uniforms.fog_parameters, 1);
+		prog_uniform_float(fs_entry->program, fs_entry->alpha_reference, &fs_entry->uniforms.alpha_reference,
+			fragment_draw_uniforms.alpha_reference);
+		prog_uniform_vec4(fs_entry->program, fs_entry->bump_matrix, fs_entry->uniforms.bump_matrix[0],
+			fragment_draw_uniforms.bump_matrix[0], 4);
+		prog_uniform_vec4(fs_entry->program, fs_entry->bump_luminance, fs_entry->uniforms.bump_luminance[0],
+			fragment_draw_uniforms.bump_luminance[0], 4);
+		prog_uniform_vec4(fs_entry->program, fs_entry->texture_scale, fs_entry->uniforms.texture_scale[0],
+			fragment_draw_uniforms.texture_scale[0], 4);
+	}
+	return TRUE;
+#else
+	if (program->lighting.lights && !program->lighting_failed && per_pixel_lighting())
+	{
+		key.per_pixel_lighting = (unsigned char)program->lighting.lights;
+		entry = program_get(program, immediate, TRUE, fragment_entry_get(&key));
 		if (!entry)
 		{
 			/* drawn as the vertex shader lights it instead (not at all,
@@ -5065,226 +5880,1193 @@ static struct program_entry *prepare_draw(BOOL immediate)
 		}
 	}
 	if (!entry)
-		entry = program_get(vertex_shader_get(program, immediate, FALSE), fragment_shader_get(&key));
+		entry = program_get(program, immediate, FALSE, fragment_entry_get(&key));
 	if (!entry)
 	{
 		stats.skipped_link++;
 		gl_check_errors("program");
-		return NULL;
+		return FALSE;
 	}
 	gl_check_errors("state");
 	if (immediate)
 		stats.immediate_draws++;
 	else
 		stats.draws++;
-#ifdef HALO_GLES
 	device.draw_serial++;
-#endif
 	draw_flush();
 	state_program(entry->program);
 	if (key.source_blend && entry->blend_constant >= 0)
 	{
-		float blend_constant[4];
+		float raw[4], blend_constant[4];
+		int i;
 
-		color_to_vec4(D3D__RenderState[D3DRS_BLENDCOLOR], blend_constant);
+		color_to_vec4(D3D__RenderState[D3DRS_BLENDCOLOR], raw);
+		switch (key.source_blend)
+		{
+		case 1: memcpy(blend_constant, raw, sizeof(blend_constant)); break;
+		case 2: for (i = 0; i < 4; i++) blend_constant[i] = 1.0f - raw[i]; break;
+		case 3: for (i = 0; i < 4; i++) blend_constant[i] = raw[3]; break;
+		default: for (i = 0; i < 4; i++) blend_constant[i] = 1.0f - raw[3]; break;
+		}
 		if (memcmp(entry->blend_constant_value, blend_constant, sizeof(blend_constant)))
 		{
 			memcpy(entry->blend_constant_value, blend_constant, sizeof(blend_constant));
 			glUniform4fv(entry->blend_constant, 1, blend_constant);
 		}
 	}
-#ifdef HALO_GLES
 	if (key.count_samples)
 		glBindBufferRange(GL_ATOMIC_COUNTER_BUFFER, 0, device.visibility_counters,
 			(GLintptr)(device.counter_active * sizeof(GLuint)), sizeof(GLuint));
-#endif
 
-	if (entry->constants >= 0 && entry->constants_serial != constants_serial)
+	if (entry->constants >= 0)
 	{
-		unsigned long first = entry->constant_count, last = 0, index;
+		unsigned long first, last;
 
-		if (entry->constants_serial == constants_checkpoint_serial &&
-			constants_checkpoint_last < entry->constant_count)
-		{
-			if (constants_checkpoint_first <= constants_checkpoint_last)
-			{
-				first = constants_checkpoint_first;
-				last = constants_checkpoint_last;
-			}
-		}
-		else if (constants_serial - entry->constants_serial <= XGPU_VERTEX_CONSTANT_COUNT)
-		{
-			unsigned long long serial;
-
-			for (serial = entry->constants_serial + 1; serial <= constants_serial; serial++)
-			{
-				index = constant_log[serial % CONSTANT_LOG_SIZE];
-				if (index >= entry->constant_count)
-					continue;
-				if (first > index)
-					first = index;
-				if (last < index)
-					last = index;
-			}
-		}
-		else
-		{
-			for (index = 0; index < entry->constant_count; index++)
-			{
-				if (constant_serials[index] > entry->constants_serial)
-				{
-					if (first > index)
-						first = index;
-					last = index;
-				}
-			}
-		}
-		if (first < entry->constant_count)
+		if (vertex_constants_dirty_range(&entry->constants_serial, entry->constant_count, &first, &last))
 		{
 			if (entry->constants_consecutive)
 				glUniform4fv(entry->constants + (GLint)first, (GLsizei)(last - first + 1), device.constants[first]);
 			else
 				glUniform4fv(entry->constants, XGPU_VERTEX_CONSTANT_COUNT, &device.constants[0][0]);
 		}
-		entry->constants_serial = constants_serial;
-		constants_checkpoint_serial = constants_serial;
-		constants_checkpoint_first = XGPU_VERTEX_CONSTANT_COUNT;
-		constants_checkpoint_last = 0;
 	}
 	/* the lights of a draw lit for each pixel, from the same registers, when
 	any of them changed since the program last had them */
-	if (entry->model_lights >= 0 && entry->model_lights_serial != constants_serial)
+	if (entry->model_lights >= 0)
 	{
-		int light;
+		float lights[XGPU_MODEL_LIGHT_COUNT][4];
 
-		for (light = 0; light < XGPU_MODEL_LIGHT_COUNT; light++)
+		if (model_lights_gather(&entry->model_lights_serial, lights))
+			glUniform4fv(entry->model_lights, XGPU_MODEL_LIGHT_COUNT, lights[0]);
+	}
+
+	sync_vertex_draw_uniforms();
+	if (entry->vertex_uniforms_serial != vertex_uniforms_serial)
+	{
+		entry->vertex_uniforms_serial = vertex_uniforms_serial;
+		uniform_vec4(entry->viewport_scale, entry->vertex_uniforms.viewport_scale, vertex_draw_uniforms.viewport_scale, 1);
+		uniform_vec4(entry->viewport_offset, entry->vertex_uniforms.viewport_offset, vertex_draw_uniforms.viewport_offset, 1);
+		uniform_float(entry->point_size, &entry->vertex_uniforms.point_size, vertex_draw_uniforms.point_size);
+		uniform_float(entry->screen_offset, &entry->vertex_uniforms.screen_offset, vertex_draw_uniforms.screen_offset);
+		uniform_vec4(entry->height_fade, entry->vertex_uniforms.height_fade, vertex_draw_uniforms.height_fade, 1);
+		uniform_float(entry->depth_bias, &entry->vertex_uniforms.depth_bias, vertex_draw_uniforms.depth_bias);
+	}
+
+	sync_fragment_draw_uniforms(texture_scale);
+	if (entry->fragment_uniforms_serial != fragment_uniforms_serial)
+	{
+		entry->fragment_uniforms_serial = fragment_uniforms_serial;
+		uniform_vec4(entry->ps_c0, entry->fragment_uniforms.ps_c0[0], fragment_draw_uniforms.ps_c0[0], 8);
+		uniform_vec4(entry->ps_c1, entry->fragment_uniforms.ps_c1[0], fragment_draw_uniforms.ps_c1[0], 8);
+		uniform_vec4(entry->ps_final_c0, entry->fragment_uniforms.ps_final_c0, fragment_draw_uniforms.ps_final_c0, 1);
+		uniform_vec4(entry->ps_final_c1, entry->fragment_uniforms.ps_final_c1, fragment_draw_uniforms.ps_final_c1, 1);
+		uniform_vec4(entry->fog_color, entry->fragment_uniforms.fog_color, fragment_draw_uniforms.fog_color, 1);
+		uniform_vec4(entry->fog_parameters, entry->fragment_uniforms.fog_parameters, fragment_draw_uniforms.fog_parameters, 1);
+		uniform_float(entry->alpha_reference, &entry->fragment_uniforms.alpha_reference, fragment_draw_uniforms.alpha_reference);
+		uniform_vec4(entry->bump_matrix, entry->fragment_uniforms.bump_matrix[0], fragment_draw_uniforms.bump_matrix[0], 4);
+		uniform_vec4(entry->bump_luminance, entry->fragment_uniforms.bump_luminance[0], fragment_draw_uniforms.bump_luminance[0], 4);
+		uniform_vec4(entry->texture_scale, entry->fragment_uniforms.texture_scale[0], fragment_draw_uniforms.texture_scale[0], 4);
+		uniform_vec4(entry->texture_lod_bias, entry->fragment_uniforms.texture_lod_bias, fragment_draw_uniforms.texture_lod_bias, 1);
+	}
+	return TRUE;
+#endif
+}
+
+/* ---------- pure stateless shader precompilation (shader_precompile_gl.h) */
+
+static void precompile_key_from_spec(const struct halo_precompile_pixel_shader *spec,
+	struct nv2a_pixel_shader_key *key)
+{
+	const D3DPIXELSHADERDEF *definition = (const D3DPIXELSHADERDEF *)spec->definition;
+	int stage;
+
+	memset(key, 0, sizeof(*key));
+	if (definition)
+	{
+		memcpy(&key->combiner_state[D3DRS_PSALPHAINPUTS0], definition->PSAlphaInputs, sizeof(definition->PSAlphaInputs));
+		key->combiner_state[D3DRS_PSFINALCOMBINERINPUTSABCD] = definition->PSFinalCombinerInputsABCD;
+		key->combiner_state[D3DRS_PSFINALCOMBINERINPUTSEFG] = definition->PSFinalCombinerInputsEFG;
+		memcpy(&key->combiner_state[D3DRS_PSALPHAOUTPUTS0], definition->PSAlphaOutputs, sizeof(definition->PSAlphaOutputs));
+		memcpy(&key->combiner_state[D3DRS_PSRGBINPUTS0], definition->PSRGBInputs, sizeof(definition->PSRGBInputs));
+		key->combiner_state[D3DRS_PSCOMPAREMODE] = definition->PSCompareMode;
+		memcpy(&key->combiner_state[D3DRS_PSRGBOUTPUTS0], definition->PSRGBOutputs, sizeof(definition->PSRGBOutputs));
+		key->combiner_state[D3DRS_PSCOMBINERCOUNT] = definition->PSCombinerCount;
+		key->combiner_state[D3DRS_PSDOTMAPPING] = definition->PSDotMapping;
+		key->combiner_state[D3DRS_PSINPUTTEXTURE] = definition->PSInputTexture;
+		key->texture_modes = definition->PSTextureModes;
+	}
+	for (stage = 0; stage < 4; stage++)
+	{
+		key->sampler_type[stage] = spec->sampler_type[stage];
+		key->alpha_kill[stage] = spec->alpha_kill[stage] != 0;
+	}
+	key->alpha_test_function = spec->alpha_test_function;
+	key->fog_enable = spec->fog_enable != 0;
+	key->coverage_alpha = spec->coverage_alpha != 0;
+	key->point_threshold = spec->point_threshold != 0;
+	key->ce_meter_channels = spec->ce_meter_channels != 0;
+	key->per_pixel_lighting = spec->per_pixel_lighting;
+	key->alpha_test_samples = spec->alpha_test_samples;
+	key->source_blend = spec->source_blend;
+	key->mcc_bump_attenuation = spec->mcc_bump_attenuation != 0;
+	key->count_samples = spec->count_samples != 0;
+}
+
+static BOOL precompile_grow(void **items, unsigned long *count, unsigned long *capacity, size_t item_size)
+{
+	if (*count >= *capacity)
+	{
+		unsigned long next = *capacity ? *capacity * 2 : 128;
+		void *grown = realloc(*items, (size_t)next * item_size);
+
+		if (!grown)
+			return FALSE;
+		*items = grown;
+		*capacity = next;
+	}
+	return TRUE;
+}
+
+static BOOL precompile_batch_active;
+static double precompile_batch_start;
+static unsigned long precompile_batch_cached;
+
+#ifndef HALO_GLES
+struct precompile_vs_item
+{
+	struct vertex_program_entry **slot;
+	GLuint shader;
+	GLuint program;
+	unsigned long long hash;
+};
+
+struct precompile_fs_item
+{
+	struct fragment_entry *entry;
+	GLuint shader;
+	GLuint program;
+	unsigned long long hash;
+};
+
+static struct precompile_fs_item *precompile_fs_queue;
+static unsigned long precompile_fs_count, precompile_fs_capacity;
+
+static void precompile_check_shader_log(GLuint shader, const char *what)
+{
+	GLint compiled = 0;
+
+	glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
+	if (!compiled)
+	{
+		char log[4096];
+
+		glGetShaderInfoLog(shader, sizeof(log), NULL, log);
+		platform_log("cannot compile the %s shader:\n%s", what, log);
+	}
+}
+
+/* Pure-GL 1x1 offscreen pre-warm state: forces desktop drivers (especially
+NVIDIA) that defer backend SASS finalization and GLCache writes on
+glLinkProgram / glProgramBinary until the first glDraw* to finish all shader
+codegen during precompile rather than stalling gameplay frames. */
+static struct
+{
+	BOOL initialized;
+	BOOL failed;
+	GLuint fbo, color_rbo, depth_rbo;
+	GLuint vao, vs_vao, vbo;
+	GLuint tex_2d, tex_cube, tex_3d;
+	GLuint vs_prog, fs_prog;
+	int samples;
+	BOOL hdr_active;
+	BOOL reversed_depth;
+	unsigned long generation;
+	unsigned long vs_warmed_generation;
+	unsigned long vs_handles[128];
+	unsigned long vs_handle_count;
+} precompile_warm;
+
+static GLuint precompile_warm_build_stage(GLenum stage, const char *source)
+{
+	GLuint shader = glCreateShader(stage), prog = 0;
+	GLint ok = 0;
+
+	if (!shader)
+		return 0;
+	glShaderSource(shader, 1, &source, NULL);
+	glCompileShader(shader);
+	glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+	if (!ok)
+	{
+		glDeleteShader(shader);
+		return 0;
+	}
+	prog = glCreateProgram();
+	if (!prog)
+	{
+		glDeleteShader(shader);
+		return 0;
+	}
+	glProgramParameteri(prog, GL_PROGRAM_SEPARABLE, GL_TRUE);
+	glAttachShader(prog, shader);
+	glLinkProgram(prog);
+	glDeleteShader(shader);
+	glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+	if (!ok)
+	{
+		glDeleteProgram(prog);
+		return 0;
+	}
+	return prog;
+}
+
+static BOOL precompile_warm_prepare(void)
+{
+	static const char warm_vs_source[] =
+		"#version 450 core\n"
+		"out gl_PerVertex { vec4 gl_Position; float gl_PointSize; };\n"
+		"layout(location = 0) out vec4 xD0;\n"
+		"layout(location = 1) out vec4 xD1;\n"
+		"layout(location = 2) out vec4 xB0;\n"
+		"layout(location = 3) out vec4 xB1;\n"
+		"layout(location = 4) out vec4 xT0;\n"
+		"layout(location = 5) out vec4 xT1;\n"
+		"layout(location = 6) out vec4 xT2;\n"
+		"layout(location = 7) out vec4 xT3;\n"
+		"layout(location = 8) out float xFog;\n"
+		"layout(location = 9) out vec4 xWorldNormal;\n"
+		"layout(location = 10) out vec3 xWorldPosition;\n"
+		"void main()\n"
+		"{\n"
+		"\tvec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n"
+		"\tgl_Position = vec4(p, 0.5, 1.0);\n"
+		"\tgl_PointSize = 1.0;\n"
+		"\txD0 = vec4(1.0); xD1 = vec4(1.0);\n"
+		"\txB0 = vec4(1.0); xB1 = vec4(1.0);\n"
+		"\txT0 = vec4(0.5, 0.5, 0.5, 1.0); xT1 = xT0; xT2 = xT0; xT3 = xT0;\n"
+		"\txFog = 1.0;\n"
+		"\txWorldNormal = vec4(0.0, 0.0, 1.0, 1.0);\n"
+		"\txWorldPosition = vec3(0.0);\n"
+		"}\n";
+	static const char warm_fs_source[] =
+		"#version 450 core\n"
+		"layout(location = 0) in vec4 xD0;\n"
+		"layout(location = 1) in vec4 xD1;\n"
+		"layout(location = 2) in vec4 xB0;\n"
+		"layout(location = 3) in vec4 xB1;\n"
+		"layout(location = 4) in vec4 xT0;\n"
+		"layout(location = 5) in vec4 xT1;\n"
+		"layout(location = 6) in vec4 xT2;\n"
+		"layout(location = 7) in vec4 xT3;\n"
+		"layout(location = 8) in float xFog;\n"
+		"layout(location = 0) out vec4 frag_color;\n"
+		"void main()\n"
+		"{\n"
+		"\tfrag_color = xD0 + xD1 + xB0 + xB1 + xT0 + xT1 + xT2 + xT3 + vec4(xFog);\n"
+		"}\n";
+	int samples = anti_aliasing() == _anti_aliasing_msaa ? anti_aliasing_samples : 0;
+	BOOL hdr_on = hdr.active ? TRUE : FALSE;
+	BOOL rev_depth = xgpu_reversed_depth ? TRUE : FALSE;
+	BOOL storage_changed;
+
+	if (precompile_warm.failed || !device.program_pipeline)
+		return FALSE;
+	if (!precompile_warm.initialized)
+	{
+		static const unsigned char white[4] = { 255, 255, 255, 255 };
+		static const unsigned char zero_verts[64] = { 0 };
+		static const GLenum draw_buf = GL_COLOR_ATTACHMENT0;
+		int face;
+
+		precompile_warm.vs_prog = precompile_warm_build_stage(GL_VERTEX_SHADER, warm_vs_source);
+		precompile_warm.fs_prog = precompile_warm_build_stage(GL_FRAGMENT_SHADER, warm_fs_source);
+		if (!precompile_warm.vs_prog || !precompile_warm.fs_prog)
 		{
-			if (constant_serials[model_light_register(light)] > entry->model_lights_serial)
+			if (precompile_warm.vs_prog) glDeleteProgram(precompile_warm.vs_prog);
+			if (precompile_warm.fs_prog) glDeleteProgram(precompile_warm.fs_prog);
+			precompile_warm.vs_prog = precompile_warm.fs_prog = 0;
+			precompile_warm.failed = TRUE;
+			return FALSE;
+		}
+		glGenFramebuffers(1, &precompile_warm.fbo);
+		glGenRenderbuffers(1, &precompile_warm.color_rbo);
+		glGenRenderbuffers(1, &precompile_warm.depth_rbo);
+		glGenVertexArrays(1, &precompile_warm.vao);
+		glGenVertexArrays(1, &precompile_warm.vs_vao);
+		glGenBuffers(1, &precompile_warm.vbo);
+		glBindBuffer(GL_ARRAY_BUFFER, precompile_warm.vbo);
+		glBufferData(GL_ARRAY_BUFFER, sizeof(zero_verts), zero_verts, GL_STATIC_DRAW);
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+		glBindVertexArray(precompile_warm.vs_vao);
+		glBindVertexBuffer(0, precompile_warm.vbo, 0, 16);
+		glBindVertexArray(0);
+		glGenTextures(1, &precompile_warm.tex_2d);
+		glGenTextures(1, &precompile_warm.tex_cube);
+		glGenTextures(1, &precompile_warm.tex_3d);
+
+		glActiveTexture(GL_TEXTURE0);
+		glBindTexture(GL_TEXTURE_2D, precompile_warm.tex_2d);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+		glBindTexture(GL_TEXTURE_2D, 0);
+
+		glBindTexture(GL_TEXTURE_CUBE_MAP, precompile_warm.tex_cube);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAX_LEVEL, 0);
+		for (face = 0; face < 6; face++)
+			glTexImage2D((GLenum)(GL_TEXTURE_CUBE_MAP_POSITIVE_X + face), 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+		glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+
+		glBindTexture(GL_TEXTURE_3D, precompile_warm.tex_3d);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAX_LEVEL, 0);
+		glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA8, 1, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
+		glBindTexture(GL_TEXTURE_3D, 0);
+
+		glBindFramebuffer(GL_FRAMEBUFFER, precompile_warm.fbo);
+		glDrawBuffers(1, &draw_buf);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+		precompile_warm.samples = -1;
+		precompile_warm.initialized = TRUE;
+	}
+	storage_changed = precompile_warm.samples != samples ||
+		precompile_warm.hdr_active != hdr_on ||
+		precompile_warm.reversed_depth != rev_depth;
+	if (storage_changed)
+	{
+		GLenum color_fmt = hdr_on ? GL_RGBA16F : GL_RGBA8;
+		GLenum depth_fmt = rev_depth ? GL_DEPTH32F_STENCIL8 : GL_DEPTH24_STENCIL8;
+
+		glBindRenderbuffer(GL_RENDERBUFFER, precompile_warm.color_rbo);
+		glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, color_fmt, 1, 1);
+		glBindRenderbuffer(GL_RENDERBUFFER, precompile_warm.depth_rbo);
+		glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, depth_fmt, 1, 1);
+		glBindRenderbuffer(GL_RENDERBUFFER, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, precompile_warm.fbo);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, precompile_warm.color_rbo);
+		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, precompile_warm.depth_rbo);
+		precompile_warm.samples = samples;
+		precompile_warm.hdr_active = hdr_on;
+		precompile_warm.reversed_depth = rev_depth;
+		precompile_warm.generation++;
+		if (precompile_warm.generation == 0)
+			precompile_warm.generation = 1;
+	}
+	else
+		glBindFramebuffer(GL_FRAMEBUFFER, precompile_warm.fbo);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+	{
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		xgpu_gl_state_invalidate();
+		return FALSE;
+	}
+	return TRUE;
+}
+
+static void precompile_warm_begin_state(void)
+{
+	int unit;
+
+	glViewport(0, 0, 1, 1);
+	glDisable(GL_SCISSOR_TEST);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_STENCIL_TEST);
+	glDisable(GL_BLEND);
+	glDisable(GL_CULL_FACE);
+	glDisable(GL_POLYGON_OFFSET_FILL);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glDepthMask(GL_FALSE);
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	glBindVertexArray(precompile_warm.vao);
+	glUseProgram(0);
+	glBindProgramPipeline(device.program_pipeline);
+	for (unit = 0; unit < D3DTSS_MAXSTAGES; unit++)
+	{
+		glActiveTexture((GLenum)(GL_TEXTURE0 + unit));
+		glBindSampler((GLuint)unit, 0);
+		glBindTexture(GL_TEXTURE_2D, precompile_warm.tex_2d);
+		glBindTexture(GL_TEXTURE_CUBE_MAP, precompile_warm.tex_cube);
+		glBindTexture(GL_TEXTURE_3D, precompile_warm.tex_3d);
+	}
+}
+
+static void precompile_warm_end_state(void)
+{
+	int unit;
+	unsigned long attr;
+
+	glFinish();
+	glBindProgramPipeline(0);
+	glBindFramebuffer(GL_FRAMEBUFFER, 0);
+	glBindVertexArray(device.vertex_array);
+	for (unit = 0; unit < D3DTSS_MAXSTAGES; unit++)
+	{
+		glActiveTexture((GLenum)(GL_TEXTURE0 + unit));
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+		glBindTexture(GL_TEXTURE_3D, 0);
+	}
+	glActiveTexture(GL_TEXTURE0);
+	glDepthMask(GL_TRUE);
+	for (attr = 0; attr < XGPU_VERTEX_ATTRIBUTE_COUNT; attr++)
+		glVertexAttrib4fv((GLuint)attr, device.attributes[attr]);
+	xgpu_gl_state_invalidate();
+}
+
+static void attribute_format(const struct vertex_element *element, GLint *size, GLenum *type, GLboolean *normalized);
+
+static void precompile_warm_set_attribs(const struct vertex_shader_object *obj, unsigned long packed_mask)
+{
+	unsigned long enabled_mask = 0, elem, attr;
+	const struct vertex_element *by_reg[XGPU_VERTEX_ATTRIBUTE_COUNT];
+
+	memset(by_reg, 0, sizeof(by_reg));
+	if (obj && obj->element_count > 0)
+	{
+		for (elem = 0; elem < obj->element_count; elem++)
+		{
+			if (obj->elements[elem].type != D3DVSDT_NONE &&
+				obj->elements[elem].reg < XGPU_VERTEX_ATTRIBUTE_COUNT)
+			{
+				enabled_mask |= 1UL << obj->elements[elem].reg;
+				by_reg[obj->elements[elem].reg] = &obj->elements[elem];
+			}
+		}
+	}
+	else
+	{
+		/* immediate_array / fixed-function: all 16 float4 attributes enabled */
+		enabled_mask = (1UL << XGPU_VERTEX_ATTRIBUTE_COUNT) - 1;
+	}
+	for (attr = 0; attr < XGPU_VERTEX_ATTRIBUTE_COUNT; attr++)
+	{
+		if (enabled_mask & (1UL << attr))
+		{
+			glEnableVertexAttribArray((GLuint)attr);
+			if (packed_mask & (1UL << attr))
+				glVertexAttribIFormat((GLuint)attr, 1, GL_UNSIGNED_INT, 0);
+			else if (by_reg[attr])
+			{
+				GLint size;
+				GLenum type;
+				GLboolean normalized;
+
+				attribute_format(by_reg[attr], &size, &type, &normalized);
+				glVertexAttribFormat((GLuint)attr, size, type, normalized, 0);
+			}
+			else
+				glVertexAttribFormat((GLuint)attr, 4, GL_FLOAT, GL_FALSE, 0);
+			glVertexAttribBinding((GLuint)attr, 0);
+		}
+		else
+		{
+			glDisableVertexAttribArray((GLuint)attr);
+			if (packed_mask & (1UL << attr))
+				glVertexAttribI4ui((GLuint)attr, 0, 0, 0, 1);
+			else
+				glVertexAttrib4fv((GLuint)attr, device.attributes[attr]);
+		}
+	}
+}
+
+static unsigned long precompile_warm_vertex_list(const unsigned long *handles, unsigned long count)
+{
+	unsigned long index, warmed = 0;
+
+	if (!precompile_warm_prepare())
+		return 0;
+	precompile_warm_begin_state();
+	glBindVertexArray(precompile_warm.vs_vao);
+	glUseProgramStages(device.program_pipeline, GL_FRAGMENT_SHADER_BIT, precompile_warm.fs_prog);
+	for (index = 0; index <= count; index++)
+	{
+		struct vertex_shader_object *obj = index < count ?
+			vertex_shader_from_handle((DWORD)handles[index]) : fixed_function_program();
+		int variant, pass;
+
+		if (!obj)
+			continue;
+		for (variant = 0; variant < 2; variant++)
+		{
+			unsigned long packed_mask = variant == 0 ? obj->packed_mask : 0;
+
+			for (pass = 0; pass < 2; pass++)
+			{
+				struct vertex_program_entry *entry = pass == 0 ? obj->program[variant] : obj->lit_program[variant];
+
+				if (!entry || !entry->program || entry->warmed_generation == precompile_warm.generation)
+					continue;
+				glUseProgramStages(device.program_pipeline, GL_VERTEX_SHADER_BIT, entry->program);
+				precompile_warm_set_attribs(obj, packed_mask);
+				glDrawArrays(GL_TRIANGLES, 0, 3);
+				if (!packed_mask && obj->element_count > 0)
+				{
+					/* also warm the all-enabled float immediate_array layout for
+					shaders used by D3DDevice_End() */
+					precompile_warm_set_attribs(NULL, 0);
+					glDrawArrays(GL_TRIANGLES, 0, 3);
+				}
+				entry->warmed_generation = precompile_warm.generation;
+				warmed++;
+			}
+		}
+	}
+	precompile_warm.vs_warmed_generation = precompile_warm.generation;
+	precompile_warm_end_state();
+	return warmed;
+}
+
+static unsigned long precompile_warm_fragments(void)
+{
+	unsigned long bucket, warmed = 0;
+
+	if (!precompile_warm_prepare())
+		return 0;
+	if (precompile_warm.vs_handle_count && precompile_warm.vs_warmed_generation != precompile_warm.generation)
+	{
+		precompile_warm_vertex_list(precompile_warm.vs_handles, precompile_warm.vs_handle_count);
+		if (!precompile_warm_prepare())
+			return 0;
+	}
+	precompile_warm_begin_state();
+	glUseProgramStages(device.program_pipeline, GL_VERTEX_SHADER_BIT, precompile_warm.vs_prog);
+	for (bucket = 0; bucket < FRAGMENT_BUCKETS; bucket++)
+	{
+		struct fragment_entry *entry;
+
+		for (entry = fragment_buckets[bucket]; entry; entry = entry->next)
+		{
+			if (!entry->program || !entry->program->program ||
+				entry->program->warmed_generation == precompile_warm.generation)
+			{
+				continue;
+			}
+			glUseProgramStages(device.program_pipeline, GL_FRAGMENT_SHADER_BIT, entry->program->program);
+			glDrawArrays(GL_TRIANGLES, 0, 3);
+			entry->program->warmed_generation = precompile_warm.generation;
+			warmed++;
+		}
+	}
+	precompile_warm_end_state();
+	return warmed;
+}
+
+void halo_precompile_begin(struct halo_precompile_settings *settings)
+{
+	memset(settings, 0, sizeof(*settings));
+	precompile_batch_active = FALSE;
+	precompile_fs_count = 0;
+	precompile_batch_cached = 0;
+	if (!device.gl_ready || !config_boolean("display.shader_precompile"))
+		return;
+	parallel_shader_compile_enable();
+	settings->enabled = 1;
+	settings->per_pixel_lighting = per_pixel_lighting() ? 1 : 0;
+	settings->msaa_samples = anti_aliasing() == _anti_aliasing_msaa ? anti_aliasing_samples : 0;
+	settings->high_res_hud = config_boolean("display.high_res_hud") ? 1 : 0;
+	precompile_batch_active = TRUE;
+	precompile_batch_start = shader_clock();
+}
+
+void halo_precompile_pixel_shader(const struct halo_precompile_pixel_shader *spec)
+{
+	struct nv2a_pixel_shader_key key;
+	unsigned long hash;
+	struct fragment_entry **bucket, *entry;
+	char *source;
+	unsigned long long fs_hash;
+	GLuint prog;
+
+	if (!precompile_batch_active || !spec)
+		return;
+	precompile_key_from_spec(spec, &key);
+	nv2a_pixel_shader_key_canonicalize(&key);
+	hash = hash_words(&key, sizeof(key));
+	bucket = &fragment_buckets[hash % FRAGMENT_BUCKETS];
+	for (entry = *bucket; entry; entry = entry->next)
+	{
+		if (entry->hash == hash && words_equal(&entry->key, &key, sizeof(key)))
+			return;
+	}
+	entry = device_record_new(sizeof(*entry));
+	entry->hash = hash;
+	memcpy(&entry->key, &key, sizeof(key));
+	entry->next = *bucket;
+	*bucket = entry;
+
+	source = nv2a_pixel_shader_to_glsl(&key);
+	fs_hash = separable_source_hash(source);
+	prog = program_cache_load(PROGRAM_CACHE_SEPARABLE_FS, fs_hash);
+	if (prog)
+	{
+		entry->program = fragment_program_init(prog);
+		precompile_batch_cached++;
+	}
+	else if (precompile_grow((void **)&precompile_fs_queue, &precompile_fs_count,
+		&precompile_fs_capacity, sizeof(*precompile_fs_queue)))
+	{
+		GLuint shader = glCreateShader(GL_FRAGMENT_SHADER);
+
+		if (shader)
+		{
+			glShaderSource(shader, 1, (const GLchar *const *)&source, NULL);
+			glCompileShader(shader);
+			precompile_fs_queue[precompile_fs_count].entry = entry;
+			precompile_fs_queue[precompile_fs_count].shader = shader;
+			precompile_fs_queue[precompile_fs_count].program = 0;
+			precompile_fs_queue[precompile_fs_count].hash = fs_hash;
+			precompile_fs_count++;
+		}
+	}
+	else
+	{
+		prog = separable_program_build(GL_FRAGMENT_SHADER, source, "pixel",
+			PROGRAM_CACHE_SEPARABLE_FS, fs_hash);
+		if (prog)
+			entry->program = fragment_program_init(prog);
+	}
+	if (debug_settings.dump_shaders)
+	{
+		char path[512];
+		FILE *file;
+
+		snprintf(path, sizeof(path), "%s/ps_%08lx.glsl", debug_settings.dump_shaders, hash);
+		if ((file = fopen(path, "w")) != NULL)
+		{
+			fputs(source, file);
+			fclose(file);
+		}
+	}
+	free(source);
+}
+
+void halo_precompile_end(const char *label)
+{
+	unsigned long index, compiled = 0;
+
+	if (!precompile_batch_active)
+		return;
+	precompile_batch_active = FALSE;
+	for (index = 0; index < precompile_fs_count; index++)
+	{
+		GLuint prog = glCreateProgram();
+
+		if (!prog)
+			continue;
+		glProgramParameteri(prog, GL_PROGRAM_SEPARABLE, GL_TRUE);
+		glProgramParameteri(prog, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+		glAttachShader(prog, precompile_fs_queue[index].shader);
+		glLinkProgram(prog);
+		precompile_fs_queue[index].program = prog;
+	}
+	for (index = 0; index < precompile_fs_count; index++)
+	{
+		struct precompile_fs_item *item = &precompile_fs_queue[index];
+		GLint status = 0;
+
+		if (item->program)
+		{
+			glGetProgramiv(item->program, GL_LINK_STATUS, &status);
+			if (!status)
+			{
+				char log[4096];
+
+				precompile_check_shader_log(item->shader, "pixel");
+				glGetProgramInfoLog(item->program, sizeof(log), NULL, log);
+				platform_log("cannot link the pixel program: %s", log);
+				glDeleteProgram(item->program);
+			}
+			else
+			{
+				GLuint prog = item->program;
+
+				program_cache.linked++;
+				program_cache_store(prog, PROGRAM_CACHE_SEPARABLE_FS, item->hash);
+				prog = separable_fragment_sanitize(prog);
+				item->entry->program = fragment_program_init(prog);
+				compiled++;
+			}
+		}
+		glDeleteShader(item->shader);
+	}
+	precompile_fs_count = 0;
+	{
+		double warm_start = shader_clock();
+		unsigned long warmed = precompile_warm_fragments();
+
+		if (precompile_batch_cached || compiled || warmed)
+		{
+			platform_log("shader precompile (%s): %lu cached, %lu compiled, %lu warmed in %.1f ms (warm %.1f ms)",
+				label ? label : "map", precompile_batch_cached, compiled, warmed,
+				shader_clock() - precompile_batch_start, shader_clock() - warm_start);
+		}
+	}
+}
+#else
+struct precompile_gles_fs_item
+{
+	struct fragment_entry *entry;
+	GLuint shader;
+};
+
+struct precompile_gles_prog_item
+{
+	struct program_entry *entry;
+	struct fragment_entry *fragment;
+#ifndef HALO_WEB
+	unsigned long long vertex_hash;
+#endif
+	GLuint program;
+};
+
+static struct precompile_gles_fs_item *precompile_gles_fs_queue;
+static unsigned long precompile_gles_fs_count, precompile_gles_fs_capacity;
+static struct precompile_gles_prog_item *precompile_gles_prog_queue;
+static unsigned long precompile_gles_prog_count, precompile_gles_prog_capacity;
+
+void halo_precompile_begin(struct halo_precompile_settings *settings)
+{
+	memset(settings, 0, sizeof(*settings));
+	precompile_batch_active = FALSE;
+	precompile_gles_fs_count = 0;
+	precompile_gles_prog_count = 0;
+	if (!device.gl_ready || !config_boolean("display.shader_precompile"))
+		return;
+	settings->enabled = 1;
+	settings->per_pixel_lighting = per_pixel_lighting() ? 1 : 0;
+	settings->msaa_samples = 0;
+	settings->high_res_hud = config_boolean("display.high_res_hud") ? 1 : 0;
+	settings->is_gles = 1;
+#ifdef HALO_WEB
+	settings->is_web = 1;
+#endif
+	settings->atomic_counters = xgpu_capabilities.atomic_counters ? 1 : 0;
+	precompile_batch_active = TRUE;
+	precompile_batch_start = shader_clock();
+}
+
+void halo_precompile_pixel_shader(const struct halo_precompile_pixel_shader *spec)
+{
+	struct nv2a_pixel_shader_key key;
+	unsigned long hash, i;
+	struct fragment_entry **bucket, *entry;
+
+	if (!precompile_batch_active || !spec)
+		return;
+	precompile_key_from_spec(spec, &key);
+	nv2a_pixel_shader_key_canonicalize(&key);
+	hash = hash_words(&key, sizeof(key));
+	bucket = &fragment_buckets[hash % FRAGMENT_BUCKETS];
+	for (entry = *bucket; entry; entry = entry->next)
+	{
+		if (entry->hash == hash && words_equal(&entry->key, &key, sizeof(key)))
+			break;
+	}
+	if (!entry)
+	{
+		char *source = nv2a_pixel_shader_to_glsl(&key);
+		GLuint shader = glCreateShader(GL_FRAGMENT_SHADER);
+
+		if (!shader)
+		{
+			free(source);
+			return;
+		}
+		entry = device_record_new(sizeof(*entry));
+		entry->hash = hash;
+		memcpy(&entry->key, &key, sizeof(key));
+#ifndef HALO_WEB
+		entry->source_hash = separable_source_hash(source);
+#endif
+		entry->next = *bucket;
+		*bucket = entry;
+		glShaderSource(shader, 1, (const GLchar *const *)&source, NULL);
+		glCompileShader(shader);
+		entry->shader = shader;
+		if (precompile_grow((void **)&precompile_gles_fs_queue, &precompile_gles_fs_count,
+			&precompile_gles_fs_capacity, sizeof(*precompile_gles_fs_queue)))
+		{
+			precompile_gles_fs_queue[precompile_gles_fs_count].entry = entry;
+			precompile_gles_fs_queue[precompile_gles_fs_count].shader = shader;
+			precompile_gles_fs_count++;
+		}
+		else
+		{
+			GLint status = 0;
+
+			glGetShaderiv(shader, GL_COMPILE_STATUS, &status);
+			if (!status)
+			{
+				glDeleteShader(shader);
+				entry->shader = 0;
+			}
+		}
+		free(source);
+	}
+	if (!entry->shader)
+		return;
+	for (i = 0; i < spec->vertex_shader_count; i++)
+	{
+		unsigned long vs_handle = spec->vertex_shaders[i];
+		struct vertex_shader_object *vs_obj = vs_handle ?
+			vertex_shader_from_handle((DWORD)vs_handle) : fixed_function_program();
+		GLuint vs_shader;
+		unsigned long phash;
+		struct program_entry **pbucket, *pentry;
+
+		if (!vs_obj || !vs_obj->instructions)
+			continue;
+		if (spec->per_pixel_lighting)
+		{
+			if (vs_obj->lighting.lights != spec->per_pixel_lighting || vs_obj->lighting_failed)
+				continue;
+			vs_shader = vertex_shader_get_packed(vs_obj, vs_obj->packed_mask, TRUE);
+		}
+		else
+		{
+			vs_shader = vertex_shader_get_packed(vs_obj, vs_obj->packed_mask, FALSE);
+		}
+		if (!vs_shader)
+			continue;
+		phash = (vs_shader * 2654435761UL) ^ entry->shader;
+		pbucket = &program_buckets[phash % PROGRAM_BUCKETS];
+		for (pentry = *pbucket; pentry; pentry = pentry->next)
+		{
+			if (pentry->vertex_shader == vs_shader && pentry->fragment_shader == entry->shader)
 				break;
 		}
-		if (light < XGPU_MODEL_LIGHT_COUNT)
+		if (pentry)
+			continue;
+		if (!precompile_grow((void **)&precompile_gles_prog_queue, &precompile_gles_prog_count,
+			&precompile_gles_prog_capacity, sizeof(*precompile_gles_prog_queue)))
+			continue;
+		pentry = device_record_new(sizeof(*pentry));
+		pentry->vertex_shader = vs_shader;
+		pentry->fragment_shader = entry->shader;
+		memset(&pentry->vertex_uniforms, 0xff, sizeof(pentry->vertex_uniforms));
+		memset(&pentry->fragment_uniforms, 0xff, sizeof(pentry->fragment_uniforms));
+		pentry->next = *pbucket;
+		*pbucket = pentry;
+		precompile_gles_prog_queue[precompile_gles_prog_count].entry = pentry;
+		precompile_gles_prog_queue[precompile_gles_prog_count].fragment = entry;
+#ifndef HALO_WEB
 		{
-			float lights[XGPU_MODEL_LIGHT_COUNT][4];
+			int variant = vs_obj->packed_mask ? 0 : 1;
 
-			for (light = 0; light < XGPU_MODEL_LIGHT_COUNT; light++)
-				memcpy(lights[light], device.constants[model_light_register(light)], sizeof(lights[0]));
-			glUniform4fv(entry->model_lights, XGPU_MODEL_LIGHT_COUNT, lights[0]);
+			precompile_gles_prog_queue[precompile_gles_prog_count].vertex_hash =
+				spec->per_pixel_lighting ? vs_obj->lit_shader_hash[variant] : vs_obj->shader_hash[variant];
 		}
-		entry->model_lights_serial = constants_serial;
+#endif
+		precompile_gles_prog_queue[precompile_gles_prog_count].program = 0;
+		precompile_gles_prog_count++;
 	}
+}
 
-	/* the state the other uniforms come from: most draws share it with the
-	draw before them, and so share its uniforms */
+void halo_precompile_end(const char *label)
+{
+	unsigned long index, compiled = 0, linked = 0, cached = 0;
+
+	if (!precompile_batch_active)
+		return;
+	precompile_batch_active = FALSE;
+	for (index = 0; index < precompile_gles_fs_count; index++)
 	{
-		DWORD inputs[DRAW_UNIFORM_INPUT_COUNT];
-		unsigned long count = 0;
+		GLint status = 0;
+		GLuint shader = precompile_gles_fs_queue[index].shader;
 
-		memcpy(&inputs[count], device.viewport_scale, sizeof(device.viewport_scale));
-		count += 4;
-		memcpy(&inputs[count], device.viewport_offset, sizeof(device.viewport_offset));
-		count += 4;
-		memcpy(&inputs[count], uniforms.texture_scale, sizeof(uniforms.texture_scale));
-		count += 16;
-		inputs[count++] = D3D__RenderState[D3DRS_POINTSIZE];
-		for (stage = 0; stage < 8; stage++)
+		glGetShaderiv(shader, GL_COMPILE_STATUS, &status);
+		if (!status)
 		{
-			inputs[count++] = D3D__RenderState[D3DRS_PSCONSTANT0_0 + stage];
-			inputs[count++] = D3D__RenderState[D3DRS_PSCONSTANT1_0 + stage];
+			char log[4096];
+
+			glGetShaderInfoLog(shader, sizeof(log), NULL, log);
+			platform_log("cannot compile the pixel shader:\n%s", log);
+			glDeleteShader(shader);
+			precompile_gles_fs_queue[index].entry->shader = 0;
 		}
-		inputs[count++] = D3D__RenderState[D3DRS_PSFINALCOMBINERCONSTANT0];
-		inputs[count++] = D3D__RenderState[D3DRS_PSFINALCOMBINERCONSTANT1];
-		inputs[count++] = D3D__RenderState[D3DRS_FOGCOLOR];
-		inputs[count++] = D3D__RenderState[D3DRS_FOGSTART];
-		inputs[count++] = D3D__RenderState[D3DRS_FOGEND];
-		inputs[count++] = D3D__RenderState[D3DRS_FOGDENSITY];
-		inputs[count++] = D3D__RenderState[D3DRS_ALPHAREF];
-		inputs[count++] = (DWORD)UI_OFFSET;
-		for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
+		else
 		{
-			DWORD *state = D3D__TextureState[stage];
-
-			inputs[count++] = state[D3DTSS_BUMPENVMAT00];
-			inputs[count++] = state[D3DTSS_BUMPENVMAT01];
-			inputs[count++] = state[D3DTSS_BUMPENVMAT10];
-			inputs[count++] = state[D3DTSS_BUMPENVMAT11];
-			inputs[count++] = state[D3DTSS_BUMPENVLSCALE];
-			inputs[count++] = state[D3DTSS_BUMPENVLOFFSET];
-			inputs[count++] = state[D3DTSS_MIPMAPLODBIAS];
-		}
-		memcpy(&inputs[count], height_fade_value, sizeof(height_fade_value));
-		count += 4;
-		inputs[count++] = D3D__RenderState[D3DRS_SOLIDOFFSETENABLE];
-		inputs[count++] = D3D__RenderState[D3DRS_POLYGONOFFSETZOFFSET];
-		if (!draw_uniforms_serial || !words_equal(inputs, draw_uniform_inputs, sizeof(inputs)))
-		{
-			struct draw_uniforms *converted = &draw_uniforms;
-
-			memcpy(draw_uniform_inputs, inputs, sizeof(inputs));
-			draw_uniforms_serial++;
-			memcpy(converted->viewport_scale, device.viewport_scale, sizeof(converted->viewport_scale));
-			memcpy(converted->viewport_offset, device.viewport_offset, sizeof(converted->viewport_offset));
-			memcpy(converted->texture_scale, uniforms.texture_scale, sizeof(converted->texture_scale));
-			converted->point_size = D3D__RenderState[D3DRS_POINTSIZE] ?
-				dword_to_float(D3D__RenderState[D3DRS_POINTSIZE]) : 1.0f;
-			for (stage = 0; stage < 8; stage++)
-			{
-				color_to_vec4(D3D__RenderState[D3DRS_PSCONSTANT0_0 + stage], converted->ps_c0[stage]);
-				color_to_vec4(D3D__RenderState[D3DRS_PSCONSTANT1_0 + stage], converted->ps_c1[stage]);
-			}
-			color_to_vec4(D3D__RenderState[D3DRS_PSFINALCOMBINERCONSTANT0], converted->ps_final_c0);
-			color_to_vec4(D3D__RenderState[D3DRS_PSFINALCOMBINERCONSTANT1], converted->ps_final_c1);
-			color_to_vec4(D3D__RenderState[D3DRS_FOGCOLOR], converted->fog_color);
-			converted->fog_parameters[0] = dword_to_float(D3D__RenderState[D3DRS_FOGSTART]);
-			converted->fog_parameters[1] = dword_to_float(D3D__RenderState[D3DRS_FOGEND]);
-			converted->fog_parameters[2] = dword_to_float(D3D__RenderState[D3DRS_FOGDENSITY]);
-			converted->fog_parameters[3] = 0.0f;
-			converted->alpha_reference = (float)(D3D__RenderState[D3DRS_ALPHAREF] & 0xff);
-			for (stage = 0; stage < D3DTSS_MAXSTAGES; stage++)
-			{
-				DWORD *state = D3D__TextureState[stage];
-
-				converted->bump_matrix[stage][0] = dword_to_float(state[D3DTSS_BUMPENVMAT00]);
-				converted->bump_matrix[stage][1] = dword_to_float(state[D3DTSS_BUMPENVMAT01]);
-				converted->bump_matrix[stage][2] = dword_to_float(state[D3DTSS_BUMPENVMAT10]);
-				converted->bump_matrix[stage][3] = dword_to_float(state[D3DTSS_BUMPENVMAT11]);
-				converted->bump_luminance[stage][0] = dword_to_float(state[D3DTSS_BUMPENVLSCALE]);
-				converted->bump_luminance[stage][1] = dword_to_float(state[D3DTSS_BUMPENVLOFFSET]);
-				converted->bump_luminance[stage][2] = converted->bump_luminance[stage][3] = 0.0f;
-				converted->texture_lod_bias[stage] = dword_to_float(state[D3DTSS_MIPMAPLODBIAS]);
-			}
-			converted->screen_offset = (float)UI_OFFSET;
-			memcpy(converted->height_fade, height_fade_value, sizeof(converted->height_fade));
-			/* (display.reversed_depth: the z bias's units, the Xbox's depth
-			units toward the camera, in the depth the vertex program writes:
-			one is 1 / viewport_scale.z, the depth buffer's range over the
-			viewport's) */
-			converted->depth_bias = xgpu_reversed_depth && D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] &&
-				device.viewport_scale[2] != 0.0f ?
-				-dword_to_float(D3D__RenderState[D3DRS_POLYGONOFFSETZOFFSET]) / device.viewport_scale[2] : 0.0f;
+			compiled++;
 		}
 	}
-	/* and a program that has had them since needs none of them */
-	if (entry->uniforms_serial == draw_uniforms_serial)
-		return entry;
-	entry->uniforms_serial = draw_uniforms_serial;
-	uniform_vec4(entry->viewport_scale, entry->uniforms.viewport_scale, draw_uniforms.viewport_scale, 1);
-	uniform_vec4(entry->viewport_offset, entry->uniforms.viewport_offset, draw_uniforms.viewport_offset, 1);
-	uniform_float(entry->point_size, &entry->uniforms.point_size, draw_uniforms.point_size);
-	uniform_vec4(entry->ps_c0, entry->uniforms.ps_c0[0], draw_uniforms.ps_c0[0], 8);
-	uniform_vec4(entry->ps_c1, entry->uniforms.ps_c1[0], draw_uniforms.ps_c1[0], 8);
-	uniform_vec4(entry->ps_final_c0, entry->uniforms.ps_final_c0, draw_uniforms.ps_final_c0, 1);
-	uniform_vec4(entry->ps_final_c1, entry->uniforms.ps_final_c1, draw_uniforms.ps_final_c1, 1);
-	uniform_vec4(entry->fog_color, entry->uniforms.fog_color, draw_uniforms.fog_color, 1);
-	uniform_vec4(entry->fog_parameters, entry->uniforms.fog_parameters, draw_uniforms.fog_parameters, 1);
-	uniform_float(entry->alpha_reference, &entry->uniforms.alpha_reference, draw_uniforms.alpha_reference);
-	uniform_vec4(entry->bump_matrix, entry->uniforms.bump_matrix[0], draw_uniforms.bump_matrix[0], 4);
-	uniform_vec4(entry->bump_luminance, entry->uniforms.bump_luminance[0], draw_uniforms.bump_luminance[0], 4);
-	uniform_vec4(entry->texture_scale, entry->uniforms.texture_scale[0], draw_uniforms.texture_scale[0], 4);
-	uniform_float(entry->screen_offset, &entry->uniforms.screen_offset, draw_uniforms.screen_offset);
-	uniform_vec4(entry->texture_lod_bias, entry->uniforms.texture_lod_bias, draw_uniforms.texture_lod_bias, 1);
-	uniform_vec4(entry->height_fade, entry->uniforms.height_fade, draw_uniforms.height_fade, 1);
-	uniform_float(entry->depth_bias, &entry->uniforms.depth_bias, draw_uniforms.depth_bias);
-	return entry;
+	precompile_gles_fs_count = 0;
+	for (index = 0; index < precompile_gles_prog_count; index++)
+	{
+		struct precompile_gles_prog_item *item = &precompile_gles_prog_queue[index];
+		GLuint prog;
+
+		if (!item->fragment->shader)
+		{
+			item->entry->fragment_shader = 0;
+			continue;
+		}
+#ifndef HALO_WEB
+		prog = program_cache_load(item->vertex_hash, item->fragment->source_hash);
+		if (prog)
+		{
+			item->entry->program = prog;
+			program_init_uniforms(item->entry);
+			cached++;
+			continue;
+		}
+#endif
+		prog = glCreateProgram();
+		if (!prog)
+			continue;
+#ifndef HALO_WEB
+		if (program_cache.enabled)
+			glProgramParameteri(prog, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+#endif
+		glAttachShader(prog, item->entry->vertex_shader);
+		glAttachShader(prog, item->entry->fragment_shader);
+		glLinkProgram(prog);
+		item->program = prog;
+	}
+	for (index = 0; index < precompile_gles_prog_count; index++)
+	{
+		struct precompile_gles_prog_item *item = &precompile_gles_prog_queue[index];
+		GLint status = 0;
+
+		if (!item->program)
+			continue;
+		glGetProgramiv(item->program, GL_LINK_STATUS, &status);
+		if (!status)
+		{
+			char log[4096];
+
+			glGetProgramInfoLog(item->program, sizeof(log), NULL, log);
+			platform_log("cannot link the shader program: %s", log);
+			glDeleteProgram(item->program);
+		}
+		else
+		{
+			item->entry->program = item->program;
+			program_init_uniforms(item->entry);
+#ifndef HALO_WEB
+			program_cache.linked++;
+			program_cache_store(item->program, item->vertex_hash, item->fragment->source_hash);
+#endif
+			linked++;
+		}
+	}
+	precompile_gles_prog_count = 0;
+	if (compiled || linked || cached)
+	{
+		platform_log("shader precompile (%s): %lu cached, %lu shaders, %lu programs in %.1f ms",
+			label ? label : "map", cached, compiled, linked, shader_clock() - precompile_batch_start);
+	}
+}
+#endif
+
+void halo_precompile_vertex_shaders(const unsigned long *handles, unsigned long count)
+{
+#ifndef HALO_GLES
+	struct precompile_vs_item *queue = NULL;
+	unsigned long cached = 0;
+#else
+	struct { GLuint *slot; GLuint shader; } *queue = NULL;
+#endif
+	unsigned long queued = 0, capacity = 0, compiled = 0, index;
+	double start;
+
+	if (!device.gl_ready || !config_boolean("display.shader_precompile"))
+		return;
+#ifndef HALO_GLES
+	parallel_shader_compile_enable();
+#endif
+	start = shader_clock();
+	for (index = 0; index < count; index++)
+	{
+		struct vertex_shader_object *obj = vertex_shader_from_handle((DWORD)handles[index]);
+		int pass;
+
+		if (!obj || !obj->instructions)
+			continue;
+		for (pass = 0; pass < 2; pass++)
+		{
+			BOOL lit = pass == 1;
+			unsigned long packed_mask = obj->packed_mask;
+			int variant = packed_mask ? 0 : 1;
+			unsigned char tried = (unsigned char)(1 << (variant + (lit ? 2 : 0)));
+#ifndef HALO_GLES
+			struct vertex_program_entry **slot = lit ? &obj->lit_program[variant] : &obj->program[variant];
+			unsigned long long vs_hash;
+			GLuint prog;
+#else
+			GLuint *slot = lit ? &obj->lit_shader[variant] : &obj->shader[variant];
+#endif
+			char *source;
+
+			if (lit && !obj->lighting.lights)
+				continue;
+			if (*slot || (obj->shaders_tried & tried))
+				continue;
+			obj->shaders_tried |= tried;
+			source = nv2a_vertex_shader_to_glsl(obj->instructions, obj->instruction_count,
+				packed_mask, lit ? &obj->lighting : NULL);
+#ifndef HALO_GLES
+			vs_hash = separable_source_hash(source);
+			prog = program_cache_load(vs_hash, PROGRAM_CACHE_SEPARABLE_VS);
+			if (prog)
+			{
+				*slot = vertex_program_init(prog);
+				cached++;
+			}
+			else if (precompile_grow((void **)&queue, &queued, &capacity, sizeof(*queue)))
+			{
+				GLuint shader = glCreateShader(GL_VERTEX_SHADER);
+
+				if (shader)
+				{
+					glShaderSource(shader, 1, (const GLchar *const *)&source, NULL);
+					glCompileShader(shader);
+					queue[queued].slot = slot;
+					queue[queued].shader = shader;
+					queue[queued].program = 0;
+					queue[queued].hash = vs_hash;
+					queued++;
+				}
+			}
+			else
+			{
+				prog = separable_program_build(GL_VERTEX_SHADER, source, "vertex",
+					vs_hash, PROGRAM_CACHE_SEPARABLE_VS);
+				if (prog)
+				{
+					*slot = vertex_program_init(prog);
+					compiled++;
+				}
+			}
+#else
+#ifndef HALO_WEB
+			if (lit)
+				obj->lit_shader_hash[variant] = separable_source_hash(source);
+			else
+				obj->shader_hash[variant] = separable_source_hash(source);
+#endif
+			if (precompile_grow((void **)&queue, &queued, &capacity, sizeof(*queue)))
+			{
+				GLuint shader = glCreateShader(GL_VERTEX_SHADER);
+
+				if (shader)
+				{
+					glShaderSource(shader, 1, (const GLchar *const *)&source, NULL);
+					glCompileShader(shader);
+					queue[queued].slot = slot;
+					queue[queued].shader = shader;
+					queued++;
+				}
+			}
+			else
+			{
+				*slot = xgpu_compile_shader(GL_VERTEX_SHADER, source, "vertex");
+				if (*slot)
+					compiled++;
+			}
+#endif
+			free(source);
+		}
+	}
+#ifndef HALO_GLES
+	/* kick off all separable program links in parallel */
+	for (index = 0; index < queued; index++)
+	{
+		GLuint prog = glCreateProgram();
+
+		if (!prog)
+			continue;
+		glProgramParameteri(prog, GL_PROGRAM_SEPARABLE, GL_TRUE);
+		if (program_cache.enabled)
+			glProgramParameteri(prog, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
+		glAttachShader(prog, queue[index].shader);
+		glLinkProgram(prog);
+		queue[index].program = prog;
+	}
+	for (index = 0; index < queued; index++)
+	{
+		GLint status = 0;
+
+		if (queue[index].program)
+		{
+			glGetProgramiv(queue[index].program, GL_LINK_STATUS, &status);
+			if (!status)
+			{
+				char log[4096];
+
+				precompile_check_shader_log(queue[index].shader, "vertex");
+				glGetProgramInfoLog(queue[index].program, sizeof(log), NULL, log);
+				platform_log("cannot link the vertex program: %s", log);
+				glDeleteProgram(queue[index].program);
+			}
+			else
+			{
+				program_cache.linked++;
+				program_cache_store(queue[index].program, queue[index].hash, PROGRAM_CACHE_SEPARABLE_VS);
+				*queue[index].slot = vertex_program_init(queue[index].program);
+				compiled++;
+			}
+		}
+		glDeleteShader(queue[index].shader);
+	}
+#else
+	for (index = 0; index < queued; index++)
+	{
+		GLint status = 0;
+
+		glGetShaderiv(queue[index].shader, GL_COMPILE_STATUS, &status);
+		if (!status)
+		{
+			char log[4096];
+
+			glGetShaderInfoLog(queue[index].shader, sizeof(log), NULL, log);
+			platform_log("cannot compile the vertex shader:\n%s", log);
+			glDeleteShader(queue[index].shader);
+		}
+		else
+		{
+			*queue[index].slot = queue[index].shader;
+			compiled++;
+		}
+	}
+#endif
+	free(queue);
+	/* ensure the fixed-function loading screen vertex program is ready too */
+	fixed_function_program();
+#ifndef HALO_GLES
+	{
+		unsigned long keep = count < sizeof(precompile_warm.vs_handles) / sizeof(precompile_warm.vs_handles[0]) ?
+			count : (unsigned long)(sizeof(precompile_warm.vs_handles) / sizeof(precompile_warm.vs_handles[0]));
+		double warm_start = shader_clock();
+		unsigned long warmed;
+
+		if (keep)
+			memcpy(precompile_warm.vs_handles, handles, keep * sizeof(handles[0]));
+		precompile_warm.vs_handle_count = keep;
+		warmed = precompile_warm_vertex_list(handles, count);
+
+		if (cached || compiled || warmed)
+		{
+			platform_log("shader precompile (vertex): %lu cached, %lu compiled, %lu warmed in %.1f ms (warm %.1f ms)",
+				cached, compiled, warmed, shader_clock() - start, shader_clock() - warm_start);
+		}
+	}
+#else
+	if (compiled)
+		platform_log("shader precompile (vertex): %lu compiled in %.1f ms", compiled, shader_clock() - start);
+#endif
 }
 
 /* ---------- tracing (debug.gpu_trace_frame) */
@@ -7122,6 +8904,30 @@ void WINAPI D3DDevice_End(void)
 #ifdef HALO_WEB
 	vertex_array_cache_bind(NULL);
 #endif
+#ifndef HALO_GLES
+	/* Desktop GL: always bind one fixed all-enabled VAO (immediate_array)
+	directly over device.immediate_vertices, which already holds all 16
+	attributes per vertex. Repacking per device.immediate_written saves a few
+	dozen bytes on 4-vertex UI quads but switches the VAO's enabled-attribute
+	bitmask, forcing desktop drivers (NVIDIA) to recompile vertex shaders
+	mid-frame based on GL state. */
+	offset = stream_upload(device.immediate_vertices, count * stride);
+	{
+		static struct vertex_array_entry *immediate_array;
+
+		if (!immediate_array)
+		{
+			struct vertex_layout layout;
+
+			memset(&layout, 0, sizeof(layout));
+			for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
+				layout_attribute(&layout, index, 0, 4, GL_FLOAT, GL_FALSE, FALSE, index * 4 * sizeof(float));
+			immediate_array = vertex_array_get(&layout);
+		}
+		state_vertex_array(immediate_array);
+		state_vertex_buffer(0, device.stream_buffer, offset, (GLsizei)stride);
+	}
+#else
 	{
 		/* Only the registers written since Begin are uploaded, one after
 		another in each vertex; the others are constants (most draws write 3
@@ -7165,7 +8971,6 @@ void WINAPI D3DDevice_End(void)
 						attribute_size);
 				}
 			}
-#ifdef HALO_GLES
 			offset = stream_upload_aligned(packed, count * vertex_size, vertex_size);
 			first_vertex = offset / vertex_size;
 			for (slot = 0; slot < register_count; slot++)
@@ -7173,39 +8978,6 @@ void WINAPI D3DDevice_End(void)
 				state_attribute_stream(registers[slot], 0, device.stream_buffer, 4, GL_FLOAT, GL_FALSE, FALSE,
 					(GLsizei)vertex_size, 0, slot * attribute_size);
 			}
-#else
-			offset = stream_upload(packed, count * vertex_size);
-			{
-				/* (the vertex array of the last few sets of registers) */
-				static struct
-				{
-					unsigned long written;
-					struct vertex_array_entry *entry;
-				} arrays[8];
-				static unsigned long next_array;
-				struct vertex_array_entry *entry = NULL;
-
-				for (slot = 0; slot < 8; slot++)
-				{
-					if (arrays[slot].entry && arrays[slot].written == device.immediate_written)
-						entry = arrays[slot].entry;
-				}
-				if (!entry)
-				{
-					struct vertex_layout layout;
-
-					memset(&layout, 0, sizeof(layout));
-					for (slot = 0; slot < register_count; slot++)
-						layout_attribute(&layout, registers[slot], 0, 4, GL_FLOAT, GL_FALSE, FALSE, slot * attribute_size);
-					entry = vertex_array_get(&layout);
-					arrays[next_array % 8].written = device.immediate_written;
-					arrays[next_array % 8].entry = entry;
-					next_array++;
-				}
-				state_vertex_array(entry);
-				state_vertex_buffer(0, device.stream_buffer, offset, (GLsizei)vertex_size);
-			}
-#endif
 			for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
 			{
 				if (!(device.immediate_written & (1UL << index)))
@@ -7229,34 +9001,17 @@ void WINAPI D3DDevice_End(void)
 				state_attribute_stream(index, 0, device.stream_buffer, 4, GL_FLOAT, GL_FALSE, FALSE,
 					(GLsizei)attribute_size, offset, index * count * attribute_size);
 			}
-#elif defined(HALO_GLES)
+#else
 			offset = stream_upload(device.immediate_vertices, count * stride);
 			for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
 			{
 				state_attribute_stream(index, 0, device.stream_buffer, 4, GL_FLOAT, GL_FALSE, FALSE, (GLsizei)stride,
 					offset, index * 4 * sizeof(float));
 			}
-#else
-			offset = stream_upload(device.immediate_vertices, count * stride);
-			{
-				/* every attribute four floats, one after another */
-				static struct vertex_array_entry *immediate_array;
-
-				if (!immediate_array)
-				{
-					struct vertex_layout layout;
-
-					memset(&layout, 0, sizeof(layout));
-					for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
-						layout_attribute(&layout, index, 0, 4, GL_FLOAT, GL_FALSE, FALSE, index * 4 * sizeof(float));
-					immediate_array = vertex_array_get(&layout);
-				}
-				state_vertex_array(immediate_array);
-				state_vertex_buffer(0, device.stream_buffer, offset, (GLsizei)stride);
-			}
 #endif
 		}
 	}
+#endif
 	if (type == D3DPT_QUADLIST)
 	{
 		unsigned long index_count;
@@ -8101,6 +9856,14 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 			window[3] = height;
 			hdr_calibration_draw(back_buffer, window);
 		}
+#ifndef HALO_GLES
+		/* Unbind the separable pipeline before switching to the empty default
+		VAO so the next frame's scissored glClear() does not validate the last
+		frame's vertex shader against an all-disabled VAO and trigger a spurious
+		driver recompile. */
+		glBindProgramPipeline(0);
+#endif
+		glUseProgram(0);
 		glBindVertexArray(device.vertex_array);
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 		platform_video_swap();
@@ -8191,7 +9954,7 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 			stats.mirrored_bytes / stats.presents / 1024, stats.streamed_bytes / stats.presents / 1024,
 			stats.texture_uploads, stats.texture_upload_bytes / 1024, stats.most_draws, stats.slowest_frame);
 		memset(&stats, 0, sizeof(stats));
-#ifndef HALO_GLES
+#ifndef HALO_WEB
 		{
 			static unsigned long shown = ~0UL;
 

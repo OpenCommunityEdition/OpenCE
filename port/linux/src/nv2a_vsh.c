@@ -349,6 +349,7 @@ static const char shader_prologue[] =
 	/* D3DRS_ZBIAS's depth units with display.reversed_depth, in the
 	depth the vertex program writes (d3d8_gl.c, draw_uniforms) */
 	"uniform float depth_bias;\n"
+#ifdef HALO_GLES
 	"out vec4 xD0;\n"
 	"out vec4 xD1;\n"
 	"out vec4 xB0;\n"
@@ -359,6 +360,22 @@ static const char shader_prologue[] =
 	"out vec4 xT3;\n"
 	"out float xFog;\n"
 	"invariant gl_Position;\n"
+#else
+	"out gl_PerVertex\n"
+	"{\n"
+	"	invariant vec4 gl_Position;\n"
+	"	float gl_PointSize;\n"
+	"};\n"
+	"layout(location = 0) out vec4 xD0;\n"
+	"layout(location = 1) out vec4 xD1;\n"
+	"layout(location = 2) out vec4 xB0;\n"
+	"layout(location = 3) out vec4 xB1;\n"
+	"layout(location = 4) out vec4 xT0;\n"
+	"layout(location = 5) out vec4 xT1;\n"
+	"layout(location = 6) out vec4 xT2;\n"
+	"layout(location = 7) out vec4 xT3;\n"
+	"layout(location = 8) out float xFog;\n"
+#endif
 	"vec4 unpack_normpacked3(uint p)\n"
 	"{\n"
 	"	int x = int(p << 21) >> 21;\n"
@@ -482,10 +499,17 @@ char *nv2a_vertex_shader_to_glsl(const DWORD *instructions, unsigned long instru
 #endif
 	xgpu_text_append(&text, "%s", shader_prologue);
 	/* (the pixel shader's model_lighting; the normal's length in w) */
+#ifdef HALO_GLES
 	if (lighting)
 		xgpu_text_append(&text, "out vec4 xWorldNormal;\n");
 	if (lighting && lighting->lights == 2)
 		xgpu_text_append(&text, "out vec3 xWorldPosition;\n");
+#else
+	if (lighting)
+		xgpu_text_append(&text, "layout(location = 9) out vec4 xWorldNormal;\n");
+	if (lighting && lighting->lights == 2)
+		xgpu_text_append(&text, "layout(location = 10) out vec3 xWorldPosition;\n");
+#endif
 	for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
 	{
 		if (packed_attribute_mask & (1UL << index))

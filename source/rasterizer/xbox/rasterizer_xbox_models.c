@@ -994,6 +994,19 @@ static void set_environment_shader_pixel_shader(
 			PS_REGISTER_DISCARD,
 			PS_REGISTER_R1,
 			PS_COMBINEROUTPUT_IDENTITY);
+		/* port: stages 3-7 have no alpha combiners on models; clear whatever
+		an earlier pass (plasma, generic transparent, screen effect, HUD quad,
+		environment specular) left in the shared global pixel_shader so it
+		cannot overwrite r1.a / v0.a or spawn stale shader keys */
+		{
+			short alpha_stage;
+
+			for (alpha_stage = 3; alpha_stage < 8; alpha_stage++)
+			{
+				pixel_shader.alpha_inputs[alpha_stage] = 0;
+				pixel_shader.alpha_outputs[alpha_stage] = 0;
+			}
+		}
 		rasterizer_set_pixel_shader(&pixel_shader);
 		local_pixel_shader_dirty_flag = FALSE;
 	}
