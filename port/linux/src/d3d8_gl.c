@@ -5681,7 +5681,6 @@ static struct
 {
 	unsigned long serial;
 	unsigned long frame;
-	unsigned long reports;
 	GLuint *doomed;
 	unsigned long doomed_count;
 	unsigned long doomed_capacity;
@@ -5755,6 +5754,31 @@ static BOOL static_buffer_forget(struct static_buffer_list *list, unsigned long 
 	memmove(entry, entry + 1, (list->count - index) * sizeof(*entry));
 	list->count--;
 	return TRUE;
+}
+
+/* The loader is about to replace these bytes, or start a new map (NULL).
+A partial write invalidates the whole GL buffer, including its index extent. */
+void xgpu_static_buffers_invalidate(const void *address, unsigned long size)
+{
+	unsigned long start = (unsigned long)address;
+	unsigned long kind;
+
+	if (address && !size)
+		return;
+	for (kind = 0; kind < 2; kind++)
+	{
+		struct static_buffer_list *list = &static_buffer_lists[kind];
+		unsigned long index = list->count;
+
+		while (index)
+		{
+			struct static_buffer *entry = &list->entries[--index];
+
+			if (!address || (entry->start < start ? start - entry->start < entry->size :
+				entry->start - start < size))
+				static_buffer_forget(list, entry->start);
+		}
+	}
 }
 
 static void static_buffer_note(struct static_buffer_list *list, unsigned long start, unsigned long size)
@@ -5904,13 +5928,8 @@ static unsigned long static_buffer_sample(const struct static_buffer *entry, uns
 	return count;
 }
 
-/* Once a frame, before the swap: a range whose memory no longer holds what its
-buffer was filled with (more than a sixteenth of the words sampled differ: a
-smaller map's bytes cover only the start of a larger one's range) is a map's
-bytes replaced by another's with the range still registered: its buffer goes,
-and the next draw fills one from the memory as it is now. A range that keeps
-changing is left to stream. A few words changed is data the game writes; they
-are noted and left. */
+/* Map loads invalidate their ranges before writing. If a sampled word of
+another registered resource changes in place, discard its buffer too. */
 static void static_buffers_verify(unsigned long frame)
 {
 	unsigned long kind, index, word, count, changed;
@@ -5935,28 +5954,15 @@ static void static_buffers_verify(unsigned long frame)
 			}
 			if (!changed)
 				continue;
-			if (changed * 16 > count)
+			if (debug_settings.statistics)
 			{
-				if (debug_settings.statistics)
-				{
-					platform_log("GPU: static %s range %08lx+%lu holds other bytes than its buffer (%lu of %lu words): "
-						"uploaded again (frame %lu)", kind ? "index" : "vertex", entry->start, entry->size, changed,
-						count, frame);
-				}
-				static_buffer_doom(entry);
-				entry->sample_count = 0;
-				entry->failed = ++entry->retired > 3;
-				entry->serial = ++static_buffers.serial;
+				platform_log("GPU: static %s range %08lx+%lu changed in %lu of %lu sampled words (frame %lu)",
+					kind ? "index" : "vertex", entry->start, entry->size, changed, count, frame);
 			}
-			else
-			{
-				if (debug_settings.statistics && static_buffers.reports++ < 40)
-				{
-					platform_log("GPU: static %s range %08lx+%lu changed in %lu of %lu sampled words (frame %lu)",
-						kind ? "index" : "vertex", entry->start, entry->size, changed, count, frame);
-				}
-				memcpy(entry->samples, words, count * sizeof(unsigned long));
-			}
+			static_buffer_doom(entry);
+			entry->sample_count = 0;
+			entry->failed = ++entry->retired > 3;
+			entry->serial = ++static_buffers.serial;
 		}
 	}
 }

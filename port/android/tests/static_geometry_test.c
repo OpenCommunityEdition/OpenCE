@@ -313,10 +313,12 @@ static int changed_bytes(void)
 	/* (nothing changed: nothing happens) */
 	static_buffers_verify(10);
 	CHECK(uploads == 1 && static_buffers.doomed_count == 0 && logs == 0);
-	/* (a few words the game wrote: noted, the buffer stays) */
+	/* (even one changed sample invalidates the old bytes) */
 	window[0x30000] ^= 0xff;
 	static_buffers_verify(11);
-	CHECK(uploads == 1 && static_buffers.doomed_count == 0 && logs == 1);
+	CHECK(uploads == 1 && static_buffers.doomed_count == 1 && logs == 1);
+	CHECK(draw_reads((unsigned long)window + 0x30000, 4, FALSE));
+	static_buffers_collect();
 	static_buffers_verify(12);
 	CHECK(static_buffers.doomed_count == 0 && logs == 1);
 	/* (another map's bytes in the same place: the buffer goes, and the next
@@ -325,10 +327,10 @@ static int changed_bytes(void)
 	static_buffers_verify(13);
 	CHECK(static_buffers.doomed_count == 1 && logs == 2);
 	CHECK(static_buffer_range((unsigned long)window + 0x30000, 0x2000, FALSE, &buffer, &offset, &second_serial));
-	CHECK(second_serial != first_serial && uploads == 2);
+	CHECK(second_serial != first_serial && uploads == 3);
 	CHECK(draw_reads((unsigned long)window + 0x30100, 0x40, FALSE));
 	static_buffers_verify(14);
-	CHECK(uploads == 2 && logs == 2);
+	CHECK(uploads == 3 && logs == 2);
 	return 0;
 }
 
@@ -352,18 +354,18 @@ static int stale_cover(void)
 	return 0;
 }
 
-static int partial_overwrite(void)
+static int partial_overwrite(unsigned long bytes)
 {
 	struct resource range = { 0, 0x50000, 0 };
 	GLuint buffer;
 	unsigned long offset, serial;
 	int pass;
 
-	/* (a smaller map's bytes over the first third of a larger one's range) */
+	/* (a smaller map at the same address, leaving most of the old range intact) */
 	fill(window + 0x50000, 0x9000, 31);
 	xgpu_static_buffer_add(&range, 0x9000, 0);
 	CHECK(static_buffer_range((unsigned long)window + 0x50000, 0x9000, FALSE, &buffer, &offset, &serial));
-	fill(window + 0x50000, 0x3000, 32);
+	fill(window + 0x50000, bytes, 32);
 	static_buffers_verify(7);
 	CHECK(static_buffers.doomed_count == 1);
 	CHECK(draw_reads((unsigned long)window + 0x50100, 0x40, FALSE));
@@ -375,6 +377,41 @@ static int partial_overwrite(void)
 		draw_reads((unsigned long)window + 0x50100, 0x40, FALSE);
 	}
 	CHECK(!draw_reads((unsigned long)window + 0x50100, 0x40, FALSE));
+	return 0;
+}
+
+/* The load replaces part of a range before a frame ends. Even an overwrite
+between samples must stop the first draw from using either old GL buffer. */
+static int load_over_geometry(void)
+{
+	unsigned char *base = window + 0x40000;
+	unsigned long size = 0x9000;
+	unsigned char *changed = base + 9;
+
+	fill(base, size + 64, 23);
+	xgpu_static_range_add(base, size, FALSE);
+	xgpu_static_range_add(base, size, TRUE);
+	xgpu_static_range_add(base + size, 64, FALSE);
+	CHECK(draw_reads((unsigned long)base, size, FALSE));
+	CHECK(draw_reads((unsigned long)base, size, TRUE));
+	CHECK(draw_reads((unsigned long)(base + size), 64, FALSE));
+
+	xgpu_static_buffers_invalidate(changed, 0);
+	CHECK(draw_reads((unsigned long)changed, 1, FALSE));
+	xgpu_static_buffers_invalidate(changed, 1);
+	*changed ^= 0xff;
+	CHECK(!draw_reads((unsigned long)changed, 1, FALSE));
+	CHECK(!draw_reads((unsigned long)changed, 1, TRUE));
+	CHECK(draw_reads((unsigned long)(base + size), 64, FALSE));
+	CHECK(static_buffers.doomed_count == 2 && !deleted);
+	xgpu_static_range_add(base, size, FALSE);
+	CHECK(draw_reads((unsigned long)changed, 1, FALSE));
+
+	xgpu_static_buffers_invalidate(NULL, 0);
+	CHECK(!draw_reads((unsigned long)changed, 1, FALSE));
+	CHECK(!draw_reads((unsigned long)(base + size), 64, FALSE));
+	static_buffers_collect();
+	CHECK(deleted == 4);
 	return 0;
 }
 
@@ -440,6 +477,10 @@ int main(int argc, char **argv)
 	if (!strcmp(argv[1], "stale_cover"))
 		return stale_cover();
 	if (!strcmp(argv[1], "partial_overwrite"))
-		return partial_overwrite();
+		return partial_overwrite(0x3000);
+	if (!strcmp(argv[1], "load_over_geometry"))
+		return load_over_geometry();
+	if (!strcmp(argv[1], "small_overwrite"))
+		return partial_overwrite(512);
 	return 2;
 }
