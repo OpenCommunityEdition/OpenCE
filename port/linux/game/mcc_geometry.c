@@ -183,8 +183,8 @@ static int mg_model_tangents(struct mcc_runtime *r,struct model_vertex_uncompres
     return mg_float_vertices(r,"vertices",vertices,count,68,14,3,9);
 }
 
-static int mg_part(struct mcc_runtime *r,struct model const *model,unsigned char const *wire,
-    uint32_t part_index,uint32_t part_count,struct model_geometry_part *part) {
+static int mg_part(struct mcc_runtime *r, struct model const *model, unsigned char const *wire,
+    uint32_t part_count, struct model_geometry_part *part) {
     uint32_t count=mg_u32(wire+0x58), triangles=mg_u32(wire+0x48);
     uint32_t vertex_offset=mg_u32(wire+0x64), index_offset=mg_u32(wire+0x4C);
     uint32_t i,raw_bytes,vertex_bytes,index_bytes;
@@ -195,7 +195,6 @@ static int mg_part(struct mcc_runtime *r,struct model const *model,unsigned char
     int local=(model->flags&2)!=0, many=model->nodes.count>=RASTERIZER_MAXIMUM_NODES_PER_MODEL;
     struct mcc_geometry_buffer *record;
     char const *reason="not enough memory for model vertex/index conversion";
-    (void)part_index;
     memset(part,0,sizeof(*part));
     if (!triangles || triangles>MCC_MODEL_MAXIMUM_STRIP_TRIANGLES)
         return mcc_diagnostic_fail(r,"model strip has %lu triangles (supported range 1..%lu)",(unsigned long)triangles,(unsigned long)MCC_MODEL_MAXIMUM_STRIP_TRIANGLES);
@@ -260,13 +259,16 @@ static int mg_part(struct mcc_runtime *r,struct model const *model,unsigned char
         part->shader_index=0;
     part->flags&=~2u;
     if (local) {
-        short *centroid_nodes[2];
-        centroid_nodes[0]=&part->centroid_primary_node_index;
-        centroid_nodes[1]=&part->centroid_secondary_node_index;
-        for (i=0;i<2;i++) {
-            short node=*centroid_nodes[i];
-            if (node!=-1 && (node<0 || node>=palette_count)) {reason="centroid node references a missing local bone";goto fail;}
-            if (node!=-1) *centroid_nodes[i]=palette[node];
+        short *centroid_nodes[] = { &part->centroid_primary_node_index, &part->centroid_secondary_node_index };
+        for (i = 0; i < NUMBEROF(centroid_nodes); i++) {
+            short node = *centroid_nodes[i];
+            if (node == NONE)
+                continue;
+            if (node < 0 || node >= palette_count) {
+                reason = "centroid node references a missing local bone";
+                goto fail;
+            }
+            *centroid_nodes[i] = palette[node];
         }
     }
     rasterizer_geometry_compress_vertices(_rasterizer_vertex_type_model_uncompressed,
@@ -359,11 +361,14 @@ int mcc_geometry_prepare(struct mcc_runtime *r) {
             new_parts=mcc_runtime_allocate(r,(uint32_t)block->count*sizeof(*new_parts));
             if (block->count && !new_parts) return mg_error(r,"no room for model part descriptors");
             for (p=0;p<block->count;p++) {
-                mcc_diagnostic_at(r,"geometries[%ld].parts[%ld] (shader index %u)",g,p,(unsigned)mg_u16(parts+p*0x84+4));
-                if (!mg_part(r,model,parts+p*0x84,(uint32_t)p,(uint32_t)block->count,&new_parts[p])) return 0;
-                if (new_parts[p].shader_index!=(short)mg_u16(parts+p*0x84+4))
+                unsigned char const *part = parts + p * 0x84;
+                unsigned shader = mg_u16(part + 4);
+                mcc_diagnostic_at(r,"geometries[%ld].parts[%ld] (shader index %u)",g,p,shader);
+                if (!mg_part(r, model, part, (uint32_t)block->count, &new_parts[p]))
+                    return 0;
+                if (new_parts[p].shader_index != (short)shader)
                     error(_error_silent,"MCC geometry: tag #%lu, geometry %ld, part %ld: missing material %u; using material 0 (appearance may differ)",
-                        (unsigned long)i,g,p,(unsigned)mg_u16(parts+p*0x84+4));
+                        (unsigned long)i,g,p,shader);
             }
             destination->address=new_parts;
             destination->definition=NULL;
@@ -443,26 +448,33 @@ static int mg_material_run_compare(void const *a,void const *b) {
     return x<y ? -1 : x>y;
 }
 
-/* Generic and Chicago BSP passes use the base vertex stream. Extra shader
- * layers can select a different pass, so only classify standalone shaders. */
+/* standalone generic and Chicago shaders draw from the base vertex stream.
+   Extra layers can select a pass that needs lightmap coordinates. */
 static int mg_unlightmapped_materials(struct mcc_runtime *r,
     struct structure_material const *materials, long count) {
     long i;
     int drawable = 0;
     for (i = 0; i < count; i++) {
-        struct structure_material const *m = &materials[i];
-        uint32_t handle = (uint32_t)m->shader.index;
+        struct structure_material const *material = &materials[i];
+        uint32_t handle = (uint32_t)material->shader.index;
         uint32_t index = handle & 0xffffu;
         unsigned char const *entry, *shader;
-        if (m->lightmap_vertices.count) return 0;
-        if (!m->surface_count) continue;
-        if (m->surface_count < 0 || m->vertices.count <= 0 || index >= r->report.tag_count) return 0;
+        uint32_t group;
+
+        if (material->lightmap_vertices.count)
+            return 0;
+        if (!material->surface_count)
+            continue;
+        if (material->surface_count < 0 || material->vertices.count <= 0 || index >= r->report.tag_count)
+            return 0;
         entry = r->tag_index + index * 0x20;
-        if (mg_u32(entry + 12) != handle ||
-            (mg_u32(entry) != 'sotr' && mg_u32(entry) != 'schi')) return 0;
+        group = mg_u32(entry);
+        if (mg_u32(entry + 12) != handle || (group != 'sotr' && group != 'schi'))
+            return 0;
         shader = mcc_runtime_pointer(r, mg_u32(entry + 0x14), 0x54);
-        /* Both tags have the extra_layers block at 0x48. */
-        if (!shader || mg_u32(shader + 0x48)) return 0;
+        /* (both wire formats store the extra_layers block at 0x48) */
+        if (!shader || mg_u32(shader + 0x48))
+            return 0;
         drawable = 1;
     }
     return drawable;
@@ -504,8 +516,7 @@ int mcc_geometry_bsp_load(struct mcc_runtime *r,uint32_t handle,uint32_t offset,
         materials=mg_bsp_pointer(address,size,(uint32_t)(uintptr_t)block->address,
             (uint32_t)block->count*sizeof(*materials));
         if (block->count && !materials) {mg_error(r,"material block address is outside the loaded BSP");goto fail;}
-        /* An MCC group can name a bitmap even when none of its passes has
-         * baked UVs. CPU lighting and validation use NONE for that layout. */
+        /* (CPU lighting and validation expect NONE when the group has no baked UVs) */
         if (lightmaps[l].bitmap_index >= 0 && mg_unlightmapped_materials(r, materials, block->count))
             lightmaps[l].bitmap_index = NONE;
         if (block->count) { runs[run_count].lightmap=l; runs[run_count].materials=materials; runs[run_count++].count=block->count; }

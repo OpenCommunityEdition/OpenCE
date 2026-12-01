@@ -31,8 +31,6 @@ struct gp_option
 };
 
 static wchar_t const *const gp_no_yes[2] = { L"NO", L"YES" };
-static wchar_t const *const gp_off_on[2] = { L"OFF", L"ON" };
-static char const *const gp_false_true[2] = { "false", "true" };
 static wchar_t const *const gp_sensitivity_names[10] =
 	{ L"1", L"2", L"3", L"4", L"5", L"6", L"7", L"8", L"9", L"10" };
 static char const *const gp_sensitivity_values[10] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" };
@@ -72,36 +70,36 @@ static wchar_t const *const gp_category_help[3] =
 
 static struct gp_option gp_options[GP_OPTIONS] =
 {
-	{ "profile.look_sensitivity", L"LOOK SENSITIVITY", 10, gp_sensitivity_names, gp_sensitivity_values,
+	{ "profile.look_sensitivity", L"SENSITIVITY", 10, gp_sensitivity_names, gp_sensitivity_values,
 		L"How fast the right stick turns the view.", 0, 0 },
-	{ "profile.invert_look", L"INVERT LOOK", 2, gp_no_yes, gp_false_true,
+	{ "profile.invert_look", L"INVERT LOOK", 2, gp_no_yes, settings_off_on_values,
 		L"Pushing the right stick up looks down.", 0, 0 },
-	{ "profile.flight_inversion", L"INVERT FLIGHT", 2, gp_no_yes, gp_false_true,
+	{ "profile.flight_inversion", L"INV. FLIGHT", 2, gp_no_yes, settings_off_on_values,
 		L"Flying vehicles pitch as aircraft do:\r\npushing up flies down.", 0, 0 },
-	{ "profile.autocenter", L"AUTO-CENTER LOOK", 2, gp_no_yes, gp_false_true,
+	{ "profile.autocenter", L"AUTO-CENTER", 2, gp_no_yes, settings_off_on_values,
 		L"Level the view while walking.", 0, 0 },
-	{ "profile.button_preset", L"BUTTON LAYOUT", 8, gp_layout_names, gp_layout_values,
+	{ "profile.button_preset", L"LAYOUT", 8, gp_layout_names, gp_layout_values,
 		L"Which of the controller's buttons does what\r\n(not the keyboard's: Controls Setup sets those).", 0, 0 },
-	{ "profile.joystick_preset", L"STICK LAYOUT", 4, gp_stick_names, gp_stick_values,
+	{ "profile.joystick_preset", L"STICKS", 4, gp_stick_names, gp_stick_values,
 		L"Which stick moves and which looks.", 0, 0 },
-	{ "profile.vibration", L"VIBRATION", 2, gp_off_on, gp_false_true, L"Rumble the controller.", 0, 0 },
-	{ "profile.ingame_help", L"IN-GAME HELP", 2, gp_off_on, gp_false_true,
+	{ "profile.vibration", L"VIBRATION", 2, settings_off_on_names, settings_off_on_values, L"Rumble the controller.", 0, 0 },
+	{ "profile.ingame_help", L"HINTS", 2, settings_off_on_names, settings_off_on_values,
 		L"Show the game's hints about its controls.", 0, 0 },
-	{ "display.menu_button_glyphs", L"MENU GLYPHS", 2, gp_off_on, gp_false_true,
+	{ "display.menu_button_glyphs", L"MENU GLYPHS", 2, settings_off_on_names, settings_off_on_values,
 		L"Use the selected keyboard/controller style in\r\nexisting PC-menu face-button legends.", 0, 0 },
-	{ "display.keyboard_glyphs", L"KEYBOARD GLYPHS", 2, gp_off_on, gp_false_true,
+	{ "display.keyboard_glyphs", L"KB GLYPHS", 2, settings_off_on_names, settings_off_on_values,
 		L"Opt in to automatic keyboard/mouse keycaps.\r\nRequires Auto Button Detection.", 0, 0 },
-	{ "input.auto_button_detection", L"AUTO BUTTON DETECTION", 2, gp_off_on, gp_false_true,
+	{ "input.auto_button_detection", L"AUTO DETECT", 2, settings_off_on_names, settings_off_on_values,
 		L"Detect controller artwork and, with Keyboard\r\nGlyphs enabled, follow keyboard/mouse activity.", 0, 0 },
-	{ "display.hud_button_style", L"BUTTON STYLE", 12, gp_manual_names, gp_manual_values,
+	{ "display.hud_button_style", L"STYLE", 12, gp_manual_names, gp_manual_values,
 		L"Manual style when auto detection is off.\r\nControllers need High-Res HUD.", 0, 0 },
-	{ "display.hud_button_style_xbox", L"BUTTON STYLE", 4, gp_xbox_names, gp_xbox_values,
+	{ "display.hud_button_style_xbox", L"STYLE", 4, gp_xbox_names, gp_xbox_values,
 		L"Preferred Xbox artwork for automatic detection.\r\nRequires High-Res HUD in Graphics.", 0, 0 },
-	{ "display.hud_button_style_ps", L"BUTTON STYLE", 4, gp_ps_names, gp_ps_values,
+	{ "display.hud_button_style_ps", L"STYLE", 4, gp_ps_names, gp_ps_values,
 		L"Preferred PlayStation artwork for auto detection.\r\nRequires High-Res HUD in Graphics.", 0, 0 },
-	{ "display.hud_button_style_switch", L"BUTTON STYLE", 3, gp_switch_names, gp_switch_values,
+	{ "display.hud_button_style_switch", L"STYLE", 3, gp_switch_names, gp_switch_values,
 		L"Preferred Switch artwork for automatic detection.\r\nRequires High-Res HUD in Graphics.", 0, 0 },
-	{ "display.hud_bumper_style", L"BUMPER STYLE", 2, gp_bumper_names, gp_bumper_values,
+	{ "display.hud_bumper_style", L"BUMPERS", 2, gp_bumper_names, gp_bumper_values,
 		L"Original: black/white buttons. Modern: LB/RB.\r\nKept when automatic detection is on.", 0, 0 },
 	{ "input.left_stick_dead_zone", L"LEFT STICK", 12, gp_dead_names, gp_dead_values,
 		L"How far the left stick moves before you move.\r\nDefault: the game's own, 27%.", 0, 0 },
@@ -110,13 +108,6 @@ static struct gp_option gp_options[GP_OPTIONS] =
 };
 
 static wchar_t const *const gp_player_names[4] = { L"P1", L"P2", L"P3", L"P4" };
-static wchar_t const *const gp_short_labels[GP_OPTIONS] =
-{
-	L"SENSITIVITY", L"INVERT LOOK", L"INV. FLIGHT", L"AUTO-CENTER", L"LAYOUT", L"STICKS", L"VIBRATION",
-	L"HINTS", L"MENU GLYPHS", L"KB GLYPHS", L"AUTO DETECT", L"STYLE", L"STYLE", L"STYLE", L"STYLE",
-	L"BUMPERS", L"LEFT STICK", L"RIGHT STICK"
-};
-
 static struct
 {
 	boolean active;
@@ -209,15 +200,6 @@ static short gp_slider_x(short code)
 static short gp_option_page(short index)
 {
 	return index < 8 ? 0 : index < 16 ? 2 : 3;
-}
-
-static void gp_widen(char const *text, wchar_t *wide, short size)
-{
-	short index;
-
-	for (index = 0; text[index] && index < size - 1; index++)
-		wide[index] = (wchar_t)(unsigned char)text[index];
-	wide[index] = 0;
 }
 
 static short gp_value_find(struct gp_option const *option, char const *text)
@@ -401,26 +383,11 @@ static void gp_focus(struct widget_instance *screen, short column, short index)
 {
 	struct widget_instance *options = named(screen, "gamepad_setup_options", 0);
 	struct widget_instance *list = gp_list(screen, column);
-	struct widget_instance *row;
-	short at;
 
 	if (!options || !list || !list->child)
 		return;
-	row = list->child;
-	for (at = 0; row->next && at < index; row = row->next)
-		at++;
-	list->focused_child = row;
-	list->parameters.list.selected_index = at;
+	settings_focus_row(list, index);
 	options->focused_child = list;
-}
-
-static struct widget_instance *gp_row_spinner(struct widget_instance *row)
-{
-	struct widget_instance *child;
-
-	for (child = row->child; child && child->type != 2; child = child->next)
-		;
-	return child;
 }
 
 /* a list's rows made again when its page's are not those it has */
@@ -516,14 +483,14 @@ static wchar_t const *gp_row_text(short column, short index, boolean spinner)
 		controller_device_get(gp.port, &device);
 		name = pad_editor.capturing == action && pad_editor.port == gp.port ? "PRESS A BUTTON" :
 			controller_remap_button_name(pad_editor.buttons[gp.port][action], device.family);
-		gp_widen(name, shown, NUMBEROF(shown));
+		text_to_wide(name, shown, NUMBEROF(shown));
 		usnprintf(gp_text, NUMBEROF(gp_text) - 1, L"%s: %s", pad_action_labels[action], shown);
 	}
 	else if (code > GP_CATEGORY && code < GP_PLAYER)
 		usnprintf(gp_text, NUMBEROF(gp_text) - 1, L"%s", gp_category_names[code - GP_CATEGORY - 1]);
 	else
 	{
-		wchar_t const *label = code == GP_PLAYER ? L"PLAYER" : code == GP_GROUP ? L"SHOW" : gp_short_labels[code];
+		wchar_t const *label = code == GP_PLAYER ? L"PLAYER" : code == GP_GROUP ? L"SHOW" : gp_options[code].label;
 		wchar_t const *const *values;
 		short count;
 		short *value;
@@ -576,7 +543,7 @@ static wchar_t const *gp_help_text(struct widget_instance *screen)
 	else if (code < GP_CATEGORY)
 		ustrncpy(help, gp_options[code].help, NUMBEROF(help) - 1);
 	if (caption[0])
-		gp_widen(caption, help, NUMBEROF(help));
+		text_to_wide(caption, help, NUMBEROF(help));
 	help[NUMBEROF(help) - 1] = 0;
 	if (gp.footer_help && gp.page != 0)
 	{
@@ -607,9 +574,9 @@ wchar_t const *pc_menu_gamepad_text(struct widget_instance *widget)
 		if (!row || !row->parent || !row->parent->name)
 			return NULL;
 		if (!strcmp(row->parent->name, "gamepad_avail_list"))
-			return gp_row_text(0, sibling_index(row), gp_row_spinner(row) != NULL);
+			return gp_row_text(0, sibling_index(row), row_spinner(row) != NULL);
 		if (!strcmp(row->parent->name, "gamepad_used_list"))
-			return gp_row_text(1, sibling_index(row), gp_row_spinner(row) != NULL);
+			return gp_row_text(1, sibling_index(row), row_spinner(row) != NULL);
 		return NULL;
 	}
 	if (!strcmp(widget->name, "gamepad_used_label"))
@@ -663,7 +630,7 @@ void pc_menu_gamepad_update(struct widget_instance *options)
 		for (index = 0, row = gp_list(screen, column)->child;
 			row && index < gp.built_count[column]; row = row->next, index++)
 		{
-			struct widget_instance *spinner = gp_row_spinner(row);
+			struct widget_instance *spinner = row_spinner(row);
 			wchar_t const *const *values;
 			short count;
 			short *value;
@@ -710,7 +677,7 @@ void pc_menu_gamepad_update(struct widget_instance *options)
 
 		for (index = 0, row = gp_list(screen, column)->child; row; row = row->next, index++)
 		{
-			struct widget_instance *spinner = gp_row_spinner(row);
+			struct widget_instance *spinner = row_spinner(row);
 			wchar_t const *const *values;
 			short count;
 			short *value;
@@ -933,7 +900,7 @@ short pc_menu_gamepad_function(struct widget_instance *widget, word function)
 
 	if (!screen->name || strcmp(screen->name, "gamepad_setup_screen"))
 		return NONE;
-	if (function == 129)
+	if (function == _halo_pc_function_gamepad_init)
 	{
 		struct widget_instance *avail = named(widget, "gamepad_avail_list", 0);
 		struct widget_instance *used = named(widget, "gamepad_used_list", 0);
@@ -964,14 +931,14 @@ short pc_menu_gamepad_function(struct widget_instance *widget, word function)
 		gp_pad_init();
 		gp.active = TRUE;
 	}
-	else if (function == 130)
+	else if (function == _halo_pc_function_gamepad_dispose)
 	{
 		gp.active = FALSE;
 		gp.screen = NULL;
 		pad_editor.capturing = pad_editor.proposed = NONE;
 		controller_remap_capture_end();
 	}
-	else if (function == 131)
+	else if (function == _halo_pc_function_gamepad_ok)
 	{
 		boolean saved = gp_save(widget);
 
@@ -987,7 +954,7 @@ short pc_menu_gamepad_function(struct widget_instance *widget, word function)
 		}
 		return saved;
 	}
-	else if (function == 132)
+	else if (function == _halo_pc_function_gamepad_activate)
 	{
 		if (gp.active)
 			gp_activate(widget);
@@ -1003,8 +970,8 @@ void custom_edition_menu_widget_deleted(struct widget_instance *widget)
 
 	if (ce_audio_list == widget)
 		ce_audio_list = NULL;
-	if (widget == audio_entries[0])
-		audio_entries[0] = NULL;
+	if (widget == audio_entry)
+		audio_entry = NULL;
 	for (index = 0; index < VIDEO_ENTRIES; index++)
 	{
 		if (video_entries[index] == widget)

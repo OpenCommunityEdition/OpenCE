@@ -2251,19 +2251,6 @@ static boolean color_choose(void);
 static void color_list_update(struct widget_instance *list);
 static void hide_row_arrows(struct widget_instance *list);
 
-/* port: a Custom Edition map's colour screen runs Halo PC's own functions
-(61 on creation, 63 on OK, and the Xbox's game data update), which the
-port's colour screen's functions stand in for */
-boolean pc_menu_color_initialize(struct widget_instance *list)
-{
-	return color_list_initialize(list);
-}
-
-boolean pc_menu_color_choose(void)
-{
-	return color_choose();
-}
-
 void pc_menu_color_update(struct widget_instance *list)
 {
 	color_list_update(list);
@@ -2943,29 +2930,6 @@ static boolean controls_back(struct widget_instance *widget, boolean *widget_del
 	return TRUE;
 }
 
-/* port: "controls screen init" and "controls screen change set" for a map's
-own controls screen (ui_widget_event_handler_functions.c: Halo PC's 113 and 127) */
-/* port: Halo PC's controls screen's back handler (152): cancels a key being set, else goes back */
-boolean pc_menu_controls_back(struct widget_instance *widget, boolean *widget_deleted)
-{
-	return controls_back(widget, widget_deleted);
-}
-
-boolean pc_menu_controls_load(void)
-{
-	return controls_load(FALSE);
-}
-
-boolean pc_menu_controls_save(void)
-{
-	return controls_save();
-}
-
-boolean pc_menu_controls_defaults(void)
-{
-	return controls_load(TRUE);
-}
-
 /* port: the string of a map's own action label (its list, in the map's
 tag) for each of controls[], in order; NONE where it has none */
 static short const control_label_strings[] =
@@ -3045,16 +3009,10 @@ static void controls_update(struct widget_instance *list)
 	}
 }
 
-/* port: "controls update menu" and "controls begin binding" for a map's own
-controls screen (ui_widget_event_handler_functions.c: Halo PC's 43 and 115) */
+/* the map's controls screen uses its own action labels */
 void pc_menu_controls_update(struct widget_instance *list)
 {
 	controls_update(list);
-}
-
-boolean pc_menu_controls_begin_binding(struct widget_instance *widget)
-{
-	return control_capture_begin(widget);
 }
 
 #include "controller_remap_menu.inl"
@@ -10067,9 +10025,7 @@ void pc_menu_map_list_update(struct widget_instance *widget)
 /* port: the menus' gametype list, for a map's own gametype screen */
 boolean pc_menu_gametype_list_initialize(struct widget_instance *list)
 {
-	boolean result;
-	result = gametype_list_initialize(list);
-	return result;
+	return gametype_list_initialize(list);
 }
 /* port: the menus' gametype list, for a map's own gametype screen */
 void pc_menu_gametype_list_update(struct widget_instance *list)
@@ -10106,13 +10062,10 @@ boolean pc_menu_activate_screen(
 	struct event_record *event,
 	boolean *widget_deleted)
 {
-	struct widget_instance *top = widget;
 	boolean deleted = FALSE;
 	boolean found;
 
-	while (top->parent)
-		top = top->parent;
-	found = ui_widget_port_dispatch_event(top, EVENT_CUSTOM_ACTIVATION, event_controller(widget, event), &deleted);
+	found = ui_widget_port_dispatch_event(screen_of(widget), EVENT_CUSTOM_ACTIVATION, event_controller(widget, event), &deleted);
 	if (deleted)
 		*widget_deleted = TRUE;
 	return found;
@@ -10163,3 +10116,5 @@ boolean pc_menu_team_choose(struct widget_instance *widget, struct event_record 
 		return pc_menu_team_set(widget, event, 0);
 	return campaign_fail();
 }
+
+#include "custom_edition_menu_events.inl"

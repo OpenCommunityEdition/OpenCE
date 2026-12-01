@@ -2604,16 +2604,8 @@ static __inline boolean widget_instance_can_handle_events(
 	return FALSE;
 }
 
-/* port: a label in the PC version's lists (port/assets/menus): an item that
-takes no events and has nothing in it that does, which its game passes over
-(its rows of settings take none themselves, but their spinners do), or one
-hidden (a list's rows past its items: port/linux/game/menu_functions.c) or
-disabled (the server browser's column titles, which sort nothing) */
-/* port: pulls the arrows of the Gamepads screen's sliders this many units toward each other, and narrows
-their text to match (the donor spinner's arrows are far apart for a column this narrow) */
+/* port: room for the text in the narrower Gamepads columns of a map's controls screen */
 #define GAMEPAD_TEXT_MARGIN 27
-short pc_menu_gamepad_arrow_pull(struct widget_instance *spinner);
-#define GAMEPAD_ARROW_PULL pc_menu_gamepad_arrow_pull(widget)
 
 static boolean ui_widget_port_gamepad_spinner(
 	struct widget_instance *widget)
@@ -2624,6 +2616,11 @@ static boolean ui_widget_port_gamepad_spinner(
 		(!strcmp(list->name, "gamepad_avail_list") || !strcmp(list->name, "gamepad_used_list"));
 }
 
+/* port: a label in the PC version's lists (port/assets/menus): an item that
+takes no events and has nothing in it that does, which its game passes over
+(its rows of settings take none themselves, but their spinners do), or one
+hidden (a list's rows past its items: port/linux/game/menu_functions.c) or
+disabled (the server browser's column titles, which sort nothing) */
 static boolean widget_instance_port_is_label(
 	struct widget_instance *widget)
 {
@@ -5523,6 +5520,7 @@ static void widget_instance_render_text_box(
 	long search_index;
 	long font_index;
 	short justification;
+	boolean gamepad_label;
 	real alpha_modifier;
 	real color_alpha;
 	real_argb_color color;
@@ -5532,7 +5530,7 @@ static void widget_instance_render_text_box(
 	if (definition->text_label_string_list.index != NONE)
 	{
 		short string_list_index;
-		wchar_t *string;
+		wchar_t const *string;
 		unsigned long length;
 
 		if (widget->parameters.text_box.string_list_index == NONE)
@@ -5540,20 +5538,25 @@ static void widget_instance_render_text_box(
 		else
 			string_list_index = widget->parameters.text_box.string_list_index;
 		string = widget == ui_widget_port_error_text_box && ui_widget_port_error_text ?
-			(wchar_t *)ui_widget_port_error_text :
+			ui_widget_port_error_text :
 			unicode_string_list_get_string(definition->text_label_string_list.index, string_list_index);
 		/* port: the description of a spinner's extra item */
 		if (string_list_index >= SPINNER_EXTRA_DESCRIPTION_BASE &&
 			string_list_index < SPINNER_EXTRA_DESCRIPTION_BASE + (short)NUMBEROF(kills_to_win_extra_descriptions))
 		{
-			string = (wchar_t *)kills_to_win_extra_descriptions[string_list_index - SPINNER_EXTRA_DESCRIPTION_BASE];
+			string = kills_to_win_extra_descriptions[string_list_index - SPINNER_EXTRA_DESCRIPTION_BASE];
 		}
-		if (custom_edition_menu_widget(widget) && string_list_index >= PORT_ROW_TEXT_BASE && ui_widget_port_row_text(string_list_index))
-			string = (wchar_t *)ui_widget_port_row_text(string_list_index);
+		/* port: a staged settings row can supply its own label or description */
+		if (custom_edition_menu_widget(widget) && string_list_index >= PORT_ROW_TEXT_BASE)
+		{
+			wchar_t const *row_text = ui_widget_port_row_text(string_list_index);
+			if (row_text)
+				string = row_text;
+		}
 		if (custom_edition_menu_widget(widget) && string_list_index >= CONTROL_LABEL_BASE &&
 			string_list_index < CONTROL_LABEL_BASE + (short)NUMBEROF(control_labels))
 		{
-			string = (wchar_t *)control_labels[string_list_index - CONTROL_LABEL_BASE];
+			string = control_labels[string_list_index - CONTROL_LABEL_BASE];
 		}
 		/* port: a string list index past its strings gives no string: shown
 		empty (named in the log, to find what sets the index) */
@@ -5561,7 +5564,7 @@ static void widget_instance_render_text_box(
 		{
 			error(_error_silent, "text box '%s': no string at index %d of its list",
 				widget->name ? widget->name : "?", (long)string_list_index);
-			string = (wchar_t *)L"";
+			string = L"";
 		}
 		length = ustrlen(string);
 		widget->parameters.text_box.text = pool_resize_pointer(
@@ -5580,8 +5583,8 @@ static void widget_instance_render_text_box(
 			widget->parameters.text_box.text = L"<out of memory>";
 		}
 	}
+	/* port: the Gamepads page supplies its own labels for the current bindings */
 	{
-		extern wchar_t const *pc_menu_gamepad_text(struct widget_instance *widget);
 		wchar_t const *port_text = pc_menu_gamepad_text(widget);
 
 		if (port_text)
@@ -5639,7 +5642,9 @@ static void widget_instance_render_text_box(
 		return;
 	}
 	justification = definition->justification;
-	if (custom_edition_menu_widget(widget) && widget->name && !strcmp(widget->name, "gamepad_item_label"))
+	/* port: the Gamepads columns left-align and indent the map's labels */
+	gamepad_label = custom_edition_menu_widget(widget) && widget->name && !strcmp(widget->name, "gamepad_item_label");
+	if (gamepad_label)
 		justification = _text_justification_left;
 	if (justification < 0 || justification >= NUMBER_OF_TEXT_JUSTIFICATIONS)
 	{
@@ -5678,7 +5683,7 @@ static void widget_instance_render_text_box(
 			color_alpha = color.alpha;
 		}
 	}
-	if (custom_edition_menu_widget(widget) && widget->name && !strcmp(widget->name, "gamepad_item_label"))
+	if (gamepad_label)
 		bounds.x0 += GAMEPAD_TEXT_MARGIN;
 	/* port: a colour of the port's for the text (its alpha the box's) */
 	pc_menu_text_color(widget, &color);
@@ -5790,11 +5795,14 @@ static void widget_instance_render_spinner_list(
 	long footer_frame_index = 0;
 	real alpha_modifier = widget_instance_get_cumulative_alpha_modifier(widget);
 	short last_list_tab_direction;
+	short arrow_inset;
 	struct bitmap_data *bitmap;
 	rectangle2d bounds;
 
 	if (!widget->visible)
 		return;
+	/* port: the arrows and text share the inset for this Gamepads row */
+	arrow_inset = ui_widget_port_gamepad_spinner(widget) ? pc_menu_gamepad_arrow_pull(widget) : 0;
 	last_list_tab_direction = widget->parameters.list.last_list_tab_direction;
 	if (last_list_tab_direction)
 	{
@@ -5824,11 +5832,8 @@ static void widget_instance_render_spinner_list(
 
 		csmemset(&parameters, 0, sizeof(parameters));
 		bounds = definition->list_header_bounds;
-		if (ui_widget_port_gamepad_spinner(widget))
-		{
-			bounds.x0 += GAMEPAD_ARROW_PULL;
-			bounds.x1 += GAMEPAD_ARROW_PULL;
-		}
+		bounds.x0 += arrow_inset;
+		bounds.x1 += arrow_inset;
 		/* port: a spinner with extra items is wider, to the left, its arrow
 		with it */
 		if (spinner_string_list_extra_count(definition->text_label_string_list.index))
@@ -5860,11 +5865,8 @@ static void widget_instance_render_spinner_list(
 
 		csmemset(&parameters, 0, sizeof(parameters));
 		bounds = definition->list_footer_bounds;
-		if (ui_widget_port_gamepad_spinner(widget))
-		{
-			bounds.x0 -= GAMEPAD_ARROW_PULL;
-			bounds.x1 -= GAMEPAD_ARROW_PULL;
-		}
+		bounds.x0 -= arrow_inset;
+		bounds.x1 -= arrow_inset;
 		bounds.x0 += offset.x;
 		bounds.y0 += offset.y;
 		bounds.x1 += offset.x;
@@ -5885,12 +5887,13 @@ static void widget_instance_render_spinner_list(
 		if (definition->text_label_string_list.index != NONE)
 		{
 			short string_index = widget->parameters.list.selected_index;
-			wchar_t *string = ui_widget_port_spinner_string(widget, string_index) ?
-				(wchar_t *)ui_widget_port_spinner_string(widget, string_index) : spinner_string_list_get_string(
-				definition->text_label_string_list.index,
-				string_index);
-			unsigned long length = ustrlen(string);
+			/* port: a settings spinner can supply values outside the map's string list */
+			wchar_t const *string = ui_widget_port_spinner_string(widget, string_index);
+			unsigned long length;
 
+			if (!string)
+				string = spinner_string_list_get_string(definition->text_label_string_list.index, string_index);
+			length = ustrlen(string);
 			item_text = pool_new_pointer(
 				widget_memory_pool,
 				2 * length + 2,
@@ -5988,11 +5991,8 @@ static void widget_instance_render_spinner_list(
 						color_alpha = color.alpha;
 					}
 				}
-				if (ui_widget_port_gamepad_spinner(widget))
-				{
-					bounds.x0 += GAMEPAD_ARROW_PULL;
-					bounds.x1 -= GAMEPAD_ARROW_PULL;
-				}
+				bounds.x0 += arrow_inset;
+				bounds.x1 -= arrow_inset;
 				color.alpha = text_alpha_modifier * color_alpha;
 				if (TEST_FLAG(
 						definition->text_box_flags,

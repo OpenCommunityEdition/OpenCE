@@ -734,10 +734,10 @@ Mesa. To stop this, set the environment variable `mesa_glthread=false`.
 ## MCC maps
 
 Halo 1 MCC packages use a separate `mcc_maps` folder and MCC-owned readers,
-conversion, rendering and script adapters. Desktop builds can discover installed
-Steam Workshop packages when **WORKSHOP MAPS** is enabled; Android and browsers
-import local packages. **CAMPAIGN MISSIONS** enables explicit campaign manifests,
-mission ordering and host-controlled progression. These options default off.
+conversion, rendering and script adapters. On desktop, **Steam Discovery** finds
+installed Workshop packages. Android and browsers can import local packages.
+**Campaign Missions** uses a campaign's authored mission order. In co-op the host
+advances the campaign. Both settings are on by default and respect saved choices.
 See [MCC maps](../../docs/mcc_maps.md) for supported formats, resources and limits,
 [MCC previews](../../docs/reading/mcc_level_previews.md) for menu discovery, and
 [browser imports](../../docs/reading/browser_imports.md) for browser storage.

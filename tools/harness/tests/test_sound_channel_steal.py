@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run
-from harness.audio import class_table, manager_types
+from harness import CHECK_FAILED, build, run
+from harness.audio import channel_selection
 
 CASES = ["music-kept", "speech-kept", "music-takes-effects-channel", "effects-as-before",
          "combat-chatter", "chatter-can-be-preempted", "scripted-classes", "protected-priorities"]
@@ -16,27 +16,14 @@ NEGATIVE_CONTROLS = {
 }
 
 
-def generated(fault=None):
-    manager = read("source/sound/sound_manager.c")
-    code = "\n".join(function(manager, name) for name in
-                     ["sound_valid_for_channel", "sound_class_is_music_or_scripted_dialogue", "sound_preempts_sound",
-                      "sound_find_best_channel"])
-    if fault:
-        code = mutated(code, *fault)
-    types = manager_types() + enum_with(manager[manager.index("/* ---------- constants */"):],
-                                        "_sound_channel_3d_bit") + "\n"
-    return (("types.inc", types), ("classes.inc", class_table()), ("under_test.inc", code))
-
-
 @pytest.mark.parametrize("case", CASES)
 def test_case(case):
-    status, output = run(build("sound_channel_steal", generated()), case)
+    status, output = run(build("sound_channel_steal", channel_selection()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize("control", NEGATIVE_CONTROLS)
 def test_negative_control(control):
     fault, case = NEGATIVE_CONTROLS[control]
-    status, output = run(build("sound_channel_steal", generated(fault)), case)
+    status, output = run(build("sound_channel_steal", channel_selection(fault)), case)
     assert status == CHECK_FAILED, f"{control} escaped {case}: {output}"
-

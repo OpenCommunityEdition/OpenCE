@@ -29,15 +29,65 @@ static short mouse_step_nearest(double value)
 	return best;
 }
 
-static struct widget_instance *mouse_list_of(struct widget_instance *widget)
+/* a list receives its created event before it has been linked to its screen */
+static struct widget_instance *settings_list(struct widget_instance *widget, char const *screen_name,
+	char const *list_name)
 {
-	struct widget_instance *top;
+	struct widget_instance *screen;
 
-	/* (its created event runs before the screen has the list among its children) */
-	if (!strcmp(widget->name, "mouse_options_menu"))
+	if (!strcmp(widget->name, list_name))
 		return widget;
-	top = screen_of(widget);
-	return !strcmp(top->name, "mouse_settings_screen") ? named(top, "mouse_options_menu", 0) : NULL;
+	screen = screen_of(widget);
+	return !strcmp(screen->name, screen_name) ? named(screen, list_name, 0) : NULL;
+}
+
+static struct widget_instance *settings_button_bar(struct widget_instance *list,
+	struct widget_instance const *source, char const *name)
+{
+	struct widget_instance *bar = named(list, name, 0);
+
+	/* (named searches descendants, but staged rows must be siblings of the button bar) */
+	return source && source->parent == list && bar && bar->parent == list && bar->previous ? bar : NULL;
+}
+
+static void settings_focus_row(struct widget_instance *list, short focus)
+{
+	struct widget_instance *row = list->child;
+	short index;
+
+	for (index = 0; row && row->next && index < focus; index++)
+		row = row->next;
+	list->focused_child = row;
+	list->parameters.list.selected_index = index;
+}
+
+/* new rows are staged between the old page and its button bar so a failed allocation
+leaves the page and its focus intact */
+static void settings_discard_rows(struct widget_instance *list, struct widget_instance *last_old,
+	struct widget_instance *bar)
+{
+	struct widget_instance *row;
+
+	while ((row = last_old ? last_old->next : list->child) != bar)
+		ui_widget_delete(row);
+}
+
+static void settings_replace_rows(struct widget_instance *list, struct widget_instance *last_old,
+	short focus, boolean keep_non_options)
+{
+	struct widget_instance *first_new = last_old->next;
+	struct widget_instance *row = list->child;
+
+	while (row != first_new)
+	{
+		struct widget_instance *next = row->next;
+
+		/* (the audio menu keeps the map's controls outside its option rows) */
+		if (!keep_non_options || strncmp(row->name, "op_", 3) == 0)
+			ui_widget_delete(row);
+		row = next;
+	}
+	settings_focus_row(list, focus);
 }
 
 extern struct widget_instance *ui_widget_port_inject_row(struct widget_instance *source,
@@ -71,7 +121,8 @@ static void mouse_inject(struct widget_instance *list)
 	struct widget_instance *bar = named(list, "mouse_button_bar", 0);
 	struct widget_instance *last_old;
 
-	if (!invert || !horizontal || !bar || named(list, "op_invert_vertical", 1))
+	if (!invert || invert->parent != list || !horizontal || horizontal->parent != list ||
+		!bar || bar->parent != list || named(list, "op_invert_vertical", 1))
 		return;
 	last_old = bar->previous;
 	if (!ui_widget_port_inject_row(invert, bar, (short)(invert->vertical_offset + 30), L"AIM ASSIST:",
@@ -84,11 +135,8 @@ static void mouse_inject(struct widget_instance *list)
 	return;
 
 failed:
-	/* Leave the original controls and focus intact if any clone failed. */
-	while (last_old ? last_old->next != bar : list->child != bar)
-		ui_widget_delete(last_old ? last_old->next : list->child);
+	settings_discard_rows(list, last_old, bar);
 }
-
 
 static void mouse_extra_show(struct widget_instance *list, boolean defaults)
 {
@@ -206,17 +254,18 @@ static void mouse_save(struct widget_instance *list)
 /* NONE if the function is not this screen's, else its result */
 short pc_menu_mouse_function(struct widget_instance *widget, word function)
 {
-	struct widget_instance *list = mouse_list_of(widget);
+	struct widget_instance *list = settings_list(widget, "mouse_settings_screen", "mouse_options_menu");
 
 	if (!list)
 		return NONE;
-	if (function == 121)
+	if (function == _halo_pc_function_mouse_init)
+	{
 		mouse_inject(list);
-	if (function == 121)
 		mouse_show(list, FALSE);
-	else if (function == 122)
+	}
+	else if (function == _halo_pc_function_mouse_ok)
 		mouse_save(list);
-	else if (function == 133)
+	else if (function == _halo_pc_function_mouse_defaults)
 		mouse_show(list, TRUE);
 	else
 		return NONE;
@@ -228,9 +277,7 @@ screen's, its rows are rebuilt as copies of the volume row (the map's own rows a
 main one, and Sound Processing, opened from an entry row at the end of the main page. */
 int platform_audio_devices(int recording, char (*names)[128], int maximum);
 
-#define AUDIO_DEVICE_MAX 16
 #define AUDIO_MAX 16
-#define AUDIO_ENTRIES 1
 /* the distance between rows (a guess: nine rows must fit above the description) */
 #define AUDIO_ROW_PITCH 28
 
@@ -241,7 +288,7 @@ enum
 	AUDIO_CHOICES
 };
 
-struct audio_row
+struct settings_row
 {
 	char const *key;
 	wchar_t const *label;
@@ -249,10 +296,12 @@ struct audio_row
 	short page;
 };
 
-static struct audio_row const audio_rows[AUDIO_CHOICES] =
+static struct settings_row const audio_rows[AUDIO_CHOICES] =
 {
-	{ "audio.output_device", L"OUTPUT DEVICE:", L"Where the game's sound and the voices play.", 0 },
-	{ "audio.input_device", L"INPUT DEVICE:", L"The microphone voice chat listens to.", 0 },
+	{ "audio.output_device", L"OUTPUT DEVICE:",
+		L"Where the game's sound and voices play.\r\nDefault uses your system's output device.", 0 },
+	{ "audio.input_device", L"INPUT DEVICE:",
+		L"The microphone voice chat listens to.\r\nDefault uses your system's microphone.", 0 },
 	{ "audio.volume", L"MASTER VOLUME:", L"The volume of everything.", 0 },
 	{ "audio.music_volume", L"MUSIC VOLUME:", L"The music's volume.", 0 },
 	{ "audio.effects_volume", L"EFFECTS VOLUME:", L"The volume of every other sound: effects and\r\nspeech.", 0 },
@@ -273,10 +322,10 @@ static struct audio_row const audio_rows[AUDIO_CHOICES] =
 static wchar_t const *const audio_entry_label = L"SOUND PROCESSING:";
 static wchar_t const *const audio_entry_help =
 	L"Directional sound, reverb and how sounds are\r\nconverted to the output's rate. Step it to open.";
-static wchar_t const *const audio_open_names[2] = { L"OPEN", L"OPEN" };
+static wchar_t const *const settings_open_names[2] = { L"OPEN", L"OPEN" };
 
-static wchar_t const *const audio_off_on_names[2] = { L"OFF", L"ON" };
-static char const *const audio_off_on_values[2] = { "false", "true" };
+static wchar_t const *const settings_off_on_names[2] = { L"OFF", L"ON" };
+static char const *const settings_off_on_values[2] = { "false", "true" };
 static wchar_t const *const audio_voice_names[3] = { L"PUSH TO TALK", L"OPEN MIC", L"OFF" };
 static char const *const audio_voice_values[3] = { "push_to_talk", "open_mic", "off" };
 static wchar_t const *const audio_resampler_names[3] = { L"SINC", L"LINEAR", L"XBOX" };
@@ -286,12 +335,9 @@ static wchar_t const *const audio_volume_names[11] =
 static char const *const audio_volume_values[11] =
 	{ "0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1" };
 
-/* the output and input devices SDL finds, after SYSTEM DEFAULT */
-static char audio_device_real[2][AUDIO_DEVICE_MAX][128];
-static char const *audio_device_real_pointers[2][AUDIO_DEVICE_MAX];
-static wchar_t audio_device_shown[2][AUDIO_DEVICE_MAX][32];
-static wchar_t const *audio_device_pointers[2][AUDIO_DEVICE_MAX];
-static short audio_device_count[2];
+/* the output and input devices SDL finds, after the system default */
+static char audio_device_real[2][AUDIO_MAX][128];
+static wchar_t audio_device_shown[2][AUDIO_MAX][32];
 
 struct audio_choice
 {
@@ -307,20 +353,18 @@ static struct audio_choice audio_choices[AUDIO_CHOICES];
 static struct widget_instance audio_template;
 static struct widget_instance *ce_audio_list;
 static short audio_page;
-static struct widget_instance *audio_entries[AUDIO_ENTRIES];
+static struct widget_instance *audio_entry;
 
-static void audio_device_read(short recording)
+static void audio_device_read(struct audio_choice *choice, short recording)
 {
-	short added, index, at;
+	int added;
+	short index, at;
 
-	strcpy(audio_device_real[recording][0], "default");
-	ustrncpy(audio_device_shown[recording][0], L"SYSTEM DEFAULT", 31);
-	audio_device_shown[recording][0][31] = 0;
-	added = (short)platform_audio_devices(recording, audio_device_real[recording] + 1, AUDIO_DEVICE_MAX - 1);
-	if (added < 0)
-		added = 0;
-	if (added > AUDIO_DEVICE_MAX - 1)
-		added = AUDIO_DEVICE_MAX - 1;
+	choice->real[0] = "default";
+	choice->shown[0] = L"DEFAULT";
+	added = platform_audio_devices(recording, audio_device_real[recording] + 1, AUDIO_MAX - 1);
+	added = PIN(added, 0, AUDIO_MAX - 1);
+	choice->count = (short)(added + 1);
 	for (index = 1; index <= added; index++)
 	{
 		char const *name = audio_device_real[recording][index];
@@ -335,13 +379,9 @@ static void audio_device_read(short recording)
 		audio_device_shown[recording][index][at] = 0;
 		if (strlen(name) > 18)
 			ustrncpy(audio_device_shown[recording][index] + 15, L"...", 4);
+		choice->shown[index] = audio_device_shown[recording][index];
+		choice->real[index] = name;
 	}
-	for (index = 0; index <= added; index++)
-	{
-		audio_device_pointers[recording][index] = audio_device_shown[recording][index];
-		audio_device_real_pointers[recording][index] = audio_device_real[recording][index];
-	}
-	audio_device_count[recording] = (short)(added + 1);
 }
 
 static void audio_choice_set(struct audio_choice *choice, wchar_t const *const *shown, char const *const *real,
@@ -359,60 +399,31 @@ static void audio_choice_set(struct audio_choice *choice, wchar_t const *const *
 
 static void audio_choices_read(void)
 {
-	short recording;
-
 	memset(audio_choices, 0, sizeof(audio_choices));
-	for (recording = 0; recording < 2; recording++)
-	{
-		audio_device_read(recording);
-		audio_choice_set(&audio_choices[recording ? A_INPUT : A_OUTPUT], audio_device_pointers[recording],
-			audio_device_real_pointers[recording], audio_device_count[recording]);
-	}
+	audio_device_read(&audio_choices[A_OUTPUT], FALSE);
+	audio_device_read(&audio_choices[A_INPUT], TRUE);
 	audio_choice_set(&audio_choices[A_MASTER], audio_volume_names, audio_volume_values, 11);
 	audio_choice_set(&audio_choices[A_MUSIC], audio_volume_names, audio_volume_values, 11);
 	audio_choice_set(&audio_choices[A_EFFECTS], audio_volume_names, audio_volume_values, 11);
 	audio_choice_set(&audio_choices[A_VOICE_VOLUME], audio_volume_names, audio_volume_values, 11);
-	audio_choice_set(&audio_choices[A_SOUND], audio_off_on_names, audio_off_on_values, 2);
+	audio_choice_set(&audio_choices[A_SOUND], settings_off_on_names, settings_off_on_values, 2);
 	audio_choice_set(&audio_choices[A_VOICE_CHAT], audio_voice_names, audio_voice_values, 3);
-	audio_choice_set(&audio_choices[A_REVERB], audio_off_on_names, audio_off_on_values, 2);
-	audio_choice_set(&audio_choices[A_HRTF], audio_off_on_names, audio_off_on_values, 2);
+	audio_choice_set(&audio_choices[A_REVERB], settings_off_on_names, settings_off_on_values, 2);
+	audio_choice_set(&audio_choices[A_HRTF], settings_off_on_names, settings_off_on_values, 2);
 	audio_choice_set(&audio_choices[A_RESAMPLER], audio_resampler_names, audio_resampler_values, 3);
-	audio_choice_set(&audio_choices[A_DOPPLER], audio_off_on_names, audio_off_on_values, 2);
+	audio_choice_set(&audio_choices[A_DOPPLER], settings_off_on_names, settings_off_on_values, 2);
 }
 
-static struct widget_instance *audio_list_of(struct widget_instance *widget)
+static short settings_rows_on_page(struct settings_row const *rows, short count, short page)
 {
-	struct widget_instance *top;
+	short index, matches = 0;
 
-	if (!strcmp(widget->name, "audio_options_menu"))
-		return widget;
-	top = screen_of(widget);
-	return !strcmp(top->name, "audio_settings_screen") ? named(top, "audio_options_menu", 0) : NULL;
-}
-
-/* how many choices a page has, and the place of a choice among them */
-static short audio_page_count(short page)
-{
-	short choice, count = 0;
-
-	for (choice = 0; choice < AUDIO_CHOICES; choice++)
+	for (index = 0; index < count; index++)
 	{
-		if (audio_rows[choice].page == page)
-			count++;
+		if (rows[index].page == page)
+			matches++;
 	}
-	return count;
-}
-
-static short audio_nth(short choice)
-{
-	short index, nth = 0;
-
-	for (index = 0; index < choice; index++)
-	{
-		if (audio_rows[index].page == audio_rows[choice].page)
-			nth++;
-	}
-	return nth;
+	return matches;
 }
 
 /* the spinner of a choice on the page shown, else NULL */
@@ -420,7 +431,7 @@ static struct widget_instance *audio_choice_spinner(struct widget_instance *list
 {
 	if (audio_rows[choice].page != audio_page)
 		return NULL;
-	return row_spinner(named(list, "op_master_volume", audio_nth(choice)));
+	return row_spinner(named(list, "op_master_volume", settings_rows_on_page(audio_rows, choice, audio_page)));
 }
 
 /* the values the settings have (or, with defaults, their defaults) */
@@ -485,12 +496,12 @@ static void audio_capture(struct widget_instance *list)
 /* the rows of a page made (those there deleted), the focus on its row `focus` */
 static boolean audio_build(struct widget_instance *list, short page, short focus)
 {
-	struct widget_instance *bar = named(list, "audio_button_bar", 0);
-	struct widget_instance *row, *next, *last_old;
-	struct widget_instance *entries[NUMBEROF(audio_entries)] = { NULL };
-	short choice, nth = 0, index;
+	struct widget_instance *bar = settings_button_bar(list, &audio_template, "audio_button_bar");
+	struct widget_instance *row, *last_old;
+	struct widget_instance *entry = NULL;
+	short choice, nth = 0;
 
-	if (!bar || bar->parent != list || audio_template.parent != list || !bar->previous)
+	if (!bar)
 		return FALSE;
 	last_old = bar->previous;
 	for (choice = 0; choice < AUDIO_CHOICES; choice++)
@@ -507,47 +518,29 @@ static boolean audio_build(struct widget_instance *list, short page, short focus
 	if (page == 0)
 	{
 		row = ui_widget_port_inject_row(&audio_template, bar, (short)(73 + AUDIO_ROW_PITCH * nth),
-			audio_entry_label, audio_entry_help, audio_open_names, 2);
+			audio_entry_label, audio_entry_help, settings_open_names, 2);
 		if (!row)
 			goto failed;
-		entries[0] = row_spinner(row);
+		entry = row_spinner(row);
 	}
-	row = list->child;
-	while (row != bar)
-	{
-		boolean last = row == last_old;
-
-		next = row->next;
-		if (!strncmp(row->name, "op_", 3))
-			ui_widget_delete(row);
-		if (last)
-			break;
-		row = next;
-	}
-	memcpy(audio_entries, entries, sizeof(entries));
+	settings_replace_rows(list, last_old, focus, TRUE);
+	audio_entry = entry;
 	audio_page = page;
-	/* (deleting a widget leaves the focus pointing at it) */
-	row = list->child;
-	for (index = 0; row && row->next && index < focus; index++)
-		row = row->next;
-	list->focused_child = row;
-	list->parameters.list.selected_index = index;
 	audio_apply(list);
 	return TRUE;
 
 failed:
-	while (last_old->next != bar)
-		ui_widget_delete(last_old->next);
+	settings_discard_rows(list, last_old, bar);
 	return FALSE;
 }
 
 /* each frame (the description's update): the entry row stepped opens its page */
 static void audio_pages_update(struct widget_instance *list)
 {
-	if (list != ce_audio_list || audio_page != 0 || !audio_entries[0])
+	if (list != ce_audio_list || audio_page != 0 || !audio_entry)
 		return;
-	audio_entries[0]->visible = FALSE;
-	if (audio_entries[0]->parameters.list.selected_index != 0)
+	audio_entry->visible = FALSE;
+	if (audio_entry->parameters.list.selected_index != 0)
 	{
 		ui_play_audio_feedback_sound(SOUND_FORWARD);
 		audio_capture(list);
@@ -558,9 +551,8 @@ static void audio_pages_update(struct widget_instance *list)
 /* A on the entry row's (hidden) spinner: steps it, which opens the page. FALSE for any other widget. */
 boolean pc_menu_audio_open(struct widget_instance *widget)
 {
-	if (!widget || !widget->name || audio_page != 0 || !audio_entries[0] || !audio_list_of(widget))
-		return FALSE;
-	if (audio_entries[0] != widget)
+	if (!widget || !widget->name || audio_page != 0 || audio_entry != widget ||
+		!settings_list(widget, "audio_settings_screen", "audio_options_menu"))
 		return FALSE;
 	widget->parameters.list.selected_index = 1;
 	return TRUE;
@@ -574,11 +566,11 @@ boolean pc_menu_audio_back(struct widget_instance *widget)
 
 	if (!widget || !widget->name || audio_page == 0 || strcmp(screen_of(widget)->name, "audio_settings_screen"))
 		return FALSE;
-	list = audio_list_of(widget);
+	list = settings_list(widget, "audio_settings_screen", "audio_options_menu");
 	if (!list)
 		return FALSE;
 	audio_capture(list);
-	audio_build(list, 0, audio_page_count(0));
+	audio_build(list, 0, settings_rows_on_page(audio_rows, AUDIO_CHOICES, 0));
 	return TRUE;
 }
 
@@ -613,20 +605,20 @@ static void audio_save(void)
 /* NONE if the function is not this screen's, else its result */
 short pc_menu_audio_function(struct widget_instance *widget, word function)
 {
-	struct widget_instance *list = audio_list_of(widget);
+	struct widget_instance *list = settings_list(widget, "audio_settings_screen", "audio_options_menu");
 
-	if (!list || (function != 123 && ce_audio_list != list))
+	if (!list || (function != _halo_pc_function_audio_init && ce_audio_list != list))
 		return NONE;
-	if (function == 123)
+	if (function == _halo_pc_function_audio_init)
 	{
 		audio_page = 0;
-		memset(audio_entries, 0, sizeof(audio_entries));
+		audio_entry = NULL;
 		ce_audio_list = NULL;
 		if (!audio_inject(list))
 			return FALSE;
 		ce_audio_list = list;
 	}
-	else if (function == 124)
+	else if (function == _halo_pc_function_audio_ok)
 	{
 		audio_capture(list);
 		audio_save();
@@ -635,11 +627,11 @@ short pc_menu_audio_function(struct widget_instance *widget, word function)
 		so failing here keeps the screen open. This logs "event handler function 124 failed" (harmless). */
 		if (audio_page != 0)
 		{
-			audio_build(list, 0, audio_page_count(0));
+			audio_build(list, 0, settings_rows_on_page(audio_rows, AUDIO_CHOICES, 0));
 			return FALSE;
 		}
 	}
-	else if (function == 134)
+	else if (function == _halo_pc_function_audio_defaults)
 	{
 		audio_values_read(TRUE);
 		audio_apply(list);
@@ -672,15 +664,7 @@ enum
 	V_OVERSHIELD, V_GLOW, V_GLOWINT, V_HDR, V_HDRDISPLAY, V_TONE, V_PAPER, V_PEAK
 };
 
-struct video_row
-{
-	char const *key;
-	wchar_t const *label;
-	wchar_t const *help;
-	short page;
-};
-
-static struct video_row const video_rows[VIDEO_CHOICES] =
+static struct settings_row const video_rows[VIDEO_CHOICES] =
 {
 	{ "display.mode", L"DISPLAY MODE:",
 		L"Fullscreen takes the display; borderless covers\r\nit with a window. F11 switches to the window.", 0 },
@@ -756,7 +740,6 @@ static wchar_t const *const video_entry_helps[VIDEO_ENTRIES] =
 	L"The field of view and the first-person weapon.\r\nStep it left or right to open.",
 	L"Visual modifiers the stock game does not have,\r\nsuch as the shield glow. Step it to open."
 };
-static wchar_t const *const video_open_names[2] = { L"OPEN", L"OPEN" };
 
 struct video_choice
 {
@@ -821,8 +804,7 @@ static void video_choice_number(struct video_choice *choice, long number)
 	video_choice_add(choice, text, text);
 }
 
-/* the sizes from the smallest to the largest */
-static void video_sizes_sort(long *widths, long *heights, short count)
+static void video_add_sizes(struct video_choice *choice, long *widths, long *heights, int count)
 {
 	short index, other;
 
@@ -840,6 +822,14 @@ static void video_sizes_sort(long *widths, long *heights, short count)
 		widths[other + 1] = width;
 		heights[other + 1] = height;
 	}
+	for (index = 0; index < count; index++)
+	{
+		char label[32], value[32];
+
+		snprintf(label, sizeof(label), "%ld x %ld", widths[index], heights[index]);
+		snprintf(value, sizeof(value), "%ldx%ld", widths[index], heights[index]);
+		video_choice_add(choice, label, value);
+	}
 }
 
 static void video_choices_read(void)
@@ -849,37 +839,16 @@ static void video_choices_read(void)
 		"YELLOW:yellow;GREEN:green;PINK:pink;PURPLE:purple;CYAN:cyan;COBALT:cobalt;ORANGE:orange;TEAL:teal;"
 		"SAGE:sage;BROWN:brown;TAN:tan;MAROON:maroon;SALMON:salmon";
 	long widths[VIDEO_MAX], heights[VIDEO_MAX];
-	char shown[32], real[32];
-	short index, added;
-	long nits;
+	int sizes;
+	long degrees, nits;
 
 	memset(video_choices, 0, sizeof(video_choices));
 	video_choice_list(&video_choices[V_MODE], "FULLSCREEN:fullscreen;BORDERLESS:borderless;WINDOWED:windowed");
-	added = (short)platform_display_resolutions(widths, heights, VIDEO_MAX - 2);
-	if (added < 0)
-		added = 0;
-	if (added > VIDEO_MAX - 2)
-		added = VIDEO_MAX - 2;
-	video_sizes_sort(widths, heights, added);
-	for (index = 0; index < added; index++)
-	{
-		snprintf(shown, sizeof(shown), "%ld x %ld", widths[index], heights[index]);
-		snprintf(real, sizeof(real), "%ldx%ld", widths[index], heights[index]);
-		video_choice_add(&video_choices[V_RESOLUTION], shown, real);
-	}
+	sizes = platform_display_resolutions(widths, heights, VIDEO_MAX - 2);
+	video_add_sizes(&video_choices[V_RESOLUTION], widths, heights, PIN(sizes, 0, VIDEO_MAX - 2));
 	video_choice_add(&video_choices[V_RESOLUTION], "NATIVE", "native");
-	added = (short)platform_window_sizes(widths, heights, VIDEO_MAX);
-	if (added < 0)
-		added = 0;
-	if (added > VIDEO_MAX)
-		added = VIDEO_MAX;
-	video_sizes_sort(widths, heights, added);
-	for (index = 0; index < added; index++)
-	{
-		snprintf(shown, sizeof(shown), "%ld x %ld", widths[index], heights[index]);
-		snprintf(real, sizeof(real), "%ldx%ld", widths[index], heights[index]);
-		video_choice_add(&video_choices[V_WINDOW], shown, real);
-	}
+	sizes = platform_window_sizes(widths, heights, VIDEO_MAX);
+	video_add_sizes(&video_choices[V_WINDOW], widths, heights, PIN(sizes, 0, VIDEO_MAX));
 	if (!video_choices[V_WINDOW].count)
 		video_choice_add(&video_choices[V_WINDOW], "1280 x 960", "1280x960");
 	video_choice_list(&video_choices[V_SCALING], "NATIVE:native;75%:75%;50%:50%;25%:25%;ORIGINAL:original");
@@ -899,10 +868,10 @@ static void video_choices_read(void)
 	video_choice_list(&video_choices[V_MODEL], "STOCK:stock;NATIVE:native;HIGHEST:highest");
 	video_choice_add(&video_choices[V_FOV], "DEFAULT", "0");
 	video_choice_add(&video_choices[V_VMFOV], "DEFAULT", "0");
-	for (nits = 80; nits <= 150; nits += 5)
+	for (degrees = 80; degrees <= 150; degrees += 5)
 	{
-		video_choice_number(&video_choices[V_FOV], nits);
-		video_choice_number(&video_choices[V_VMFOV], nits);
+		video_choice_number(&video_choices[V_FOV], degrees);
+		video_choice_number(&video_choices[V_VMFOV], degrees);
 	}
 	video_choice_list(&video_choices[V_VIEWMODELS], on_off);
 	video_choice_list(&video_choices[V_PASSENGER], on_off);
@@ -939,47 +908,12 @@ static void video_choices_read(void)
 	video_choice_number(&video_choices[V_PEAK], 10000);
 }
 
-static struct widget_instance *video_list_of(struct widget_instance *widget)
-{
-	struct widget_instance *top;
-
-	if (!strcmp(widget->name, "video_options_menu"))
-		return widget;
-	top = screen_of(widget);
-	return !strcmp(top->name, "video_settings_screen") ? named(top, "video_options_menu", 0) : NULL;
-}
-
-/* how many choices a page has, and the place of a choice among them */
-static short video_page_count(short page)
-{
-	short choice, count = 0;
-
-	for (choice = 0; choice < VIDEO_CHOICES; choice++)
-	{
-		if (video_rows[choice].page == page)
-			count++;
-	}
-	return count;
-}
-
-static short video_nth(short choice)
-{
-	short index, nth = 0;
-
-	for (index = 0; index < choice; index++)
-	{
-		if (video_rows[index].page == video_rows[choice].page)
-			nth++;
-	}
-	return nth;
-}
-
 /* the spinner of a choice on the page shown, else NULL */
 static struct widget_instance *video_choice_spinner(struct widget_instance *list, short choice)
 {
 	if (video_rows[choice].page != video_page)
 		return NULL;
-	return row_spinner(named(list, "op_specular", video_nth(choice)));
+	return row_spinner(named(list, "op_specular", settings_rows_on_page(video_rows, choice, video_page)));
 }
 
 /* the values the settings have (or, with defaults, their defaults) */
@@ -1038,12 +972,12 @@ static void video_capture(struct widget_instance *list)
 /* the rows of a page made (those there deleted), the focus on its row `focus` */
 static boolean video_build(struct widget_instance *list, short page, short focus)
 {
-	struct widget_instance *bar = named(list, "video_button_bar", 0);
-	struct widget_instance *row, *next, *last_old;
+	struct widget_instance *bar = settings_button_bar(list, &video_template, "video_button_bar");
+	struct widget_instance *row, *last_old;
 	struct widget_instance *entries[NUMBEROF(video_entries)] = { NULL };
 	short choice, nth = 0, index;
 
-	if (!bar || bar->parent != list || video_template.parent != list || !bar->previous)
+	if (!bar)
 		return FALSE;
 	last_old = bar->previous;
 	for (choice = 0; choice < VIDEO_CHOICES; choice++)
@@ -1062,38 +996,21 @@ static boolean video_build(struct widget_instance *list, short page, short focus
 		for (index = 0; index < VIDEO_ENTRIES; index++)
 		{
 			row = ui_widget_port_inject_row(&video_template, bar, (short)(73 + VIDEO_ROW_PITCH * nth),
-				video_entry_labels[index], video_entry_helps[index], video_open_names, 2);
+				video_entry_labels[index], video_entry_helps[index], settings_open_names, 2);
 			if (!row)
 				goto failed;
 			entries[index] = row_spinner(row);
 			nth++;
 		}
 	}
-	row = list->child;
-	while (row != bar)
-	{
-		boolean last = row == last_old;
-
-		next = row->next;
-		ui_widget_delete(row);
-		if (last)
-			break;
-		row = next;
-	}
+	settings_replace_rows(list, last_old, focus, FALSE);
 	memcpy(video_entries, entries, sizeof(entries));
 	video_page = page;
-	/* (deleting a widget leaves the focus pointing at it) */
-	row = list->child;
-	for (index = 0; row && row->next && index < focus; index++)
-		row = row->next;
-	list->focused_child = row;
-	list->parameters.list.selected_index = index;
 	video_apply(list);
 	return TRUE;
 
 failed:
-	while (last_old->next != bar)
-		ui_widget_delete(last_old->next);
+	settings_discard_rows(list, last_old, bar);
 	return FALSE;
 }
 
@@ -1125,7 +1042,8 @@ boolean pc_menu_video_open(struct widget_instance *widget)
 {
 	short index;
 
-	if (!widget || !widget->name || video_page != 0 || !video_entries[0] || !video_list_of(widget))
+	if (!widget || !widget->name || video_page != 0 || !video_entries[0] ||
+		!settings_list(widget, "video_settings_screen", "video_options_menu"))
 		return FALSE;
 	for (index = 0; index < VIDEO_ENTRIES; index++)
 	{
@@ -1147,11 +1065,11 @@ boolean pc_menu_video_back(struct widget_instance *widget)
 
 	if (!widget || !widget->name || video_page == 0 || strcmp(screen_of(widget)->name, "video_settings_screen"))
 		return FALSE;
-	list = video_list_of(widget);
+	list = settings_list(widget, "video_settings_screen", "video_options_menu");
 	if (!list)
 		return FALSE;
 	video_capture(list);
-	video_build(list, 0, (short)(video_page_count(0) + from - 1));
+	video_build(list, 0, (short)(settings_rows_on_page(video_rows, VIDEO_CHOICES, 0) + from - 1));
 	return TRUE;
 }
 
@@ -1190,11 +1108,11 @@ static void video_save(void)
 /* NONE if the function is not this screen's, else its result */
 short pc_menu_video_function(struct widget_instance *widget, word function, boolean *widget_deleted)
 {
-	struct widget_instance *list = video_list_of(widget);
+	struct widget_instance *list = settings_list(widget, "video_settings_screen", "video_options_menu");
 
-	if (!list || (function != 114 && ce_video_list != list))
+	if (!list || (function != _halo_pc_function_video_init && ce_video_list != list))
 		return NONE;
-	if (function == 114)
+	if (function == _halo_pc_function_video_init)
 	{
 		video_page = 0;
 		memset(video_entries, 0, sizeof(video_entries));
@@ -1203,10 +1121,8 @@ short pc_menu_video_function(struct widget_instance *widget, word function, bool
 			return FALSE;
 		ce_video_list = list;
 	}
-	else if (function == 125)
+	else if (function == _halo_pc_function_video_ok)
 	{
-		if (ce_video_list != list)
-			return FALSE;
 		/* (saved, then back, as the audio screen's OK does: its own opens another widget) */
 		video_capture(list);
 		video_save();
@@ -1216,14 +1132,14 @@ short pc_menu_video_function(struct widget_instance *widget, word function, bool
 			handler opening its own widget, as it is stopped when the screen is left. */
 			short from = video_page;
 
-			video_build(list, 0, (short)(video_page_count(0) + from - 1));
+			video_build(list, 0, (short)(settings_rows_on_page(video_rows, VIDEO_CHOICES, 0) + from - 1));
 			*widget_deleted = TRUE;
 			return TRUE;
 		}
 		ui_widget_port_go_back(widget);
 		*widget_deleted = TRUE;
 	}
-	else if (function == 135)
+	else if (function == _halo_pc_function_video_defaults)
 	{
 		video_values_read(TRUE);
 		video_apply(list);
@@ -1251,15 +1167,12 @@ struct net_row
 	short loaded;
 };
 
-static wchar_t const *const net_on_off_names[2] = { L"OFF", L"ON" };
-static char const *const net_on_off_values[2] = { "false", "true" };
 static wchar_t const *const net_players_names[4] = { L"ALL", L"ALLIES", L"ENEMIES", L"NONE" };
 static char const *const net_players_values[4] = { "all", "allies", "enemies", "none" };
 static wchar_t const *const net_size_names[6] = { L"0.5x", L"0.75x", L"1x", L"1.25x", L"1.5x", L"2x" };
 static char const *const net_size_values[6] = { "0.5", "0.75", "1", "1.25", "1.5", "2" };
 static wchar_t const *const net_layout_names[2] = { L"TEAMS", L"BY SCORE" };
 static char const *const net_layout_values[2] = { "teams", "score" };
-static wchar_t const *const net_open_names[2] = { L"OPEN", L"OPEN" };
 static char const *const net_open_values[2] = { "", "" };
 static wchar_t const *const net_level_names[4] = { L"OFF", L"SEVERE", L"STRONG+", L"MILD+" };
 static char const *const net_level_values[4] = { "off", "severe", "strong", "mild" };
@@ -1270,10 +1183,10 @@ static struct net_row net_rows[] =
 {
 	{ "network.online", L"INTERNET PLAY:",
 		L"Host and join games over the internet by invite\r\nlinks; off keeps to the local network.",
-		net_on_off_names, net_on_off_values, 2, 0, 0, 0 },
+		settings_off_on_names, settings_off_on_values, 2, 0, 0, 0 },
 	{ "network.join_from_clipboard", L"JOIN FROM CLIPBOARD:",
 		L"Join the game of an invite link copied before\r\nswitching to the game.",
-		net_on_off_names, net_on_off_values, 2, 0, 0, 0 },
+		settings_off_on_names, settings_off_on_values, 2, 0, 0, 0 },
 	{ "display.player_names", L"PLAYER NAMES:",
 		L"In multiplayer, whose names are drawn above\r\ntheir heads.",
 		net_players_names, net_players_values, 4, 0, 0, 0 },
@@ -1284,14 +1197,14 @@ static struct net_row net_rows[] =
 		net_layout_names, net_layout_values, 2, 0, 0, 0 },
 	{ "display.scoreboard_background", L"SCOREBOARD PANEL:",
 		L"Draw a panel behind the scoreboard, for clearer\r\ntext.",
-		net_on_off_names, net_on_off_values, 2, 0, 0, 0 },
+		settings_off_on_names, settings_off_on_values, 2, 0, 0, 0 },
 	/* (the entry row: stepping it opens the second page) */
 	{ NULL, L"STREAMER MODE:",
 		L"Hide offensive words in names and text from\r\nother players, maps and mods, as stars.\r\nStep it left or right to open.",
-		net_open_names, net_open_values, 2, 0, 0, 0 },
+		settings_open_names, net_open_values, 2, 0, 0, 0 },
 	{ "streamer.enabled", L"STREAMER MODE:",
 		L"Hide offensive words in names and text from\r\nother players, maps and mods, as stars.",
-		net_on_off_names, net_on_off_values, 2, 1, 0, 0 },
+		settings_off_on_names, settings_off_on_values, 2, 1, 0, 0 },
 	{ "streamer.slurs", L"CENSOR SLURS:",
 		L"Slurs about race, sexuality, gender and\r\ndisability. STRONG+ and MILD+ include the\r\nlevels above them.",
 		net_level_names, net_level_values, 4, 1, 0, 0 },
@@ -1305,18 +1218,7 @@ static struct net_row net_rows[] =
 
 void pc_menu_video_description(struct widget_instance *list);
 
-/* the row the injected rows are copies of, kept: the first page's rows are deleted when the second is built */
-static struct widget_instance net_template;
 static short net_page;
-
-static struct widget_instance *net_list_of(struct widget_instance *widget)
-{
-	struct widget_instance *top = screen_of(widget);
-
-	if (!strcmp(widget->name, "network_options_menu"))
-		return widget;
-	return !strcmp(top->name, "network_settings_screen") ? named(top, "network_options_menu", 0) : NULL;
-}
 
 /* a row's place among the rows of its page */
 static short net_nth(short row)
@@ -1399,46 +1301,30 @@ static void net_capture(struct widget_instance *list)
 static boolean net_build(struct widget_instance *list, short page, short focus)
 {
 	struct widget_instance *source = named(list, "op_connection_type", 0);
-	struct widget_instance *bar = named(list, "network_button_bar", 0);
-	struct widget_instance *row;
+	struct widget_instance *bar = settings_button_bar(list, source, "network_button_bar");
 	struct widget_instance *last_old;
-	struct widget_instance *next;
 	short index, nth = 0;
 
-	if (!source || !bar)
+	if (!bar)
 		return FALSE;
-	net_template = *source;
 	last_old = bar->previous;
 	for (index = 0; index < (short)NUMBEROF(net_rows); index++)
 	{
 		if (net_rows[index].page != page)
 			continue;
-		if (!ui_widget_port_inject_row(&net_template, bar, (short)(73 + 30 * nth), net_rows[index].label,
+		if (!ui_widget_port_inject_row(source, bar, (short)(73 + 30 * nth), net_rows[index].label,
 			net_rows[index].help, net_rows[index].shown, net_rows[index].count))
 			goto failed;
 		nth++;
 	}
-	for (row = list->child; row; row = next)
-	{
-		next = row->next;
-		ui_widget_delete(row);
-		if (row == last_old)
-			break;
-	}
+	settings_replace_rows(list, last_old, focus, FALSE);
 	ce_network_list = list;
 	net_page = page;
-	/* (deleting a widget leaves the focus pointing at it) */
-	row = list->child;
-	for (index = 0; row && row->next && index < focus; index++)
-		row = row->next;
-	list->focused_child = row;
-	list->parameters.list.selected_index = index;
 	net_apply(list);
 	return TRUE;
 
 failed:
-	while (last_old->next != bar)
-		ui_widget_delete(last_old->next);
+	settings_discard_rows(list, last_old, bar);
 	return FALSE;
 }
 
@@ -1454,7 +1340,7 @@ boolean pc_menu_network_back(struct widget_instance *widget)
 		return TRUE;
 	if (!widget || !widget->name || net_page == 0 || strcmp(screen_of(widget)->name, "network_settings_screen"))
 		return FALSE;
-	list = net_list_of(widget);
+	list = settings_list(widget, "network_settings_screen", "network_options_menu");
 	if (!list)
 		return FALSE;
 	net_capture(list);
@@ -1465,19 +1351,19 @@ boolean pc_menu_network_back(struct widget_instance *widget)
 /* NONE if the function is not this screen's, else its result */
 short pc_menu_network_function(struct widget_instance *widget, word function)
 {
-	struct widget_instance *list = net_list_of(widget);
+	struct widget_instance *list = settings_list(widget, "network_settings_screen", "network_options_menu");
 	short row;
 
 	if (!list)
 		return NONE;
-	if (function == 166)
+	if (function == _halo_pc_function_network_init)
 	{
 		ce_network_list = NULL;
 		net_page = 0;
 		net_values_read(FALSE);
 		return net_build(list, 0, 0);
 	}
-	else if (function == 167)
+	else if (function == _halo_pc_function_network_ok)
 	{
 		if (ce_network_list != list)
 			return FALSE;
@@ -1498,7 +1384,7 @@ short pc_menu_network_function(struct widget_instance *widget, word function)
 			return FALSE;
 		}
 	}
-	else if (function == 187)
+	else if (function == _halo_pc_function_network_defaults)
 	{
 		net_values_read(TRUE);
 		net_apply(list);
@@ -1520,7 +1406,7 @@ boolean pc_menu_network_open(struct widget_instance *widget)
 		return TRUE;
 	if (!widget || !widget->name || net_page != 0)
 		return FALSE;
-	list = net_list_of(widget);
+	list = settings_list(widget, "network_settings_screen", "network_options_menu");
 	if (!list)
 		return FALSE;
 	entry = net_row_spinner(list, NET_ENTRY);

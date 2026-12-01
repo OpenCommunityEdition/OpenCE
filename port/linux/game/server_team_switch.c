@@ -60,9 +60,6 @@ the hooks find none.
 /* the platform layer's */
 unsigned long system_milliseconds(void);
 
-/* game_engine.c's */
-void game_engine_player_reset_score(long player_index);
-
 /* ---------- constants */
 
 enum
@@ -163,7 +160,9 @@ static short team_switch_counted_team(
 carries to every machine) and the host's game record's */
 static void team_switch_move_player(
 	struct player_datum *player,
-	short team)
+	long player_index,
+	short team,
+	boolean menu_request)
 {
 	struct network_game_server *server = global_network_game_server_get();
 	struct network_game *game = server ? network_game_server_get_game(server) : NULL;
@@ -173,6 +172,33 @@ static void team_switch_move_player(
 	player->network_player_data.team_index = (char)team;
 	if (game && VALID_INDEX(list_index, NUMBEROF(game->players)))
 		game->players[list_index].team_index = (char)team;
+	if (menu_request)
+		game_engine_player_reset_score(player_index);
+}
+
+/* a living player's objectives must drop on the old team before the move */
+static void team_switch_start_move(
+	struct player_datum *player,
+	long player_index,
+	short team,
+	boolean menu_request)
+{
+	struct team_switch_move *move;
+
+	if (player->unit_index == NONE)
+	{
+		team_switch_move_player(player, player_index, team, menu_request);
+		return;
+	}
+	move = &team_switch_moves[DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index)];
+	move->active = TRUE;
+	move->no_statistics = FALSE;
+	move->died = FALSE;
+	move->menu_request = menu_request;
+	move->team = team;
+	move->player_index = player_index;
+	move->unit_index = player->unit_index;
+	unit_kill_no_statistics(player->unit_index);
 }
 
 boolean server_team_switch(
@@ -256,23 +282,7 @@ boolean server_team_switch(
 	}
 
 	team = 1 - team;
-	if (player->unit_index == NONE)
-	{
-		/* (the dead carry nothing: they are moved now) */
-		team_switch_move_player(player, team);
-	}
-	else
-	{
-		/* (the living are moved after their unit's death, no one's kill) */
-		team_switch_moves[slot].menu_request = FALSE;
-		team_switch_moves[slot].active = TRUE;
-		team_switch_moves[slot].no_statistics = FALSE;
-		team_switch_moves[slot].died = FALSE;
-		team_switch_moves[slot].team = team;
-		team_switch_moves[slot].player_index = player_index;
-		team_switch_moves[slot].unit_index = player->unit_index;
-		unit_kill_no_statistics(player->unit_index);
-	}
+	team_switch_start_move(player, player_index, team, FALSE);
 	team_switch_records[slot].player_index = player_index;
 	team_switch_records[slot].milliseconds = now;
 	server_log(_server_log_info, "player", "%s switched to the %s team (!switch)", name, team_switch_team_names[team]);
@@ -344,14 +354,10 @@ void server_team_switch_player_dead(
 	move->active = FALSE;
 	player = player_try_and_get(dead_player_index);
 	if (player && !player->quit_out_of_game)
-	{
-		team_switch_move_player(player, move->team);
-		if (move->menu_request)
-			game_engine_player_reset_score(dead_player_index);
-	}
+		team_switch_move_player(player, dead_player_index, move->team, move->menu_request);
 }
-/* port: the pause menu's team choice (mcc_ui_teams.c routes the request): the
-gametype's own settings decide, not server.team_switch */
+
+/* the gametype governs team choices from the pause menu */
 boolean server_team_switch_request(
 	long player_index,
 	short team)
@@ -369,21 +375,6 @@ boolean server_team_switch_request(
 	}
 	if (player->team_index == team || team_switch_move_get(player_index))
 		return FALSE;
-	if (player->unit_index == NONE)
-	{
-		team_switch_move_player(player, team);
-		game_engine_player_reset_score(player_index);
-	}
-	else
-	{
-		team_switch_moves[slot].menu_request = TRUE;
-		team_switch_moves[slot].active = TRUE;
-		team_switch_moves[slot].no_statistics = FALSE;
-		team_switch_moves[slot].died = FALSE;
-		team_switch_moves[slot].team = team;
-		team_switch_moves[slot].player_index = player_index;
-		team_switch_moves[slot].unit_index = player->unit_index;
-		unit_kill_no_statistics(player->unit_index);
-	}
+	team_switch_start_move(player, player_index, team, TRUE);
 	return TRUE;
 }

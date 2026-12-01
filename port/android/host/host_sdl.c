@@ -232,6 +232,7 @@ static struct
 	APerformanceHintSession *(*create_session)(APerformanceHintManager *, const int32_t *, size_t, int64_t);
 	int (*update_target_work_duration)(APerformanceHintSession *, int64_t);
 	int (*report_actual_work_duration)(APerformanceHintSession *, int64_t);
+	void (*close_session)(APerformanceHintSession *);
 } performance_hint;
 
 static APerformanceHintSession *hint_session;
@@ -282,8 +283,11 @@ static void performance_hint_load(void)
 		"APerformanceHint_updateTargetWorkDuration");
 	performance_hint.report_actual_work_duration = (int (*)(APerformanceHintSession *, int64_t))dlsym(library,
 		"APerformanceHint_reportActualWorkDuration");
+	performance_hint.close_session = (void (*)(APerformanceHintSession *))dlsym(library,
+		"APerformanceHint_closeSession");
 	if (!performance_hint.get_manager || !performance_hint.create_session ||
-		!performance_hint.update_target_work_duration || !performance_hint.report_actual_work_duration)
+		!performance_hint.update_target_work_duration || !performance_hint.report_actual_work_duration ||
+		!performance_hint.close_session)
 	{
 		host_logf(HOST_LOG_INFO, "performance hint: not on this Android version");
 		return;
@@ -548,6 +552,8 @@ static void *audio_thread(void *context)
 		pthread_cond_signal(&binding->done);
 	}
 	pthread_mutex_unlock(&binding->lock);
+	if (hint_audio)
+		performance_hint.close_session(hint_audio);
 	pthread_cond_destroy(&binding->done);
 	pthread_cond_destroy(&binding->requested);
 	pthread_mutex_destroy(&binding->lock);

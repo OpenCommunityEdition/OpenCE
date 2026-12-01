@@ -191,6 +191,11 @@ int main(int argc, char **argv)
 		CHECK(team_of(slot) == 0 && score_reset == NONE, "the move waits for the death");
 		dies(slot);
 		CHECK(team_of(slot) == 1 && score_reset == player_index_of(slot), "the menu move resets the player's score");
+		people[slot].unit_index = NONE;
+		score_reset = NONE;
+		CHECK(server_team_switch_request(player_index_of(slot), 0) && team_of(slot) == 0,
+			"a dead player changes team immediately from the menu");
+		CHECK(score_reset == player_index_of(slot) && kills == 1, "the menu resets the score without another kill");
 		return 0;
 	}
 	CASE("moves")
@@ -214,6 +219,7 @@ int main(int argc, char **argv)
 		people[slot].unit_index = NONE;
 		CHECK(ask(slot) && team_of(slot) == 1, "a dead player switches at once (%s)", notice);
 		CHECK(kills == 0, "a dead player has no unit to kill");
+		CHECK(score_reset == NONE, "a dead player's chat switch keeps their score");
 		return 0;
 	}
 	CASE("other-kill")

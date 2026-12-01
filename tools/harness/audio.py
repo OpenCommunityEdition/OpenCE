@@ -2,7 +2,7 @@
 
 import re
 
-from harness import constant, enum_with, function, read, structure
+from harness import constant, enum_with, function, mutated, read, structure
 
 
 def class_table():
@@ -56,6 +56,20 @@ def manager_types():
             if name == "real_matrix4x3":
                 text += "typedef struct real_matrix4x3 real_matrix4x3;\n"
     return text
+
+
+def channel_selection(fault=None):
+    """Production channel eligibility and priority rules shared by the contention and pool tests."""
+    manager = read("source/sound/sound_manager.c")
+    code = "\n".join(function(manager, name) for name in (
+        "sound_valid_for_channel", "sound_class_is_music_or_scripted_dialogue",
+        "sound_preempts_sound", "sound_find_best_channel",
+    ))
+    if fault:
+        code = mutated(code, *fault)
+    declarations = manager[manager.index("/* ---------- constants */"):]
+    types = manager_types() + enum_with(declarations, "_sound_channel_3d_bit") + "\n"
+    return (("types.inc", types), ("classes.inc", class_table()), ("under_test.inc", code))
 
 
 def mixer_source(source=None):

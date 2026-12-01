@@ -119,9 +119,8 @@ struct widget_instance *ui_widget_port_inject_row(
 		ui_widget_delete(row);
 		return NULL;
 	}
-	if (label_box)
-		label_box->parameters.text_box.string_list_index = (short)(PORT_ROW_TEXT_BASE + 2 * slot);
-	if (values && ui_widget_port_rows[slot].spinner)
+	label_box->parameters.text_box.string_list_index = (short)(PORT_ROW_TEXT_BASE + 2 * slot);
+	if (values)
 		ui_widget_port_rows[slot].spinner->parameters.list.number_of_items = (word)value_count;
 	return row;
 }

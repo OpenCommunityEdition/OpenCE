@@ -136,7 +136,7 @@ steam = 'C:\Steam'
 
 Download MCC's shared files and Halo 1 Workshop maps directly in OpenCE:
 
-1. Open **Settings > Network Setup > Steam Workshop** in the other menu styles.
+1. Open **Settings > Network Setup > Steam Workshop**.
 
 2. Sign in with a Steam account that owns **Halo: The Master Chief Collection** and **Halo: Combat Evolved Anniversary**, then complete Steam Guard approval if requested.
 
