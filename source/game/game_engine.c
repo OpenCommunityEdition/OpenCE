@@ -7783,6 +7783,9 @@ game_engine_player_added's team assignment */
 void game_engine_player_reset_score(
 	long player_index)
 {
+	struct player_datum *player = player_get(player_index);
+
+	csmemset(&player->statistics.multiplayer_statistics, 0, sizeof(player->statistics.multiplayer_statistics));
 	if (game_engine && game_engine->player_added)
 		game_engine->player_added(player_index);
 

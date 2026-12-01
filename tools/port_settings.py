@@ -1364,7 +1364,7 @@ def title_backdrop(width: float) -> str:
 # pausebox5 redraw's rounded box (ui-svg-handmade/shell/bitmaps), drawn to
 # hold each number of buttons, one frame each (the Xbox's 2-button box is
 # 159 units high, and each button 35 more)
-PAUSE_BOX_BUTTONS = [3, 4, 5]
+PAUSE_BOX_BUTTONS = [3, 4]
 # the campaign pause box, tall enough for five rows (SETTINGS added) or six
 # (network co-op's FRIENDLY FIRE too) at the PC version's pause menu's pitch
 # (30) with the prompts still under the last row: the stock box is 159, and
@@ -1374,7 +1374,7 @@ PAUSE_BOX_EXTRA_HEIGHTS = [195, 225]
 
 
 def pause_box_height(buttons: int) -> int:
-    return 159 + (buttons - 2) * 35 - 35
+    return 159 + (buttons - 2) * 35
 
 
 def pause_box_svg(piece: str, height: int, header: bool = False) -> str:
@@ -2729,7 +2729,7 @@ def _pause_team() -> list:
     map's button_key_sm prompts in the box's footer. To line it up, change only the numbers."""
     base = "pause/choose_team"
     box_width = 226            # the stock box's width
-    box_height = pause_box_height(3)
+    box_height = pause_box_height(2)
     box_x = (640 - box_width) // 2
     centred = (480 - box_height) // 2
     box_y = centred + 19       # bigger moves the box down

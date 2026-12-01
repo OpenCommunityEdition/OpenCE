@@ -90,6 +90,7 @@ struct team_switch_move
 	boolean active;
 	boolean no_statistics;
 	boolean died;
+	boolean menu_request;
 	short team;
 	long player_index;
 	long unit_index;
@@ -161,7 +162,6 @@ static short team_switch_counted_team(
 /* moves a player: their team, their network data's (which their next unit
 carries to every machine) and the host's game record's */
 static void team_switch_move_player(
-	long player_index,
 	struct player_datum *player,
 	short team)
 {
@@ -173,13 +173,6 @@ static void team_switch_move_player(
 	player->network_player_data.team_index = (char)team;
 	if (game && VALID_INDEX(list_index, NUMBEROF(game->players)))
 		game->players[list_index].team_index = (char)team;
-	/* port: the player's own game score starts over (flags, hill time, ball time, laps);
-	kills, deaths, assists and the old team's scores stay */
-	csmemset(
-		&player->statistics.multiplayer_statistics,
-		0,
-		sizeof(player->statistics.multiplayer_statistics));
-	game_engine_player_reset_score(player_index);
 }
 
 boolean server_team_switch(
@@ -266,11 +259,12 @@ boolean server_team_switch(
 	if (player->unit_index == NONE)
 	{
 		/* (the dead carry nothing: they are moved now) */
-		team_switch_move_player(player_index, player, team);
+		team_switch_move_player(player, team);
 	}
 	else
 	{
 		/* (the living are moved after their unit's death, no one's kill) */
+		team_switch_moves[slot].menu_request = FALSE;
 		team_switch_moves[slot].active = TRUE;
 		team_switch_moves[slot].no_statistics = FALSE;
 		team_switch_moves[slot].died = FALSE;
@@ -334,7 +328,7 @@ boolean server_team_switch_player_killed(
 		*killing_player_index = NONE;
 		*killing_object_index = NONE;
 		*friendly_fire = FALSE;
-		return TRUE;
+		return move->menu_request;
 	}
 	return FALSE;
 }
@@ -350,7 +344,11 @@ void server_team_switch_player_dead(
 	move->active = FALSE;
 	player = player_try_and_get(dead_player_index);
 	if (player && !player->quit_out_of_game)
-		team_switch_move_player(dead_player_index, player, move->team);
+	{
+		team_switch_move_player(player, move->team);
+		if (move->menu_request)
+			game_engine_player_reset_score(dead_player_index);
+	}
 }
 /* port: the pause menu's team choice (mcc_ui_teams.c routes the request): the
 gametype's own settings decide, not server.team_switch */
@@ -373,10 +371,12 @@ boolean server_team_switch_request(
 		return FALSE;
 	if (player->unit_index == NONE)
 	{
-		team_switch_move_player(player_index, player, team);
+		team_switch_move_player(player, team);
+		game_engine_player_reset_score(player_index);
 	}
 	else
 	{
+		team_switch_moves[slot].menu_request = TRUE;
 		team_switch_moves[slot].active = TRUE;
 		team_switch_moves[slot].no_statistics = FALSE;
 		team_switch_moves[slot].died = FALSE;

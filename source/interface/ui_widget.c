@@ -3451,6 +3451,7 @@ static void event_handler_dispatch(
 	/* port: the widget's tag, named when its function fails (which may have
 	deleted the widget) */
 	long definition_tag_index = widget->definition_tag_index;
+	boolean settings_feedback = custom_edition_menu_widget(widget) || pc_menu_tag(definition_tag_index);
 	boolean widget_deleted = FALSE;
 	boolean success = TRUE;
 	boolean function_failed = FALSE;
@@ -3734,7 +3735,7 @@ static void event_handler_dispatch(
 		}
 	}
 	/* port: the sound of a settings screen's OK, Defaults and back */
-	if (audio_feedback == _ui_audio_feedback_none && TEST_FLAG(handler->flags, _event_handler_run_function_bit))
+	if (settings_feedback && audio_feedback == _ui_audio_feedback_none && TEST_FLAG(handler->flags, _event_handler_run_function_bit))
 		audio_feedback = ui_widget_event_handler_function_sound(handler->function);
 	ui_play_audio_feedback_sound(audio_feedback);
 	*calling_widget_deleted = widget_deleted;
