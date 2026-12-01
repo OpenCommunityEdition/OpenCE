@@ -3769,6 +3769,10 @@ void players_reconnect_to_structure_bsp(
 	long player_unit_index;
 	short pass;
 
+	/* port: a hold belongs to the BSP just left. A scripted transition
+	installs its new hold after the reconnect callbacks return. */
+	players_coop_state.script_switch_held = FALSE;
+
 	/* port: also on a network co-op host, whose other players are remote */
 	if (players_globals->pending_teleport_starting_location_index != NONE &&
 		(players_globals->local_player_count > 1 ||

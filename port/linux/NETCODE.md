@@ -97,7 +97,9 @@ with ideas from VALORANT's netcode articles, keeping the 30 Hz tick:
   void, is brought at once beside a teammate in it. And with players in two
   volumes whose scripts switch to different BSPs, a continuous script's
   switch back waits while anyone still stands in the volume a script
-  switched it for, rather than switching it back and forth. A dead
+  switched it for. The switch must run in the true arm of the player-volume
+  test or the expression following its sleep_until, in the same tick. A later
+  loading-zone transition clears the hold. A dead
   player watches a living teammate (`coop_spectate.c`) and comes back
   beside one once it is safe. With everyone dead, TEAM WIPE in Co-op
   Options (`network.coop_team_wipe`) defaults to AUTO: private games revert

@@ -11,6 +11,11 @@ def generated(fault=None):
     players = read('source/game/players.c')
     hold = function(players, 'players_coop_script_bsp_switch_allowed') + '\n' + \
         function(players, 'players_coop_note_script_bsp_switch')
+    runtime = read('source/hs/hs_runtime.c')
+    guard = function(runtime, 'hs_runtime_player_volume_branch') + '\n' + function(runtime, 'hs_runtime_in_expression')
+    reconnect = function(players, 'players_reconnect_to_structure_bsp')
+    reset_hold = 'players_coop_state.script_switch_held = FALSE;'
+    assert reset_hold in reconnect
     switch = function(hs, 'hs_volume_found') + '\n' + function(hs, 'scenario_switch_structure_bsp_evaluate')
     if fault == 'unheld':
         hold = mutated(hold, 'return FALSE;', 'return TRUE;')
@@ -18,10 +23,10 @@ def generated(fault=None):
         switch = mutated(switch, 'hs_runtime_port_executing_script_type() == _hs_script_continuous', 'TRUE')
     if fault == 'any-tick':
         switch = mutated(switch, ' && hs_volume_found_time == game_time_get()', '')
-    return (('hold.inc', hold), ('switch.inc', switch))
+    return (('hold.inc', hold), ('guard.inc', guard), ('reconnect.inc', reset_hold), ('switch.inc', switch))
 
 
-@pytest.mark.parametrize('case', ['straddle', 'crossing', 'once', 'unheld', 'earlier'])
+@pytest.mark.parametrize('case', ['straddle', 'crossing', 'once', 'unheld', 'earlier', 'loading-zone', 'unrelated-test', 'nonplayers', 'sleep-until'])
 def test_script_bsp_switch(case):
     status, output = run(build('coop_script_bsp_switch', generated()), case)
     assert status == 0, output

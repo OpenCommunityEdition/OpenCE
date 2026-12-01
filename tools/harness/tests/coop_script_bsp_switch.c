@@ -36,14 +36,6 @@ static boolean scenario_trigger_volume_test_object(short volume, long unit)
 {
 	return volume == 0 ? player_x[unit] >= 0.f && player_x[unit] <= 1.f : player_x[unit] >= -2.f && player_x[unit] <= -1.f;
 }
-static boolean scenario_switch_structure_bsp(short index)
-{
-	if (index == global_structure_bsp_index)
-		return FALSE;
-	global_structure_bsp_index = index;
-	switches++;
-	return TRUE;
-}
 static boolean hs_runtime_port_executing_console_command(void) { return console; }
 static short hs_runtime_port_executing_script_type(void) { return (short)script_type; }
 static short scripted_multiplayer_bsp = NONE;
@@ -59,22 +51,51 @@ static struct
 	short script_switch_from;
 	boolean script_switch_logged;
 } players_coop_state;
+static boolean scenario_switch_structure_bsp(short index)
+{
+	if (index == global_structure_bsp_index)
+		return FALSE;
+#include "reconnect.inc"
+	global_structure_bsp_index = index;
+	switches++;
+	return TRUE;
+}
 static long hs_volume_found_thread = NONE;
 static short hs_volume_found_volume = NONE;
 static long hs_volume_found_time = NONE;
 boolean players_coop_script_bsp_switch_allowed(short structure_bsp_index, boolean asks_again);
 void players_coop_note_script_bsp_switch(short from_structure_bsp_index, short trigger_volume_index);
+enum { _hs_syntax_node_primitive_bit, _hs_syntax_node_script_bit };
+enum { _hs_function_if, _hs_function_sleep_until, players_function_index, other_function_index };
+struct hs_function_definition { int unused; };
+static struct hs_function_definition players_definition, other_definition;
+static const int hs_function_table_count = 4;
+static struct hs_function_definition *hs_function_get(int index)
+{
+	return index == players_function_index ? &players_definition : &other_definition;
+}
+/* The if's predicate is node 2, its test 3 and its then arm 9.
+The volume call's arguments are nodes 5 and 6. */
+static struct hs_syntax_node { short flags, function_index; long data, next_node_index; } nodes[12];
+static struct hs_stack_frame { struct hs_stack_frame *previous; long expression_index; } root, caller, call;
+static struct { struct hs_stack_frame *stack; } thread_data = { &call };
+#define hs_thread_get(index) (&thread_data)
+#define hs_syntax_get(index) (&nodes[index])
+static long hs_volume_found_branch = NONE;
+#include "guard.inc"
 #include "hold.inc"
 #include "switch.inc"
 
 /* a thread's (volume_test_objects <volume> (players)) and (switch_bsp <index>) */
 static boolean volume_test(long thread, short volume)
 {
+	call.expression_index = 3;
 	return hs_volume_found(thread, volume,
 		scenario_trigger_volume_test_object(volume, 0) || scenario_trigger_volume_test_object(volume, 1));
 }
 static void switch_bsp(long thread, short index)
 {
+	call.expression_index = 9;
 	argument.value = (word)index;
 	scenario_switch_structure_bsp_evaluate(0, thread, FALSE);
 }
@@ -93,6 +114,20 @@ static void loops(int count)
 }
 static void reset(float first, float second)
 {
+	root.previous = NULL;
+	root.expression_index = NONE;
+	caller.previous = &root;
+	caller.expression_index = 1;
+	call.previous = &caller;
+	nodes[1].function_index = _hs_function_if;
+	nodes[1].data = 2;
+	nodes[1].next_node_index = 9;
+	nodes[2].next_node_index = 3;
+	nodes[3].data = 4;
+	nodes[3].next_node_index = 9;
+	nodes[4].next_node_index = 5;
+	nodes[5].next_node_index = 6;
+	nodes[6].function_index = players_function_index;
 	coop = input = TRUE;
 	connection = _game_connection_network_server;
 	console = FALSE;
@@ -110,6 +145,42 @@ int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
 
+	CASE("loading-zone")
+	{
+		reset(.5f, -1.5f);
+		loops(1);
+		scenario_switch_structure_bsp(4);
+		switch_bsp(7, 2);
+		CHECK(global_structure_bsp_index == 2, "a loading zone kept a stale hold");
+		return 0;
+	}
+	CASE("unrelated-test")
+	{
+		reset(.5f, -1.5f);
+		nodes[3].next_node_index = 8;
+		volume_test(7, 0);
+		switch_bsp(7, 3);
+		now++;
+		switch_bsp(7, 2);
+		CHECK(global_structure_bsp_index == 2, "a sibling expression acquired a hold");
+		return 0;
+	}
+	CASE("nonplayers")
+	{
+		reset(.5f, -1.5f);
+		nodes[6].function_index = other_function_index;
+		loops(1);
+		CHECK(global_structure_bsp_index == 2, "a non-player list acquired a hold");
+		return 0;
+	}
+	CASE("sleep-until")
+	{
+		reset(.5f, -1.5f);
+		nodes[1].function_index = _hs_function_sleep_until;
+		loops(1);
+		CHECK(global_structure_bsp_index == 3, "a switch after a player-volume wait was not held");
+		return 0;
+	}
 	CASE("straddle")
 	{
 		/* one in each volume: switched once, held, then switched back once

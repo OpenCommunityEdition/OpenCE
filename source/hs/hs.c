@@ -15271,13 +15271,12 @@ static void main_set_map_name_evaluate(
 }
 HS_EVALUATE_VOID_STRING(main_set_multiplayer_map_name_evaluate, main_set_multiplayer_map_name)
 HS_EVALUATE_VOID_UNSIGNED_SHORT(main_set_difficulty_evaluate, main_set_difficulty)
-/* port: the latest volume_test_objects that found something: by which
-thread, in which volume, at what game time. A script that switches the BSP
-in the same tick switches it for whoever stands in that volume
-(players_coop_note_script_bsp_switch). */
+/* port: remember which branch a successful player-volume test selected.
+An unrelated test in the same thread and tick does not guard a BSP switch. */
 static long hs_volume_found_thread = NONE;
 static short hs_volume_found_volume = NONE;
 static long hs_volume_found_time = NONE;
+static long hs_volume_found_branch = NONE;
 
 static boolean hs_volume_found(
 	long thread_index,
@@ -15286,11 +15285,15 @@ static boolean hs_volume_found(
 {
 	if (found)
 	{
-		hs_volume_found_thread = thread_index;
-		hs_volume_found_volume = trigger_volume_index;
-		hs_volume_found_time = game_time_get();
+		long branch = hs_runtime_player_volume_branch(thread_index, &players_definition);
+		if (branch != NONE)
+		{
+			hs_volume_found_thread = thread_index;
+			hs_volume_found_volume = trigger_volume_index;
+			hs_volume_found_time = game_time_get();
+			hs_volume_found_branch = branch;
+		}
 	}
-
 	return found;
 }
 
@@ -15324,7 +15327,8 @@ static void scenario_switch_structure_bsp_evaluate(
 				if (scenario_switch_structure_bsp(structure_bsp_index))
 				{
 					players_coop_note_script_bsp_switch(from,
-						!console && hs_volume_found_thread == thread_index && hs_volume_found_time == game_time_get() ?
+						!console && hs_volume_found_thread == thread_index && hs_volume_found_time == game_time_get() &&
+						hs_runtime_in_expression(thread_index, hs_volume_found_branch) ?
 							hs_volume_found_volume : NONE);
 				}
 			}
