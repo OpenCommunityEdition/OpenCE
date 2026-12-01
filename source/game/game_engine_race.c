@@ -1151,6 +1151,12 @@ static long count_bits_32(
 	return count;
 }
 
+/* port: the team keeps its score when its last player leaves. */
+long race_get_team_score(long team_index)
+{
+	return race_globals.team_laps[team_index];
+}
+
 static long race_engine_get_score(
 	long player_index,
 	enum get_score_type score_type)
@@ -1160,7 +1166,7 @@ static long race_engine_get_score(
 
 	if (score_type == _get_score_team)
 	{
-		score = race_globals.team_laps[player->team_index];
+		score = race_get_team_score(player->team_index);
 	}
 	else
 	{

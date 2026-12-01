@@ -7,6 +7,7 @@ union real_vector3d;
 
 /* the game being played is Infection (game_modes_mode's) */
 boolean infection_enabled(void);
+long infection_team_score(long team_index);
 /* Slayer's engine with Infection's rules (game_modes_engine) */
 struct game_engine *infection_engine_get(struct game_engine const *slayer);
 /* a player spawned: a zombie's skull (game_modes_postspawn) */

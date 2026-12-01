@@ -667,6 +667,12 @@ static boolean king_engine_display_score(
 	return result;
 }
 
+/* port: the team keeps its score when its last player leaves. */
+long king_get_team_score(long team_index)
+{
+	return king_globals.score[team_index];
+}
+
 static long king_get_score(
 	long player_index,
 	enum get_score_type score_type)
@@ -676,7 +682,7 @@ static long king_get_score(
 	if (score_type == _get_score_individual)
 		return player->statistics.multiplayer_statistics.king_statistics.time_on_hill;
 
-	return king_globals.score[player->team_index];
+	return king_get_team_score(player->team_index);
 }
 
 void render_dynamic_quad_initialize(
