@@ -884,25 +884,10 @@ void network_actors_drive(
 			client_actors[index--] = client_actors[--client_actor_count];
 			continue;
 		}
-		/* port: a vehicle too, as a recording takes it on the host
-		(recorded_animation_play_internal): possessed, and kept active away
-		from the players. Only a recording gives a vehicle a control of its own
-		(the AI and the players drive bipeds, whose vehicles take their
-		driver's): a cutscene's dropships, Mercury Rising II's Falcons, which
-		fly the dropships' recordings, and its intro's Warthog. A possessed
-		vehicle keeps that control rather than take its driver's
-		(unit_update), and what it makes of the control is what its functions
-		read: its speed, its wheels' turn, its driver seat's power, so its
-		rotors, wheels and engine animate by them. Kept active, it updates
-		where a cutscene's camera watches it, far from the players, who alone
-		keep the objects about them active. Its place is still the host's:
-		network_objects.c carries a vehicle no player drives along the host's
-		path after the tick's physics. Left out, a client's copy kept none of
-		that (a Falcon flew with its rotors still). But not out of the map,
-		where the host's flies on unseen and sends no place of it
-		(distributed_host_placed_object): there the copy is left as it was
-		until the host's states bring it back in, rather than fly the control
-		by itself from wherever it last was. */
+		/* (only a recording gives a vehicle its own control. Possession keeps its
+		driver from replacing that control, and staying active lets its rotors and
+		wheels animate even far from the players. The host still supplies its position.
+		Outside the map there is no host position to follow, so release the control.) */
 		vehicle = object_get(actor->unit_index)->object.type == _object_type_vehicle;
 		if (vehicle && TEST_FLAG(object_get(actor->unit_index)->object.flags, _object_outside_of_map_bit))
 		{
