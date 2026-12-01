@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure
-from harness.audio import class_table, manager_types
+from harness import CHECK_FAILED, build, constant, mutated, read, run, structure
+from harness.audio import channel_selection
 
 CAPACITY = "port/linux/include/halo_port_capacity.h"
 CASES = ["desktop", "phone", "normal-fight-unchanged"]
@@ -39,10 +39,6 @@ def pools():
 
 
 def generated(fault=None):
-    manager = read("source/sound/sound_manager.c")
-    code = "\n".join(function(manager, name) for name in
-                     ["sound_valid_for_channel", "sound_class_is_music_or_scripted_dialogue", "sound_preempts_sound",
-                      "sound_find_best_channel"])
     phone, desktop = pools()
     flags = re.search(r"^short sound_channel_type_flags\[4\] = .*;$", read("source/sound/sound_preferences.c"),
                       re.M).group(0)
@@ -51,9 +47,7 @@ def generated(fault=None):
                             f"#define PHONE_VIRTUAL_CHANNELS {{ {', '.join(map(str, phone['virtual']))} }}"])
     if fault:
         pools_text = mutated(pools_text, fault[0], fault[1])
-    types = manager_types() + enum_with(manager[manager.index("/* ---------- constants */"):],
-                                        "_sound_channel_3d_bit") + "\n"
-    return (("types.inc", types), ("classes.inc", class_table()), ("pools.inc", pools_text), ("under_test.inc", code))
+    return (*channel_selection(), ("pools.inc", pools_text))
 
 
 @pytest.mark.parametrize("case", CASES)
