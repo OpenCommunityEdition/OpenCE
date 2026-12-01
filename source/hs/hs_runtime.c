@@ -961,6 +961,54 @@ static char const *expression_get_function_name(
 		struct hs_script)->name;
 }
 
+/* port: Only the true arm of (if (volume_test_objects ... (players)) ...)
+or the next expression after that sleep_until is guarded by this test. */
+long hs_runtime_player_volume_branch(
+	long thread_index,
+	struct hs_function_definition const *players_function)
+{
+	struct hs_stack_frame *frame = hs_thread_get(thread_index)->stack;
+	struct hs_syntax_node *caller, *predicate, *test, *volume, *objects;
+
+	if (!frame->previous || frame->previous->expression_index == NONE)
+		return NONE;
+	caller = hs_syntax_get(frame->previous->expression_index);
+	if (TEST_FLAG(caller->flags, _hs_syntax_node_script_bit) ||
+		(caller->function_index != _hs_function_if && caller->function_index != _hs_function_sleep_until))
+		return NONE;
+	predicate = hs_syntax_get(caller->data);
+	if (predicate->next_node_index != frame->expression_index)
+		return NONE;
+	test = hs_syntax_get(frame->expression_index);
+	predicate = hs_syntax_get(test->data);
+	if (predicate->next_node_index == NONE)
+		return NONE;
+	volume = hs_syntax_get(predicate->next_node_index);
+	if (volume->next_node_index == NONE)
+		return NONE;
+	objects = hs_syntax_get(volume->next_node_index);
+	if (TEST_FLAG(objects->flags, _hs_syntax_node_primitive_bit) ||
+		TEST_FLAG(objects->flags, _hs_syntax_node_script_bit) ||
+		(word)objects->function_index >= hs_function_table_count ||
+		hs_function_get(objects->function_index) != players_function)
+		return NONE;
+	return caller->function_index == _hs_function_if ? test->next_node_index : caller->next_node_index;
+}
+
+/* port: A begin or a static script can nest the switch inside the guarded arm. */
+boolean hs_runtime_in_expression(
+	long thread_index,
+	long expression_index)
+{
+	struct hs_stack_frame *frame;
+	for (frame = hs_thread_get(thread_index)->stack; frame && frame->previous; frame = frame->previous)
+	{
+		if (frame->expression_index == expression_index)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 boolean hs_runtime_waiting_on_call(
 	void)
 {
