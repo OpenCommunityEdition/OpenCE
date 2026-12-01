@@ -329,8 +329,8 @@ it skips the existing singleplayer categories. These
 are menu routes in the implementation; multiplayer interoperability and
 complete campaigns require gameplay testing.
 Without campaign metadata enabled, each selected MCC campaign map remains an
-independent scenario. **CAMPAIGN MISSIONS** under Settings > Network Setup >
-MCC Packages (`game.mcc_campaigns`) is enabled by default to discover Workshop
+independent scenario. **Campaign Missions** under Settings > Network Setup >
+Map Sharing > MCC Packages (`game.mcc_campaigns`) is enabled by default to discover Workshop
 campaigns and use their authored mission order. The same screen exposes desktop
 Steam discovery and collection folders, also enabled by default. Players can
 turn each option off; saved choices and environment overrides are respected.
