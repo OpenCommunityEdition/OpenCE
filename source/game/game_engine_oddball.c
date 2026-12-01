@@ -972,6 +972,12 @@ static void oddball_engine_update(
 	return;
 }
 
+/* port: the team keeps its score when its last player leaves. */
+long oddball_get_team_score(long team_index)
+{
+	return oddball_globals.team_score[team_index];
+}
+
 static long oddball_get_score(
 	long player_index,
 	enum get_score_type score_type)
@@ -980,7 +986,7 @@ static long oddball_get_score(
 	long score;
 
 	if (score_type == _get_score_team)
-		score = oddball_globals.team_score[player->team_index];
+		score = oddball_get_team_score(player->team_index);
 	else
 		score = oddball_globals.individual_score[DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index)];
 

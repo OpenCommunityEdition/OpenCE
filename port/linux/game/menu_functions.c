@@ -10108,10 +10108,14 @@ boolean pc_menu_team_set(struct widget_instance *widget, struct event_record *ev
 }
 
 /* port: a Custom Edition map's choose team screen (Halo PC's function 157):
-its buttons in the order its screen lists them, blue first, red second */
+the pressed control identifies the team, independent of its place in the list */
 boolean pc_menu_team_choose(struct widget_instance *widget, struct event_record *event)
 {
-	short place = sibling_index(widget);
-
-	return pc_menu_team_set(widget, event, place == 0 ? 1 : 0);
+	if (!widget || !widget->name)
+		return campaign_fail();
+	if (!strcmp(widget->name, "blue_team_button"))
+		return pc_menu_team_set(widget, event, 1);
+	if (!strcmp(widget->name, "red_team_button"))
+		return pc_menu_team_set(widget, event, 0);
+	return campaign_fail();
 }

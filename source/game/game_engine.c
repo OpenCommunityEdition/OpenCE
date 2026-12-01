@@ -965,36 +965,19 @@ long game_globals_get_weapon(
 long game_engine_get_team_score(
 	long team_index)
 {
-	struct data_iterator iterator;
-	struct player_datum *player;
-	struct player_datum *any_player = NULL;
-	long any_player_index = NONE;
-	long score = 0;
-
-	data_iterator_new(&iterator, player_data);
-	while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
+	/* port: read the gametype's score even when the team has no players. */
+	if (!game_engine || team_index < 0 || team_index > 1)
+		return 0;
+	switch (game_engine->type)
 	{
-		if (player->team_index == team_index)
-			return game_engine->get_player_score(iterator.datum_index, TRUE);
-		if (any_player == NULL)
-		{
-			any_player = player;
-			any_player_index = iterator.datum_index;
-		}
+	case game_engine_ctf: return ctf_get_team_score(team_index);
+	case game_engine_slayer:
+		return infection_enabled() ? infection_team_score(team_index) : slayer_get_team_score(team_index);
+	case game_engine_oddball: return oddball_get_team_score(team_index);
+	case game_engine_king: return king_get_team_score(team_index);
+	case game_engine_race: return race_get_team_score(team_index);
+	default: return 0;
 	}
-
-	/* port: no player is on the team (everyone switched away or left): the game type's
-	own score for the team, read through any player with the team index swapped for the call */
-	if (any_player != NULL)
-	{
-		long original_team_index = any_player->team_index;
-
-		any_player->team_index = team_index;
-		score = game_engine->get_player_score(any_player_index, TRUE);
-		any_player->team_index = original_team_index;
-	}
-
-	return score;
 }
 
 real linear_to_non_linear_alpha(

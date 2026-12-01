@@ -457,6 +457,12 @@ void game_engine_state_message(
 void game_engine_player_depower_active_camo(
 	long player_index);
 
+/* port: each gametype owns its team scores. */
+long ctf_get_team_score(long team_index);
+long slayer_get_team_score(long team_index);
+long oddball_get_team_score(long team_index);
+long king_get_team_score(long team_index);
+long race_get_team_score(long team_index);
 long game_engine_get_team_score(
 	long team_index);
 

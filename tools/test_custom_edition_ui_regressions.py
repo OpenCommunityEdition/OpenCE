@@ -415,3 +415,78 @@ int main(void)
 }
 """
     compile_run(tmp_path, code)
+
+
+def test_authored_team_controls_follow_identity(tmp_path):
+    source = read("port/linux/game/menu_functions.c")
+    code = COMMON + r"""
+struct widget_instance { const char *name; struct widget_instance *next; };
+struct event_record { int controller; };
+static int requested = -1;
+static boolean campaign_fail(void) { return FALSE; }
+static boolean pc_menu_team_set(struct widget_instance *w, struct event_record *e, char team)
+{
+    assert(e->controller == 2);
+    requested = team;
+    return TRUE;
+}
+""" + function(source, "pc_menu_team_choose") + r"""
+int main(void)
+{
+    struct widget_instance blue = {"blue_team_button", NULL};
+    struct widget_instance back = {"back", &blue};
+    struct widget_instance red = {"red_team_button", &back};
+    struct event_record event = {2};
+    assert(pc_menu_team_choose(&red, &event) && requested == 0);
+    assert(!pc_menu_team_choose(&back, &event) && requested == 0);
+    assert(pc_menu_team_choose(&blue, &event) && requested == 1);
+    blue.name = NULL;
+    assert(!pc_menu_team_choose(&blue, &event) && requested == 1);
+    return 0;
+}
+"""
+    compile_run(tmp_path, code)
+
+
+def test_team_scores_without_a_player_on_the_team(tmp_path):
+    modes = {"ctf": "scores", "slayer": "team_score", "oddball": "team_score",
+             "king": "score", "race": "team_laps"}
+    code = COMMON + "enum {" + ", ".join(f"game_engine_{mode}" for mode in modes) + "};\n"
+    code += r"""
+enum { _distributed_infection_role_none, _distributed_infection_role_human, _distributed_infection_role_zombie };
+#define HALO_PORT_MAXIMUM_NETWORK_PLAYERS 4
+static struct { struct { struct { int role, score; } players[4]; } state; } infection;
+static struct { int type; } engine, *game_engine;
+static int infected;
+static int infection_enabled(void) { return infected; }
+"""
+    for mode, field in modes.items():
+        code += f"static struct {{ long {field}[2]; }} {mode}_globals;\n"
+        code += function(read(f"source/game/game_engine_{mode}.c"), f"{mode}_get_team_score") + "\n"
+    source = read("port/linux/game/infection.c")
+    code += function(source, "infection_role_score") + "\n" + function(source, "infection_team_score") + "\n"
+    code += function(read("source/game/game_engine.c"), "game_engine_get_team_score") + "\n"
+    code += "int main(void) {\n    assert(game_engine_get_team_score(0) == 0);\n    game_engine = &engine;\n"
+    for index, (mode, field) in enumerate(modes.items(), 1):
+        code += f"""
+    engine.type = game_engine_{mode};
+    {mode}_globals.{field}[0] = {index + 10};
+    {mode}_globals.{field}[1] = -{index};
+    assert(game_engine_get_team_score(0) == {index + 10});
+    assert(game_engine_get_team_score(1) == -{index});
+"""
+    code += r"""
+    engine.type = game_engine_slayer;
+    infected = TRUE;
+    infection.state.players[1].role = _distributed_infection_role_zombie;
+    infection.state.players[1].score = 2;
+    infection.state.players[2].role = _distributed_infection_role_zombie;
+    infection.state.players[2].score = 3;
+    assert(game_engine_get_team_score(0) == 0 && game_engine_get_team_score(1) == 5);
+    infection.state.players[2].role = _distributed_infection_role_human;
+    assert(game_engine_get_team_score(0) == 3 && game_engine_get_team_score(1) == 2);
+    assert(game_engine_get_team_score(-1) == 0 && game_engine_get_team_score(2) == 0);
+    return 0;
+}
+"""
+    compile_run(tmp_path, code)

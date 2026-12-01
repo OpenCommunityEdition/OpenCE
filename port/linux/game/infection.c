@@ -840,24 +840,33 @@ static void infection_player_update_each_tick(
 	}
 }
 
+static long infection_role_score(long role)
+{
+	long slot;
+	long score = 0;
+
+	for (slot = 0; slot < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; slot++)
+	{
+		if (infection.state.players[slot].role == role)
+			score += infection.state.players[slot].score;
+	}
+	return score;
+}
+
+long infection_team_score(long team_index)
+{
+	return infection_role_score(team_index == 0 ? _distributed_infection_role_human : _distributed_infection_role_zombie);
+}
+
 static long infection_get_player_score(
 	long player_index,
 	enum get_score_type score_type)
 {
 	struct distributed_infection_player *role = infection_player(player_index);
-	long slot;
-	long score = 0;
 
 	if (!role)
 		return 0;
-	if (score_type != _get_score_team)
-		return role->score;
-	for (slot = 0; slot < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; slot++)
-	{
-		if (infection.state.players[slot].role == role->role)
-			score += infection.state.players[slot].score;
-	}
-	return score;
+	return score_type == _get_score_team ? infection_role_score(role->role) : role->score;
 }
 
 static wchar_t *infection_format_player_score(
