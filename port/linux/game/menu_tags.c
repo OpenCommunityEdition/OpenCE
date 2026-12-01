@@ -2318,7 +2318,7 @@ from the third, and the mission objectives' box's, are the stock 159 grown by
 the 36 that five rows at this pitch add (SETTINGS), then by the 66 that six
 add (network co-op's FRIENDLY FIRE too: tools/port_settings.py) */
 #define PAUSE_CAMPAIGN_ROW_PITCH 30
-#define PAUSE_CAMPAIGN_BOX_FRAME 3
+#define PAUSE_CAMPAIGN_BOX_FRAME 2
 static short const pause_campaign_box_heights[] = { 195, 225 };
 
 /* the port box piece for one of the map's pause box pieces, else NULL */
