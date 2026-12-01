@@ -36,6 +36,50 @@ typedef int boolean;
 """
 
 
+def test_pause_center_uses_drawn_pieces_and_rows(tmp_path):
+    source = read("port/linux/game/custom_edition_menu_tags.inl")
+    code = COMMON + r"""
+#define MIN(a,b) ((a) < (b) ? (a) : (b))
+#define MAX(a,b) ((a) > (b) ? (a) : (b))
+struct reference { long index; };
+struct ui_widget_child_reference { struct reference widget_tag; short horizontal_offset, vertical_offset; };
+struct ui_widget_definition {
+    struct { short x0, y0, x1, y1; } bounds;
+    struct { long count; struct ui_widget_child_reference *address; } child_widgets;
+    struct reference background_bitmap;
+};
+static struct ui_widget_definition widgets[8];
+#define tag_get(group,index) (&widgets[index])
+""" + structure(source, "pause_extent") + "\n" + function(source, "pause_child_extent")
+    code += "\n" + function(source, "custom_edition_pause_center") + r"""
+int main(void)
+{
+    struct ui_widget_child_reference parts[] = {{{2},0,0},{{3},16,0},{{2},202,0}};
+    struct ui_widget_child_reference rows[] = {{{4},0,0},{{4},0,35},{{4},0,70},{{4},0,105},{{4},0,140}};
+    struct ui_widget_child_reference children[] = {{{0},210,164},{{1},218,192},{{5},235,210}};
+    struct ui_widget_definition screen = {{0,0,640,480},{2,children}};
+    widgets[0].child_widgets.address = parts; widgets[0].child_widgets.count = 3;
+    widgets[0].bounds.y1 = 154;
+    widgets[1].child_widgets.address = rows; widgets[1].child_widgets.count = 5;
+    widgets[2].bounds.x1 = 16; widgets[3].bounds.x1 = 186;
+    widgets[2].bounds.y1 = widgets[3].bounds.y1 = 200;
+    widgets[4].bounds.x1 = 202; widgets[4].bounds.y1 = 27;
+    assert(custom_edition_pause_center(&screen, 1));
+    assert(children[0].horizontal_offset == 211 && children[0].vertical_offset == 140);
+    assert(children[1].horizontal_offset == 219 && children[1].vertical_offset == 156);
+    screen.bounds.y1 = 240; screen.child_widgets.count = 3; widgets[5].bounds.y1 = 20;
+    assert(custom_edition_pause_center(&screen, 1));
+    assert(children[0].vertical_offset == 20 && children[1].vertical_offset == 24);
+    assert(children[2].vertical_offset == 195);
+    parts[1].horizontal_offset++;
+    assert(!custom_edition_pause_center(&screen, 1));
+    assert(children[0].vertical_offset == 20 && children[1].vertical_offset == 24);
+    return 0;
+}
+"""
+    compile_run(tmp_path, code)
+
+
 def test_texture_coordinates_follow_pixels_not_active_map(tmp_path):
     source = read("port/linux/src/xbox_textures.c")
     metadata = source[source.index("struct custom_edition_texels\n"):

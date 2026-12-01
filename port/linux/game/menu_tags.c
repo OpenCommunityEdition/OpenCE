@@ -2248,6 +2248,8 @@ static void pause_patch(struct cache_file_tag_instance *instances)
 		}
 		if (list_child == NONE)
 			continue;
+		if (authored_settings && custom_edition_pause_center(definition, list_child))
+			continue;
 		for (child = 0; child < definition->child_widgets.count; child++)
 		{
 			if (child != list_child && children[child].widget_tag.index != NONE &&
