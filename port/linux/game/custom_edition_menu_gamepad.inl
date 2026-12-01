@@ -124,6 +124,9 @@ static struct
 	/* the page shown, the page to build next frame and the row to focus then (NONE: none) */
 	short page, pending, focus_col, focus_row;
 	short base, pitch, help_y;
+	struct widget_instance *footer_help;
+	short left_x, right_x;
+	rectangle2d description, hint;
 	short owner, port, group;
 	long spinner_tag;
 	/* a row of each column's list, copied to make the others from */
@@ -136,6 +139,46 @@ static struct
 } gp;
 
 static wchar_t gp_text[256];
+
+/* the stock screen puts available devices on the right and help below the lists.
+Some custom screens already put the controls and their description side by side. */
+static void gp_layout_init(struct widget_instance *avail, struct widget_instance *used,
+	struct widget_instance *help, struct widget_instance *button)
+{
+	rectangle2d column, hint;
+	short ignored, gap;
+
+	if (!help || !button || avail->horizontal_offset <= used->horizontal_offset)
+		return;
+	pc_menu_widget_text_bounds(avail->definition_tag_index, &column, &ignored);
+	offset_rectangle2d(&column, avail->horizontal_offset, avail->vertical_offset);
+	pc_menu_widget_text_bounds(help->definition_tag_index, &hint, &ignored);
+	offset_rectangle2d(&hint, help->horizontal_offset, help->vertical_offset);
+	gap = hint.y0 - column.y1;
+	if (gap < 0 || button->vertical_offset - gap <= hint.y0)
+		return;
+	gp.left_x = used->horizontal_offset;
+	gp.right_x = avail->horizontal_offset;
+	gp.footer_help = help;
+	gp.description = column;
+	gp.description.x0 += 4;
+	gp.description.x1 -= 4;
+	gp.hint = hint;
+	gp.hint.x0 = column.x0 - (gp.right_x - gp.left_x);
+	gp.hint.x1 = column.x1;
+	gp.hint.y1 = button->vertical_offset - gap;
+}
+
+boolean pc_menu_gamepad_help_bounds(struct widget_instance *widget, point2d offset,
+	rectangle2d *bounds, boolean *center)
+{
+	if (!gp.active || widget != gp.footer_help)
+		return FALSE;
+	*center = gp.page == 0;
+	*bounds = *center ? gp.hint : gp.description;
+	offset_rectangle2d(bounds, offset.x - widget->horizontal_offset, offset.y - widget->vertical_offset);
+	return TRUE;
+}
 
 /* ui_widget.c: how far the arrows of a Gamepads slider are pulled toward each other (less: wider slider) */
 short pc_menu_gamepad_arrow_pull(struct widget_instance *spinner)
@@ -415,6 +458,13 @@ static boolean gp_sync_columns(struct widget_instance *screen)
 				goto failed;
 			row->vertical_offset = (short)(gp.base + index * gp.pitch);
 			row->horizontal_offset = 0;
+			if (gp.footer_help && gp.page != 0)
+			{
+				struct widget_instance *label = named(row, "gamepad_item_label", 0);
+
+				if (label)
+					label->horizontal_offset -= 12;
+			}
 			if (gp.spinner_tag != NONE && gp_slider(gp.rows[column][index], &values, &count, &value) &&
 				!ui_widget_port_add_spinner(row, gp.spinner_tag, gp_slider_x(gp.rows[column][index]), 2, values, count))
 				goto failed;
@@ -528,6 +578,20 @@ static wchar_t const *gp_help_text(struct widget_instance *screen)
 	if (caption[0])
 		gp_widen(caption, help, NUMBEROF(help));
 	help[NUMBEROF(help) - 1] = 0;
+	if (gp.footer_help && gp.page != 0)
+	{
+		/* (the custom description's line breaks fall in different places
+		in the stock column and font) */
+		short from, to;
+
+		for (from = to = 0; help[from]; from++)
+		{
+			if (help[from] == L'\r' && help[from + 1] == L'\n')
+				from++;
+			help[to++] = help[from] == L'\n' ? L' ' : help[from];
+		}
+		help[to] = 0;
+	}
 	return help;
 }
 
@@ -658,7 +722,9 @@ void pc_menu_gamepad_update(struct widget_instance *options)
 			}
 		}
 	}
-	if (help)
+	if (gp.footer_help)
+		gp_list(screen, 0)->horizontal_offset = gp.page == 0 ? gp.right_x : gp.left_x;
+	else if (help)
 		help->vertical_offset = (short)(gp.help_y + (gp.page == 0 ? 30 : -121));
 }
 
@@ -890,6 +956,7 @@ short pc_menu_gamepad_function(struct widget_instance *widget, word function)
 		if (gp.pitch <= 0)
 			gp.pitch = 30;
 		gp.help_y = help ? help->vertical_offset : 0;
+		gp_layout_init(avail, used, help, named(widget, "common_button_back", 0));
 		gp.spinner_tag = ui_widget_port_donor_spinner(screen);
 		gp.built_count[0] = gp.built_count[1] = -1;
 		widget->focused_child = avail;
