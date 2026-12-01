@@ -5506,6 +5506,9 @@ static wchar_t const *const control_labels[] =
 };
 /* port: port/linux/game/menu_functions.c; optional centered PC join legends. */
 boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d const *bounds);
+/* port: port/linux/game/custom_edition_menu_gamepad.inl */
+boolean pc_menu_gamepad_help_bounds(struct widget_instance *widget, point2d offset,
+	rectangle2d *bounds, boolean *center);
 /* port: MCC-owned keyboard legend identities, with native controller fallback. */
 short menu_functions_glyph_button(struct widget_instance *widget, short native);
 
@@ -5687,6 +5690,32 @@ static void widget_instance_render_text_box(
 				SECONDS_PER_MILLISECOND * 3.0f) + 1.5f) * 0.4f) * color.alpha;
 	}
 	draw_string_set_draw_mode(font_index, NONE, justification, 0, &color);
+	/* port: the stock Gamepads panel shares one help widget between the
+	description column and the shorter space above its footer. */
+	{
+		boolean center;
+
+		if (pc_menu_gamepad_help_bounds(widget, offset, &bounds, &center))
+		{
+			rectangle2d measure = bounds;
+
+			/* (measure each word before the renderer clips it to the column) */
+			measure.x1 = SHORT_MAX;
+			draw_string_set_draw_mode(font_index, NONE, _text_justification_left, 0, &color);
+			ui_widget_port_text_wrap(*text, &measure, rectangle2d_width(&bounds));
+			clip = bounds;
+			if (clip_rect && !intersect_rectangles2d(&bounds, clip_rect, &clip))
+				return;
+			if (center)
+			{
+				rectangle2d measured, cursor;
+
+				draw_string_set_draw_mode(font_index, NONE, _text_justification_center, 0, &color);
+				draw_unicode_string_compute_bounds(&bounds, *text, &measured, &cursor);
+				bounds.y0 += MAX(0, (bounds.y1 - measured.y1) / 2);
+			}
+		}
+	}
 	/* port: the port's own error text, wrapped to its dialog: the box its
 	background draws (narrower than the text box; its picture is padded to a
 	power of two, so a margin of the text's offset on each side and as much

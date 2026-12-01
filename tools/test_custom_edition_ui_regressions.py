@@ -332,6 +332,53 @@ int main(void)
     compile_run(tmp_path, code)
 
 
+def test_gamepad_footer_and_description_use_the_authored_columns(tmp_path):
+    source = read("port/linux/game/custom_edition_menu_gamepad.inl")
+    code = COMMON + r"""
+typedef struct { short x, y; } point2d;
+typedef struct { short y0, x0, y1, x1; } rectangle2d;
+struct widget_instance { long definition_tag_index; short horizontal_offset, vertical_offset; };
+static struct {
+    short left_x, right_x, page;
+    boolean active;
+    struct widget_instance *footer_help;
+    rectangle2d description, hint;
+} gp;
+static void pc_menu_widget_text_bounds(long tag, rectangle2d *bounds, short *offset)
+{
+    rectangle2d authored[] = {{0, 0, 240, 280}, {321, 68, 400, 550}};
+    *bounds = authored[tag];
+    *offset = 0;
+}
+""" + function(read("source/math/integer_math.c"), "offset_rectangle2d")
+    code += function(source, "gp_layout_init") + function(source, "pc_menu_gamepad_help_bounds")
+    code += r"""
+int main(void)
+{
+    struct widget_instance available = {0, 20, 110}, used = {0, 340, 110};
+    struct widget_instance help = {1, 272, -60}, button = {0, 380, 450};
+    point2d offset = {11, 42};
+    rectangle2d box;
+    boolean center;
+    gp.active = TRUE;
+    gp_layout_init(&available, &used, &help, &button);
+    assert(!pc_menu_gamepad_help_bounds(&help, offset, &box, &center));
+    available.horizontal_offset = 340; used.horizontal_offset = 20;
+    help.horizontal_offset = 0; help.vertical_offset = 35; button.vertical_offset = 415;
+    gp_layout_init(&available, &used, &help, &button);
+    assert(pc_menu_gamepad_help_bounds(&help, offset, &box, &center) && center);
+    assert(box.x0 == 20 + 11 && box.x1 == 620 + 11);
+    assert(box.y0 == 356 + 7 && box.y1 == 409 + 7);
+    gp.page = 1;
+    assert(pc_menu_gamepad_help_bounds(&help, offset, &box, &center) && !center);
+    assert(box.x0 >= 340 + 11 && box.x1 <= 620 + 11);
+    assert(box.y0 == 110 + 7 && box.y1 == 350 + 7);
+    return 0;
+}
+"""
+    compile_run(tmp_path, code)
+
+
 def test_gamepad_page_allocation_is_transactional(tmp_path):
     code = COMMON + r"""
 #include <wchar.h>
@@ -344,12 +391,15 @@ struct widget_instance {
 static struct {
     short count[2], built_count[2], rows[2][16], built[2][16];
     struct widget_instance tpl[2];
-    short base, pitch;
+    struct widget_instance *footer_help;
+    short base, pitch, page;
     long spinner_tag;
 } gp;
 static struct widget_instance lists[2];
 static int allocation, fail_at = -1, live;
 static struct widget_instance *gp_list(struct widget_instance *screen, short column) { return &lists[column]; }
+static struct widget_instance *named(struct widget_instance *row, const char *name, short index)
+{ return row->child; }
 static struct widget_instance *ui_widget_port_clone_row(struct widget_instance *source)
 {
     struct widget_instance *row, *last;
