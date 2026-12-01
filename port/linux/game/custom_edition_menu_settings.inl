@@ -298,8 +298,10 @@ struct settings_row
 
 static struct settings_row const audio_rows[AUDIO_CHOICES] =
 {
-	{ "audio.output_device", L"OUTPUT DEVICE:", L"Where the game's sound and the voices play.", 0 },
-	{ "audio.input_device", L"INPUT DEVICE:", L"The microphone voice chat listens to.", 0 },
+	{ "audio.output_device", L"OUTPUT DEVICE:",
+		L"Where the game's sound and voices play.\r\nDefault uses your system's output device.", 0 },
+	{ "audio.input_device", L"INPUT DEVICE:",
+		L"The microphone voice chat listens to.\r\nDefault uses your system's microphone.", 0 },
 	{ "audio.volume", L"MASTER VOLUME:", L"The volume of everything.", 0 },
 	{ "audio.music_volume", L"MUSIC VOLUME:", L"The music's volume.", 0 },
 	{ "audio.effects_volume", L"EFFECTS VOLUME:", L"The volume of every other sound: effects and\r\nspeech.", 0 },
@@ -333,7 +335,7 @@ static wchar_t const *const audio_volume_names[11] =
 static char const *const audio_volume_values[11] =
 	{ "0", "0.1", "0.2", "0.3", "0.4", "0.5", "0.6", "0.7", "0.8", "0.9", "1" };
 
-/* the output and input devices SDL finds, after SYSTEM DEFAULT */
+/* the output and input devices SDL finds, after the system default */
 static char audio_device_real[2][AUDIO_MAX][128];
 static wchar_t audio_device_shown[2][AUDIO_MAX][32];
 
@@ -359,7 +361,7 @@ static void audio_device_read(struct audio_choice *choice, short recording)
 	short index, at;
 
 	choice->real[0] = "default";
-	choice->shown[0] = L"SYSTEM DEFAULT";
+	choice->shown[0] = L"DEFAULT";
 	added = platform_audio_devices(recording, audio_device_real[recording] + 1, AUDIO_MAX - 1);
 	added = PIN(added, 0, AUDIO_MAX - 1);
 	choice->count = (short)(added + 1);
