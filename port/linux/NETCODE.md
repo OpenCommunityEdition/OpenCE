@@ -853,8 +853,16 @@ its name alone beside it, has its name given back as the map lists find it.
   download's pieces) no faster than `network.map_share_upload` (the host,
   1024 KB/s) or `network.map_seed_upload` (a player, 256 KB/s), round all
   its connections a 16 KiB block at a time, so that the game's own traffic
-  keeps the rest of the upload; `network.map_seed = false` sends none. A
-  player that has downloaded the map sends it on at once.
+  keeps the rest of the upload; `network.map_seed = false` sends none. When
+  both peers have `network.map_share_compress` enabled, each sends an additive
+  `_frame_capabilities` (`10`) frame advertising the `zlib` codec right after
+  `_frame_hello` on `MHS1` v1 connections; senders compress at most one `256 KiB`
+  piece per frame with `zlib -3` and stream it in `16 KiB` slices via
+  `_frame_block_compressed` (`11`), falling back cleanly to raw `_frame_block`
+  for incompressible pieces or unpatched V1 peers (which silently ignore unknown
+  frame types). Compressed pieces are strictly bounded on inflate before the
+  existing BLAKE2b-256 piece check. A player that has downloaded the map sends it
+  on at once.
 - **Connections.** A machine takes up to 24 connections, of which 15 others
   made (the rest are kept for its own download's), four from one address,
   eight at once that have not said hello (the oldest makes way); a
