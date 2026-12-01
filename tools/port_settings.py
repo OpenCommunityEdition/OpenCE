@@ -502,6 +502,8 @@ SCREENS["network_setup/map_sharing"] = {
         ("UPLOAD LIMIT:", "network.map_seed_upload",
          [(f"{kb} KB/S" if kb < 1024 else f"{kb // 1024} MB/S", str(kb)) for kb in SEED_UPLOADS],
          "The most you send of maps to other players, so\nthat the game keeps the rest of your upload.", None),
+        ("COMPRESS TRANSFERS:", "network.map_share_compress", ON_OFF,
+         "Compress shared CE and MCC map transfers to\nreduce download size and transfer time.", None),
     ],
 }
 SCREENS["network_setup/mcc_downloads"] = {
