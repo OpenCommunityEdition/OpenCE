@@ -5504,7 +5504,7 @@ static struct
 	{ "op_sort_header_type", P2P_LOBBY_SORT_TYPE },
 	{ "op_sort_header_players", P2P_LOBBY_SORT_PLAYERS },
 	{ "op_sort_header_locked", P2P_LOBBY_SORT_LOCKED },
-	{ "op_sort_header_dedicated", P2P_LOBBY_SORT_SERVERS },
+	{ "op_sort_header_dedicated", P2P_LOBBY_SORT_DEDICATED },
 	{ "op_sort_header_classic", NONE },
 	{ "op_sort_header_ping", NONE },
 };
@@ -6025,7 +6025,7 @@ static void lobby_browser_game_lines(struct p2p_listing const *game, wchar_t *pl
 		text_append_word(players, size, !game->open ? _browser_word_full : _browser_word_under_way);
 	}
 	rules[0] = 0;
-	if (game->network_version != HALO_PORT_NETWORK_VERSION)
+	if (!HALO_PORT_NETWORK_VERSION_PLAYS(game->network_version, FALSE))
 	{
 		text_append_word(rules, size, game->network_version > HALO_PORT_NETWORK_VERSION ?
 			_browser_word_newer_build : _browser_word_older_build);
@@ -6168,7 +6168,7 @@ static void lobby_browser_update(struct widget_instance *list)
 		if (index >= lobby_browser.count)
 			continue;
 		game = &lobby_browser.games[index];
-		other_version = game->network_version != HALO_PORT_NETWORK_VERSION;
+		other_version = !HALO_PORT_NETWORK_VERSION_PLAYS(game->network_version, FALSE);
 		text_to_wide(game->name, text, ROW_TEXT_LENGTH);
 		text_set(named(row, "server_item_server_name", 0), text);
 		map_display_name(game->map, text);
@@ -6405,8 +6405,6 @@ static void lobby_browser_update(struct widget_instance *list)
 lobby_browser_update) */
 static boolean lobby_browser_join(struct p2p_listing const *game, short controller)
 {
-	/* (a public game: the text chat is off in it, whatever its host says:
-	network_chat.c) */
 	if (!p2p_join_listing(game))
 		return FALSE;
 	csmemcpy(lobby_browser.identifier, game->identifier, sizeof(lobby_browser.identifier));
@@ -6479,7 +6477,7 @@ static boolean lobby_browser_select(struct widget_instance *widget, short contro
 	if (index >= lobby_browser.count)
 		return campaign_fail();
 	game = &lobby_browser.games[index];
-	if (game->network_version != HALO_PORT_NETWORK_VERSION)
+	if (!HALO_PORT_NETWORK_VERSION_PLAYS(game->network_version, FALSE))
 	{
 		network_game_client_tell_version(game->network_version, TRUE);
 		return campaign_fail();
@@ -8702,18 +8700,6 @@ static struct gametype_option const gametype_options[] =
 		{ 0, 30, 60, 90, 120, 180, 300 } },
 };
 
-/* TEXT CHAT's (network.text_chat) OFF, which it shows while the game is
-listed in the server browser, and its host cannot change: a listed game has
-no text chat whatever the setting (network_chat.c), which is kept for a
-private game or a LAN one */
-#define TEXT_CHAT_SPINNER "text_chat_spinner"
-#define TEXT_CHAT_OFF 2
-
-static boolean text_chat_locked(struct gametype_option const *option)
-{
-	return !strcmp(option->spinner, TEXT_CHAT_SPINNER) && p2p_hosting_listed();
-}
-
 /* an option of the host's own setting: the value shown for it (the one
 set, else the nearest) */
 static short gametype_option_setting_index(struct gametype_option const *option)
@@ -8851,10 +8837,9 @@ static void gametype_options_each(struct widget_instance *list, boolean save)
 					continue;
 				if (!save)
 				{
-					spinner->parameters.list.selected_index = text_chat_locked(option) ? TEXT_CHAT_OFF :
-						gametype_option_setting_index(option);
+					spinner->parameters.list.selected_index = gametype_option_setting_index(option);
 				}
-				else if (!text_chat_locked(option) && index != gametype_option_setting_index(option) &&
+				else if (index != gametype_option_setting_index(option) &&
 					!setting_write(option->setting, option->setting_values[index]))
 				{
 					platform_log("menus: could not set %s", option->setting);
@@ -8895,10 +8880,9 @@ static void setting_options_each(struct widget_instance *list, boolean save)
 			index = (short)PIN(spinner->parameters.list.selected_index, 0, option->count - 1);
 			if (!save)
 			{
-				spinner->parameters.list.selected_index = text_chat_locked(option) ? TEXT_CHAT_OFF :
-					gametype_option_setting_index(option);
+				spinner->parameters.list.selected_index = gametype_option_setting_index(option);
 			}
-			else if (!text_chat_locked(option) && index != gametype_option_setting_index(option) &&
+			else if (index != gametype_option_setting_index(option) &&
 				!setting_write(option->setting, option->setting_values[index]))
 			{
 				platform_log("menus: could not set %s", option->setting);
@@ -9290,9 +9274,6 @@ static void gametype_option_help(struct widget_instance *list)
 			}
 		}
 	}
-	/* (TEXT CHAT held at OFF while the game is listed: text_chat_locked) */
-	if (named(list, TEXT_CHAT_SPINNER, 0) && p2p_hosting_listed())
-		named(list, TEXT_CHAT_SPINNER, 0)->parameters.list.selected_index = TEXT_CHAT_OFF;
 	/* CO-OP OPTIONS: enemies, pickups and vehicles share the amount rows.
 	Mixed modes may need both rows at once. */
 	if (named(list, "coop_extra_enemies_spinner", 0))
