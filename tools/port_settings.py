@@ -666,7 +666,8 @@ def _button(name: str, caption: int, handlers: list) -> list:
     return _widget(name, pairs, handlers + ['<on event="left_mouse" run="mouse emit accept event"/>'])
 
 
-def _screen(folder: str, spec: dict, rows: list, list_inputs: list, list_handlers: list, extra: list) -> list:
+def _screen(folder: str, spec: dict, rows: list, list_inputs: list, list_handlers: list, extra: list,
+            screen_children=()) -> list:
     """a screen: its header, the list of rows (with the help line as its
     description), and the buttons"""
     base = folder if folder.startswith("main_menu/") else f"{PE}/{folder}"
@@ -677,7 +678,7 @@ def _screen(folder: str, spec: dict, rows: list, list_inputs: list, list_handler
                       ("bitmap", "bitmaps/gradient")],
                      ['<on event="b" back="true"/>', '<on event="back" back="true"/>',
                       f'<child{attributes([("widget", f"{base}/{header}")])}/>',
-                      f'<child{attributes([("widget", f"{base}/options_menu")])}/>'])
+                      f'<child{attributes([("widget", f"{base}/options_menu")])}/>', *screen_children])
     lines += _widget(f"{base}/{header}", [("controller", 1), ("left", 35), ("top", 11), ("width", 605), ("height", 59),
                                           ("bitmap", header_bitmap)], [])
     lines += _widget(f"{base}/help", [("type", "text"), ("controller", 1), ("left", 68),
@@ -1147,6 +1148,8 @@ MAP_KIND_CHOOSER = "main_menu/new_select/list_item_0_map_kind"
 # changes to the PC version's widgets (by our names): attributes set, all
 # their handlers replaced, children added, game data inputs added
 WIDGET_PATCHES = {
+    # The map rows begin at 20. Their open outline meets the preview border at 402.
+    **{f"main_menu/new_select/list_item_{index}": {"set": {"width": 382}} for index in range(11)},
     f"{VEHICLE_EDIT}/vehicle_options_menu": {"insert_before": {
         f"{VEHICLE_EDIT}/op_team": [
             f'<child widget="{VEHICLE_EDIT}/op_vehicle_riding" x="54" y="100"/>']}},
@@ -1569,9 +1572,7 @@ def _server_settings() -> list:
     whether the server browser lists it (PUBLIC or PRIVATE: an internet
     game's)"""
     base = f"{MT}/server_settings"
-    # (thirteen places: the main rows 22 high and as far apart, as their
-    # spinners and values already are, the help lower and smaller)
-    spec = {"screen": "server_settings_screen", "spacing": 22, "help_top": 366,
+    spec = {"screen": "server_settings_screen", "spacing": 30, "help_top": 366,
             "help_height": 48, "help_font": "ui\\small_ui",
             "header": ("header_server_settings", f"{base}/header_server_settings")}
     rows, extra = [], []
@@ -1708,14 +1709,11 @@ def _server_settings() -> list:
         # server_settings_update)
         "Listed for everyone through the brokers, and on\\nthe master servers with your publisher key.",
     ])
-    # (the main rows 22 high, their containers only: their spinners and
-    # values are 22 or less already, and the other screens' rows stay 28)
-    main_rows = {row for row, *_ in rows}
-    extra = [line.replace('height="28"', 'height="22"', 1)
-             if any(line.startswith(f'\t<widget name="{row}" ') for row in main_rows) else line
-             for line in extra]
     lines = _screen(base, spec, rows, ["server settings update"],
-                    ['<on event="created" run="server settings init"/>'], extra)
+                    ['<on event="created" run="server settings init"/>'], extra, screen_children=[
+                        '<child widget="main_menu/new_select/scroll_up_arrow" x="572" y="79"/>',
+                        '<child widget="main_menu/new_select/scroll_down_arrow" x="572" y="321"/>',
+                    ])
     # (co-op's options' screens, and map sharing's)
     for key, title, _, screen_rows in [*COOP_SETUP_SCREENS, MAP_SHARE_SETUP]:
         lines += _setup_option_screen(f"{base}/{key}", key, screen_rows, fit=True)

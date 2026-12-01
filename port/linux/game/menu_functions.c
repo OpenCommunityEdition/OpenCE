@@ -4673,6 +4673,8 @@ tools/port_settings.py) */
 
 /* whether this machine has a publisher key (read as Server Setup opens) */
 static boolean server_settings_publisher;
+enum { SERVER_SETTINGS_VISIBLE_ROWS = 9 };
+static short server_settings_first_row;
 
 /* co-op's EXTRA ENEMIES' choices (network.coop_enemies_mode's values, as
 gametype_options' coop_extra_enemies_spinner has them, in this order): its
@@ -4742,6 +4744,7 @@ static boolean server_settings_initialize(struct widget_instance *list)
 {
 	struct widget_instance *spinner = named(list, "max_players_spinner", 0);
 
+	server_settings_first_row = 0;
 	/* (co-op has no gametype to edit) */
 	if (!hosting_cooperative())
 		gametype_setup_begin();
@@ -4775,6 +4778,64 @@ static void wide_to_text(wchar_t const *wide, char *text, short size)
 	for (index = 0; wide[index] && index < size - 1; index++)
 		text[index] = wide[index] < 0x80 ? (char)wide[index] : '?';
 	text[index] = 0;
+}
+
+/* Keep the native row art, text and hit area together as the focus moves.
+Offscreen options stay in the list so the d-pad, wheel and touch can reach them. */
+static void server_settings_place_rows(struct widget_instance *list)
+{
+	enum { row_pitch = 30, first_top = 73 };
+	struct widget_instance *row;
+	short count = 0, focused = NONE, index = 0;
+
+	for (row = list->child; row && row->next; row = row->next)
+	{
+		if (!row->visible)
+			continue;
+		if (row == list->focused_child)
+			focused = count;
+		count++;
+	}
+	if (focused != NONE)
+		server_settings_first_row = PIN(server_settings_first_row,
+			focused - SERVER_SETTINGS_VISIBLE_ROWS + 1, focused);
+	server_settings_first_row = (short)PIN(server_settings_first_row, 0, MAX(0, count - SERVER_SETTINGS_VISIBLE_ROWS));
+	for (row = list->child; row && row->next; row = row->next)
+	{
+		short place;
+
+		if (!row->visible)
+			continue;
+		place = index++ - server_settings_first_row;
+		row->vertical_offset = place >= 0 && place < SERVER_SETTINGS_VISIBLE_ROWS ? (short)(first_top + place * row_pitch) : -480;
+	}
+	visible_set(named(list->parent, "scroll_up_arrow", 0), server_settings_first_row > 0);
+	visible_set(named(list->parent, "scroll_down_arrow", 0), server_settings_first_row + SERVER_SETTINGS_VISIBLE_ROWS < count);
+}
+
+/* A click on a scroll arrow focuses the next option beyond the visible rows. */
+struct widget_instance *pc_menu_setup_scroll_target(struct widget_instance *arrow)
+{
+	struct widget_instance *list, *row;
+	short index = 0, wanted;
+
+	if (!arrow->parent || strcmp(arrow->parent->name, "server_settings_screen"))
+		return NULL;
+	if (!strcmp(arrow->name, "scroll_up_arrow"))
+		wanted = server_settings_first_row - 1;
+	else if (!strcmp(arrow->name, "scroll_down_arrow"))
+		wanted = server_settings_first_row + SERVER_SETTINGS_VISIBLE_ROWS;
+	else
+		return NULL;
+	if (!pc_menu_tag(arrow->definition_tag_index))
+		return NULL;
+	list = named(arrow->parent, "options_menu", 0);
+	for (row = list ? list->child : NULL; row && row->next; row = row->next)
+	{
+		if (row->visible && index++ == wanted)
+			return row;
+	}
+	return NULL;
 }
 
 /* "server settings update" */
@@ -4863,6 +4924,7 @@ static void server_settings_update(struct widget_instance *list)
 		if (help && list->focused_child == row)
 			help->parameters.text_box.string_list_index = SERVER_PASSWORD_HELP;
 	}
+	server_settings_place_rows(list);
 }
 
 static void server_password_done(char const *text)

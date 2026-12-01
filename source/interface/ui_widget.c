@@ -6023,11 +6023,14 @@ enum ui_mouse_target_kind
 	several items): a click steps the list back by one */
 	_ui_mouse_target_list_back,
 	/* the band right of its last slot: a click steps it forward by one */
-	_ui_mouse_target_list_forward
+	_ui_mouse_target_list_forward,
+	_ui_mouse_target_scroll_to_row /* port: a setup arrow focuses an offscreen option. */
 };
 
 /* port: menu_functions.c: pages the gametype list; FALSE if it cannot go that way */
 boolean pc_menu_gametype_scroll(short direction);
+/* port: port/linux/game/menu_functions.c */
+struct widget_instance *pc_menu_setup_scroll_target(struct widget_instance *arrow);
 
 struct ui_mouse_target
 {
@@ -6466,6 +6469,7 @@ static void ui_mouse_note_target(
 	rectangle2d icon_bounds = bounds;
 	rectangle2d target_label_bounds = bounds;
 	struct widget_instance *target_label = NULL;
+	struct widget_instance *scroll_row;
 	short button_index;
 	short kind;
 
@@ -6550,6 +6554,12 @@ static void ui_mouse_note_target(
 		if (!parent)
 			return;
 		kind = _ui_mouse_target_value;
+	}
+	else if ((scroll_row = pc_menu_setup_scroll_target(widget)) != NULL)
+	{
+		/* port: hit-test the arrow and focus its option when clicked. */
+		widget = scroll_row;
+		kind = _ui_mouse_target_scroll_to_row;
 	}
 	else if (ui_mouse_widget_is_item(widget))
 	{
@@ -7477,6 +7487,9 @@ static void ui_widgets_process_mouse(
 				case _ui_mouse_target_list_slot:
 					ui_mouse_step_list_to_slot(target->widget);
 					ui_mouse_press(_gamepad_analog_button_a);
+					break;
+				case _ui_mouse_target_scroll_to_row:
+					ui_mouse_give_focus(target->widget);
 					break;
 				case _ui_mouse_target_button:
 					ui_mouse_press(target->button_index);

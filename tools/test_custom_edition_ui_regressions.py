@@ -490,3 +490,88 @@ static int infection_enabled(void) { return infected; }
 }
 """
     compile_run(tmp_path, code)
+
+
+def test_server_setup_scrolls_visible_options_above_help(tmp_path):
+    import xml.etree.ElementTree as ET
+
+    base = "main_menu/multiplayer_type_select/server_settings/"
+    xml = ET.fromstring(read("port/assets/menus/ce/main_menu.multiplayer_type_select.server_settings.xml"))
+    widgets = {w.get("name"): w for w in xml.findall("widget")}
+    children = widgets[base + "options_menu"].findall("child")
+    rows = [c.get("widget").split("/")[-1] for c in children[:-1]]
+    assert children[-1].get("widget") == base + "button_bar"
+    row_height = int(widgets[base + rows[0]].get("height"))
+    help_top = int(widgets[base + "help"].get("top"))
+    assert all(int(widgets[base + r].get("height")) == row_height for r in rows)
+    source = read("port/linux/game/menu_functions.c")
+    code = COMMON + r"""
+#define PIN(x,l,h) ((x)<(l)?(l):((x)>(h)?(h):(x)))
+#define MAX(a,b) ((a)>(b)?(a):(b))
+struct widget_instance { char *name; short visible, vertical_offset, definition_tag_index;
+    struct widget_instance *child, *next, *parent, *focused_child; };
+static struct widget_instance screen, list, up, down;
+static short server_settings_first_row;
+static int pc_menu_tag(long tag) { return tag == 1; }
+static struct widget_instance *named(struct widget_instance *w, const char *name, int n)
+{
+    assert(w == &screen);
+    if (!strcmp(name, "options_menu")) return &list;
+    return !strcmp(name, "scroll_up_arrow") ? &up : &down;
+}
+static void visible_set(struct widget_instance *w, int value) { w->visible = value; }
+"""
+    code += enum_with(source, "SERVER_SETTINGS_VISIBLE_ROWS =") + "\n"
+    code += function(source, "server_settings_place_rows") + "\n"
+    code += function(source, "pc_menu_setup_scroll_target") + "\n"
+    code += "static struct widget_instance rows[] = {" + ", ".join('{"' + r + '"}' for r in rows) + ', {"bar"}};\n'
+    code += f"enum {{ row_count = {len(rows)}, row_height = {row_height}, help_top = {help_top} }};\n"
+    code += r"""
+int main(void) {
+    int mode, coop, i, step, index, bottom;
+    struct widget_instance *target;
+    screen.name = "server_settings_screen";
+    list.child = rows; list.parent = up.parent = down.parent = &screen;
+    up.name = "scroll_up_arrow"; down.name = "scroll_down_arrow";
+    up.definition_tag_index = down.definition_tag_index = 1;
+    for (i = 0; i < row_count; i++) rows[i].next = &rows[i + 1];
+    rows[row_count].vertical_offset = 414;
+    for (mode = 0; mode < 3; mode++) for (coop = 0; coop <= 1; coop++) {
+        for (i = 0; i < row_count; i++) {
+            const char *name = rows[i].name;
+            rows[i].visible = !strcmp(name, "op_listing") ? mode > 0 :
+                !strcmp(name, "op_password") ? mode == 2 :
+                (!strcmp(name, "op_coop_options") || !strcmp(name, "op_voice_options")) ? coop :
+                i > 7 ? !coop : 1;
+        }
+        server_settings_first_row = 0;
+        for (step = 0; step < row_count * 2; step++) {
+            index = step < row_count ? step : row_count * 2 - step - 1;
+            if (!rows[index].visible) continue;
+            list.focused_child = &rows[index];
+            server_settings_place_rows(&list);
+            assert(rows[index].vertical_offset >= 73);
+            bottom = 73;
+            for (i = 0; i < row_count; i++) {
+                if (!rows[i].visible || rows[i].vertical_offset < 0) continue;
+                assert(rows[i].vertical_offset >= bottom);
+                bottom = rows[i].vertical_offset + row_height;
+            }
+            assert(bottom < help_top && rows[row_count].vertical_offset == 414);
+            if (down.visible) {
+                target = pc_menu_setup_scroll_target(&down);
+                assert(target && target->visible && target->vertical_offset < 0);
+                list.focused_child = target;
+                server_settings_place_rows(&list);
+                assert(target->vertical_offset >= 73);
+            }
+            if (up.visible) {
+                target = pc_menu_setup_scroll_target(&up);
+                assert(target && target->visible && target->vertical_offset < 0);
+            }
+        }
+    }
+    return 0;
+}
+"""
+    compile_run(tmp_path, code)
