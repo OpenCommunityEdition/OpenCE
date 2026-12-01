@@ -23,12 +23,12 @@ struct model { struct tag_block nodes,regions,geometries,shaders; struct {float 
 static struct { float game_time_sec; } global_frame_parameters;
 struct bitmap_group { struct tag_block bitmaps; } bitmap_group;
 struct bitmap_data { int type; } bitmap;
-static int bitmap_slot,transforms,submissions,submitted_views,submitted_mesh;
+static int bitmap_tag,bitmap_slot,transforms,submissions,submitted_views,submitted_mesh;
 static float submitted_uv[8],submitted_bones[32];
 static struct { int mesh; } parts[1]={{17}};
 static void *shader_ptr;
 static struct shader *shader_definition_get(long i) { return shader_ptr; }
-static struct bitmap_group *bitmap_group_get(long i) { return &bitmap_group; }
+static struct bitmap_group *bitmap_group_get(long i) { bitmap_tag=i;return &bitmap_group; }
 static struct bitmap_data *bitmap_group_try_and_get_bitmap(long i,int slot) { bitmap_slot=slot;return &bitmap; }
 static void *_texture_cache_bitmap_get_hardware_format(struct bitmap_data *b,int a,int c) { return b; }
 static void shader_texture_animation_evaluate(const struct shader_texture_animation *a,const struct render_animation *r,
@@ -64,8 +64,13 @@ int main(int argc,char **argv) {
  CHECK(!material(&shader.base,0,&alpha,scale,values,uv),"transparent effects are not solid blockers");
  shader.base.base.type=4;shader.flags=4;
  CHECK(material(&shader.base,0,&alpha,scale,values,uv)==1 && !alpha && transforms==before,"opaque materials skip unnecessary alpha evaluation");
- memset(&environment,0,sizeof(environment));environment.base.base.type=3;environment.flags=1;environment.base_map.index=3;
- CHECK(material(&environment.base,0,&alpha,scale,NULL,uv)==1 && uv[3]==3 && uv[7]==-3,"environment cutout follows its scroll animation");
+ memset(&environment,0,sizeof(environment));environment.base.base.type=3;environment.flags=1;environment.bump_map.index=9;
+ environment.bump_scale[0]=2;environment.bump_scale[1]=4;
+ CHECK(material(&environment.base,2,&alpha,NULL,NULL,uv)==1 && alpha==&bitmap && bitmap_tag==9 && bitmap_slot==2,"BSP caster samples the bump bitmap permutation");
+ CHECK(uv[0]==2 && uv[5]==4 && uv[3]==6 && uv[7]==-12,"BSP bump scale applies after scroll");
+ environment.flags=3;
+ CHECK(material(&environment.base,0,&alpha,NULL,NULL,uv)==1 && !alpha,"specular-only BSP bump does not punch holes");
+ CHECK(material(&environment.base,0,&alpha,scale,NULL,uv)==1 && alpha==&bitmap && uv[0]==2 && uv[5]==3 && !uv[3] && !uv[7],"model environment draw uses its own bump coordinates");
  shader.flags=0;
  node_data[0].runtime_default_inverse_matrix.offset=-1;node_data[1].runtime_default_inverse_matrix.offset=-2;
  model.nodes.count=2;model.nodes.address=node_data;model.regions.count=1;model.regions.address=&region;

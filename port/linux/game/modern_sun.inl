@@ -47,8 +47,8 @@ static int sun_static_unchanged(const struct sun_cutout_list *list)
         const struct sun_cutout *item = &list->items[i];
         const struct structure_material *m = item->material;
         const void *alpha;
-        float scale[2]={1,1}, uv[8];
-        if (material(shader_definition_get(m->shader.index),m->permutation_index,&alpha,scale,NULL,uv)!=1 ||
+        float uv[8];
+        if (material(shader_definition_get(m->shader.index),m->permutation_index,&alpha,NULL,NULL,uv)!=1 ||
             alpha!=item->texture || memcmp(uv,item->uv,sizeof(uv))) return 0;
     }
     return 1;

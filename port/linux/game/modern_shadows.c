@@ -75,13 +75,14 @@ struct shadow_environment_shader
 {
 	struct shader base;
 	word flags;
-	byte reserved[0x5E];
-	struct tag_reference base_map;
+	byte reserved[0xFE];
+	struct tag_reference bump_map;
+	float bump_scale[2];
 };
 typedef char shadow_part_size[sizeof(struct shadow_part) == 0x68 ? 1 : -1];
 typedef char shadow_model_map_offset[offsetof(struct shadow_model_shader, base_map) == 0xA4 ? 1 : -1];
 typedef char shadow_model_animation_offset[offsetof(struct shadow_model_shader, animation) == 0xFC ? 1 : -1];
-typedef char shadow_environment_map_offset[offsetof(struct shadow_environment_shader, base_map) == 0x88 ? 1 : -1];
+typedef char shadow_environment_bump_offset[offsetof(struct shadow_environment_shader, bump_map) == 0x128 ? 1 : -1];
 
 static struct
 {
@@ -455,15 +456,17 @@ done:
 	return part_count++;
 }
 
-/* Alpha testing follows the material's base map. Transparent shells, effects
-   and decals do not become opaque blockers. No material name heuristics. */
+/* Model shaders cut out their base bitmap. Environment shaders carry coverage
+   in the bump bitmap. A BSP lightmap draw scrolls its UV before bump scaling;
+   an environment shader on a model uses the model's base coordinates. */
 static int material(struct shader const *shader, short permutation, void const **alpha,
-	float const scale[2], real const *values, float uv[8])
+	float const model_scale[2], real const *values, float uv[8])
 {
 	long bitmap_index = NONE;
 	int tested = 0;
 	memset(uv, 0, 8 * sizeof(float));
-	uv[0] = scale[0]; uv[5] = scale[1];
+	uv[0] = model_scale ? model_scale[0] : 1.f;
+	uv[5] = model_scale ? model_scale[1] : 1.f;
 	*alpha = NULL;
 	if (shader->base.type == 4)
 	{
@@ -477,7 +480,7 @@ static int material(struct shader const *shader, short permutation, void const *
 			animation.colors = NULL;
 			animation.values = values;
 			shader_texture_animation_evaluate(&s->animation, values ? &animation : NULL,
-				scale[0] * s->u_scale, scale[1] * s->v_scale, 0, 0, 0,
+				uv[0] * s->u_scale, uv[5] * s->v_scale, 0, 0, 0,
 				global_frame_parameters.game_time_sec, (real_vector4d *)uv, (real_vector4d *)(uv + 4));
 		}
 	}
@@ -485,9 +488,18 @@ static int material(struct shader const *shader, short permutation, void const *
 	{
 		struct shadow_environment_shader const *s = (void const *)shader;
 		tested = s->flags & 1;
-		bitmap_index = s->base_map.index;
-		if (tested) shader_environment_texture_animation_evaluate(shader,
-			global_frame_parameters.game_time_sec, &uv[3], &uv[7]);
+		bitmap_index = s->bump_map.index;
+		if (tested && !model_scale)
+		{
+			/* BSP draws bind the default bump when this bitmap is specular-only. */
+			if (s->flags & 2) bitmap_index = NONE;
+			uv[0] = s->bump_scale[0];
+			uv[5] = s->bump_scale[1];
+			shader_environment_texture_animation_evaluate(shader,
+				global_frame_parameters.game_time_sec, &uv[3], &uv[7]);
+			uv[3] *= uv[0];
+			uv[7] *= uv[5];
+		}
 	}
 	else return 0;
 	if (tested && bitmap_index != NONE)
@@ -585,11 +597,11 @@ static int world_casters_clipped(struct structure_bsp const *bsp, real_point3d c
 			struct structure_material const *m = TAG_BLOCK_GET_ELEMENT(&lm->materials, index, struct structure_material);
 			struct structure_surface const *surfaces;
 			void const *alpha;
-			float scale[2] = {1,1}, uv[8], distance = 0;
+			float uv[8], distance = 0;
 			int part, axis, type, tiles = 0;
 			if (m->surface_count == 0 || m->shader.index == NONE) continue;
 			if (m->breakable_surface_index != NONE && !breakable_surface_extant(m->breakable_surface_index)) continue;
-			type = material(shader_definition_get(m->shader.index), m->permutation_index, &alpha, scale, NULL, uv);
+			type = material(shader_definition_get(m->shader.index), m->permutation_index, &alpha, NULL, NULL, uv);
 			if (!type) continue;
 			if (type < 0 || m->surface_count < 0 || m->surface_count > 65535 || m->first_surface_index < 0 ||
 				m->first_surface_index > bsp->surfaces.count - m->surface_count) return 0;

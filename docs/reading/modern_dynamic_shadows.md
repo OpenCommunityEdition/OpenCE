@@ -9,4 +9,6 @@ Open Video Setup and choose Dynamic Lighting to enable emitters. Under Shadows, 
 - [Spotlights and fixtures](../../port/linux/game/modern_spots.inl) handle the flashlight and up to two independent nearby fixtures. [Sun shadows](../../port/linux/game/modern_sun.inl) use separate resources for environmental coverage. Distant Sun Shadows extends that coverage and accounts for scoped views.
 - [OpenGL rendering](../../port/linux/src/d3d8_gl.c) owns the depth targets, cached draw data and receiver filtering. Map preparation and cleanup run through the game and renderer lifecycle. The Android build excludes enhanced dynamic lighting and modern shadow rendering. Web uses its OpenGL ES path without desktop shadow maps.
 
+The shadow pass follows each material's cutout mask. Model shaders use the base bitmap's alpha channel. Environment shaders use the bump bitmap's alpha channel, which can carry the openings in chain-link fences and railings. World geometry applies the authored scroll and bump scale. Models use their base texture coordinates.
+
 The [settings table](../../port/linux/README.md) lists the individual controls. The [feature tests](../../tools/harness/tests/test_modern_shadows.py) exercise selection, ownership and resource limits.
