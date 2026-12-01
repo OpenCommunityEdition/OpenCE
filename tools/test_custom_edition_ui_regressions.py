@@ -467,6 +467,103 @@ int main(void)
     compile_run(tmp_path, code)
 
 
+def test_settings_pages_replace_only_their_own_rows(tmp_path):
+    settings = read("port/linux/game/custom_edition_menu_settings.inl")
+    code = COMMON + r"""
+#define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
+struct widget_instance {
+    char const *name;
+    struct widget_instance *parent, *child, *previous, *next, *focused_child;
+    struct { struct { short selected_index; } list; } parameters;
+};
+static struct widget_instance list, original, bar, caption, staged[3], *ce_network_list;
+static short net_page, allocations, fail_at;
+static struct { short page; wchar_t const *label, *help; wchar_t const **shown; short count; }
+    net_rows[] = {{0}, {0}, {0}};
+static struct widget_instance *named(struct widget_instance *owner, char const *name, int index)
+{ return !strcmp(name, "network_button_bar") ? &bar : &original; }
+static void net_apply(struct widget_instance *owner) { assert(owner == &list); }
+static struct widget_instance *ui_widget_port_inject_row(struct widget_instance *source,
+    struct widget_instance *before, short y, wchar_t const *label, wchar_t const *help,
+    wchar_t const *const *values, short count)
+{
+    struct widget_instance *row;
+    assert(source->parent == &list && before->parent == &list && before->previous);
+    if (allocations == fail_at) return NULL;
+    row = &staged[allocations++];
+    row->parent = &list;
+    row->previous = before->previous;
+    row->next = before;
+    row->previous->next = row;
+    before->previous = row;
+    return row;
+}
+static void ui_widget_delete(struct widget_instance *row)
+{
+    assert(row != &bar && row->parent == &list);
+    if (row->previous) row->previous->next = row->next;
+    else list.child = row->next;
+    if (row->next) row->next->previous = row->previous;
+    row->parent = NULL;
+}
+""" + "\n".join(function(settings, name) for name in (
+        "settings_button_bar", "settings_focus_row", "settings_discard_rows", "settings_replace_rows", "net_build",
+    )) + r"""
+int main(void)
+{
+    short failure;
+    list.child = list.focused_child = &original;
+    original.name = "op_connection_type";
+    original.parent = bar.parent = &list;
+    original.next = &bar;
+    bar.previous = &original;
+    for (failure = 0; failure < 3; failure++) {
+        allocations = 0;
+        fail_at = failure;
+        assert(!net_build(&list, 0, 1));
+        assert(list.child == &original && list.focused_child == &original);
+        assert(original.next == &bar && bar.previous == &original && !ce_network_list);
+    }
+    /* A recursive name lookup can find a button bar or a donor on another list. */
+    bar.parent = &original;
+    assert(!net_build(&list, 0, 0));
+    bar.parent = &list;
+    original.parent = &bar;
+    assert(!net_build(&list, 0, 0));
+    original.parent = &list;
+    list.child = &bar;
+    bar.next = &original;
+    bar.previous = NULL;
+    original.previous = &bar;
+    original.next = NULL;
+    assert(!net_build(&list, 0, 0));
+    list.child = &original;
+    original.previous = bar.next = NULL;
+    original.next = &bar;
+    bar.previous = &original;
+    allocations = 0;
+    fail_at = -1;
+    assert(net_build(&list, 0, 1));
+    assert(!original.parent && list.child == staged && bar.previous == staged + 2);
+    assert(list.focused_child == staged + 1 && list.parameters.list.selected_index == 1);
+    assert(ce_network_list == &list);
+    /* Audio keeps the author's caption beside the new rows. */
+    list.child = &caption;
+    caption.parent = original.parent = &list;
+    caption.name = "heading";
+    caption.next = &original;
+    original.previous = &caption;
+    original.next = staged;
+    staged[0].previous = &original;
+    settings_replace_rows(&list, &original, 1, TRUE);
+    assert(list.child == &caption && caption.next == staged && !original.parent);
+    assert(list.focused_child == staged && list.parameters.list.selected_index == 1);
+    return 0;
+}
+"""
+    compile_run(tmp_path, code)
+
+
 def test_authored_team_controls_follow_identity(tmp_path):
     source = read("port/linux/game/menu_functions.c")
     code = COMMON + r"""

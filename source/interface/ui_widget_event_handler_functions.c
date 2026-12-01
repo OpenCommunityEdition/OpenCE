@@ -936,19 +936,6 @@ symbols in this file:
 
 /* ---------- constants */
 
-/* port: Halo PC's own event handler functions that a Custom Edition map's pause
-menu names (numbers past the Xbox's 0 to 101, below the menus' own) and that
-the port runs for it; the others of Halo PC's succeed and do nothing */
-enum
-{
-	_halo_pc_function_back = 109,
-	_halo_pc_function_change_settings = 137,
-	_halo_pc_function_map_row = 160,
-	_halo_pc_function_restart = 163,
-	_halo_pc_function_choose_team = 157,
-	_halo_pc_function_map_ok = 164
-};
-
 /* ---------- macros */
 
 /* ---------- structures */
@@ -3441,7 +3428,7 @@ static boolean ui_widget_function_denied(
 		68, 69, 70, 71, /* player profile controller settings */
 		74, 75, 76, 77, 78, 79, 80, /* profile deletion and creation */
 		86, 87, /* the demos */
-		153 /* Halo PC's controls screen's advanced settings: not wired, its button is disabled as Custom Edition has it */
+		_halo_pc_function_controls_advanced /* the map's advanced controls button is disabled */
 	};
 	static boolean logged = FALSE;
 	boolean denied = FALSE;
@@ -3461,7 +3448,7 @@ static boolean ui_widget_function_denied(
 		for (index = 0; index < (short)NUMBEROF(main_menu_functions); index++)
 		{
 			if (function_index == (word)main_menu_functions[index] &&
-				(function_index != 153 || custom_edition_menu_widget(widget)))
+				(function_index != _halo_pc_function_controls_advanced || custom_edition_menu_widget(widget)))
 				denied = TRUE;
 		}
 	}
@@ -3480,16 +3467,18 @@ boolean ui_widget_port_function_denied(struct widget_instance *widget, word func
 	return ui_widget_function_denied(widget, function_index);
 }
 
-#include "custom_edition_menu_events.inl" /* port: CE-owned event dispatch */
-
-/* port: the sound a settings screen's OK, Defaults and back functions make when their handler has none of its
-own (a go back or open has one): Halo PC's 109 (back), 122, 124, 125, 127, 131, 167 (OK) and 133 to 136, 187
-(Defaults), and the menus' Defaults functions. 3 is the back sound, 0 none. */
+/* port: an OK, Defaults or Back handler that does not open or close a widget needs its own back sound */
 short ui_widget_event_handler_function_sound(
 	word function_index)
 {
 	extern char const *pc_menu_function_name(long function_index);
-	static short const sounding_functions[] = { 109, 122, 124, 125, 127, 131, 133, 134, 135, 136, 167, 187 };
+	static short const sounding_functions[] =
+	{
+		_halo_pc_function_back, _halo_pc_function_mouse_ok, _halo_pc_function_audio_ok, _halo_pc_function_video_ok,
+		_halo_pc_function_controls_ok, _halo_pc_function_gamepad_ok, _halo_pc_function_mouse_defaults,
+		_halo_pc_function_audio_defaults, _halo_pc_function_video_defaults, _halo_pc_function_controls_defaults,
+		_halo_pc_function_network_ok, _halo_pc_function_network_defaults
+	};
 	short index;
 
 	for (index = 0; index < (short)NUMBEROF(sounding_functions); index++)
