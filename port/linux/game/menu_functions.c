@@ -9322,7 +9322,7 @@ static void gametype_option_help(struct widget_instance *list)
 				if (row->visible && !strncmp(row->name, "op_coop_", 8))
 					visible++;
 			if (visible > 1)
-				spacing = MIN(30, (341 - 1 - 73 - 28) / (visible - 1));
+				spacing = MIN(30, (356 - 1 - 73 - 28) / (visible - 1));
 
 			for (row = list->child; row; row = row->next)
 				if (row->visible && !strncmp(row->name, "op_coop_", 8))

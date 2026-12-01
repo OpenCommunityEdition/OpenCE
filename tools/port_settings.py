@@ -1755,8 +1755,8 @@ COOP_SETUP_SCREENS = [
             "Pickups are as the campaign has them.",
         ]),
         ("coop_extra_vehicles", "EXTRA VEHICLES:", ["PER PLAYER", "STATIC MULTIPLIER", "NONE"], [
-            "Vehicles respawn after being driven a short distance\\nbased on the number of players: by two thirds the value of\\n'Per Player' for each player past the first.",
-            "Vehicles respawn after being driven a short distance,\\nwith extra copies equal to ('Multiplier' - 1) * 2/3,\\nrounded down, however many players there are.",
+            "Vehicles respawn after a short drive. Each player past the first\\nadds two thirds of the 'Per Player' amount in extra vehicles.",
+            "After a short drive, vehicles respawn with ('Multiplier' - 1) * 2/3\\nextra copies, rounded down, regardless of player count.",
             "Vehicles are as the campaign has them.",
         ]),
         ("coop_enemies_multiplier", "MULTIPLIER:", [f"{value}X" for value in COOP_ENEMIES_MULTIPLIERS],
@@ -1775,7 +1775,7 @@ COOP_SETUP_SCREENS = [
             "Players can not hurt their AI allies, so that no\\none can kill Keyes or the Marines a level needs.",
         ]),
         ("coop_team_wipe", "TEAM WIPE:", ["AUTO", "REVERT CHECKPOINT", "RESPAWN ONLY"], [
-            "Private games revert the checkpoint; public games\\nonly respawn. A changed team or missing save\\nalways uses respawn only.",
+            "Private games revert the checkpoint; public games only respawn.\\nA changed team or missing save always uses respawn only.",
             "Revert the checkpoint after everyone dies. A changed\\nteam or missing save uses respawn only.",
             "Respawn at checkpoint positions after everyone dies.\\nThe world keeps its progress.",
         ]),
@@ -1815,21 +1815,25 @@ def _setup_option_screen(base: str, key: str, rows: list, fit: bool = False) -> 
     "port setup options init" and "port setup options save", OK), each
     choice's help shown as the gametype's are ("game settings lists text
     update": the help strings, each spinner's choices' in turn)"""
+    # Ten co-op rows can be visible together. Leave the full 28-unit frame on each
+    # row and fit two lines of help above the button bar.
+    coop = key == "coop_options"
+    help_top = 356 if coop else 341
     lines = _widget(f"{base}/{key}_screen", [("width", 640), ("height", 480),
                                             ("flags", "pass_unhandled_to_focused_child"),
                                             ("bitmap", "bitmaps/gradient")],
                     [f'<child widget="{base}/header_{key}"/>', f'<child widget="{base}/{key}_menu"/>'])
     lines += _header(f"{base}/header_{key}", f"{base}/header_{key}")
-    lines += _widget(f"{base}/{key}_help", [("type", "text"), ("controller", 1), ("left", 68), ("top", 341),
-                                           ("width", 482), ("height", 79), ("string_list", f"{base}/cap_{key}"),
-                                           ("font", "ui\\large_ui"), ("color", "#FFFFFFFF")], [])
+    lines += _widget(f"{base}/{key}_help", [("type", "text"), ("controller", 1), ("left", 68), ("top", help_top),
+                                           ("width", 482), ("height", 414 - help_top if coop else 79), ("string_list", f"{base}/cap_{key}"),
+                                           ("font", "ui\\small_ui" if coop else "ui\\large_ui"), ("color", "#FFFFFFFF")], [])
     children = ['<data input="game settings lists text update"/>',
                 '<on event="created" run="port setup options init"/>']
-    # (30 apart; with fit, closer for more rows than eight, the last clear of the help at 341
+    # (30 apart; with fit, closer for longer lists, the last clear of the help
     # and the rows no taller than their spacing: Server Setup's, whose rows are all shown, as
     # OpenCE Options' are not)
     places = len([row_key for row_key, *_ in rows if row_key not in SETUP_OPTION_SAME_PLACE])
-    spacing = min(30, (341 - 1 - 73 - 28) // max(1, places - 1)) if fit else 30
+    spacing = min(30, (help_top - 1 - 73 - 28) // max(1, places - 1)) if fit else 30
     place = -1
     for row_key, *_ in rows:
         if row_key not in SETUP_OPTION_SAME_PLACE:
