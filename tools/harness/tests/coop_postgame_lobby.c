@@ -8,6 +8,8 @@ struct network_game
 static struct network_game game;
 static boolean host, campaign, splitscreen, quickstart, restart, missing_game;
 static boolean paused;
+static boolean confirmed;
+static int started;
 static int closed, loaded;
 static char const *screen;
 
@@ -20,6 +22,8 @@ static boolean mcc_ui_network_restart_pregame(void) { return restart; }
 static char const *pc_menus_screen(char const *name) { return name; }
 static void ui_widgets_close_all(void) { closed++; }
 static void network_game_server_pause_countdown(void *server, boolean pause) { paused = pause; }
+boolean pc_menu_new_game_apply(void) { return confirmed; }
+static void network_game_server_start_now(void *server) { started++; }
 static boolean load_screen(char const *name) { screen = name; loaded++; return TRUE; }
 #define ui_widget_load_by_name_or_tag(name, ...) load_screen(name)
 #define error(...) CHECK(FALSE, "screen load failed")
@@ -48,6 +52,7 @@ int main(int argc, char **argv)
         expect_pause = TRUE;
     }
     else CASE("client") { host = FALSE; }
+    else CASE("ce-new-game") { campaign = FALSE; confirmed = TRUE; }
     else CASE("missing-game")
     {
         missing_game = TRUE;
@@ -73,8 +78,9 @@ int main(int argc, char **argv)
     }
     else return 2;
     network_game_reset_to_pregame_ui();
-    CHECK(closed == 1 && loaded == 1, "postgame screen was not replaced once");
-    CHECK(screen && strstr(screen, expected), "wrong postgame screen: %s", screen);
+    CHECK(closed == 1 && loaded == !confirmed, "wrong number of postgame screens");
+    CHECK(confirmed || (screen && strstr(screen, expected)), "wrong postgame screen");
+    CHECK(started == confirmed, "wrong immediate start count");
     CHECK(paused == expect_pause, "countdown pause %d", paused);
     return 0;
 }
