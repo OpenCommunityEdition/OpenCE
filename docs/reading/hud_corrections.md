@@ -40,3 +40,16 @@ hashes, exact supplied-pixel packing, the stock visible footprints of the reticl
 and the Xbox zoom labels, and
 CE's frame selection, including disabled, custom-art and failed-match fallbacks.
 Actual maps and renderers additionally require runtime checks.
+
+## Custom Edition ammo counters
+
+For paired weapon ammo counters, `hud_ammo_spacing_convert` checks the
+layout after the CE loader processes the HUD tags. Two padded, right-anchored fields for the
+same magazine can place a reserve digit over the loaded count. For example,
+three reserve digits starting 48 units from the right at an advance of 14
+occupy positions 48, 62 and 76. A magazine counter anchored at 76 shares
+the last position. When both fields use high-resolution digits in the same
+view and row, and half spacing leaves room for both, the converter marks
+those number elements in the loaded map. `hud_draw_numbers` then advances
+their integer digits by 7 in this example. The anchors, artwork, leading
+zeros and ammunition values retain their authored behavior.

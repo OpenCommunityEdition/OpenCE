@@ -3209,9 +3209,8 @@ static void hud_placement_convert(
 	return;
 }
 
-/* whether the bitmap a HUD element draws (its tag reference) has Halo PC's
-half HUD scale or force HUD high resolution scale flag */
-static int hud_bitmap_halves_scale(
+/* Bitmap flags for the tag reference drawn by a HUD element. */
+static uint16_t hud_bitmap_scale_flags(
 	struct load_state const *state,
 	uint8_t const *reference)
 {
@@ -3220,7 +3219,6 @@ static int hud_bitmap_halves_scale(
 	int32_t handle = read_s32(reference + TAG_REFERENCE_INDEX_OFFSET);
 	uint8_t const *instance;
 	uint32_t offset;
-	uint16_t flags;
 
 	if (!instances || handle == NO_TAG_INDEX || ((uint32_t)handle & ABSOLUTE_INDEX_MASK) >= (uint32_t)tag_count)
 	{
@@ -3232,8 +3230,14 @@ static int hud_bitmap_halves_scale(
 	{
 		return 0;
 	}
-	flags = read_u16(state->tag_cache + offset + BITMAP_GROUP_FLAGS_OFFSET);
+	return read_u16(state->tag_cache + offset + BITMAP_GROUP_FLAGS_OFFSET);
+}
 
+static int hud_bitmap_halves_scale(
+	struct load_state const *state,
+	uint8_t const *reference)
+{
+	uint16_t flags = hud_bitmap_scale_flags(state, reference);
 	return flag_is_set(flags, BITMAP_HALF_HUD_SCALE_BIT) || flag_is_set(flags, BITMAP_FORCE_HUD_HIGH_RESOLUTION_SCALE_BIT);
 }
 
@@ -3586,10 +3590,7 @@ static void bitmap_hud_scale_flags_clear(
 	return;
 }
 
-/* hud_number_scale: the HUD digits' metrics halved, rounding up, and their
-bitmap given Halo PC's half HUD scale, so every number's digits are drawn
-at half size (adapted from Chimera, by SnowyMouse) */
-static void hud_digits_halve(
+static uint8_t *hud_digits_get(
 	struct load_state const *state)
 {
 	int32_t tag_index = NO_TAG_INDEX;
@@ -3599,11 +3600,18 @@ static void hud_digits_halve(
 		custom_edition_cache_block_element(state->tag_cache, state->used_bytes,
 			globals + GLOBALS_INTERFACE_BITMAPS_OFFSET, 0, INTERFACE_BITMAPS_HUD_DIGITS_OFFSET + TAG_REFERENCE_BYTES) :
 		NULL;
-	uint8_t *digits = interface_bitmaps ?
+	return interface_bitmaps ?
 		custom_edition_cache_tag_get(state->tag_cache, state->used_bytes,
 			read_u32(interface_bitmaps + INTERFACE_BITMAPS_HUD_DIGITS_OFFSET + TAG_REFERENCE_INDEX_OFFSET),
 			HUD_NUMBER_GROUP_TAG, HUD_NUMBER_BYTES) :
 		NULL;
+}
+
+/* hud_number_scale: the HUD digits' metrics halved, rounding up, and their
+bitmap given Halo PC's half HUD scale, so every number's digits are drawn
+at half size (adapted from Chimera, by SnowyMouse) */
+static void hud_digits_halve(struct load_state const *state, uint8_t *digits)
+{
 	uint8_t *bitmap;
 	int metric;
 
@@ -3628,6 +3636,74 @@ static void hud_digits_halve(
 	return;
 }
 
+/* Offsets in weapon_hud_number_element (hud_weapon.c). */
+enum {
+	HUD_NUMBER_RUNTIME_FLAGS = 2, HUD_NUMBER_VIEW = 4,
+	HUD_NUMBER_X = 0x24, HUD_NUMBER_Y = 0x26, HUD_NUMBER_SCALING = 0x30,
+	HUD_NUMBER_DIGITS = 0x68, HUD_NUMBER_FLAGS = 0x69, HUD_NUMBER_FRACTION = 0x6A,
+	HUD_WEAPON_NUMBER_BYTES = 0xA0
+};
+
+static int hud_is_padded_ammo_count(uint8_t const *number)
+{
+	int state = read_s16(number);
+	return (state == 0 || state == 1 || state == 4 || state == 5) &&
+		!(read_u16(number + HUD_NUMBER_RUNTIME_FLAGS) & 1) &&
+		flag_is_set(read_u16(number + HUD_NUMBER_SCALING), HUD_SCALING_USE_HIGH_RESOLUTION_SCALE_BIT) &&
+		number[HUD_NUMBER_FLAGS] == 1 && !number[HUD_NUMBER_FRACTION] &&
+		number[HUD_NUMBER_DIGITS] > 0 && number[HUD_NUMBER_DIGITS] <= 5;
+}
+
+static void hud_ammo_spacing_convert(struct load_state const *state, uint8_t *hud, uint8_t const *digits)
+{
+	int32_t count, i, j;
+	uint32_t offset;
+	int corner = read_s16(hud + 0x3C);
+	int advance = digits ? (int8_t)digits[HUD_NUMBER_METRICS_OFFSET + 1] : 0;
+	int half_width = digits ? ((int8_t)digits[HUD_NUMBER_METRICS_OFFSET] + 1) / 2 : 0;
+	uint8_t *numbers;
+
+	if (!loaded_block_get(hud + 0x78, CUSTOM_EDITION_TAG_CACHE_ADDRESS, state->used_bytes,
+		HUD_WEAPON_NUMBER_BYTES, &count, &offset) || !count)
+		return;
+	numbers = state->tag_cache + offset;
+	for (i = 0; i < count; i++)
+	{
+		uint8_t *flags = numbers + i * HUD_WEAPON_NUMBER_BYTES + HUD_NUMBER_RUNTIME_FLAGS;
+		write_u16(flags, read_u16(flags) & ~CUSTOM_EDITION_HUD_HALF_DIGIT_ADVANCE);
+	}
+	/* Right-anchored integer fields grow inwards. Compare the outer field's
+	last digit with the inner field's anchor on the same baseline. One HUD
+	pixel of vertical rounding is common between the two authored offsets. */
+	if ((corner != 1 && corner != 3) || advance < 2 || half_width <= 0 || count > 16 ||
+		flag_is_set(hud_bitmap_scale_flags(state, digits), BITMAP_HALF_HUD_SCALE_BIT))
+		return;
+	for (i = 0; i < count; i++)
+	{
+		uint8_t *outer = numbers + i * HUD_WEAPON_NUMBER_BYTES;
+		if (!hud_is_padded_ammo_count(outer))
+			continue;
+		for (j = 0; j < count; j++)
+		{
+			uint8_t *inner = numbers + j * HUD_WEAPON_NUMBER_BYTES;
+			int gap = read_s16(inner + HUD_NUMBER_X) - read_s16(outer + HUD_NUMBER_X);
+			int intervals = outer[HUD_NUMBER_DIGITS] - 1;
+			if ((read_s16(outer) ^ 1) != read_s16(inner) || !hud_is_padded_ammo_count(inner) ||
+				read_s16(outer + HUD_NUMBER_VIEW) != read_s16(inner + HUD_NUMBER_VIEW) ||
+				read_u16(outer + HUD_NUMBER_SCALING) != read_u16(inner + HUD_NUMBER_SCALING) ||
+				abs(read_s16(outer + HUD_NUMBER_Y) - read_s16(inner + HUD_NUMBER_Y)) > 1)
+				continue;
+			if (gap <= intervals * advance && gap >= intervals * ((advance + 1) / 2) + half_width)
+			{
+				write_u16(outer + HUD_NUMBER_RUNTIME_FLAGS, read_u16(outer + HUD_NUMBER_RUNTIME_FLAGS) |
+					CUSTOM_EDITION_HUD_HALF_DIGIT_ADVANCE);
+				write_u16(inner + HUD_NUMBER_RUNTIME_FLAGS, read_u16(inner + HUD_NUMBER_RUNTIME_FLAGS) |
+					CUSTOM_EDITION_HUD_HALF_DIGIT_ADVANCE);
+			}
+		}
+	}
+}
+
 char const *custom_edition_behaviour_name(
 	short behaviour)
 {
@@ -3644,6 +3720,7 @@ enum cache_file_status custom_edition_cache_convert(
 {
 	struct load_state state;
 	uint8_t const *instances;
+	uint8_t *digits;
 	int32_t tag_count;
 	int32_t tag_index;
 
@@ -3660,9 +3737,10 @@ enum cache_file_status custom_edition_cache_convert(
 	{
 		bitmap_hud_scale_flags_clear(&state);
 	}
+	digits = hud_digits_get(&state);
 	if (flag_is_set(report->behaviours, _custom_edition_behaviour_hud_number_scale))
 	{
-		hud_digits_halve(&state);
+		hud_digits_halve(&state, digits);
 	}
 	for (tag_index = 0; tag_index < tag_count; tag_index++)
 	{
@@ -3711,6 +3789,8 @@ enum cache_file_status custom_edition_cache_convert(
 				custom_edition_hud_definition_bytes(group_tag), &offset))
 		{
 			hud_placements_convert(&state, group_tag, offset, report);
+			if (group_tag == WEAPON_HUD_INTERFACE_GROUP_TAG)
+				hud_ammo_spacing_convert(&state, tag_cache + offset, digits);
 			hud_meters_convert(&state, group_tag, offset, report);
 		}
 		if (group_tag == UNICODE_STRING_LIST_GROUP_TAG &&

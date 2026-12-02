@@ -282,6 +282,9 @@ changed:
   Not yet: Halo PC's fixed-function meters (`gearbox_meters`), its
   transparent chicago multiply, bump attenuation and environment shader
   types, the old widescreen HUD and embedded Lua.
+- **Ammo counters.** The loader checks the spacing of paired magazine and
+  reserve numbers when their HUD uses high-resolution digits. See the
+  [HUD guide](reading/hud_corrections.md#custom-edition-ammo-counters) for the layout rule.
 - **The score hint.** String 100 of `ui\multiplayer_game_text` is Halo PC's
   `Hold "%s" for score`, which Halo PC fills in with its score key; this
   build copies it as it is (`game_engine.c`, the press-back-for-score
