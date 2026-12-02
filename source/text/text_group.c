@@ -46,12 +46,9 @@ Custom Edition maps after the Xbox levels have their display indices
 #define PC_LEVEL_NAMES_TAG_NAME "pc\\main_menu\\mp_map_list"
 #define PC_LEVEL_DESCRIPTIONS_TAG_NAME "pc\\main_menu\\multiplayer_type_select\\mp_map_select\\map_data"
 
-/* port: ui\multiplayer_game_text holds 194 strings in the PAL release's maps
-(01.01.14.2342, the build this code is), but only the first 36 in the NTSC
-release's (01.10.12.2276), whose executable had the rest (the kill feed,
-scores, game type messages) built in. This code asks the tag for all of
-them, so with NTSC maps the native builds take the rest from here: the PAL
-maps' English strings, at the same indices. */
+/* port: the NTSC multiplayer maps supply strings 0 to 35 in
+ui\multiplayer_game_text. When a map's list is too short, the port uses
+these English strings for missing indices from 36 to 193. */
 static wchar_t *const fallback_multiplayer_game_text_strings[] =
 {
 	/* 36 */ L"1st",
