@@ -1,8 +1,10 @@
 #include "harness.h"
 #include <wchar.h>
+#ifndef _WIN32
 #include <strings.h>
-#define NUMBEROF(a) ((int)(sizeof(a)/sizeof((a)[0])))
 #define _stricmp strcasecmp
+#endif
+#define NUMBEROF(a) ((int)(sizeof(a)/sizeof((a)[0])))
 /* sdl_platform.c's lock and clock */
 typedef unsigned long long Uint64;
 typedef int BOOL;
@@ -15,6 +17,9 @@ struct widget_instance {
  union {struct {short selected_index;} list;} parameters;
 };
 static struct widget_instance screen,spinner,row;
+/* generated controls keep the legacy binding path */
+static boolean custom_edition_menu_widget(struct widget_instance const *widget)
+{(void)widget;return FALSE;}
 static struct widget_instance *named(struct widget_instance *w,char const *name,long nth)
 {(void)w;(void)nth;return !strcmp(name,"group_spinner")?&spinner:NULL;}
 static struct widget_instance *screen_of(struct widget_instance *w){(void)w;return &screen;}
@@ -26,6 +31,9 @@ static int config_write(char const *name,char const *value){(void)name;snprintf(
 #define platform_log(...) ((void)0)
 static void halo_input_name(int input,char *name,unsigned size){snprintf(name,size,"Key %d",input);}
 static int went_back;
+enum { SOUND_BACK = 3 };
+static int back_sounds;
+static void ui_play_audio_feedback_sound(long sound){CHECK(sound==SOUND_BACK,"wrong back sound");back_sounds++;}
 static void ui_widget_port_go_back(struct widget_instance *w){(void)w;went_back++;}
 #include "under_test.inc"
 /* sdl_platform.c's key event while a binding is waited for */
@@ -71,5 +79,6 @@ int main(int argc,char **argv)
   CHECK(controls_save(),"OK failed");
   CHECK(writes==1&&!strcmp(written[0],"controls.move_forward=Key 7, Up"),"OK wrote %d: %s",writes,written[0]);
  } else return 2;
+ CHECK(back_sounds == 1, "B played %d sounds", back_sounds);
  return 0;
 }

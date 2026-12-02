@@ -43,7 +43,7 @@ def test_negative_control(fault, case):
 
 
 @pytest.mark.parametrize('control,fault', [
-    ('fixed-thirty', ('spacing = MIN(30, (341 - 1 - 73 - 28) / (visible - 1));', 'spacing = 30;')),
+    ('fixed-thirty', ('spacing = MIN(30, (356 - 1 - 73 - 28) / (visible - 1));', 'spacing = 30;')),
 ])
 def test_riding_negative_control(control, fault):
     status, output = run(build('coop_scaling_menu', generated(fault)), 'layout')
@@ -63,8 +63,14 @@ def test_team_wipe_generated_screen():
     rows = [child for child in menu.findall('child') if '/op_coop_' in child.get('widget', '')]
     assert len(rows) == 10
     assert any(row.get('widget') == base + 'op_coop_team_wipe' for row in rows)
-    help_top = int(widgets[base + 'coop_options_help'].get('top'))
+    help_widget = widgets[base + 'coop_options_help']
+    help_top = int(help_widget.get('top'))
+    captions = root.find(f"strings[@name='{help_widget.get('string_list')}']")
+    assert all(item.get('text').count('\\n') <= 1 for item in captions)
     for row in rows:
-        assert int(row.get('y')) + int(widgets[row.get('widget')].get('height')) < help_top
+        # option_bkds draws its lower stroke in units 26 and 27.
+        height = int(widgets[row.get('widget')].get('height'))
+        assert height == 28
+        assert int(row.get('y')) + height < help_top
     committed = Path(__file__).resolve().parents[3] / 'port/assets/menus/ce' / name
     assert committed.read_text() == text

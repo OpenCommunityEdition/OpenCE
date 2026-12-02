@@ -7,7 +7,7 @@
 	</widget>
 	<widget name="main_menu/solo_level_select/replay_level_right_data" type="text" controller="1" left="417" top="258" width="146" height="136" string_list="main_menu/solo_level_select/map_data" string_index="2" font="ui\small_ui" color="#FF2896FF">
 	</widget>
-	<widget name="main_menu/solo_level_select/replay_level_right_item" controller="1" left="406" top="75" width="162" height="326" bitmap="bitmaps/spinner_list_3_wide_item_background">
+	<widget name="main_menu/solo_level_select/replay_level_right_item" controller="1" left="406" top="75" width="162" height="326">
 		<child widget="main_menu/solo_level_select/replay_level_right_name"/>
 		<child widget="main_menu/solo_level_select/replay_level_right_pic"/>
 		<child widget="main_menu/solo_level_select/replay_level_right_data"/>

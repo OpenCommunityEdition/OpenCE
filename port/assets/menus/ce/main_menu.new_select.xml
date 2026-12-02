@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The PC version's menus: ui\shell\main_menu\new_select (tools/ce_menus.py) -->
 <menus>
-	<widget name="main_menu/new_select/list_item_0" controller="1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd_top" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/new_select/list_item_0" controller="1" height="28" bitmap="bitmaps/sel_list_item_bkd_top" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3" width="383" flags="nifty_fx">
 		<on event="a" run="single prev cl item activated"/>
 		<on event="start" run="single prev cl item activated"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -10,7 +10,7 @@
 		<child widget="main_menu/new_select/scroll_up_button" x="40"/>
 		<child widget="main_menu/new_select/scroll_down_button" x="40"/>
 	</widget>
-	<widget name="main_menu/new_select/list_item_1" controller="1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/new_select/list_item_1" controller="1" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3" width="383" flags="nifty_fx">
 		<on event="a" run="single prev cl item activated"/>
 		<on event="start" run="single prev cl item activated"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -19,7 +19,7 @@
 		<child widget="main_menu/new_select/scroll_up_button" x="40"/>
 		<child widget="main_menu/new_select/scroll_down_button" x="40"/>
 	</widget>
-	<widget name="main_menu/new_select/list_item_10" controller="1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/new_select/list_item_10" controller="1" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3" width="383" flags="nifty_fx">
 		<on event="a" run="single prev cl item activated"/>
 		<on event="start" run="single prev cl item activated"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -28,7 +28,7 @@
 		<child widget="main_menu/new_select/scroll_up_button" x="40"/>
 		<child widget="main_menu/new_select/scroll_down_button" x="40"/>
 	</widget>
-	<widget name="main_menu/new_select/list_item_2" controller="1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/new_select/list_item_2" controller="1" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3" width="383" flags="nifty_fx">
 		<on event="a" run="single prev cl item activated"/>
 		<on event="start" run="single prev cl item activated"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -37,7 +37,7 @@
 		<child widget="main_menu/new_select/scroll_up_button" x="40"/>
 		<child widget="main_menu/new_select/scroll_down_button" x="40"/>
 	</widget>
-	<widget name="main_menu/new_select/list_item_3" controller="1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/new_select/list_item_3" controller="1" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3" width="383" flags="nifty_fx">
 		<on event="a" run="single prev cl item activated"/>
 		<on event="start" run="single prev cl item activated"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -46,7 +46,7 @@
 		<child widget="main_menu/new_select/scroll_up_button" x="40"/>
 		<child widget="main_menu/new_select/scroll_down_button" x="40"/>
 	</widget>
-	<widget name="main_menu/new_select/list_item_4" controller="1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/new_select/list_item_4" controller="1" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3" width="383" flags="nifty_fx">
 		<on event="a" run="single prev cl item activated"/>
 		<on event="start" run="single prev cl item activated"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -55,7 +55,7 @@
 		<child widget="main_menu/new_select/scroll_up_button" x="40"/>
 		<child widget="main_menu/new_select/scroll_down_button" x="40"/>
 	</widget>
-	<widget name="main_menu/new_select/list_item_5" controller="1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/new_select/list_item_5" controller="1" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3" width="383" flags="nifty_fx">
 		<on event="a" run="single prev cl item activated"/>
 		<on event="start" run="single prev cl item activated"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -64,7 +64,7 @@
 		<child widget="main_menu/new_select/scroll_up_button" x="40"/>
 		<child widget="main_menu/new_select/scroll_down_button" x="40"/>
 	</widget>
-	<widget name="main_menu/new_select/list_item_6" controller="1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/new_select/list_item_6" controller="1" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3" width="383" flags="nifty_fx">
 		<on event="a" run="single prev cl item activated"/>
 		<on event="start" run="single prev cl item activated"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -73,7 +73,7 @@
 		<child widget="main_menu/new_select/scroll_up_button" x="40"/>
 		<child widget="main_menu/new_select/scroll_down_button" x="40"/>
 	</widget>
-	<widget name="main_menu/new_select/list_item_7" controller="1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/new_select/list_item_7" controller="1" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3" width="383" flags="nifty_fx">
 		<on event="a" run="single prev cl item activated"/>
 		<on event="start" run="single prev cl item activated"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -82,7 +82,7 @@
 		<child widget="main_menu/new_select/scroll_up_button" x="40"/>
 		<child widget="main_menu/new_select/scroll_down_button" x="40"/>
 	</widget>
-	<widget name="main_menu/new_select/list_item_8" controller="1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/new_select/list_item_8" controller="1" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3" width="383" flags="nifty_fx">
 		<on event="a" run="single prev cl item activated"/>
 		<on event="start" run="single prev cl item activated"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -91,7 +91,7 @@
 		<child widget="main_menu/new_select/scroll_up_button" x="40"/>
 		<child widget="main_menu/new_select/scroll_down_button" x="40"/>
 	</widget>
-	<widget name="main_menu/new_select/list_item_9" controller="1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/new_select/list_item_9" controller="1" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3" width="383" flags="nifty_fx">
 		<on event="a" run="single prev cl item activated"/>
 		<on event="start" run="single prev cl item activated"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -124,6 +124,6 @@
 	</widget>
 	<widget name="main_menu/new_select/sel_arrow_right" width="6" height="28" bitmap="bitmaps/arrow_sm_right">
 	</widget>
-	<widget name="main_menu/new_select/sel_list_desc_bkd" controller="1" left="400" top="73" width="240" height="405" bitmap="bitmaps/sel_list_desc_bkd">
+	<widget name="main_menu/new_select/sel_list_desc_bkd" controller="1" left="400" top="73" width="240" height="405" bitmap="bitmaps/sel_list_desc_bkd" flags="nifty_fx">
 	</widget>
 </menus>

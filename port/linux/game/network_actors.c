@@ -847,6 +847,24 @@ void network_actors_handle_states(
 		actor_state_apply(&states[index], now);
 }
 
+/* Client: the unit no longer driven by the host's control: no longer
+actively controlled, and a vehicle left as a recording leaves it when it ends
+(recorded_animations_update) */
+static void client_actor_release(
+	struct client_actor *actor)
+{
+	if (actor->driven && object_try_and_get_and_verify_type(actor->unit_index, _object_mask_unit))
+	{
+		unit_set_actively_controlled(actor->unit_index, FALSE);
+		if (object_get(actor->unit_index)->object.type == _object_type_vehicle)
+		{
+			unit_set_possessed(actor->unit_index, FALSE);
+			object_set_automatic_deactivation(actor->unit_index, TRUE);
+		}
+	}
+	actor->driven = FALSE;
+}
+
 /* Client: called at the point in the tick where the host runs the AI.
 Drives each AI unit with the last control the host sent. */
 void network_actors_drive(
@@ -858,20 +876,32 @@ void network_actors_drive(
 	for (index = 0; index < client_actor_count; index++)
 	{
 		struct client_actor *actor = &client_actors[index];
+		boolean vehicle;
 
 		if (!actor_unit_valid(actor->unit_index) || now - actor->received_time > CONTROL_HELD_TICKS)
 		{
-			if (actor->driven && object_try_and_get_and_verify_type(actor->unit_index, _object_mask_unit))
-				unit_set_actively_controlled(actor->unit_index, FALSE);
+			client_actor_release(actor);
 			client_actors[index--] = client_actors[--client_actor_count];
 			continue;
 		}
-		/* vehicles follow the host's transform instead (network_objects.c) */
-		if (object_get(actor->unit_index)->object.type == _object_type_vehicle)
+		/* (only a recording gives a vehicle its own control. Possession keeps its
+		driver from replacing that control, and staying active lets its rotors and
+		wheels animate even far from the players. The host still supplies its position.
+		Outside the map there is no host position to follow, so release the control.) */
+		vehicle = object_get(actor->unit_index)->object.type == _object_type_vehicle;
+		if (vehicle && TEST_FLAG(object_get(actor->unit_index)->object.flags, _object_outside_of_map_bit))
+		{
+			client_actor_release(actor);
 			continue;
+		}
 		if (!actor->driven)
 		{
 			unit_set_actively_controlled(actor->unit_index, TRUE);
+			if (vehicle)
+			{
+				unit_set_possessed(actor->unit_index, TRUE);
+				object_set_automatic_deactivation(actor->unit_index, FALSE);
+			}
 			actor->driven = TRUE;
 		}
 		unit_control(actor->unit_index, &actor->control);

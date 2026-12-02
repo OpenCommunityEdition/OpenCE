@@ -1162,12 +1162,6 @@ static struct
 {
 	long budget;
 	long regrouped;
-	long references;
-	long candidates;
-	long mismatched;
-	long unresolved;
-	unsigned long example_reference_group;
-	unsigned long example_instance_group;
 } tag_validate_inference;
 enum
 {
@@ -1306,29 +1300,26 @@ long tag_validate_custom_edition_infer_groups(
 	struct tag_validate_custom_edition_header *header = tag_header;
 	struct tag_validation validation;
 	struct inference_context context;
+	long pending_index;
 	long absolute_index;
 	boolean walked_any;
-	char message[MAXIMUM_MESSAGE_LENGTH];
-	char reference_text[5];
-	char instance_text[5];
 
 	validation_begin(&validation, tag_header, loaded_size, tag_cache_size, TRUE, map_name);
-	tag_validate_report(message);
 	if (!schemas_fit() || tag_cache_size > TAG_VALIDATE_MAXIMUM_TAG_CACHE_SIZE ||
 		loaded_size < (long)sizeof(*header) || (unsigned long)loaded_size > tag_cache_size ||
 		header->signature != TAG_HEADER_SIGNATURE ||
 		header->tag_count <= 0 || header->tag_count > UNSIGNED_SHORT_MAX ||
 		!region_contains(&validation, header->instances, header->tag_count * sizeof(struct tag_validate_instance)))
 	{
+		tag_validate_pending_groups.count = 0;
 		return 0;
 	}
 	context.buffer = tag_header;
 	context.address = (unsigned long)tag_header;
 	context.size = (unsigned long)loaded_size;
 	memset(tag_validate_walked, 0, sizeof(tag_validate_walked));
+	memset(&tag_validate_inference, 0, sizeof(tag_validate_inference));
 	tag_validate_inference.budget = MAXIMUM_INFERENCE_ELEMENTS;
-	long pending_index;
-	long pending_applied = 0;
 
 	for (pending_index = 0; pending_index < tag_validate_pending_groups.count; pending_index++)
 	{
@@ -1346,12 +1337,9 @@ long tag_validate_custom_edition_infer_groups(
 		pending_instance->group_tag = tag_validate_pending_groups.group_tag[pending_index];
 		pending_instance->parent_group_tags[0] = pending_group->parent_group_tags[0];
 		pending_instance->parent_group_tags[1] = pending_group->parent_group_tags[1];
-		pending_applied++;
+		tag_validate_inference.regrouped++;
 	}
 	tag_validate_pending_groups.count = 0;
-	tag_validate_inference.regrouped += pending_applied;
-	tag_validate_report(message);
-	tag_validate_inference.regrouped = 0;
 	do
 	{
 		walked_any = FALSE;
@@ -1372,15 +1360,6 @@ long tag_validate_custom_edition_infer_groups(
 		}
 	}
 	while (walked_any && tag_validate_inference.budget > 0);
-	snprintf(message, sizeof(message),
-	"group inference: %ld references to tags, %ld to tags of no known group, %ld given a group, "
-	"%ld unresolved (reference group '%s', instance group '%s' in the first), %ld with a different handle",
-	tag_validate_inference.references, tag_validate_inference.candidates, tag_validate_inference.regrouped,
-	tag_validate_inference.unresolved,
-	tag_to_text(tag_validate_inference.example_reference_group, reference_text),
-	tag_to_text(tag_validate_inference.example_instance_group, instance_text),
-	tag_validate_inference.mismatched);
-	tag_validate_report(message);
 	return tag_validate_inference.regrouped;
 }
 
@@ -1404,7 +1383,6 @@ void tag_validate_custom_edition_note_structure_bsp(
 	struct tag_schema_group const *group;
 	unsigned long root_address;
 	byte *root;
-	char message[MAXIMUM_MESSAGE_LENGTH];
 
 	if (bsp_index == 0)
 		tag_validate_pending_groups.count = 0;
@@ -1436,7 +1414,6 @@ void tag_validate_custom_edition_note_structure_bsp(
 	tag_validate_inference_defer = TRUE;
 	infer_walk(&context, root, group->definition, 0);
 	tag_validate_inference_defer = FALSE;
-	tag_validate_report(message);
 
 	return;
 }

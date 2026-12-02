@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The PC version's menus: ui\shell\main_menu\settings_select\player_setup\player_profile_edit\color_edit (tools/ce_menus.py) -->
 <menus>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/color_edit/color_right_item" controller="1" left="406" top="75" width="162" height="326" bitmap="bitmaps/spinner_list_3_wide_item_background">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/color_edit/color_right_item" controller="1" left="406" top="75" width="162" height="326">
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/color_edit/color_right_name" x="415" y="85"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/color_edit/color_right_pic" x="421" y="106"/>
 	</widget>

@@ -20,12 +20,17 @@ struct widget_instance {short local_player_index;};
 static struct widget_instance root_widget = {-1};
 static struct {int initialized; struct widget_instance *active_widgets[4];} widget_globals = {1,{&root_widget,0,0,0}};
 struct game_input_preferences {unsigned char game_control_to_xbox_buttons[12];};
-static struct player_datum {short local_player_index;long unit_index;struct {int deaths;} statistics;} fake_player = {0};
+static struct player_datum {
+ short local_player_index;
+ long unit_index, dead_unit_index;
+ struct {int deaths;} statistics;
+} fake_player = {0, 0, NONE, {0}};
 static int main_menu, console_open, chat_owner = NONE;
 static int main_menu_is_active(void){return main_menu;}
 static int console_is_active(void){return console_open;}
 static int game_time_initialized(void){return 1;}
 static int game_in_progress(void){return 1;}
+static int game_engine_running(void){return 1;}
 static short local_player_get_next(short p){return p<0?0:NONE;}
 static long local_player_get_player_index(short p){return p==0?0:NONE;}
 #define player_get(p) (&fake_player)

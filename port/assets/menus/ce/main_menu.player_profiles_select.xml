@@ -22,7 +22,7 @@
 		<child widget="main_menu/player_profiles_select/joystick_controls_label"/>
 		<child widget="main_menu/player_profiles_select/joystick_controls" x="6" y="21"/>
 	</widget>
-	<widget name="main_menu/player_profiles_select/player_profile_right_item" controller="1" left="406" top="75" width="162" height="326" bitmap="bitmaps/spinner_list_3_wide_item_background">
+	<widget name="main_menu/player_profiles_select/player_profile_right_item" controller="1" left="406" top="75" width="162" height="326">
 		<child widget="main_menu/player_profiles_select/player_profile_right_name" x="415" y="83"/>
 		<child widget="main_menu/multiplayer_type_select/connected/4way_profile_select/qtr_screen_profile_color_pic" x="438" y="82"/>
 		<child widget="main_menu/player_profiles_select/player_profile_right_data" x="416" y="242"/>

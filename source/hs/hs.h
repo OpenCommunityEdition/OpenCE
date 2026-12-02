@@ -186,6 +186,10 @@ void hs_runtime_update(
 	void);
 long hs_runtime_evaluate(
 	long expression_index);
+/* port: control flow for a co-op script's player-volume BSP switch. */
+long hs_runtime_player_volume_branch(long thread_index, struct hs_function_definition const *players_function);
+boolean hs_runtime_in_expression(long thread_index, long expression_index);
+
 /* port: whether the running script waits on the call it evaluates, which
 is a sleep_until's condition (hs_runtime.c) */
 boolean hs_runtime_waiting_on_call(

@@ -15,12 +15,13 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["moves", "dead", "other-kill", "stale", "waiting-counted", "waiting-again", "new-map", "balance-even",
+CASES = ["menu", "moves", "dead", "other-kill", "stale", "waiting-counted", "waiting-again", "new-map", "balance-even",
          "balance-bigger", "balance-off", "quit-not-counted", "no-teams", "infection", "postgame", "no-game", "coop",
          "off", "no-team", "cooldown", "cooldown-wrap", "cooldown-bounded", "command"]
 FUNCTIONS = ("team_switch_balanced", "team_switch_seconds_left", "team_switch_move_get", "team_switch_counted_team",
-             "team_switch_move_player", "server_team_switch", "server_team_switch_initialize_for_new_map",
-             "server_team_switch_damage", "server_team_switch_player_killed", "server_team_switch_player_dead")
+             "team_switch_move_player", "team_switch_start_move", "server_team_switch",
+             "server_team_switch_initialize_for_new_map", "server_team_switch_damage", "server_team_switch_player_killed",
+             "server_team_switch_player_dead", "server_team_switch_request")
 CHAT_FUNCTIONS = ("chat_lower", "chat_command_word", "chat_team_switch_command")
 
 # a fault in server_team_switch.c (or network_chat.c), the function it is in, and the case that must catch it
@@ -33,10 +34,10 @@ NEGATIVE_CONTROLS = {
                         "if (!team_switch_balanced(counts, team))"), "server_team_switch", "balance-off"),
     "quit-counted": (("if (!other->quit_out_of_game && VALID_INDEX(other_team, 2))",
                       "if (VALID_INDEX(other_team, 2))"), "server_team_switch", "quit-not-counted"),
-    "unit-not-killed": (("unit_kill_no_statistics(player->unit_index);", ""), "server_team_switch", "moves"),
-    "moved-before-death": (("team_switch_moves[slot].active = TRUE;",
-                            "team_switch_move_player(player, team); team_switch_moves[slot].active = TRUE;"),
-                           "server_team_switch", "moves"),
+    "unit-not-killed": (("unit_kill_no_statistics(player->unit_index);", ""), "team_switch_start_move", "moves"),
+    "moved-before-death": (("move->active = TRUE;",
+                            "team_switch_move_player(player, player_index, team, menu_request); move->active = TRUE;"),
+                           "team_switch_start_move", "moves"),
     "record-not-moved": (("game->players[list_index].team_index = (char)team;", ";"), "team_switch_move_player",
                          "moves"),
     "network-data-not-moved": (("player->network_player_data.team_index = (char)team;", ""),

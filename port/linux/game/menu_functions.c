@@ -70,11 +70,14 @@ their handlers open opens.
 */
 
 #include "cseries.h"
+#include "cseries/errors.h"
+
 #include "input/input.h"
 #include "interface/event_manager.h"
 #include "interface/player_ui.h"
 #include "interface/ui_widget.h"
 #include "interface/ui_widget_event_handler_functions.h"
+#include "math/integer_math.h"
 #include "main/main.h"
 #include "networking/network_game_manager.h"
 #include "saved games/player_profile.h"
@@ -88,6 +91,9 @@ their handlers open opens.
 #include "halo_menus.h"
 #include "controller_remap.h"
 #include "custom_edition_cache.h"
+#include "custom_edition_menu.h"
+#include "cache/cache_files.h"
+#include "saved games/saved_game_files.h"
 #include "mcc_ui.h"
 #include "mcc_pause.h"
 #include "custom_edition_maps.h"
@@ -150,9 +156,12 @@ short main_get_solo_level_from_name(char const *name);
 boolean player_name_clean(wchar_t *name, long count);
 short players_port_local_player_count(void);
 
+boolean pc_menu_tag(long tag_index);
 boolean pc_menu_event_function_invoke(struct widget_instance *widget, struct event_record *event,
 	long function_index, boolean *widget_deleted);
 void pc_menu_game_data_function_invoke(struct widget_instance *widget, long function);
+
+boolean pc_menu_team_set(struct widget_instance *widget, struct event_record *event, char team);
 
 /* ---------- constants */
 
@@ -1073,7 +1082,12 @@ static short map_kind_shown(struct widget_instance *list, boolean singleplayer, 
 	short kind;
 
 	if (!spinner)
+	{
+		/* port: a map's own screen has no chooser row: the multiplayer maps */
+		if (custom_edition_menu_widget(list) && !strcmp(list->name, "select_screen_list_template"))
+			return MAP_KIND_MULTIPLAYER;
 		return singleplayer ? MAP_KIND_SINGLEPLAYER : MAP_KIND_MULTIPLAYER;
+	}
 	kind = (short)PIN(spinner->parameters.list.selected_index, 0, NUMBER_OF_MAP_KINDS - 1);
 	if (!singleplayer && map_kind_singleplayer(kind))
 	{
@@ -1103,19 +1117,26 @@ static short map_kind_first(short chosen, short count)
 
 static boolean list_scrolls_at_end(void);
 
+static void scroll_button_set(struct widget_instance *row, char const *name, boolean shown, boolean enabled);
+
 static void map_kind_focus(struct widget_instance *list, short first, short chosen)
 {
 	focus_row(list, (short)(1 + chosen - first));
 }
 
-/* the rows after the chooser: count entries from *first's, scrolled on at
-their ends; the entry focused, NONE when the chooser or the buttons have the
-focus */
+/* port: the entry of a map list that is chosen, kept while the focus is on its chooser or buttons: the rows are
+reused across pages, so the selected frame follows the entry, not the row */
+static struct widget_instance *map_kind_chosen_list = NULL;
+static void (*map_kind_chosen_text)(short entry, wchar_t *text) = NULL;
+static short map_kind_chosen_entry = NONE;
+
 static short map_kind_rows_update(struct widget_instance *list, short *first, short count,
 	void (*entry_text)(short entry, wchar_t *text))
 {
-	short shown = (short)MIN(count, MAP_KIND_ROWS);
+	short rows = custom_edition_menu_widget(list) && !strcmp(list->name, "select_screen_list_template") ? 9 : MAP_KIND_ROWS;
+	short shown = (short)MIN(count, rows);
 	short row = focused_row(list), index = 0;
+	short focused_entry;
 	struct widget_instance *child;
 
 	if (row != NONE && row >= 1 && row == shown && *first + shown < count && list_scrolls_at_end())
@@ -1128,6 +1149,15 @@ static short map_kind_rows_update(struct widget_instance *list, short *first, sh
 		(*first)--;
 		focus_row(list, ++row);
 	}
+	focused_entry = row == NONE || row < 1 || row > shown ? NONE : (short)(*first + row - 1);
+	if (map_kind_chosen_list != list || map_kind_chosen_text != entry_text)
+	{
+		map_kind_chosen_list = list;
+		map_kind_chosen_text = entry_text;
+		map_kind_chosen_entry = NONE;
+	}
+	if (focused_entry != NONE)
+		map_kind_chosen_entry = focused_entry;
 	for (child = list->child; child; child = child->next, index++)
 	{
 		wchar_t text[ROW_TEXT_LENGTH];
@@ -1141,12 +1171,18 @@ static short map_kind_rows_update(struct widget_instance *list, short *first, sh
 		{
 			entry_text((short)(*first + index - 1), text);
 			text_set(named(child, "list_item_text", 0), text);
+			if (child->animation.number_of_sprite_frames == 2 || child->animation.number_of_sprite_frames == 3)
+			{
+				child->animation.current_frame_index =
+					(short)(*first + index - 1) == map_kind_chosen_entry ? 1 : 0;
+			}
 		}
-		visible_set(named(child, "list_item_arrows", 0), child == list->focused_child);
+		visible_set(named(child, "list_item_arrows", 0),
+			child == list->focused_child && (!custom_edition_menu_widget(list) || strcmp(list->name, "select_screen_list_template")));
 		visible_set(named(child, "scroll_up_button", 0), FALSE);
 		visible_set(named(child, "scroll_down_button", 0), FALSE);
 	}
-	return row == NONE || row < 1 || row > shown ? NONE : (short)(*first + row - 1);
+	return focused_entry;
 }
 
 /* the Xbox's multiplayer maps: the first of the multiplayer maps
@@ -2145,6 +2181,13 @@ static struct
 	short color;
 } color_list;
 
+/* port: a Custom Edition map has not the port's string list: the game's 18 primary colours by name */
+static wchar_t const *const color_names[COLOR_COUNT] =
+{
+	L"White", L"Black", L"Red", L"Blue", L"Gray", L"Yellow", L"Green", L"Pink", L"Purple",
+	L"Cyan", L"Cobalt", L"Orange", L"Teal", L"Sage", L"Brown", L"Tan", L"Maroon", L"Salmon"
+};
+
 static void color_row_text(short row, wchar_t *text)
 {
 	string_get("pc\\main_menu\\settings_select\\player_setup\\player_profile_edit\\color_edit\\colors_list",
@@ -2160,6 +2203,13 @@ static boolean color_list_initialize(struct widget_instance *list)
 		return FALSE;
 	color_list.color = (short)PIN(profile->primary_color_index, 0, COLOR_COUNT - 1);
 	color_list.first = (short)PIN(color_list.color - COLOR_ROWS / 2, 0, COLOR_COUNT - COLOR_ROWS);
+	if (custom_edition_menu_widget(list) && list->name && !strcmp(list->name, "color_select_list"))
+	{
+		/* port: rows 1 to 9 hold the colours */
+		color_list.first = (short)PIN(color_list.color - 4, 0, COLOR_COUNT - 9);
+		focus_row(list, (short)(color_list.color - color_list.first + 1));
+		return TRUE;
+	}
 	focus_row(list, (short)(color_list.color - color_list.first));
 	return TRUE;
 }
@@ -2196,14 +2246,137 @@ static short list_scroll(struct widget_instance *list, short *first, short count
 	return row == NONE || row >= rows ? NONE : (short)(*first + row);
 }
 
+static boolean color_list_initialize(struct widget_instance *list);
+static boolean color_choose(void);
+static void color_list_update(struct widget_instance *list);
+static void hide_row_arrows(struct widget_instance *list);
+
+void pc_menu_color_update(struct widget_instance *list)
+{
+	color_list_update(list);
+	hide_row_arrows(list);
+}
+
+/* port: a Custom Edition map's colour screen is laid out as its map lists are: row 0 pages up, row 10 pages
+down, rows 1 to 9 hold the colours (nine a page) */
+#define COLOR_OWN_ROWS 9
+
+/* the row clicked (ui_widget_event_handler_functions.c, Halo PC's 160): FALSE if it paged, TRUE if it is a colour */
+static boolean color_row_click_paging(struct widget_instance *row);
+
+boolean pc_menu_color_row_click(struct widget_instance *row)
+{
+	if (color_row_click_paging(row))
+	{
+		short color = (short)(color_list.first + sibling_index(row) - 1);
+
+		if (color >= 0 && color < COLOR_COUNT)
+		{
+			color_list.color = color;
+		}
+		return TRUE;
+	}
+	return FALSE;
+}
+
+static boolean color_row_click_paging(struct widget_instance *row)
+{
+	if (!strcmp(row->name, "list_item_0"))
+	{
+		if (color_list.first > 0)
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+		color_list.first = (short)MAX(0, color_list.first - COLOR_OWN_ROWS);
+	}
+	else if (!strcmp(row->name, "list_item_10"))
+	{
+		if (color_list.first + COLOR_OWN_ROWS < COLOR_COUNT)
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+		color_list.first = (short)MIN(COLOR_COUNT - COLOR_OWN_ROWS, color_list.first + COLOR_OWN_ROWS);
+	}
+	else
+		return TRUE;
+	return FALSE;
+}
+
+/* port: a map's own list's scroll button (its first and last rows): shown always on its row, greyed when there
+is nothing to scroll to, its picture's second frame (a guess) while the focus is on its row. Other rows hide it. */
+static void scroll_button_set(struct widget_instance *row, char const *name, boolean shown, boolean enabled)
+{
+	struct widget_instance *button = named(row, name, 0);
+
+	if (!button)
+		return;
+	button->visible = shown;
+	button->alpha_modifier = enabled ? 1.0f : 0.5f;
+	button->animation.current_frame_index = 0;
+}
+
+static void color_own_list_update(struct widget_instance *list)
+{
+	struct widget_instance *description = list->parameters.list.extended_description;
+	struct widget_instance *widget;
+	struct widget_instance *row;
+	short focused = focused_row(list);
+	short index = 0;
+
+	if (focused == COLOR_OWN_ROWS && color_list.first + COLOR_OWN_ROWS < COLOR_COUNT && list_scrolls_at_end())
+	{
+		color_list.first++;
+		focus_row(list, --focused);
+	}
+	else if (focused == 1 && color_list.first > 0 && list_scrolls_at_end())
+	{
+		color_list.first--;
+		focus_row(list, ++focused);
+	}
+	if ((widget = named(description, "awards_right_pic", 0)) != NULL)
+		widget->animation.current_frame_index = color_list.color;
+	if (focused >= 1 && focused <= COLOR_OWN_ROWS && !ui_widget_port_hover_focused())
+		color_list.color = (short)(color_list.first + focused - 1);
+	for (row = list->child; row; row = row->next, index++)
+	{
+		short color = (short)(color_list.first + index - 1);
+		boolean is_color = index >= 1 && index <= COLOR_OWN_ROWS;
+
+		if (strncmp(row->name, "list_item_", 10))
+			break;
+		row->visible = !is_color || color < COLOR_COUNT;
+		if (is_color && color < COLOR_COUNT)
+			text_set(named(row, "list_item_text", 0), color_names[color]);
+		visible_set(named(row, "list_item_text", 0), is_color);
+		visible_set(named(row, "list_item_arrows", 0), FALSE);
+		scroll_button_set(row, "scroll_up_button", index == 0, color_list.first > 0);
+		scroll_button_set(row, "scroll_down_button", index == COLOR_OWN_ROWS + 1,
+			color_list.first + COLOR_OWN_ROWS < COLOR_COUNT);
+		/* the bitmap shows only the colour the profile has (the third frame); passing the focus over a row
+		changes its text's colour alone */
+		if (row->animation.number_of_sprite_frames == 2)
+			row->animation.current_frame_index =
+				(is_color && color < COLOR_COUNT && color == color_list.color) ? 1 : 0;
+	}
+	if ((widget = named(description, "color_right_name", 0)) != NULL)
+		widget->parameters.text_box.string_list_index = color_list.color;
+	if ((widget = named(description, "color_right_pic", 0)) != NULL)
+		widget->animation.current_frame_index = color_list.color;
+	profile_name_show(description);
+}
+
+#include "custom_edition_menu_settings.inl"
+
 /* "color picker update": the list scrolled on at its ends, the colour's
 name and picture */
 static void color_list_update(struct widget_instance *list)
 {
 	struct widget_instance *description = list->parameters.list.extended_description;
 	struct widget_instance *widget;
-	short color = list_scroll(list, &color_list.first, COLOR_COUNT, COLOR_ROWS);
+	short color;
 
+	if (custom_edition_menu_widget(list) && list->name && !strcmp(list->name, "color_select_list"))
+	{
+		color_own_list_update(list);
+		return;
+	}
+	color = list_scroll(list, &color_list.first, COLOR_COUNT, COLOR_ROWS);
 	if (color != NONE)
 		color_list.color = color;
 	rows_update(list, COLOR_ROWS, color_row_text);
@@ -2675,6 +2848,20 @@ static short controls_group(struct widget_instance *screen)
 {
 	struct widget_instance *spinner = named(screen, "group_spinner", 0);
 
+	/* port: a Custom Edition map's controls screen has its command groups'
+	spinner beside the "command_group_label" of its second row */
+	if (!spinner && custom_edition_menu_widget(screen))
+	{
+		struct widget_instance *label = named(screen, "command_group_label", 0);
+
+		if (label && label->parent)
+		{
+			spinner = label->parent->child;
+			/* (2 is a spinner list: the type's name is not visible here) */
+			while (spinner && spinner->type != 2)
+				spinner = spinner->next;
+		}
+	}
 	return spinner ? spinner->parameters.list.selected_index : 0;
 }
 
@@ -2734,12 +2921,21 @@ static boolean controls_back(struct widget_instance *widget, boolean *widget_del
 	{
 		controls_screen.capturing_control = NONE;
 		platform_binding_capture_cancel();
+		ui_play_audio_feedback_sound(SOUND_BACK);
 		return TRUE;
 	}
+	ui_play_audio_feedback_sound(SOUND_BACK);
 	ui_widget_port_go_back(widget);
 	*widget_deleted = TRUE;
 	return TRUE;
 }
+
+/* port: the string of a map's own action label (its list, in the map's
+tag) for each of controls[], in order; NONE where it has none */
+static short const control_label_strings[] =
+{
+	1, 2, 3, 4, 16, 17, 9, 10, 14, 13, 19, 12, 11, 20, 18, 26, 0x7000, 27, 23, 23, 24, 0x7001, 0x7002
+};
 
 /* "controls update menu": the group's rows, their bindings (the one left
 and right choose marked on the row chosen), and the help */
@@ -2754,6 +2950,7 @@ static void controls_update(struct widget_instance *list)
 	{
 		short control = control_of_row(row, group);
 		short slot;
+		struct widget_instance *label;
 
 		if (strncmp(row->name, "op_command_", 11))
 			continue;
@@ -2764,7 +2961,17 @@ static void controls_update(struct widget_instance *list)
 				focus_row(list, 0);
 			continue;
 		}
-		text_set(named(row, "command_label", 0), controls[control].label);
+		label = named(row, "command_label", 0);
+		if (label)
+			text_set(label, controls[control].label);
+		else if (custom_edition_menu_widget(list))
+		{
+			/* port: a map's own label draws from its string list */
+			label = named(row, "command_1_label", 0);
+			if (label)
+				label->parameters.text_box.string_list_index =
+					control < (short)NUMBEROF(control_label_strings) ? control_label_strings[control] : NONE;
+		}
 		for (slot = 0; slot < CONTROL_BINDINGS; slot++)
 		{
 			char const *binding = controls_screen.bindings[control][slot];
@@ -2772,6 +2979,7 @@ static void controls_update(struct widget_instance *list)
 			char name[CONTROL_NAME_LENGTH];
 			char shown[64];
 			short index;
+			struct widget_instance *field;
 
 			/* (the key as the keyboard's layout labels it: xinput_sdl.c) */
 			if (*binding)
@@ -2787,7 +2995,11 @@ static void controls_update(struct widget_instance *list)
 			for (index = 0; shown[index] && index < ROW_TEXT_LENGTH - 1; index++)
 				text[index] = (wchar_t)(unsigned char)shown[index];
 			text[index] = 0;
-			text_set(named(row, "command_binding", slot), text);
+			field = named(row, "command_binding", slot);
+			if (!field && custom_edition_menu_widget(list))
+				field = named(row, "command_mk_button_text", slot);
+			if (field)
+				text_set(field, text);
 		}
 	}
 	if (list->parameters.list.extended_description)
@@ -2795,6 +3007,12 @@ static void controls_update(struct widget_instance *list)
 		list->parameters.list.extended_description->parameters.text_box.string_list_index =
 			controls_screen.capturing_control != NONE ? 2 : focused_row ? 1 : 0;
 	}
+}
+
+/* the map's controls screen uses its own action labels */
+void pc_menu_controls_update(struct widget_instance *list)
+{
+	controls_update(list);
 }
 
 #include "controller_remap_menu.inl"
@@ -3758,14 +3976,84 @@ static boolean map_list_initialize(struct widget_instance *list)
 	return TRUE;
 }
 
-/* "mp map list update": the chooser's kind, the step's rows, and beside
-them the level or map chosen: its picture, name and words */
+/* the menus' names for the stock maps, in the order of ui.map's mp_map_list
+(0 to 18): the Xbox's 13, then Halo PC's six */
+static wchar_t const *const stock_map_names[19] =
+{
+	L"Battle Creek", L"Sidewinder", L"Damnation", L"Rat Race", L"Prisoner", L"Hang 'Em High",
+	L"Chill Out", L"Derelict", L"Boarding Action", L"Blood Gulch", L"Wizard", L"Chiron TL34",
+	L"Longest", L"Ice Fields", L"Death Island", L"Danger Canyon", L"Infinity", L"Timberland",
+	L"Gephyrophobia"
+};
+
+static short ce_menu_stock_map(short entry)
+{
+	static char const *const leaves[] =
+	{
+		"beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh",
+		"chillout", "carousel", "boardingaction", "bloodgulch", "wizard", "putput",
+		"longest", "icefields", "deathisland", "dangercanyon", "infinity", "timberland",
+		"gephyrophobia"
+	};
+	char const *const *names;
+	char const *leaf;
+	short count = ui_widget_port_multiplayer_maps(&names, NULL);
+	short index;
+
+	if (entry < 0 || entry >= count)
+		return NONE;
+	leaf = strrchr(names[entry], '\\');
+	leaf = leaf ? leaf + 1 : names[entry];
+	for (index = 0; index < NUMBEROF(leaves); index++)
+	{
+		if (!_stricmp(leaf, leaves[index]))
+			return index;
+	}
+	return NONE;
+}
+
+/* port: a map's own screen has no port string list: the names the
+multiplayer maps list gives (the leaf of the level path) */
+static void map_screen_row_text(short entry, wchar_t *text)
+{
+	char const *const *names;
+	short last_used;
+	short count = ui_widget_port_multiplayer_maps(&names, &last_used);
+	char const *name;
+	char const *leaf;
+	short index;
+	short stock = ce_menu_stock_map(entry);
+
+	text[0] = 0;
+	if (entry < 0 || entry >= count)
+		return;
+	if (stock != NONE)
+	{
+		ustrncpy(text, stock_map_names[stock], ROW_TEXT_LENGTH - 1);
+		text[ROW_TEXT_LENGTH - 1] = 0;
+		return;
+	}
+	name = names[entry];
+	leaf = strrchr(name, '\\');
+	leaf = leaf ? leaf + 1 : name;
+	for (index = 0; leaf[index] && index < ROW_TEXT_LENGTH - 1; index++)
+		text[index] = (wchar_t)(unsigned char)leaf[index];
+	text[index] = 0;
+}
+
+/* port: the row clicked on a map's own New Game screen (not just hovered) */
 static void map_list_update(struct widget_instance *list)
 {
 	struct widget_instance *description = list->parameters.list.extended_description;
 	short kind = map_kind_shown(list, map_list.hosting, map_list.kind), count, entry;
 	short shown;
+	boolean own_screen = custom_edition_menu_widget(list) && !strcmp(list->name, "select_screen_list_template");
 
+	if (own_screen)
+	{
+		/* port: a map's own screen has no chooser, so its kind never changes */
+		kind = map_list.kind;
+	}
 	if (kind != map_list.kind)
 	{
 		if (map_kind_mcc(kind))
@@ -3791,6 +4079,15 @@ static void map_list_update(struct widget_instance *list)
 		return;
 	}
 	count = map_step_count();
+	if (own_screen)
+	{
+		char const *const *screen_names;
+		short screen_last_used;
+
+		count = ui_widget_port_multiplayer_maps(&screen_names, &screen_last_used);
+		entry = map_kind_rows_update(list, &map_list.first, count, map_screen_row_text);
+	}
+	else
 	entry = map_kind_rows_update(list, &map_list.first, count, map_list.step == MAP_STEP_DIFFICULTIES ?
 		map_difficulty_text : kind == MAP_KIND_SINGLEPLAYER ? map_level_text :
 		kind == MAP_KIND_MULTIPLAYER ? multiplayer_map_text :
@@ -3798,6 +4095,14 @@ static void map_list_update(struct widget_instance *list)
 	if (entry != NONE)
 		map_list.chosen = entry;
 	visible_set(named(description, "mp_map_right_item", 0), map_list.chosen < count);
+	if (own_screen)
+	{
+		/* port: entries 0 to 18 are the stock maps, in the strings' order; any other map is "Unknown Level" (19) */
+		map_description_show(description, NONE, ce_menu_stock_map(map_list.chosen) != NONE ?
+			ce_menu_stock_map(map_list.chosen) : 19);
+		profile_name_show(description);
+		return;
+	}
 	/* (the map whose difficulties are listed, else the one chosen) */
 	shown = map_list.step == MAP_STEP_DIFFICULTIES ? map_list.level : map_list.chosen;
 	if (kind == MAP_KIND_SINGLEPLAYER)
@@ -3943,6 +4248,70 @@ static void gametype_bank_read(short bank)
 	multiplayer.gametype_chosen = 0;
 }
 
+#define GAME_VARIANT_DESCRIPTIONS "ui\\shell\\strings\\game_variant_descriptions"
+/* the Xbox's built-in gametypes (playlist_profile.c), whose descriptions follow the ten generic ones */
+#define NUMBER_OF_XBOX_GAMETYPES 26
+#define GAMETYPE_DESCRIPTION_LENGTH 192
+
+/* the gametype picture's frames, as the Xbox's own code has them (ui_widget_game_data_input_functions.c's
+multiplayer_game_bitmap_frame): not the game engines' order */
+enum
+{
+	GAMETYPE_FRAME_CTF,
+	GAMETYPE_FRAME_KING,
+	GAMETYPE_FRAME_SLAYER,
+	GAMETYPE_FRAME_ODDBALL,
+	GAMETYPE_FRAME_RACE,
+	GAMETYPE_FRAME_UNKNOWN
+};
+
+static short gametype_picture_frame(long engine)
+{
+	switch (engine)
+	{
+	case game_engine_ctf: return GAMETYPE_FRAME_CTF;
+	case game_engine_king: return GAMETYPE_FRAME_KING;
+	case game_engine_slayer: return GAMETYPE_FRAME_SLAYER;
+	case game_engine_oddball: return GAMETYPE_FRAME_ODDBALL;
+	case game_engine_race: return GAMETYPE_FRAME_RACE;
+	}
+	return GAMETYPE_FRAME_UNKNOWN;
+}
+
+/* the gametype's description from the tag: a built-in one's own, else its game engine's and teams' */
+static boolean gametype_description_text(struct game_variant const *variant, wchar_t *text, short size)
+{
+	long tag_index = tag_loaded('ustr', GAME_VARIANT_DESCRIPTIONS);
+	wchar_t const *string;
+	long string_index;
+
+	if (tag_index == NONE)
+		return FALSE;
+	if ((variant->flags & 1) && (variant->flags >> 8) < NUMBER_OF_XBOX_GAMETYPES)
+	{
+		string_index = 10 + (variant->flags >> 8);
+	}
+	else
+	{
+		switch (variant->game_engine_index)
+		{
+		case game_engine_ctf: string_index = 0; break;
+		case game_engine_slayer: string_index = 2; break;
+		case game_engine_oddball: string_index = 4; break;
+		case game_engine_king: string_index = 6; break;
+		case game_engine_race: string_index = 8; break;
+		default: return FALSE;
+		}
+		string_index += variant->universal_variant.teams ? 1 : 0;
+	}
+	string = unicode_string_list_get_string(tag_index, (short)string_index);
+	if (!string || string == (wchar_t const *)-1)
+		return FALSE;
+	ustrncpy(text, string, size - 1);
+	text[size - 1] = 0;
+	return TRUE;
+}
+
 /* a gametype's kind and rules, for the description beside a list: its game
 engine's name (or its OpenCE gametype's), teams, and what wins */
 static void gametype_rules_text(long profile_index, wchar_t *text, short size)
@@ -3957,6 +4326,9 @@ static void gametype_rules_text(long profile_index, wchar_t *text, short size)
 		return;
 	if (!playlist_profile_get_options(profile_index, &options))
 		game_variant_options_default(&variant, &options);
+	/* port: the tag's description (OpenCE's gametypes have none: theirs follows) */
+	if (!game_modes_variant_is_opence(&variant, &options) && gametype_description_text(&variant, text, size))
+		return;
 	engine = PIN(variant.game_engine_index, 0, 5);
 	kind = game_modes_variant_kind_name(&variant, &options);
 	switch (game_modes_variant_mode(&variant, &options))
@@ -3978,6 +4350,54 @@ static void gametype_rules_text(long profile_index, wchar_t *text, short size)
 	text[size - 1] = 0;
 }
 
+/* port: whether the gametype list has more gametypes than rows, in which case its first and last rows
+are scroll rows (like the map list's) and only the rows between them hold gametypes. Only the list with
+the bank chooser (the menus' own) does this. */
+static boolean gametype_list_scrolls(struct widget_instance *list)
+{
+	return multiplayer.bank_count > GAMETYPE_ROWS && named(list, "list_item_0_chooser_spinner", 0) != NULL;
+}
+
+/* ui_widget.c: whether the row is one of the gametype list's scroll rows right now */
+boolean pc_menu_gametype_scroll_row(struct widget_instance *row)
+{
+	/* port: by place, not name: the second row's definition is named list_item_0 */
+	return row && row->parent && gametype_list_scrolls(row->parent) &&
+		(sibling_index(row) == 1 || sibling_index(row) == GAMETYPE_ROWS);
+}
+
+
+/* -1: the focus is on the up row, 1: on the down row, 0: neither */
+static short gametype_scroll_focused(struct widget_instance *list)
+{
+	short row = focused_row(list);
+
+	if (!gametype_list_scrolls(list) || row == NONE)
+		return 0;
+	return row == 1 ? -1 : row == GAMETYPE_ROWS ? 1 : 0;
+}
+
+static void gametype_page(short direction)
+{
+	short count = (short)(GAMETYPE_ROWS - 2);
+	short first = (short)PIN(multiplayer.gametype_first + direction * count, 0,
+		MAX(0, multiplayer.bank_count - count));
+
+	if (first != multiplayer.gametype_first)
+	{
+		multiplayer.gametype_first = first;
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
+	}
+}
+
+/* ui_widget.c: a click on a scroll row: the up row pages back, the down row pages on */
+void pc_menu_gametype_scroll_click(struct widget_instance *row)
+{
+	if (!pc_menu_gametype_scroll_row(row))
+		return;
+	gametype_page((short)(sibling_index(row) == 1 ? -1 : 1));
+}
+
 /* "mp profiles list initialize": on the gametype used last */
 static boolean gametype_list_initialize(struct widget_instance *list)
 {
@@ -3991,11 +4411,17 @@ static boolean gametype_list_initialize(struct widget_instance *list)
 		if (multiplayer.bank[index] == last)
 			multiplayer.gametype_chosen = index;
 	}
-	multiplayer.gametype_first = (short)PIN(multiplayer.gametype_chosen - GAMETYPE_ROWS / 2, 0,
-		MAX(0, multiplayer.bank_count - GAMETYPE_ROWS));
-	if (spinner)
-		spinner->parameters.list.selected_index = multiplayer.bank_shown;
-	focus_row(list, (short)(1 + multiplayer.gametype_chosen - multiplayer.gametype_first));
+	{
+		/* port: with scroll rows, 8 gametypes a page, from the second row */
+		boolean scrolls = gametype_list_scrolls(list);
+		short count = scrolls ? (short)(GAMETYPE_ROWS - 2) : GAMETYPE_ROWS;
+
+		multiplayer.gametype_first = (short)PIN(multiplayer.gametype_chosen - count / 2, 0,
+			MAX(0, multiplayer.bank_count - count));
+		if (spinner)
+			spinner->parameters.list.selected_index = multiplayer.bank_shown;
+		focus_row(list, (short)((scrolls ? 2 : 1) + multiplayer.gametype_chosen - multiplayer.gametype_first));
+	}
 	return TRUE;
 }
 
@@ -4028,26 +4454,58 @@ static void gametype_list_update(struct widget_instance *list)
 	struct widget_instance *spinner = named(list, "list_item_0_chooser_spinner", 0);
 	struct widget_instance *row;
 	struct widget_instance *widget;
-	short row_index = 0, focused = NONE, count;
+	short row_index = 0, focused = NONE, scroll_focus = 0, count, lead;
+	boolean scrolls;
 
 	if (spinner && spinner->parameters.list.selected_index != multiplayer.bank_shown)
 		gametype_bank_read((short)PIN(spinner->parameters.list.selected_index, 0, NUMBER_OF_GAMETYPE_BANKS - 1));
-	count = (short)MIN(multiplayer.bank_count, GAMETYPE_ROWS);
-	/* (the rows after the spinner's: scrolled as list_scroll does) */
+	/* port: too many gametypes for the rows: the first and last rows scroll, the 8 between hold gametypes */
+	scrolls = gametype_list_scrolls(list);
+	lead = scrolls ? 1 : 0;
+	count = scrolls ? (short)(GAMETYPE_ROWS - 2) : (short)MIN(multiplayer.bank_count, GAMETYPE_ROWS);
+	multiplayer.gametype_first = (short)PIN(multiplayer.gametype_first, 0, MAX(0, multiplayer.bank_count - count));
 	for (row = list->child; row; row = row->next, row_index++)
 	{
-		if (row == list->focused_child && row_index >= 1 && row_index <= GAMETYPE_ROWS)
-			focused = (short)(row_index - 1);
+		if (row != list->focused_child || row_index < 1 || row_index > GAMETYPE_ROWS)
+			continue;
+		if (scrolls && row_index == 1)
+			scroll_focus = -1;
+		else if (scrolls && row_index == GAMETYPE_ROWS)
+			scroll_focus = 1;
+		else if (row_index - 1 - lead < count)
+			focused = (short)(row_index - 1 - lead);
 	}
-	if (focused == count - 1 && multiplayer.gametype_first + count < multiplayer.bank_count && list_scrolls_at_end())
+	if (scrolls)
+	{
+		/* (the d-pad onto a scroll row pages by one and goes back onto the gametype row; the pointer's
+		click pages in gametype_choose) */
+		if (scroll_focus > 0 && multiplayer.gametype_first + count < multiplayer.bank_count && list_scrolls_at_end())
+		{
+			multiplayer.gametype_first++;
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+			focus_row(list, (short)(lead + count));
+			focused = (short)(count - 1);
+		}
+		else if (scroll_focus < 0 && multiplayer.gametype_first > 0 && list_scrolls_at_end())
+		{
+			multiplayer.gametype_first--;
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+			focus_row(list, (short)(1 + lead));
+			focused = 0;
+		}
+	}
+	else if (focused == count - 1 && multiplayer.gametype_first + count < multiplayer.bank_count &&
+		list_scrolls_at_end())
 	{
 		multiplayer.gametype_first++;
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
 		focus_row(list, (short)focused);
 		focused--;
 	}
 	else if (focused == 0 && multiplayer.gametype_first > 0 && list_scrolls_at_end())
 	{
 		multiplayer.gametype_first--;
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
 		focus_row(list, 2);
 		focused++;
 	}
@@ -4056,25 +4514,34 @@ static void gametype_list_update(struct widget_instance *list)
 	for (row = list->child, row_index = 0; row; row = row->next, row_index++)
 	{
 		wchar_t text[ROW_TEXT_LENGTH];
+		short slot = (short)(row_index - 1 - lead);
+		boolean is_scroll = scrolls && (row_index == 1 || row_index == GAMETYPE_ROWS);
 
 		if (row_index < 1 || row_index > GAMETYPE_ROWS)
 			continue;
-		row->visible = row_index - 1 < count;
-		gametype_name((short)(multiplayer.gametype_first + row_index - 1), text);
-		text_set(named(row, "list_item_text", 0), text);
+		row->visible = is_scroll || (slot >= 0 && slot < count);
+		/* (every row at the same left: the last was 5 units left of the others) */
+		row->horizontal_offset = 20;
+		gametype_name((short)(multiplayer.gametype_first + slot), text);
+		text_set(named(row, "list_item_text", 0), is_scroll ? L"" : text);
+		visible_set(named(row, "list_item_text", 0), !is_scroll);
+		if (row->animation.number_of_sprite_frames == 2 || row->animation.number_of_sprite_frames == 3)
+		{
+			row->animation.current_frame_index =
+				(!is_scroll && (short)(multiplayer.gametype_first + slot) == multiplayer.gametype_chosen) ? 1 : 0;
+		}
 		if (named(row, "list_item_arrows", 0))
-			named(row, "list_item_arrows", 0)->visible = row == list->focused_child;
-		if (named(row, "scroll_up_button", 0))
-			named(row, "scroll_up_button", 0)->visible = FALSE;
-		if (named(row, "scroll_down_button", 0))
-			named(row, "scroll_down_button", 0)->visible = FALSE;
+			named(row, "list_item_arrows", 0)->visible = row == list->focused_child && !is_scroll;
+		scroll_button_set(row, "scroll_up_button", is_scroll && row_index == 1, multiplayer.gametype_first > 0);
+		scroll_button_set(row, "scroll_down_button", is_scroll && row_index == GAMETYPE_ROWS,
+			multiplayer.gametype_first + count < multiplayer.bank_count);
 	}
 	visible_set(named(description, "locked_gametype_icon", 0), FALSE);
 	visible_set(named(description, "gametype_right_item", 0), multiplayer.bank_count > 0);
 	if (multiplayer.gametype_chosen < multiplayer.bank_count)
 	{
 		struct game_variant variant;
-		wchar_t text[ROW_TEXT_LENGTH * 2];
+		wchar_t text[GAMETYPE_DESCRIPTION_LENGTH];
 
 		gametype_name(multiplayer.gametype_chosen, text);
 		text_set(named(description, "gametype_right_name", 0), text);
@@ -4083,10 +4550,10 @@ static void gametype_list_update(struct widget_instance *list)
 			long engine = PIN(variant.game_engine_index, 0, 5);
 
 			if ((widget = named(description, "gametype_right_pic", 0)) != NULL)
-				widget->animation.current_frame_index = (short)engine;
+				widget->animation.current_frame_index = gametype_picture_frame(engine);
 			gametype_rules_text(multiplayer.gametypes[multiplayer.bank[multiplayer.gametype_chosen]], text,
 				NUMBEROF(text));
-			text_set(named(description, "gametype_right_data", 0), text);
+			text_set_length(named(description, "gametype_right_data", 0), text, GAMETYPE_DESCRIPTION_LENGTH);
 		}
 	}
 	profile_name_show(description);
@@ -4095,7 +4562,16 @@ static void gametype_list_update(struct widget_instance *list)
 /* "mp profile set for game" */
 static boolean gametype_choose(struct widget_instance *list)
 {
+	short scroll;
+
 	gametype_list_update(list);
+	/* port: A or a click on a scroll row pages the list; nothing is chosen (FALSE: the screen stays) */
+	scroll = gametype_scroll_focused(list);
+	if (scroll)
+	{
+		gametype_page(scroll);
+		return FALSE;
+	}
 	gametype_setup_end();
 	if (multiplayer.gametype_chosen >= multiplayer.bank_count)
 		return campaign_fail();
@@ -4156,6 +4632,8 @@ tools/port_settings.py) */
 
 /* whether this machine has a publisher key (read as Server Setup opens) */
 static boolean server_settings_publisher;
+enum { SERVER_SETTINGS_VISIBLE_ROWS = 9 };
+static short server_settings_first_row;
 
 /* co-op's EXTRA ENEMIES' choices (network.coop_enemies_mode's values, as
 gametype_options' coop_extra_enemies_spinner has them, in this order): its
@@ -4225,6 +4703,7 @@ static boolean server_settings_initialize(struct widget_instance *list)
 {
 	struct widget_instance *spinner = named(list, "max_players_spinner", 0);
 
+	server_settings_first_row = 0;
 	/* (co-op has no gametype to edit) */
 	if (!hosting_cooperative())
 		gametype_setup_begin();
@@ -4258,6 +4737,64 @@ static void wide_to_text(wchar_t const *wide, char *text, short size)
 	for (index = 0; wide[index] && index < size - 1; index++)
 		text[index] = wide[index] < 0x80 ? (char)wide[index] : '?';
 	text[index] = 0;
+}
+
+/* Keep the native row art, text and hit area together as the focus moves.
+Offscreen options stay in the list so the d-pad, wheel and touch can reach them. */
+static void server_settings_place_rows(struct widget_instance *list)
+{
+	enum { row_pitch = 30, first_top = 73 };
+	struct widget_instance *row;
+	short count = 0, focused = NONE, index = 0;
+
+	for (row = list->child; row && row->next; row = row->next)
+	{
+		if (!row->visible)
+			continue;
+		if (row == list->focused_child)
+			focused = count;
+		count++;
+	}
+	if (focused != NONE)
+		server_settings_first_row = PIN(server_settings_first_row,
+			focused - SERVER_SETTINGS_VISIBLE_ROWS + 1, focused);
+	server_settings_first_row = (short)PIN(server_settings_first_row, 0, MAX(0, count - SERVER_SETTINGS_VISIBLE_ROWS));
+	for (row = list->child; row && row->next; row = row->next)
+	{
+		short place;
+
+		if (!row->visible)
+			continue;
+		place = index++ - server_settings_first_row;
+		row->vertical_offset = place >= 0 && place < SERVER_SETTINGS_VISIBLE_ROWS ? (short)(first_top + place * row_pitch) : -480;
+	}
+	visible_set(named(list->parent, "scroll_up_arrow", 0), server_settings_first_row > 0);
+	visible_set(named(list->parent, "scroll_down_arrow", 0), server_settings_first_row + SERVER_SETTINGS_VISIBLE_ROWS < count);
+}
+
+/* A click on a scroll arrow focuses the next option beyond the visible rows. */
+struct widget_instance *pc_menu_setup_scroll_target(struct widget_instance *arrow)
+{
+	struct widget_instance *list, *row;
+	short index = 0, wanted;
+
+	if (!arrow->parent || strcmp(arrow->parent->name, "server_settings_screen"))
+		return NULL;
+	if (!strcmp(arrow->name, "scroll_up_arrow"))
+		wanted = server_settings_first_row - 1;
+	else if (!strcmp(arrow->name, "scroll_down_arrow"))
+		wanted = server_settings_first_row + SERVER_SETTINGS_VISIBLE_ROWS;
+	else
+		return NULL;
+	if (!pc_menu_tag(arrow->definition_tag_index))
+		return NULL;
+	list = named(arrow->parent, "options_menu", 0);
+	for (row = list ? list->child : NULL; row && row->next; row = row->next)
+	{
+		if (row->visible && index++ == wanted)
+			return row;
+	}
+	return NULL;
 }
 
 /* "server settings update" */
@@ -4346,6 +4883,7 @@ static void server_settings_update(struct widget_instance *list)
 		if (help && list->focused_child == row)
 			help->parameters.text_box.string_list_index = SERVER_PASSWORD_HELP;
 	}
+	server_settings_place_rows(list);
 }
 
 static void server_password_done(char const *text)
@@ -4498,10 +5036,10 @@ static short browser_row_index(struct widget_instance *row)
 	return row && !strncmp(row->name, "server_item_", 12) ? (short)(atoi(row->name + 12) - 1) : NONE;
 }
 
-/* the ping each row shows (-1: none), coloured by pc_menu_text_color: green
-under PING_GOOD milliseconds, yellow under PING_FAIR, red above; a row's
-status word (JOINING, NEWER, OLDER) in yellow (marked), and a game of
-another network version's row grey */
+/* unavailable campaign levels are dark blue; the ping each server row shows
+(-1: none) is green under PING_GOOD milliseconds, yellow under PING_FAIR,
+red above; a row's status word (JOINING, NEWER, OLDER) is yellow (marked),
+and a game of another network version's row grey */
 static short browser_row_pings[BROWSER_ROWS];
 static boolean browser_row_marked[BROWSER_ROWS];
 static boolean browser_row_greyed[BROWSER_ROWS];
@@ -4515,14 +5053,33 @@ enum
 #define PING_COLOR_POOR 0xE86A5AFFUL
 #define ROW_COLOR_GREYED 0x8A8F99FFUL
 
-/* ui_widget.c: a text's colour in place of its own (FALSE: its own): a
-server browser row's ping by how good it is */
+/* ui_widget.c: a text's colour in place of its own: unavailable campaign
+levels and the server browser's ping and status rows */
 boolean pc_menu_text_color(struct widget_instance *widget, real_argb_color *color)
 {
 	short row = widget->parent ? browser_row_index(widget->parent) : NONE;
+	short campaign_row, level;
 	short ping;
 	unsigned long rgba;
 
+	if (widget->parent && widget->parent->parent && !strcmp(widget->name, "list_item_text") &&
+		!strcmp(widget->parent->parent->name, "solo_level_select_list") &&
+		!strncmp(widget->parent->name, "list_item_", 10) && level_list.kind == MAP_KIND_SINGLEPLAYER)
+	{
+		campaign_row = (short)atoi(widget->parent->name + 10);
+		if (campaign_row > 0 && campaign_row < MAXIMUM_ROWS)
+		{
+			level = (short)(level_list.first + campaign_row - 1);
+			if (level >= 0 && level < NUMBER_OF_SINGLE_PLAYER_LEVELS && !campaign.levels[level].available)
+			{
+				rgba = 0x0C3D70FFUL;
+				color->red = (real)((rgba >> 24) & 0xFF) / 255.0f;
+				color->green = (real)((rgba >> 16) & 0xFF) / 255.0f;
+				color->blue = (real)((rgba >> 8) & 0xFF) / 255.0f;
+				return TRUE;
+			}
+		}
+	}
 	if (row < 0 || row >= BROWSER_ROWS || strncmp(widget->name, "server_item_", 12))
 		return FALSE;
 	ping = browser_row_pings[row];
@@ -7680,7 +8237,7 @@ static boolean join4_open(struct widget_instance *screen)
 			continue;
 		if (lobby_controller_playing(controller))
 			ui_widget_port_dispatch_event(quarters[index], JOIN4_EVENT_PLAYING, controller, &deleted);
-		else if (controller > 0 && controller == join4.opener && input_has_gamepad(controller))
+		else if (controller == join4.opener && input_has_gamepad(controller))
 			ui_widget_port_dispatch_event(quarters[index], JOIN4_EVENT_OPENER, controller, &deleted);
 	}
 	join4.opener = NONE;
@@ -7688,10 +8245,10 @@ static boolean join4_open(struct widget_instance *screen)
 }
 
 /* "port join4 join" (A, START): a controller not playing joins (FALSE:
-its quarter stays) */
+its quarter stays), port 0 included, whichever controller opened the menu */
 static boolean join4_join(short controller)
 {
-	return controller > 0 && controller < MAXIMUM_LOCAL_PLAYERS && input_has_gamepad(controller) &&
+	return controller >= 0 && controller < MAXIMUM_LOCAL_PLAYERS && input_has_gamepad(controller) &&
 		!lobby_controller_playing(controller);
 }
 
@@ -7753,11 +8310,22 @@ static boolean join4_set(short controller, unsigned char state)
 	return TRUE;
 }
 
-/* "port join4 back" (player 1's B): back to the lobby, nobody added
-(FALSE for another player's) */
+/* The screen handles B before the quarters. Let a joining pad's quarter
+handle it, even when that pad is port 0. */
 static boolean join4_back(short controller)
 {
-	if (controller > 0)
+	short other;
+
+	if (controller < 0 || controller >= MAXIMUM_LOCAL_PLAYERS || join4.state[controller] != _join4_away)
+		return FALSE;
+	if (controller == 0 && !lobby_controller_playing(0))
+	{
+		/* The keyboard can still close an empty screen. */
+		for (other = 1; other < MAXIMUM_LOCAL_PLAYERS; other++)
+			if (lobby_controller_playing(other))
+				return FALSE;
+	}
+	else if (controller != 0 && (lobby_controller_playing(0) || !lobby_controller_playing(controller)))
 		return FALSE;
 	lobby_join_reset();
 	return TRUE;
@@ -7773,7 +8341,7 @@ static boolean join4_done(short pressed_by)
 
 	if (pressed_by == 0 && halo_keyboard_join_held())
 		return FALSE;
-	for (controller = 1; controller < MAXIMUM_LOCAL_PLAYERS; controller++)
+	for (controller = 0; controller < MAXIMUM_LOCAL_PLAYERS; controller++)
 	{
 		if (join4.state[controller] == _join4_choosing)
 		{
@@ -7781,7 +8349,7 @@ static boolean join4_done(short pressed_by)
 			return FALSE;
 		}
 	}
-	for (controller = 1; controller < MAXIMUM_LOCAL_PLAYERS; controller++)
+	for (controller = 0; controller < MAXIMUM_LOCAL_PLAYERS; controller++)
 	{
 		long profile = player_ui_get_active_player_profile_index(controller);
 
@@ -8537,7 +9105,7 @@ static void gametype_edit_list_update(struct widget_instance *list)
 	{
 		long profile_index = gametype_edit.gametypes[gametype_edit.chosen];
 		struct game_variant variant;
-		wchar_t text[ROW_TEXT_LENGTH * 2];
+		wchar_t text[GAMETYPE_DESCRIPTION_LENGTH];
 
 		visible_set(named(description, "locked_gametype_icon", 0),
 			((unsigned long)profile_index & PLAYLIST_READ_ONLY_BIT) != 0);
@@ -8548,9 +9116,9 @@ static void gametype_edit_list_update(struct widget_instance *list)
 			long engine = PIN(variant.game_engine_index, 0, 5);
 
 			if ((widget = named(description, "gametype_right_pic", 0)) != NULL)
-				widget->animation.current_frame_index = (short)engine;
+				gametype_picture_frame(engine);
 			gametype_rules_text(profile_index, text, NUMBEROF(text));
-			text_set(named(description, "gametype_right_data", 0), text);
+			text_set_length(named(description, "gametype_right_data", 0), text, GAMETYPE_DESCRIPTION_LENGTH);
 		}
 	}
 	profile_name_show(description);
@@ -8694,7 +9262,7 @@ static void gametype_option_help(struct widget_instance *list)
 				if (row->visible && !strncmp(row->name, "op_coop_", 8))
 					visible++;
 			if (visible > 1)
-				spacing = MIN(30, (341 - 1 - 73 - 28) / (visible - 1));
+				spacing = MIN(30, (356 - 1 - 73 - 28) / (visible - 1));
 
 			for (row = list->child; row; row = row->next)
 				if (row->visible && !strncmp(row->name, "op_coop_", 8))
@@ -8782,6 +9350,17 @@ static void gametype_engine_name(struct widget_instance *text_box)
 	if (variant)
 		text_box->parameters.text_box.string_list_index = strings[PIN(variant->game_engine_index, 0, 5)];
 }
+
+/* port: a map's own lists mark no row with the menus' arrows */
+static void hide_row_arrows(struct widget_instance *list)
+{
+	struct widget_instance *child;
+
+	for (child = list->child; child; child = child->next)
+		visible_set(named(child, "list_item_arrows", 0), FALSE);
+}
+
+#include "custom_edition_menu_gamepad.inl"
 
 /* ---------- public code */
 
@@ -8954,6 +9533,14 @@ boolean pc_menu_event_function_invoke(
 		else if (!strcmp(name, "port coop friendly fire"))
 		{
 			return coop_friendly_fire_change();
+		}
+		else if (!strcmp(name, "port team red"))
+		{
+			return pc_menu_team_set(widget, event, 0);
+		}
+		else if (!strcmp(name, "port team blue"))
+		{
+			return pc_menu_team_set(widget, event, 1);
 		}
 		else if (!strcmp(name, "player profile save changes"))
 		{
@@ -9395,3 +9982,139 @@ void pc_menu_game_data_function_invoke(
 	else if (!strcmp(name, "port playlist edit desc"))
 		playlist_edit_description(widget);
 }
+/* port: a Custom Edition map's own New Game screen names Halo PC's functions
+26 (the list's start) and 46 or 52 (its update): the menus' map list runs for it */
+boolean pc_menu_map_list_initialize(struct widget_instance *widget)
+{
+	custom_edition_menu_cancel_draft();
+	return map_list_initialize(widget);
+}
+/* port: the map list's update for a map's own screen, with its arrows placed and the menus' row marks hidden */
+void pc_menu_map_list_update(struct widget_instance *widget)
+{
+	char const *const *names;
+	short last;
+
+	map_list_update(widget);
+
+	{
+		struct widget_instance *row_top = named(widget, "list_item_0", 0);
+		struct widget_instance *row_end = named(widget, "list_item_10", 0);
+		short total = ui_widget_port_multiplayer_maps(&names, &last);
+
+		if (row_top)
+		{
+			scroll_button_set(row_top, "scroll_up_button", TRUE, map_list.first > 0);
+			scroll_button_set(row_top, "scroll_down_button", FALSE, FALSE);
+		}
+		if (row_end)
+		{
+			/* port: the last row is the down arrow's, not a map's */
+			row_end->visible = TRUE;
+			visible_set(named(row_end, "list_item_text", 0), FALSE);
+			visible_set(named(row_end, "list_item_arrows", 0), FALSE);
+			scroll_button_set(row_end, "scroll_up_button", FALSE, FALSE);
+			scroll_button_set(row_end, "scroll_down_button", TRUE, map_list.first + 9 < total);
+		}
+	}
+	hide_row_arrows(widget);
+}
+
+#include "custom_edition_menu_session.inl"
+
+/* port: the menus' gametype list, for a map's own gametype screen */
+boolean pc_menu_gametype_list_initialize(struct widget_instance *list)
+{
+	return gametype_list_initialize(list);
+}
+/* port: the menus' gametype list, for a map's own gametype screen */
+void pc_menu_gametype_list_update(struct widget_instance *list)
+{
+	gametype_list_update(list);
+	hide_row_arrows(list);
+}
+/* port: a map's own list's first and last rows are its scroll arrows: a page up or down */
+void pc_menu_map_row_click(struct widget_instance *row)
+{
+	char const *const *names;
+	short last_used;
+	short total;
+
+	if (!strcmp(row->name, "list_item_0"))
+	{
+		if (map_list.first > 0)
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+		map_list.first = (short)MAX(0, map_list.first - 9);
+	}
+	else if (!strcmp(row->name, "list_item_10"))
+	{
+		total = ui_widget_port_multiplayer_maps(&names, &last_used);
+		if (map_list.first + 9 < total)
+			ui_play_audio_feedback_sound(SOUND_CURSOR);
+		map_list.first = (short)MIN(MAX(0, total - 9), map_list.first + 9);
+	}
+}
+
+/* port: a map's own OK button (Halo PC's function 164) runs the handlers its
+screen's list has for the custom activation event */
+boolean pc_menu_activate_screen(
+	struct widget_instance *widget,
+	struct event_record *event,
+	boolean *widget_deleted)
+{
+	boolean deleted = FALSE;
+	boolean found;
+
+	found = ui_widget_port_dispatch_event(screen_of(widget), EVENT_CUSTOM_ACTIVATION, event_controller(widget, event), &deleted);
+	if (deleted)
+		*widget_deleted = TRUE;
+	return found;
+}
+
+boolean network_game_client_update_local_player_data(void *client, struct network_player *player);
+struct network_game *network_game_get_game(void);
+
+/* port: red 0, blue 1, for the pressing controller's player: in the lobby,
+and in a game (the host applies it: mcc_ui_team_request) */
+boolean pc_menu_team_set(struct widget_instance *widget, struct event_record *event, char team)
+{
+	struct network_game *game = network_game_get_game();
+	short machine_index = network_game_client_get_local_machine_index();
+	short controller = event_controller(widget, event);
+	long index;
+
+	if (!game || machine_index == NONE || !game->variant.universal_variant.teams ||
+		game->variant_options.auto_team_balance)
+	{
+		return campaign_fail();
+	}
+	for (index = 0; index < (long)NUMBEROF(game->players); index++)
+	{
+		if (network_player_is_valid(&game->players[index]) &&
+			(short)game->players[index].machine_index == machine_index &&
+			(short)game->players[index].controller_index == controller)
+		{
+			struct network_player player = game->players[index];
+
+			player.team_index = team;
+			return network_game_client_update_local_player_data(global_network_game_client_get(), &player)
+				|| campaign_fail();
+		}
+	}
+	return campaign_fail();
+}
+
+/* port: a Custom Edition map's choose team screen (Halo PC's function 157):
+the pressed control identifies the team, independent of its place in the list */
+boolean pc_menu_team_choose(struct widget_instance *widget, struct event_record *event)
+{
+	if (!widget || !widget->name)
+		return campaign_fail();
+	if (!strcmp(widget->name, "blue_team_button"))
+		return pc_menu_team_set(widget, event, 1);
+	if (!strcmp(widget->name, "red_team_button"))
+		return pc_menu_team_set(widget, event, 0);
+	return campaign_fail();
+}
+
+#include "custom_edition_menu_events.inl"

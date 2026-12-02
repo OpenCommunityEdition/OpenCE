@@ -329,8 +329,8 @@ it skips the existing singleplayer categories. These
 are menu routes in the implementation; multiplayer interoperability and
 complete campaigns require gameplay testing.
 Without campaign metadata enabled, each selected MCC campaign map remains an
-independent scenario. **CAMPAIGN MISSIONS** under Settings > Network Setup >
-MCC Packages (`game.mcc_campaigns`) is enabled by default to discover Workshop
+independent scenario. **Campaign Missions** under Settings > Network Setup >
+Map Sharing > MCC Packages (`game.mcc_campaigns`) is enabled by default to discover Workshop
 campaigns and use their authored mission order. The same screen exposes desktop
 Steam discovery and collection folders, also enabled by default. Players can
 turn each option off; saved choices and environment overrides are respected.
@@ -620,7 +620,7 @@ are not an MCC implementation dependency. The independent components are:
 | `port/linux/game/mcc_geometry.c` | New model descriptors, model vertex/index conversion, external BSP vertex streams and node palettes. |
 | `port/linux/game/mcc_audio.c` | MCC sound decoding, resampling and Xbox ADPCM encoding into an MCC virtual stream. |
 | `port/linux/game/mcc_resources.c` | MCC-only resource selection, dependency fingerprints, indexed reads and file lifetime. |
-| `port/linux/game/mcc_vorbis.c` | Private namespaced Vorbis decoder, bounded Ogg validation and empty residue vector compatibility. |
+| `port/linux/game/mcc_vorbis.c` | Shared `stb_vorbis` compilation unit (serving CE, mods and MCC), plus MCC bounded Ogg validation and empty residue vector compatibility. |
 | `port/linux/game/mcc_bitmaps.c` | MCC pixel layout, BC7 decoding and shader/HUD channel normalization into an MCC virtual stream. |
 | `port/linux/game/mcc_texture_cache.c` and `port/linux/src/mcc_texture_bridge.c` | Direct bindings of checked MCC pixel allocations and lazy GPU textures, independent of the Xbox/CE staging cache. |
 | `port/linux/game/mcc_tags.c` | MCC metadata, shader-type, HUD placement and widget normalization. |
@@ -690,8 +690,8 @@ This is an independently written implementation of documented wire formats,
 informed by reading the existing engine's public interfaces and schemas.
 No Custom Edition implementation was copied or renamed. Generic engine
 operations, including vertex compression and GPU buffer construction, are
-shared. MCC compiles a private namespaced instance of the unchanged generic
-`stb_vorbis` library to decode Ogg; Xbox/CE retain their existing instance. The
+shared. Custom Edition, mods and MCC share one compiled instance of
+`port/third_party/stb_vorbis/stb_vorbis.c` via `mcc_vorbis.c`. The
 MIT-licensed `port/third_party/bcdec` dependency decodes BC7 and DXT blocks;
 its accompanying license and provenance are retained. This statement does
 not claim the legal two-team meaning of formal clean-room reverse

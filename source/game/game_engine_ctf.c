@@ -889,6 +889,12 @@ static void ctf_engine_update(
 	return;
 }
 
+/* port: the team keeps its score when its last player leaves. */
+long ctf_get_team_score(long team_index)
+{
+	return ctf_globals.scores[team_index];
+}
+
 static long ctf_get_score(
 	long player_index,
 	enum get_score_type score_type)
@@ -903,7 +909,7 @@ static long ctf_get_score(
 		return player->statistics.multiplayer_statistics.ctf_statistics.flag_scores;
 	}
 
-	return ctf_globals.scores[player->team_index];
+	return ctf_get_team_score(player->team_index);
 }
 
 static wchar_t *ctf_get_score_header_string(

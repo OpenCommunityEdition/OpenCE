@@ -111,61 +111,68 @@ Both the server browser and the LAN browser support automatic map downloads - wh
 Internet, when the host has map sharing enabled (on by default).
 Refer to [docs/custom_edition_caches.md](docs/custom_edition_caches.md).
 
-## MCC maps
+## MCC maps and campaigns
 
-OpenCE supports Halo 1 MCC maps through Steam discovery on Windows/Linux,
-package imports on Android, and local installation. You still need the
-[Xbox game data](#a-copy-of-halo-combat-evolved-is-required) to run OpenCE.
-Obtain required MCC resources from your own installed copy of Halo 1 in MCC.
+OpenCE supports Halo 1 MCC maps, including Workshop multiplayer maps and campaign packages. Compatibility is experimental; some maps or scripted features may not work correctly.
 
 ### Windows and Linux
 
-Subscribe to a Halo 1 MCC Workshop mod and let Steam finish downloading it.
-OpenCE reads the installed package directly; Steam can be closed while playing.
-Steam discovery, campaign mission ordering and package collections are enabled
-by default. Their controls are under **Settings > Network Setup > Map Sharing >
-MCC Packages**. Reopen the map list after changing them or restart OpenCE after
-installing a new package.
+1. Install Halo: Combat Evolved through your copy of MCC on Steam.
+2. Subscribe to the Halo 1 Workshop maps or campaigns you want and let Steam finish downloading them.
+3. Start OpenCE and open the MCC map or campaign selector.
 
-If your Steam library is not detected, set `steam = 'C:\Steam'` under `[paths]`
-in `config.toml` to point to your Steam installation or library.
+**Steam Discovery and Campaign Missions are enabled by default.** Existing configurations retain your previous choices. Find these settings under **Settings > Network Setup > Map Sharing > MCC Packages**.
 
-### Local installation
+OpenCE reads installed Workshop packages directly. When a map needs MCC's shared base resources, it can also read them directly from your installed MCC copy. **You do not normally need to extract or copy those resources yourself.** Package-supplied resources take priority, and Steam does not need to stay open while you play.
 
-Copy the complete folder from `steamapps/workshop/content/976730/<workshop ID>`
-into `mcc_maps`, beside `maps` and `custom_maps`. Keep its maps, JSON files,
-resources and artwork together. OpenCE reads the mod's name and supported PNG
-previews from its metadata, even with Steam discovery disabled.
+If a newly downloaded package is missing, reopen the map list or restart OpenCE. If your Steam installation is not detected, set its installation or library folder in the existing `[paths]` section of `config.toml`:
 
-You can also make your own folder, such as `mcc_maps/MyMod`, and place `.map`
-files directly inside it. Keep package-supplied `bitmaps.map` and `sounds.map`
-with that package; do not mix resources from different mods. Metadata is
-optional for map-only installs, but needed for authored titles, previews and
-campaign ordering. See the [package layout guide](docs/mcc_maps.md#installation-and-menus).
+```toml
+[paths]
+steam = 'C:\Steam'
+```
 
 ### Android
 
-Copy the complete Workshop folder or a ZIP of it to your phone. Quit OpenCE,
-long-press its launcher icon, choose **Import MCC maps > Workshop package**,
-and select the folder or ZIP. Import required shared resources separately.
-See the [Android import guide](port/android/README.md#importing-mcc-packages).
+Download MCC's shared files and Halo 1 Workshop maps directly in OpenCE:
 
-### Shared MCC resources
+1. Open **Settings > Network Setup > Steam Workshop**.
 
-With Steam discovery enabled, desktop builds can read required base resources
-from your installed Halo 1 MCC files. They are not copied into the mod. For
-manual setup, or when that installation is unavailable, use these locations:
+2. Sign in with a Steam account that owns **Halo: The Master Chief Collection** and **Halo: Combat Evolved Anniversary**, then complete Steam Guard approval if requested.
 
-| File in your MCC installation | Destination in OpenCE |
+3. Use **MCC File Status** to download the shared resources, then **Browse Workshop** to find and install Halo 1 maps or campaigns.
+
+When you join an MCC game while signed in, OpenCE can install its Workshop package and missing shared resources directly from Steam. It checks the package against the host's copy; if it differs or the download fails, the existing host-download prompt remains available. See the [Steam Workshop guide](docs/steam_workshop.md).
+
+**Manual installation remains a fallback:** copy a complete Workshop package folder or ZIP from your PC. Quit OpenCE, long-press its launcher icon, choose **Import MCC maps**, then select **Workshop package**. Import required base resources using **Singleplayer shared resources** or **Multiplayer shared resources**. See the [Android import guide](port/android/README.md#importing-mcc-packages).
+
+Workshop packages are stored on your PC under `steamapps/workshop/content/976730/<workshop ID>`. Keep their maps, package resources, JSON metadata and artwork together.
+
+### Browser
+
+Import your Xbox data first, then use **Custom maps** to import CE files or an MCC package folder. See the [browser import guide](port/web/README.md#custom-edition-and-mcc-imports) for supported layouts and storage limits.
+
+### Local installation
+
+Copy the complete downloaded Workshop folder from `steamapps/workshop/content/976730/<workshop ID>` into `mcc_maps`. Keep its contents unchanged: OpenCE reads the nested maps, metadata and previews, showing the authored mod and level names instead of the numeric folder name. Steam Discovery is not required for local packages.
+
+The manual method still works: create `mcc_maps/MyCampaign` and place `.map` files directly inside it, with any supplied `bitmaps.map` and `sounds.map`. Metadata and previews are optional; without them, the menu uses folder/map names and its placeholder picture. Do not mix resources from different packages.
+
+If Steam Discovery is unavailable or disabled, required base resources can be copied from your MCC installation into these locations:
+
+| MCC installation file | OpenCE destination |
 | --- | --- |
 | `halo1/maps/bitmaps.map` | `mcc_maps/_shared/singleplayer/bitmaps.map` |
 | `halo1/maps/custom_edition/bitmaps.map` | `mcc_maps/_shared/multiplayer/bitmaps.map` |
 | `halo1/maps/custom_edition/sounds.map` | `mcc_maps/_shared/multiplayer/sounds.map` |
 
-Use MCC's files, not standalone Custom Edition resources. Package-supplied
-resources take priority. On Android, use the shared-resource import options.
-Self-contained maps need no shared files; missing or incompatible resources
-produce a diagnostic.
+These are MCC's resources, including its own `custom_edition` directory. Self-contained packages do not need shared resources. See the [package layout guide](docs/mcc_maps.md#installation-and-menus) for manual layouts and supported metadata.
+
+### Selecting a map
+
+Choose **MCC Singleplayer** or **MCC Multiplayer**, open the package and select a level.
+
+Campaign Missions uses the package's metadata for mission order and progression. Supported titles and previews appear automatically.
 
 ### Hosting and sharing
 

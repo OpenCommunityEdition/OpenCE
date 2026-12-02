@@ -49,6 +49,8 @@ static struct network_game_server fake_server;
 static boolean running = TRUE, can_score = TRUE, teams = TRUE, infection = FALSE, switch_on = TRUE;
 static long cooldown_seconds = 30, killed_unit = NONE;
 static int kills;
+static long score_reset = NONE;
+static void game_engine_player_reset_score(long player_index) { score_reset = player_index; }
 static unsigned long now_ms = 100000;
 /* (functions, so that a fault that reads one no more still compiles) */
 static boolean game_engine_running(void) { return running; }
@@ -180,6 +182,22 @@ int main(int argc, char **argv)
 	char const *case_name = argc > 1 ? argv[1] : "";
 	int slot;
 
+	CASE("menu")
+	{
+		slot = teams_of(2, 2);
+		CHECK(!server_team_switch_request(player_index_of(slot), 1), "automatic balance disables the chooser");
+		options.auto_team_balance = FALSE;
+		CHECK(server_team_switch_request(player_index_of(slot), 1), "the menu move starts");
+		CHECK(team_of(slot) == 0 && score_reset == NONE, "the move waits for the death");
+		dies(slot);
+		CHECK(team_of(slot) == 1 && score_reset == player_index_of(slot), "the menu move resets the player's score");
+		people[slot].unit_index = NONE;
+		score_reset = NONE;
+		CHECK(server_team_switch_request(player_index_of(slot), 0) && team_of(slot) == 0,
+			"a dead player changes team immediately from the menu");
+		CHECK(score_reset == player_index_of(slot) && kills == 1, "the menu resets the score without another kill");
+		return 0;
+	}
 	CASE("moves")
 	{
 		slot = teams_of(3, 2);
@@ -191,6 +209,7 @@ int main(int argc, char **argv)
 		CHECK(team_of(slot) == 0, "red until their unit dies (%d)", team_of(slot));
 		dies(slot);
 		CHECK(team_of(slot) == 1, "blue once it has died (%d)", team_of(slot));
+		CHECK(score_reset == NONE, "a chat switch keeps the player score");
 		CHECK(killer == NONE && killing_object == NONE && !friendly, "the death is no one's: no suicide");
 		return 0;
 	}
@@ -200,6 +219,7 @@ int main(int argc, char **argv)
 		people[slot].unit_index = NONE;
 		CHECK(ask(slot) && team_of(slot) == 1, "a dead player switches at once (%s)", notice);
 		CHECK(kills == 0, "a dead player has no unit to kill");
+		CHECK(score_reset == NONE, "a dead player's chat switch keeps their score");
 		return 0;
 	}
 	CASE("other-kill")

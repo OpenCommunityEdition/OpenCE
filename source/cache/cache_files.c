@@ -148,6 +148,7 @@ void xgpu_static_buffers_add(const void *buffers, long count, unsigned long stri
 void xgpu_static_buffers_remove(const void *buffers, long count, unsigned long stride, int indices);
 void xgpu_static_range_add(const void *start, unsigned long size, int indices);
 void xgpu_static_range_remove(const void *start, int indices);
+void xgpu_static_buffers_invalidate(const void *address, unsigned long size);
 #endif
 
 /* ---------- constants */
@@ -1254,6 +1255,10 @@ long scenario_tags_load(
 	/* port: the map being loaded, by its name (cache_file_loaded_map_name) */
 	csstrncpy(cache_file_loaded_name, stripped_scenario_name, sizeof(cache_file_loaded_name) - 1);
 	cache_file_loaded_name[sizeof(cache_file_loaded_name) - 1] = 0;
+#ifdef HALO_ANDROID
+	/* port: the next map may reuse any of the previous map's geometry addresses */
+	xgpu_static_buffers_invalidate(NULL, 0);
+#endif
 	texture_cache_open();
 	sound_cache_open();
 	/* port: an MCC map (mcc_maps\<name>) is read and converted by
@@ -1501,11 +1506,23 @@ boolean scenario_structure_bsp_load(
 	tag_cache_base_address = physical_memory_get_tag_cache_base_address();
 	if (!custom_edition_cache_tags_loaded())
 	{
+#ifdef HALO_ANDROID
+		/* port: the clear replaces the whole BSP area, including an older, larger BSP */
+		xgpu_static_buffers_invalidate(tag_cache_base_address + cache_file_globals.header.tag_data_size,
+			0x01600000 - cache_file_globals.header.tag_data_size);
+#endif
 		csmemset(
 			tag_cache_base_address + cache_file_globals.header.tag_data_size,
 			0xCD,
 			0x01600000 - cache_file_globals.header.tag_data_size);
 	}
+#ifdef HALO_ANDROID
+	else
+	{
+		/* port: a Custom Edition BSP loads into its own tag cache */
+		xgpu_static_buffers_invalidate(reference->base_address, (unsigned long)reference->file_size);
+	}
+#endif
 	{
 		boolean read_complete;
 

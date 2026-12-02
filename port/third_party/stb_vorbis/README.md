@@ -32,8 +32,8 @@ comment. As changed, its SHA-256 is
   point to 255, as `draw_line` masks its own (upstream reads past
   `inverse_db_table` for a floor value over 255).
 
-`LICENSE` is a copy of that notice. The Custom Edition maps' Ogg Vorbis
-sounds are decoded with it when a map loads
-(`port/linux/game/custom_edition_sounds.c`, which includes it for its
-declarations); it is compiled as the port's game units are and builds into
-the Linux, Windows, Android and web builds.
+`LICENSE` is a copy of that notice. Custom Edition, mod and MCC Ogg Vorbis
+sounds share a single compiled instance via `port/linux/game/mcc_vorbis.c`
+(`port/linux/game/custom_edition_sounds.c` includes this file with
+`STB_VORBIS_HEADER_ONLY` for its declarations), built into the Linux, Windows,
+Android and web builds.

@@ -666,7 +666,8 @@ def _button(name: str, caption: int, handlers: list) -> list:
     return _widget(name, pairs, handlers + ['<on event="left_mouse" run="mouse emit accept event"/>'])
 
 
-def _screen(folder: str, spec: dict, rows: list, list_inputs: list, list_handlers: list, extra: list) -> list:
+def _screen(folder: str, spec: dict, rows: list, list_inputs: list, list_handlers: list, extra: list,
+            screen_children=()) -> list:
     """a screen: its header, the list of rows (with the help line as its
     description), and the buttons"""
     base = folder if folder.startswith("main_menu/") else f"{PE}/{folder}"
@@ -677,7 +678,7 @@ def _screen(folder: str, spec: dict, rows: list, list_inputs: list, list_handler
                       ("bitmap", "bitmaps/gradient")],
                      ['<on event="b" back="true"/>', '<on event="back" back="true"/>',
                       f'<child{attributes([("widget", f"{base}/{header}")])}/>',
-                      f'<child{attributes([("widget", f"{base}/options_menu")])}/>'])
+                      f'<child{attributes([("widget", f"{base}/options_menu")])}/>', *screen_children])
     lines += _widget(f"{base}/{header}", [("controller", 1), ("left", 35), ("top", 11), ("width", 605), ("height", 59),
                                           ("bitmap", header_bitmap)], [])
     lines += _widget(f"{base}/help", [("type", "text"), ("controller", 1), ("left", 68),
@@ -1147,6 +1148,12 @@ MAP_KIND_CHOOSER = "main_menu/new_select/list_item_0_map_kind"
 # changes to the PC version's widgets (by our names): attributes set, all
 # their handlers replaced, children added, game data inputs added
 WIDGET_PATCHES = {
+    # The selected row and the preview share screen-space plasma, even when
+    # focus moves to the buttons. The row's plain fill covers the filtered
+    # edge one unit past the ends of its horizontal strokes.
+    "main_menu/new_select/sel_list_desc_bkd": {"set": {"flags": "nifty_fx"}},
+    **{f"main_menu/new_select/list_item_{index}": {"set": {"width": 383, "flags": "nifty_fx"}}
+       for index in range(11)},
     f"{VEHICLE_EDIT}/vehicle_options_menu": {"insert_before": {
         f"{VEHICLE_EDIT}/op_team": [
             f'<child widget="{VEHICLE_EDIT}/op_vehicle_riding" x="54" y="100"/>']}},
@@ -1318,6 +1325,20 @@ WIDGET_PATCHES = {
         f"{MT}/join_game/join_game_button_update": f"{MT}/join_game/join_game_button_refresh",
     }},
 }
+
+# The outer panel supplies the plasma behind these pictures and labels.
+# The inset's translucent bitmap would dim a second rectangle inside it.
+PREVIEW_CONTENT_WIDGETS = (
+    "main_menu/campaign_select/load_level_right_item",
+    "main_menu/gametype_select/gametype_right_item",
+    f"{MT}/mp_map_select/mp_map_right_item",
+    "main_menu/player_profiles_select/player_profile_right_item",
+    f"{PE}/color_edit/color_right_item",
+    "main_menu/solo_level_select/replay_level_right_item",
+)
+for preview in PREVIEW_CONTENT_WIDGETS:
+    WIDGET_PATCHES.setdefault(preview, {}).setdefault("set", {})["bitmap"] = None
+
 
 # frames added after a PC bitmap's (by our names): (the Xbox map's bitmap,
 # its frame, the size drawn at, where in the widget). The profile settings'
@@ -1569,9 +1590,7 @@ def _server_settings() -> list:
     whether the server browser lists it (PUBLIC or PRIVATE: an internet
     game's)"""
     base = f"{MT}/server_settings"
-    # (thirteen places: the main rows 22 high and as far apart, as their
-    # spinners and values already are, the help lower and smaller)
-    spec = {"screen": "server_settings_screen", "spacing": 22, "help_top": 366,
+    spec = {"screen": "server_settings_screen", "spacing": 30, "help_top": 366,
             "help_height": 48, "help_font": "ui\\small_ui",
             "header": ("header_server_settings", f"{base}/header_server_settings")}
     rows, extra = [], []
@@ -1708,14 +1727,11 @@ def _server_settings() -> list:
         # server_settings_update)
         "Listed for everyone through the brokers, and on\\nthe master servers with your publisher key.",
     ])
-    # (the main rows 22 high, their containers only: their spinners and
-    # values are 22 or less already, and the other screens' rows stay 28)
-    main_rows = {row for row, *_ in rows}
-    extra = [line.replace('height="28"', 'height="22"', 1)
-             if any(line.startswith(f'\t<widget name="{row}" ') for row in main_rows) else line
-             for line in extra]
     lines = _screen(base, spec, rows, ["server settings update"],
-                    ['<on event="created" run="server settings init"/>'], extra)
+                    ['<on event="created" run="server settings init"/>'], extra, screen_children=[
+                        '<child widget="main_menu/new_select/scroll_up_arrow" x="572" y="79"/>',
+                        '<child widget="main_menu/new_select/scroll_down_arrow" x="572" y="321"/>',
+                    ])
     # (co-op's options' screens, and map sharing's)
     for key, title, _, screen_rows in [*COOP_SETUP_SCREENS, MAP_SHARE_SETUP]:
         lines += _setup_option_screen(f"{base}/{key}", key, screen_rows, fit=True)
@@ -1757,8 +1773,8 @@ COOP_SETUP_SCREENS = [
             "Pickups are as the campaign has them.",
         ]),
         ("coop_extra_vehicles", "EXTRA VEHICLES:", ["PER PLAYER", "STATIC MULTIPLIER", "NONE"], [
-            "Vehicles respawn after being driven a short distance\\nbased on the number of players: by two thirds the value of\\n'Per Player' for each player past the first.",
-            "Vehicles respawn after being driven a short distance,\\nwith extra copies equal to ('Multiplier' - 1) * 2/3,\\nrounded down, however many players there are.",
+            "Vehicles respawn after a short drive. Each player past the first\\nadds two thirds of the 'Per Player' amount in extra vehicles.",
+            "After a short drive, vehicles respawn with ('Multiplier' - 1) * 2/3\\nextra copies, rounded down, regardless of player count.",
             "Vehicles are as the campaign has them.",
         ]),
         ("coop_enemies_multiplier", "MULTIPLIER:", [f"{value}X" for value in COOP_ENEMIES_MULTIPLIERS],
@@ -1777,7 +1793,7 @@ COOP_SETUP_SCREENS = [
             "Players can not hurt their AI allies, so that no\\none can kill Keyes or the Marines a level needs.",
         ]),
         ("coop_team_wipe", "TEAM WIPE:", ["AUTO", "REVERT CHECKPOINT", "RESPAWN ONLY"], [
-            "Private games revert the checkpoint; public games\\nonly respawn. A changed team or missing save\\nalways uses respawn only.",
+            "Private games revert the checkpoint; public games only respawn.\\nA changed team or missing save always uses respawn only.",
             "Revert the checkpoint after everyone dies. A changed\\nteam or missing save uses respawn only.",
             "Respawn at checkpoint positions after everyone dies.\\nThe world keeps its progress.",
         ]),
@@ -1817,21 +1833,25 @@ def _setup_option_screen(base: str, key: str, rows: list, fit: bool = False) -> 
     "port setup options init" and "port setup options save", OK), each
     choice's help shown as the gametype's are ("game settings lists text
     update": the help strings, each spinner's choices' in turn)"""
+    # Ten co-op rows can be visible together. Leave the full 28-unit frame on each
+    # row and fit two lines of help above the button bar.
+    coop = key == "coop_options"
+    help_top = 356 if coop else 341
     lines = _widget(f"{base}/{key}_screen", [("width", 640), ("height", 480),
                                             ("flags", "pass_unhandled_to_focused_child"),
                                             ("bitmap", "bitmaps/gradient")],
                     [f'<child widget="{base}/header_{key}"/>', f'<child widget="{base}/{key}_menu"/>'])
     lines += _header(f"{base}/header_{key}", f"{base}/header_{key}")
-    lines += _widget(f"{base}/{key}_help", [("type", "text"), ("controller", 1), ("left", 68), ("top", 341),
-                                           ("width", 482), ("height", 79), ("string_list", f"{base}/cap_{key}"),
-                                           ("font", "ui\\large_ui"), ("color", "#FFFFFFFF")], [])
+    lines += _widget(f"{base}/{key}_help", [("type", "text"), ("controller", 1), ("left", 68), ("top", help_top),
+                                           ("width", 482), ("height", 414 - help_top if coop else 79), ("string_list", f"{base}/cap_{key}"),
+                                           ("font", "ui\\small_ui" if coop else "ui\\large_ui"), ("color", "#FFFFFFFF")], [])
     children = ['<data input="game settings lists text update"/>',
                 '<on event="created" run="port setup options init"/>']
-    # (30 apart; with fit, closer for more rows than eight, the last clear of the help at 341
+    # (30 apart; with fit, closer for longer lists, the last clear of the help
     # and the rows no taller than their spacing: Server Setup's, whose rows are all shown, as
     # OpenCE Options' are not)
     places = len([row_key for row_key, *_ in rows if row_key not in SETUP_OPTION_SAME_PLACE])
-    spacing = min(30, (341 - 1 - 73 - 28) // max(1, places - 1)) if fit else 30
+    spacing = min(30, (help_top - 1 - 73 - 28) // max(1, places - 1)) if fit else 30
     place = -1
     for row_key, *_ in rows:
         if row_key not in SETUP_OPTION_SAME_PLACE:
@@ -1939,8 +1959,7 @@ def _lobby() -> list:
                      ['<child widget="main_menu/current_profile_name"/>',
                       f'<child widget="{base}/lobby_right_item" x="22" y="2"/>'])
     lines += _widget(f"{base}/lobby_right_item", [("controller", 1), ("left", 406), ("top", 75), ("width", 162),
-                                                  ("height", 326),
-                                                  ("bitmap", "bitmaps/spinner_list_3_wide_item_background")],
+                                                  ("height", 326)],
                      # (a campaign level's picture and name in place of the
                      # map's, for network co-op: menu_functions.c's
                      # lobby_map_show)
@@ -2126,10 +2145,11 @@ def _join4(base: str) -> list:
                      f'<child widget="{base}/join4_hint" x="30" y="419"/>'])
     # (a quarter for a controller not playing: "Press A to Join"; the screen
     # sends a player's quarter "black" (their profile) and the quarter of the
-    # controller whose START opened it "white" (its spinner): join4_open)
+    # controller whose START opened it "white" (its spinner): join4_open. Each
+    # quarter has the Xbox's plasma behind it, nifty_fx, as its own do)
     lines += _widget(f"{base}/join4_qtr_join",
                      [("width", 255), ("height", 165), ("bitmap", "ui\\shell\\bitmaps\\split_screen_bkd"),
-                      ("flags", "pass_unhandled_to_focused_child")],
+                      ("flags", "pass_unhandled_to_focused_child nifty_fx")],
                      [f'<on event="black" run="port join4 playing" replace="{base}/join4_qtr_playing"/>',
                       f'<on event="white" run="port join4 opener" replace="{base}/join4_qtr_select"/>',
                       f'<on event="a" run="port join4 join" replace="{base}/join4_qtr_select"/>',
@@ -2140,7 +2160,7 @@ def _join4(base: str) -> list:
                       f'<child widget="{connected}press_start_to_join_controller"/>'])
     lines += _widget(f"{base}/join4_qtr_select",
                      [("width", 254), ("height", 164), ("bitmap", f"{xbox}4way_profile_border"),
-                      ("flags", "pass_unhandled_to_focused_child")],
+                      ("flags", "pass_unhandled_to_focused_child nifty_fx")],
                      ['<on event="created" run="port join4 choosing"/>',
                       f'<on event="a" run="port join4 select" replace="{base}/join4_qtr_ready"/>',
                       f'<on event="start" run="port join4 select" replace="{base}/join4_qtr_ready"/>',
@@ -2153,7 +2173,8 @@ def _join4(base: str) -> list:
                 f'<child widget="{xbox}qtr_screen_profile_selected_text"/>',
                 f'<child widget="{xbox}qtr_screen_profile_selected_name"/>']
     lines += _widget(f"{base}/join4_qtr_ready",
-                     [("width", 254), ("height", 164), ("bitmap", f"{xbox}4way_profile_border")],
+                     [("width", 254), ("height", 164), ("bitmap", f"{xbox}4way_profile_border"),
+                      ("flags", "nifty_fx")],
                      ['<on event="created" run="port join4 ready"/>',
                       '<on event="a" run="port join4 done" back="true"/>',
                       '<on event="start" run="port join4 done" back="true"/>',
@@ -2162,7 +2183,8 @@ def _join4(base: str) -> list:
                       *selected])
     # (a player in the game already)
     lines += _widget(f"{base}/join4_qtr_playing",
-                     [("width", 254), ("height", 164), ("bitmap", f"{xbox}4way_profile_border")],
+                     [("width", 254), ("height", 164), ("bitmap", f"{xbox}4way_profile_border"),
+                      ("flags", "nifty_fx")],
                      ['<on event="a" run="port join4 done" back="true"/>',
                       '<on event="start" run="port join4 done" back="true"/>',
                       '<on event="b"/>', '<on event="back"/>',
@@ -2410,6 +2432,7 @@ def multiplayer_files() -> dict:
         OPENCE_EDIT.replace("/", ".") + ".port.xml": head + _opence_options() + ["</menus>", ""],
         MODS.replace("/", ".") + ".xml": [head[0], "<!-- The port's Mods screen, in the PC version's style "
                                           "(tools/port_settings.py) -->", head[2]] + _mods() + ["</menus>", ""],
+        "pause.choose_team.xml": head + _pause_team() + ["</menus>", ""],
     }
 
 
@@ -2716,4 +2739,53 @@ def _mcc_downloads() -> list:
                          *label, ("font", "ui\\large_ui"), ("color", "#FF2896FF"), ("align", "center")],
                          [f'<on event="a" {action}/>', f'<on event="start" {action}/>',
                           '<on event="left_mouse" run="mouse emit accept event"/>'])
+    return lines
+
+def _pause_team() -> list:
+    """the choose team screen of the in-game pause menu, laid out as the main pause
+    screen is (values read from its dump): the port's box (the teambox pictures,
+    tools/ce_menus.py's pause_art), a list of the map's own menu_bkds buttons, and the
+    map's button_key_sm prompts in the box's footer. To line it up, change only the numbers."""
+    base = "pause/choose_team"
+    box_width = 226            # the stock box's width
+    box_height = pause_box_height(2)
+    box_x = (640 - box_width) // 2
+    centred = (480 - box_height) // 2
+    box_y = centred + 19       # bigger moves the box down
+    button_width = 202
+    button_height = 27
+    button_x = box_x + 8       # the stock list is 8 in from the box
+    button_top = centred + 30  # bigger moves all three buttons down
+    pitch = 35                 # the distance between buttons
+    key_x = box_x + 25         # the prompts, as the stock screen has them
+    key_y = centred + box_height - 21   # the prompts; bigger moves them down
+    buttons = [("blue", "BLUE TEAM", ['<on event="a" run="port team blue" close="all"/>',
+                                      '<on event="start" run="port team blue" close="all"/>']),
+               ("red", "RED TEAM", ['<on event="a" run="port team red" close="all"/>',
+                                    '<on event="start" run="port team red" close="all"/>']),
+               ("back", "BACK", ['<on event="a" back="true"/>', '<on event="start" back="true"/>'])]
+
+    lines = _widget(f"{base}/choose_team_screen",
+                    [("controller", 1), ("width", 640), ("height", 480),
+                     ("flags", "pass_unhandled_to_focused_child")],
+                    ['<on event="b" back="true"/>', '<on event="back" back="true"/>',
+                     f'<child widget="{base}/box_left" x="{box_x}" y="{box_y}"/>',
+                     f'<child widget="{base}/box_center" x="{box_x + 16}" y="{box_y}"/>',
+                     f'<child widget="{base}/box_right" x="{box_x + box_width - 16}" y="{box_y}"/>',
+                     f'<child widget="{base}/team_list"/>',
+                     f'<child widget="ui\\shell\\main_menu\\button_key_sm" x="{key_x}" y="{key_y}"/>'])
+    for piece, width in (("left", 16), ("center", box_width - 32), ("right", 16)):
+        lines += _widget(f"{base}/box_{piece}",
+                         [("width", width), ("height", box_height), ("bitmap", f"pause/teambox_{piece}")], [])
+    lines += _widget(f"{base}/team_list",
+                     [("type", "column_list"), ("width", 640), ("height", 480),
+                      ("flags", "pass_unhandled_to_focused_child up_down_tabs_children")],
+                     [f'<child widget="{base}/button_{key}" x="{button_x}" y="{button_top + index * pitch}"/>'
+                      for index, (key, _, _) in enumerate(buttons)])
+    for key, text, handlers in buttons:
+        lines += _widget(f"{base}/button_{key}",
+                         [("type", "text"), ("width", button_width), ("height", button_height),
+                          ("bitmap", "ui\\shell\\bitmaps\\menu_bkds"), ("text", text), ("font", "ui\\large_ui"),
+                          ("color", "#FFFFFFFF"), ("align", "center"), ("text_y", 4)],
+                         handlers + ['<on event="left_mouse" run="mouse emit accept event"/>'])
     return lines
