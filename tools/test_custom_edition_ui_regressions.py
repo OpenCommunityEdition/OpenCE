@@ -83,7 +83,8 @@ int main(void)
 def test_texture_coordinates_follow_pixels_not_active_map(tmp_path):
     source = read("port/linux/src/xbox_textures.c")
     metadata = source[source.index("struct custom_edition_texels\n"):
-        source.index("static void upload(", source.index("struct custom_edition_texels\n"))]
+        source.index("void halo_custom_edition_texels_forget(")]
+    metadata += function(source, "halo_custom_edition_texels_forget")
     code = COMMON + r"""
 typedef unsigned long DWORD;
 typedef unsigned int GLuint, GLenum;
