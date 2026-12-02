@@ -80,6 +80,7 @@ symbols in this file:
 #include "units/units.h"
 #include "mcc_hud_draw.h" /* port: port/linux/game/mcc_hud_draw.c */
 #include "custom_edition_hud.h" /* port: CE warning placement and reticle classification */
+#include "cache_file_formats.h" /* port: CE ammo counter spacing */
 #include "hud_hires_crosshairs.h" /* port: port/linux/game/hud_hires_tags.c */
 
 #include <math.h>
@@ -1914,7 +1915,9 @@ static void render_weapon_hud(
 				&element->number_element,
 				value,
 				decimal_value,
-				state_flags[state_index],
+				state_flags[state_index] | /* port: CE resolves overlapping ammo counters at load. */
+					(custom_edition_cache_tags_loaded() && (element->header.runtime_flags & CUSTOM_EDITION_HUD_HALF_DIGIT_ADVANCE)
+						? FLAG(_hud_draw_half_digit_advance_bit) : 0),
 				hud_state->last_weapon_flash_time[state_index],
 				0.0f);
 			if (zoomed_layout)
