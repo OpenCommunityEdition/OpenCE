@@ -49,6 +49,7 @@ menu gets FRIENDLY FIRE too.
 #include "networking/network_game_manager.h"
 #include "game/game_engine.h"
 #include "game_modes.h"
+#include "menu_switch.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -77,6 +78,8 @@ char const *ui_widget_event_handler_function_name(long function_index);
 void menu_tags_loaded(char const *map_name);
 void menu_tags_unloaded(void);
 char const *pc_menus_root_name(void);
+char const *menu_tags_main_menu_name(void);
+boolean menu_tags_pc_chosen(void);
 char const *pc_menu_function_name(long function_index);
 char const *pc_menu_game_data_input_name(long function_index);
 boolean pc_menu_tag(long tag_index);
@@ -2630,8 +2633,9 @@ static boolean network_coop_campaign_map(void)
 }
 
 /* whether display.menus asks for the PC version's menus: "pc" in any case
-(a value neither "pc" nor "xbox" is said once in the log, and is the Xbox's) */
-static boolean menus_pc_chosen(void)
+(a value neither "pc" nor "xbox" is said once in the log, and is the Xbox's;
+menu_switch.c's too) */
+boolean menu_tags_pc_chosen(void)
 {
 	static boolean said;
 	char const *value = config_string("display.menus");
@@ -2675,6 +2679,10 @@ void menu_tags_loaded(
 	boolean campaign = game_map && full_screen_campaign_map();
 	boolean coop = game_map && network_coop_campaign_map();
 
+	/* (ui.map's menus, which menu_switch.c switches from at the main menu
+	once display.menus chooses the others) */
+	if (!game_map)
+		menu_switch_ui_loaded(menu_tags_pc_chosen());
 	/* MCC owns its pause menus and uses these native Settings screens.
 	Do not patch embedded MCC campaign widgets. */
 	if (mcc_cache_tags_loaded())
@@ -2690,7 +2698,7 @@ void menu_tags_loaded(
 	campaign's too, single player's or network co-op's, which also gets
 	FRIENDLY FIRE) */
 	if ((game_map && tag_loaded('Soul', MULTIPLAYER_COLLECTION) == NONE && !campaign) ||
-		!menus_pc_chosen())
+		!menu_tags_pc_chosen())
 	{
 		return;
 	}
@@ -2880,6 +2888,14 @@ char const *pc_menus_root_name(
 		}
 		platform_log("menus: debug.menu_open: there is no widget named %s", open);
 	}
+	return menu_tags_main_menu_name();
+}
+
+/* the main menu's screen: the PC version's, when they are there, else the
+Xbox's */
+char const *menu_tags_main_menu_name(
+	void)
+{
 	return menu_tags.loaded && menu_tags.root[0] ? menu_tags.root : "ui\\shell\\main_menu\\main_menu";
 }
 

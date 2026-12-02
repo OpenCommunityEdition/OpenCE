@@ -1,0 +1,202 @@
+/*
+MENU_SWITCH.C
+
+The main menu's switch between the Xbox's menus and the PC version's
+(display.menus, the PC version's by default). ui.map gets the menus
+display.menus chooses as its tags load (menu_tags.c), so switching loads
+ui.map again, as coming back from a game does.
+
+- The PC version's menus choose with Video Setup's MAIN MENU
+  (tools/port_settings.py). OK writes display.menus, and the menus switch
+  once the main menu's own screen has the focus again: not while Settings
+  is open, whose profile changes are kept only by its own OK.
+- The Xbox's menus have no settings screen of the port's, and nothing is
+  added to their tags: on their main menu's screen, Y (the keyboard's Tab)
+  switches to the PC version's, as does a click or tap on the line drawn at
+  its bottom left that says so.
+
+Not while a network game is on (its lobby is at the main menu too), nor
+in a game, whose Video Setup (the pause menu's SETTINGS) writes the choice
+for the next main menu.
+*/
+
+#include "cseries.h"
+#include "bink/bink_playback.h"
+#include "input/input.h"
+#include "interface/ui_widget.h"
+#include "main/main.h"
+#include "rasterizer/rasterizer.h"
+#include "tag_files/tag_groups.h"
+#include "text/draw_string.h"
+#include "menu_switch.h"
+
+/* ---------- constants */
+
+enum
+{
+	FONT_GROUP_TAG = 'font',
+	UI_WIDGET_DEFINITION_TAG = 'DeLa',
+	/* draw_string.c's left-justified text (its enum is its own) */
+	_menu_switch_text_left = 0,
+};
+
+/* the line, in the menus' 640 by 480: at the bottom left, level with the
+build's number at the bottom right; a click or tap anywhere on it (and a
+little around it, for a finger) takes it (y0, x0, y1, x1) */
+static rectangle2d const menu_switch_line_bounds = { { 403, 64, 421, 320 } };
+static rectangle2d const menu_switch_click_bounds = { { 395, 56, 431, 260 } };
+
+#ifdef HALO_ANDROID
+static char const menu_switch_line[] = "Y: PC MENUS";
+#else
+static char const menu_switch_line[] = "Y (TAB): PC MENUS";
+#endif
+
+/* ---------- prototypes */
+
+/* port_config.c's, menu_tags.c's, network_game_globals.c's */
+void platform_log(char const *format, ...);
+int config_write(char const *name, char const *value);
+unsigned long config_changes(void);
+boolean menu_tags_pc_chosen(void);
+char const *menu_tags_main_menu_name(void);
+boolean network_game_is_active(void);
+
+/* ---------- globals */
+
+static struct
+{
+	/* whether ui.map is loaded, and with which menus */
+	boolean ui_loaded;
+	boolean pc_menus;
+	/* the main menu's own screen: NONE until looked up after ui.map loads */
+	long main_menu_tag;
+	/* display.menus' choice as config_changes last was */
+	unsigned long read_at;
+	boolean pc_chosen;
+} menu_switch;
+
+/* ---------- private code */
+
+/* whether display.menus chooses the PC version's menus now, read when the
+settings change */
+static boolean menu_switch_pc_chosen(
+	void)
+{
+	if (menu_switch.read_at != config_changes())
+	{
+		menu_switch.read_at = config_changes();
+		menu_switch.pc_chosen = menu_tags_pc_chosen();
+	}
+
+	return menu_switch.pc_chosen;
+}
+
+/* whether the screen is the main menu's own (the one main_screen_shell_load
+opens), with nothing on top of it, a movie or a network game */
+static boolean menu_switch_at_main_menu(
+	long definition_tag_index)
+{
+	if (!menu_switch.ui_loaded || !main_menu_is_active() || bink_playback_active() ||
+		network_game_is_active() || definition_tag_index == NONE)
+	{
+		return FALSE;
+	}
+	if (menu_switch.main_menu_tag == NONE)
+		menu_switch.main_menu_tag = tag_loaded(UI_WIDGET_DEFINITION_TAG, menu_tags_main_menu_name());
+
+	return definition_tag_index == menu_switch.main_menu_tag;
+}
+
+/* whether the Xbox's main menu is up, with its line */
+static boolean menu_switch_line_shown(
+	long definition_tag_index)
+{
+	return !menu_switch.pc_menus && !menu_switch_pc_chosen() && menu_switch_at_main_menu(definition_tag_index);
+}
+
+/* chooses the PC version's menus, for menu_switch_update to load */
+static void menu_switch_choose_pc(
+	void)
+{
+	if (!config_write("display.menus", "pc"))
+		platform_log("menus: could not write display.menus to config.toml");
+}
+
+/* ---------- public code */
+
+void menu_switch_ui_loaded(
+	boolean pc_menus)
+{
+	menu_switch.ui_loaded = TRUE;
+	menu_switch.pc_menus = pc_menus;
+	menu_switch.main_menu_tag = NONE;
+	/* (the choice ui.map was loaded with is display.menus' now) */
+	menu_switch.read_at = config_changes();
+	menu_switch.pc_chosen = pc_menus;
+
+	return;
+}
+
+boolean menu_switch_update(
+	long definition_tag_index)
+{
+	short gamepad_index;
+
+	if (!menu_switch_at_main_menu(definition_tag_index))
+		return FALSE;
+	/* (Y pressed this frame, on any controller: the Xbox's main menu has no
+	use for it) */
+	if (menu_switch_line_shown(definition_tag_index))
+	{
+		for (gamepad_index = 0; gamepad_index < MAXIMUM_GAMEPADS; gamepad_index++)
+		{
+			struct gamepad_state const *state = input_has_gamepad(gamepad_index) ?
+				input_get_gamepad_state(gamepad_index) : NULL;
+
+			if (state && state->buttons[_gamepad_analog_button_y] == 1)
+			{
+				menu_switch_choose_pc();
+				break;
+			}
+		}
+	}
+	if (menu_switch_pc_chosen() == menu_switch.pc_menus)
+		return FALSE;
+	platform_log("menus: the main menu switches to the %s menus",
+		menu_switch.pc_menus ? "Xbox's" : "PC version's");
+	menu_switch.ui_loaded = FALSE;
+	main_menu_unload();
+	main_goto_main_menu();
+
+	return TRUE;
+}
+
+void menu_switch_render(
+	long definition_tag_index)
+{
+	real_argb_color color = { 1.0f, 0.55f, 0.7f, 0.95f };
+
+	if (!menu_switch_line_shown(definition_tag_index))
+		return;
+	draw_string_set_draw_mode(tag_loaded(FONT_GROUP_TAG, "ui\\small_ui"), NONE, _menu_switch_text_left, 0, &color);
+	rasterizer_draw_string(&menu_switch_line_bounds, NULL, NULL, 0, menu_switch_line);
+
+	return;
+}
+
+boolean menu_switch_click(
+	long definition_tag_index,
+	short x,
+	short y)
+{
+	if (!menu_switch_line_shown(definition_tag_index) ||
+		x < menu_switch_click_bounds.x0 || x >= menu_switch_click_bounds.x1 ||
+		y < menu_switch_click_bounds.y0 || y >= menu_switch_click_bounds.y1)
+	{
+		return FALSE;
+	}
+	menu_switch_choose_pc();
+
+	return TRUE;
+}

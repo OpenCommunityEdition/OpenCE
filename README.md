@@ -208,6 +208,7 @@ The game retains the original look and feel as it did on the Xbox by default. Th
 | V-SYNC, FRAME RATE LIMIT | Wait for the display, or run free up to a frame cap; works with G-Sync and FreeSync | V-sync on |
 | SMOOTH MOTION | A frame for every refresh of the display (60, 120, 240 Hz and more), blended between the game's 30 ticks a second | On |
 | INSTANT AIM | In first person, the view turns the frame the mouse moves, not up to two ticks later | On |
+| MAIN MENU | Custom Edition's menus, or the original Xbox menus (no server browser, internet play or these settings there; Y or Tab on the Xbox main menu switches back) | PC |
 | FOV, VIEWMODEL FOV | Field of view of the view and of the weapon and hands, from 80 to 150 degrees | Stock |
 
 **Image quality**

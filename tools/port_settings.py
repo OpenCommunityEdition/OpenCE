@@ -59,11 +59,12 @@ SCREENS = {
     "video_settings": {
         "screen": "video_settings_screen",
         "header": ("header_profile_video_settings", f"{PE}/video_settings/header_profile_video_settings"),
-        # a 28px step (the other screens' 30 would take the desktop's ten
-        # rows into the help: Graphics' is 27). each platform packs its own
-        # rows, so a row hidden on this machine does not leave a gap
-        "spacing": 28,
-        # (below the desktop's last row, 353: its two lines clear of the
+        # a 25px step, as Gamepad Setup's (the other screens' 30, or 28,
+        # would take the desktop's eleven rows into the help: Graphics' is
+        # 27). each platform packs its own rows, so a row hidden on this
+        # machine does not leave a gap
+        "spacing": 25,
+        # (below the desktop's last row, 351: its two lines clear of the
         # buttons, 414)
         "help_top": 358, "help_height": 54,
         "platform_places": True,
@@ -101,6 +102,11 @@ SCREENS = {
              "Draw a frame for every display refresh, blending\nbetween the game's 30 ticks a second.", None),
             ("INSTANT AIM:", "display.direct_camera", ON_OFF,
              "In first person, turn the view the moment the\nmouse moves, not up to two ticks later.", "desktop web"),
+            # (switched to on the way back to the main menu, and back from the
+            # Xbox's with Y: port/linux/game/menu_switch.c)
+            ("MAIN MENU:", "display.menus", [("PC", "pc"), ("XBOX", "xbox")],
+             "PC: Custom Edition's. Xbox: the original's, without\nthe server browser, internet play or these settings.",
+             None),
             # (Graphics', with the HUD's rows: Video Setup's own has no room
             # left above its help on the desktop. The game's own counter, main.c's main_framerate_render, which
             # display.show_fps turns on: port/linux/game/frame_rate_display.c)
