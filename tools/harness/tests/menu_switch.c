@@ -21,8 +21,9 @@ static int reloads;
 static void main_menu_unload(void){reloads++;}
 static void main_goto_main_menu(void){}
 static int lines_drawn;
+static real line_alpha;
 static void draw_string_set_draw_mode(long font,short style,short justification,unsigned long flags,real_argb_color const *color)
-{(void)font;(void)style;(void)justification;(void)flags;(void)color;}
+{(void)font;(void)style;(void)justification;(void)flags;line_alpha=color->alpha;}
 static void rasterizer_draw_string(rectangle2d const *bounds,rectangle2d const *clip,point2d *cursor,short height,char const *text)
 {(void)bounds;(void)clip;(void)cursor;(void)height;(void)text;lines_drawn++;}
 #include "under_test.inc"
@@ -36,6 +37,9 @@ unsigned long config_changes(void){return changes;}
 boolean menu_tags_pc_chosen(void){return !strcmp(menus,"pc");}
 char const *menu_tags_main_menu_name(void){return "main menu";}
 boolean network_game_is_active(void){return network_game;}
+/* the clock, in milliseconds */
+static unsigned long now;
+unsigned long system_milliseconds(void){return now;}
 /* ui.map loaded with display.menus' menus (menu_tags.c), as at start-up */
 static void ui_load(char const *choice)
 {snprintf(menus,sizeof(menus),"%s",choice);menu_switch_ui_loaded(menu_tags_pc_chosen());reloads=0;}
@@ -87,8 +91,39 @@ int main(int argc,char **argv)
   movie=FALSE;at_main_menu=FALSE;
   CHECK(frames(MAIN_MENU_TAG,1)==0&&!strcmp(menus,"xbox"),"switched in a game");
   CHECK(!menu_switch_click(MAIN_MENU_TAG,100,410),"a click in a game took it");
+ } else CASE("line_fades") {
+  /* (shown for five seconds each time the main menu's screen has the focus,
+  the last half second fading; Y works on without it) */
+  ui_load("xbox");
+  now=1000;
+  frames(MAIN_MENU_TAG,1);
+  menu_switch_render(MAIN_MENU_TAG);
+  CHECK(lines_drawn==1&&line_alpha==1.0f,"the line not shown at first");
+  now=5500;
+  frames(MAIN_MENU_TAG,1);
+  menu_switch_render(MAIN_MENU_TAG);
+  CHECK(lines_drawn==2&&line_alpha==1.0f,"the line faded before its last half second");
+  now=5750;
+  menu_switch_render(MAIN_MENU_TAG);
+  CHECK(lines_drawn==3&&line_alpha>0.45f&&line_alpha<0.55f,"the line not half faded (%g)",line_alpha);
+  now=6500;
+  menu_switch_render(MAIN_MENU_TAG);
+  CHECK(lines_drawn==3,"the line still shown after five seconds");
+  CHECK(!menu_switch_click(MAIN_MENU_TAG,100,410),"a click where the line was took it");
+  CHECK(!strcmp(menus,"xbox"),"a click where the line was chose");
+  frames(SETTINGS_TAG,1);
+  now=7000;
+  frames(MAIN_MENU_TAG,1);
+  menu_switch_render(MAIN_MENU_TAG);
+  CHECK(lines_drawn==4&&line_alpha==1.0f,"the line not shown again back at the main menu");
+  now=13000;
+  menu_switch_render(MAIN_MENU_TAG);
+  CHECK(lines_drawn==4,"the line shown again without leaving the main menu");
+  pads[0].buttons[_gamepad_analog_button_y]=1;
+  CHECK(frames(MAIN_MENU_TAG,1)==1&&!strcmp(menus,"pc"),"Y did nothing once the line was gone");
  } else CASE("click") {
   ui_load("xbox");
+  frames(MAIN_MENU_TAG,1);
   CHECK(!menu_switch_click(MAIN_MENU_TAG,200,320),"a click on the menu's items took it");
   CHECK(!menu_switch_click(SETTINGS_TAG,100,410),"a click on another screen took it");
   CHECK(!strcmp(menus,"xbox"),"a click elsewhere chose");

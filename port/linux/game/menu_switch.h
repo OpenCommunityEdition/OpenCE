@@ -18,7 +18,7 @@ because display.menus has changed or Y was pressed on the Xbox's main menu */
 boolean menu_switch_update(long definition_tag_index);
 
 /* (render_ui_widgets, at the main menu) the Xbox's main menu's line that
-names the way to the PC version's menus */
+names the way to the PC version's menus, for its first five seconds */
 void menu_switch_render(long definition_tag_index);
 
 /* (ui_widgets_process_mouse) a click or tap, with the screen the pointer

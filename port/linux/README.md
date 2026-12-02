@@ -324,7 +324,8 @@ version's. `display.menus = "xbox"` (Settings > Video Setup > MAIN MENU)
 gives the Xbox's menus, which start every kind of game but have no server
 browser, internet play or the port's settings screens. On the Xbox's main
 menu, Y (the keyboard's Tab), or a click or tap on the line at its bottom
-left, switches back to the PC version's. The menus switch when the main
+left, switches back to the PC version's (the line shows for five seconds
+each time that screen comes up; Y works on). The menus switch when the main
 menu has the focus again: after Video Setup's OK, once Settings is closed.
 
 The menus' text is in the language of the Custom Edition whose `loc.map` is
