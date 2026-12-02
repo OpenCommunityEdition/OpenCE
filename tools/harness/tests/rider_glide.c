@@ -133,6 +133,7 @@ static void biped_get_physics_pill(long index, real_point3d *base, real *height,
 static real game_time_get_tick_fraction(void) { return 1.0f; }
 static boolean cinematic_in_progress(void) { return in_cinematic; }
 
+static void plasma_lighting_frame_end(void) {}
 #include "under_test.inc"
 
 static void place(long index, short type, real x, real z)
