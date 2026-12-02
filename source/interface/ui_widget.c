@@ -2312,6 +2312,12 @@ void ui_widget_delete(
 		"c:\\halo\\SOURCE\\interface\\ui_widget.c",
 		469,
 		widget && widget_globals.initialized);
+	/* port: a widget already being deleted is left to that deletion. The PC
+	version's new profile screens close themselves, and their 'deleted'
+	handlers open the next screen, which replaces the active one: the screen
+	being deleted, which was otherwise deleted again here and freed twice */
+	if (widget->delete_recursion_lock)
+		return;
 	if (column_remembered_list == widget || column_remembered_row == widget)
 	{
 		column_remembered_list = NULL;
