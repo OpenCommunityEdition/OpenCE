@@ -79,9 +79,6 @@ twice would otherwise be walked 2 to the depth times) */
 #define MAXIMUM_PATH_LENGTH 1024
 #define MAXIMUM_MAPS_PER_MOD 64
 #define FILE_BUCKET_COUNT 16384
-/* what the file reads go through on their way into the Xbox's memory, which
-the renderer watches (memory_watch.c) */
-#define READ_BOUNCE_SIZE 0x10000
 /* the most a folder name's character takes in load_order.toml (\\u00XX) */
 #define TOML_CHARACTER_LENGTH 6
 
@@ -1032,9 +1029,6 @@ int port_mods_file_stamp(long file, unsigned long *size, unsigned long stamp[2])
 int port_mods_file_read(long file, unsigned long offset, void *buffer, unsigned long size)
 {
 	const char *path;
-	int bounce = platform_is_contiguous(buffer);
-	unsigned char *staging = NULL;
-	unsigned long done = 0;
 	int read = 1;
 #ifdef HALO_ARM64_GUEST
 	FILE *stream;
@@ -1045,8 +1039,6 @@ int port_mods_file_read(long file, unsigned long offset, void *buffer, unsigned 
 	if (file < 0 || file >= port_mods.file_count)
 		return 0;
 	path = port_mods.files[file].path;
-	if (bounce && !(staging = malloc(READ_BOUNCE_SIZE)))
-		return 0;
 #ifdef HALO_ARM64_GUEST
 	stream = fopen(path, "rb");
 	if (!stream || fseek(stream, (long)offset, SEEK_SET) != 0)
@@ -1057,24 +1049,14 @@ int port_mods_file_read(long file, unsigned long offset, void *buffer, unsigned 
 	if (!stream || SDL_SeekIO(stream, (Sint64)offset, SDL_IO_SEEK_SET) < 0)
 		read = 0;
 #endif
-	while (read && done < size)
+	if (read && size)
 	{
-		unsigned long wanted = size - done;
-		unsigned char *destination = (unsigned char *)buffer + done;
-
-		if (bounce && wanted > READ_BOUNCE_SIZE)
-			wanted = READ_BOUNCE_SIZE;
 #ifdef HALO_ARM64_GUEST
-		read = fread(bounce ? staging : destination, 1, wanted, stream) == wanted;
+		read = fread(buffer, 1, size, stream) == size;
 #else
-		read = SDL_ReadIO(stream, bounce ? staging : destination, wanted) == wanted;
+		read = SDL_ReadIO(stream, buffer, size) == size;
 #endif
-		if (read && bounce)
-		{
-			memory_watch_prepare_write(destination, wanted);
-			memcpy(destination, staging, wanted);
-		}
-		done += wanted;
+		memory_watch_prepare_write(buffer, size);
 	}
 	if (stream)
 	{
@@ -1084,7 +1066,6 @@ int port_mods_file_read(long file, unsigned long offset, void *buffer, unsigned 
 		SDL_CloseIO(stream);
 #endif
 	}
-	free(staging);
 	return read;
 }
 

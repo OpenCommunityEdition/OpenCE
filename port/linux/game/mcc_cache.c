@@ -447,6 +447,7 @@ boolean mcc_cache_read(long tag, long offset, long bytes, void *out)
         memset(out, 0, (size_t)bytes);
         error(_error_silent, "mcc: I/O failed at %08lx (%ld bytes)", (unsigned long)offset, bytes);
     }
+    if (bytes > 0) memory_watch_prepare_write(out, (unsigned long)bytes);
     return result ? TRUE : FALSE;
 }
 

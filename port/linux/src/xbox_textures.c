@@ -11,7 +11,7 @@ DXT textures are stored as plain 4x4 blocks. Everything except DXT is
 converted to 32-bit BGRA on upload.
 
 A cached texture stays valid until any page it was read from is written;
-memory_watch.c detects that by write-protecting the pages.
+memory_watch.c tracks those writes via explicit invalidation.
 */
 
 #include "xgpu.h"
@@ -1280,7 +1280,7 @@ struct texture_entry
 	GLenum target;
 	struct xgpu_texture_description description;
 	unsigned long address, size;
-	unsigned long generation;
+	unsigned long long generation;
 	unsigned long last_used_frame;
 	/* the high-res HUD texture drawn in its place (hud_hires.h), or -1 */
 	long override;
@@ -1290,7 +1290,7 @@ struct texture_entry
 	/* the newest generation of its pages (memory_watch_generation) as of the
 	memory watch serial read before it was found: the same while no watched
 	page has been written since (0: never found) */
-	unsigned long watched_serial, watched_generation;
+	unsigned long long watched_serial, watched_generation;
 #ifdef HALO_ANDROID
 	const void *ce_resource;
 #endif
@@ -1315,7 +1315,7 @@ static struct
 	DWORD data, format_word, size_word;
 	unsigned long palette_generation;
 	struct texture_entry *entry;
-	unsigned long watch_serial;
+	unsigned long long watch_serial;
 	unsigned long drop_serial;
 #ifdef HALO_ANDROID
 	const void *ce_resource;
@@ -1497,7 +1497,7 @@ GLuint xgpu_texture_get(const DWORD *resource, const D3DCOLOR *palette, unsigned
 	DWORD data, format_word, size_word;
 	struct texture_entry **bucket;
 	struct texture_entry *entry;
-	unsigned long generation;
+	unsigned long long generation;
 	BOOL palettized;
 	unsigned long palette_key;
 
@@ -1505,7 +1505,7 @@ GLuint xgpu_texture_get(const DWORD *resource, const D3DCOLOR *palette, unsigned
 	unsigned long variant_count = 0;
 	static int no_cache = -1;
 	unsigned long recent;
-	unsigned long watch_serial;
+	unsigned long long watch_serial;
 #ifdef HALO_ANDROID
 	unsigned long ce_bytes;
 	const void *ce_pixels;
@@ -1674,7 +1674,7 @@ GLuint xgpu_texture_get(const DWORD *resource, const D3DCOLOR *palette, unsigned
 					ones += bytes[index] == 0xff;
 					zeros += bytes[index] == 0;
 				}
-				platform_log("texture upload %08lx fmt %02lx %lux%lu size %lu gen %lu ff %lu%% 00 %lu%%",
+				platform_log("texture upload %08lx fmt %02lx %lux%lu size %lu gen %llu ff %lu%% 00 %lu%%",
 					(unsigned long)data, (unsigned long)entry->description.format, entry->description.width,
 					entry->description.height, entry->size, entry->generation,
 					ones * 100 / entry->size, zeros * 100 / entry->size);

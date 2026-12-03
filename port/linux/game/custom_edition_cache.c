@@ -55,13 +55,6 @@ after the largest map it takes, bitmaps.map, sounds.map */
 #define COMBINED_SOUNDS_OFFSET 0x60000000UL
 #define COMBINED_OFFSET_LIMIT 0x80000000UL
 
-/* The renderer write-protects the memory it has made textures of and learns
-of changes to it from the faults writes take (port/linux/src/memory_watch.c);
-the kernel fails a read into such memory instead of faulting. Reads for the
-game therefore land here first and are copied, as the platform's own file
-layer does (port/linux/src/xbox_files.c, read_at). */
-#define READ_STAGING_BYTES 0x10000
-
 /* ---------- structures */
 
 struct custom_edition_file
@@ -90,7 +83,6 @@ struct custom_edition_cache_globals
 	struct custom_edition_file resource_files[NUMBER_OF_RESOURCE_MAP_TYPES];
 	struct resource_map resource_map_storage[NUMBER_OF_RESOURCE_MAP_TYPES];
 	struct resource_map *resource_maps[NUMBER_OF_RESOURCE_MAP_TYPES];
-	byte read_staging[READ_STAGING_BYTES];
 };
 
 /* ---------- globals */
@@ -1304,7 +1296,6 @@ void custom_edition_cache_read(
 	struct custom_edition_cache_globals *globals = &custom_edition_cache_globals;
 	struct custom_edition_file *file;
 	unsigned long file_offset;
-	long read_bytes;
 	boolean read;
 
 	if ((unsigned long)offset >= COMBINED_SOUNDS_OFFSET)
@@ -1329,20 +1320,11 @@ void custom_edition_cache_read(
 		file_offset = (unsigned long)offset;
 	}
 
-	/* the game reads its map from its main thread only (scenario and
-	structure BSP loading, the texture and sound caches), so the streams and
-	the staging buffer need no lock */
-	read = file->stream && size >= 0;
-	for (read_bytes = 0; read && read_bytes < size; read_bytes += READ_STAGING_BYTES)
-	{
-		long chunk_bytes = MIN(size - read_bytes, READ_STAGING_BYTES);
-
-		read = file->source.read(file->source.context, file_offset + read_bytes, (uint32_t)chunk_bytes, globals->read_staging);
-		if (read)
-		{
-			csmemcpy((byte *)buffer + read_bytes, globals->read_staging, chunk_bytes);
-		}
-	}
+	/* (read directly into guest memory and notify the GPU write tracker once
+	the read completes; any in-place swizzle rebuild notifies separately in
+	rasterizer_swizzle.c) */
+	read = file->stream && size >= 0 &&
+		(size == 0 || file->source.read(file->source.context, file_offset, (uint32_t)size, buffer));
 	if (!read)
 	{
 		/* the loader checked every range the tags give, so this is an I/O
@@ -1351,11 +1333,19 @@ void custom_edition_cache_read(
 		if (size > 0)
 		{
 			csmemset(buffer, 0, size);
+			memory_watch_prepare_write(buffer, (unsigned long)size);
 		}
 	}
-	else if (tag_index != NONE)
+	else
 	{
-		custom_edition_bitmap_pixels_arrived(globals->tag_cache, globals->loaded_bytes, tag_index, offset, buffer);
+		if (size > 0)
+		{
+			memory_watch_prepare_write(buffer, (unsigned long)size);
+		}
+		if (tag_index != NONE)
+		{
+			custom_edition_bitmap_pixels_arrived(globals->tag_cache, globals->loaded_bytes, tag_index, offset, buffer);
+		}
 	}
 
 	return;

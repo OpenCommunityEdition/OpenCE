@@ -47,7 +47,7 @@ platform layer instead (as on Linux: port/linux/src/xbox_kernel.c). */
 Only the top-level crash handler in main() uses SEH, and clang does not
 catch a fault raised in the same function as the __try. The guarded block
 always runs and the handler is compiled out; the platform layer reports
-crashes instead (port/windows/src/win32_memory_watch.c). */
+crashes instead (port/windows/src/win32_crash.c). */
 
 #define __try if (1)
 #define __except(filter) else if (0)

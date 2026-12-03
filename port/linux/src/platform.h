@@ -156,8 +156,7 @@ WebAssembly memory ends with it (tools/web_build.py) */
 #else
 /* 512 MB on the desktop builds, whose caches outgrow the Xbox's (Custom
 Edition maps' textures and geometry: halo_port_capacity.h). Its pages are
-backed as they are used. port/windows/src/win32_memory_watch.c has the
-same size. */
+backed as they are used. */
 #define PLATFORM_CONTIGUOUS_SIZE 0x20000000UL
 #endif
 #define PLATFORM_ANY_PHYSICAL_ADDRESS 0xffffffffUL
@@ -166,6 +165,9 @@ same size. */
 void *platform_contiguous_alloc(unsigned long size, unsigned long alignment,
 	unsigned long physical_address, DWORD protect);
 void platform_contiguous_free(void *address);
+/* byte size of a block allocated by platform_contiguous_alloc (expects the
+block's base address; returns 0 for interior/sub-allocated pointers) */
+unsigned long platform_contiguous_block_size(const void *address);
 BOOL platform_is_contiguous(const void *address);
 #define PLATFORM_PHYSICAL_TO_VIRTUAL(physical) ((void *)((unsigned long)(physical) | PLATFORM_CONTIGUOUS_BASE))
 #define PLATFORM_VIRTUAL_TO_PHYSICAL(address) ((unsigned long)(address) & ~PLATFORM_CONTIGUOUS_BASE)
@@ -182,26 +184,27 @@ void halo_custom_edition_texels_forget(void);
 
 /* ---------- guest memory write tracking (memory_watch.c)
 
-Pages of the contiguous window that the renderer has cached (textures) are
-write-protected; the first write marks them written and unprotects them.
-Page generations let a cache entry tell whether any of its pages changed
-since it was built. */
+Writers into the contiguous window notify this module directly via
+memory_watch_prepare_write() or memory_watch_forget(). Page generations let
+a cache entry tell whether any of its pages changed since it was uploaded. */
 
-void memory_watch_initialize(void);
 void memory_watch_protect(unsigned long address, unsigned long size);
 /* newest write generation of any page in the range */
-unsigned long memory_watch_generation(unsigned long address, unsigned long size);
+unsigned long long memory_watch_generation(unsigned long address, unsigned long size);
 /* changes whenever any page's generation does: while it stays the same, so
 do all generations */
-unsigned long memory_watch_serial(void);
-/* call before the host itself (read(), the kernel) writes into the range */
+unsigned long long memory_watch_serial(void);
+/* notify that [address, address + size) in the contiguous window is being or
+has been written (call after async writes complete so Dekker ordering holds) */
 void memory_watch_prepare_write(void *address, unsigned long size);
-/* the range was remapped or reprotected: treat it as written and unwatched */
+/* the range was allocated, freed, reprotected, or wiped: treat it as written
+and unwatched */
 void memory_watch_forget(void *address, unsigned long size);
-/* a new frame starts (Present): tracking that compares page contents
-(Android under ARM translation, host_watch_hash.h) hashes a page at most
-once a frame, so it sees a write in the next frame, not at once */
-void memory_watch_begin_frame(void);
+
+#if defined(__linux__) && !defined(HALO_ARM64_GUEST) && !defined(HALO_WEB)
+/* native Linux crash signal handler (posix_crash.c) */
+void posix_crash_install(void);
+#endif
 
 /* ---------- time */
 

@@ -1253,6 +1253,8 @@ boolean mod_bitmaps_read(
 			mod_bitmaps_globals.read_failure_reported = TRUE;
 		}
 		memset(buffer, 0, (size_t)bitmap->pixels_size);
+		if (bitmap->pixels_size > 0)
+			memory_watch_prepare_write(buffer, (unsigned long)bitmap->pixels_size);
 	}
 	halo_custom_edition_texels_channels(
 		buffer,
