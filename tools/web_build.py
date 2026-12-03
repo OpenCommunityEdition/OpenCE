@@ -48,6 +48,7 @@ from .linux_build import (EXPAT_DIR, EXPAT_SOURCES, KCP_DIR, MONOCYPHER_DIR, MUS
                           game_defines_and_includes, game_sources, musl_math_cflags, musl_math_sources,
                           opus_cflags, opus_sources, updater_defines, xdk_headers)
 from .ninja_syntax import Writer
+from . import talking_timer_pack
 
 PORT_DIR = Path("port/web")
 LINUX_DIR = Path("port/linux")
@@ -299,6 +300,8 @@ def generate_web_build(n: Writer, sln: Any) -> None:
     pre_js = PORT_DIR / "src" / "web_pre.js"
     halo_js = site_dir / "halo.js"
     halo_wasm = site_dir / "halo.wasm"
+    halo_data = site_dir / "halo.data"
+    timer = talking_timer_pack.build(n, "web", build_dir)
     link_flags = [
         "-O2", "-g2", "-pthread", sdl_flag,
         # a call that does not match its callee's type is an error, not a
@@ -315,6 +318,7 @@ def generate_web_build(n: Writer, sln: Any) -> None:
         "-sMAX_WEBGL_VERSION=2",
         "-sGL_ENABLE_GET_PROC_ADDRESS=1",
         "-sWASMFS=1",
+        f"--preload-file {timer.as_posix()}@/{talking_timer_pack.NAME}",
         "-lopfs.js",
         f"-sINITIAL_MEMORY={WEB_MEMORY_BYTES}",
         "-sALLOW_MEMORY_GROWTH=0",
@@ -355,13 +359,13 @@ def generate_web_build(n: Writer, sln: Any) -> None:
         # separators and source directories containing spaces survive.
         rspfile_content=" ".join(f'"{obj.as_posix()}"' for obj in objects),
     )
-    n.build(outputs=halo_js, implicit_outputs=[halo_wasm], rule="web_link", inputs=objects,
-            implicit=[library_js, mcc_library_js, pre_js, SDL_PORT, sdl_stamp], variables={"ldflags": " ".join(link_flags)})
+    n.build(outputs=halo_js, implicit_outputs=[halo_wasm, halo_data], rule="web_link", inputs=objects,
+            implicit=[timer, library_js, mcc_library_js, pre_js, SDL_PORT, sdl_stamp], variables={"ldflags": " ".join(link_flags)})
 
     # ---------- the site: the page, its service worker and the importer
 
     n.rule(name="web_copy", command=f'$python {BUILD_SUPPORT} copy $in $out', description="WEB STAGE $out")
-    site_files: List[Path] = []
+    site_files: List[Path] = [halo_data]
     for source in site_sources():
         target = site_dir / source.relative_to(PORT_DIR / "site")
         n.build(outputs=target, rule="web_copy", inputs=source, implicit=[BUILD_SUPPORT])
@@ -377,7 +381,7 @@ def generate_web_build(n: Writer, sln: Any) -> None:
         description="WEB LICENSES $out",
     )
     n.build(outputs=licenses, rule="web_licenses", implicit=[PORT_DIR / "licenses.py", Path("LICENSE"), sdl_license,
-            Path("port/third_party/bcdec/LICENSE")])
+            Path("port/third_party/bcdec/LICENSE"), talking_timer_pack.NOTICE])
     site_files.append(licenses)
     n.rule(
         name="web_version",
