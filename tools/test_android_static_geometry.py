@@ -65,3 +65,15 @@ def test_static_geometry(programs, case):
 def test_pooled_uploads(programs, variant, case):
     result = subprocess.run([str(programs[variant]), case], capture_output=True, text=True, timeout=15, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
+
+def test_vertex_color_layout(tmp_path):
+    from harness import function, structure
+
+    renderer = (ROOT / "port/linux/src/d3d8_gl.c").read_text()
+    production = (structure(renderer, "vertex_shader_layout")
+                  + "\nstruct vertex_shader_object { struct vertex_shader_layout layouts; "
+                    "void *instructions; unsigned long instruction_count, id; int lighting; };\n"
+                  + function(renderer, "vertex_shader_layout_get") + "\n" + function(renderer, "vertex_shader_get"))
+    executable = compile_test(tmp_path, "port/android/tests/vertex_color_layout_test.c",
+                              ("vertex_color_layout.inc", production), "vertex_color_layout")
+    subprocess.run([str(executable)], check=True)

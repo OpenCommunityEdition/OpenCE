@@ -524,6 +524,17 @@ struct vertex_element
 	unsigned short offset;
 };
 
+/* The instruction slots and vertex declaration can be selected independently.
+Only these two declaration masks affect the generated GLSL. */
+struct vertex_shader_layout
+{
+	struct vertex_shader_layout *next;
+	unsigned long packed_mask, color_mask;
+	GLuint shader[2]; /* vertex lighting, per-pixel lighting */
+	unsigned char tried;
+	BOOL lighting_failed;
+};
+
 struct vertex_shader_object
 {
 	unsigned long signature;
@@ -534,27 +545,15 @@ struct vertex_shader_object
 	unsigned long element_count;
 	unsigned long packed_mask;
 	unsigned long color_mask;
-	/* [0] streams per the declaration, [1] immediate mode (all floats) */
-	GLuint shader[2];
-	/* one of the game's model lighting programs (halo_vertex_shader_lighting),
-	whose draws can be lit for each pixel (display.per_pixel_lighting): where
-	its lighting's normal and position are (lighting.lights is 0 for the
-	others), and its shaders that hand them on, as shader[] */
+	struct vertex_shader_layout layouts;
 	struct nv2a_vertex_lighting lighting;
-	GLuint lit_shader[2];
-	/* a shader lit for each pixel failed to compile or link: lit as the
-	vertex shader lights it from then on */
-	BOOL lighting_failed;
 #ifndef HALO_GLES
 	/* the vertex array its draws last used, and the streams they had
 	(setup_streams: the layout follows from the two) */
 	struct vertex_array_entry *vertex_array;
 	unsigned long vertex_array_streams;
 #endif
-	/* which of shader[] and lit_shader[] have been compiled (bits 0 and 1,
-	and 2 and 3): one that failed stays 0 and is not compiled again at each
-	draw */
-	unsigned char shaders_tried;
+
 };
 
 /* ---------- programs */
@@ -3793,9 +3792,9 @@ static struct vertex_shader_object *fixed_function_program(void)
 
 		program.signature = VERTEX_SHADER_SIGNATURE;
 		program.instructions = no_instructions;
-		program.shader[1] = xgpu_compile_shader(GL_VERTEX_SHADER, source, "fixed-function vertex");
+		program.layouts.shader[0] = xgpu_compile_shader(GL_VERTEX_SHADER, source, "fixed-function vertex");
 		/* (vertex_shader_get: neither variant compiled from instructions) */
-		program.shaders_tried = 1 | 2;
+		program.layouts.tried = 1;
 		free(source);
 	}
 	return &program;
@@ -3853,19 +3852,35 @@ static BOOL words_equal(const void *a, const void *b, unsigned long size)
 
 /* lit: the shader that hands the lighting's normal and position on
 (vertex_shader_object lit_shader) */
-static GLuint vertex_shader_get(struct vertex_shader_object *program, BOOL immediate, BOOL lit)
+static struct vertex_shader_layout *vertex_shader_layout_get(struct vertex_shader_object *program,
+	unsigned long packed_mask, unsigned long color_mask)
 {
-	int variant = immediate ? 1 : 0;
-	GLuint *shader = lit ? &program->lit_shader[variant] : &program->shader[variant];
-	unsigned char tried = (unsigned char)(1 << (variant + (lit ? 2 : 0)));
+	struct vertex_shader_layout *layout = &program->layouts;
 
-	if (!*shader && !(program->shaders_tried & tried))
+	while (layout->packed_mask != packed_mask || layout->color_mask != color_mask)
+	{
+		if (!layout->next)
+		{
+			layout->next = device_record_new(sizeof(*layout));
+			layout->next->packed_mask = packed_mask;
+			layout->next->color_mask = color_mask;
+		}
+		layout = layout->next;
+	}
+	return layout;
+}
+
+static GLuint vertex_shader_get(struct vertex_shader_object *program, struct vertex_shader_layout *layout, BOOL lit)
+{
+	GLuint *shader = &layout->shader[lit ? 1 : 0];
+	unsigned char tried = lit ? 2 : 1;
+
+	if (!(layout->tried & tried))
 	{
 		char *source = nv2a_vertex_shader_to_glsl(program->instructions, program->instruction_count,
-			immediate ? 0 : device.vertex_shader->packed_mask,
-			immediate ? 0 : device.vertex_shader->color_mask, lit ? &program->lighting : NULL);
+			layout->packed_mask, layout->color_mask, lit ? &program->lighting : NULL);
 
-		program->shaders_tried |= tried;
+		layout->tried |= tried;
 		*shader = xgpu_compile_shader(GL_VERTEX_SHADER, source, "vertex");
 		shader_hash_set(*shader, source);
 		if (debug_settings.dump_shaders)
@@ -3873,7 +3888,8 @@ static GLuint vertex_shader_get(struct vertex_shader_object *program, BOOL immed
 			char path[512];
 			FILE *file;
 
-			snprintf(path, sizeof(path), "%s/vs%03lu_%d%s.glsl", debug_settings.dump_shaders, program->id, variant,
+			snprintf(path, sizeof(path), "%s/vs%03lu_%lx_%lx%s.glsl", debug_settings.dump_shaders,
+				program->id, layout->packed_mask, layout->color_mask,
 				lit ? "_lit" : "");
 			if ((file = fopen(path, "w")) != NULL)
 			{
@@ -4988,6 +5004,7 @@ static struct program_entry *prepare_draw(BOOL immediate)
 		device.fixed_function ? fixed_function_program() : current_program();
 	struct nv2a_pixel_shader_key key;
 	struct program_entry *entry;
+	struct vertex_shader_layout *layout;
 	struct draw_uniforms uniforms;
 	BOOL has_depth = FALSE;
 	int stage;
@@ -5054,22 +5071,24 @@ static struct program_entry *prepare_draw(BOOL immediate)
 #endif
 
 	entry = NULL;
-	if (program->lighting.lights && !program->lighting_failed && per_pixel_lighting())
+	layout = vertex_shader_layout_get(program, immediate ? 0 : device.vertex_shader->packed_mask,
+		immediate ? 0 : device.vertex_shader->color_mask);
+	if (program->lighting.lights && !layout->lighting_failed && per_pixel_lighting())
 	{
 		key.per_pixel_lighting = (unsigned char)program->lighting.lights;
-		entry = program_get(vertex_shader_get(program, immediate, TRUE), fragment_shader_get(&key));
+		entry = program_get(vertex_shader_get(program, layout, TRUE), fragment_shader_get(&key));
 		if (!entry)
 		{
 			/* drawn as the vertex shader lights it instead (not at all,
 			were it to fail too) */
 			platform_log("GPU: vertex shader %lu cannot be lit for each pixel here (refer to the shader log above): "
 				"lit for each vertex", program->id);
-			program->lighting_failed = TRUE;
+			layout->lighting_failed = TRUE;
 			key.per_pixel_lighting = 0;
 		}
 	}
 	if (!entry)
-		entry = program_get(vertex_shader_get(program, immediate, FALSE), fragment_shader_get(&key));
+		entry = program_get(vertex_shader_get(program, layout, FALSE), fragment_shader_get(&key));
 	if (!entry)
 	{
 		stats.skipped_link++;
