@@ -404,16 +404,15 @@ HRESULT WINAPI D3DDevice_CreateIndexBuffer(UINT length, DWORD usage, D3DFORMAT f
 
 /* ---------- palettes */
 
-/* monotonic generation (>= 2) stored in D3DPalette's Lock field so texture
-caches detect palette updates in O(1) without hashing 1 KB per draw (0 is
-no palette; 1 is reserved for a zero-initialized D3DPalette) */
-static DWORD next_palette_generation(void)
+static unsigned long palette_entry_count(D3DPALETTESIZE size)
 {
-	static DWORD generation = 1;
-
-	if (++generation < 2)
-		generation = 2;
-	return generation;
+	switch (size)
+	{
+	case D3DPALETTE_128: return 128;
+	case D3DPALETTE_64: return 64;
+	case D3DPALETTE_32: return 32;
+	default: return 256;
+	}
 }
 
 HRESULT WINAPI D3DDevice_CreatePalette(D3DPALETTESIZE size, D3DPalette **result)
@@ -425,6 +424,7 @@ HRESULT WINAPI D3DDevice_CreatePalette(D3DPALETTESIZE size, D3DPalette **result)
 		return E_OUTOFMEMORY;
 	/* always room for 256 entries, which the texture decoder may read */
 	memory = allocate_resource_memory(256 * sizeof(D3DCOLOR));
+	(void)palette_entry_count(size);
 	if (!memory)
 	{
 		free(palette);
@@ -432,19 +432,16 @@ HRESULT WINAPI D3DDevice_CreatePalette(D3DPALETTESIZE size, D3DPalette **result)
 	}
 	palette->Common = D3DCOMMON_TYPE_PALETTE | D3DCOMMON_D3DCREATED | 1 | ((DWORD)size << D3DPALETTE_COMMON_PALETTESIZE_SHIFT);
 	palette->Data = PLATFORM_VIRTUAL_TO_PHYSICAL(memory);
-	palette->Lock = next_palette_generation();
 	*result = palette;
 	return S_OK;
 }
 
 void WINAPI D3DPalette_Lock(D3DPalette *palette, D3DCOLOR **colors, DWORD flags)
 {
+	(void)flags;
 	*colors = (D3DCOLOR *)resource_data(palette->Data);
-	if (*colors && !(flags & D3DLOCK_READONLY))
-	{
-		palette->Lock = next_palette_generation();
+	if (*colors)
 		memory_watch_prepare_write(*colors, 256 * sizeof(D3DCOLOR));
-	}
 }
 
 /* ---------- D3DX */
