@@ -13,8 +13,8 @@ def generated(fault=None):
     code = function(read('source/objects/object_lights.c'), 'light_port_refresh_attachment')
     code += function(read('source/objects/object_lights.c'), 'light_port_dynamic_set')
     code += function(read('source/objects/object_lights.c'), 'light_port_attachment_radius')
-    policy = read('port/linux/game/covenant_lighting.c')
-    policy = policy[policy.index('static const struct covenant_profile'):policy.index('static const real_rgb_color covenant_black')]
+    policy = read('port/linux/game/projectile_lighting.c')
+    policy = policy[policy.index('static const struct covenant_profile'):policy.index('static const real_rgb_color flight_black')]
     code += 'typedef struct { real red, green, blue; } real_rgb_color;\n' + policy
     code += enum_with(read('source/items/projectiles.c'), '_projectile_attached_bit =') + '\n'
     code += function(read('source/items/projectiles.c'), 'projectile_is_attached')

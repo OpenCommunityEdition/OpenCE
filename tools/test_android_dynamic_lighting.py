@@ -80,30 +80,29 @@ int main(void)
     for (map = 0; map < 3; map++)
     {
         shield_glow_reset(); plasma_lighting_reset();
-        muzzle_lighting_forget(); covenant_lighting_forget();
-        covenant_emitter_lighting_forget(); rocket_lighting_forget();
+        muzzle_lighting_forget(); projectile_lighting_forget();
+        object_emitter_lighting_forget();
         ammo_counter_lighting_forget(); needler_lighting_forget();
         plasma_lighting_window_begin(); shield_glow_window_begin();
-        muzzle_lighting_window_begin(); covenant_lighting_window_begin();
-        covenant_emitter_lighting_window_begin(); rocket_lighting_window_begin();
+        muzzle_lighting_window_begin(); projectile_lighting_window_begin();
+        object_emitter_lighting_window_begin();
         muzzle_lighting_shot(42, 0); muzzle_lighting_shot(42, 1);
         muzzle_lighting_update(); covenant_lighting_update();
-        covenant_emitter_lighting_update(); rocket_lighting_update(); shield_glow_update();
+        object_emitter_lighting_update(); rocket_lighting_update(); shield_glow_update();
         plasma_lighting_prepare(17, 42, NONE); plasma_lighting_submitted(17, 1);
-        muzzle_lighting_submitted(17, 1); covenant_lighting_submitted(17, 1);
-        covenant_emitter_lighting_submitted(17, 1); rocket_lighting_submitted(17, 1);
+        muzzle_lighting_submitted(17, 1); projectile_lighting_submitted(17, 1);
+        object_emitter_lighting_submitted(17, 1);
         shield_glow_submitted(17, 1); plasma_model_lighting_reset();
         plasma_model_lighting_slot(17, 0); plasma_model_lighting_slot(17, 1);
         if (plasma_lighting_selected(1) || muzzle_lighting_selected(1) ||
-            covenant_lighting_selected(1) || covenant_emitter_lighting_selected(1) ||
-            rocket_lighting_selected(1) || shield_glow_selected(1) ||
+            projectile_lighting_selected(1) || object_emitter_lighting_selected(1) ||
+            shield_glow_selected(1) ||
             plasma_model_lighting_mask() || shield_glow_enabled() ||
-            covenant_emitter_lighting_enabled() || covenant_lighting_owns(17, 42)) return 1;
+            object_emitter_lighting_enabled() || covenant_lighting_owns(17, 42)) return 1;
         if (plasma_lighting_radius(17, 42, radius) != radius ||
             muzzle_lighting_radius(17, radius) != radius ||
-            covenant_lighting_radius(17, 42, radius) != radius ||
-            covenant_emitter_lighting_radius(17, radius) != radius ||
-            rocket_lighting_radius(17, 42, radius) != radius ||
+            projectile_lighting_radius(17, 42, radius) != radius ||
+            object_emitter_lighting_radius(17, radius) != radius ||
             shield_glow_radius(17, radius) != radius) return 2;
         plasma_specular_begin(1); plasma_falloff_begin(1); plasma_falloff_specular_begin(1);
         if (plasma_specular_color(0x7f2040ffUL) != 0x7f2040ffUL) return 3;
@@ -121,13 +120,13 @@ int main(void)
             excluded_shooter != NONE || collision_owner != NONE) return 6;
         grenade.grounded = 1; grenade.emitter_object = grenade.casing = grenade.stuck_host = 42;
         if (muzzle_lighting_vehicle_occlusion(17) || plasma_lighting_vehicle_occlusion(17, NULL) ||
-            covenant_emitter_lighting_vehicle_occlusion(17) ||
-            covenant_emitter_lighting_occlusion_ignore(17) != NONE ||
-            covenant_emitter_lighting_shadow_owner(17, &grenade.emitter_object) != NONE ||
+            object_emitter_lighting_vehicle_occlusion(17) ||
+            object_emitter_lighting_occlusion_ignore(17) != NONE ||
+            object_emitter_lighting_shadow_owner(17, &grenade.emitter_object) != NONE ||
             plasma_lighting_shadow_owner(17, &grenade) != NONE || grenade.grounded || grenade.stuck_host != NONE || grenade.casing != NONE || grenade.emitter_object != NONE ||
-            covenant_emitter_lighting_cone(1, axis, origin, &radius) || radius != 2.5f) return 6;
-        plasma_lighting_frame_end(); muzzle_lighting_frame_end(); covenant_lighting_frame_end();
-        covenant_emitter_lighting_frame_end(); rocket_lighting_frame_end(); shield_glow_frame_end();
+            object_emitter_lighting_cone(1, axis, origin, &radius) || radius != 2.5f) return 6;
+        plasma_lighting_frame_end(); muzzle_lighting_frame_end(); projectile_lighting_frame_end();
+        object_emitter_lighting_frame_end(); shield_glow_frame_end();
         plasma_falloff_end(); plasma_falloff_dispose();
     }
     return resets == 3 ? 0 : 7;

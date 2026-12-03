@@ -3,8 +3,7 @@
    Retain this credit and provenance when redistributing copies or modifications.
    Original OpenCE port: https://github.com/chestahh/GulchCE/tree/035f47bb8fc682675456323dbb3095b506502ec6 */
 
-/* Additional Covenant projectile policy and bounded missing-light fallbacks.
-   Authored attachments take precedence; effects and simulation stay stock. */
+/* Render-owned lights fill gaps in projectile attachments. */
 #include "cseries.h"
 #include "objects/objects.h"
 #include "objects/object_definitions.h"
@@ -12,7 +11,7 @@
 #include "tag_files/tag_files.h"
 #include "camera/observer.h"
 #include "game/players.h"
-#include "covenant_lighting.h"
+#include "projectile_lighting.h"
 #include "plasma_occlusion.h"
 #include <string.h>
 
@@ -20,12 +19,6 @@
 long light_port_glow_definition_get(void);
 boolean light_port_glow_set(long light_index, long object_index, real_rgb_color const *color, real radius);
 
-enum { COVENANT_LIGHTS = 8 };
-static struct covenant_light
-{
-	int active, connected, profile;
-	long object_index, light_index, rasterizer_index;
-} covenant_lights[COVENANT_LIGHTS];
 static const struct covenant_profile
 {
 	const char *tag;
@@ -61,7 +54,7 @@ float covenant_lighting_scale(const char *name)
 	return profile == NONE ? 0.0f : covenant_profiles[profile].scale;
 }
 
-static const real_rgb_color covenant_black = {0.0f, 0.0f, 0.0f};
+static const real_rgb_color flight_black = {0.0f, 0.0f, 0.0f};
 static long covenant_fuel_exhaust = NONE - 1;
 
 /* Tint only the submitted copy of the shared Grunt/Hunter flight light.
@@ -87,33 +80,54 @@ void covenant_lighting_color(long object_index, long definition_index, real_rgb_
 	color->blue *= 0.20f;
 }
 
-/* Return the validated profile so admission need not resolve the tag again. */
-static int covenant_visible_profile(long object_index)
+enum { LIGHTS_PER_FAMILY = 8 };
+static struct flight_light
+{
+	int active, connected;
+	long object_index, light_index, rasterizer_index;
+	const struct covenant_profile *profile;
+} flight_lights[2 * LIGHTS_PER_FAMILY];
+
+static const struct covenant_profile rocket_profile =
+	{"weapons\\rocket launcher\\rocket", 0.0f, 1.75f, {1.0f, 0.45f, 0.12f}};
+
+static const struct covenant_profile *visible_profile(long object_index, boolean rocket)
 {
 	struct object_datum *object = object_try_and_get(object_index);
 	struct object_definition *definition;
+	const struct covenant_profile *profile;
 	const char *name;
 	short player;
-	int i, profile;
+	int i;
 	if (!object || object->object.type != _object_type_projectile ||
 		object->object.node_matrices.size < sizeof(real_matrix4x3))
-		return NONE;
+		return NULL;
+	if (rocket && TEST_FLAG(object->object.flags, _object_invisible_bit))
+		return NULL;
 	name = tag_get_name(object->definition_index);
-	profile = covenant_profile_index(name);
-	if (profile == NONE || covenant_profiles[profile].radius <= 0.0f)
-		return NONE;
+	if (rocket)
+	{
+		if (!name || strcmp(name, rocket_profile.tag))
+			return NULL;
+		profile = &rocket_profile;
+	}
+	else
+	{
+		i = covenant_profile_index(name);
+		if (i == NONE || covenant_profiles[i].radius <= 0.0f)
+			return NULL;
+		profile = &covenant_profiles[i];
+	}
 	definition = object_definition_get(object->definition_index);
-	/* Model-less projectiles (the stock Wraith mortar) remain invisible in
-	   object_set_visibility even while their particle attachments are visible. */
+	/* The Wraith mortar's particles remain visible without a model. */
 	if (TEST_FLAG(object->object.flags, _object_invisible_bit) && definition->object.model.index != NONE)
-		return NONE;
-	/* A custom map's authored attachment takes precedence over a new glow. */
+		return NULL;
 	for (i = 0; i < definition->object.attachments.count && i < MAXIMUM_NUMBER_OF_ATTACHMENTS_PER_OBJECT; i++)
 	{
 		struct object_attachment_definition *attachment =
 			TAG_BLOCK_GET_ELEMENT(&definition->object.attachments, i, struct object_attachment_definition);
 		if (attachment->type.group_tag == 'ligh' && attachment->type.index != NONE)
-			return NONE;
+			return NULL;
 	}
 	for (player = local_player_get_next(NONE); player != NONE; player = local_player_get_next(player))
 	{
@@ -121,51 +135,53 @@ static int covenant_visible_profile(long object_index)
 		if (camera && distance3d(&object->object.bounding_sphere_center, &camera->position) <= 25.0f)
 			return profile;
 	}
-	return NONE;
+	return NULL;
 }
 
-static void covenant_release(struct covenant_light *light)
+static void flight_light_release(struct flight_light *light)
 {
 	/* The salted handle, owner and glow definition must still match. */
-	if (light->active && light_port_glow_set(light->light_index, light->object_index, &covenant_black, 0.0f))
+	if (light->active && light_port_glow_set(light->light_index, light->object_index, &flight_black, 0.0f))
 		light_delete(light->light_index);
 	memset(light, 0, sizeof(*light));
 }
 
-void covenant_lighting_update(void)
+/* Each family keeps eight lights and its original place in scene-light admission. */
+static void update_flight_lights(boolean rocket)
 {
+	struct flight_light *lights = rocket ? flight_lights + LIGHTS_PER_FAMILY : flight_lights;
 	struct object_iterator iterator;
-	int i, slot, profile;
+	int i, slot;
 	int enabled = lighting_config_boolean("display.plasma_lighting");
-	for (i = 0; i < COVENANT_LIGHTS; i++)
-		if (covenant_lights[i].active && (!enabled || covenant_visible_profile(covenant_lights[i].object_index) == NONE))
-			covenant_release(&covenant_lights[i]);
+	for (i = 0; i < LIGHTS_PER_FAMILY; i++)
+		if (lights[i].active && (!enabled || !visible_profile(lights[i].object_index, rocket)))
+			flight_light_release(&lights[i]);
 	if (!enabled)
 		return;
 	object_iterator_new(&iterator, _object_mask_projectile, 0);
 	while (object_iterator_next(&iterator))
 	{
-		struct covenant_light *light;
+		struct flight_light *light;
 		long definition;
-		profile = covenant_visible_profile(iterator.index);
-		if (profile == NONE)
+		const struct covenant_profile *profile = visible_profile(iterator.index, rocket);
+		if (!profile)
 			continue;
 		slot = NONE;
-		for (i = 0; i < COVENANT_LIGHTS; i++)
+		for (i = 0; i < LIGHTS_PER_FAMILY; i++)
 		{
-			if (covenant_lights[i].active && covenant_lights[i].object_index == iterator.index)
+			if (lights[i].active && lights[i].object_index == iterator.index)
 			{
 				slot = i;
 				break;
 			}
-			if (!covenant_lights[i].active && slot == NONE)
+			if (!lights[i].active && slot == NONE)
 				slot = i;
 		}
 		if (slot == NONE)
 			continue;
-		light = &covenant_lights[slot];
+		light = &lights[slot];
 		light->profile = profile;
-		if (light->active && light_port_glow_set(light->light_index, iterator.index, &covenant_profiles[light->profile].color, covenant_profiles[light->profile].radius))
+		if (light->active && light_port_glow_set(light->light_index, iterator.index, &profile->color, profile->radius))
 		{
 			if (!light->connected)
 				light_reconnect_to_map(light->light_index);
@@ -184,21 +200,31 @@ void covenant_lighting_update(void)
 		light->object_index = iterator.index;
 		light->rasterizer_index = NONE;
 		light->active = light->connected = TRUE;
-		light_port_glow_set(light->light_index, iterator.index, &covenant_profiles[light->profile].color, covenant_profiles[light->profile].radius);
+		light_port_glow_set(light->light_index, iterator.index, &profile->color, profile->radius);
 	}
 }
 
-void covenant_lighting_frame_end(void)
+void covenant_lighting_update(void)
+{
+	update_flight_lights(FALSE);
+}
+
+void rocket_lighting_update(void)
+{
+	update_flight_lights(TRUE);
+}
+
+void projectile_lighting_frame_end(void)
 {
 	int i;
-	for (i = 0; i < COVENANT_LIGHTS; i++)
+	for (i = 0; i < NUMBEROF(flight_lights); i++)
 	{
-		struct covenant_light *light = &covenant_lights[i];
+		struct flight_light *light = &flight_lights[i];
 		if (!light->active)
 			continue;
 		if (!lighting_config_boolean("display.plasma_lighting"))
-			covenant_release(light);
-		else if (light_port_glow_set(light->light_index, light->object_index, &covenant_black, 0.0f) && light->connected)
+			flight_light_release(light);
+		else if (light_port_glow_set(light->light_index, light->object_index, &flight_black, 0.0f) && light->connected)
 		{
 			light_disconnect_from_map(light->light_index);
 			light->connected = FALSE;
@@ -207,63 +233,63 @@ void covenant_lighting_frame_end(void)
 	}
 }
 
-void covenant_lighting_forget(void)
+void projectile_lighting_forget(void)
 {
 	/* Called only as the engine discards its entire light array/partition. */
-	memset(covenant_lights, 0, sizeof(covenant_lights));
+	memset(flight_lights, 0, sizeof(flight_lights));
 	covenant_fuel_exhaust = NONE - 1;
 }
 
-void covenant_lighting_window_begin(void)
+void projectile_lighting_window_begin(void)
 {
 	int i;
-	for (i = 0; i < COVENANT_LIGHTS; i++)
-		covenant_lights[i].rasterizer_index = NONE;
+	for (i = 0; i < NUMBEROF(flight_lights); i++)
+		flight_lights[i].rasterizer_index = NONE;
 }
 
-void covenant_lighting_submitted(long light_index, long rasterizer_index)
+void projectile_lighting_submitted(long light_index, long rasterizer_index)
 {
 	int i;
-	for (i = 0; i < COVENANT_LIGHTS; i++)
-		if (covenant_lights[i].active && covenant_lights[i].light_index == light_index)
+	for (i = 0; i < NUMBEROF(flight_lights); i++)
+		if (flight_lights[i].active && flight_lights[i].light_index == light_index)
 		{
-			covenant_lights[i].rasterizer_index = rasterizer_index;
+			flight_lights[i].rasterizer_index = rasterizer_index;
 			plasma_occlusion_submit(light_index, rasterizer_index);
 			return;
 		}
 }
 
-int covenant_lighting_selected(long rasterizer_index)
+int projectile_lighting_selected(long rasterizer_index)
 {
 	int i;
 	if (rasterizer_index == NONE || !lighting_config_boolean("display.plasma_lighting"))
 		return FALSE;
-	for (i = 0; i < COVENANT_LIGHTS; i++)
-		if (covenant_lights[i].active && covenant_lights[i].rasterizer_index == rasterizer_index)
+	for (i = 0; i < NUMBEROF(flight_lights); i++)
+		if (flight_lights[i].active && flight_lights[i].rasterizer_index == rasterizer_index)
 			return TRUE;
 	return FALSE;
 }
 
 /* Visibility bounds must cover the owned flight glow, even when the map's
    borrowed template describes a smaller muzzle flash. */
-float covenant_lighting_radius(long light_index, long object_index, float radius)
+float projectile_lighting_radius(long light_index, long object_index, float radius)
 {
 	int i;
 	if (!lighting_config_boolean("display.plasma_lighting"))
 		return radius;
-	for (i = 0; i < COVENANT_LIGHTS; i++)
-		if (covenant_lights[i].active && covenant_lights[i].light_index == light_index &&
-			covenant_lights[i].object_index == object_index)
-			return MAX(radius, covenant_profiles[covenant_lights[i].profile].radius);
+	for (i = 0; i < NUMBEROF(flight_lights); i++)
+		if (flight_lights[i].active && flight_lights[i].light_index == light_index &&
+			flight_lights[i].object_index == object_index)
+			return MAX(radius, flight_lights[i].profile->radius);
 	return radius;
 }
 
 int covenant_lighting_owns(long light_index, long object_index)
 {
 	int i;
-	for (i = 0; i < COVENANT_LIGHTS; i++)
-		if (covenant_lights[i].active && covenant_lights[i].light_index == light_index &&
-			covenant_lights[i].object_index == object_index)
+	for (i = 0; i < LIGHTS_PER_FAMILY; i++)
+		if (flight_lights[i].active && flight_lights[i].light_index == light_index &&
+			flight_lights[i].object_index == object_index)
 			return TRUE;
 	return FALSE;
 }

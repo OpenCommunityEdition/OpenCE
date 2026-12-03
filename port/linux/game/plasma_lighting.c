@@ -5,7 +5,7 @@
 
 /* Optional rendering for authored projectile lights. Reuse the rendered
    attachment pose without editing tags or advancing projectile simulation.
-   rocket_lighting.c owns additional flight lights where rockets have none. */
+   projectile_lighting.c owns additional flight lights where rockets have none. */
 #include "cseries.h"
 #include "objects/objects.h"
 #include "items/projectiles.h"
@@ -15,9 +15,8 @@
 #include "plasma_model_shader.h"
 #include "plasma_occlusion.h"
 #include "modern_shadows.h"
-#include "rocket_lighting.h"
-#include "covenant_lighting.h"
-#include "covenant_emitter_lighting.h"
+#include "projectile_lighting.h"
+#include "object_emitter_lighting.h"
 #include "muzzle_lighting.h"
 #include "shield_glow.h"
 #include "rasterizer/rasterizer.h"
@@ -61,7 +60,7 @@ void plasma_model_lighting_slot(long light_index, short slot)
 unsigned int plasma_model_lighting_mask(void)
 {
 	return (lighting_config_boolean("display.plasma_lighting") || lighting_config_boolean("display.muzzle_lighting") ||
-		covenant_emitter_lighting_enabled() || authored_emitter_lighting_enabled() || shield_glow_enabled()) ? plasma_model_mask : 0;
+		object_emitter_lighting_enabled() || authored_emitter_lighting_enabled() || shield_glow_enabled()) ? plasma_model_mask : 0;
 }
 
 void plasma_lighting_prepare(long light_index, long object_index, long definition_index)
@@ -176,7 +175,7 @@ float plasma_lighting_radius(long light_index, long object_index, float radius)
 long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source *grenade)
 {
 	int i;
-	long owner = covenant_emitter_lighting_shadow_owner(light, &grenade->emitter_object);
+	long owner = object_emitter_lighting_shadow_owner(light, &grenade->emitter_object);
 	grenade->grounded = FALSE;
 	grenade->casing = grenade->stuck_host = NONE;
 	if (grenade->emitter_object != NONE || light == NONE) return owner;
@@ -209,9 +208,8 @@ void plasma_lighting_frame_end(void)
 
 	shield_glow_frame_end();
 	muzzle_lighting_frame_end();
-	covenant_emitter_lighting_frame_end();
-	covenant_lighting_frame_end();
-	rocket_lighting_frame_end();
+	object_emitter_lighting_frame_end();
+	projectile_lighting_frame_end();
 	plasma_falloff_end(); /* Also close a pass if drawing ended early. */
 	/* Called after render interpolation ends, even if the option was disabled.
 	   Restore positions AND cluster membership before the next simulation tick. */
@@ -231,10 +229,10 @@ void plasma_lighting_frame_end(void)
 	}
 	plasma_lighting_reset();
 	if (!lighting_config_boolean("display.plasma_occlusion") && !lighting_config_boolean("display.muzzle_lighting") &&
-		!covenant_emitter_lighting_enabled() && !authored_emitter_lighting_enabled() && !shield_glow_enabled())
+		!object_emitter_lighting_enabled() && !authored_emitter_lighting_enabled() && !shield_glow_enabled())
 		plasma_occlusion_reset();
 	if (!lighting_config_boolean("display.plasma_lighting") && !lighting_config_boolean("display.muzzle_lighting") &&
-		!covenant_emitter_lighting_enabled() && !authored_emitter_lighting_enabled() && !shield_glow_enabled() &&
+		!object_emitter_lighting_enabled() && !authored_emitter_lighting_enabled() && !shield_glow_enabled() &&
         !modern_shadows_enabled())
         /* Environmental grounding remains active without local feature lights.
            Map/shutdown disposal still releases the complete shadow owner. */
@@ -255,9 +253,8 @@ void plasma_lighting_window_begin(void)
 	plasma_occlusion_window();
 	shield_glow_window_begin();
 	muzzle_lighting_window_begin();
-	covenant_emitter_lighting_window_begin();
-	covenant_lighting_window_begin();
-	rocket_lighting_window_begin();
+	object_emitter_lighting_window_begin();
+	projectile_lighting_window_begin();
 	plasma_model_lighting_reset();
 	for (index = 0; index < plasma_lighting_count; index++)
 		plasma_lighting_attachments[index].rasterizer_index = NONE;
@@ -269,9 +266,8 @@ void plasma_lighting_submitted(long light_index, long rasterizer_index)
 	modern_shadows_submitted(light_index, rasterizer_index);
 	shield_glow_submitted(light_index, rasterizer_index);
 	muzzle_lighting_submitted(light_index, rasterizer_index);
-	covenant_emitter_lighting_submitted(light_index, rasterizer_index);
-	covenant_lighting_submitted(light_index, rasterizer_index);
-	rocket_lighting_submitted(light_index, rasterizer_index);
+	object_emitter_lighting_submitted(light_index, rasterizer_index);
+	projectile_lighting_submitted(light_index, rasterizer_index);
 	for (index = 0; index < plasma_lighting_count; index++)
 		if (plasma_lighting_attachments[index].light_index == light_index)
 		{
@@ -285,11 +281,11 @@ int plasma_lighting_selected(long rasterizer_index)
 	int index;
 	/* Shared feature-light eligibility despite the historical module name:
 	   emitters, held glows and muzzle flashes participate without projectiles. */
-	if (shield_glow_selected(rasterizer_index) || muzzle_lighting_selected(rasterizer_index) || covenant_emitter_lighting_selected(rasterizer_index))
+	if (shield_glow_selected(rasterizer_index) || muzzle_lighting_selected(rasterizer_index) || object_emitter_lighting_selected(rasterizer_index))
 		return TRUE;
 	if (rasterizer_index == NONE || (!lighting_config_boolean("display.plasma_lighting") && !authored_emitter_lighting_enabled()))
 		return FALSE;
-	if (covenant_lighting_selected(rasterizer_index) || rocket_lighting_selected(rasterizer_index))
+	if (projectile_lighting_selected(rasterizer_index))
 		return TRUE;
 	for (index = 0; index < plasma_lighting_count; index++)
 		if (plasma_lighting_attachments[index].rasterizer_index == rasterizer_index &&

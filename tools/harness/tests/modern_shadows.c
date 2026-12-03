@@ -36,9 +36,8 @@ static struct { int light_count; struct rasterizer_light_submit_parameters light
 static unsigned int allowed;
 static int shield_glow_selected(long i) { return (i==0 || (i>=7 && i<10)) && (allowed & (1U<<i)); }
 static int muzzle_lighting_selected(long i) { return i==1 && (allowed & 2); }
-static int covenant_emitter_lighting_selected(long i) { return i==2 && (allowed & 4); }
-static int covenant_lighting_selected(long i) { return i==3 && (allowed & 8); }
-static int rocket_lighting_selected(long i) { return i==4 && (allowed & 16); }
+static int object_emitter_lighting_selected(long i) { return i==2 && (allowed & 4); }
+static int projectile_lighting_selected(long i) { return (i==3 && (allowed & 8)) || (i==4 && (allowed & 16)); }
 static int lighting_config_boolean(const char *s) { return (allowed & 0x78)!=0; }
 static int authored_emitter_lighting_enabled(void) { return (allowed & 0x60)!=0; }
 static int authored_emitter_lighting_category_enabled(int category) { return (allowed & (1U<<category))!=0; }

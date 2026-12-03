@@ -64,15 +64,15 @@ unsigned long plasma_collision_scene_revision(struct plasma_collision_scene *sce
 }
 static float directional_axis[3]={-.8f,0,.6f}, directional_origin, directional_radius=1;
 int muzzle_lighting_vehicle_occlusion(long light) { return muzzle_on && light==500; }
-int covenant_emitter_lighting_cone(long r,float axis[3],float origin[3],float *radius)
+int object_emitter_lighting_cone(long r,float axis[3],float origin[3],float *radius)
 {
  int i;if(!directional_on||r<0||r>=8)return 0;
  for(i=0;i<3;i++){axis[i]=directional_axis[i];origin[i]=directional_origin;}
  *radius=directional_radius;return directional_on;
 }
-long covenant_emitter_lighting_occlusion_ignore(long i) { return emitter_on && i == 502 ? 42 : NONE; }
-int covenant_emitter_lighting_enabled(void) { return emitter_on; }
-int covenant_emitter_lighting_selected(long i) { return emitter_on && i == 0; }
+long object_emitter_lighting_occlusion_ignore(long i) { return emitter_on && i == 502 ? 42 : NONE; }
+int object_emitter_lighting_enabled(void) { return emitter_on; }
+int object_emitter_lighting_selected(long i) { return emitter_on && i == 0; }
 int muzzle_lighting_selected(long i) { return muzzle_on && i == 0; }
 int shield_glow_enabled(void) { return shield_on; }
 int shield_glow_selected(long i) { return shield_on && i == 0; }
@@ -156,7 +156,7 @@ static void rasterizer_xbox_bitmap_swizzle3d_long(void *d, void *s, int w, int h
 void plasma_occlusion_window(void);
 int plasma_lighting_vehicle_occlusion(long i, long *ignore) { return vehicle_on && i == 500; }
 int authored_emitter_lighting_enabled(void) { return vehicle_on; }
-int covenant_emitter_lighting_vehicle_occlusion(long light) { return vehicle_on && light == 502; }
+int object_emitter_lighting_vehicle_occlusion(long light) { return vehicle_on && light == 502; }
 #include "under_test.inc"
 /* Match the renderer's linear filtering between vertical texel centres. */
 static float filtered_height(IDirect3DVolumeTexture8 *texture, float height, float radius)

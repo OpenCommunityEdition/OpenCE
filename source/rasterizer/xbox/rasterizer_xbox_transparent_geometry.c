@@ -170,7 +170,7 @@ symbols in this file:
 #include "rasterizer/xbox/rasterizer_xbox_plasma_energy.h"
 #include "rasterizer/xbox/rasterizer_xbox_water.h"
 #include "rasterizer/xbox/shader_transparent_chicago_preprocessor.h"
-#include "needler_lighting.h" /* port: port/linux/game/needler_lighting.c */
+#include "held_weapon_lighting.h" /* port: port/linux/game/held_weapon_lighting.c */
 
 /* ---------- constants */
 

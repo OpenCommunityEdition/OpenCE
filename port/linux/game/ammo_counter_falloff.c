@@ -8,7 +8,7 @@
 #include "cseries.h"
 #include <xtl.h>
 #include "rasterizer/rasterizer_swizzle.h"
-#include "covenant_emitter_lighting.h"
+#include "object_emitter_lighting.h"
 #include "ammo_counter_falloff.h"
 #include "plasma_occlusion.h"
 #include "plasma_lighting.h"
@@ -54,7 +54,7 @@ void *ammo_counter_falloff_texture(long rasterizer, int radial, float transform[
 	D3DLOCKED_BOX box;
 	unsigned long pixels[COUNTER_COUNT];
 	int i, x, y, z;
-	int profile = covenant_emitter_lighting_cone(rasterizer, axis, origin, &radius);
+	int profile = object_emitter_lighting_cone(rasterizer, axis, origin, &radius);
 	if (!profile || radius <= 0.0f)
 		return NULL;
 	if (transform)

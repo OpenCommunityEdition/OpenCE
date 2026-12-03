@@ -123,8 +123,7 @@ symbols in this file:
 #include "rasterizer/xbox/rasterizer_xbox_draw_primitives.h"
 #include "rasterizer/xbox/rasterizer_xbox_internal.h"
 #include "rasterizer/xbox/rasterizer_xbox_models.h"
-#include "needler_lighting.h" /* port: port/linux/game/needler_lighting.c */
-#include "ammo_counter_lighting.h" /* port: port/linux/game/ammo_counter_lighting.c */
+#include "held_weapon_lighting.h" /* port: port/linux/game/held_weapon_lighting.c */
 #include "modern_shadows.h" /* port: receiver-specific shadow maps */
 #include "view_fov.h" /* port: port/linux/game/view_fov.c */
 

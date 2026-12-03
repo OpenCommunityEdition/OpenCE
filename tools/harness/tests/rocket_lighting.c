@@ -1,4 +1,5 @@
 #include "harness.h"
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
 #include <string.h>
 #define MAX(a,b) ((a) > (b) ? (a) : (b))
 typedef struct { real red, green, blue; } real_rgb_color;
@@ -8,7 +9,7 @@ enum { _object_type_projectile = 5, _object_mask_projectile = 1, _object_invisib
 struct object_datum { long definition_index; struct { short type; long flags; struct { int size; } node_matrices; real_point3d bounding_sphere_center; } object; };
 struct object_attachment_definition { struct { long group_tag, index; } type; };
 struct block { int count; };
-struct object_definition { struct { struct block attachments; } object; };
+struct object_definition { struct { struct block attachments; struct { long index; } model; } object; };
 static struct object_attachment_definition authored_attachment = {{'ligh',99}};
 #define TAG_BLOCK_GET_ELEMENT(b,i,t) (&authored_attachment)
 static struct object_definition definition;
@@ -25,6 +26,7 @@ static void object_iterator_new(struct object_iterator *i, int mask, int flags) 
 static void *object_iterator_next(struct object_iterator *i) { return ++i->index < count ? &objects[i->index] : NULL; }
 static struct object_datum *object_try_and_get(long i) { return i >= 0 && i < count ? &objects[i] : NULL; }
 static const char *tag_get_name(long i) { return name; }
+static long tag_loaded(long group, const char *tag) { return NONE; }
 static struct object_definition *object_definition_get(long i) { return &definition; }
 static short local_player_get_next(short i) { return i == NONE ? 0 : NONE; }
 static const struct observer_result *observer_get_camera(short i) { return &camera; }
@@ -54,25 +56,25 @@ int main(void)
  long held;
  for(i=0;i<10;i++) { objects[i].object.node_matrices.size=sizeof(real_matrix4x3); objects[i].object.type=5; objects[i].object.bounding_sphere_center.x=1; }
  rocket_lighting_update(); CHECK(allocs==8,"bounded eight owned lights");
- CHECK(rocket_lighting_radius(100,0,0.25f)==1.75f,"owned radius covers template");
- CHECK(rocket_lighting_radius(100,1,0.25f)==0.25f,"wrong owner keeps bounds");
- rocket_lighting_window_begin();
- for(i=0;i<8;i++) { rocket_lighting_submitted(100+i,i); CHECK(rocket_lighting_selected(i),"submitted rocket selected"); }
- CHECK(submits==8 && !rocket_lighting_selected(NONE),"only valid submissions");
- rocket_lighting_frame_end(); CHECK(disconnects==8,"owned lights disconnected before simulation");
- for(i=0;i<8;i++) CHECK(storage[i].red==0 && !rocket_lighting_selected(i),"dark and unselected between frames");
- rocket_lighting_frame_end(); CHECK(disconnects==8,"repeated frame cleanup is safe");
+ CHECK(projectile_lighting_radius(100,0,0.25f)==1.75f,"owned radius covers template");
+ CHECK(projectile_lighting_radius(100,1,0.25f)==0.25f,"wrong owner keeps bounds");
+ projectile_lighting_window_begin();
+ for(i=0;i<8;i++) { projectile_lighting_submitted(100+i,i); CHECK(projectile_lighting_selected(i),"submitted rocket selected"); }
+ CHECK(submits==8 && !projectile_lighting_selected(NONE),"only valid submissions");
+ projectile_lighting_frame_end(); CHECK(disconnects==8,"owned lights disconnected before simulation");
+ for(i=0;i<8;i++) CHECK(storage[i].red==0 && !projectile_lighting_selected(i),"dark and unselected between frames");
+ projectile_lighting_frame_end(); CHECK(disconnects==8,"repeated frame cleanup is safe");
  rocket_lighting_update(); CHECK(storage[0].connected,"reconnect before engine scene pass");
  rocket_lighting_update(); CHECK(allocs==8,"stable identities across views/frames");
  enabled=0; rocket_lighting_update(); CHECK(deletes==8,"disable releases owned lights");
  rocket_lighting_update(); CHECK(allocs==8,"disabled never allocates");
  enabled=1; count=1; rocket_lighting_update(); CHECK(allocs==9,"re-enable allocates");
  count=0; rocket_lighting_update(); CHECK(deletes==9,"expired rocket cleaned up");
- count=1; rocket_lighting_update(); held=rocket_lights[0].light_index;
+ count=1; rocket_lighting_update(); held=flight_lights[LIGHTS_PER_FAMILY].light_index;
  storage[held-100].owner=42; before=deletes;
  rocket_lighting_update(); CHECK(deletes==before && allocs==11,"stale owner never deleted or reused");
- rocket_lighting_submitted(rocket_lights[0].light_index,2);
- rocket_lighting_forget(); CHECK(!rocket_lighting_selected(2),"map/recovery forgets all handles");
+ projectile_lighting_submitted(flight_lights[LIGHTS_PER_FAMILY].light_index,2);
+ projectile_lighting_forget(); CHECK(!projectile_lighting_selected(2),"map/recovery forgets all handles");
  before=allocs; missing=1; rocket_lighting_update(); CHECK(allocs==before,"missing template fallback");
  missing=0; fail=1; rocket_lighting_update(); CHECK(allocs==before,"allocation failure fallback");
  fail=0; definition.object.attachments.count=1; rocket_lighting_update(); CHECK(allocs==before,"authored light prevents duplicate");
@@ -81,7 +83,9 @@ int main(void)
  name="weapons\\rocket launcher\\rocket"; objects[0].object.bounding_sphere_center.x=30;
  rocket_lighting_update(); CHECK(allocs==before,"distant rockets leave capacity free");
  objects[0].object.bounding_sphere_center.x=1; rocket_lighting_update();
- before=deletes; enabled=0; rocket_lighting_frame_end(); CHECK(deletes==before+1,"disable at frame end releases latest owned light");
+ before=deletes; enabled=0; projectile_lighting_frame_end(); CHECK(deletes==before+1,"disable at frame end releases latest owned light");
+ enabled=1; objects[0].object.flags=1; definition.object.model.index=NONE; before=allocs;
+ rocket_lighting_update(); CHECK(allocs==before,"hidden rockets with no model stay dark");
  return 0;
 }
 

@@ -122,7 +122,7 @@ int ambient_emitter_lighting_sample(long i,int c,struct emitter_sample *s)
  memset(&s->position,0,sizeof(s->position));s->position.x=ambient_mode==1?(real)(1+c*3):stream_x;
  return 1;
 }
-static void frame(real dt) { now+=dt;covenant_emitter_lighting_update(); }
+static void frame(real dt) { now+=dt;object_emitter_lighting_update(); }
 int main(int argc,char **argv)
 {
  long emitting_object;int i,old;real slow,fast;struct emitter_sample sample;
@@ -227,50 +227,50 @@ int main(int argc,char **argv)
  fuel_on=0;CHECK(!emitter_sample(0,0,&sample),"Hunter glow off with existing fuel-rod switch");fuel_on=1;
  names[0]="characters\\jackal\\jackal";objects[0].object.type=0;objects[0].object.parent_object_index=NONE;
  objects[0].object.maximum_body_vitality=objects[0].object.body_vitality=1;
- covenant_emitter_lighting_update();
+ object_emitter_lighting_update();
  for(i=0;i<6;i++)frame(1.0f/30);
- slow=emitters[0].strength;covenant_emitter_lighting_frame_end();
+ slow=emitters[0].strength;object_emitter_lighting_frame_end();
  CHECK(disconnects==1&&storage[0].color.blue==0,"dark and disconnected between simulation ticks");
- covenant_emitter_lighting_forget();now=0;covenant_emitter_lighting_update();
+ object_emitter_lighting_forget();now=0;object_emitter_lighting_update();
  frame(1.0f/120);CHECK(emitters[0].strength>0,"fade advances between simulation ticks");
  for(i=1;i<24;i++)frame(1.0f/120);
  fast=emitters[0].strength;CHECK(fabs(slow-fast)<0.0001,"frame-rate independent easing");
  old=allocs;frame(0);CHECK(allocs==old&&emitters[0].strength==fast,"split views do not advance fade");
  marker_x=2;frame(1.0f/120);CHECK(fabs(storage[allocs-1].position.x-2.08f)<.00001f,"rendered marker follows light");
- CHECK(covenant_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==0,"live shield light excludes its own Jackal");
- CHECK(covenant_emitter_lighting_shadow_owner(NONE,&emitting_object)==NONE,"invalid light cannot name an owner");
- shield_on=0;CHECK(covenant_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==NONE,"disabled Jackal light loses exception");shield_on=1;
- covenant_emitter_lighting_frame_end();
- CHECK(covenant_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==NONE,"frame end disconnects owner exception");frame(0);
- covenant_emitter_lighting_submitted(emitters[0].light,3);
- CHECK(covenant_emitter_lighting_selected(3),"submitted emitter selects soft path without projectile setting");
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==0,"live shield light excludes its own Jackal");
+ CHECK(object_emitter_lighting_shadow_owner(NONE,&emitting_object)==NONE,"invalid light cannot name an owner");
+ shield_on=0;CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==NONE,"disabled Jackal light loses exception");shield_on=1;
+ object_emitter_lighting_frame_end();
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==NONE,"frame end disconnects owner exception");frame(0);
+ object_emitter_lighting_submitted(emitters[0].light,3);
+ CHECK(object_emitter_lighting_selected(3),"submitted emitter selects soft path without projectile setting");
 
- CHECK(covenant_emitter_lighting_radius(emitters[0].light,.1f)==3.6f,"bounds cover full light");
+ CHECK(object_emitter_lighting_radius(emitters[0].light,.1f)==3.6f,"bounds cover full light");
  objects[0].object.shield_vitality=0;frame(1.0f/120);
  CHECK(emitters[0].strength>0&&emitters[0].strength<fast,"collapse fades instead of popping");
  for(i=0;i<120;i++)frame(1.0f/120);
  CHECK(!emitters[0].active,"collapsed light released");
  objects[0].object.shield_vitality=1;frame(.01f);frame(.01f);
  CHECK(emitters[0].strength>0&&emitters[0].strength<0.2f,"recovered shield eases back in");
- now=-1;old=deletes;covenant_emitter_lighting_update();CHECK(deletes==old+1,"clock rollback discards old light");
- objects[0].object.shield_vitality=1;count=10;covenant_emitter_lighting_update();frame(.1f);
+ now=-1;old=deletes;object_emitter_lighting_update();CHECK(deletes==old+1,"clock rollback discards old light");
+ objects[0].object.shield_vitality=1;count=10;object_emitter_lighting_update();frame(.1f);
  old=allocs;frame(.1f);CHECK(allocs==old,"stable bounded identities");
  for(i=0,old=0;i<8;i++)old+=emitters[i].active;CHECK(old==8,"eight-light cap");
- shield_on=0;covenant_emitter_lighting_frame_end();
+ shield_on=0;object_emitter_lighting_frame_end();
  for(i=0;i<8;i++)CHECK(!emitters[i].active,"disable releases all owned lights");
  shield_on=1;count=1;marker_missing=1;old=allocs;frame(.1f);CHECK(allocs==old,"missing marker remains stock");
  marker_missing=0;missing=1;frame(.1f);frame(.1f);CHECK(allocs==old,"missing template remains stock");
  missing=0;fail=1;frame(.1f);frame(.1f);CHECK(allocs==old,"allocation failure remains stock");
  fail=0;frame(.1f);frame(.1f);count=0;old=deletes;frame(.1f);CHECK(deletes==old+1,"deletion releases owned light");
- covenant_emitter_lighting_forget();CHECK(!covenant_emitter_lighting_selected(3),"map forget clears identities");
+ object_emitter_lighting_forget();CHECK(!object_emitter_lighting_selected(3),"map forget clears identities");
  shield_on=fuel_on=stationary_on=0;count=1;old=allocs;frame(.1f);
  CHECK(allocs==old,"all options off allocate nothing");
  stationary_on=1;objects[0].object.type=_object_type_scenery;names[0]="scenery\\c_field_generator\\c_field_generator";
  frame(.01f);frame(.01f);
- CHECK(covenant_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==NONE,"stationary shield is not exempted from modern shadows");
- CHECK(covenant_emitter_lighting_occlusion_ignore(emitters[0].light)==0,"stationary shield cannot occlude itself");
- CHECK(covenant_emitter_lighting_occlusion_ignore(NONE)==NONE,"unowned light has no occlusion exclusion");
- stationary_on=0;CHECK(covenant_emitter_lighting_occlusion_ignore(emitters[0].light)==NONE,"disabled source has no exclusion");
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==NONE,"stationary shield is not exempted from modern shadows");
+ CHECK(object_emitter_lighting_occlusion_ignore(emitters[0].light)==0,"stationary shield cannot occlude itself");
+ CHECK(object_emitter_lighting_occlusion_ignore(NONE)==NONE,"unowned light has no occlusion exclusion");
+ stationary_on=0;CHECK(object_emitter_lighting_occlusion_ignore(emitters[0].light)==NONE,"disabled source has no exclusion");
  objects[0].object.type=_object_type_weapon;names[0]="weapons\\assault rifle\\assault rifle";
  objects[0].object.parent_object_index=42;inventory=0;marker_x=1;
  CHECK(!emitter_sample(0,0,&sample),"ammo setting independent and off");ammo_on=1;
@@ -285,7 +285,7 @@ int main(int argc,char **argv)
  objects[0].object.parent_object_index=NONE;CHECK(!emitter_sample(0,0,&sample),"dropped counter is off");
  objects[0].object.parent_object_index=42;marker_missing=1;CHECK(!emitter_sample(0,0,&sample),"missing counter marker stays stock");marker_missing=0;
  first_person=1;frame(.01f);frame(.1f);
- CHECK(covenant_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==NONE && emitting_object==0,
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==NONE && emitting_object==0,
        "generated counter light identifies its weapon without disabling reception");
  slow=storage[emitters[0].light-100].color.blue;
  first_person=0;frame(0);
@@ -306,8 +306,8 @@ int main(int argc,char **argv)
  screen.red=screen.green=screen.blue=0;
  needler_lighting_material(&other_shader,&screen);CHECK(screen.red==0,"other materials unchanged");
  needler_lighting_material(&needle_shader,&screen);CHECK(screen.red==1&&screen.blue==.85f,"needle mask emits pink");
- frame(.01f);frame(.1f);covenant_emitter_lighting_submitted(emitters[0].light,7);
- { float axis[3],origin[3],radius;CHECK(covenant_emitter_lighting_cone(7,axis,origin,&radius)==2,"Needler uses broad exposed profile"); }
+ frame(.01f);frame(.1f);object_emitter_lighting_submitted(emitters[0].light,7);
+ { float axis[3],origin[3],radius;CHECK(object_emitter_lighting_cone(7,axis,origin,&radius)==2,"Needler uses broad exposed profile"); }
  { struct pixel_shader_definition pixel={{0xC00,0xC00}};
  needler_lighting_transparent(&core_shader,&pixel,1);CHECK(pixel.rgb_outputs[0]==0x10C00,"FP crystal RGB boosted");
  needler_lighting_transparent(&crystal_shader,&pixel,2);CHECK(pixel.rgb_outputs[1]==0x10C00,"world crystal RGB boosted");
@@ -318,15 +318,15 @@ int main(int argc,char **argv)
  }
  needler_on=0;old=deletes;frame(.01f);CHECK(deletes>old,"Needler disable releases light");
  screen.red=0;needler_lighting_material(&needle_shader,&screen);CHECK(screen.red==0,"disabled needle material stock");
- needler_on=1;screen_present=0;covenant_emitter_lighting_forget();
+ needler_on=1;screen_present=0;object_emitter_lighting_forget();
  needler_lighting_material(&needle_shader,&screen);CHECK(screen.red==0,"map change invalidates needle material cache");
  needler_on=0;ambient_mode=1;count=1;objects[0].object.type=_object_type_vehicle;
  objects[0].object.parent_object_index=NONE;names[0]="fixture vehicle";frame(.01f);frame(.1f);
  CHECK(emitters[0].active&&emitters[1].active&&emitters[0].light!=emitters[1].light,"two components retain distinct bounded identities");
- CHECK(covenant_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==0 && covenant_emitter_lighting_shadow_owner(emitters[1].light,&emitting_object)==0,"both Ghost components identify their same owner");
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==0 && object_emitter_lighting_shadow_owner(emitters[1].light,&emitting_object)==0,"both Ghost components identify their same owner");
  CHECK(storage[emitters[0].light-100].position.x==1&&storage[emitters[1].light-100].position.x==4,"component positions do not overwrite one another");
- CHECK(covenant_emitter_lighting_vehicle_occlusion(emitters[0].light)&&covenant_emitter_lighting_vehicle_occlusion(emitters[1].light),"both components request chassis blocking");
- ambient_mode=0;covenant_emitter_lighting_frame_end();CHECK(!emitters[0].active&&!emitters[1].active,"vehicle disable releases both components");
+ CHECK(object_emitter_lighting_vehicle_occlusion(emitters[0].light)&&object_emitter_lighting_vehicle_occlusion(emitters[1].light),"both components request chassis blocking");
+ ambient_mode=0;object_emitter_lighting_frame_end();CHECK(!emitters[0].active&&!emitters[1].active,"vehicle disable releases both components");
  ambient_mode=2;objects[0].object.type=_object_type_biped;frame(.01f);frame(.1f);
  stream_x=20;frame(.05f);slow=emitters[0].position.x;
  CHECK(slow>10&&slow<20,"flame centroid eases between tick positions");

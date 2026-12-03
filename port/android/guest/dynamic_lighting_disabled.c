@@ -11,12 +11,10 @@
 #include "real_math.h"
 #include "plasma_lighting.h"
 #include "plasma_model_shader.h"
-#include "rocket_lighting.h"
+#include "projectile_lighting.h"
 #include "muzzle_lighting.h"
-#include "covenant_lighting.h"
-#include "covenant_emitter_lighting.h"
-#include "ammo_counter_lighting.h"
-#include "needler_lighting.h"
+#include "object_emitter_lighting.h"
+#include "held_weapon_lighting.h"
 #include "shield_glow.h"
 #include "overshield_effect.h"
 
@@ -47,12 +45,6 @@ void plasma_falloff_end(void) {}
 void plasma_falloff_dispose(void) {}
 
 void rocket_lighting_update(void) {}
-void rocket_lighting_forget(void) {}
-void rocket_lighting_frame_end(void) {}
-void rocket_lighting_window_begin(void) {}
-void rocket_lighting_submitted(long light, long rasterizer) {}
-int rocket_lighting_selected(long rasterizer) { return FALSE; }
-float rocket_lighting_radius(long light, long object, float radius) { return radius; }
 
 void muzzle_lighting_projectile_created(long projectile, long weapon) {}
 void muzzle_lighting_shot(long weapon, short trigger) {}
@@ -68,27 +60,27 @@ long muzzle_lighting_shadow_caster(long light, long emitter_object, long first_p
 	long *excluded_shooter, long *collision_owner) { *excluded_shooter = *collision_owner = NONE; return NONE; }
 
 void covenant_lighting_update(void) {}
-void covenant_lighting_forget(void) {}
-void covenant_lighting_frame_end(void) {}
-void covenant_lighting_window_begin(void) {}
-void covenant_lighting_submitted(long light, long rasterizer) {}
-int covenant_lighting_selected(long rasterizer) { return FALSE; }
-float covenant_lighting_radius(long light, long object, float radius) { return radius; }
+void projectile_lighting_forget(void) {}
+void projectile_lighting_frame_end(void) {}
+void projectile_lighting_window_begin(void) {}
+void projectile_lighting_submitted(long light, long rasterizer) {}
+int projectile_lighting_selected(long rasterizer) { return FALSE; }
+float projectile_lighting_radius(long light, long object, float radius) { return radius; }
 float covenant_lighting_scale(const char *name) { return 0.0f; }
 void covenant_lighting_color(long object, long definition, real_rgb_color *color) {}
 int covenant_lighting_owns(long light, long object) { return FALSE; }
 
-int covenant_emitter_lighting_enabled(void) { return FALSE; }
-void covenant_emitter_lighting_update(void) {}
-long covenant_emitter_lighting_shadow_owner(long light, long *emitter_object) { *emitter_object = NONE; return NONE; }
-void covenant_emitter_lighting_frame_end(void) {}
-void covenant_emitter_lighting_forget(void) {}
-void covenant_emitter_lighting_window_begin(void) {}
-void covenant_emitter_lighting_submitted(long light, long rasterizer) {}
-int covenant_emitter_lighting_selected(long rasterizer) { return FALSE; }
-long covenant_emitter_lighting_occlusion_ignore(long light) { return NONE; }
-float covenant_emitter_lighting_radius(long light, float radius) { return radius; }
-int covenant_emitter_lighting_cone(long rasterizer, float axis[3], float origin[3], float *radius) { return 0; }
+int object_emitter_lighting_enabled(void) { return FALSE; }
+void object_emitter_lighting_update(void) {}
+long object_emitter_lighting_shadow_owner(long light, long *emitter_object) { *emitter_object = NONE; return NONE; }
+void object_emitter_lighting_frame_end(void) {}
+void object_emitter_lighting_forget(void) {}
+void object_emitter_lighting_window_begin(void) {}
+void object_emitter_lighting_submitted(long light, long rasterizer) {}
+int object_emitter_lighting_selected(long rasterizer) { return FALSE; }
+long object_emitter_lighting_occlusion_ignore(long light) { return NONE; }
+float object_emitter_lighting_radius(long light, float radius) { return radius; }
+int object_emitter_lighting_cone(long rasterizer, float axis[3], float origin[3], float *radius) { return 0; }
 
 int ammo_counter_lighting_position(long weapon, real_point3d *position, real_vector3d *direction) { return 0; }
 void ammo_counter_lighting_screen(struct shader *shader, real_rgb_color *color) {}
@@ -109,4 +101,4 @@ void shield_glow_submitted(long light, long rasterizer) {}
 boolean shield_glow_selected(long rasterizer) { return FALSE; }
 float shield_glow_radius(long light, float radius) { return radius; }
 
-int covenant_emitter_lighting_vehicle_occlusion(long light) { (void)light; return 0; }
+int object_emitter_lighting_vehicle_occlusion(long light) { (void)light; return 0; }

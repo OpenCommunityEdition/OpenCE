@@ -20,7 +20,7 @@
 #include "authored_emitter_lighting.h"
 #include "muzzle_lighting.h"
 #include "shield_glow.h"
-#include "covenant_emitter_lighting.h"
+#include "object_emitter_lighting.h"
 #include "rasterizer/rasterizer.h"
 #include "rasterizer/rasterizer_lights.h"
 #include "rasterizer/rasterizer_swizzle.h"
@@ -97,7 +97,7 @@ static unsigned long current_window;
 static long model_slots[2] = {NONE, NONE};
 static int enabled(void)
 {
-	return ((lighting_config_boolean("display.plasma_lighting") || authored_emitter_lighting_enabled() || covenant_emitter_lighting_enabled() || shield_glow_enabled()) &&
+	return ((lighting_config_boolean("display.plasma_lighting") || authored_emitter_lighting_enabled() || object_emitter_lighting_enabled() || shield_glow_enabled()) &&
 		lighting_config_boolean("display.plasma_occlusion")) ||
 		lighting_config_boolean("display.muzzle_lighting") || lighting_config_boolean("display.vehicle_lighting");
 }
@@ -472,7 +472,7 @@ static __attribute__((noinline)) struct occlusion_field *update_field(struct occ
 	trace_dy = light->position.y - field->trace_center[1];
 	trace_dz = light->position.z - field->trace_center[2];
 	vehicles = muzzle_lighting_vehicle_occlusion(field->identity) || plasma_lighting_vehicle_occlusion(field->identity, &ignore) ||
-		covenant_emitter_lighting_vehicle_occlusion(field->identity);
+		object_emitter_lighting_vehicle_occlusion(field->identity);
 	scene_revision = plasma_collision_scene_revision(&field->scene, &light->position, extent, vehicles);
 	resolution = OCC_SIZE;
 	/* Cache collision depths briefly, but project and fade at every rendered pose.
@@ -484,7 +484,7 @@ static __attribute__((noinline)) struct occlusion_field *update_field(struct occ
 		 trace_dx != 0 || trace_dy != 0 || trace_dz != 0)) || field->trace_extent != extent ||
 		trace_dx * trace_dx + trace_dy * trace_dy + trace_dz * trace_dz > extent * extent * 0.015625f)
 	{
-		if (ignore == NONE) ignore = covenant_emitter_lighting_occlusion_ignore(field->identity);
+		if (ignore == NONE) ignore = object_emitter_lighting_occlusion_ignore(field->identity);
 		trace_depths(extent, &light->position, ignore,
 			vehicles, resolution, owner, field->depths);
 		retraced = TRUE;
@@ -764,7 +764,7 @@ static __attribute__((noinline)) void *prepare_field_texture(struct occlusion_fi
 static void *field_texture(struct occlusion_field *field, int pass, long rasterizer)
 {
 	real axis[3], origin[3], radius;
-	int directional = covenant_emitter_lighting_cone(rasterizer, axis, origin, &radius);
+	int directional = object_emitter_lighting_cone(rasterizer, axis, origin, &radius);
 	if (!field)
 		return NULL;
 	/* Directional profiles can rotate without changing collision visibility.
@@ -822,9 +822,9 @@ unsigned long plasma_occlusion_view_serial(void)
 void plasma_occlusion_submit(long light, long rasterizer_index)
 {
 	if ((((lighting_config_boolean("display.plasma_lighting") || authored_emitter_lighting_enabled()) && lighting_config_boolean("display.plasma_occlusion")) ||
-		plasma_lighting_vehicle_occlusion(light, NULL) || covenant_emitter_lighting_vehicle_occlusion(light) ||
+		plasma_lighting_vehicle_occlusion(light, NULL) || object_emitter_lighting_vehicle_occlusion(light) ||
 		muzzle_lighting_selected(rasterizer_index) ||
-		((covenant_emitter_lighting_selected(rasterizer_index) || shield_glow_selected(rasterizer_index)) && lighting_config_boolean("display.plasma_occlusion"))) &&
+		((object_emitter_lighting_selected(rasterizer_index) || shield_glow_selected(rasterizer_index)) && lighting_config_boolean("display.plasma_occlusion"))) &&
 		submitted_count < OCC_SUBMITTED)
 	{
 		submitted[submitted_count].identity = light;

@@ -187,9 +187,8 @@ symbols in this file:
 #include "cache/cache_files.h" /* port: (tag_iterator: light_port_glow_definition_get) */
 #include "plasma_occlusion.h" /* port: port/linux/game/plasma_occlusion.c */
 #include "muzzle_lighting.h" /* port: port/linux/game/muzzle_lighting.c */
-#include "covenant_lighting.h" /* port: port/linux/game/covenant_lighting.c */
-#include "covenant_emitter_lighting.h" /* port: port/linux/game/covenant_emitter_lighting.c */
-#include "rocket_lighting.h" /* port: port/linux/game/rocket_lighting.c */
+#include "projectile_lighting.h" /* port: port/linux/game/projectile_lighting.c */
+#include "object_emitter_lighting.h" /* port: port/linux/game/object_emitter_lighting.c */
 #include "plasma_lighting.h" /* port: port/linux/game/plasma_lighting.c */
 #include "shield_glow.h" /* port: port/linux/game/shield_glow.c */
 
@@ -720,9 +719,8 @@ void lights_dispose(
 	void)
 {
 	muzzle_lighting_forget(); /* port: discard render-owned pulse identities */
-	covenant_lighting_forget(); /* port: discard owned Covenant light identities */
-	covenant_emitter_lighting_forget(); /* port: discard render-owned emitter identities */
-	rocket_lighting_forget(); /* port: partition and light storage are being discarded */
+	projectile_lighting_forget(); /* port: discard render-owned projectile light identities */
+	object_emitter_lighting_forget(); /* port: discard render-owned emitter identities */
 	plasma_falloff_dispose(); /* port: release optional resources on shutdown too */
 	shield_glow_reset(); /* port: discard shield and overshield render state */
 	cluster_partition_delete(&light_cluster_partition);
@@ -898,9 +896,8 @@ void lights_initialize_for_new_map(
 	void)
 {
 	muzzle_lighting_forget(); /* port: discard render-owned pulse identities */
-	covenant_lighting_forget(); /* port: discard owned Covenant light identities */
-	covenant_emitter_lighting_forget(); /* port: discard render-owned emitter identities */
-	rocket_lighting_forget(); /* port: includes light-array recovery */
+	projectile_lighting_forget(); /* port: discard render-owned projectile light identities */
+	object_emitter_lighting_forget(); /* port: discard render-owned emitter identities */
 	light_port_glow_definition = NONE - 1; /* port: (looked for again) */
 	plasma_lighting_reset(); /* port: discard render-only attachment identities */
 	plasma_falloff_dispose(); /* port: release the previous map's optional texture */
@@ -916,9 +913,8 @@ void lights_dispose_from_old_map(
 	void)
 {
 	muzzle_lighting_forget(); /* port: discard render-owned pulse identities */
-	covenant_lighting_forget(); /* port: discard owned Covenant light identities */
-	covenant_emitter_lighting_forget(); /* port: discard render-owned emitter identities */
-	rocket_lighting_forget(); /* port: no flight-light handles cross map loads */
+	projectile_lighting_forget(); /* port: discard render-owned projectile light identities */
+	object_emitter_lighting_forget(); /* port: discard render-owned emitter identities */
 	plasma_lighting_reset(); /* port: no attachment identities cross map loads */
 	plasma_falloff_dispose(); /* port: release feature-owned attenuation */
 	shield_glow_reset(); /* port: release feature state before invalidating map lights */
@@ -1107,7 +1103,7 @@ void lights_preprocess_scene(
 	lights_port_recover();
 	muzzle_lighting_update(); /* port: render-time muzzle poses and pulse fade */
 	covenant_lighting_update(); /* port: missing Covenant flight lights */
-	covenant_emitter_lighting_update(); /* port: feature-owned rendered emitter poses */
+	object_emitter_lighting_update(); /* port: feature-owned rendered emitter poses */
 	rocket_lighting_update(); /* port: create flight lights before visibility collection */
 	shield_glow_update(); /* port: port/linux/game/shield_glow.c */
 	for (light_index = data_next_index(light_data, NONE);
@@ -1923,9 +1919,8 @@ static void light_compute_bounding_sphere(
 	{
 		light_radius = shield_glow_radius(light_index, light_radius); /* port: body-sized shield bounds */
 		light_radius = muzzle_lighting_radius(light_index, light_radius); /* port: owned flash bounds */
-		light_radius = covenant_emitter_lighting_radius(light_index, light_radius); /* port: owned emitter bounds */
-		light_radius = covenant_lighting_radius(light_index, light->object_index, light_radius); /* port: owned Covenant bounds */
-		light_radius = rocket_lighting_radius(light_index, light->object_index, light_radius);
+		light_radius = object_emitter_lighting_radius(light_index, light_radius); /* port: owned emitter bounds */
+		light_radius = projectile_lighting_radius(light_index, light->object_index, light_radius); /* port: owned projectile bounds */
 		light_radius = plasma_lighting_radius(light_index, light->object_index, light_radius);
 	}
 

@@ -45,7 +45,6 @@ struct point_light_definition { real radius_modifier_upper_bound, radius, specul
 static struct point_light_definition light_definition = {1,1,2,0,2,1,1,0};
 static struct point_light_definition *light_definition_get(long i) { return &light_definition; }
 static struct light_datum *light_get(long i) { return datum_try_and_get(light_data,i); }
-float rocket_lighting_radius(long l,long o,float r) { return r; }
 static void light_compute_bounding_sphere(long i,boolean m,boolean s,boolean f,real_point3d *p,real *r);
 static void light_disconnect_from_map(long index)
 {
@@ -89,10 +88,6 @@ void muzzle_lighting_window_begin(void) {}
 void muzzle_lighting_submitted(long l,long r) {}
 int muzzle_lighting_selected(long i) { return muzzle_on && i == 20; }
 float muzzle_lighting_radius(long l,float r) { return r; }
-void rocket_lighting_frame_end(void) {}
-void rocket_lighting_window_begin(void) {}
-void rocket_lighting_submitted(long i,long r) {}
-int rocket_lighting_selected(long i) { return 0; }
 void plasma_occlusion_window(void) {}
 void plasma_occlusion_submit(long i,long r) {}
 void plasma_lighting_reset(void);
@@ -100,18 +95,18 @@ int plasma_lighting_selected(long index);
 static int falloff_disposals;
 void plasma_falloff_dispose(void) { falloff_disposals++; }
 void plasma_falloff_end(void) {}
-int covenant_emitter_lighting_enabled(void) { return emitter_on; }
-void covenant_emitter_lighting_frame_end(void) {}
-void covenant_emitter_lighting_window_begin(void) {}
-void covenant_emitter_lighting_submitted(long i,long r) {}
-int covenant_emitter_lighting_selected(long i) { return emitter_on && i == 22; }
-float covenant_emitter_lighting_radius(long l,float r) { return r; }
-void covenant_lighting_frame_end(void) {}
-void covenant_lighting_window_begin(void) {}
-void covenant_lighting_submitted(long i,long r) {}
-int covenant_lighting_selected(long i) { return 0; }
+int object_emitter_lighting_enabled(void) { return emitter_on; }
+void object_emitter_lighting_frame_end(void) {}
+void object_emitter_lighting_window_begin(void) {}
+void object_emitter_lighting_submitted(long i,long r) {}
+int object_emitter_lighting_selected(long i) { return emitter_on && i == 22; }
+float object_emitter_lighting_radius(long l,float r) { return r; }
+void projectile_lighting_frame_end(void) {}
+void projectile_lighting_window_begin(void) {}
+void projectile_lighting_submitted(long i,long r) {}
+int projectile_lighting_selected(long i) { return 0; }
 int covenant_lighting_owns(long l,long o) { return l == 21; }
-float covenant_lighting_radius(long l,long o,float r) { return r; }
+float projectile_lighting_radius(long l,long o,float r) { return r; }
 int shield_glow_enabled(void) { return shield_on; }
 long shield_glow_shadow_owner(long i) { return shield_on && i == 23 ? 0x10042 : NONE; }
 int shield_glow_selected(long i) { return shield_on && i == 23; }
@@ -122,7 +117,7 @@ float shield_glow_radius(long l,float r) { return r; }
 void authored_emitter_wing_position(long light, long object, real_point3d *position) {}
 int authored_emitter_lighting_enabled(void) { return authored_on && enabled; }
 int authored_emitter_lighting_profile(long o,long d,float *s,float *offset,int *owner_unshadowed) { *owner_unshadowed=0; if(!authored_on) return 0; if(authored_on==3) return AUTHORED_EMITTER_PLASMA_GRENADE; *s=2.2f; *offset=.02f; *owner_unshadowed=1; return 2; }
-long covenant_emitter_lighting_shadow_owner(long light, long *emitter_object) { *emitter_object = NONE; return NONE; }
+long object_emitter_lighting_shadow_owner(long light, long *emitter_object) { *emitter_object = NONE; return NONE; }
 int authored_emitter_lighting_category_enabled(int c) { return enabled; }
 #include "under_test.inc"
 
