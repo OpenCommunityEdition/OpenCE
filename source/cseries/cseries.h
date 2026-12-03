@@ -285,6 +285,13 @@ void stack_walk_disregard_symbol_names(boolean disregard);
 #define strcpy csstrcpy
 #define memcpy csmemcpy
 
+#ifdef HALO_RELEASE
+/* port: release allocations use the C heap. Keep the game's zero-size realloc convention. */
+#define match_malloc(file, line, size) malloc(size)
+#define match_free(file, line, ptr) free(ptr)
+#define match_realloc(file, line, ptr, size) debug_realloc(ptr, size, NULL, 0)
+#define realloc(ptr, size) match_realloc(__FILE__, __LINE__, ptr, size)
+#else
 #define match_malloc(file, line, size) debug_malloc(size, FALSE, MATCH_FILE(file), MATCH_LINE(line))
 #define match_free(file, line, ptr) debug_free(ptr, MATCH_FILE(file), MATCH_LINE(line))
 #define match_realloc(file, line, ptr, size) debug_realloc(ptr, size, MATCH_FILE(file), MATCH_LINE(line))
@@ -292,6 +299,7 @@ void stack_walk_disregard_symbol_names(boolean disregard);
 #define malloc(size) match_malloc(__FILE__, __LINE__, size)
 #define free(ptr) match_free(__FILE__, __LINE__, ptr)
 #define realloc(ptr, size) match_realloc(__FILE__, __LINE__, ptr, size)
+#endif
 #endif
 
 /* ---------- globals */
