@@ -2877,14 +2877,17 @@ void rasterizer_set_vertex_shader(
 }
 
 /* port: the loading screen (progress_bar.c) sets the device's vertex shader
-(the fixed-function pipeline) itself, not through these caches: after it, the
-next draw sets its vertex shader again (on the Xbox only a map's load followed
-it; the screen of a map's download is drawn over the menus, every frame) */
+(the fixed-function pipeline), render states and texture stage states
+itself, not through these caches: after it, the next draw sets its vertex
+shader again, and the smart states' shadows are the device's (on the Xbox
+only a map's load followed it; the screen of a map's download is drawn
+over the menus, every frame) */
 void rasterizer_forget_hardware_state(
 	void)
 {
 	rasterizer_state_cache.vertex_shader_index = INVALID_RASTERIZER_HARDWARE_STATE;
 	rasterizer_vertex_shader_runtime_forget();
+	SetupSmartStates();
 	return;
 }
 
@@ -3012,9 +3015,7 @@ boolean _rasterizer_initialize(
 			D3DCOLOR *palette_data;
 
 			IDirect3DDevice8_GetDeviceCaps(global_d3d_device, &global_d3d_caps);
-#ifndef HALO_PORT_DIRECT_RENDER_STATES /* port: the setters write directly to the device */
 			SetupSmartStates();
-#endif
 			palette_data = NULL;
 			result = IDirect3DDevice8_CreatePalette(global_d3d_device, D3DPALETTE_256, &d3d_palette);
 			if (success && result >= 0)
@@ -3469,7 +3470,6 @@ boolean _rasterizer_initialize(
 }
 
 /* ---------- private code */
-#ifndef HALO_PORT_DIRECT_RENDER_STATES /* port: only the original setters own shadow tables */
 void SetupSmartStates(
 	void)
 {
@@ -3508,7 +3508,6 @@ void SetupSmartStates(
 		texture_table[stage_index] = NULL;
 	return;
 }
-#endif
 
 
 void *rasterizer_get_bitmap_default_hardware_format(

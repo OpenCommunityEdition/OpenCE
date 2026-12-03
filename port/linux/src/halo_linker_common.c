@@ -102,7 +102,10 @@ HALO_COMMON(render_model_markers, 1); /* byte render_model_markers[] */
 HALO_COMMON(render_model_no_geometry, 1); /* byte render_model_no_geometry[] */
 HALO_COMMON(render_model_nodes, 1); /* byte render_model_nodes[] */
 HALO_COMMON(render_model_vertex_counts, 1); /* byte render_model_vertex_counts[] */
+HALO_COMMON(renderstate_table, 576); /* unsigned long renderstate_table[D3DRS_MAX] */
 HALO_COMMON(scenario_globals, 4); /* struct scenario_globals *scenario_globals */
+HALO_COMMON(texture_table, 32); /* D3DBaseTexture *texture_table[D3DTSS_MAXSTAGES] */
+HALO_COMMON(texturestagestate_table, 512); /* unsigned long texturestagestate_table[D3DTSS_MAXSTAGES][D3DTSS_MAX] */
 HALO_COMMON(timeout_for_endgame_sound, 28); /* long timeout_for_endgame_sound */
 HALO_COMMON(window_globals, 160); /* struct window_globals_prefix window_globals */
 
