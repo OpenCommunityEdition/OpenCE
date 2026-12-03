@@ -16,11 +16,13 @@ This document is to maintain high quality code for agents and to reduce slop.
   subsystem owns it, when it is initialised and when it is cleared.
 - Use matching program database (PDB) symbols to check original names and
   types where the build records them. Publicly available human-authored
-  source can show how a subsystem groups state and how callers use it.
-  If a recovered name or type depends on a reference, identify the build or
-  source revision. Where a field's purpose is uncertain, keep that
-  uncertainty visible. Follow the project's source provenance, licensing
-  and Xbox SDK rules when choosing references.
+  source code can show how a subsystem groups state and how callers use it.
+  Publicly available human-authored documentation, such as a format
+  specification, can explain what a field represents and which units it uses.
+  When relying on a reference, identify the build, source revision or
+  relevant section of the document. Where a field's purpose is uncertain,
+  keep that uncertainty visible. Follow the project's source provenance,
+  licensing and Xbox SDK rules when choosing references.
 - Apply this guidance to new code and to code changed for the task. Keep
   unrelated renames and restructuring out of the diff.
 
