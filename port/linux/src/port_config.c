@@ -1153,6 +1153,14 @@ static const struct config_setting config_settings[] =
 		"True: on a dedicated server, turns the gametype's riding override\n"
 		"off, so multiplayer uses network.vehicle_riding. A map's own choice\n"
 		"still wins. Changes count from the next map." },
+	{ "server.enemy_vehicle_entry", _config_boolean, "false", "HALO_SERVER_ENEMY_VEHICLE_ENTRY",
+		_environment_value, _platform_server,
+		"Allow players to enter empty seats in vehicles occupied by opponents\n"
+		"when server.enemy_vehicle_entry_override_gametype is true." },
+	{ "server.enemy_vehicle_entry_override_gametype", _config_boolean, "false",
+		"HALO_SERVER_ENEMY_VEHICLE_ENTRY_OVERRIDE_GAMETYPE", _environment_value, _platform_server,
+		"Use server.enemy_vehicle_entry in place of the gametype's ENEMY\n"
+		"VEHICLE ENTRY rule in multiplayer. Changes count from the next map." },
 	{ "server.map_vote", _config_boolean, "false", "HALO_SERVER_MAP_VOTE", _environment_value, _platform_server,
 		"As the lobby opens after a game, the players vote for the next among\n"
 		"server.map_vote_choices entries of the rotation picked at random (not\n"

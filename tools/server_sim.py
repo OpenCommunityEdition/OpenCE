@@ -230,6 +230,7 @@ SCHEMA = [
     _field("universal", "invisible", "boolean", "Players are always camouflaged"),
     _field("universal", "generic_equipment", "boolean", "Every map starts players with the same weapons"),
     _field("universal", "vehicle_riding", "boolean", "Players standing on a vehicle are carried by it", alias="riding"),
+    _field("universal", "enemy_vehicle_entry", "boolean", "Enter empty seats in vehicles occupied by opponents"),
     _field("universal", "weapon_set", "choice", "The weapons on the map", alias="weapons",
            choices=["normal", "pistols", "rifles", "plasma", "sniper", "no_sniping", "rocket_launchers", "shotguns",
                     "short_range", "human", "no_grenades", "covenant", "classic", "heavy"]),
@@ -454,6 +455,12 @@ def default_settings():
                  "turns the gametype's riding override off, so multiplayer uses network.vehicle_riding. A map's own "
                  "choice still wins. Changes count from the next map.",
                  "HALO_SERVER_VEHICLE_RIDING_OVERRIDE_GAMETYPE"),
+        _setting("server.enemy_vehicle_entry", "boolean", False, "Allow players to enter empty seats in vehicles "
+                 "occupied by opponents when server.enemy_vehicle_entry_override_gametype is true.",
+                 "HALO_SERVER_ENEMY_VEHICLE_ENTRY"),
+        _setting("server.enemy_vehicle_entry_override_gametype", "boolean", False, "Use server.enemy_vehicle_entry "
+                 "in place of the gametype's ENEMY VEHICLE ENTRY rule in multiplayer. Changes count from the next map.",
+                 "HALO_SERVER_ENEMY_VEHICLE_ENTRY_OVERRIDE_GAMETYPE"),
         _setting("server.map_vote", "boolean", False, "The players vote for the next game in the lobby.",
                  "HALO_SERVER_MAP_VOTE"),
         _setting("server.map_vote_choices", "integer", 4, "The entries a map vote offers.",

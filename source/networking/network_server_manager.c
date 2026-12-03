@@ -2031,6 +2031,8 @@ boolean network_game_server_start_network_game(
 
 		/* port: the riding decision for this game, made as it starts and sent with its settings (network_coop.c) */
 		network_game_port_vehicle_riding_start(&server->game);
+		/* port: settle enemy vehicle entry before sending the round's settings */
+		network_game_port_enemy_vehicle_entry_start(&server->game);
 		/* the settings record goes out in pieces */
 		/* port: once the settings are out, the start is sent once: a machine
 		that missed it (its connection failed, and is closed) is dropped, and

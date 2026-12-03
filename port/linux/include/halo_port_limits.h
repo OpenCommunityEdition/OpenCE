@@ -76,8 +76,10 @@ MCC conversion holds a round's start out of an allowance; a player standing
 on a vehicle rides it (a unit's state carries the deck it stands on, the map's
 riding choice has its own message: port/linux/NETCODE.md).
 Version 44: MCC package offers are automatic under Map Sharing, and a joiner
-may satisfy omitted base resources with its own validated local files. */
-#define HALO_PORT_NETWORK_VERSION 44
+may satisfy omitted base resources with its own validated local files.
+Version 45: clients and the host must agree on enemy vehicle entry when
+looking for seats and applying the host's seat assignments. */
+#define HALO_PORT_NETWORK_VERSION 45
 /* The oldest network version this build plays with. A version raised for a
 change that machines of the version before it still play with (what they
 send each other laid out as before, and nothing either side does that the
@@ -87,9 +89,10 @@ machines cannot play with raises it to the new version. 43 plays with 44:
 same; NETCODE.md, "Versions"), so a build of 44 joins a host of 43 and takes
 its machines, but not on an MCC map: a host of 44 leaves out of a package
 the base resources a machine of 43 cannot find on its own, so an MCC game
-takes no machine older than HALO_PORT_NETWORK_VERSION_OLDEST_MCC. */
-#define HALO_PORT_NETWORK_VERSION_OLDEST 43
-#define HALO_PORT_NETWORK_VERSION_OLDEST_MCC 44
+takes no machine older than HALO_PORT_NETWORK_VERSION_OLDEST_MCC. Since 45,
+all maps require 45 or later. */
+#define HALO_PORT_NETWORK_VERSION_OLDEST 45
+#define HALO_PORT_NETWORK_VERSION_OLDEST_MCC 45
 /* The version a host advertises when network.advertise_version chooses no
 other (p2p_lobby.c's network_version_advertised). A build released before
 there was a range joins only a host that advertises its own version, so
