@@ -274,6 +274,10 @@ static const struct config_setting config_settings[] =
 		"Keep the GPU programs the game links under the save root (shader_cache),\n"
 		"and load them from there next time instead of linking them again, which\n"
 		"stalls a frame on some drivers; false links each every run." },
+	{ "display.shader_warmup", _config_boolean, "false", "HALO_SHADER_WARMUP", _environment_value, _platform_desktop,
+		"Load every program in the shader cache at start-up and have the driver\n"
+		"ready each, instead of in the game's first frames that use it: a longer\n"
+		"start (seconds on slow drivers) for fewer stalls in play." },
 	{ "display.mcc_texture_prepare_mb", _config_integer, "0", "HALO_MCC_TEXTURE_PREPARE_MB", _environment_value, _platform_desktop,
 		"MCC only: prepare large non-paletted textures during loading, within\n"
 		"this estimated GPU memory budget in MiB (0 disables, maximum 512).\n"
