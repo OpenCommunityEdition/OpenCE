@@ -10,7 +10,7 @@
 #define MCC_SHARE_STAGE_H
 #include <stdint.h>
 #include <stdio.h>
-#include "mcc_sha256.h"
+#include "../src/sha256.h"
 
 #define MCC_SHARE_STAGE_FILES 168
 #define MCC_SHARE_LEAF_SIZE 128
@@ -123,7 +123,7 @@ struct mcc_share_stage {
     int current;                      /* the file being written */
     uint32_t written;                 /* bytes of it written */
     uint32_t total, done;             /* every file's bytes, and written so far */
-    struct mcc_sha256 hash;
+    struct sha256 hash;
     FILE *stream;
     /* Optional private identity job; release before any owned file cleanup.
      * The session binds this after begin and retains it through publication. */

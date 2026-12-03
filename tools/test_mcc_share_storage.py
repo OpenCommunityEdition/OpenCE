@@ -57,9 +57,9 @@ static FILE *refuse_native(char const *p){(void)p;native_attempts++;return NULL;
  * exercises the mandatory successful-verification boundary and actual files. */
 static int verified(void *user,char const *path){(void)user;(void)path;return 1;}
 static void entry(struct mcc_share_file *file,int kind,char const *leaf,char const *text){
- struct mcc_sha256 hash;
+ struct sha256 hash;
  memset(file,0,sizeof(*file));file->kind=(uint8_t)kind;strcpy(file->leaf,leaf);file->size=(uint32_t)strlen(text);
- mcc_sha256_begin(&hash);mcc_sha256_add(&hash,text,(int)file->size);mcc_sha256_end(&hash,file->sha256);
+ sha256_begin(&hash);sha256_add(&hash,text,(int)file->size);sha256_end(&hash,file->sha256);
 }
 static void show(struct mcc_share_storage_item const *item){
  printf("%s\t%u\t%llu\t%s\t%s\t%s\t%s\n",item->folder,item->files,
@@ -181,7 +181,7 @@ def storage_tool(tmp_path_factory):
     source.write_text(DRIVER + "\n" + parser)
     filesystem = ROOT / "port/windows/src/win32_files.c" if sys.platform == "win32" else SRC / "posix_files.c"
     sources = [source, GAME / "mcc_share_storage.c", GAME / "mcc_share_stage.c",
-               GAME / "mcc_share_rules.c", GAME / "mcc_package.c", GAME / "mcc_sha256.c",
+               GAME / "mcc_share_rules.c", GAME / "mcc_package.c", SRC / "sha256.c",
                SRC / "posix_mcc_share.c", filesystem]
     if os.environ.get("MCC_SHARE_STORAGE_SANITIZE"):
         compiler = shutil.which("clang")

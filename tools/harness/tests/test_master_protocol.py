@@ -242,6 +242,8 @@ def crypto_includes():
         ("monocypher-ed25519.h", read("port/third_party/monocypher/monocypher-ed25519.h")),
         ("monocypher.inc", read("port/third_party/monocypher/monocypher.c")),
         ("monocypher_ed25519.inc", read("port/third_party/monocypher/monocypher-ed25519.c")),
+        ("sha256.h", read("port/linux/src/sha256.h")),
+        ("sha256.inc", read("port/linux/src/sha256.c")),
         ("p2p_crypto.inc", read("port/linux/src/p2p_crypto.c")),
         ("jsmn.h", read("port/third_party/jsmn/jsmn.h")),
         ("server_json.h", read("port/linux/src/server_json.h")),
