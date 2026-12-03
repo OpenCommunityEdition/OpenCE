@@ -31,7 +31,7 @@ A client sends its line to the host (_distributed_message_chat_up,
 reliably), which takes it only from the client's own stream, from one of
 that machine's players, at most CHAT_BURST lines at once and one each
 CHAT_REFILL_MILLISECONDS after (a machine new to its slot starting afresh),
-its text cut to printable ASCII ("|", which the game's text drawing takes
+its text checked as UTF-8 ("|", which the game's text drawing takes
 for the start of a code, becomes "?"). The host
 sends it on to every machine that hears it (_distributed_message_chat_down,
 reliably): all of them, a team's line only those with a player of the
@@ -89,6 +89,7 @@ to no one, and the host's notices say what came of it.
 #include "text/draw_string.h"
 #include "text/font_group.h"
 #include "text/text_group.h"
+#include "text/unicode.h"
 #include "network_distributed.h"
 #include "network_votekick.h"
 #include "network_voice.h"
@@ -409,12 +410,67 @@ static boolean chat_off_noticed;
 
 /* ---------- the rules (pure: tools/harness/tests/chat_logic.c) */
 
-/* what another machine sent, or the keyboard typed, as a line's text: at most
-CHAT_TEXT_SIZE - 1 characters, to the source's end or source_size (what
-another machine sent need not be ended), printable ASCII but "|" ("?" for
-anything else: the game's text drawing takes a "|" for the start of a code,
-and one at the end reads past it, draw_string.c), without the spaces it
-begins and ends with; its length */
+/* the size of a complete UTF-8 character, or zero for an invalid sequence */
+static short chat_utf8_character(char const *source, long available, unsigned long *code)
+{
+	unsigned char const *bytes = (unsigned char const *)source;
+	unsigned long value;
+	unsigned long minimum;
+	short size, index;
+
+	if (available <= 0)
+		return 0;
+	value = bytes[0];
+	if (value < 0x80)
+	{
+		*code = value;
+		return 1;
+	}
+	if (value >= 0xC2 && value <= 0xDF)
+	{
+		size = 2;
+		minimum = 0x80;
+		value &= 0x1F;
+	}
+	else if (value >= 0xE0 && value <= 0xEF)
+	{
+		size = 3;
+		minimum = 0x800;
+		value &= 0x0F;
+	}
+	else if (value >= 0xF0 && value <= 0xF4)
+	{
+		size = 4;
+		minimum = 0x10000;
+		value &= 0x07;
+	}
+	else
+		return 0;
+	if (available < size)
+		return 0;
+	for (index = 1; index < size; index++)
+	{
+		if ((bytes[index] & 0xC0) != 0x80)
+			return 0;
+		value = (value << 6) | (bytes[index] & 0x3F);
+	}
+	if (value < minimum || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF))
+		return 0;
+	*code = value;
+	return size;
+}
+
+/* the renderer treats '|' as markup; a chat line also has no controls,
+explicit line breaks or directional formatting */
+static boolean chat_text_character_allowed(unsigned long code)
+{
+	return code >= ' ' && code != '|' && !(code >= 0x7F && code <= 0x9F) &&
+		!(code >= 0x2028 && code <= 0x202E) && !(code >= 0x2066 && code <= 0x2069) &&
+		code != 0x061C && code != 0x200E && code != 0x200F;
+}
+
+/* a whole line from a bounded source, with invalid text replaced and
+spaces trimmed; the limit is in bytes, without splitting a character */
 static short chat_text_clean(
 	char *destination,
 	char const *source,
@@ -423,15 +479,21 @@ static short chat_text_clean(
 	short length = 0;
 	short index;
 
-	for (index = 0; index < source_size && source[index] && length < CHAT_TEXT_SIZE - 1; index++)
+	for (index = 0; index < source_size && source[index] && length < CHAT_TEXT_SIZE - 1;)
 	{
-		char character = source[index];
+		unsigned long code;
+		short size = chat_utf8_character(source + index, source_size - index, &code);
 
-		if (character < ' ' || character > '~' || character == '|')
-			character = '?';
-		if (character == ' ' && length == 0)
-			continue;
-		destination[length++] = character;
+		if (!size || !chat_text_character_allowed(code))
+			destination[length++] = '?';
+		else if (code != ' ' || length)
+		{
+			if (size > CHAT_TEXT_SIZE - 1 - length)
+				break;
+			csmemcpy(destination + length, source + index, size);
+			length += size;
+		}
+		index += size ? size : 1;
 	}
 	while (length > 0 && destination[length - 1] == ' ')
 		length--;
@@ -439,18 +501,28 @@ static short chat_text_clean(
 	return length;
 }
 
-/* the typed text (or pasted) added to a line, as far as it holds: printable
-ASCII but "|" only (chat_text_clean), the rest left out */
+/* typed or pasted text, with disallowed characters left out */
 static void chat_text_append(
 	char *text,
 	char const *typed)
 {
 	short length = (short)csstrlen(text);
+	long available = csstrlen(typed);
 
-	for (; *typed && length < CHAT_TEXT_SIZE - 1; typed++)
+	while (available && length < CHAT_TEXT_SIZE - 1)
 	{
-		if (*typed >= ' ' && *typed <= '~' && *typed != '|')
-			text[length++] = *typed;
+		unsigned long code;
+		short size = chat_utf8_character(typed, available, &code);
+
+		if (size && chat_text_character_allowed(code))
+		{
+			if (size > CHAT_TEXT_SIZE - 1 - length)
+				break;
+			csmemcpy(text + length, typed, size);
+			length += size;
+		}
+		typed += size ? size : 1;
+		available -= size ? size : 1;
 	}
 	text[length] = 0;
 }
@@ -1151,13 +1223,23 @@ static void chat_filter_star(
 	unsigned char const *marked,
 	long length)
 {
-	long index;
+	long read = 0, written = 0, index = 0;
 
-	for (index = 0; index < length && text[index]; index++)
+	while (read < length && text[read])
 	{
-		if (marked[index] && text[index] != ' ')
-			text[index] = '*';
+		unsigned long code;
+		short size = chat_utf8_character(text + read, length - read, &code);
+		long end = read + (size ? size : 1);
+
+		if (marked[index++] && text[read] != ' ')
+			text[written++] = '*';
+		else
+			while (read < end)
+				text[written++] = text[read++];
+		read = end;
 	}
+	if (written < length)
+		text[written] = 0;
 }
 
 /* (the host) the filter's mode, off but on a dedicated server */
@@ -1167,25 +1249,33 @@ static short chat_filter_mode_now(
 	return halo_server_mode() ? chat_filter_mode(config_string("server.chat_filter")) : _chat_filter_off;
 }
 
-/* which characters of an ASCII text are the filter's words, marked in
-marked (as long as the text); how many */
+/* which characters of the line are the filter's words, one mark per
+decoded character */
 static long chat_filter_marks(
 	char const *text,
 	unsigned char *marked)
 {
 	unsigned short units[CHAT_TEXT_SIZE];
 	unsigned char levels[NUMBER_OF_TEXT_FILTER_GROUPS];
-	long length;
+	long length = 0;
+	long remaining = csstrlen(text);
 
-	for (length = 0; length < CHAT_TEXT_SIZE && text[length]; length++)
-		units[length] = (unsigned char)text[length];
+	while (remaining && length < CHAT_TEXT_SIZE)
+	{
+		unsigned long code;
+		short size = chat_utf8_character(text, remaining, &code);
+
+		units[length++] = size && code <= 0xFFFF ? (unsigned short)code : 0xFFFD;
+		text += size ? size : 1;
+		remaining -= size ? size : 1;
+	}
 	if (!length)
 		return 0;
 	levels[_text_filter_slurs] = chat_filter_level(config_string("server.chat_filter_slurs"));
 	levels[_text_filter_swearing] = chat_filter_level(config_string("server.chat_filter_swearing"));
 	levels[_text_filter_insults] = chat_filter_level(config_string("server.chat_filter_insults"));
 	levels[_text_filter_own] = _text_filter_off;
-	return text_filter_censor(units, length, TRUE, levels, marked);
+	return text_filter_censor(units, length, FALSE, levels, marked);
 }
 
 boolean network_chat_name_blocked(
@@ -1318,7 +1408,7 @@ static void chat_add_line(
 		game_engine_has_teams() && player->team_index == 0 ? _chat_color_red : _chat_color_blue;
 	line->channel = channel;
 	line->hearers = chat_local_hearers(player, player_index, channel);
-	/* (debug.txt has the lines, in ASCII) */
+	/* (the player's name keeps the log's ASCII spelling) */
 	chat_player_name_ascii(player, name);
 	error(_error_log, "chat%s: %s: %s", channel == _chat_channel_team ? " (team)" :
 		channel == _chat_channel_vehicle ? " (vehicle)" : "", name, line->text);
@@ -1861,6 +1951,10 @@ void network_chat_host_notice(
 		{
 			long space;
 
+			while (end > start && ((unsigned char)text[end] & 0xC0) == 0x80)
+				end--;
+			if (end == start)
+				end = start + CHAT_TEXT_SIZE - 1;
 			for (space = end; space > start && text[space] != ' '; space--)
 				;
 			if (space > start)
@@ -1913,6 +2007,9 @@ static void chat_input_begin(
 static void chat_input_end(
 	void)
 {
+#ifdef HALO_WINDOWS
+	platform_chat_ime_set(FALSE);
+#endif
 	if (chat_input.system_keyboard)
 		halo_chat_system_keyboard(FALSE);
 	chat_input.system_keyboard = FALSE;
@@ -1929,9 +2026,48 @@ static void chat_input_delete(
 {
 	short length = (short)csstrlen(chat_input.text);
 
-	if (length)
-		chat_input.text[length - 1] = 0;
+	if (!length)
+		return;
+	while (--length > 0 && ((unsigned char)chat_input.text[length] & 0xC0) == 0x80)
+		;
+	chat_input.text[length] = 0;
 }
+
+static void chat_input_paste(void)
+{
+	char clipboard[CHAT_TEXT_SIZE];
+
+	if (platform_clipboard_get(clipboard, sizeof(clipboard)))
+		chat_text_append(chat_input.text, clipboard);
+}
+
+#ifdef HALO_WINDOWS
+static void chat_ime_update(void)
+{
+	enum halo_chat_ime_action action;
+	char text[CHAT_TEXT_SIZE];
+
+	while (chat_input.active && platform_chat_ime_next(&action, text, sizeof(text)))
+	{
+		switch (action)
+		{
+		case _chat_ime_text: chat_text_append(chat_input.text, text); break;
+		case _chat_ime_submit:
+			chat_send(chat_input.channel, chat_input.text, TRUE, TRUE);
+			chat_input_end();
+			break;
+		case _chat_ime_cancel: chat_input_end(); break;
+		case _chat_ime_channel:
+			chat_input.channel = (short)((chat_input.channel + 1) % NUMBER_OF_CHAT_CHANNELS);
+			break;
+		case _chat_ime_delete: chat_input_delete(); break;
+		case _chat_ime_older: chat_scroll = (short)(chat_scroll + CHAT_PAGE_LINES); break;
+		case _chat_ime_newer: chat_scroll = (short)(chat_scroll - CHAT_PAGE_LINES); break;
+		case _chat_ime_paste: chat_input_paste(); break;
+		}
+	}
+}
+#endif
 
 /* the on-screen keyboard's key picked pressed: its character typed; or
 capitals, the page, a space, a delete, or the line sent */
@@ -2134,6 +2270,9 @@ void network_chat_update(
 	short port, requested_port = NONE, requested_channel = _chat_channel_everyone;
 	unsigned int chat_mask = (1u << PAD_CHAT) | (1u << PAD_TEAM_CHAT) | (1u << PAD_VEHICLE_CHAT);
 	struct key_stroke key;
+#ifdef HALO_WINDOWS
+	boolean ime = FALSE;
+#endif
 
 	/* Drain every port even while typing, so another player's press is not
 	 * replayed after this line closes. Keyboard and touch keep their path. */
@@ -2227,7 +2366,13 @@ void network_chat_update(
 				}
 			}
 			else if (pressed)
+			{
 				chat_input_begin(TEST_FLAG(pressed, HALO_KEYBOARD_CHAT) ? _chat_channel_everyone : _chat_channel_team, NONE, FALSE);
+#ifdef HALO_WINDOWS
+				if (chat_input.active)
+					platform_chat_ime_set(TRUE);
+#endif
+			}
 			else
 			{
 				chat_input_begin(requested_channel, requested_port, requested_port != NONE);
@@ -2240,13 +2385,30 @@ void network_chat_update(
 	chat_actions_held = 0;
 	/* (the console, opened over it, takes the keys) */
 	if (console_is_active())
+	{
+#ifdef HALO_WINDOWS
+		platform_chat_ime_set(FALSE);
+#endif
 		return;
+	}
+#ifdef HALO_WINDOWS
+	if (!chat_keyboard.open && !chat_input.system_keyboard)
+	{
+		ime = platform_chat_ime_set(TRUE);
+		if (ime)
+			chat_ime_update();
+	}
+#endif
 	if (chat_keyboard.open)
 		chat_keyboard_update(pad_pressed, pad);
 	else if (chat_input.system_keyboard)
 		chat_system_keyboard_update();
 	while (chat_input.active && input_get_key(&key))
 	{
+#ifdef HALO_WINDOWS
+		if (ime)
+			continue;
+#endif
 		switch (key.key_code)
 		{
 		case _key_escape:
@@ -2278,10 +2440,8 @@ void network_chat_update(
 			/* (Ctrl+V pastes; Ctrl with another key types nothing) */
 			if (TEST_FLAG(key.modifier_flags, CHAT_KEY_MODIFIER_CONTROL_BIT))
 			{
-				char clipboard[CHAT_TEXT_SIZE];
-
-				if (key.key_code == _key_v && platform_clipboard_get(clipboard, sizeof(clipboard)))
-					chat_text_append(chat_input.text, clipboard);
+				if (key.key_code == _key_v)
+					chat_input_paste();
 			}
 			else if (key.ascii_code >= ' ' && key.ascii_code <= '~')
 			{
@@ -2407,6 +2567,77 @@ static void chat_text_color(
 	result->blue = 0.87f;
 }
 
+#ifdef HALO_WINDOWS
+/* the system font and regular HUD font share their baseline and the same
+advances for measuring and drawing mixed lines */
+static short chat_windows_string(rectangle2d const *bounds, wchar_t const *text,
+	short count, real_argb_color const *color)
+{
+	wchar_t part[2 * CHAT_TEXT_SIZE];
+	struct rasterizer_chat_character system_characters[NUMBEROF(part)];
+	rectangle2d run = *bounds;
+	long font_index = draw_string_get_font();
+	short index = 0, system_count = 0;
+
+	while (index < count)
+	{
+		short length = 0;
+		rectangle2d measure = run;
+		rectangle2d text_bounds, cursor_bounds;
+
+		while (index < count)
+		{
+			word code = (word)text[index];
+
+			if (code >= 0x80 && rasterizer_chat_character_width(font_index, code))
+				break;
+			part[length++] = code < 0x80 ? (wchar_t)code : L'?';
+			index++;
+		}
+		if (length)
+		{
+			part[length] = 0;
+			if (color)
+				rasterizer_draw_unicode_string(&run, NULL, NULL, 0, part);
+			measure.x1 = measure.y1 = SHORT_MAX;
+			draw_unicode_string_compute_bounds(&measure, part, &text_bounds, &cursor_bounds);
+			run.x0 = cursor_bounds.x0;
+		}
+		if (index < count)
+		{
+			word code = (word)text[index++];
+
+			if (color)
+			{
+				system_characters[system_count].code = code;
+				system_characters[system_count++].x = run.x0;
+			}
+			run.x0 += rasterizer_chat_character_width(font_index, code);
+		}
+	}
+	if (system_count)
+		rasterizer_draw_chat_characters(font_index, bounds, system_characters, system_count, color);
+	return (short)(run.x0 - bounds->x0);
+}
+#endif
+
+static void chat_draw_string(rectangle2d const *bounds, wchar_t const *text, real_argb_color const *color)
+{
+#ifdef HALO_WINDOWS
+	short index, count = (short)ustrlen(text);
+
+	for (index = 0; index < count; index++)
+	{
+		if ((word)text[index] >= 0x80)
+		{
+			chat_windows_string(bounds, text, count, color);
+			return;
+		}
+	}
+#endif
+	rasterizer_draw_unicode_string(bounds, NULL, NULL, 0, text);
+}
+
 /* a string's soft shadow, down and right of it: copies in a translucent
 black about its offset, which add up to a dark middle with a soft edge (the
 text's own shadow, a hard copy a unit down and right, is not drawn) */
@@ -2442,7 +2673,7 @@ static void chat_draw_shadow(
 		color.red = color.green = color.blue = 0.0f;
 		offset_rectangle2d(&shadow_bounds, copies[index].x, copies[index].y);
 		draw_string_set_draw_mode(font_index, NONE, 0 /* left */, 0, &color);
-		rasterizer_draw_unicode_string(&shadow_bounds, NULL, NULL, 0, string);
+		chat_draw_string(&shadow_bounds, string, &color);
 	}
 }
 
@@ -2463,6 +2694,15 @@ static short chat_string_width(
 	part[index] = 0;
 	if (!index)
 		return 0;
+#ifdef HALO_WINDOWS
+	{
+		short character;
+
+		for (character = 0; character < index; character++)
+			if ((word)part[character] >= 0x80)
+				return chat_windows_string(bounds, part, index, NULL);
+	}
+#endif
 	draw_unicode_string_compute_bounds(bounds, part, &text_bounds, &cursor_bounds);
 	return (short)(cursor_bounds.x0 - bounds->x0);
 }
@@ -2583,12 +2823,12 @@ static void chat_draw_row(
 	if (name && name[0])
 	{
 		draw_string_set_draw_mode(font_index, NONE, 0 /* left */, 0, name_color);
-		rasterizer_draw_unicode_string(bounds, NULL, NULL, 0, name);
+		chat_draw_string(bounds, name, name_color);
 	}
 	if (text[0])
 	{
 		draw_string_set_draw_mode(font_index, NONE, 0 /* left */, 0, text_color);
-		rasterizer_draw_unicode_string(&text_bounds, NULL, NULL, 0, text);
+		chat_draw_string(&text_bounds, text, text_color);
 	}
 	rasterizer_text_set_shadow_color(0);
 }
@@ -2626,18 +2866,26 @@ static void chat_draw_layout(
 	}
 }
 
-/* a line's text (ASCII) as drawn, at most size with its end; its length */
+/* a line's UTF-8 text as drawn by the game's 16-bit text routines */
 static short chat_line_text(
 	char const *text,
 	wchar_t *drawn,
 	short size)
 {
-	short index;
+	short length = 0;
+	long remaining = csstrlen(text);
 
-	for (index = 0; text[index] && index < size - 1; index++)
-		drawn[index] = (wchar_t)(unsigned char)text[index];
-	drawn[index] = 0;
-	return index;
+	while (remaining && length < size - 1)
+	{
+		unsigned long code;
+		short bytes = chat_utf8_character(text, remaining, &code);
+
+		drawn[length++] = bytes && code <= 0xFFFF ? (wchar_t)code : L'?';
+		text += bytes ? bytes : 1;
+		remaining -= bytes ? bytes : 1;
+	}
+	drawn[length] = 0;
+	return length;
 }
 
 /* a string as streamer mode shows it (text_filter.c), in place, at most size
@@ -2852,6 +3100,21 @@ void network_chat_draw(
 		short start = 0;
 
 		length = chat_line_text(chat_input.text, text, CHAT_TEXT_SIZE);
+#ifdef HALO_WINDOWS
+		if (!chat_keyboard.open && !chat_input.system_keyboard)
+		{
+			char composition[CHAT_TEXT_SIZE];
+			char preview[CHAT_TEXT_SIZE];
+
+			platform_chat_ime_preview(composition, sizeof(composition));
+			if (composition[0])
+			{
+				csmemcpy(preview, chat_input.text, sizeof(preview));
+				chat_text_append(preview, composition);
+				length = chat_line_text(preview, text, CHAT_TEXT_SIZE);
+			}
+		}
+#endif
 		text[length] = (now / CHAT_CARET_MILLISECONDS) % 2 == 0 ? '_' : ' ';
 		text[length + 1] = 0;
 		chat_color(_chat_color_blue, 1.0f, &color);

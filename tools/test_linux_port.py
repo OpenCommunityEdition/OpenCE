@@ -628,6 +628,7 @@ RIDING_SOURCES = {
 }
 RIDING_CHECKS = {}
 RIDING_CONTROLS = {}
+RIDING_VERSION_DEFINE = re.compile(r"^#define HALO_PORT_NETWORK_VERSION (\d+)$", re.M)
 
 
 def riding_sources():
@@ -641,12 +642,14 @@ def riding_function(text, name):
 
 
 def riding_version_check(text):
-    assert re.search(r"#define HALO_PORT_NETWORK_VERSION 44\b", text["limits"])
+    # The riding messages were introduced in version 43.
+    version = RIDING_VERSION_DEFINE.search(text["limits"])
+    assert version and int(version.group(1)) >= 43
 
 
 RIDING_CHECKS["version"] = riding_version_check
-RIDING_CONTROLS["version-lowered"] = ("limits", None, "#define HALO_PORT_NETWORK_VERSION 44",
-                                      "#define HALO_PORT_NETWORK_VERSION 43", "version")
+RIDING_CONTROLS["version-lowered"] = ("limits", None, RIDING_VERSION_DEFINE,
+                                      "#define HALO_PORT_NETWORK_VERSION 42", "version")
 
 RIDING_MCC_GUARD = "\tif (mcc_script_effects_host_movement())\n\t\treturn;\n"
 
@@ -723,6 +726,8 @@ def test_riding_network_wiring_control(control):
     owner, scope, before, after, check = RIDING_CONTROLS[control]
     text = riding_sources()
     body = riding_function(text[owner], scope) if scope else text[owner]
+    if isinstance(before, re.Pattern):
+        before = before.search(body).group(0)
     text[owner] = text[owner].replace(body, mutated(body, before, after), 1)
     if control == "riding-before-mcc-guard":
         text["network"] = text["network"].replace(
