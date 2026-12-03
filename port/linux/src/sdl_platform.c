@@ -64,6 +64,9 @@ static unsigned char mouse_buttons_pressed[PLATFORM_MOUSE_BUTTON_COUNT];
 /* the menus' pointer (platform_ui_pointer_set_active), under input_lock */
 static struct platform_ui_pointer ui_pointer;
 static float ui_pointer_wheel;
+#ifndef HALO_WEB
+static int menu_has_direct_touch;
+#endif
 #endif
 static pthread_mutex_t input_lock = PTHREAD_MUTEX_INITIALIZER;
 /* rebinding (platform_binding_capture_begin), under input_lock: waiting for
@@ -2684,6 +2687,21 @@ int platform_binding_capture_poll(int *input)
 	return result;
 }
 
+/* A touch-only player needs the return action even after the controller
+hint has faded. Android and the browser report hardware to the guest. */
+int platform_menu_has_touchscreen(void)
+{
+#ifdef HALO_ANDROID
+	extern int host_touch_devices(void);
+	return host_touch_devices() & 1;
+#elif defined(HALO_WEB)
+	extern int web_has_touchscreen(void);
+	return web_has_touchscreen();
+#else
+	return menu_has_direct_touch;
+#endif
+}
+
 #ifndef HALO_ANDROID
 /* ---------- the menus' pointer */
 
@@ -2713,6 +2731,21 @@ void platform_ui_pointer_set_active(BOOL active)
 	{
 		int width, height;
 
+#ifndef HALO_WEB
+		int count = 0, index;
+		SDL_TouchID *devices = SDL_GetTouchDevices(&count);
+
+		menu_has_direct_touch = FALSE;
+		for (index = 0; devices && index < count; index++)
+		{
+			if (devices[index] != SDL_MOUSE_TOUCHID && SDL_GetTouchDeviceType(devices[index]) == SDL_TOUCH_DEVICE_DIRECT)
+			{
+				menu_has_direct_touch = TRUE;
+				break;
+			}
+		}
+		SDL_free(devices);
+#endif
 		SDL_GetWindowSize(platform_window, &width, &height);
 		SDL_WarpMouseInWindow(platform_window, width * 0.5f, height * 0.5f);
 		pthread_mutex_lock(&input_lock);

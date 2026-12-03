@@ -225,7 +225,10 @@ static const struct config_setting config_settings[] =
 		"on the Xbox, or 256, 512 or 1024 for smoother edges, as soft." },
 	{ "display.menus", _config_string, "\"pc\"", "HALO_MENUS", _environment_value, _platform_all,
 		"The menus: \"pc\" for the PC version's main menu (port/assets/menus,\n"
-		"and a menus folder here for your own), \"xbox\" for the Xbox's." },
+		"and a menus folder here for your own), \"xbox\" for the Xbox's, which\n"
+		"have no server browser, internet play or the port's settings screens.\n"
+		"Video Setup's MAIN MENU sets it, and Y (Tab) on the Xbox's main menu\n"
+		"sets \"pc\"; the menus switch at the main menu." },
 	{ "display.menu_language", _config_string, "\"maps\"", "HALO_MENU_LANGUAGE", _environment_value, _platform_all,
 		"The PC menus' language: \"maps\" for the language of the Custom Edition\n"
 		"whose loc.map is in custom_maps (as that edition shows them; English\n"
