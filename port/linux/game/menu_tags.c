@@ -2678,11 +2678,8 @@ void menu_tags_loaded(
 	boolean game_map = strcmp(map_name, "ui") != 0;
 	boolean campaign = game_map && full_screen_campaign_map();
 	boolean coop = game_map && network_coop_campaign_map();
+	boolean pc_menus = menu_switch_pc_for_map(!game_map);
 
-	/* (ui.map's menus, which menu_switch.c switches from at the main menu
-	once display.menus chooses the others) */
-	if (!game_map)
-		menu_switch_ui_loaded(menu_tags_pc_chosen());
 	/* MCC owns its pause menus and uses these native Settings screens.
 	Do not patch embedded MCC campaign widgets. */
 	if (mcc_cache_tags_loaded())
@@ -2698,7 +2695,7 @@ void menu_tags_loaded(
 	campaign's too, single player's or network co-op's, which also gets
 	FRIENDLY FIRE) */
 	if ((game_map && tag_loaded('Soul', MULTIPLAYER_COLLECTION) == NONE && !campaign) ||
-		!menu_tags_pc_chosen())
+		!pc_menus)
 	{
 		return;
 	}

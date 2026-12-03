@@ -22,7 +22,8 @@ def generated(fault=None):
     return (('under_test_types.inc', types), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['pc_loaded_stays', 'xbox_y', 'video_setup', 'not_now', 'line_fades', 'click'])
+@pytest.mark.parametrize('case', ['pc_loaded_stays', 'xbox_y', 'video_setup', 'not_now', 'line_fades', 'click',
+                                  'campaign_transition', 'touch_return'])
 def test_case(case):
     status, output = run(build('menu_switch', generated()), case)
     assert status == 0, output
@@ -31,7 +32,7 @@ def test_case(case):
 @pytest.mark.parametrize('fault,case', [
     # (the choice ui.map was loaded with not taken as display.menus' now: the
     # PC version's menus loaded again every frame)
-    (('\tmenu_switch.pc_chosen = pc_menus;\n', ''), 'pc_loaded_stays'),
+    (('\t\tmenu_switch.pc_chosen = menu_switch.pc_menus;\n', ''), 'pc_loaded_stays'),
     (('state->buttons[_gamepad_analog_button_y] == 1', 'state->buttons[_gamepad_analog_button_y]'), 'xbox_y'),
     (('return definition_tag_index == menu_switch.main_menu_tag;', 'return TRUE;'), 'video_setup'),
     (('if (menu_switch_pc_chosen() == menu_switch.pc_menus)', 'if (FALSE)'), 'video_setup'),

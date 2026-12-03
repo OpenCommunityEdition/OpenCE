@@ -14,7 +14,7 @@ ui.map again, as coming back from a game does.
   added to their tags: on their main menu's screen, Y (the keyboard's Tab)
   switches to the PC version's, as does a click or tap on the line drawn at
   its bottom left that says so. The line shows for five seconds each time
-  that screen has the focus, then fades; Y works on.
+  that screen has the focus, then fades; it stays on a touchscreen.
 
 Not while a network game is on (its lobby is at the main menu too), nor
 in a game, whose Video Setup (the pause menu's SETTINGS) writes the choice
@@ -64,6 +64,7 @@ void platform_log(char const *format, ...);
 int config_write(char const *name, char const *value);
 unsigned long config_changes(void);
 boolean menu_tags_pc_chosen(void);
+int platform_menu_has_touchscreen(void);
 char const *menu_tags_main_menu_name(void);
 boolean network_game_is_active(void);
 unsigned long system_milliseconds(void);
@@ -74,6 +75,7 @@ static struct
 {
 	/* whether ui.map is loaded, and with which menus */
 	boolean ui_loaded;
+	boolean choice_initialized;
 	boolean pc_menus;
 	/* the main menu's own screen: NONE until looked up after ui.map loads */
 	long main_menu_tag;
@@ -133,6 +135,8 @@ static real menu_switch_line_alpha(
 
 	if (!menu_switch.main_menu_focused || !menu_switch_line_shown(definition_tag_index))
 		return 0.0f;
+	if (platform_menu_has_touchscreen())
+		return 1.0f;
 	elapsed = system_milliseconds() - menu_switch.main_menu_since;
 	if (elapsed >= MENU_SWITCH_LINE_MILLISECONDS)
 		return 0.0f;
@@ -152,18 +156,25 @@ static void menu_switch_choose_pc(
 
 /* ---------- public code */
 
-void menu_switch_ui_loaded(
-	boolean pc_menus)
+boolean menu_switch_pc_for_map(
+	boolean main_menu)
 {
-	menu_switch.ui_loaded = TRUE;
-	menu_switch.pc_menus = pc_menus;
+	/* A direct launch can start on a gameplay map. After that, only
+	loading ui.map commits the choice made in Video Setup. */
+	if (main_menu || !menu_switch.choice_initialized)
+	{
+		menu_switch.pc_menus = menu_tags_pc_chosen();
+		menu_switch.choice_initialized = TRUE;
+	}
+	menu_switch.ui_loaded = main_menu;
 	menu_switch.main_menu_tag = NONE;
 	menu_switch.main_menu_focused = FALSE;
-	/* (the choice ui.map was loaded with is display.menus' now) */
-	menu_switch.read_at = config_changes();
-	menu_switch.pc_chosen = pc_menus;
-
-	return;
+	if (main_menu)
+	{
+		menu_switch.read_at = config_changes();
+		menu_switch.pc_chosen = menu_switch.pc_menus;
+	}
+	return menu_switch.pc_menus;
 }
 
 boolean menu_switch_update(
@@ -217,7 +228,8 @@ void menu_switch_render(
 	if (color.alpha <= 0.0f)
 		return;
 	draw_string_set_draw_mode(tag_loaded(FONT_GROUP_TAG, "ui\\small_ui"), NONE, _menu_switch_text_left, 0, &color);
-	rasterizer_draw_string(&menu_switch_line_bounds, NULL, NULL, 0, menu_switch_line);
+	rasterizer_draw_string(&menu_switch_line_bounds, NULL, NULL, 0,
+		platform_menu_has_touchscreen() ? "PC MENUS" : menu_switch_line);
 
 	return;
 }

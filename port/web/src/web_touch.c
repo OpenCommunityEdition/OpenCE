@@ -85,6 +85,11 @@ void host_touch_rumble(unsigned int low, unsigned int high)
 		__ATOMIC_RELAXED);
 }
 
+int web_has_touchscreen(void)
+{
+	return __atomic_load_n(&web_shared[_web_has_touchscreen], __ATOMIC_RELAXED);
+}
+
 void host_touch_scene(int scene)
 {
 	__atomic_store_n(&web_shared[_web_touch_scene], scene, __ATOMIC_RELAXED);

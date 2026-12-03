@@ -26,6 +26,7 @@ window.HaloTouch = (() => {
   const STATE = 20;
   const PRESSES = 27;
   const LOOK = 44;
+  const HAS_TOUCHSCREEN = 50;
   // touch_input.c's _touch_scene_* bits
   const SCENE_KNOWN = 1;
   const SCENE_MENUS = 2;
@@ -284,6 +285,7 @@ window.HaloTouch = (() => {
     if (!module || !module._web_state || !module.HEAPU32) return;
     words = new Int32Array(module.HEAPU32.buffer);
     base = module._web_state() >> 2;
+    Atomics.store(words, base + HAS_TOUCHSCREEN, navigator.maxTouchPoints > 0 ? 1 : 0);
     overlay = element;
     overlay.textContent = '';
     for (const control of CONTROLS) {

@@ -30,6 +30,8 @@ static void rasterizer_draw_string(rectangle2d const *bounds,rectangle2d const *
 /* display.menus, as config.toml has it */
 static char menus[8]="pc";
 static unsigned long changes;
+static int touchscreen;
+int platform_menu_has_touchscreen(void){return touchscreen;}
 void platform_log(char const *format,...){(void)format;}
 int config_write(char const *name,char const *value)
 {CHECK(!strcmp(name,"display.menus"),"%s written",name);snprintf(menus,sizeof(menus),"%s",value);changes++;return TRUE;}
@@ -42,7 +44,7 @@ static unsigned long now;
 unsigned long system_milliseconds(void){return now;}
 /* ui.map loaded with display.menus' menus (menu_tags.c), as at start-up */
 static void ui_load(char const *choice)
-{snprintf(menus,sizeof(menus),"%s",choice);menu_switch_ui_loaded(menu_tags_pc_chosen());reloads=0;}
+{snprintf(menus,sizeof(menus),"%s",choice);menu_switch_pc_for_map(TRUE);reloads=0;}
 /* frames on the screen, as process_ui_widgets runs them: the reloads asked */
 static int frames(long tag,int count)
 {int index,asked=0;for(index=0;index<count;index++)asked+=menu_switch_update(tag);return asked;}
@@ -71,6 +73,21 @@ int main(int argc,char **argv)
   CHECK(frames(MAIN_MENU_TAG,3)==0,"the PC version's menus switched again");
   menu_switch_render(MAIN_MENU_TAG);
   CHECK(lines_drawn==1,"the PC version's main menu has the line");
+ } else CASE("campaign_transition") {
+  CHECK(menu_switch_pc_for_map(FALSE), "direct launch lost the configured PC menus");
+  config_write("display.menus","xbox");
+  CHECK(menu_switch_pc_for_map(FALSE), "a campaign transition applied the pending menu change");
+  CHECK(!menu_switch_pc_for_map(TRUE), "the main menu did not apply the choice");
+  CHECK(!menu_switch_pc_for_map(FALSE), "the next game lost the Xbox menu choice");
+ } else CASE("touch_return") {
+  ui_load("xbox");
+  touchscreen=TRUE;
+  frames(MAIN_MENU_TAG,1);
+  now=12000;
+  menu_switch_render(MAIN_MENU_TAG);
+  CHECK(lines_drawn==1 && line_alpha==1.0f, "the touch action timed out");
+  CHECK(menu_switch_click(MAIN_MENU_TAG,100,410), "the visible touch action rejected a tap");
+  CHECK(frames(MAIN_MENU_TAG,1)==1, "the tap did not switch to the PC menus");
  } else CASE("video_setup") {
   /* (Video Setup's OK writes xbox; Settings stays open, its profile's
   changes not saved yet; the main menu has the focus again) */
