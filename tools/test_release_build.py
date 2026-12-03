@@ -172,6 +172,149 @@ void error(long priority, const char *format, ...);
 #include "source/cseries/debug_memory.c"
 """
 
+PROFILE_TEST_C = r"""
+#define HALO_LINUX_PLATFORM_LAYER
+#define __NO_INLINE__ 1
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifndef _WIN32
+#include <strings.h>
+#define _stricmp strcasecmp
+#endif
+#define strnlen halo_test_strnlen
+#undef LONG_MAX
+#undef LONG_MIN
+#undef CHAR_MAX
+#undef CHAR_MIN
+#define __inline static __inline__
+#define _inline static __inline__
+#ifndef __int64
+#define __int64 long long
+#endif
+
+#define __REAL_MATH_H
+#define __RASTERIZER_H
+#define __RENDER_H
+#define __MAIN_H
+#define __PLAYERS_H
+#define _XTL_H
+
+struct memory_status;
+#include "source/cseries/cseries.h"
+#include "profile_host.h"
+#define __PROFILE_H
+
+typedef union { __int64 QuadPart; } LARGE_INTEGER;
+enum { MAXIMUM_WINDOWS = 4 };
+static struct { long frame_index; } render;
+static struct { __int64 vertical_blank_index; } rasterizer_globals;
+static boolean global_frame_rate_throttle = FALSE;
+static short local_player_count(void) { return 1; }
+boolean profile_graph = FALSE;
+char temporary[256];
+
+static int qpc_calls = 0;
+static __int64 fake_clock = 1000;
+static int QueryPerformanceFrequency(LARGE_INTEGER *f) { f->QuadPart = 1000000; return 1; }
+static int QueryPerformanceCounter(LARGE_INTEGER *c) { qpc_calls++; fake_clock += 100; c->QuadPart = fake_clock; return 1; }
+
+char *csprintf(char *buf, char *fmt, ...) { (void)fmt; buf[0] = 0; return buf; }
+char *csstrcpy(char *dst, const char *src) { return (char *)(memmove)(dst, src, (strlen)(src) + 1); }
+#undef memcpy
+#undef memmove
+#undef memset
+#undef strcmp
+#undef strncat
+#undef strlen
+void *csmemcpy(void *dst, const void *src, unsigned long size) { return memcpy(dst, src, size); }
+void *csmemmove(void *dst, const void *src, unsigned long size) { return memmove(dst, src, size); }
+void *csmemset(void *buf, long c, unsigned long size) { return memset(buf, c, size); }
+long csstrcmp(const char *a, const char *b) { return strcmp(a, b); }
+char *csstrncat(char *a, const char *b, unsigned long n) { return strncat(a, b, n); }
+unsigned long csstrlen(const char *s) { return (unsigned long)strlen(s); }
+#define memcpy csmemcpy
+#define memmove csmemmove
+#define memset csmemset
+#define strcmp csstrcmp
+#define strncat csstrncat
+#define strlen csstrlen
+void display_assert(char *i, char *f, long l, boolean fatal) { (void)i; (void)f; (void)l; (void)fatal; abort(); }
+void system_exit(long code) { (void)code; abort(); }
+void halt_and_catch_fire(void) { abort(); }
+#ifdef HALO_RELEASE
+void release_assert_failed(char const *i, char const *f, long l, boolean fatal) { (void)i; (void)f; (void)l; (void)fatal; abort(); }
+#endif
+
+#include "source/cseries/profile.c"
+
+int main(void)
+{
+	static struct profile_section test_section = { "test", NONE, TRUE, NONE };
+
+	profile_initialize();
+	profile_global_enable = FALSE;
+	qpc_calls = 0;
+
+	/* idle frame: zero QPC syscalls, and initialization_pending clears */
+	profile_frame_start();
+	profile_tick_start();
+	profile_tick_end();
+	profile_render_start();
+	profile_render_window_start(TRUE);
+	profile_texture_start();
+	profile_texture_end();
+	/* mid-frame flag flip must not fire texture timers on an idle frame */
+	profile_graph = TRUE;
+	profile_texture_start();
+	profile_texture_end();
+	profile_graph = FALSE;
+	profile_render_window_end();
+	profile_render_end();
+	profile_idle_start();
+	profile_idle_end();
+	profile_frame_end();
+
+	if (qpc_calls != 0) return 30;
+	if (profile_globals.initialization_pending) return 31;
+
+	/* first active frame: enter/exit must register section and balance stack_depth to 0 */
+	profile_global_enable = TRUE;
+	profile_frame_start();
+	profile_tick_start();
+	profile_enter(test_section);
+	profile_exit(test_section);
+	profile_tick_end();
+	profile_render_start();
+	profile_render_window_start(TRUE);
+	profile_texture_start();
+	profile_texture_end();
+	profile_render_window_end();
+	profile_render_end();
+	profile_frame_end();
+
+	if (profile_globals.section_count != 1) return 34;
+	if (profile_globals.stack_depth != 0) return 32;
+	if (qpc_calls == 0) return 33;
+
+	/* symmetric profile_timebase_ticks == TRUE idle path clears initialization_pending */
+	profile_initialize();
+	profile_global_enable = FALSE;
+	profile_timebase_ticks = TRUE;
+	qpc_calls = 0;
+	profile_frame_start();
+	profile_tick_start();
+	profile_tick_end();
+	profile_frame_end();
+	if (qpc_calls != 0) return 35;
+	if (profile_globals.initialization_pending) return 36;
+
+	printf("PASS\n");
+	return 0;
+}
+"""
+
+
 def _compiler():
     for name in ("clang", "cc", "gcc"):
         found = shutil.which(name)
@@ -224,3 +367,29 @@ def test_release_assert_and_debug_memory_behavior(tmp_path, release):
     assert "PASS" in run.stdout
 
 
+@pytest.mark.parametrize("release", [True, False])
+def test_profile_idle_latch_and_first_active_frame(tmp_path, release):
+    compiler = _compiler()
+    if not compiler:
+        pytest.skip("no C compiler available")
+    src = tmp_path / "profile_check.c"
+    src.write_text(PROFILE_TEST_C, encoding="utf-8")
+    exe = _exe_path(tmp_path, "profile_check_rel" if release else "profile_check_dbg")
+
+    # Provide real profile.h without 32-bit pointer offset static asserts so the
+    # real source/cseries/profile.c compiles natively on 64-bit hosts too.
+    profile_h = (ROOT / "source/cseries/profile.h").read_text(encoding="utf-8")
+    profile_h = re.sub(r"typedef char \w+_assert\[[^\]]*\];", "", profile_h, flags=re.S)
+    (tmp_path / "profile_host.h").write_text(profile_h, encoding="utf-8")
+    (tmp_path / "xtl.h").write_text("", encoding="utf-8")
+    flags = [
+        *_base_flags(compiler), "-D_CRT_SECURE_NO_WARNINGS",
+        "-Wno-unused-function", "-Wno-format-security", "-I", str(tmp_path),
+    ]
+    if release:
+        flags.append("-DHALO_RELEASE")
+    built = subprocess.run([*flags, str(src), "-o", str(exe), *_link_flags()], capture_output=True, text=True)
+    assert built.returncode == 0, built.stderr
+    run = subprocess.run([str(exe)], capture_output=True, text=True)
+    assert run.returncode == 0, f"rc={run.returncode} out={run.stdout} err={run.stderr}"
+    assert "PASS" in run.stdout
