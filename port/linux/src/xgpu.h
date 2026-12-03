@@ -112,14 +112,12 @@ BOOL nv2a_vertex_shader_lighting(const DWORD *instructions, unsigned long instru
 
 /* GLSL for an NV2A vertex program (the instruction words after the program
 header). Attributes whose bit is set in packed_attribute_mask are fed as
-NORMPACKED3 32-bit integers and unpacked in the shader; those in
-color_attribute_mask are fed as normalized unsigned-byte RGBA and swizzled
-from BGRA in the shader. With lighting (else NULL), the normal and world
-position go to the pixel shader too, which lights the diffuse color for each
-pixel (nv2a_pixel_shader_key per_pixel_lighting). Returns a malloc'd string. */
+NORMPACKED3 32-bit integers and unpacked in the shader. With lighting (else
+NULL), the normal and world position go to the pixel shader too, which
+lights the diffuse color for each pixel (nv2a_pixel_shader_key
+per_pixel_lighting). Returns a malloc'd string. */
 char *nv2a_vertex_shader_to_glsl(const DWORD *instructions, unsigned long instruction_count,
-	unsigned long packed_attribute_mask, unsigned long color_attribute_mask,
-	const struct nv2a_vertex_lighting *lighting);
+	unsigned long packed_attribute_mask, const struct nv2a_vertex_lighting *lighting);
 /* the fixed-function pipeline's vertex shader (the loading screen's draws):
 positions already in clip space. Returns a malloc'd string. */
 char *nv2a_fixed_function_glsl(void);
@@ -236,14 +234,14 @@ unsigned long xgpu_texture_level_pitch(const struct xgpu_texture_description *de
 
 /* the GL texture for an Xbox texture header, uploading or refreshing it
 from guest memory as needed; *target receives GL_TEXTURE_2D etc. */
-GLuint xgpu_texture_get(const DWORD *resource, const D3DCOLOR *palette, unsigned long palette_generation,
-	GLenum *target, struct xgpu_texture_description *description);
+GLuint xgpu_texture_get(const DWORD *resource, const D3DCOLOR *palette, GLenum *target,
+	struct xgpu_texture_description *description);
 void xgpu_texture_cache_begin_frame(void);
 /* (debug.gpu_stats) a texture of this many bytes uploaded to GL (d3d8_gl.c) */
 void xgpu_statistics_texture_upload(unsigned long bytes);
 
 /* MCC-owned immutable resources never enter the guest physical texture cache. */
-BOOL xgpu_mcc_texture_get(DWORD const *resource, D3DCOLOR const *palette, unsigned long palette_generation,
+BOOL xgpu_mcc_texture_get(DWORD const *resource, D3DCOLOR const *palette,
 	GLuint *texture, GLenum *target, struct xgpu_texture_description *description);
 BOOL xgpu_mcc_texture_describe(DWORD const *resource, struct xgpu_texture_description *description);
 BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target,
