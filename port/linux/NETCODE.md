@@ -350,7 +350,7 @@ host takes a client's hits, Discord user and readiness only over its
 connection, and the host answers each machine's datagrams where they come
 from, so that a second copy of the game on one computer, on a port of its
 own, plays too; version 32 sends the host's mouse aim assist policy
-(distributed message 90, `network_aim_assist.c`), which a client must not
+(distributed message 90, `network_host_policy.c`), which a client must not
 ignore, and has a client's input say whether its player plays co-op with
 friendly fire; version 33 sends with the game's settings whether co-op's
 players hurt their AI allies (Server Setup's ALLY FRIENDLY FIRE: the host
@@ -373,7 +373,7 @@ in an Infection game the host sends its round in the game type's state
 (`struct distributed_infection_state`: each player's role and score, the
 round's phase and winner) in place of Slayer's, which each client checks whole
 before taking it. Then version 36 sends the host's shield effects (distributed
-message 91, `network_shield_effects.c`: the shield glow, its Light Show reach
+message 91, `network_host_policy.c`: the shield glow, its Light Show reach
 and the overshield effect, Server Setup's SHIELD EFFECTS), which every client
 draws in place of its player's own, so that a build that would draw its own
 cannot join. Then version 37 sends with a game's LAN advertisement (the fourth
@@ -699,7 +699,7 @@ The host's AIM ASSIST option in Player Options defaults to ALLOWED.
 BLOCK M+KB overrides optional mouse magnetism on every machine, including
 the host. Aiming with the controller or touch retains its existing behavior;
 the player's saved preference and the bullets' autoaim are unchanged.
-`network_aim_assist.c` sends the policy reliably on client ready and on
+`network_host_policy.c` sends the policy reliably on client ready and on
 change. Clients take it only from the host and default to blocked until it
 arrives. This adds distributed message 90; network version 32 requires
 matching builds so an older client cannot silently ignore the rule.

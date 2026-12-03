@@ -86,9 +86,7 @@ machine (their datum identifiers need not be).
 #include "mcc_object_names_network.h"
 #include "mcc_game_speed.h"
 #include "network_chat.h"
-#include "network_aim_assist.h"
-#include "network_shield_effects.h"
-#include "network_riding_map.h"
+#include "network_host_policy.h"
 #include "map_share.h"
 #include "mcc_share.h"
 #include "mcc_admission.h"
@@ -5052,9 +5050,7 @@ void network_distributed_new_game(
 	network_damage_new_game();
 	network_actors_new_game();
 	network_coop_new_game();
-	network_aim_assist_reset();
-	network_shield_effects_reset();
-	network_riding_map_reset();
+	network_host_policy_reset();
 	network_votekick_new_game();
 	network_afk_new_game();
 	network_map_vote_reset();
@@ -6047,19 +6043,9 @@ void network_distributed_handle_message(
 	word entry_size;
 
 	/* (voice chat's, in the lobby too: network_voice.c) */
-	if (network_aim_assist_handles_message(message, size))
+	if (network_host_policy_handles_message(message, size))
 	{
-		network_aim_assist_handle_message(machine_index, message, size);
-		return;
-	}
-	if (network_riding_map_handles_message(message, size))
-	{
-		network_riding_map_handle_message(machine_index, message, size);
-		return;
-	}
-	if (network_shield_effects_handles_message(message, size))
-	{
-		network_shield_effects_handle_message(machine_index, message, size);
+		network_host_policy_handle_message(machine_index, message, size);
 		return;
 	}
 	if (network_voice_handles_message(message, size))
@@ -6487,9 +6473,7 @@ void network_distributed_handle_message(
 
 		/* (its count 1: the client asks again, having failed to make one of
 		the host's objects) */
-		network_aim_assist_send_policy(machine_index);
-		network_shield_effects_send(machine_index);
-		network_riding_map_send(machine_index);
+		network_host_policy_send(machine_index);
 		network_objects_client_asked(machine_index, header.count != 0);
 		/* (the client accepts chat settings after the snapshot's end marker) */
 		network_chat_send_config(machine_index);

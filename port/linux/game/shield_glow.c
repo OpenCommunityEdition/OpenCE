@@ -35,7 +35,7 @@ machines.
 #include "camera/observer.h"
 #include "game/players.h"
 #include "objects/object_lights.h"
-#include "network_shield_effects.h"
+#include "network_host_policy.h"
 #include "overshield_effect.h"
 
 #include <math.h>
@@ -92,7 +92,7 @@ static real shield_glow_scale = 1.f;
 
 /* display.shield_glow, and its intensity (display.shield_glow_intensity):
 "default", or "light_show", three times as bright and as far; in a network
-game, the host's (network_shield_effects.c) */
+game, the host's (network_host_policy.c) */
 static boolean shield_glow_enabled(
 	void)
 {
