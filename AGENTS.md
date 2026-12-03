@@ -132,7 +132,8 @@ Use the subsystem's vocabulary. During review, trace the change from a caller.
 A programmer new to the subsystem should be able to tell what the operation
 does, which state it changes and who owns that state. See the
 [readability guidance](CODINGSTANDARDS.md#readability) for examples and for
-using PDBs and publicly available human-authored source as references.
+using PDBs, publicly available human-authored source code and publicly
+available human-authored documentation as references.
 
 ### The game's sources
 
