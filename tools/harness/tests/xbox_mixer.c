@@ -956,6 +956,83 @@ int main(int argc, char **argv)
 			}
 			free(decoded);
 		}
+		/* round-trip through xbox_adpcm_encode_block: frame 0 of each block
+		is stored verbatim in the header (no 1-sample shift), padding nibble
+		63 is 0, and strict_header rejects bad step indices / reserved bytes */
+		for (channels = 1; channels <= 2; channels++)
+		{
+			short source[130 * 2], out_block[64 * 2];
+			unsigned char encoded[3 * 72];
+			int step_indices[2] = { 0, 0 };
+
+			for (n = 0; n < 130 * channels; n++)
+			{
+				double phase = (double)(n / channels) * (n % channels ? 0.13 : 0.09);
+				source[n] = (short)(sin(phase) * 16000.0);
+			}
+			for (block = 0; block < 3; block++)
+			{
+				unsigned long start = block * 64;
+				unsigned long count = 130 - start < 64 ? 130 - start : 64;
+				unsigned char *dst = encoded + block * 36 * channels;
+
+				xbox_adpcm_encode_block(source + start * channels, count, channels, step_indices, dst);
+				for (n = 0; n < channels; n++)
+				{
+					CHECK((dst[4 * channels + (7 * channels + n) * 4 + 3] >> 4) == 0,
+						"%lu channels block %lu ch %lu: padding nibble 63 is nonzero", channels, block, n);
+				}
+			}
+			decoded = decode_adpcm(encoded, 3 * 36 * channels, channels, &frames);
+			CHECK(decoded && frames == 192, "%lu channels round-trip frames: %lu", channels, frames);
+			for (block = 0; block < 3; block++)
+			{
+				unsigned long c;
+				for (c = 0; c < channels; c++)
+					CHECK(decoded[block * 64 * channels + c] == source[block * 64 * channels + c],
+						"%lu channels block %lu frame 0 ch %lu: %d, not %d", channels, block, c,
+						decoded[block * 64 * channels + c], source[block * 64 * channels + c]);
+			}
+			for (n = 16 * channels; n < 130 * channels; n++)
+				CHECK(abs(decoded[n] - source[n]) < 600, "%lu channels sample %lu error %d",
+					channels, n, abs(decoded[n] - source[n]));
+			for (n = 130 * channels; n < 192 * channels; n++)
+				CHECK(abs(decoded[n] - source[129 * channels + (n % channels)]) < 600,
+					"%lu channels padded sample %lu error %d", channels, n,
+					abs(decoded[n] - source[129 * channels + (n % channels)]));
+			free(decoded);
+			CHECK(xbox_adpcm_decode_block(encoded, channels, out_block, 1) == 1, "valid header rejected");
+			for (n = 0; n < channels; n++)
+			{
+				unsigned char saved_step = encoded[n * 4 + 2];
+				encoded[n * 4 + 2] = 89;
+				CHECK(xbox_adpcm_decode_block(encoded, channels, out_block, 1) == 0,
+					"%lu ch channel %lu step index 89 accepted", channels, n);
+				encoded[n * 4 + 2] = saved_step;
+				encoded[n * 4 + 3] = 1;
+				CHECK(xbox_adpcm_decode_block(encoded, channels, out_block, 1) == 0,
+					"%lu ch channel %lu nonzero reserved byte accepted", channels, n);
+				encoded[n * 4 + 3] = 0;
+			}
+			/* boundary sample_count == 1 and 63 */
+			{
+				unsigned long edge_counts[2] = { 1, 63 }, e;
+				for (e = 0; e < 2; e++)
+				{
+					unsigned long cnt = edge_counts[e];
+					int edge_steps[2] = { 0, 0 };
+					xbox_adpcm_encode_block(source, cnt, channels, edge_steps, encoded);
+					CHECK(xbox_adpcm_decode_block(encoded, channels, out_block, 1) == 1,
+						"edge count %lu header rejected", cnt);
+					for (n = 0; n < channels; n++)
+					{
+						CHECK(out_block[n] == source[n], "edge count %lu ch %lu frame 0 mismatch", cnt, n);
+						CHECK((encoded[4 * channels + (7 * channels + n) * 4 + 3] >> 4) == 0,
+							"edge count %lu ch %lu padding nibble nonzero", cnt, n);
+					}
+				}
+			}
+		}
 		return 0;
 	}
 	/* the Doppler shift, the Xbox's first order one: a sound coming at 10

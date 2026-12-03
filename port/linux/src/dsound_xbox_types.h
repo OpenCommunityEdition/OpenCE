@@ -12,9 +12,6 @@ to 2 ms (recorded: a step of each settles from 10% to 90% within them, a
 step of the position through its HRTF too) */
 #define PARAMETER_RAMP_FRAMES 64
 
-#define XBOX_ADPCM_BLOCK_BYTES 36
-#define XBOX_ADPCM_BLOCK_SAMPLES 64
-
 /* the resampler (resampling) */
 #define RESAMPLER_ZERO_CROSSINGS 24
 #define RESAMPLER_TABLE_STEPS 256

@@ -1,6 +1,6 @@
-/* MCC audio normalization. An MCC-owned Vorbis adapter handles codec differences;
- * no Custom Edition state or sound conversion routine is used. A damaged or
- * unsupported permutation rejects the map, rather than quietly silencing it. */
+/* MCC audio normalization. An MCC-owned Vorbis adapter handles Vorbis streams
+and port/linux/src/xbox_adpcm.h handles Xbox ADPCM block framing. A damaged
+or unsupported permutation rejects the map, rather than quietly silencing it. */
 #include "cseries.h"
 #include "errors.h"
 #include "sound/sound_definitions.h"
@@ -8,6 +8,7 @@
 #include "mcc_resources.h"
 #include "mcc_vorbis.h"
 #include "mcc_loading.h"
+#include "../src/xbox_adpcm.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,43 +25,6 @@ struct mcc_audio_tags {
     uint32_t count,used,capacity,stream_end;
 };
 struct mcc_pcm { short *samples; uint32_t frames, rate; int channels, vorbis_owned; char const *failure; int decoder_error; };
-struct mcc_ima { int value, step; };
-
-/* The IMA ADPCM quantizer tables are part of the public codec format. */
-static int const mcc_ima_steps[89] = {
-    7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,
-    80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,
-    494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,
-    2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,
-    8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,
-    27086,29794,32767
-};
-static int const mcc_ima_changes[8] = {-1,-1,-1,-1,2,4,6,8};
-
-static int mcc_ima_advance(struct mcc_ima *state, unsigned code)
-{
-    int quantizer=mcc_ima_steps[state->step];
-    int delta=quantizer/8;
-    if (code&1) delta+=quantizer/4;
-    if (code&2) delta+=quantizer/2;
-    if (code&4) delta+=quantizer;
-    state->value+=(code&8) ? -delta : delta;
-    state->value=PIN(state->value,-32768,32767);
-    state->step=PIN(state->step+mcc_ima_changes[code&7],0,88);
-    return state->value;
-}
-
-static unsigned mcc_ima_quantize(struct mcc_ima *state, int sample)
-{
-    int error=sample-state->value, divisor=mcc_ima_steps[state->step];
-    unsigned code=error<0 ? 8 : 0, bit;
-    if (error<0) error=-error;
-    for (bit=4; bit; bit>>=1,divisor>>=1) {
-        if (error>=divisor) {code|=bit; error-=divisor;}
-    }
-    mcc_ima_advance(state,code);
-    return code;
-}
 
 static int mcc_pcm_open(unsigned char const *bytes, uint32_t size, int compression,
     int channels, uint32_t rate, struct mcc_pcm *pcm)
@@ -78,8 +42,8 @@ static int mcc_pcm_open(unsigned char const *bytes, uint32_t size, int compressi
         if (size%(2*channels)) {pcm->failure="PCM byte count is not a whole 16-bit sample frame";return 0;}
         pcm->frames=size/(2*channels);
     } else if (compression==1) {
-        if (size%(36*channels)) {pcm->failure="Xbox ADPCM byte count is not a whole 36-byte block per channel";return 0;}
-        pcm->frames=size/(36*channels)*64;
+        if (size%(XBOX_ADPCM_BLOCK_BYTES*channels)) {pcm->failure="Xbox ADPCM byte count is not a whole 36-byte block per channel";return 0;}
+        pcm->frames=size/(XBOX_ADPCM_BLOCK_BYTES*channels)*XBOX_ADPCM_BLOCK_SAMPLES;
     } else {pcm->failure="unsupported sound codec (supported: 0=16-bit PCM, 1=Xbox ADPCM, 3=Ogg Vorbis)";return 0;}
     if (!pcm->frames || pcm->frames>MCC_AUDIO_FRAME_LIMIT) {pcm->failure="decoded frame count is zero or exceeds 16777216 frames";return 0;}
     pcm->samples=malloc(pcm->frames*channels*sizeof(short));
@@ -88,20 +52,11 @@ static int mcc_pcm_open(unsigned char const *bytes, uint32_t size, int compressi
         for (i=0;i<pcm->frames*(uint32_t)channels;i++)
             pcm->samples[i]=(short)(bytes[i*2]|bytes[i*2+1]<<8);
     } else {
-        for (i=0;i<pcm->frames/64;i++) {
-            int channel;
-            unsigned char const *block=bytes+i*36*channels;
-            for (channel=0;channel<channels;channel++) {
-                struct mcc_ima state;
-                uint32_t frame;
-                state.value=(short)(block[channel*4]|block[channel*4+1]<<8);
-                state.step=block[channel*4+2];
-                if (state.step>88 || block[channel*4+3]) {pcm->failure="invalid Xbox ADPCM block header (step index exceeds 88 or reserved byte is nonzero)";return 0;}
-                for (frame=0;frame<64;frame++) {
-                    unsigned char packed=block[channels*4+(frame/8*channels+channel)*4+frame%8/2];
-                    unsigned nibble=(packed>>(frame%2*4))&15;
-                    pcm->samples[(i*64+frame)*channels+channel]=(short)mcc_ima_advance(&state,nibble);
-                }
+        for (i=0;i<pcm->frames/XBOX_ADPCM_BLOCK_SAMPLES;i++) {
+            if (!xbox_adpcm_decode_block(bytes+i*XBOX_ADPCM_BLOCK_BYTES*(uint32_t)channels,
+                (unsigned long)channels,pcm->samples+i*XBOX_ADPCM_BLOCK_SAMPLES*(uint32_t)channels,1)) {
+                pcm->failure="invalid Xbox ADPCM block header (step index exceeds 88 or reserved byte is nonzero)";
+                return 0;
             }
         }
     }
@@ -164,27 +119,22 @@ static int mcc_audio_store(struct mcc_audio_storage *storage, struct mcc_pcm con
 {
     uint64_t frames64=((uint64_t)pcm->frames*rate+pcm->rate-1)/pcm->rate;
     uint32_t frames,blocks,size,block;
-    struct mcc_ima states[2]={{0,0},{0,0}};
+    int step_indices[2]={0,0};
     if (!frames64 || frames64>MCC_AUDIO_FRAME_LIMIT) {storage->failure="resampled sound exceeds the 16777216-frame limit or is empty";return 0;}
-    frames=(uint32_t)frames64; blocks=(frames+63)/64; size=blocks*36*channels;
+    frames=(uint32_t)frames64; blocks=(frames+XBOX_ADPCM_BLOCK_SAMPLES-1)/XBOX_ADPCM_BLOCK_SAMPLES;
+    size=blocks*XBOX_ADPCM_BLOCK_BYTES*channels;
     if (!mcc_audio_reserve(storage,size)) return 0;
     for (block=0;block<blocks;block++) {
-        unsigned char *out=storage->bytes+storage->used+block*36*channels;
+        short block_samples[XBOX_ADPCM_BLOCK_SAMPLES*2];
+        uint32_t start=block*XBOX_ADPCM_BLOCK_SAMPLES;
+        uint32_t count=MIN(frames-start,(uint32_t)XBOX_ADPCM_BLOCK_SAMPLES),frame;
         int channel;
         if (!(block & 255u)) mcc_loading_pulse();
-        for (channel=0;channel<channels;channel++) {
-            uint32_t pair;
-            out[channel*4]=(unsigned char)states[channel].value;
-            out[channel*4+1]=(unsigned char)(states[channel].value>>8);
-            out[channel*4+2]=(unsigned char)states[channel].step;
-            out[channel*4+3]=0;
-            for (pair=0;pair<32;pair++) {
-                uint32_t f=block*64+pair*2;
-                unsigned lo=mcc_ima_quantize(&states[channel],mcc_resampled(pcm,MIN(f,frames-1),channel,channels,rate));
-                unsigned hi=mcc_ima_quantize(&states[channel],mcc_resampled(pcm,MIN(f+1,frames-1),channel,channels,rate));
-                out[channels*4+(pair/4*channels+channel)*4+pair%4]=(unsigned char)(lo|(hi<<4));
-            }
-        }
+        for (frame=0;frame<count;frame++)
+            for (channel=0;channel<channels;channel++)
+                block_samples[frame*channels+channel]=(short)mcc_resampled(pcm,start+frame,channel,channels,rate);
+        xbox_adpcm_encode_block(block_samples,count,(unsigned long)channels,step_indices,
+            storage->bytes+storage->used+block*XBOX_ADPCM_BLOCK_BYTES*channels);
     }
     permutation->samples.file_offset=MCC_AUDIO_BASE+storage->used;
     permutation->samples.size=size;

@@ -38,7 +38,7 @@ def generated(fault=None):
     types += "".join(line + "\n" for line in mods_header.splitlines()
                      if line.startswith(("#define MOD_TAG_FILE_", "#define MAXIMUM_MOD_TAG_FILE_SIZE")))
     encoder = read("port/linux/game/custom_edition_sounds.c")
-    code = encoder[encoder.index("/* ---------- constants */"):]
+    code = read("port/linux/src/xbox_adpcm.h") + "\n" + encoder[encoder.index("/* ---------- constants */"):]
     mods = read("port/linux/game/mods.c")
     code += "\n".join(function(mods, name) for name in ["mods_read_be16", "mods_read_be32", "mods_read_short",
                                                          "mods_read_real", "mods_in_file", "mods_finite_real",
