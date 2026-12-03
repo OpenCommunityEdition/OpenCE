@@ -13,12 +13,17 @@ guest needs, when it needs it:
 - pools of address space for the guest's other mappings (malloc arenas,
   thread stacks), reserved in free gaps below 4 GB as they fill up.
 
-This file also installs crash signal handlers (SIGSEGV, SIGBUS, SIGILL)
-that report faults with guest-relative addresses and pass them on to the
-previous handler.
+This file also implements guest memory write tracking (the interface of
+port/linux/src/memory_watch.c): the renderer write-protects the pages behind
+the textures it caches, and the SIGSEGV handler here records the first
+write to each. Other faults are reported (with guest-relative addresses) and
+passed on to the previous handler. Under ARM translation (the x86 emulator)
+page faults cannot be caught, and the tracking compares page contents
+instead (host_watch_hash.c).
 */
 
 #include "host.h"
+#include "host_watch_hash.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -879,7 +884,50 @@ long host_guest_mprotect(uint64_t address, uint64_t size, int protection)
 	return mprotect((void *)address, size, protection) ? -errno : 0;
 }
 
-/* ---------- crash signal reporting */
+/* ---------- write tracking (port/linux/src/memory_watch.c) */
+
+#define WATCH_PAGE_COUNT (HALO_GUEST_WINDOW_SIZE / PAGE)
+
+/* (each page: 0 not watched, 1 watched and read-only, 2 made writable by a
+watched write. A fault on a page at 2 is a write another thread made as
+this one was making the page writable, and is made again; one on a page at
+0, freed memory or none of the watch's, is a crash) */
+static uint8_t page_protected[WATCH_PAGE_COUNT];
+static uint32_t page_generation[WATCH_PAGE_COUNT];
+static volatile uint32_t current_generation = 1;
+static int watch_active;
+static int watch_hashing;
+static uint8_t page_hash_watched[WATCH_PAGE_COUNT];
+static uint64_t page_hash[WATCH_PAGE_COUNT];
+static uint32_t page_hashed_frame[WATCH_PAGE_COUNT];
+static struct watch_hash page_hashes =
+{
+	.base = (const uint8_t *)(uintptr_t)HALO_GUEST_WINDOW_BASE,
+	.page_count = WATCH_PAGE_COUNT,
+	.watched = page_hash_watched,
+	.hash = page_hash,
+	.hashed_frame = page_hashed_frame,
+	.generation = page_generation,
+	.current_generation = &current_generation,
+	.frame = 1,
+};
+
+static int in_window(uint64_t address)
+{
+	return address >= HALO_GUEST_WINDOW_BASE && address - HALO_GUEST_WINDOW_BASE < HALO_GUEST_WINDOW_SIZE;
+}
+
+static uint64_t watch_page(uint64_t address)
+{
+	return (address - HALO_GUEST_WINDOW_BASE) / PAGE;
+}
+
+static void mark_written(uint64_t page)
+{
+	page_generation[page] = __sync_add_and_fetch(&current_generation, 1);
+	page_protected[page] = 2;
+	mprotect((void *)(HALO_GUEST_WINDOW_BASE + page * PAGE), PAGE, PROT_READ | PROT_WRITE);
+}
 
 static struct sigaction previous_segv, previous_bus, previous_ill;
 
@@ -938,6 +986,20 @@ static void chain(struct sigaction *previous, int signal_number, siginfo_t *info
 
 static void segv_handler(int signal_number, siginfo_t *information, void *context)
 {
+	uint64_t address = (uint64_t)information->si_addr;
+
+	if (watch_active && in_window(address))
+	{
+		uint64_t page = watch_page(address);
+
+		if (page_protected[page] == 1)
+		{
+			mark_written(page);
+			return;
+		}
+		if (page_protected[page] == 2)
+			return;
+	}
 	report_crash(signal_number, information, context);
 	chain(&previous_segv, signal_number, information, context);
 }
@@ -967,4 +1029,126 @@ void host_install_signal_handlers(void)
 	sigaction(SIGBUS, &action, &previous_bus);
 	action.sa_sigaction = ill_handler;
 	sigaction(SIGILL, &action, &previous_ill);
+}
+
+void host_memory_watch_initialize(void)
+{
+	watch_active = 1;
+}
+
+void host_memory_watch_use_hashes(void)
+{
+	watch_hashing = 1;
+}
+
+/* memory_watch_protect: write-protects the pages of a range, or keeps their
+hash under host_memory_watch_use_hashes; a size outside the guest window
+is ignored */
+void host_memory_watch_protect(uint32_t address, uint32_t size)
+{
+	uint64_t first, last, page;
+
+	if (!watch_active || !size || !in_window(address))
+		return;
+	first = watch_page(address);
+	last = watch_page((uint64_t)address + size - 1);
+	if (last >= WATCH_PAGE_COUNT)
+		last = WATCH_PAGE_COUNT - 1;
+	if (watch_hashing)
+	{
+		watch_hash_protect(&page_hashes, (uint32_t)first, (uint32_t)last);
+		return;
+	}
+	for (page = first; page <= last; page++)
+	{
+		if (page_protected[page] != 1)
+		{
+			page_protected[page] = 1;
+			mprotect((void *)(HALO_GUEST_WINDOW_BASE + page * PAGE), PAGE, PROT_READ);
+		}
+	}
+}
+
+uint32_t host_memory_watch_serial(void)
+{
+	return current_generation;
+}
+
+/* memory_watch_generation: the newest generation of the pages of a range.
+Under hashing this hashes the pages again, once a frame. */
+uint32_t host_memory_watch_generation(uint32_t address, uint32_t size)
+{
+	uint64_t first, last, page;
+	uint32_t newest = 0;
+
+	if (!size || !in_window(address))
+		return 0;
+	first = watch_page(address);
+	last = watch_page((uint64_t)address + size - 1);
+	if (last >= WATCH_PAGE_COUNT)
+		last = WATCH_PAGE_COUNT - 1;
+	if (watch_hashing)
+		return watch_hash_generation(&page_hashes, (uint32_t)first, (uint32_t)last);
+	for (page = first; page <= last; page++)
+	{
+		if (page_generation[page] > newest)
+			newest = page_generation[page];
+	}
+	return newest;
+}
+
+/* memory_watch_prepare_write: unprotects the pages the host itself is about
+to write into. Nothing under hashing: the write shows in the next hash and
+there is no protection to fault on. */
+void host_memory_watch_prepare_write(uint32_t address, uint32_t size)
+{
+	uint64_t start = address, first, last, page;
+
+	if (!watch_active || watch_hashing || !size)
+		return;
+	if (start + size <= HALO_GUEST_WINDOW_BASE || start >= (uint64_t)HALO_GUEST_WINDOW_BASE + HALO_GUEST_WINDOW_SIZE)
+		return;
+	if (start < HALO_GUEST_WINDOW_BASE)
+		start = HALO_GUEST_WINDOW_BASE;
+	first = watch_page(start);
+	last = watch_page((uint64_t)address + size - 1);
+	if (last >= WATCH_PAGE_COUNT)
+		last = WATCH_PAGE_COUNT - 1;
+	for (page = first; page <= last; page++)
+	{
+		if (page_protected[page] == 1)
+			mark_written(page);
+	}
+}
+
+/* memory_watch_forget: the pages of a range were remapped or reprotected, so
+treat them as written and unwatched */
+void host_memory_watch_forget(uint32_t address, uint32_t size)
+{
+	uint64_t first, last, page;
+
+	if (!size || !in_window(address))
+		return;
+	first = watch_page(address);
+	last = watch_page((uint64_t)address + size - 1);
+	if (last >= WATCH_PAGE_COUNT)
+		last = WATCH_PAGE_COUNT - 1;
+	if (watch_hashing)
+	{
+		watch_hash_forget(&page_hashes, (uint32_t)first, (uint32_t)last);
+		return;
+	}
+	for (page = first; page <= last; page++)
+	{
+		page_protected[page] = 0;
+		page_generation[page] = __sync_add_and_fetch(&current_generation, 1);
+	}
+}
+
+/* memory_watch_begin_frame: pages may be hashed again; nothing under page
+protection */
+void host_memory_watch_begin_frame(void)
+{
+	if (watch_hashing)
+		watch_hash_begin_frame(&page_hashes);
 }

@@ -176,7 +176,6 @@ static int hs_console_state_capture(void) {return console_captured;}
 static int hs_console_state_validate(void const *image,void const *base,unsigned long bytes)
 {(void)image;(void)base;(void)bytes;return console_valid;}
 static void hs_console_state_restore(void) {console_restores++;if(live[4095]!=saved[4095])abort();}
-static void memory_watch_prepare_write(void *address,unsigned long size) {(void)address;(void)size;}
 ''' + '#include "' + (ROOT / "port/linux/game/mcc_checkpoint.c").as_posix() + '"\n' + r'''
 boolean mcc_cache_tags_loaded(void) {return loaded;}
 int mcc_script_threads_capture(void) {return 1;}

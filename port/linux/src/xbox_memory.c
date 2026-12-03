@@ -251,19 +251,6 @@ void platform_contiguous_free(void *address)
 	pthread_mutex_unlock(&arena_lock);
 }
 
-unsigned long platform_contiguous_block_size(const void *address)
-{
-	unsigned long first, count;
-
-	if (!platform_is_contiguous(address) || ((unsigned long)address & (PAGE_SIZE_BYTES - 1)) != 0)
-		return 0;
-	first = ((unsigned long)address - PLATFORM_CONTIGUOUS_BASE) / PAGE_SIZE_BYTES;
-	pthread_mutex_lock(&arena_lock);
-	count = block_page_count[first];
-	pthread_mutex_unlock(&arena_lock);
-	return count * PAGE_SIZE_BYTES;
-}
-
 /* ---------- XAPI */
 
 LPVOID WINAPI XPhysicalAlloc(SIZE_T size, ULONG_PTR physical_address, ULONG_PTR alignment, DWORD protect)

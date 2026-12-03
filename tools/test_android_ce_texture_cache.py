@@ -45,8 +45,8 @@ struct xgpu_texture_description {
 static BOOL xgpu_mcc_texture_get(const DWORD *r,const D3DCOLOR *p,unsigned long pg,GLuint *t,GLenum *g,struct xgpu_texture_description *d) { return FALSE; }
 static int android_texture_fixes=1;
 static unsigned long serial=1, generation=1, uploads, next_texture;
-static unsigned long long memory_watch_serial(void) { return serial; }
-static unsigned long long memory_watch_generation(unsigned long a,unsigned long s) { return generation; }
+static unsigned long memory_watch_serial(void) { return serial; }
+static unsigned long memory_watch_generation(unsigned long a,unsigned long s) { return generation; }
 static void memory_watch_protect(unsigned long a,unsigned long s) {}
 static BOOL config_boolean(const char *s) { return FALSE; }
 static unsigned long log_count;
