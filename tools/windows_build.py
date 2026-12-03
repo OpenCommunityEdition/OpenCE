@@ -29,6 +29,7 @@ from .linux_build import (LINUX_PROFILE, MINIUPNPC_DIR, OPTIMISATION, WINDOWS_PR
                           opus_sources, pgo_profile, profile_use_flags, xdk_headers)
 from .embed_assets import hud_assets_build, hud_configure_inputs, server_ui_build
 from .ninja_syntax import Writer
+from . import talking_timer_pack
 from .windows_cross_build import cross_toolchain_prefix
 
 LINUX_DIR = Path("port/linux")
@@ -605,5 +606,6 @@ def generate_windows_build(n: Writer, sln: Any) -> None:
     # (network.masters_file, server.masters_file)
     masters = BUILD / "masters.txt"
     n.build(outputs=masters, rule="windows_copy", inputs=Path("port/assets/network/masters.txt"))
-    n.build(outputs="windows", rule="phony", inputs=[output, sdl_dll, brokers, masters])
+    timer = talking_timer_pack.build(n, "windows", BUILD)
+    n.build(outputs="windows", rule="phony", inputs=[output, sdl_dll, brokers, masters, timer])
     n.newline()

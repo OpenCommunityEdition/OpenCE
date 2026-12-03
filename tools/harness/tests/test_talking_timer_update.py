@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 
 CASES = ['game', 'turned_on', 'postgame', 'not_multiplayer', 'skip', 'once', 'on_the_second', 'countdown',
-         'volume', 'default', 'silent_at_zero']
+         'volume', 'default', 'silent_at_zero', 'midline']
 
 
 def generated(fault=None, timer_default=None):

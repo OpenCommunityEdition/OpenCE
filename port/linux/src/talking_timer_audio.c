@@ -9,10 +9,13 @@ never waits on a decode.
 
 #include "platform.h"
 #include "talking_timer_audio.h"
-#include "talking_timer_clips.h"
 #include "../../third_party/opus/include/opus.h"
 
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+#include <SDL3/SDL_filesystem.h>
+#endif
 #include <pthread.h>
+#include <stdio.h>
 
 /* ---------- constants */
 
@@ -32,10 +35,50 @@ static int talking_timer_logged;
 
 /* ---------- private code */
 
+static FILE *talking_timer_open(void)
+{
+#ifdef HALO_WEB
+	return fopen("/talking-timer.bin", "rb");
+#else
+	char path[1200];
+#ifdef HALO_ANDROID
+	const char *folder = platform_data_root();
+#else
+	const char *folder = SDL_GetBasePath();
+#endif
+	if (!folder || snprintf(path, sizeof(path), "%s/talking-timer.bin", folder) >= (int)sizeof(path))
+		return NULL;
+	return fopen(path, "rb");
+#endif
+}
+
+/* The pack starts with one little-endian 32-bit offset per line and an
+end offset. All port targets are little-endian. */
+static unsigned long talking_timer_read_clip(int line, unsigned char *data, unsigned long capacity)
+{
+	FILE *file = talking_timer_open();
+	unsigned int offsets[2];
+	unsigned long size = 0;
+
+	if (!file)
+		return 0;
+	if (!fseek(file, line * 4, SEEK_SET) && fread(offsets, sizeof(offsets), 1, file) == 1 &&
+		offsets[0] >= (NUMBER_OF_TALKING_TIMER_LINES + 1) * 4 && offsets[1] > offsets[0] &&
+		offsets[1] - offsets[0] <= capacity && offsets[0] <= 0x7FFFFFFF &&
+		!fseek(file, (long)offsets[0], SEEK_SET))
+	{
+		size = offsets[1] - offsets[0];
+		if (fread(data, 1, size, file) != size)
+			size = 0;
+	}
+	fclose(file);
+	return size;
+}
+
 static unsigned long talking_timer_decode(int line, float *samples)
 {
-	const unsigned char *data = (const unsigned char *)talking_timer_clips[line].words;
-	unsigned long size = talking_timer_clips[line].size, at = 0, total = 0;
+	unsigned char data[8192];
+	unsigned long size = talking_timer_read_clip(line, data, sizeof(data)), at = 0, total = 0;
 	int error;
 
 	if (!talking_timer_decoder)
@@ -49,7 +92,7 @@ static unsigned long talking_timer_decode(int line, float *samples)
 		int decoded;
 
 		at += 2;
-		if (at + length > size)
+		if (!length || at + length > size)
 			return 0;
 		decoded = opus_decode_float(talking_timer_decoder, data + at, (opus_int32)length, samples + total,
 			(int)(TALKING_TIMER_MAXIMUM_SAMPLES - total), 0);
@@ -86,6 +129,15 @@ void talking_timer_audio_play(int line, float volume)
 	talking_timer_length = length;
 	talking_timer_read = 0;
 	talking_timer_gain = volume;
+	pthread_mutex_unlock(&talking_timer_lock);
+}
+
+void talking_timer_audio_set_volume(float volume)
+{
+	pthread_mutex_lock(&talking_timer_lock);
+	talking_timer_gain = volume;
+	if (volume <= 0.0f)
+		talking_timer_length = 0;
 	pthread_mutex_unlock(&talking_timer_lock);
 }
 

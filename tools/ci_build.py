@@ -181,7 +181,7 @@ def main() -> int:
     # (port/assets/icons/lucide, drawn into the menus' bitmaps), whose ISC
     # license asks copies to carry its notice
     shutil.copy2(ROOT / "port/assets/icons/lucide/LICENSE", dist / "lucide-LICENSE.txt")
-    # the talking timer's voice, embedded in every build: CC BY 4.0 asks
+    # the talking timer's voice, shipped with every build: CC BY 4.0 asks
     # copies to credit its creator
     shutil.copy2(ROOT / "port/assets/sound/talking_timer/LICENSE", dist / "talking-timer-voice-LICENSE.txt")
     # internet play's MQTT brokers, a file beside the game (network.brokers_file;
@@ -195,6 +195,7 @@ def main() -> int:
         if masters.exists():
             shutil.copy2(masters, dist / "masters.txt")
     if args.platform in ("linux", "windows"):
+        shutil.copy2(ROOT / "build" / args.platform / "talking-timer.bin", dist)
         # the dedicated server's examples: init.txt's commands and gametype
         # files (docs/dedicated_server.md, "Files")
         shutil.copy2(ROOT / "deploy/init.txt.example", dist / "init.txt.example")

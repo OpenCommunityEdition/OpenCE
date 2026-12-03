@@ -2,8 +2,9 @@
 
 The talking timer's 42 voice lines, one Opus clip each: `NN.opus.bin` is
 line NN of `enum talking_timer_line` (`port/linux/src/talking_timer_audio.h`),
-from `00` "30 seconds" to `41` "30 minutes". `tools/embed_assets.py`
-embeds them in every build.
+from `00` "30 seconds" to `41` "30 minutes". The builds pack them into
+`talking-timer.bin`, beside the desktop executable, in the APK's assets,
+and in the web site's preloaded data.
 
 ## Licence
 
@@ -12,7 +13,7 @@ The voice lines are recorded by Rose on Toast
 (https://creativecommons.org/licenses/by/4.0/). Reuse is allowed; credit
 Rose on Toast, https://www.instagram.com/NyxFinSharkCat/. Agreed on 25
 October 2026, relayed by Luke Smith.
-`LICENSE` is the notice that the release downloads and the web site's
+`LICENSE` is the notice that the release downloads, the APK and the web site's
 `licenses.txt` carry.
 
 ## How they are made

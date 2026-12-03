@@ -4,19 +4,19 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, enum_with, mutated, read, run, structure
+from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 
-CASES = ['play', 'volume', 'cut', 'end', 'missing', 'long']
+CASES = ['play', 'volume', 'midline', 'cut', 'end', 'missing', 'long', 'damaged-pack']
 
 
 def generated(fault=None):
     lines = enum_with(read('port/linux/src/talking_timer_audio.h'), 'NUMBER_OF_TALKING_TIMER_LINES')
-    clip = structure(read('port/linux/src/talking_timer_clips.h'), 'talking_timer_clip')
     source = read('port/linux/src/talking_timer_audio.c')
     code = source[source.index('/* ---------- constants */'):]
+    code = code.replace(function(source, 'talking_timer_open'), '')
     if fault:
         code = mutated(code, *fault)
-    return (('lines.inc', lines + '\n' + clip + '\n'), ('under_test.inc', code))
+    return (('lines.inc', lines + '\n'), ('under_test.inc', code))
 
 
 @pytest.mark.parametrize('case', CASES)

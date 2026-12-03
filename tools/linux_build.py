@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .embed_assets import hud_assets_build, hud_configure_inputs, server_ui_build
 from .ninja_syntax import Writer
+from . import talking_timer_pack
 
 PORT_DIR = Path("port/linux")
 PORT_CONFIG = PORT_DIR / "port.json"
@@ -733,6 +734,7 @@ def generate_linux_build(n: Writer, sln: Any) -> None:
     # (network.masters_file, server.masters_file)
     masters = build_dir / "masters.txt"
     n.build(outputs=masters, rule="linux_copy", inputs=Path("port/assets/network/masters.txt"))
+    timer = talking_timer_pack.build(n, "linux", build_dir)
     n.build(outputs="linux", rule="phony",
-            inputs=[output, brokers, masters, validator, *sdl_outputs])
+            inputs=[output, brokers, masters, timer, validator, *sdl_outputs])
     n.newline()

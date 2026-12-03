@@ -314,6 +314,18 @@ static uint32_t make_boot(const struct environment *environment)
 
 #define MAIN_STACK_SIZE (16 * 1024 * 1024)
 
+static void unpack_asset(const char *name)
+{
+	char path[600];
+	size_t size = 0;
+	void *data = SDL_LoadFile(name, &size);
+
+	snprintf(path, sizeof(path), "%s/%s", data_root, name);
+	if (!data || !SDL_SaveFile(path, data, size))
+		host_logf(HOST_LOG_ERROR, "cannot write %s: %s", path, SDL_GetError());
+	SDL_free(data);
+}
+
 /* the thread that runs the game: passes the display and its density, the
 time zone and the data and save folders to the guest through its
 environment, chooses the write tracking (page protection, or page hashes when
@@ -391,15 +403,9 @@ static void *game_main(void *unused)
 	/* internet play's MQTT brokers (network.brokers_file): the APK's list,
 	written beside config.toml at each start, as a desktop update replaces
 	the file beside its game */
-	{
-		size_t brokers_size = 0;
-		void *brokers = SDL_LoadFile("brokers.txt", &brokers_size);
-
-		snprintf(path, sizeof(path), "%s/brokers.txt", data_root);
-		if (!brokers || !SDL_SaveFile(path, brokers, brokers_size))
-			host_logf(HOST_LOG_ERROR, "cannot write %s: %s", path, SDL_GetError());
-		SDL_free(brokers);
-	}
+	unpack_asset("brokers.txt");
+	unpack_asset("talking-timer.bin");
+	unpack_asset("talking-timer-voice-LICENSE.txt");
 	snprintf(path, sizeof(path), "%s/config.toml", data_root);
 
 	image = SDL_LoadFile("halo_guest.elf", &image_size);

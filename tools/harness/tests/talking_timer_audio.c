@@ -44,7 +44,7 @@ static void platform_log(const char *format, ...)
 	logs++;
 }
 
-static struct talking_timer_clip talking_timer_clips[NUMBER_OF_TALKING_TIMER_LINES];
+static FILE *talking_timer_open(void);
 
 #include "under_test.inc"
 
@@ -79,11 +79,32 @@ static int opus_decode_float(OpusDecoder *decoder, const unsigned char *data, op
 }
 
 #define LONG_PACKETS (TALKING_TIMER_MAXIMUM_SAMPLES / 960 + 10)
-static unsigned int clip_words[5][LONG_PACKETS];
+static unsigned char clip_bytes[5][LONG_PACKETS * 3];
+static unsigned int clip_sizes[5];
+static int damaged;
+
+static FILE *talking_timer_open(void)
+{
+	unsigned int offsets[NUMBER_OF_TALKING_TIMER_LINES + 1];
+	int line;
+	FILE *file = tmpfile();
+
+	CHECK(file, "could not open a temporary pack");
+	offsets[0] = sizeof(offsets);
+	for (line = 0; line < NUMBER_OF_TALKING_TIMER_LINES; line++)
+		offsets[line + 1] = offsets[line] + (line < 5 ? clip_sizes[line] : 0);
+	if (damaged)
+		offsets[1] = damaged == 1 ? offsets[0] - 1 : damaged == 2 ? offsets[0] + 9000 : offsets[0] + 4000;
+	fwrite(offsets, sizeof(offsets), 1, file);
+	for (line = 0; line < 5; line++)
+		fwrite(clip_bytes[line], 1, clip_sizes[line], file);
+	rewind(file);
+	return file;
+}
 
 static void clip(int line, int packets, int n)
 {
-	unsigned char *bytes = (unsigned char *)clip_words[line];
+	unsigned char *bytes = clip_bytes[line];
 	int packet;
 
 	for (packet = 0; packet < packets; packet++)
@@ -92,8 +113,7 @@ static void clip(int line, int packets, int n)
 		bytes[packet * 3 + 1] = 0;
 		bytes[packet * 3 + 2] = (unsigned char)n;
 	}
-	talking_timer_clips[line].words = clip_words[line];
-	talking_timer_clips[line].size = (unsigned long)packets * 3;
+	clip_sizes[line] = (unsigned int)packets * 3;
 }
 
 #define LONG_FRAMES (TALKING_TIMER_MAXIMUM_SAMPLES + 1000)
@@ -160,6 +180,27 @@ int main(int argc, char **argv)
 		memset(output, 0, sizeof(output));
 		talking_timer_audio_mix(output, 100);
 		check_mixed(0, 100, 20, 0, 1.0f, 0.0f);
+	}
+	CASE("midline")
+	{
+		talking_timer_audio_play(0, 1.0f);
+		talking_timer_audio_mix(output, 48);
+		talking_timer_audio_set_volume(0.25f);
+		talking_timer_audio_mix(output + 96, 48);
+		check_mixed(48, 96, 10, 48, 0.25f, 0.0f);
+		talking_timer_audio_set_volume(0.0f);
+		talking_timer_audio_set_volume(1.0f);
+		talking_timer_audio_mix(output + 192, 48);
+		check_silent(96, 144, 0.0f);
+	}
+	CASE("damaged-pack")
+	{
+		for (damaged = 1; damaged <= 3; damaged++)
+		{
+			talking_timer_audio_play(0, 1.0f);
+			talking_timer_audio_mix(output, 48);
+			check_silent(0, 48, 0.0f);
+		}
 	}
 	CASE("end")
 	{

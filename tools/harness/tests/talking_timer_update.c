@@ -20,6 +20,7 @@ static float last_volume, volume_setting = 1.0f, timer_setting = 1.0f, effects_s
 #define config_real(name) (!strcmp(name, "audio.volume") ? volume_setting \
 	: !strcmp(name, "audio.timer_volume") ? timer_setting : effects_setting)
 #define talking_timer_audio_play(line, volume) (last_line = (line), last_volume = (volume), lines_played++)
+#define talking_timer_audio_set_volume(volume) (last_volume = (volume))
 #define PIN(value, low, high) ((value) < (low) ? (low) : (value) > (high) ? (high) : (value))
 
 #include "under_test.inc"
@@ -169,6 +170,33 @@ int main(int argc, char **argv)
 		changes++;
 		frames_until(41 * TICKS_PER_SECOND);
 		CHECK(lines_played == 0, "no line at master volume 0: %ld lines", lines_played);
+	}
+	CASE("midline")
+	{
+		frames_until(30 * TICKS_PER_SECOND);
+		CHECK(last_volume > 0, "line started");
+		timer_setting = 0.5f;
+		changes++;
+		talking_timer_update();
+		CHECK(near(last_volume, 0.625f), "timer slider changed during the line");
+		volume_setting = 0;
+		changes++;
+		talking_timer_update();
+		CHECK(last_volume == 0, "master mute during the line");
+		volume_setting = 1;
+		changes++;
+		frames_until(40 * TICKS_PER_SECOND);
+		setting_on = FALSE;
+		changes++;
+		talking_timer_update();
+		CHECK(last_volume == 0, "disabled during the line");
+		setting_on = TRUE;
+		changes++;
+		frames_until(50 * TICKS_PER_SECOND);
+		CHECK(last_volume > 0, "another line started");
+		in_play = FALSE;
+		talking_timer_update();
+		CHECK(last_volume == 0, "postgame during the line");
 	}
 	return 0;
 }

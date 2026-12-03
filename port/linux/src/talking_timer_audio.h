@@ -15,6 +15,7 @@ enum talking_timer_line
 };
 
 void talking_timer_audio_play(int line, float volume);
+void talking_timer_audio_set_volume(float volume);
 void talking_timer_audio_mix(float *output, unsigned long frames);
 
 #endif

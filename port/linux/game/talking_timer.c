@@ -71,9 +71,13 @@ void talking_timer_update(
 		setting = config_boolean("audio.talking_timer") != 0;
 		volume = (float)(config_real("audio.volume") * PIN(config_real("audio.timer_volume"), 0.0, 1.0))
 			* TALKING_TIMER_MAXIMUM_GAIN;
+		if (setting && watching != NONE)
+			talking_timer_audio_set_volume(volume);
 	}
 	if (!setting || !game_engine_running() || !game_engine_in_play())
 	{
+		if (watching != NONE)
+			talking_timer_audio_set_volume(0.0f);
 		watching = NONE;
 		return;
 	}

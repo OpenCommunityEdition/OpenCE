@@ -32,6 +32,7 @@ from .linux_build import (LINUX_PROFILE, MINIUPNPC_DEFINES, MINIUPNPC_DIR, MUSL_
                           profile_use_flags, updater_defines, xdk_headers)
 from .embed_assets import hud_assets_build, hud_configure_inputs
 from .ninja_syntax import Writer
+from . import talking_timer_pack
 
 PORT_DIR = Path("port/android")
 LINUX_DIR = Path("port/linux")
@@ -665,7 +666,11 @@ def generate_android_build(n: Writer, sln: Any) -> None:
     # Include MCC's decoder notice in the APK as well as the release archive.
     staged_bcdec_license = assets_dir / "bcdec-LICENSE.txt"
     n.build(outputs=staged_bcdec_license, rule="android_copy", inputs=Path("port/third_party/bcdec/LICENSE"))
-    n.build(outputs="android", rule="phony", inputs=[libmain, staged_sdl, staged_image, staged_brokers, staged_bcdec_license])
+    timer = talking_timer_pack.build(n, "android", assets_dir)
+    timer_notice = assets_dir / "talking-timer-voice-LICENSE.txt"
+    n.build(outputs=timer_notice, rule="android_copy", inputs=talking_timer_pack.NOTICE)
+    staged = [libmain, staged_sdl, staged_image, staged_brokers, staged_bcdec_license, timer, timer_notice]
+    n.build(outputs="android", rule="phony", inputs=staged)
 
     apk = PORT_DIR / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
     sdl_android_mouse_listener = SDL_DIR / SDL_ANDROID_MOUSE_LISTENER
@@ -677,7 +682,7 @@ def generate_android_build(n: Writer, sln: Any) -> None:
         description="ANDROID GRADLE $out",
         pool="console",
     )
-    n.build(outputs=apk, rule="android_gradle", inputs=[libmain, staged_sdl, staged_image, staged_brokers],
+    n.build(outputs=apk, rule="android_gradle", inputs=staged,
             implicit=[sdl_android_mouse_listener])
     n.build(outputs="android_apk", rule="phony", inputs=apk)
     n.newline()
