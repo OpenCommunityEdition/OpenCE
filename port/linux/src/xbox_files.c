@@ -602,6 +602,8 @@ HANDLE WINAPI CreateFileA(LPCSTR file_name, DWORD desired_access, DWORD share_mo
 	return handle;
 }
 
+#define READ_BOUNCE_SIZE 0x40000UL
+
 static ssize_t read_some(struct platform_file *file, void *buffer, size_t count, BOOL positioned,
 	unsigned long long offset)
 {
@@ -614,30 +616,50 @@ static BOOL read_at(struct platform_file *file, LPVOID buffer, DWORD count, LPDW
 	BOOL positioned, unsigned long long offset)
 {
 	DWORD total = 0;
+	/* The renderer write-protects guest memory it caches (memory_watch.c),
+	and the kernel fails a read() into a protected page instead of
+	faulting. Guest memory is therefore filled through a bounce buffer: the
+	copy faults like any other write, at the moment the data really lands,
+	so a texture uploaded while the read is in flight is refreshed. */
+	BOOL bounce = platform_is_contiguous(buffer) ||
+		platform_is_contiguous((char *)buffer + (count ? count - 1 : 0));
+	char *staging = bounce ? malloc(count < READ_BOUNCE_SIZE ? count : READ_BOUNCE_SIZE) : NULL;
 
+	if (bounce && !staging)
+	{
+		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+		return FALSE;
+	}
 	while (total < count)
 	{
-		ssize_t result = read_some(file, (char *)buffer + total, count - total, positioned, offset + total);
+		size_t wanted = count - total;
+		ssize_t result;
 
+		if (bounce && wanted > READ_BOUNCE_SIZE)
+			wanted = READ_BOUNCE_SIZE;
+		result = read_some(file, bounce ? staging : (char *)buffer + total, wanted, positioned, offset + total);
 		if (result < 0)
 		{
 			if (errno == EINTR)
 				continue;
 			platform_set_last_error_from_errno(errno);
-			if (total)
-				memory_watch_prepare_write(buffer, total);
 			if (bytes_read)
 				*bytes_read = total;
+			free(staging);
 			return FALSE;
 		}
 		if (result == 0)
 			break;
+		if (bounce)
+		{
+			/* (where pages are watched by their hashes, port/web, so that a
+			page long unchanged is checked again in the next frame) */
+			memory_watch_prepare_write((char *)buffer + total, (unsigned long)result);
+			memcpy((char *)buffer + total, staging, (size_t)result);
+		}
 		total += (DWORD)result;
 	}
-	/* (notify the GPU write tracker after the bytes land in guest memory so
-	any concurrent texture or geometry upload sees the newer generation) */
-	if (total)
-		memory_watch_prepare_write(buffer, total);
+	free(staging);
 	if (bytes_read)
 		*bytes_read = total;
 	return TRUE;

@@ -371,26 +371,12 @@ HRESULT WINAPI D3DDevice_CreateVertexBuffer(UINT length, DWORD usage, DWORD fvf,
 
 void WINAPI D3DVertexBuffer_Lock(D3DVertexBuffer *buffer, UINT offset, UINT size, BYTE **data, DWORD flags)
 {
-	/* (whatever the flags say: the decals' and dynamic vertices are written
-	under D3DLOCK_READONLY with an explicit size; size == 0 with READONLY is
-	a read-only lock, while size == 0 without READONLY means the whole buffer) */
-	void *base = buffer->Data ? resource_data(buffer->Data) : NULL;
-
-	*data = base ? (BYTE *)base + offset : NULL;
+	/* (whatever the flags say: the decals' vertices are written under
+	D3DLOCK_READONLY) */
+	(void)flags;
+	*data = buffer->Data ? (BYTE *)resource_data(buffer->Data) + offset : NULL;
 	if (*data)
-	{
-		unsigned long bytes = size;
-
-		if (!bytes && !(flags & D3DLOCK_READONLY))
-		{
-			unsigned long total = platform_contiguous_block_size(base);
-
-			if (total > offset)
-				bytes = total - offset;
-		}
-		if (bytes)
-			memory_watch_prepare_write(*data, bytes);
-	}
+		memory_watch_prepare_write(*data, size);
 }
 
 HRESULT WINAPI D3DDevice_CreateIndexBuffer(UINT length, DWORD usage, D3DFORMAT format, D3DPOOL pool, D3DIndexBuffer **result)

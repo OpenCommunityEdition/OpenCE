@@ -580,8 +580,6 @@ boolean rasterizer_xbox_bitmap_rebuild_hardware_format(
 		match_assert("c:\\halo\\SOURCE\\rasterizer\\rasterizer_swizzle.c", 625, offset==size);
 
 		memcpy(bitmap->base_address, buffer, size);
-		/* port: in-place swizzle/padding rebuild writes directly into texture cache memory */
-		memory_watch_prepare_write(bitmap->base_address, (unsigned long)size);
 		match_free("c:\\halo\\SOURCE\\rasterizer\\rasterizer_swizzle.c", 629, buffer);
 	}
 	else

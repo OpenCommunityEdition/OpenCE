@@ -142,10 +142,6 @@ game's own (port/linux/src/xinput_sdl.c) */
 short halo_stick_dead_range(short stick);
 /* the mouse in the menus (source/interface/ui_widget.c) */
 #include "halo_ui_pointer.h"
-/* explicit GPU cache invalidation for writes into the contiguous memory window
-(port/linux/src/memory_watch.c) */
-void memory_watch_prepare_write(void *address, unsigned long size);
-void memory_watch_forget(void *address, unsigned long size);
 /* the debug camera's mouse and keys (source/camera/director.c): whether the
 middle button, R and F are held, and the wheel's notches since the last call
 (port/linux/src/xinput_sdl.c) */
