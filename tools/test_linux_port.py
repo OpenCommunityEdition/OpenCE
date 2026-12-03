@@ -154,6 +154,44 @@ def test_link_check_rejects_undefined_weak_references(tmp_path):
     assert check(caller, local, provider) == 0
 
 
+@pytest.mark.skipif(shutil.which("clang") is None or shutil.which(linux_link_check.NM) is None,
+                    reason="clang and nm are needed to build test objects")
+def test_link_check_rejects_redundant_halo_linker_common_fallbacks(tmp_path):
+    def compile_object(name: str, text: str, *extra: str) -> Path:
+        source = write(tmp_path / f"{name}.c", text)
+        output = tmp_path / f"{name}.o"
+        subprocess.run(["clang", "-fcommon", *extra, "-c", "-o", str(output), str(source)], check=True)
+        return output
+
+    common = compile_object(
+        "halo_linker_common",
+        "__attribute__((weak, aligned(16))) unsigned char owned_global[4];\n"
+        "__attribute__((weak)) void owned_fn(void) {}\n"
+        "__attribute__((weak, aligned(16))) unsigned char missing_global[4];\n",
+        "-fprofile-generate",
+    )
+    user = compile_object(
+        "user",
+        "extern unsigned char missing_global[4]; int read_it(void) { return missing_global[0]; }\n",
+        "-fprofile-generate",
+    )
+    local = compile_object("local", "static int owned_global; int use_local(void) { return owned_global; }\n")
+    owner_data = compile_object("owner_data", "int owned_global;\n")
+    owner_fn = compile_object("owner_fn", "void owned_fn(void) {}\n")
+
+    def check(*objects: Path) -> subprocess.CompletedProcess:
+        response = write(tmp_path / "objects.rsp", "\n".join(f"'{o}'" for o in objects))
+        return subprocess.run(
+            [sys.executable, linux_link_check.__file__, str(response)], capture_output=True, text=True
+        )
+
+    assert check(common, user, local).returncode == 0
+    bad_data = check(common, user, owner_data)
+    assert bad_data.returncode == 1 and "owned_global" in bad_data.stdout
+    bad_fn = check(common, user, owner_fn)
+    assert bad_fn.returncode == 1 and "owned_fn" in bad_fn.stdout
+
+
 # ---------- game sources
 
 
