@@ -43,10 +43,9 @@ from typing import Any, Dict, List, Optional
 
 from .android_build import VARIADIC_PROTOTYPE_FILES
 from .embed_assets import hud_assets_build, hud_configure_inputs
-from .linux_build import (EXPAT_DIR, EXPAT_SOURCES, KCP_DIR, MONOCYPHER_DIR, MUSL_MATH_DIR, TOML_DIR,
-                          XDK_INCLUDE, ZLIB_DEFINES, ZLIB_DIR, ZLIB_SOURCES, compile_launcher, configuration_defines,
-                          game_defines_and_includes, game_sources, musl_math_cflags, musl_math_sources,
-                          opus_cflags, opus_sources, updater_defines, xdk_headers)
+from .linux_build import (GAME_FLAGS, NO_BUILTIN_WCS_FLAGS, THIRD_PARTY_INCLUDES, XDK_INCLUDE,
+                          common_third_party_objects, compile_launcher, configuration_defines,
+                          game_defines_and_includes, game_sources, quote_path, updater_defines, xdk_headers)
 from .ninja_syntax import Writer
 from . import talking_timer_pack
 
@@ -97,25 +96,7 @@ WEB_CODE_FLAGS = [
     "-fno-strict-aliasing",
     "-fwrapv",
     "-fno-delete-null-pointer-checks",
-    # Emscripten's C library has a 32-bit wchar_t: no loop turned into a call
-    # to its wide string functions
-    *(f"-fno-builtin-{name}" for name in (
-        "wcslen", "wcsnlen", "wcschr", "wcsrchr", "wcscmp", "wcsncmp", "wcscpy",
-        "wcsncpy", "wcscat", "wcsncat", "wmemchr", "wmemcmp", "wmemcpy",
-        "wmemmove", "wmemset",
-    )),
-]
-
-GAME_FLAGS = [
-    "-std=gnu89",
-    "-D__STRICT_ANSI__",
-    "-w",
-    "-Wno-error=incompatible-pointer-types",
-    "-Wno-error=incompatible-function-pointer-types",
-    "-Wno-error=int-conversion",
-    "-Wno-error=implicit-function-declaration",
-    "-Wno-error=implicit-int",
-    "-Wno-error=return-type",
+    *NO_BUILTIN_WCS_FLAGS,
 ]
 
 # game files that call C library functions without a prototype, whose
@@ -139,11 +120,6 @@ WEB_EXCLUDE = {
 # the web runtime's units that, like posix_*.c, are the C library's side of
 # the platform layer, with its own ABI
 WEB_POSIX_SOURCES = {"web_main.c", "web_net.c", "web_stubs.c", "web_touch.c", "web_mcc_storage.c"}
-
-
-def _quote(path: Any) -> str:
-    text = str(path).replace(os.sep, "/")
-    return f'"{text}"' if " " in text else text
 
 
 def find_emcc(sln: Any) -> Optional[str]:
@@ -193,7 +169,7 @@ def generate_web_build(n: Writer, sln: Any) -> None:
     sdl_flag = f"--use-port={SDL_PORT}"
 
     n.comment("Web build (ninja web); see port/web/README.md")
-    n.variable("web_emcc", _quote(emcc))
+    n.variable("web_emcc", quote_path(emcc))
     n.rule(
         name="web_cc",
         command=f"{compile_launcher(sln)}$web_emcc -MMD -MF $out.d $cflags -c $in -o $out",
@@ -210,7 +186,7 @@ def generate_web_build(n: Writer, sln: Any) -> None:
     n.rule(
         name="web_sdl3",
         command=f'$python {BUILD_SUPPORT} sdl --emcc $web_emcc --port {SDL_PORT} '
-                f'--stamp $out --license {_quote(sdl_license)} --tag {SDL_TAG}',
+                f'--stamp $out --license {quote_path(sdl_license)} --tag {SDL_TAG}',
         description="WEB SDL3 (Emscripten port, fetched and built once)",
         pool="console",
     )
@@ -261,7 +237,7 @@ def generate_web_build(n: Writer, sln: Any) -> None:
         abi, code, sdl_flag, "-std=gnu11", "-D_GNU_SOURCE", "-DHALO_LINUX_PLATFORM_LAYER", "-w",
         f"-include {prefix_header}", f"-include {platform_semantics_header}",
         f"-I{platform_dir}", f"-I{LINUX_DIR}/include", f"-I{PORT_DIR}/src", f"-I{ANDROID_DIR}/host",
-        f"-I{TOML_DIR}", f"-I{EXPAT_DIR}", f"-I{KCP_DIR}", f"-I{MONOCYPHER_DIR}", f"-I{ZLIB_DIR}",
+        *THIRD_PARTY_INCLUDES,
         "-Isource -Isource/cseries", f"-idirafter {XDK_INCLUDE}",
     ])
     # posix_*.c talk to the C library only, with its own ABI (as on Linux)
@@ -280,18 +256,8 @@ def generate_web_build(n: Writer, sln: Any) -> None:
 
     # ---------- third-party libraries, as the other builds have them
 
-    add_object(TOML_DIR / "tomlc17.c", " ".join([abi, "-std=gnu11", "-w"]))
-    for name in EXPAT_SOURCES:
-        add_object(EXPAT_DIR / name, " ".join([abi, "-std=gnu11", f"-I{EXPAT_DIR}", "-w"]))
-    add_object(KCP_DIR / "ikcp.c", " ".join([abi, "-std=gnu11", "-w"]))
-    for source in opus_sources():
-        add_object(source, opus_cflags(abi))
-    for name in ("monocypher.c", "monocypher-ed25519.c"):
-        add_object(MONOCYPHER_DIR / name, " ".join([abi, "-std=gnu11", "-w"]))
-    for name in ZLIB_SOURCES:
-        add_object(ZLIB_DIR / name, " ".join([abi, "-std=gnu11", *ZLIB_DEFINES, "-w"]))
-    for source in musl_math_sources():
-        add_object(source, musl_math_cflags(abi))
+    for source, cflags in common_third_party_objects(abi):
+        add_object(source, cflags)
 
     # ---------- the link
 
