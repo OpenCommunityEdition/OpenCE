@@ -104,6 +104,16 @@ static void read_pixels(struct bitmap_data *b,void *h) {
 }
 #define CHECK(x) do { if(!(x)) {fprintf(stderr,"line %d: %s\n",__LINE__,#x);return 1;} } while(0)
 '''
+    resources = (ROOT / 'port/linux/src/d3d8_resources.c').read_text()
+    code += r"""
+#define WINAPI
+#define D3DLOCK_READONLY 16
+typedef struct { DWORD Data, Lock; } D3DPalette;
+static void *resource_data(DWORD data) { return (void *)(uintptr_t)data; }
+static void memory_watch_prepare_write(void *data, unsigned long size) {}
+"""
+    code += function(resources, 'next_palette_generation') + '\n'
+    code += function(resources, 'D3DPalette_Lock') + '\n'
     return code + gpu_lookup(gpu)
 
 
@@ -171,14 +181,28 @@ android_ce_texture_reset();''',
         'palette': r'''
 headers[0]=android_ce_texture_get(&bitmaps[0],1024,1,read_pixels);CHECK(headers[0]);
 ((DWORD *)headers[0])[3]=11;
-xgpu_texture_get(headers[0],palette,2,&target,&description);CHECK(uploads==1);
-xgpu_texture_get(headers[0],palette,2,&target,&description);CHECK(uploads==1);
-palette[5]=42;xgpu_texture_get(headers[0],palette,3,&target,&description);CHECK(uploads==2);
-palette[5]=0;xgpu_texture_get(headers[0],palette,2,&target,&description);CHECK(uploads==2);
-xgpu_texture_get(headers[0],NULL,0,&target,&description);CHECK(uploads==3);
-for(i=4;i<=11;i++)xgpu_texture_get(headers[0],palette,(unsigned long)i,&target,&description);
-CHECK(uploads==11);
-xgpu_texture_get(headers[0],palette,11,&target,&description);CHECK(uploads==11);
+{
+ D3DCOLOR second_colors[256]={0}, *colors;
+ D3DPalette first={(DWORD)(uintptr_t)palette,0}, second={(DWORD)(uintptr_t)second_colors,0};
+ D3DPalette_Lock(&first,&colors,0);colors[5]=0;
+ xgpu_texture_get(headers[0],colors,first.Lock,&target,&description);CHECK(uploads==1);
+ D3DPalette_Lock(&first,&colors,D3DLOCK_READONLY);
+ xgpu_texture_get(headers[0],colors,first.Lock,&target,&description);CHECK(uploads==1);
+ D3DPalette_Lock(&second,&colors,0);colors[5]=42;
+ xgpu_texture_get(headers[0],colors,second.Lock,&target,&description);CHECK(uploads==2);
+ xgpu_texture_get(headers[0],palette,first.Lock,&target,&description);CHECK(uploads==2);
+ D3DPalette_Lock(&first,&colors,0);colors[5]=42;
+ xgpu_texture_get(headers[0],colors,first.Lock,&target,&description);CHECK(uploads==3);
+ D3DPalette_Lock(&first,&colors,0);colors[5]=0;
+ xgpu_texture_get(headers[0],colors,first.Lock,&target,&description);CHECK(uploads==4);
+ xgpu_texture_get(headers[0],NULL,0,&target,&description);CHECK(uploads==5);
+ for(i=0;i<9;i++) {
+  D3DPalette_Lock(&first,&colors,0);colors[5]=i;
+  xgpu_texture_get(headers[0],colors,first.Lock,&target,&description);
+ }
+ CHECK(uploads==14);
+ xgpu_texture_get(headers[0],colors,first.Lock,&target,&description);CHECK(uploads==14);
+}
 android_ce_texture_reset();
 for(i=0;i<TEXTURE_BUCKET_COUNT;i++)CHECK(texture_buckets[i]==NULL);''',
         'oom': r'''
