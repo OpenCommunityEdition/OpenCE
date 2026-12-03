@@ -723,6 +723,20 @@ static int viewmodel_casters(long owners[2], long excluded_caster, long unshadow
 	return 1;
 }
 
+static int object_model_caster(long object_index, struct object_datum *object, int views, long flashlight_object)
+{
+	struct object_definition const *definition = object_definition_get(object->definition_index);
+	struct model const *model;
+	real values[NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS];
+
+	if (definition->object.model.index == NONE) return 1;
+	model = model_definition_get(definition->object.model.index);
+	if (model->nodes.count < 0 || (unsigned long)model->nodes.count > object->object.node_matrices.size / sizeof(real_matrix4x3)) return 0;
+	object_function_values_for_render(object_index, values);
+	return model_caster(model, object_get_node_matrices(object_index), object->object.region_permutations,
+		object->object.forced_shader_permutation_index, values, views, flashlight_object);
+}
+
 static int object_casters(real_point3d const *origin, real radius, long const owners[2], long unshadowed_owner, long excluded_caster, long emitter)
 {
 	struct object_iterator iterator;
@@ -730,30 +744,20 @@ static int object_casters(real_point3d const *origin, real radius, long const ow
 	object_iterator_new(&iterator, _object_mask_all, 0);
 	while ((object = object_iterator_next(&iterator)) != NULL)
 	{
-		struct object_definition const *definition;
-		struct model *model;
-		real values[NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS];
-		float range;
+		real_point3d center;
+		real extent, range;
 		int views;
 		if ((object->object.flags & FLAG(_object_invisible_bit)) || iterator.index == excluded_caster || iterator.index == emitter ||
 			unshadowed_object(unshadowed_owner, iterator.index)) continue;
-        real_point3d center;
-        real extent;
-        object_get_render_bounding_sphere(iterator.index,&center,&extent);
-        render_interpolation_object_point(iterator.index,&center);
-        range = radius + MAX(extent,object->object.bounding_sphere_radius);
-        if (distance_squared3d(origin,&center) > range*range) continue;
-        if (clipping_spot && !spot_sphere_visible(&center,extent)) continue;
-		definition = object_definition_get(object->definition_index);
-		if (definition->object.model.index == NONE) continue;
-		model = model_definition_get(definition->object.model.index);
-		if (object->object.node_matrices.size / sizeof(real_matrix4x3) < (unsigned long)model->nodes.count) return 0;
-		/* Preserve the complete body and held weapon in world shadows, but
-		   never project their hidden geometry onto their viewmodels. */
+		object_get_render_bounding_sphere(iterator.index, &center, &extent);
+		render_interpolation_object_point(iterator.index, &center);
+		range = radius + MAX(extent, object->object.bounding_sphere_radius);
+		if (distance_squared3d(origin, &center) > range * range) continue;
+		if (clipping_spot && !spot_sphere_visible(&center, extent)) continue;
+		/* the local biped and held weapon cast onto the world but their hidden geometry
+		must not project onto the first-person model */
 		views = iterator.index == owners[0] || iterator.index == owners[1] ? MODERN_SHADOW_WORLD : MODERN_SHADOW_BOTH;
-		object_function_values_for_render(iterator.index, values);
-		if (!model_caster(model, object_get_node_matrices(iterator.index), object->object.region_permutations,
-			object->object.forced_shader_permutation_index, values, views, clipping_spot ? iterator.index : NONE)) return 0;
+		if (!object_model_caster(iterator.index, object, views, clipping_spot ? iterator.index : NONE)) return 0;
 	}
 	return 1;
 }
@@ -857,20 +861,11 @@ static void select_lights(void)
 static int environmental_casters(long object_index, int *remaining)
 {
     struct object_datum *object;
-    struct object_definition const *definition;
-    real values[NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS];
     long child;
     if (*remaining <= 0 || !(object = object_try_and_get(object_index))) return 0;
     (*remaining)--;
-    definition = object_definition_get(object->definition_index);
-    if (!(object->object.flags & FLAG(_object_invisible_bit)) && definition->object.model.index != NONE)
-    {
-        struct model const *model = model_definition_get(definition->object.model.index);
-        if (model->nodes.count < 0 || model->nodes.count > (int)(object->object.node_matrices.size / sizeof(real_matrix4x3))) return 0;
-        object_function_values_for_render(object_index, values);
-        if (!model_caster(model, object_get_node_matrices(object_index),
-            object->object.region_permutations, object->object.forced_shader_permutation_index, values, MODERN_SHADOW_WORLD, NONE)) return 0;
-    }
+    if (!(object->object.flags & FLAG(_object_invisible_bit)) &&
+        !object_model_caster(object_index, object, MODERN_SHADOW_WORLD, NONE)) return 0;
     child = object->object.first_child_object_index;
     while (child != NONE)
     {

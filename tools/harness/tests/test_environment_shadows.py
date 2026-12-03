@@ -4,7 +4,7 @@ from tools.harness import build, enum_with, function, read, run
 
 def test_environmental_replacement_and_fallback():
     source=read('port/linux/game/modern_shadows.c')
-    code=function(source,'environmental_casters')+function(source,'modern_shadows_environment')
+    code = ''.join(function(source, name) for name in ('object_model_caster', 'environmental_casters', 'modern_shadows_environment'))
     status,output=run(build('environment_shadows',(('under_test.inc',code),)),'all')
     assert status==0,output
 
