@@ -720,6 +720,9 @@ struct window_data
 static void rasterizer_filthy_bitmap_defaults_initialize(
 	void);
 
+void SetupSmartStates(
+	void);
+
 /* ---------- globals */
 
 /* January keeps this object's private Direct3D state in one contiguous owner.
@@ -811,6 +814,12 @@ static struct rasterizer_hardware_state_cache rasterizer_state_cache =
 
 
 extern struct window_data window_globals;
+
+/* the shadow tables of the SetRenderStateSmart family; that object owns them,
+ * this one only primes them from the XDK's own shadows at initialization. */
+extern unsigned long renderstate_table[D3DRS_MAX];
+extern unsigned long texturestagestate_table[D3DTSS_MAXSTAGES][D3DTSS_MAX];
+extern D3DBaseTexture *texture_table[D3DTSS_MAXSTAGES];
 
 /* ---------- public code */
 
@@ -3003,7 +3012,9 @@ boolean _rasterizer_initialize(
 			D3DCOLOR *palette_data;
 
 			IDirect3DDevice8_GetDeviceCaps(global_d3d_device, &global_d3d_caps);
-			/* port: SetRenderStateSmart and SetTextureStageStateSmart do not use shadow tables */
+#ifndef HALO_PORT_DIRECT_RENDER_STATES /* port: the setters write directly to the device */
+			SetupSmartStates();
+#endif
 			palette_data = NULL;
 			result = IDirect3DDevice8_CreatePalette(global_d3d_device, D3DPALETTE_256, &d3d_palette);
 			if (success && result >= 0)
@@ -3458,6 +3469,47 @@ boolean _rasterizer_initialize(
 }
 
 /* ---------- private code */
+#ifndef HALO_PORT_DIRECT_RENDER_STATES /* port: only the original setters own shadow tables */
+void SetupSmartStates(
+	void)
+{
+	long stage_index;
+	long state_index;
+
+	for (state_index = 0; state_index < D3DRS_MAX; state_index++)
+		IDirect3DDevice8_GetRenderState(
+			global_d3d_device,
+			state_index,
+			&renderstate_table[state_index]);
+	for (state_index = 0; state_index < D3DTSS_MAX; state_index++)
+	{
+		IDirect3DDevice8_GetTextureStageState(
+			global_d3d_device,
+			0,
+			state_index,
+			&texturestagestate_table[0][state_index]);
+		IDirect3DDevice8_GetTextureStageState(
+			global_d3d_device,
+			1,
+			state_index,
+			&texturestagestate_table[1][state_index]);
+		IDirect3DDevice8_GetTextureStageState(
+			global_d3d_device,
+			2,
+			state_index,
+			&texturestagestate_table[2][state_index]);
+		IDirect3DDevice8_GetTextureStageState(
+			global_d3d_device,
+			3,
+			state_index,
+			&texturestagestate_table[3][state_index]);
+	}
+	for (stage_index = 0; stage_index < D3DTSS_MAXSTAGES; stage_index++)
+		texture_table[stage_index] = NULL;
+	return;
+}
+#endif
+
 
 void *rasterizer_get_bitmap_default_hardware_format(
 	struct bitmap_data const *bitmap)

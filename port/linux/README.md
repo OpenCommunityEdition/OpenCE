@@ -2094,7 +2094,7 @@ Other changes:
 | `sound/game_sound.c`, `physics/collisions.c`, `physics/collisions.h` | A sound's wall test asks only whether something is in the way (`collision_port_test_vector_blocked`), as a ray tracer's shadow and occlusion rays do, and ends at the first hit: a ray blocked by the level tests no objects, and among objects it ends at the first that blocks. Each sound is tested as often as before and its answer is the same; the nearest hit, which the sound never used, is no longer looked for. In a 32x co-op crowd on Assault on the Control Room, a sound's test took about a quarter less time with this and per-type cluster lists of objects together (1.24 to 0.92 microseconds on average, over about 48,000 rays in each of two runs each way). |
 | `math/real_math.h` | `square_root` takes the root in single precision, one instruction on every port (`__builtin_elementwise_sqrt`; the double root, as before, where the compiler lacks it), not of the float as a double rounded back: the same bits for every float (a double carries more than twice a float's precision), without two conversions and the slower double root. `sqrtf` would not do: on 32-bit Windows it can be a call into the C runtime. |
 | `main/main.c` | The talking timer (`game/talking_timer.c`) runs each frame. |
-| `rasterizer/xbox/rasterizer_xbox.c` | `SetupSmartStates` and its `renderstate_table`, `texturestagestate_table` and `texture_table` shadow arrays are removed: `SetRenderStateSmart` and `SetTextureStageStateSmart` never read or write them. |
+| `rasterizer/xbox/rasterizer_xbox.c` | The port sets render states directly and skips initializing the Xbox shadow tables. |
 
 The x86 inline assembly of the game is replaced by C. Thus the compiler
 can optimize that code for each processor:
