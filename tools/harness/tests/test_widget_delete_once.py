@@ -9,7 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["new-profile-screens", "child-opens-a-screen", "plain-screen"]
+CASES = ["new-profile-screens", "child-opens-a-screen", "child-replaces-parent", "plain-screen"]
 FUNCTIONS = ("widget_instance_get_topmost_parent", "widget_instance_get_child_index_from_parent", "ui_widget_delete",
              "ui_widget_delete_children_recursive", "ui_widget_launch_widget", "ui_widget_load_by_name_or_tag")
 # ui_widget_delete without its check for a deletion under way

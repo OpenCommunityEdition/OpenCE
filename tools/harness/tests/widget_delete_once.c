@@ -54,6 +54,7 @@ enum { POOL_SLOTS = 32 };
 static void *pool_live[POOL_SLOTS];
 static long pool_used;
 static void *widget_memory_pool;
+static struct widget_instance *closing_child;
 static void *pool_new_pointer(void *pool, long size, char const *file, long line)
 {
 	long slot;
@@ -68,6 +69,13 @@ static void dispose_pointer(void *pool, void *p)
 {
 	long slot;
 
+	if (closing_child)
+	{
+		CHECK(closing_child->parent != p && closing_child->previous != p && closing_child->next != p,
+			"the closing child still points into the tree being released");
+		if (p == closing_child)
+			closing_child = NULL;
+	}
 	for (slot = 0; slot < POOL_SLOTS && pool_live[slot] != p; slot++);
 	CHECK(slot < POOL_SLOTS, "invalid pointer: a widget freed twice");
 	/* (its memory is kept: only which pointers the pool holds is checked) */
@@ -229,6 +237,23 @@ int main(int argc, char **argv)
 		screen = widget_globals.active_widgets[0];
 		CHECK(screen && screen->definition_tag_index == EDIT, "the screen the item opened is not the active one");
 		CHECK(pool_used == 1 && pool_holds(screen), "%ld widgets held, not 1", pool_used);
+		return 0;
+	}
+	/* the child closes first; its handler replaces the screen that owns it */
+	CASE("child-replaces-parent")
+	{
+		menu = open_screen(MENU);
+		ui_widget_load_by_name_or_tag(NULL, PLAIN, menu, NONE, NONE, NONE, NONE);
+		item = ui_widget_load_by_name_or_tag(NULL, MENU_ITEM, menu, NONE, NONE, NONE, NONE);
+		ui_widget_load_by_name_or_tag(NULL, PLAIN, menu, NONE, NONE, NONE, NONE);
+		menu->focused_child = item;
+		closing_child = item;
+		ui_widget_delete(item);
+		screen = widget_globals.active_widgets[0];
+		CHECK(screen && screen->definition_tag_index == EDIT && pool_holds(screen),
+			"the child's replacement screen is not active");
+		CHECK(!closing_child && pool_used == 1 && deleted_runs[MENU_ITEM] == 1,
+			"the child or its old screen did not finish closing");
 		return 0;
 	}
 	/* a screen deleted with nothing opened in its place leaves none active */
