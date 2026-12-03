@@ -428,7 +428,7 @@ On a large screen, a shadow's 128 texels show as steps along its edge, which
 crawl as the object moves. The two maps, the game's only R5G6B5 render
 targets (rasterizer_xbox.c), can be drawn larger as the screen's targets are
 (render_target_get): the game's viewports, clears and quads, in its 128 units,
-scale up with them. The scale is a power of two up to 16 (2048x2048), which
+scale up with them. The scale is a power of two (up to 8 for Classic), which
 the blur needs to cover the same part of the map as the Xbox's
 (rasterizer_shadow_convolve); 1, the default, draws them as the Xbox did. It
 changes only between frames (halo_screen_commit). It is the most a shadow
@@ -436,7 +436,7 @@ is drawn at: each shadow's maps are drawn at the scale its object's size on
 the screen needs (halo_shadow_map_size), each scale's maps their own
 textures. */
 #define SHADOW_MAP_SIZE 128
-#define SHADOW_MAP_MAXIMUM_SCALE 16
+#define SHADOW_MAP_MAXIMUM_SCALE 32
 /* a shadow's maps get this many texels for each pixel its object covers
 on the screen, across: one each, as many as the screen shows of it (the blur
 covers some three of the Xbox's texels whatever the size) */

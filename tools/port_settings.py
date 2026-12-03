@@ -376,7 +376,7 @@ SCREENS["video_settings/shadows"] = {
          [("CLASSIC", "off"), ("MODERN HARD", "hard"), ("MODERN SOFT", "soft")],
          "Choose Classic, Hard or Soft shadows.\nApplies on next map load.", "desktop"),
         ("SHADOW RESOLUTION:", "display.shadow_resolution",
-         [(str(size), str(size)) for size in (128, 256, 512, 1024, 2048)],
+         [(str(size), str(size)) for size in (128, 256, 512, 1024, 2048, 4096)],
          "Shadow map size for both systems.\n1024 is recommended for modern shadows.", None),
         ("SUN SHADOWS:", "display.environment_sun", ON_OFF,
          "Use the outdoor sky light to cast shadows\nwith the selected Modern shadow mode.", "desktop"),

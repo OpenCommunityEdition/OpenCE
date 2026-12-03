@@ -149,6 +149,7 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
     assert category[3] == 'desktop web'
     shadow_rows = port_settings.SCREENS['video_settings/shadows']['rows']
     assert shadow_rows[1][1] == 'display.shadow_resolution' and shadow_rows[1][4] is None
+    assert shadow_rows[1][2][-1] == ('4096', '4096')
     for _, setting, _, _, platform in [*spec['rows'], shadow_rows[0]]:
         assert platform == ('desktop' if setting == 'display.modern_shadows' else 'desktop web')
         groups = {

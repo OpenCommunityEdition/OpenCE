@@ -223,7 +223,7 @@ static const struct config_setting config_settings[] =
 		_platform_all,
 		"The most the objects' shadows are drawn at, in pixels each way: 128 as\n"
 		"on the Xbox, or 256, 512 or 1024 for smoother edges, as soft. Each\n"
-		"stock shadow is sized for the object. Modern maps also accept 2048." },
+		"stock shadow is sized for the object. Modern maps also accept 2048 and 4096." },
 	{ "display.shadow_map_reuse", _config_boolean, "false", "HALO_SHADOW_MAP_REUSE", _environment_value,
 		_platform_all,
 		"True: a small shadow's map is drawn every other frame, the frame\n"
