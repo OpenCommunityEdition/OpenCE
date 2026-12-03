@@ -59,10 +59,8 @@ SCREENS = {
     "video_settings": {
         "screen": "video_settings_screen",
         "header": ("header_profile_video_settings", f"{PE}/video_settings/header_profile_video_settings"),
-        # a 25px step, as Gamepad Setup's (the other screens' 30, or 28,
-        # would take the desktop's eleven rows into the help: Graphics' is
-        # 27). each platform packs its own rows, so a row hidden on this
-        # machine does not leave a gap
+        # Fit the desktop's eleven rows above the help and pack each
+        # platform's rows so hidden settings leave no gaps.
         "spacing": 25,
         # (below the desktop's last row, 351: its two lines clear of the
         # buttons, 414)
@@ -329,9 +327,14 @@ _extra_effects = {"display.shield_glow", "display.shield_glow_intensity",
                   "display.overshield_effect", "display.hdr", "display.hdr_output", "display.hdr_tone_mapping", "display.hdr_paper_white",
                   "display.hdr_peak_brightness"}
 SCREENS["video_settings/graphics"] = {
-    "screen": "graphics_settings_screen", "header": _video["header"], "spacing": 27,
-    "same_place": ["anti_aliasing_android"],
+    "screen": "graphics_settings_screen", "header": _video["header"], "spacing": 28,
+    "platform_places": True, "help_top": 358, "help_height": 54,
     "rows": [row for row in _video["rows"] if row[1] in _graphics],
+    "categories": [
+        ("DYNAMIC LIGHTING:", "video_settings/dynamic_lighting",
+         "Added light from projectiles, weapons and\nenergy shields. Added lights default to off.", "desktop web"),
+        ("SHADOWS:", "video_settings/shadows", "Choose the shadow system and shadow map size."),
+    ],
 }
 _shield_rows = [row for row in _video["rows"] if row[1] in {"display.shield_glow", "display.shield_glow_intensity"}]
 SCREENS["video_settings/extra_effects"] = {
@@ -359,14 +362,10 @@ SCREENS["video_settings/hdr_calibration"] = {
     ],
 }
 _video["rows"] = [row for row in _video["rows"] if row[1] not in _graphics | _extra_effects]
-_video["spacing"] = 24
 _video["categories"] = [
-    ("GRAPHICS:", "video_settings/graphics", "The HUD, text, anti-aliasing, shadows,\nlighting and HDR."),
+    ("GRAPHICS:", "video_settings/graphics", "The HUD, model detail, anti-aliasing,\ndynamic lighting and shadows."),
     ("FOV AND VIEWMODELS:", "video_settings/fov_viewmodels",
      "The field of view and the first-person\nweapon. Their defaults keep the stock view."),
-    ("DYNAMIC LIGHTING:", "video_settings/dynamic_lighting",
-     "Added light from projectiles, weapons and\nenergy shields. Added lights default to off.", "desktop web"),
-    ("SHADOWS:", "video_settings/shadows", "Choose the shadow system and shadow map size."),
     ("EXTRA EFFECTS:", "video_settings/extra_effects",
      "Visual modifiers the stock game does not\nhave, such as the shield glow."),
 ]

@@ -144,7 +144,7 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
     import port_settings
     config = (ROOT / 'port/linux/src/port_config.c').read_text()
     spec = port_settings.SCREENS['video_settings/dynamic_lighting']
-    category = next(row for row in port_settings.SCREENS['video_settings']['categories']
+    category = next(row for row in port_settings.SCREENS['video_settings/graphics']['categories']
                     if row[1] == 'video_settings/dynamic_lighting')
     assert category[3] == 'desktop web'
     shadow_rows = port_settings.SCREENS['video_settings/shadows']['rows']
@@ -164,15 +164,19 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
             else:
                 assert '"false"' in declaration or member == 'display.shield_glow_intensity'
     for name, lines in port_settings.settings_files().items():
-        if name.endswith(('video_settings.xml', 'dynamic_lighting.xml', 'shadows.xml')):
+        if name.endswith(('video_settings.xml', 'graphics.xml', 'dynamic_lighting.xml', 'shadows.xml')):
             assert (ROOT / 'port/assets/menus/ce' / name).read_text() == '\n'.join(lines)
             widgets = ET.fromstring('\n'.join(lines))
             visible_on = set()
             for child in widgets.iter('child'):
                 if child.get('widget', '').endswith('/op_dynamic_lighting'):
                     visible_on.update(child.get('platform', '').split())
-            if name.endswith('video_settings.xml'):
+            if name.endswith('graphics.xml'):
                 assert visible_on == {'desktop', 'web'}
+                assert any(c.get('widget', '').endswith('/op_shadows') for c in widgets.iter('child'))
+            elif name.endswith('video_settings.xml'):
+                assert not any(c.get('widget', '').endswith(('/op_dynamic_lighting', '/op_shadows'))
+                               for c in widgets.iter('child'))
 
 # GulchCE graphics contributions by chestahh: AGPL-3.0-or-later OR GPL-3.0-or-later.
 # This grant covers chestahh's lighting, shadow and renderer changes in this file.
