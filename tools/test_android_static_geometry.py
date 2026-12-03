@@ -77,3 +77,13 @@ def test_vertex_color_layout(tmp_path):
     executable = compile_test(tmp_path, "port/android/tests/vertex_color_layout_test.c",
                               ("vertex_color_layout.inc", production), "vertex_color_layout")
     subprocess.run([str(executable)], check=True)
+
+
+def test_render_target_mip_gaps(tmp_path):
+    from harness import function
+
+    renderer = (ROOT / "port/linux/src/d3d8_gl.c").read_text()
+    production = function(renderer, "render_target_prepare_mips")
+    executable = compile_test(tmp_path, "port/android/tests/render_target_mip_gaps_test.c",
+                              ("render_target_mip_gaps.inc", production), "render_target_mip_gaps")
+    subprocess.run([str(executable)], check=True)

@@ -22,7 +22,7 @@ int gl_functions_load(void)
 
 #ifdef HALO_WEB
 /* WebGL 2 is OpenGL ES 3.0: the 3.1 and 3.2 functions it lacks
-(glCopyImageSubData, glDrawElementsBaseVertex, glMemoryBarrier) stay NULL,
+(glDrawElementsBaseVertex, glMemoryBarrier) stay NULL,
 and the renderer calls them only where its capabilities say the context
 has them (xgpu_capabilities, d3d8_gl.c) */
 #define GL_MISSING_FAILS 0
