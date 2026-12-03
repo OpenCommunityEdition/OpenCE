@@ -174,6 +174,8 @@ void xgpu_texture_describe(DWORD format_word, DWORD size_word, struct xgpu_textu
 		of a Custom Edition bitmap that is not a power of two; it is addressed
 		with normalized coordinates like any compressed texture */
 		description->linear = !description->compressed;
+		if (description->compressed)
+			description->levels = (format_word & D3DFORMAT_MIPMAP_MASK) >> D3DFORMAT_MIPMAP_SHIFT;
 	}
 	else
 	{
@@ -1575,8 +1577,11 @@ static GLuint texture_entry_result(struct texture_entry *entry, GLenum *target,
 	*target = entry->target;
 	*description = entry->description;
 
-	/* Linear textures retain texel coordinates, including the loading art
-	and mask. bind_textures normalizes them using these dimensions. */
+	/* CE's linear bitmap pixels use normalized coordinates. Engine-created
+	textures, including the Xbox loading picture, retain texel coordinates.
+	Keep the stored description unchanged: decoding still needs its pitch. */
+	if (entry->description.linear && custom_edition_texels_normalized(entry->address))
+		description->linear = FALSE;
 	/* (the high-res text's atlas, for its placeholder bitmap: text_hires.h) */
 	{
 		GLuint atlas = text_hires_atlas_texture(entry->data);

@@ -2799,6 +2799,55 @@ def _mcc_downloads() -> list:
                           '<on event="left_mouse" run="mouse emit accept event"/>'])
     return lines
 
+def _pause_team() -> list:
+    """the choose team screen of the in-game pause menu, laid out as the main pause
+    screen is (values read from its dump): the port's box (the teambox pictures,
+    tools/ce_menus.py's pause_art), a list of the map's own menu_bkds buttons, and the
+    map's button_key_sm prompts in the box's footer. To line it up, change only the numbers."""
+    base = "pause/choose_team"
+    box_width = 226            # the stock box's width
+    box_height = pause_box_height(2)
+    box_x = (640 - box_width) // 2
+    centred = (480 - box_height) // 2
+    box_y = centred + 19       # bigger moves the box down
+    button_width = 202
+    button_height = 27
+    button_x = box_x + 8       # the stock list is 8 in from the box
+    button_top = centred + 30  # bigger moves all three buttons down
+    pitch = 35                 # the distance between buttons
+    key_x = box_x + 25         # the prompts, as the stock screen has them
+    key_y = centred + box_height - 21   # the prompts; bigger moves them down
+    buttons = [("blue", "BLUE TEAM", ['<on event="a" run="port team blue" close="all"/>',
+                                      '<on event="start" run="port team blue" close="all"/>']),
+               ("red", "RED TEAM", ['<on event="a" run="port team red" close="all"/>',
+                                    '<on event="start" run="port team red" close="all"/>']),
+               ("back", "BACK", ['<on event="a" back="true"/>', '<on event="start" back="true"/>'])]
+
+    lines = _widget(f"{base}/choose_team_screen",
+                    [("controller", 1), ("width", 640), ("height", 480),
+                     ("flags", "pass_unhandled_to_focused_child")],
+                    ['<on event="b" back="true"/>', '<on event="back" back="true"/>',
+                     f'<child widget="{base}/box_left" x="{box_x}" y="{box_y}"/>',
+                     f'<child widget="{base}/box_center" x="{box_x + 16}" y="{box_y}"/>',
+                     f'<child widget="{base}/box_right" x="{box_x + box_width - 16}" y="{box_y}"/>',
+                     f'<child widget="{base}/team_list"/>',
+                     f'<child widget="ui\\shell\\main_menu\\button_key_sm" x="{key_x}" y="{key_y}"/>'])
+    for piece, width in (("left", 16), ("center", box_width - 32), ("right", 16)):
+        lines += _widget(f"{base}/box_{piece}",
+                         [("width", width), ("height", box_height), ("bitmap", f"pause/teambox_{piece}")], [])
+    lines += _widget(f"{base}/team_list",
+                     [("type", "column_list"), ("width", 640), ("height", 480),
+                      ("flags", "pass_unhandled_to_focused_child up_down_tabs_children")],
+                     [f'<child widget="{base}/button_{key}" x="{button_x}" y="{button_top + index * pitch}"/>'
+                      for index, (key, _, _) in enumerate(buttons)])
+    for key, text, handlers in buttons:
+        lines += _widget(f"{base}/button_{key}",
+                         [("type", "text"), ("width", button_width), ("height", button_height),
+                          ("bitmap", "ui\\shell\\bitmaps\\menu_bkds"), ("text", text), ("font", "ui\\large_ui"),
+                          ("color", "#FFFFFFFF"), ("align", "center"), ("text_y", 4)],
+                         handlers + ['<on event="left_mouse" run="mouse emit accept event"/>'])
+    return lines
+
 # GulchCE graphics contributions by chestahh: AGPL-3.0-or-later OR GPL-3.0-or-later.
 # This grant covers chestahh's lighting, shadow and renderer changes in this file.
 # Retain this credit and provenance when redistributing copies or modifications.

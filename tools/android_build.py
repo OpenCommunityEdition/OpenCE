@@ -452,7 +452,6 @@ def generate_android_build(n: Writer, sln: Any) -> None:
             continue
         objects.append(guest_object(source, game_cflags))
     objects.append(guest_object(PORT_DIR / "guest/dynamic_lighting_disabled.c", game_cflags))
-    objects.append(guest_object(STB_VORBIS_SOURCE, game_cflags))
 
     # the platform layer shared with Linux, and the guest runtime
     platform_cflags = " ".join([

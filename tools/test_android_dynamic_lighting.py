@@ -38,7 +38,7 @@ def test_android_build_excludes_feature_modules(monkeypatch, tmp_path):
     assert stub in android and stub not in web
     # Stock lighting, surface animation and network policy are still compiled.
     for source in ['source/objects/object_lights.c', 'port/linux/game/overshield_effect.c',
-                   'port/linux/game/network_shield_effects.c']:
+                   'port/linux/game/network_host_policy.c']:
         assert source in android
 
 

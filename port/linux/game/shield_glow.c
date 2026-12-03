@@ -12,7 +12,7 @@
 #include "units/units.h"
 #include "camera/observer.h"
 #include "game/players.h"
-#include "network_shield_effects.h"
+#include "network_host_policy.h"
 #include "shield_glow.h"
 
 #include "overshield_effect.h"

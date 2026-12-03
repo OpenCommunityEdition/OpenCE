@@ -1073,6 +1073,11 @@ static boolean render_object_shadow_begin(
 	real radius;
 
 	render_object_shadow_port_setup(data, level_of_detail, &shadow_color, &radius);
+	/* port: the shadow begin sets this only when it draws a shadow, but it
+	returns TRUE either way and the end reads the value. Unset, it was what the
+	stack held: a negative number on 32-bit ARM, which
+	structure_clusters_in_sphere asserts on. */
+	data->shadow_bounding_radius = radius;
 
 	return rasterizer_environment_shadow_begin(
 		data->object_index,

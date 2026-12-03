@@ -660,6 +660,7 @@ void render_interpolation_frame_end(void)
 {
 	interpolation_rendering = FALSE;
 	plasma_lighting_frame_end();
+	interpolation_drawing = FALSE;
 }
 
 real render_interpolation_fraction(void)
