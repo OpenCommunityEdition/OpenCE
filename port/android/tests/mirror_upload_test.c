@@ -87,7 +87,7 @@ static void next_frame(void)
     device.frame++;
 }
 
-static unsigned long memory_watch_generation(unsigned long address, unsigned long size)
+static unsigned long long memory_watch_generation(unsigned long address, unsigned long size)
 {
     unsigned long page = (address - PLATFORM_CONTIGUOUS_BASE) / 4096;
     unsigned long last = (address - PLATFORM_CONTIGUOUS_BASE + size - 1) / 4096, newest = 0;
@@ -172,7 +172,8 @@ int main(int argc, char **argv)
     for (index = 0; index < 1200; index++)
     {
         GLuint buffer = 99;
-        unsigned long offset = 77, generation = 55;
+        unsigned long offset = 77;
+        unsigned long long generation = 55;
         write_pages(0, 300, (unsigned char)index);
         CHECK(!mirror_range(PLATFORM_CONTIGUOUS_BASE, 300 * 4096, &buffer, &offset, &generation));
         CHECK(buffer == 99 && offset == 77 && generation == 55);

@@ -8,8 +8,8 @@ reads, checkpoint restores, texture rebuilds, tag/BSP loads, allocations and
 frees) notifies this module directly via memory_watch_prepare_write() or
 memory_watch_forget().
 
-Each 4 KB page holds one atomic 32-bit word: bit 0 indicates whether the
-renderer has watched the page, and bits 1..31 hold its monotonic 31-bit write
+Each 4 KB page holds one atomic 64-bit word: bit 0 indicates whether the
+renderer has watched the page, and bits 1..63 hold its monotonic 63-bit write
 generation. No OS page protection, fault handlers, or page hashing are used;
 this single unit is shared by the Linux, Windows, Android, and Web builds.
 */
@@ -20,9 +20,9 @@ this single unit is shared by the Linux, Windows, Android, and Web builds.
 
 #define WATCH_PAGE_SIZE 0x1000UL
 #define WATCH_PAGE_COUNT (PLATFORM_CONTIGUOUS_SIZE / WATCH_PAGE_SIZE)
-#define WATCH_GENERATION_MASK 0x7FFFFFFFu
+#define WATCH_GENERATION_MASK (UINT64_MAX >> 1)
 
-/* Bit 0: page is watched by the renderer; bits 1..31: monotonic 31-bit write
+/* Bit 0: page is watched by the renderer; bits 1..63: monotonic 63-bit write
 generation. memory_watch_protect() sets bit 0, memory_watch_prepare_write()
 advances the generation while keeping bit 0 set (so concurrent uploads can
 never cache a page whose watched bit was cleared mid-flight), and
@@ -33,13 +33,13 @@ published_serial is incremented ONLY AFTER a multi-page update loop finishes
 writing all page_state[] entries, so a reader that observes a given serial via
 memory_watch_serial() is guaranteed to see all page generations published at
 or before that serial. */
-static uint32_t page_state[WATCH_PAGE_COUNT];
-static uint32_t current_generation = 1;
-static uint32_t published_serial = 1;
+static __attribute__((aligned(8))) uint64_t page_state[WATCH_PAGE_COUNT];
+static uint64_t current_generation = 1;
+static uint64_t published_serial = 1;
 
-static uint32_t next_generation(void)
+static uint64_t next_generation(void)
 {
-	uint32_t generation = __atomic_add_fetch(&current_generation, 1u, __ATOMIC_SEQ_CST) & WATCH_GENERATION_MASK;
+	uint64_t generation = __atomic_add_fetch(&current_generation, 1u, __ATOMIC_SEQ_CST) & WATCH_GENERATION_MASK;
 
 	if (!generation)
 		generation = __atomic_add_fetch(&current_generation, 1u, __ATOMIC_SEQ_CST) & WATCH_GENERATION_MASK;
@@ -86,16 +86,16 @@ void memory_watch_protect(unsigned long address, unsigned long size)
 	__atomic_thread_fence(__ATOMIC_SEQ_CST);
 }
 
-unsigned long memory_watch_generation(unsigned long address, unsigned long size)
+unsigned long long memory_watch_generation(unsigned long address, unsigned long size)
 {
 	unsigned long first, last, page;
-	uint32_t newest = 0;
+	uint64_t newest = 0;
 
 	if (!watch_pages(address, size, &first, &last))
 		return 0;
 	for (page = first; page <= last; page++)
 	{
-		uint32_t generation = __atomic_load_n(&page_state[page], __ATOMIC_ACQUIRE) >> 1;
+		uint64_t generation = __atomic_load_n(&page_state[page], __ATOMIC_ACQUIRE) >> 1;
 
 		if (generation > newest)
 			newest = generation;
@@ -103,7 +103,7 @@ unsigned long memory_watch_generation(unsigned long address, unsigned long size)
 	return newest;
 }
 
-unsigned long memory_watch_serial(void)
+unsigned long long memory_watch_serial(void)
 {
 	return __atomic_load_n(&published_serial, __ATOMIC_ACQUIRE);
 }
@@ -111,7 +111,7 @@ unsigned long memory_watch_serial(void)
 void memory_watch_prepare_write(void *address, unsigned long size)
 {
 	unsigned long first, last, page;
-	uint32_t generation = 0;
+	uint64_t generation = 0;
 
 	if (!watch_pages((uint64_t)(uintptr_t)address, size, &first, &last))
 		return;
@@ -119,7 +119,7 @@ void memory_watch_prepare_write(void *address, unsigned long size)
 	__atomic_thread_fence(__ATOMIC_SEQ_CST);
 	for (page = first; page <= last; page++)
 	{
-		uint32_t current = __atomic_load_n(&page_state[page], __ATOMIC_RELAXED);
+		uint64_t current = __atomic_load_n(&page_state[page], __ATOMIC_RELAXED);
 
 		if ((current & 1u) == 0)
 			continue;
@@ -144,14 +144,14 @@ void memory_watch_prepare_write(void *address, unsigned long size)
 void memory_watch_forget(void *address, unsigned long size)
 {
 	unsigned long first, last, page;
-	uint32_t generation;
+	uint64_t generation;
 
 	if (!watch_pages((uint64_t)(uintptr_t)address, size, &first, &last))
 		return;
 	generation = next_generation();
 	for (page = first; page <= last; page++)
 	{
-		uint32_t current = __atomic_load_n(&page_state[page], __ATOMIC_RELAXED);
+		uint64_t current = __atomic_load_n(&page_state[page], __ATOMIC_RELAXED);
 
 		for (;;)
 		{

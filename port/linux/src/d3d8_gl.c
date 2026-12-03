@@ -5448,7 +5448,7 @@ static struct
 	unsigned char state[MIRROR_PAGE_COUNT];
 	unsigned char rewrites[MIRROR_PAGE_COUNT];
 	/* the page's memory_watch generation when it was uploaded */
-	unsigned long generation[MIRROR_PAGE_COUNT];
+	unsigned long long generation[MIRROR_PAGE_COUNT];
 	unsigned long rewritten_frame[MIRROR_PAGE_COUNT];
 #ifdef HALO_GLES
 	/* device.frame at the segment's latest glBufferSubData */
@@ -5577,10 +5577,11 @@ that holds it, the range's offset in that buffer and the newest upload
 generation of its pages (which changes whenever its contents do); FALSE if
 the range is outside the window, spans two segments or is volatile */
 static BOOL mirror_range(unsigned long address, unsigned long size, GLuint *buffer, unsigned long *offset,
-	unsigned long *generation)
+	unsigned long long *generation)
 {
 	unsigned long start = address - PLATFORM_CONTIGUOUS_BASE;
-	unsigned long segment, first, last, page, oldest = ~0UL, newest = 0;
+	unsigned long segment, first, last, page;
+	unsigned long long oldest = ~0ULL, newest = 0;
 	BOOL present = TRUE;
 
 #ifdef HALO_ANDROID
@@ -5641,12 +5642,12 @@ static struct
 {
 	unsigned long address;
 	unsigned long count;
-	unsigned long generation;
+	unsigned long long generation;
 	WORD minimum;
 	WORD maximum;
 } index_ranges[INDEX_RANGE_SLOTS];
 
-static void index_extent(const WORD *indices, unsigned long count, unsigned long generation, BOOL cached,
+static void index_extent(const WORD *indices, unsigned long count, unsigned long long generation, BOOL cached,
 	unsigned long *minimum, unsigned long *maximum)
 {
 	unsigned long slot = (((unsigned long)indices >> 1) ^ (count * 2654435761UL)) % INDEX_RANGE_SLOTS;
@@ -6995,7 +6996,8 @@ static BOOL index_cache_get(const WORD *indices, unsigned long count, unsigned l
 
 void WINAPI D3DDevice_DrawIndexedVertices(D3DPRIMITIVETYPE primitive_type, UINT vertex_count, CONST WORD *index_data)
 {
-	unsigned long minimum, maximum, index, count, generation = 0, index_offset = 0;
+	unsigned long minimum, maximum, index, count, index_offset = 0;
+	unsigned long long generation = 0;
 	WORD *indices = NULL;
 	const WORD *source = index_data;
 	GLuint index_buffer = 0;
@@ -7014,8 +7016,12 @@ void WINAPI D3DDevice_DrawIndexedVertices(D3DPRIMITIVETYPE primitive_type, UINT 
 	are, their extent cached under the buffer's serial) */
 	if (!mirrored && primitive_type != D3DPT_QUADLIST && xgpu_capabilities.base_vertex)
 	{
+		unsigned long static_serial;
+
 		mirrored = static_buffer_range((unsigned long)index_data, vertex_count * sizeof(WORD), TRUE, &index_buffer,
-			&index_offset, &generation);
+			&index_offset, &static_serial);
+		if (mirrored)
+			generation = (1ULL << 63) | static_serial;
 	}
 #endif
 #ifdef HALO_WEB

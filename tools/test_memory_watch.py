@@ -43,8 +43,8 @@ WATCH_MAIN = r"""
 #include "platform.h"
 
 void memory_watch_protect(unsigned long address, unsigned long size);
-unsigned long memory_watch_generation(unsigned long address, unsigned long size);
-unsigned long memory_watch_serial(void);
+unsigned long long memory_watch_generation(unsigned long address, unsigned long size);
+unsigned long long memory_watch_serial(void);
 void memory_watch_prepare_write(void *address, unsigned long size);
 void memory_watch_forget(void *address, unsigned long size);
 
@@ -103,9 +103,9 @@ static void *stress_writer_thread(void *unused)
 static int test_concurrency(void)
 {
 	unsigned long base = test_window + 0x20000UL;
-	unsigned long cached_gen = 0;
-	unsigned long watched_serial = 0;
-	unsigned long watched_gen = 0;
+	unsigned long long cached_gen = 0;
+	unsigned long long watched_serial = 0;
+	unsigned long long watched_gen = 0;
 	uint32_t cached_first = 0, cached_last = 0;
 	int torn_stale = 0;
 	int p;
@@ -129,8 +129,8 @@ static int test_concurrency(void)
 
 	for (;;)
 	{
-		unsigned long serial = memory_watch_serial();
-		unsigned long gen;
+		unsigned long long serial = memory_watch_serial();
+		unsigned long long gen;
 
 		if (watched_serial && watched_serial == serial)
 			gen = watched_gen;
@@ -161,8 +161,8 @@ static int test_concurrency(void)
 	/* Final pass using the EXACT watched_serial cache from the concurrent loop:
 	must observe the writer's final iteration (no stale watched_serial short-circuit!). */
 	{
-		unsigned long serial = memory_watch_serial();
-		unsigned long gen = (watched_serial && watched_serial == serial) ?
+		unsigned long long serial = memory_watch_serial();
+		unsigned long long gen = (watched_serial && watched_serial == serial) ?
 			watched_gen : memory_watch_generation(base, STRESS_BYTES);
 
 		if (gen > cached_gen)
@@ -182,7 +182,7 @@ static int test_concurrency(void)
 
 int main(void)
 {
-	unsigned long serial0, g0, g1, g2, g3;
+	unsigned long long serial0, g0, g1, g2, g3;
 
 	/* unwatched writes do not bump serial or generation */
 	serial0 = memory_watch_serial();
@@ -421,6 +421,32 @@ def test_explicit_invalidation_semantics(watch_program):
     result = run(watch_program)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "ok"
+
+
+def test_multi_page_generation_crosses_31_bits(tmp_path):
+    compiler = find_compiler()
+    if not compiler:
+        pytest.skip("no C compiler")
+    (tmp_path / "platform.h").write_text(PLATFORM_H)
+    (tmp_path / "memory_watch.c").write_text(WATCH_SOURCE.read_text())
+    source = tmp_path / "rollover.c"
+    source.write_text(r"""
+#include "memory_watch.c"
+unsigned long test_window = 0x80000000UL;
+int main(void)
+{
+    unsigned long long before;
+    current_generation = 0x7ffffffe;
+    memory_watch_protect(test_window, 8192);
+    memory_watch_prepare_write((void *)(uintptr_t)test_window, 1);
+    before = memory_watch_generation(test_window, 8192);
+    memory_watch_prepare_write((void *)(uintptr_t)(test_window + 4096), 1);
+    return before != 0x7fffffff || memory_watch_generation(test_window, 8192) != before + 1;
+}
+""")
+    executable = tmp_path / ("rollover.exe" if os.name == "nt" else "rollover")
+    subprocess.run([compiler, "-std=gnu11", str(source), "-o", str(executable)], check=True)
+    subprocess.run([str(executable)], check=True)
 
 
 def test_initialize_puts_the_handler_back_over_a_library(crash_program):
