@@ -15,7 +15,7 @@ static void modern_environment_window(void) {}
 #include "grenade_shadow.inc"
 struct structure_bsp { int identity; } map_a, map_b;
 static struct structure_bsp *map = &map_a;
-static int parts[1], begins, disposals, failed, complete = 1, mode_soft;
+static int begins, disposals, failed, complete = 1, mode_soft;
 static int rebound_stage, failed_slot = -1;
 static long rebound_light;
 static float captured_radius;
@@ -91,8 +91,10 @@ static int selection_stability(void)
  int fps, frame, switches, map_zero, map_one;
  for (fps=30; fps<=120; fps*=2) {
   sun_scope_views[0].distance=36.f;
+  part_count=1; mesh_index[0]=1;
   modern_shadows_reset(); modern_shadows_window();
   CHECK(!sun_scope_views[0].distance,"map reset clears the scoped aim distance");
+  CHECK(!part_count && !mesh_index[0],"map reset evicts the indexed mesh");
   modern_shadows_submitted(100,0); modern_shadows_submitted(101,1); modern_shadows_submitted(102,2);
   allowed=7; mode="hard"; modern_shadows_map_loaded(1);
   rasterizer_lights.lights[0].color.red=2;

@@ -156,8 +156,9 @@ static void forget_shadow_geometry(void)
 	patches_ready = 0;
 	sun_cutouts[0].count = sun_cutouts[1].count = sun_count = 0;
 	prepared_sky = NONE;
-	memset(parts, 0, sizeof(parts));
-	memset(mesh_index, 0, sizeof(mesh_index));
+	/* A mesh becomes reachable only after its complete part is indexed. */
+	if (part_count)
+		memset(mesh_index, 0, sizeof(mesh_index));
 	part_count = active = world_stage = receiver_failed = 0;
 	view_receiver = 0;
 	receiver_object = view_unit = NONE;
