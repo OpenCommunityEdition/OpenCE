@@ -17,8 +17,7 @@ struct mcc_gpu_texture {
     void const *pixels;
     unsigned long bytes;
     GLuint texture;
-    D3DCOLOR palette[256];
-    BOOL palette_present;
+    unsigned long palette_generation;
     GLenum target;
     struct xgpu_texture_description description;
     long hud_asset;
@@ -155,9 +154,11 @@ BOOL xgpu_mcc_texture_describe(DWORD const *resource,struct xgpu_texture_descrip
 }
 
 BOOL xgpu_mcc_texture_get(DWORD const *resource,D3DCOLOR const *palette,
-    GLuint *texture,GLenum *target,struct xgpu_texture_description *description)
+    unsigned long palette_generation,GLuint *texture,GLenum *target,
+    struct xgpu_texture_description *description)
 {
     struct mcc_gpu_texture *entry;
+    palette_generation = palette ? (palette_generation ? palette_generation : 1) : 0;
     /* Resource identity is checked without dereferencing arbitrary addresses;
      * hardware and bitmap lookups both use independent MCC hash tables. */
     for (entry=mcc_gpu_hardware[mcc_texture_bucket(resource)];entry;entry=entry->hardware_next) {
@@ -173,8 +174,7 @@ BOOL xgpu_mcc_texture_get(DWORD const *resource,D3DCOLOR const *palette,
             *description=entry->description;
         }
         if (entry->texture && entry->description.format==0x0b &&
-            (entry->palette_present!=(palette!=NULL) ||
-             (palette && memcmp(entry->palette,palette,sizeof(entry->palette))))) {
+            entry->palette_generation!=palette_generation) {
             glDeleteTextures(1,&entry->texture);entry->texture=0;xgpu_gl_state_invalidate();
         }
         if (!entry->texture) {
@@ -183,9 +183,7 @@ BOOL xgpu_mcc_texture_get(DWORD const *resource,D3DCOLOR const *palette,
             if (created && xgpu_mcc_texture_upload(created,entry->target,
                 &entry->description,entry->pixels,entry->bytes,palette)) {
                 entry->texture=created;
-                entry->palette_present=palette!=NULL;
-                if (palette && entry->description.format==0x0b)
-                    memcpy(entry->palette,palette,sizeof(entry->palette));
+                entry->palette_generation=palette_generation;
             }
             else if (created) {glDeleteTextures(1,&created);xgpu_gl_state_invalidate();}
         }
@@ -240,7 +238,7 @@ unsigned long mcc_texture_bridge_prepare(void const *bitmap, unsigned long budge
         if (estimate<256*1024 || estimate>budget) return 0;
         glGenTextures(1,&created);
         if (created && xgpu_mcc_texture_upload(created,entry->target,description,entry->pixels,entry->bytes,NULL)) {
-            entry->texture=created;entry->palette_present=FALSE;
+            entry->texture=created;entry->palette_generation=0;
             return (unsigned long)estimate;
         }
         if (created) glDeleteTextures(1,&created);

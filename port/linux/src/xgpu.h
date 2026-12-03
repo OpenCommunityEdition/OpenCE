@@ -234,14 +234,14 @@ unsigned long xgpu_texture_level_pitch(const struct xgpu_texture_description *de
 
 /* the GL texture for an Xbox texture header, uploading or refreshing it
 from guest memory as needed; *target receives GL_TEXTURE_2D etc. */
-GLuint xgpu_texture_get(const DWORD *resource, const D3DCOLOR *palette, GLenum *target,
-	struct xgpu_texture_description *description);
+GLuint xgpu_texture_get(const DWORD *resource, const D3DCOLOR *palette, unsigned long palette_generation,
+	GLenum *target, struct xgpu_texture_description *description);
 void xgpu_texture_cache_begin_frame(void);
 /* (debug.gpu_stats) a texture of this many bytes uploaded to GL (d3d8_gl.c) */
 void xgpu_statistics_texture_upload(unsigned long bytes);
 
 /* MCC-owned immutable resources never enter the guest physical texture cache. */
-BOOL xgpu_mcc_texture_get(DWORD const *resource, D3DCOLOR const *palette,
+BOOL xgpu_mcc_texture_get(DWORD const *resource, D3DCOLOR const *palette, unsigned long palette_generation,
 	GLuint *texture, GLenum *target, struct xgpu_texture_description *description);
 BOOL xgpu_mcc_texture_describe(DWORD const *resource, struct xgpu_texture_description *description);
 BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target,
