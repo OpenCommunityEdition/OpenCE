@@ -400,7 +400,7 @@ static void hud_draw_bitmap_internal(
 	real_vector2d const *xy_scale,
 	real theta,
 	pixel32 color,
-	real reticle_scale);	/* port: (display.fov, view_fov.c) */
+	real reticle_scale);	/* port: (display.fov, display.reticle_scale, view_fov.c) */
 static void hud_draw_bitmap_with_meter(
 	void *meter_parameters,
 	struct bitmap_data const *bitmap,
@@ -1610,20 +1610,21 @@ static void hud_draw_bitmap_internal(
 
 	if (reticle_scale != 1.0f)
 	{
-		real center_x = (render.camera.window_bounds.x1 + render.camera.window_bounds.x0) / 2 -
+		point2d center;
+		center.x = (render.camera.window_bounds.x1 + render.camera.window_bounds.x0) / 2 -
 			render.camera.viewport_bounds.x0;
-		real center_y = (render.camera.window_bounds.y1 + render.camera.window_bounds.y0) / 2 -
+		center.y = (render.camera.window_bounds.y1 + render.camera.window_bounds.y0) / 2 -
 			render.camera.viewport_bounds.y0;
 
-		/* port: the reticle scaled about the view's centre, where it aims,
-		with display.fov (view_fov.c): its offsets and separate pieces
-		shrink with its picture */
+		/* port: scale all pieces around the shot. The passenger camera has
+		already moved the reticle away from the centre of the view. */
+		passenger_camera_reticle_offset(&center);
 		for (vertex_index = 0; vertex_index < 4; vertex_index++)
 		{
-			vertices[vertex_index].position.x = center_x +
-				(vertices[vertex_index].position.x - center_x) * reticle_scale;
-			vertices[vertex_index].position.y = center_y +
-				(vertices[vertex_index].position.y - center_y) * reticle_scale;
+			vertices[vertex_index].position.x = center.x +
+				(vertices[vertex_index].position.x - center.x) * reticle_scale;
+			vertices[vertex_index].position.y = center.y +
+				(vertices[vertex_index].position.y - center.y) * reticle_scale;
 		}
 	}
 
@@ -1718,9 +1719,10 @@ static void hud_draw_bitmap_with_meter(
 		&xy_scale,
 		theta,
 		color,
-		/* port: a reticle at the centre keeps to its aim (view_fov.c) */
+		/* port: a reticle at the centre keeps to its aim or its own size
+		(view_fov.c) */
 		is_crosshair_bitmap && absolute_placement->corner == _hud_anchor_center ?
-			render_fov_reticle_scale(render.local_player_index) : 1.0f);
+			render_reticle_scale(render.local_player_index) : 1.0f);
 
 	match_assert_stack_frame("c:\\halo\\SOURCE\\interface\\hud_draw.c", 814);
 

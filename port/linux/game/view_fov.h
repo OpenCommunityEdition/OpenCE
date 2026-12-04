@@ -14,6 +14,10 @@ real render_fov_vertical(short local_player_index, real native_vertical_field_of
 /* how much the reticle shrinks or grows to stay on its aim at that view (the
 last local view's own projection against the game's): 1 for the stock view */
 real render_fov_reticle_scale(short local_player_index);
+/* how much the reticle is drawn at about the view's centre, where it aims:
+display.reticle_scale's multiple of the stock reticle at any field of view,
+else that view's own scale */
+real render_reticle_scale(short local_player_index);
 /* the view's own vertical angle when display.fov widened it, else 0 */
 real render_fov_authored_vertical(short local_player_index);
 
