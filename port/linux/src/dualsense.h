@@ -63,6 +63,7 @@ struct dualsense_wish
 struct dualsense_settings dualsense_settings_get(void);
 /* whether either feature is on */
 int dualsense_on(void);
+int dualsense_connected(void);
 /* whether controller port `port`'s pad is a DualSense this machine drives (the game works out a wish only then) */
 int dualsense_port_active(int port);
 /* the game: controller port `port`'s player wants this (copied) */
@@ -79,6 +80,7 @@ void dualsense_removed(struct SDL_Gamepad *gamepad);
 #else
 #define dualsense_settings_get() (dualsense_no_settings)
 #define dualsense_on() 0
+#define dualsense_connected() 0
 #define dualsense_port_active(port) 0
 #define dualsense_wish_set(port, wish) ((void)0)
 #define dualsense_clear() ((void)0)
