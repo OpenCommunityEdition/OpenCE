@@ -25,16 +25,6 @@ GPL-3.0-or-later), which scales them as it draws them.
 #include "custom_edition_cache.h"
 #include "custom_edition_hud_scale.h"
 
-/* ---------- constants */
-
-/* Halo PC's bitmap group flags (cache_file_formats.c's
-BITMAP_HALF_HUD_SCALE_BIT and BITMAP_FORCE_HUD_HIGH_RESOLUTION_SCALE_BIT) */
-enum
-{
-	CUSTOM_EDITION_BITMAP_HALF_HUD_SCALE_BIT = 4,
-	CUSTOM_EDITION_BITMAP_FORCE_HUD_HIGH_RESOLUTION_SCALE_BIT = 7,
-};
-
 /* ---------- public code */
 
 real custom_edition_hud_bitmap_scale(

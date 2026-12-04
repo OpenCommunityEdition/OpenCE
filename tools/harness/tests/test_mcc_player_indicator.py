@@ -1,7 +1,7 @@
 """Player arrows and names must agree on MCC bitmap units, and on a Custom Edition map's Halo PC high resolution HUD
 bitmaps, across map changes."""
 import pytest
-from tools.harness import build, enum_with, function, mutated, read, run
+from tools.harness import build, function, mutated, read, run
 
 
 def code():
@@ -9,7 +9,7 @@ def code():
     custom_edition = read("port/linux/game/custom_edition_hud_scale.c")
     return "\n".join([
         function(read("port/linux/game/mcc_hud_draw.c"), "mcc_hud_bitmap_scale"),
-        enum_with(custom_edition, "CUSTOM_EDITION_BITMAP_HALF_HUD_SCALE_BIT"),
+        read("port/linux/game/custom_edition_hud_scale.h"),
         function(custom_edition, "custom_edition_hud_bitmap_scale"),
         function(hud, "hud_draw_friendly_indicator"),
         function(hud, "hud_draw_player_name"),

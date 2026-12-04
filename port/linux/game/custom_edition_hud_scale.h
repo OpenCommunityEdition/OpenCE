@@ -1,6 +1,13 @@
 #ifndef CUSTOM_EDITION_HUD_SCALE_H
 #define CUSTOM_EDITION_HUD_SCALE_H
 
+/* Halo PC bitmap group flags (cache_file_formats.c). */
+enum
+{
+	CUSTOM_EDITION_BITMAP_HALF_HUD_SCALE_BIT = 4,
+	CUSTOM_EDITION_BITMAP_FORCE_HUD_HIGH_RESOLUTION_SCALE_BIT = 7,
+};
+
 /* the scale a Custom Edition map's HUD draws a bitmap at when nothing places
 it: the triangle over a teammate, its gap to their name, the waypoints'
 arrows, the damage indicators, the digits (hud.c, hud_nav_points.c,
