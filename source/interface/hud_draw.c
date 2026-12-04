@@ -93,6 +93,7 @@ symbols in this file:
 #include "cache/texture_cache.h"
 #include "mcc_cache.h" /* port: port/linux/game/mcc_cache.h */
 #include "mcc_hud_draw.h" /* port: port/linux/game/mcc_hud_draw.h */
+#include "custom_edition_hud_scale.h" /* port: port/linux/game/custom_edition_hud_scale.c */
 #include "effects/particles.h"
 #include "game/game.h"
 #include "game/players.h"
@@ -2116,9 +2117,12 @@ void hud_draw_numbers(
 			/* port: Halo PC draws the digits at half their size, spaced as
 			the digits tag says, for a number flagged to use its high
 			resolution scale (its Custom Edition maps' digits are twice the
-			size) or digits whose bitmap has its half HUD scale */
+			size) or digits whose bitmap has its half HUD scale (or, on a
+			Custom Edition map, forces the high resolution scale: the
+			waypoints' distances, custom_edition_hud_scale.c) */
 			digit_scale = TEST_FLAG(numbers->placement.multiplayer_scaling_flags, _hud_use_high_resolution_scale_bit) ||
-				TEST_FLAG(bitmap_group->flags, _bitmap_group_half_hud_scale_bit) ?
+				TEST_FLAG(bitmap_group->flags, _bitmap_group_half_hud_scale_bit) ||
+				custom_edition_hud_bitmap_scale(hud_number->number_bitmap.index) < 1.0f ?
 				scale*0.5f : scale;
 			/* port: an MCC map's HUD canvas (mcc_hud.c) */
 			if (mcc_cache_tags_loaded())
