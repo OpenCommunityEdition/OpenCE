@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, function, mutated, read, run
+from harness import CHECK_FAILED, build, function, mutated, read, run, structure
 
 CASES = ["match", "fixed", "range", "live", "split", "ratio-kept"]
 CONTROLS = {
@@ -87,4 +87,21 @@ def test_custom_edition_row():
     entries = re.findall(r'\{ "(display\.[a-z_]+)", L"([^"]*)",', rows)
     assert len(entries) == choices
     assert entries[members.index("V_RETICLE")] == ("display.reticle_scale", "RETICLE:")
-    assert 'video_choice_add(&video_choices[V_RETICLE], "DEFAULT", "0");' in source
+    assert 'video_choice_add(&video_choices[V_RETICLE], "MATCH FOV", "0");' in source
+
+
+def test_passenger_reticle_stays_on_projected_shot():
+    geometry = function(read("source/interface/hud_draw.c"), "hud_draw_bitmap_internal")
+    offset = function(read("port/linux/game/passenger_camera.c"), "passenger_camera_reticle_offset")
+    status, output = run(build("reticle_geometry", (("geometry.inc", offset + geometry),)), "")
+    assert status == 0, output
+
+
+def test_custom_edition_reticle_load_save_and_defaults():
+    menu = read("port/linux/game/custom_edition_menu_settings.inl")
+    functions = ["video_choice_add", "video_values_read", "video_save"]
+    includes = (("choice.inc", structure(menu, "video_choice")),
+                ("menu.inc", function(read("port/linux/game/menu_functions.c"), "text_is_number") +
+                 "\n".join(function(menu, name) for name in functions)))
+    status, output = run(build("ce_reticle_setting", includes), "")
+    assert status == 0, output

@@ -702,7 +702,7 @@ static struct settings_row const video_rows[VIDEO_CHOICES] =
 	{ "display.fov", L"FOV:",
 		L"On foot, horizontal at 16:9, in degrees.\r\nDefault keeps the stock view.", 2 },
 	{ "display.reticle_scale", L"RETICLE:",
-		L"The reticle's size, in percent of the stock\r\nreticle. Default follows the view.", 2 },
+		L"The reticle's size, in percent of the stock\r\nreticle. Match FOV follows the view.", 2 },
 	{ "display.viewmodel_fov", L"VIEWMODEL FOV:",
 		L"The weapon and hands, horizontal at 16:9.\r\nDefault keeps the weapon's stock view.", 2 },
 	{ "display.viewmodel_visible", L"VIEWMODELS:",
@@ -875,7 +875,7 @@ static void video_choices_read(void)
 		video_choice_number(&video_choices[V_FOV], degrees);
 		video_choice_number(&video_choices[V_VMFOV], degrees);
 	}
-	video_choice_add(&video_choices[V_RETICLE], "DEFAULT", "0");
+	video_choice_add(&video_choices[V_RETICLE], "MATCH FOV", "0");
 	for (percent = 50; percent <= 200; percent += 10)
 	{
 		char shown[24], value[24];
@@ -939,10 +939,25 @@ static void video_values_read(boolean defaults)
 
 		if (setting_text(video_rows[choice].key, text, sizeof(text), defaults))
 		{
+			double multiple;
+
 			for (index = 0; index < video_choices[choice].count; index++)
 			{
 				if (!strcmp(text, video_choices[choice].real[index]))
+				{
 					found = index;
+					break;
+				}
+			}
+			/* config.toml allows reticle sizes between and beyond the menu presets. */
+			if (choice == V_RETICLE && index == video_choices[choice].count &&
+				index < VIDEO_MAX && text_is_number(text, &multiple) && multiple >= 0.25 && multiple <= 4.0)
+			{
+				char shown[24];
+
+				snprintf(shown, sizeof(shown), "%.15g%%", multiple * 100.0);
+				video_choice_add(&video_choices[choice], shown, text);
+				found = index;
 			}
 		}
 		video_choices[choice].value = found;
