@@ -260,15 +260,16 @@ SCREENS = {
     },
     "controller_appearance": {
         "screen": "controller_appearance_screen", "spacing": 30,
+        "long_labels": ["adaptive_triggers", "trigger_strength", "lightbar"],
         "header": ("header_profile_controller_setting", f"{PE}/controller_edit/header_profile_controller_setting"),
         "same_place": ["hud_button_style_xbox", "hud_button_style_ps", "hud_button_style_switch", "detected_button_style"],
         "rows": [
-            ("MENU GLYPHS:", "display.menu_button_glyphs", ON_OFF,
-             "Use the selected keyboard/controller style in\nexisting PC-menu face-button legends.", None),
-            ("KEYBOARD GLYPHS:", "display.keyboard_glyphs", ON_OFF,
-             "Opt in to automatic keyboard/mouse keycaps.\nRequires Auto Button Detection.", None),
             ("AUTO BUTTON DETECTION:", "input.auto_button_detection", ON_OFF,
              "Detect controller artwork and, with Keyboard\nGlyphs enabled, follow keyboard/mouse activity.", None),
+            ("KEYBOARD GLYPHS:", "display.keyboard_glyphs", ON_OFF,
+             "Opt in to automatic keyboard/mouse keycaps.\nRequires Auto Button Detection.", None),
+            ("MENU GLYPHS:", "display.menu_button_glyphs", ON_OFF,
+             "Use dark gems for Xbox and PlayStation, gems for\nSwitch, or keycaps for keyboard menu controls.", None),
             ("BUTTON STYLE:", "display.hud_button_style", XBOX_BUTTON_STYLES + PS_BUTTON_STYLES + SWITCH_BUTTON_STYLES + [("KEYBOARD", "keyboard")],
              "Manual style when auto detection is off. Keyboard\nuses current bindings; controllers need High-Res HUD.", None),
             ("BUTTON STYLE:", "display.hud_button_style_xbox", XBOX_BUTTON_STYLES,
@@ -282,6 +283,13 @@ SCREENS = {
             ("BUMPER STYLE:", "display.hud_bumper_style",
              [("ORIGINAL XBOX", "original"), ("MODERN XBOX", "modern")],
              "Original: black/white buttons. Modern: LB/RB.\nKept when automatic detection is on.", None),
+            ("DUALSENSE ADAPTIVE TRIGGERS:", "input.adaptive_triggers", ON_OFF,
+             "Feel weapon, grenade and zoom effects on the\nDualSense triggers.", "desktop"),
+            ("DUALSENSE TRIGGER STRENGTH:", "input.trigger_strength",
+             [("LIGHT", "light"), ("NORMAL", "normal"), ("STRONG", "strong")],
+             "Choose how much resistance you feel when\nadaptive triggers are on.", "desktop"),
+            ("DUALSENSE LIGHTBAR STYLE:", "input.lightbar", [("OFF", "off"), ("PLAYER COLOR", "player_color")],
+             "Use your team or armor color for the lightbar\nand your player number for the player lights.", "desktop"),
         ],
     },
     "controller_remapping": {
@@ -823,14 +831,18 @@ def _setting_screen(folder: str, spec: dict) -> list:
         wide = setting in WIDE_SETTINGS
         bumper_style = setting == "display.hud_bumper_style"
         controller_style = setting.startswith("display.hud_button_style")
+        spinner_x = 240 if controller_style or bumper_style else 286 if wide else 320
+        label_width = 300
+        if key in spec.get("long_labels", ()):
+            label_width, spinner_x = 346, 350
         # Dynamic captions retain their help index without a string list that
         # would overwrite the player number during the engine's text update.
         extra += _widget(row, [("width", 512), ("height", 28), ("flags", "pass_unhandled_to_focused_child"),
                                ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"), ("platform", platform)],
                          [f'<child{attributes([("widget", f"{base}/{key}_label")])}/>',
-                          f'<child{attributes([("widget", f"{base}/{key}_spinner"), ("x", 240 if controller_style or bumper_style else 286 if wide else 320), ("y", 1)])}/>'])
+                          f'<child{attributes([("widget", f"{base}/{key}_spinner"), ("x", spinner_x), ("y", 1)])}/>'])
         extra += _widget(f"{base}/{key}_label",
-                         [("type", "text"), ("controller", 1), ("width", 300), ("height", 22),
+                         [("type", "text"), ("controller", 1), ("width", label_width), ("height", 22),
                           ("string_list", None if controller_style else f"{base}/labels"),
                           ("string_index", index), ("font", "ui\\large_ui"),
                           ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 4)], [])

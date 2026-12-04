@@ -10,6 +10,7 @@ each player wants is the game's (port/linux/game/dualsense_game.c).
 #include "platform.h"
 #include "port_config.h"
 #include "dualsense.h"
+#include "controller_buttons.h"
 
 #ifndef DUALSENSE_NONE
 #include <stdlib.h>
@@ -146,6 +147,20 @@ int dualsense_on(void)
 	struct dualsense_settings settings = dualsense_settings_get();
 
 	return settings.triggers || settings.lights;
+}
+
+int dualsense_connected(void)
+{
+	short port;
+	struct controller_device device;
+
+	for (port = 0; port < PORTS; port++)
+	{
+		controller_device_get(port, &device);
+		if (dualsense_is_dualsense(device.vendor, device.product))
+			return 1;
+	}
+	return 0;
 }
 
 int dualsense_port_active(int port)

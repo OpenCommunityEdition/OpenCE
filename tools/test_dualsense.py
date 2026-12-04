@@ -25,12 +25,14 @@ COMMON = r'''
 /* Exercise the portable SDL backend, also on Linux CI. */
 #undef __linux__
 '''
-SDL = r'''
+SDL = source('port/linux/include/controller_buttons.h') + r'''
 typedef unsigned long long Uint64;
 typedef unsigned int SDL_JoystickID, SDL_PropertiesID;
 typedef int SDL_SpinLock;
 typedef struct SDL_Gamepad { unsigned id; int vendor, product, wireless, index; } SDL_Gamepad;
 static SDL_Gamepad devices[2]={{1,0x054c,0x0ce6,1,2},{2,0x054c,0x0df2,0,-1}};
+static struct controller_device connected[4];
+void controller_device_get(short port, struct controller_device *device){*device=connected[port];}
 static Uint64 now;
 static int triggers=1, lights, fail, fail_led, attempts, sent, rgb[3];
 static unsigned long changes;
@@ -166,6 +168,11 @@ int main(void){struct dualsense_wish w=pistol();lights=1;fail_led=1;
 def test_other_controllers_and_default_off_are_untouched(tmp_path):
     run_c(tmp_path, COMMON + RULES + HEADER + SDL + PLATFORM + HELPERS + r'''
 int main(void){struct dualsense_wish w=pistol();triggers=0;connect();frame(0,&w,1000);assert(!sent && !attempts);
+ assert(!dualsense_connected());
+ connected[3].vendor=0x054c;connected[3].product=0x05c4;assert(!dualsense_connected());
+ connected[3].product=0x0ce6;assert(dualsense_connected());
+ connected[3].product=0x0df2;assert(dualsense_connected());
+ memset(&connected[3],0,sizeof(connected[3]));assert(!dualsense_connected());
  triggers=1;changes++;devices[0].vendor=123;now=1001;dualsense_frame();frame(0,&w,1100);
  assert(!sent && !attempts && !dualsense_port_active(0));return 0;}
 ''')

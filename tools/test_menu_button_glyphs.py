@@ -46,7 +46,7 @@ static struct dynamic_screen_vertex drawn[4];
 int config_boolean(char const *n){assert(!strcmp(n,"display.menu_button_glyphs"));return enabled;}
 char const *config_string(char const *n){assert(!strcmp(n,"display.menus"));return menus;}
 static int keyboard_prompt_enabled(short p){observed_port=p;return keyboard;}
-static int controller_button_style_for_port(short p){observed_port=p;return style_choice;}
+static int controller_menu_button_style(short p){observed_port=p;return style_choice;}
 static long tag_loaded(long tag,char const *name){assert(!strcmp(name,"ui\\small_ui"));return fail==1?NONE:9;}
 static long draw_string_get_font(void){return current_font;}
 static void draw_string_get_color(real_argb_color *c){*c=current_color;}

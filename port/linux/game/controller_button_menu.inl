@@ -11,8 +11,9 @@ static void controller_button_rows_show(struct widget_instance *list)
     struct widget_instance *shown, *row, *child, *label, *spinner;
     struct pc_menu_setting *setting;
     struct controller_device device;
-    short index, family = 0, selected, port;
+    short top, index, family = 0, selected, port;
     boolean bumper_visible = FALSE, detect = FALSE;
+    boolean dualsense;
     wchar_t caption[64];
     if (!automatic) return;
     port = controller_of(list);
@@ -37,7 +38,6 @@ static void controller_button_rows_show(struct widget_instance *list)
         row = named(list, rows[index], 0);
         if (!row) continue;
         row->visible = row == shown;
-        if (!row->visible && list->focused_child == row) list->focused_child = shown;
     }
     if (bumper)
     {
@@ -47,12 +47,29 @@ static void controller_button_rows_show(struct widget_instance *list)
         if (setting && index >= 0 && index < setting->value_count)
             bumper_visible = strcmp(setting->values[index], "keyboard") &&
                 controller_button_style_index(setting->values[index]) < 3;
-        /* Last option in Button Appearance; help and bottom buttons stay put. */
         bumper->visible = bumper_visible;
-        if (!bumper_visible && list->focused_child == bumper) list->focused_child = shown;
     }
+    row = named(list, "op_keyboard_glyphs", 0);
+    if (row) row->visible = detect;
+    dualsense = dualsense_connected();
+    row = named(list, "op_adaptive_triggers", 0);
+    if (row) row->visible = dualsense;
+    row = named(list, "op_trigger_strength", 0);
+    if (row) row->visible = dualsense;
+    row = named(list, "op_lightbar", 0);
+    if (row) row->visible = dualsense;
+    if (list->focused_child && !list->focused_child->visible)
+        list->focused_child = shown;
+    top = automatic->parent->vertical_offset;
     for (selected = 0, child = list->child; child; child = child->next, selected++)
+    {
+        if (child->visible && child->name && !strncmp(child->name, "op_", 3))
+        {
+            child->vertical_offset = top;
+            top += 30;
+        }
         if (child == list->focused_child) list->parameters.list.selected_index = selected;
+    }
     label = shown->child;
     if (label && family < 4)
     {

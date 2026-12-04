@@ -100,3 +100,13 @@ int controller_button_style_for_port(short port)
     if (controller_button_style_family(style) == device.family) return style;
     return device.family == CONTROLLER_PLAYSTATION ? 4 : device.family == CONTROLLER_SWITCH ? 8 : 0;
 }
+
+int controller_menu_button_style(short port)
+{
+    switch (controller_button_style_family(controller_button_style_for_port(port)))
+    {
+    case CONTROLLER_PLAYSTATION: return controller_button_style_index("ps_dark_gems");
+    case CONTROLLER_SWITCH: return controller_button_style_index("switch_gems");
+    default: return controller_button_style_index("menu_gems");
+    }
+}

@@ -9,10 +9,18 @@ extern struct widget_instance *ui_widget_port_add_spinner(struct widget_instance
 	short x, short y, wchar_t const *const *values, short value_count);
 static boolean profile_settings_save(struct widget_instance *widget);
 
-#define GP_OPTIONS 18
+#define GP_OPTIONS 21
+#define GP_MENU_GLYPHS 8
+#define GP_KEYBOARD_GLYPHS 9
+#define GP_AUTO_DETECT 10
 #define GP_MAXIMUM_ROWS 16
 #define GP_STYLE_FIRST 11
 #define GP_BUMPER 15
+#define GP_ADAPTIVE_TRIGGERS 16
+#define GP_TRIGGER_STRENGTH 17
+#define GP_LIGHTBAR 18
+#define GP_LEFT_DEAD_ZONE 19
+#define GP_RIGHT_DEAD_ZONE 20
 #define GP_CATEGORY 100
 #define GP_PLAYER 200
 #define GP_GROUP 201
@@ -57,6 +65,10 @@ static wchar_t const *const gp_switch_names[3] = { L"SWITCH CLASSIC", L"SWITCH G
 static char const *const gp_switch_values[3] = { "switch_classic", "switch_gems", "switch_modern" };
 static wchar_t const *const gp_bumper_names[2] = { L"ORIGINAL XBOX", L"MODERN XBOX" };
 static char const *const gp_bumper_values[2] = { "original", "modern" };
+static wchar_t const *const gp_strength_names[3] = { L"LIGHT", L"NORMAL", L"STRONG" };
+static char const *const gp_strength_values[3] = { "light", "normal", "strong" };
+static wchar_t const *const gp_lightbar_names[2] = { L"OFF", L"PLAYER COLOR" };
+static char const *const gp_lightbar_values[2] = { "off", "player_color" };
 static wchar_t const *const gp_group_names[5] = { L"MOVEMENT", L"COMBAT", L"GENERAL", L"COMMUNICATION",
 	L"DEBUG" };
 static wchar_t const *const gp_category_names[3] = { L"BUTTON REMAPPING", L"BUTTON APPEARANCE",
@@ -86,7 +98,7 @@ static struct gp_option gp_options[GP_OPTIONS] =
 	{ "profile.ingame_help", L"HINTS", 2, settings_off_on_names, settings_off_on_values,
 		L"Show the game's hints about its controls.", 0, 0 },
 	{ "display.menu_button_glyphs", L"MENU GLYPHS", 2, settings_off_on_names, settings_off_on_values,
-		L"Use the selected keyboard/controller style in\r\nexisting PC-menu face-button legends.", 0, 0 },
+		L"Dark gems for Xbox and PlayStation, gems for Switch,\r\nor keyboard keycaps in PC menus.", 0, 0 },
 	{ "display.keyboard_glyphs", L"KB GLYPHS", 2, settings_off_on_names, settings_off_on_values,
 		L"Opt in to automatic keyboard/mouse keycaps.\r\nRequires Auto Button Detection.", 0, 0 },
 	{ "input.auto_button_detection", L"AUTO DETECT", 2, settings_off_on_names, settings_off_on_values,
@@ -101,6 +113,12 @@ static struct gp_option gp_options[GP_OPTIONS] =
 		L"Preferred Switch artwork for automatic detection.\r\nRequires High-Res HUD in Graphics.", 0, 0 },
 	{ "display.hud_bumper_style", L"BUMPERS", 2, gp_bumper_names, gp_bumper_values,
 		L"Original: black/white buttons. Modern: LB/RB.\r\nKept when automatic detection is on.", 0, 0 },
+	{ "input.adaptive_triggers", L"TRIGGERS", 2, settings_off_on_names, settings_off_on_values,
+		L"DualSense Adaptive Triggers: feel weapon,\r\ngrenade and zoom effects on the triggers.", 0, 0 },
+	{ "input.trigger_strength", L"STRENGTH", 3, gp_strength_names, gp_strength_values,
+		L"Choose how much resistance you feel when\r\nDualSense adaptive triggers are on.", 0, 0 },
+	{ "input.lightbar", L"LIGHTBAR", 2, gp_lightbar_names, gp_lightbar_values,
+		L"DualSense Lightbar Style: use your team or armor\r\ncolor and show your number on the player lights.", 0, 0 },
 	{ "input.left_stick_dead_zone", L"LEFT STICK", 12, gp_dead_names, gp_dead_values,
 		L"How far the left stick moves before you move.\r\nDefault: the game's own, 27%.", 0, 0 },
 	{ "input.right_stick_dead_zone", L"RIGHT STICK", 12, gp_dead_names, gp_dead_values,
@@ -184,7 +202,7 @@ short pc_menu_gamepad_arrow_pull(struct widget_instance *spinner)
 	if (index < 0 || index >= gp.built_count[column])
 		return 39;
 	code = gp.built[column][index];
-	if (code == GP_BUMPER)
+	if (code == GP_BUMPER || code == GP_LIGHTBAR)
 		return 17;
 	if (code == GP_GROUP)
 		return 15;
@@ -194,12 +212,12 @@ short pc_menu_gamepad_arrow_pull(struct widget_instance *spinner)
 /* where a row's slider starts: the style rows' and the bumpers' are wider, so they start further right */
 static short gp_slider_x(short code)
 {
-	return code == GP_BUMPER ? 98 : code == GP_GROUP ? 97 : (code >= GP_STYLE_FIRST && code < GP_BUMPER) ? 81 : 120;
+	return code == GP_BUMPER || code == GP_LIGHTBAR ? 98 : code == GP_GROUP ? 97 : (code >= GP_STYLE_FIRST && code < GP_BUMPER) ? 81 : 120;
 }
 
 static short gp_option_page(short index)
 {
-	return index < 8 ? 0 : index < 16 ? 2 : 3;
+	return index < 8 ? 0 : index < GP_LEFT_DEAD_ZONE ? 2 : 3;
 }
 
 static short gp_value_find(struct gp_option const *option, char const *text)
@@ -256,7 +274,7 @@ static short gp_style_option(void)
 	struct controller_device device;
 	short family = 0;
 
-	if (gp_options[10].value == 1)
+	if (gp_options[GP_AUTO_DETECT].value == 1)
 	{
 		controller_device_get(gp.owner, &device);
 		family = (short)device.family;
@@ -336,17 +354,24 @@ static void gp_rows_build(void)
 	}
 	else if (gp.page == 2)
 	{
-		gp_add(0, 8);
-		gp_add(0, 9);
-		gp_add(0, 10);
+		gp_add(0, GP_AUTO_DETECT);
+		if (gp_options[GP_AUTO_DETECT].value)
+			gp_add(0, GP_KEYBOARD_GLYPHS);
+		gp_add(0, GP_MENU_GLYPHS);
 		gp_add(0, gp_style_option());
 		if (gp_bumper_visible())
 			gp_add(0, GP_BUMPER);
+		if (dualsense_connected())
+		{
+			gp_add(0, GP_ADAPTIVE_TRIGGERS);
+			gp_add(0, GP_TRIGGER_STRENGTH);
+			gp_add(0, GP_LIGHTBAR);
+		}
 	}
 	else
 	{
-		gp_add(0, 16);
-		gp_add(0, 17);
+		gp_add(0, GP_LEFT_DEAD_ZONE);
+		gp_add(0, GP_RIGHT_DEAD_ZONE);
 	}
 }
 
