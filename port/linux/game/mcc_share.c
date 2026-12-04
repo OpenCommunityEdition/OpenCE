@@ -314,6 +314,13 @@ static uint32_t mcc_share_upload_limit(
 	return (uint32_t)PIN(kilobytes, 16, 256000) * 1024;
 }
 
+static int mcc_share_compress_enabled(
+	void *user)
+{
+	(void)user;
+	return config_boolean("network.map_share_compress");
+}
+
 static uint64_t mcc_share_free_bytes(
 	void *user)
 {
@@ -984,6 +991,7 @@ void mcc_share_game_update(
 		env.free_bytes = mcc_share_free_bytes;
 		env.offered = mcc_share_offered;
 		env.destination = mcc_share_destination;
+		env.compress_enabled = mcc_share_compress_enabled;
 		env.io.make_directory = mcc_share_io_make;
 		env.io.remove_directory = mcc_share_io_remove;
 		env.io.directory_exists = mcc_share_io_exists;
