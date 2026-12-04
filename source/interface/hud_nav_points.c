@@ -800,7 +800,8 @@ void custom_render_nav_point(
 				fractional_value = power(10.f, 4.f);
 				hud_draw_numbers(local_player_index, &placement, &numbers,
 					fast_ftol_C(distance), fast_ftol(fmod(fabs((real)(fractional_value * distance)), fractional_value)),
-					0, 0, 0.f);
+					/* port: as Halo PC draws it on a Custom Edition map (hud_draw_numbers) */
+					FLAG(_hud_draw_halo_pc_waypoint_bit), 0, 0.f);
 			}
 		}
 	}

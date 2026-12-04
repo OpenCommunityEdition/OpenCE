@@ -2139,6 +2139,19 @@ void hud_draw_numbers(
 			/* port: an MCC map's HUD canvas (mcc_hud.c) */
 			if (mcc_cache_tags_loaded())
 				digit_scale *= mcc_hud_canvas_scale();
+			/* port: Halo PC draws a waypoint's distance at half the HUD's
+			scale, its digits and their spacing, as its digits have twice the
+			Xbox's pixels; digits whose bitmap has Halo PC's HUD scale flags
+			(the halopc-restored HUD's) are drawn at their flags' scale and
+			spaced as the digits tag says instead, as an element drawing them
+			is */
+			if (TEST_FLAG(draw_flags, _hud_draw_halo_pc_waypoint_bit) &&
+				custom_edition_cache_tags_loaded() &&
+				custom_edition_hud_bitmap_scale(hud_number->number_bitmap.index) == 1.0f)
+			{
+				scale *= 0.5f;
+				digit_scale *= 0.5f;
+			}
 
 			if (TEST_FLAG(numbers->number_flags, _hud_number_show_trailing_m_bit))
 			{

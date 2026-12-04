@@ -78,6 +78,9 @@ def test_drawn_by_it():
     nav_points = read('source/interface/hud_nav_points.c')
     assert hud.count('custom_edition_hud_bitmap_scale(interface_get_tag_index(_interface_bitmap_multiplayer_hud))') == 2
     assert 'scale *= custom_edition_hud_bitmap_scale(bitmap_index);' in nav_points
+    # (and the waypoint's distance: its digits and spacing at half the HUD's scale on a Custom Edition map, as Halo PC
+    # draws it, unless its digits' bitmap has the flags, whose scale they take as an element's digits do)
+    assert 'FLAG(_hud_draw_halo_pc_waypoint_bit), 0, 0.f);' in nav_points
     assert 'scale *= custom_edition_hud_bitmap_scale(definition->indicator_bitmap.index);' in \
         read('source/interface/hud_unit.c')
     # (the message icons, and the screen effect's mask: the sniper scope's)
@@ -88,3 +91,4 @@ def test_drawn_by_it():
     # (the digits: the bitmap's scale, or the number's high resolution scale for an unflagged one)
     numbers = function(read('source/interface/hud_draw.c'), 'hud_draw_numbers')
     assert 'digit_scale = scale*custom_edition_hud_bitmap_scale(hud_number->number_bitmap.index);' in numbers
+    assert 'custom_edition_hud_bitmap_scale(hud_number->number_bitmap.index) == 1.0f)' in numbers
