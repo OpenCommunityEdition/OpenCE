@@ -21,7 +21,6 @@ def generated(fault=None):
     code = '\n'.join([
         read('port/linux/game/custom_edition_hud_scale.h'),
         function(source, 'custom_edition_hud_bitmap_scale'),
-        function(source, 'custom_edition_hud_bitmap_ignores_high_resolution_scale'),
     ])
     if fault:
         code = mutated(code, *fault)
@@ -37,7 +36,9 @@ def test_case(case):
 @pytest.mark.parametrize('map_flags, mod_flags, ce, size, refused', [
     (0x80, 0, 1, 1, 0),  # quarter-scale map, unflagged replacement
     (0, 0x80, 1, 1, 0),  # unflagged map, quarter-scale replacement
-    (0x90, 0, 1, 1, 0),  # both flags (an eighth) kept for a same-size replacement
+    (0x90, 0, 1, 1, 0),  # both flags (a quarter) kept for a same-size replacement
+    (0x100, 0, 1, 1, 0),  # a replacement keeps the map's disable-highres layout
+    (0, 0x100, 1, 1, 0),
     (0, 0, 1, 2, 0),     # twice as many pixels fit at half scale
     (0x80, 0, 1, 2, 1),  # twice a quarter-scale map's pixels: no flags give it
     (0x10, 0x80, 0, 1, 0),  # other maps keep the original half-scale rule
@@ -47,6 +48,8 @@ def test_mod_digit_size(map_flags, mod_flags, ce, size, refused):
     code = '\n'.join([
         enum_with(mods, '_bitmap_cached_bit'),
         generated()[0][1],
+        function(mods, 'mod_bitmaps_map_flags'),
+        function(read('port/linux/game/custom_edition_hud_scale.c'), 'custom_edition_hud_digit_scale'),
         *(function(mods, name) for name in ('bitmap_plug', 'bitmap_unplug', 'hud_digits_check')),
     ])
     executable = build('mod_hud_digits', (('under_test.inc', code),))
@@ -63,9 +66,6 @@ def test_mod_digit_size(map_flags, mod_flags, ce, size, refused):
     # (the quarter read as one more half, the rule before; or the two multiplied, an eighth)
     ('both', ('return 0.25f;', 'return 0.5f;')),
     ('both', ('return 0.25f;', 'return TEST_FLAG(group->flags, CUSTOM_EDITION_BITMAP_HALF_HUD_SCALE_BIT) ? 0.125f : 0.25f;')),
-    # (the disable flag not read)
-    ('disable', ('CUSTOM_EDITION_BITMAP_DISABLE_HIGH_RESOLUTION_SCALE_BIT);',
-        'CUSTOM_EDITION_BITMAP_QUARTER_HUD_SCALE_BIT);')),
 ])
 def test_negative_control(case, fault):
     status, output = run(build('custom_edition_hud_scale', generated(fault)), case)
@@ -90,5 +90,4 @@ def test_drawn_by_it():
     assert 'inverse_scale = 1.0f / (scale*custom_edition_hud_bitmap_scale(' in read('source/interface/hud_weapon.c')
     # (the digits: the bitmap's scale, or the number's high resolution scale for an unflagged one)
     numbers = function(read('source/interface/hud_draw.c'), 'hud_draw_numbers')
-    assert 'digit_scale = scale*custom_edition_hud_bitmap_scale(hud_number->number_bitmap.index);' in numbers
-    assert 'custom_edition_hud_bitmap_scale(hud_number->number_bitmap.index) == 1.0f)' in numbers
+    assert 'custom_edition_hud_digit_scale(hud_number->number_bitmap.index,' in numbers

@@ -21,8 +21,7 @@ indicators, the digits (hud.c, hud_nav_points.c, hud_unit.c, hud_draw.c).
 1 for any other map, or a bitmap without the flags */
 real custom_edition_hud_bitmap_scale(long bitmap_group_index);
 
-/* whether a Custom Edition map's bitmap keeps the element drawing it from
-halving it for its high resolution scale (FALSE on any other map) */
-boolean custom_edition_hud_bitmap_ignores_high_resolution_scale(long bitmap_group_index);
+/* Returns the glyph scale and adjusts the spacing of waypoint distances. */
+real custom_edition_hud_digit_scale(long bitmap_index, boolean high_resolution, boolean waypoint, real *spacing_scale);
 
 #endif

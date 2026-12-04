@@ -2114,21 +2114,12 @@ void hud_draw_numbers(
 				scale = hud_globals_get_scale(
 					TEST_FLAG(draw_flags, _hud_draw_in_multiplayer_bit));
 			}
-			/* port: Halo PC draws the digits at half their size, spaced as
-			the digits tag says, for a number flagged to use its high
-			resolution scale (its Custom Edition maps' digits are twice the
-			size) or digits whose bitmap has its half HUD scale. On a Custom
-			Edition map digits whose bitmap has Halo PC's HUD scale flags
-			are drawn at the flags' scale, half or a quarter, whatever the
-			number's flag (custom_edition_hud_scale.c) */
+			/* port: CE digit glyphs and waypoint spacing use the map's HUD scale. */
 			if (custom_edition_cache_tags_loaded())
 			{
-				digit_scale = scale*custom_edition_hud_bitmap_scale(hud_number->number_bitmap.index);
-				if (digit_scale == scale &&
-					TEST_FLAG(numbers->placement.multiplayer_scaling_flags, _hud_use_high_resolution_scale_bit))
-				{
-					digit_scale *= 0.5f;
-				}
+				digit_scale = custom_edition_hud_digit_scale(hud_number->number_bitmap.index,
+					TEST_FLAG(numbers->placement.multiplayer_scaling_flags, _hud_use_high_resolution_scale_bit),
+					TEST_FLAG(draw_flags, _hud_draw_halo_pc_waypoint_bit), &scale);
 			}
 			else
 			{
@@ -2139,19 +2130,6 @@ void hud_draw_numbers(
 			/* port: an MCC map's HUD canvas (mcc_hud.c) */
 			if (mcc_cache_tags_loaded())
 				digit_scale *= mcc_hud_canvas_scale();
-			/* port: Halo PC draws a waypoint's distance at half the HUD's
-			scale, its digits and their spacing, as its digits have twice the
-			Xbox's pixels; digits whose bitmap has Halo PC's HUD scale flags
-			(the halopc-restored HUD's) are drawn at their flags' scale and
-			spaced as the digits tag says instead, as an element drawing them
-			is */
-			if (TEST_FLAG(draw_flags, _hud_draw_halo_pc_waypoint_bit) &&
-				custom_edition_cache_tags_loaded() &&
-				custom_edition_hud_bitmap_scale(hud_number->number_bitmap.index) == 1.0f)
-			{
-				scale *= 0.5f;
-				digit_scale *= 0.5f;
-			}
 
 			if (TEST_FLAG(numbers->number_flags, _hud_number_show_trailing_m_bit))
 			{

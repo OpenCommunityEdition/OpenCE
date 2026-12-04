@@ -27,7 +27,6 @@ int main(int argc, char **argv)
 	CASE("no-flags")
 	{
 		CHECK(custom_edition_hud_bitmap_scale(0) == 1.0f, "a bitmap without the flags scaled");
-		CHECK(!custom_edition_hud_bitmap_ignores_high_resolution_scale(0), "a bitmap without the flags ignores it");
 	}
 	CASE("half")
 	{
@@ -46,13 +45,10 @@ int main(int argc, char **argv)
 	CASE("disable")
 	{
 		CHECK(custom_edition_hud_bitmap_scale(4) == 1.0f, "disable high resolution scale scaled the bitmap");
-		CHECK(custom_edition_hud_bitmap_ignores_high_resolution_scale(4), "disable high resolution scale not read");
-		CHECK(!custom_edition_hud_bitmap_ignores_high_resolution_scale(3), "another flag read as it");
 	}
 	CASE("none")
 	{
 		CHECK(custom_edition_hud_bitmap_scale(NONE) == 1.0f, "no bitmap scaled");
-		CHECK(!custom_edition_hud_bitmap_ignores_high_resolution_scale(NONE), "no bitmap ignores it");
 	}
 	CASE("xbox-map")
 	{
@@ -60,7 +56,6 @@ int main(int argc, char **argv)
 		tags_loaded = FALSE;
 		CHECK(custom_edition_hud_bitmap_scale(1) == 1.0f && custom_edition_hud_bitmap_scale(2) == 1.0f &&
 			custom_edition_hud_bitmap_scale(3) == 1.0f, "an Xbox map's bitmap scaled");
-		CHECK(!custom_edition_hud_bitmap_ignores_high_resolution_scale(4), "an Xbox map's bitmap ignores it");
 	}
 	return 0;
 }

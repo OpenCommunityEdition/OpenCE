@@ -29,6 +29,7 @@ Chimera (SnowyMouse) reads, as cache_file_formats.c has them.
 #include "bitmaps/bitmap_group.h"
 #include "tag_files/tag_groups.h"
 #include "custom_edition_cache.h"
+#include "mods.h"
 #include "custom_edition_hud_scale.h"
 
 /* ---------- public code */
@@ -49,9 +50,24 @@ real custom_edition_hud_bitmap_scale(
 	return 1.0f;
 }
 
-boolean custom_edition_hud_bitmap_ignores_high_resolution_scale(
-	long bitmap_group_index)
+real custom_edition_hud_digit_scale(
+	long bitmap_index,
+	boolean high_resolution,
+	boolean waypoint,
+	real *spacing_scale)
 {
-	return custom_edition_cache_tags_loaded() && bitmap_group_index != NONE &&
-		TEST_FLAG(bitmap_group_get(bitmap_group_index)->flags, CUSTOM_EDITION_BITMAP_DISABLE_HIGH_RESOLUTION_SCALE_BIT);
+	unsigned short map_flags = mod_bitmaps_map_flags(bitmap_index);
+	real glyph_scale = custom_edition_hud_bitmap_scale(bitmap_index);
+
+	/* The map chooses the layout. A replacement may set half scale just
+	to fit twice as many pixels in the same glyph. */
+	if (!(map_flags & (FLAG(CUSTOM_EDITION_BITMAP_HALF_HUD_SCALE_BIT) |
+		FLAG(CUSTOM_EDITION_BITMAP_QUARTER_HUD_SCALE_BIT))))
+	{
+		if (waypoint)
+			*spacing_scale *= 0.5f;
+		if (high_resolution && !TEST_FLAG(map_flags, CUSTOM_EDITION_BITMAP_DISABLE_HIGH_RESOLUTION_SCALE_BIT))
+			glyph_scale *= 0.5f;
+	}
+	return *spacing_scale * glyph_scale;
 }

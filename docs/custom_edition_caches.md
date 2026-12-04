@@ -274,7 +274,10 @@ changed:
   or overlay's items, their crosshair's or overlay's) gets the bitmap's
   scale; the digits, the message icons, the triangle over a teammate, the
   waypoints' arrows and the damage indicators, which have no placement of
-  their own, get it as they are drawn (`custom_edition_hud_scale.c`). None of
+  their own, get it as they are drawn (`custom_edition_hud_scale.c`).
+  With replacement digits, the map's flags still control number placement
+  and waypoint spacing. A higher-resolution replacement scales the glyph
+  pixels to fit that layout. None of
   the 18 Custom Edition maps on hand, nor the stock `bitmaps.map`, sets these
   flags.
 - **Maps made around Halo PC's own behaviour.** Chimera fixes Halo PC to draw

@@ -26,11 +26,28 @@ static boolean ce_map;
 
 #include "under_test.inc"
 
-static real digit_bitmap_scale(void)
+/* hud_draw_numbers uses the glyph scale for quads and the spacing scale for cursor advances. */
+static void check_ce_digits(unsigned short map_flags, int pixel_ratio)
 {
-	if (TEST_FLAG(live_group.flags, 4))
-		return 0.5f;
-	return custom_edition_hud_bitmap_scale(0);
+	int high_resolution, waypoint;
+	real map_scale = (map_flags & FLAG(7)) ? 0.25f : (map_flags & FLAG(4)) ? 0.5f : 1.f;
+
+	for (waypoint = 0; waypoint <= 1; waypoint++)
+	{
+		for (high_resolution = 0; high_resolution <= 1; high_resolution++)
+		{
+			real spacing = 1.f;
+			real expected_spacing = waypoint && map_scale == 1.f ? 0.5f : 1.f;
+			real expected_glyph = map_scale * expected_spacing;
+			real drawn = custom_edition_hud_digit_scale(0, high_resolution, waypoint, &spacing);
+
+			if (high_resolution && map_scale == 1.f && !(map_flags & FLAG(8)))
+				expected_glyph *= 0.5f;
+			CHECK(spacing == expected_spacing, "digit advance %g, expected %g", spacing, expected_spacing);
+			CHECK(pixel_ratio * drawn == expected_glyph, "digit width %g, expected %g",
+				pixel_ratio * drawn, expected_glyph);
+		}
+	}
 }
 
 int main(int argc, char **argv)
@@ -39,25 +56,30 @@ int main(int argc, char **argv)
 	unsigned short map_flags = (unsigned short)atoi(argv[1]);
 	unsigned short mod_flags = (unsigned short)atoi(argv[2]);
 	int refused = atoi(argv[5]);
-	real original_size, drawn_size;
+	real original_scale;
 
 	ce_map = atoi(argv[3]);
 	mod.hud_scale = 1.0f / atoi(argv[4]);
 	live_group.flags = map_flags;
-	original_size = digit_bitmap_scale();
+	original_scale = TEST_FLAG(map_flags, 4) ? 0.5f : 1.f;
+	if (ce_map)
+		check_ce_digits(map_flags, 1);
 	mod.group.flags = mod_flags | FLAG(0);
 	bitmap_plug(0, &replacement, &mod);
 	CHECK(hud_digits_check() == refused, "digit replacement acceptance");
 	if (!refused)
 	{
-		drawn_size = digit_bitmap_scale();
-		CHECK(drawn_size / mod.hud_scale == original_size, "digit size changed from %g to %g",
-			original_size, drawn_size / mod.hud_scale);
+		if (ce_map)
+			check_ce_digits(map_flags, atoi(argv[4]));
+		else
+			CHECK((TEST_FLAG(live_group.flags, 4) ? 0.5f : 1.f) / mod.hud_scale == original_scale, "digit width");
 		CHECK(mod.group.flags == live_group.flags && TEST_FLAG(mod.group.flags, 0), "cached replacement flags");
 		if (!ce_map)
 			CHECK(TEST_FLAG(mod.group.flags, 7) == TEST_FLAG(mod_flags, 7), "non-CE flag changed");
 		bitmap_unplug(0, &replacement);
 	}
 	CHECK(!replacement.bitmap && live_group.flags == map_flags, "map flags not restored");
+	if (ce_map)
+		check_ce_digits(map_flags, 1);
 	return 0;
 }
