@@ -101,7 +101,8 @@ int main(int argc,char **argv) {
 
 
 @pytest.mark.parametrize("nested", [False, True])
-def test_local_layout_metadata_resources_and_legacy_paths(local_tool, tmp_path, nested):
+@pytest.mark.parametrize("root", ["absolute", "."])
+def test_local_layout_metadata_resources_and_legacy_paths(local_tool, tmp_path, nested, root):
     package = tmp_path / "mcc_maps/35530909"
     maps = package / "Maps" if nested else package
     maps.mkdir(parents=True)
@@ -113,20 +114,23 @@ def test_local_layout_metadata_resources_and_legacy_paths(local_tool, tmp_path, 
     (package / "CampaignInfo.json").write_text(json.dumps({"Title": {"Neutral": "My Campaign"}, "CampaignMaps": ["arena.json"]}))
     (package / "thumb.png").write_bytes(png()[0])
     def run(request):
-        result = subprocess.run([str(local_tool), str(tmp_path), request], capture_output=True, text=True, check=True)
-        return result.stdout.splitlines()
-    result = run("mcc_maps/35530909/arena.map")
-    assert Path(result[0]) == maps / "arena.map"
-    assert result[1:] == ["My Mod|My Arena", "3|2", "My Campaign|arena"]
+        data_root = str(tmp_path) if root == "absolute" else root
+        result = subprocess.run([str(local_tool), data_root, request], cwd=tmp_path,
+                                capture_output=True, text=True, check=True)
+        paths = result.stdout.splitlines()
+        return tmp_path / paths[0], paths[1:]
+    path, metadata = run("mcc_maps/35530909/arena.map")
+    assert path == maps / "arena.map"
+    assert metadata == ["My Mod|My Arena", "3|2", "My Campaign|arena"]
     # A directly installed file wins over the nested copy, even if it is empty.
     (package / "arena.map").write_bytes(b"")
-    assert Path(run("mcc_maps/35530909/arena.map")[0]) == package / "arena.map"
+    assert run("mcc_maps/35530909/arena.map")[0] == package / "arena.map"
     resource = package / "halo1/maps"
     resource.mkdir(parents=True)
     (resource / "sounds.map").write_bytes(b"package sounds")
-    assert Path(run("mcc_maps/35530909/sounds.map")[0]) == resource / "sounds.map"
+    assert run("mcc_maps/35530909/sounds.map")[0] == resource / "sounds.map"
     for family in ("maps", "custom_maps"):
-        assert Path(run(family + "/arena.map")[0]) == tmp_path / family / "arena.map"
+        assert run(family + "/arena.map")[0] == tmp_path / family / "arena.map"
     assert (package / "ModInfo.json").exists() and (maps / "arena.map").exists()
 
 
