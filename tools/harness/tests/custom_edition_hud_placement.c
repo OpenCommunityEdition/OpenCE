@@ -30,8 +30,11 @@ static float converted(int high_resolution, uint16_t bitmap_flags, int reads_hig
 		flag_is_set(bitmap_flags, BITMAP_DISABLE_HIGH_RESOLUTION_SCALE_BIT), reads_high_resolution, &report);
 	CHECK(read_f32(placement + HUD_PLACEMENT_WIDTH_SCALE_OFFSET) == read_f32(placement + HUD_PLACEMENT_HEIGHT_SCALE_OFFSET),
 		"width and height scaled apart");
-	CHECK(!flag_is_set(read_u16(placement + HUD_PLACEMENT_SCALING_FLAGS_OFFSET), HUD_SCALING_USE_HIGH_RESOLUTION_SCALE_BIT),
-		"the high resolution flag kept, to halve it again");
+	/* (cleared, so nothing halves it again, but for an item drawing an
+	unflagged bitmap, which is left as it is) */
+	CHECK(flag_is_set(read_u16(placement + HUD_PLACEMENT_SCALING_FLAGS_OFFSET), HUD_SCALING_USE_HIGH_RESOLUTION_SCALE_BIT) ==
+		(high_resolution && !reads_high_resolution && hud_bitmap_flags_scale(bitmap_flags) == 1.0f),
+		"the high resolution flag kept or cleared where it shouldn't be");
 	return read_f32(placement + HUD_PLACEMENT_WIDTH_SCALE_OFFSET);
 }
 

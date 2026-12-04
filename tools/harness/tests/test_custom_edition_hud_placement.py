@@ -1,7 +1,8 @@
 """A Custom Edition map's HUD placements as it loads (cache_file_formats.c), by Chimera's flags: an element's high
 resolution flag halves it, unless its bitmap has the half or quarter HUD scale flag, which draws it at half or a quarter
 instead (both, the halopc-restored HUD's: a quarter) or the disable high resolution scale flag; a crosshair's or overlay's
-item takes its bitmap's flags alone. The flag is cleared, so nothing halves it again."""
+item takes its bitmap's flags alone, and one drawing an unflagged bitmap is left as it is. The flag is
+cleared otherwise, so nothing halves it again."""
 import sys
 from pathlib import Path
 
@@ -46,8 +47,10 @@ def test_case(case):
     ('disable', ('if (reads_high_resolution && !bitmap_disables_high_resolution && bitmap_scale == 1.0f)',
         'if (reads_high_resolution && bitmap_scale == 1.0f)')),
     # (an item halved by its placement's flag)
-    ('items', ('if (reads_high_resolution && !bitmap_disables_high_resolution && bitmap_scale == 1.0f)',
-        'if (!bitmap_disables_high_resolution && bitmap_scale == 1.0f)')),
+    ('items', (' && (reads_high_resolution || bitmap_scale != 1.0f))\n\t{\n\t\tif (reads_high_resolution && ',
+        ')\n\t{\n\t\tif (')),
+    # (an item's flag cleared though its bitmap has no flags)
+    ('items', (' && (reads_high_resolution || bitmap_scale != 1.0f))', ')')),
 ])
 def test_negative_control(case, fault):
     status, output = run(build('custom_edition_hud_placement', generated(fault)), case)

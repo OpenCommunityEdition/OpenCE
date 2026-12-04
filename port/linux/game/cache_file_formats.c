@@ -3188,14 +3188,13 @@ scale flags is drawn at its flags' scale instead (hud_bitmap_flags_scale):
 the halopc-restored HUD's ammo icons and meters, whose elements have the flag,
 draw at the stock ones' size at a quarter, as the backgrounds without it do.
 A bitmap may also keep the element's flag from halving it (disable highres
-scale). This build has no such flags (hud_draw.c
-draws a bitmap at its size times the placement's scale), so the scale takes
-them in.
+scale). This build has no such flags (hud_draw.c draws a bitmap at its size
+times the placement's scale), so the scale takes them in.
 
 Halo PC reads the placement's flag only on statics, meters and numbers, as
 Chimera found (adapted from Chimera, by SnowyMouse): crosshair and overlay
 items are scaled by their bitmap's flags alone (reads_high_resolution
-false). A number keeps its flag, which hud_draw_numbers reads: its scale is
+false), and one drawing an unflagged bitmap is left as it is. A number keeps its flag, which hud_draw_numbers reads: its scale is
 not its digits'. */
 static void hud_placement_convert(
 	uint8_t *placement,
@@ -3207,7 +3206,8 @@ static void hud_placement_convert(
 	uint16_t flags = read_u16(placement + HUD_PLACEMENT_SCALING_FLAGS_OFFSET);
 	float scale = bitmap_scale;
 
-	if (flag_is_set(flags, HUD_SCALING_USE_HIGH_RESOLUTION_SCALE_BIT))
+	/* (an item drawing an unflagged bitmap is left as it is) */
+	if (flag_is_set(flags, HUD_SCALING_USE_HIGH_RESOLUTION_SCALE_BIT) && (reads_high_resolution || bitmap_scale != 1.0f))
 	{
 		if (reads_high_resolution && !bitmap_disables_high_resolution && bitmap_scale == 1.0f)
 			scale *= 0.5f;
