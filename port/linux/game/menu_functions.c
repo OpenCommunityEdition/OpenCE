@@ -275,6 +275,23 @@ static boolean text_is_number(char const *text, double *number)
 	return *text && !*end;
 }
 
+/* Both reticle spinners offer 50% to 200% in steps of ten. Keep a size from
+config.toml selectable even when it falls between or outside those presets. */
+boolean pc_menu_custom_reticle_size(char *value, char *label, unsigned int capacity)
+{
+	double multiple;
+	long tenths;
+
+	if (!config_text("display.reticle_scale", value, capacity) ||
+		!text_is_number(value, &multiple) || !(multiple >= 0.25 && multiple <= 4.0))
+		return FALSE;
+	tenths = (long)(multiple * 10.0 + 0.5);
+	if (tenths >= 5 && tenths <= 20 && multiple == tenths / 10.0)
+		return FALSE;
+	snprintf(label, capacity, "%.15g%%", multiple * 100.0);
+	return TRUE;
+}
+
 /* whether the widget is one of a spinner's items, which the game makes of
 its strings from its own definition, handlers and all (ui_widget.c,
 ui_widget_load_children_recursive) */

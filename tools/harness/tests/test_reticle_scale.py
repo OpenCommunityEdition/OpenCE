@@ -87,7 +87,7 @@ def test_custom_edition_row():
     entries = re.findall(r'\{ "(display\.[a-z_]+)", L"([^"]*)",', rows)
     assert len(entries) == choices
     assert entries[members.index("V_RETICLE")] == ("display.reticle_scale", "RETICLE:")
-    assert 'video_choice_add(&video_choices[V_RETICLE], "MATCH FOV", "0");' in source
+    assert 'video_reticle_choices(&video_choices[V_RETICLE]);' in source
 
 
 def test_passenger_reticle_stays_on_projected_shot():
@@ -98,10 +98,17 @@ def test_passenger_reticle_stays_on_projected_shot():
 
 
 def test_custom_edition_reticle_load_save_and_defaults():
+    import port_settings
     menu = read("port/linux/game/custom_edition_menu_settings.inl")
-    functions = ["video_choice_add", "video_values_read", "video_save"]
+    settings = read("port/linux/game/menu_functions.c")
+    tags = read("port/linux/game/menu_tags.c")
+    choices = port_settings.SCREENS["video_settings/fov_viewmodels"]["rows"][1][2]
+    spinner = ', '.join('"' + '|'.join(column) + '"' for column in zip(*choices))
+    functions = ["video_choice_add", "video_reticle_choices", "video_values_read", "video_save"]
     includes = (("choice.inc", structure(menu, "video_choice")),
-                ("menu.inc", function(read("port/linux/game/menu_functions.c"), "text_is_number") +
-                 "\n".join(function(menu, name) for name in functions)))
+                ("menu.inc", function(settings, "text_is_number") + function(settings, "pc_menu_custom_reticle_size")
+                 + function(tags, "split") + function(tags, "spinner_split")
+                 + "\n".join(function(menu, name) for name in functions)),
+                ("spinner.inc", spinner))
     status, output = run(build("ce_reticle_setting", includes), "")
     assert status == 0, output

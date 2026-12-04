@@ -834,6 +834,22 @@ static void video_add_sizes(struct video_choice *choice, long *widths, long *hei
 	}
 }
 
+static void video_reticle_choices(struct video_choice *choice)
+{
+	long percent;
+	char value[24], label[24];
+
+	video_choice_add(choice, "MATCH FOV", "0");
+	for (percent = 50; percent <= 200; percent += 10)
+	{
+		snprintf(label, sizeof(label), "%ld%%", percent);
+		snprintf(value, sizeof(value), "%g", percent / 100.0);
+		video_choice_add(choice, label, value);
+	}
+	if (pc_menu_custom_reticle_size(value, label, sizeof(value)))
+		video_choice_add(choice, label, value);
+}
+
 static void video_choices_read(void)
 {
 	static char const on_off[] = "OFF:false;ON:true";
@@ -842,7 +858,7 @@ static void video_choices_read(void)
 		"SAGE:sage;BROWN:brown;TAN:tan;MAROON:maroon;SALMON:salmon";
 	long widths[VIDEO_MAX], heights[VIDEO_MAX];
 	int sizes;
-	long degrees, percent, nits;
+	long degrees, nits;
 
 	memset(video_choices, 0, sizeof(video_choices));
 	video_choice_list(&video_choices[V_MODE], "FULLSCREEN:fullscreen;BORDERLESS:borderless;WINDOWED:windowed");
@@ -875,15 +891,7 @@ static void video_choices_read(void)
 		video_choice_number(&video_choices[V_FOV], degrees);
 		video_choice_number(&video_choices[V_VMFOV], degrees);
 	}
-	video_choice_add(&video_choices[V_RETICLE], "MATCH FOV", "0");
-	for (percent = 50; percent <= 200; percent += 10)
-	{
-		char shown[24], value[24];
-
-		snprintf(shown, sizeof(shown), "%ld%%", percent);
-		snprintf(value, sizeof(value), "%g", percent / 100.0);
-		video_choice_add(&video_choices[V_RETICLE], shown, value);
-	}
+	video_reticle_choices(&video_choices[V_RETICLE]);
 	video_choice_list(&video_choices[V_VIEWMODELS], on_off);
 	video_choice_list(&video_choices[V_PASSENGER], on_off);
 	video_choice_list(&video_choices[V_ARMSHIELD], on_off);
@@ -939,25 +947,10 @@ static void video_values_read(boolean defaults)
 
 		if (setting_text(video_rows[choice].key, text, sizeof(text), defaults))
 		{
-			double multiple;
-
 			for (index = 0; index < video_choices[choice].count; index++)
 			{
 				if (!strcmp(text, video_choices[choice].real[index]))
-				{
 					found = index;
-					break;
-				}
-			}
-			/* config.toml allows reticle sizes between and beyond the menu presets. */
-			if (choice == V_RETICLE && index == video_choices[choice].count &&
-				index < VIDEO_MAX && text_is_number(text, &multiple) && multiple >= 0.25 && multiple <= 4.0)
-			{
-				char shown[24];
-
-				snprintf(shown, sizeof(shown), "%.15g%%", multiple * 100.0);
-				video_choice_add(&video_choices[choice], shown, text);
-				found = index;
 			}
 		}
 		video_choices[choice].value = found;
