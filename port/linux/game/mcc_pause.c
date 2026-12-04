@@ -258,8 +258,7 @@ static long mcc_pause_key(short layout, boolean confirm)
     return key;
 }
 
-/* Only owned button-key children expose these semantics. No map tag names or
- * foreign widget layouts are interpreted by the keyboard menu adapter. */
+/* The first and third children of our footer hold the Cancel and Select icons. */
 short mcc_pause_key_button(long parent, long child)
 {
     struct mcc_pause_widget const *key = mcc_pause_definition(parent);
