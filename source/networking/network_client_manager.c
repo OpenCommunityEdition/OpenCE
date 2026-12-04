@@ -769,9 +769,11 @@ static boolean check_networking_and_generate_error(
 static void network_game_client_set_error(
 	struct network_game_client *client,
 	word error);
-static boolean add_advertised_game(
+/* port: the direct search also needs the entry it just received */
+static struct network_advertised_game *add_advertised_game(
 	struct network_advertised_game *available_games,
-	struct message_server_game_advertise *advertisement);
+	struct message_server_game_advertise *advertisement,
+	boolean direct);
 static boolean network_game_client_process_incoming_messages(
 	struct network_game_client *client);
 static boolean network_game_client_process_messages(
@@ -1404,7 +1406,7 @@ void network_game_client_new_advertised_game(
 		0x2FC,
 		client && message_packet);
 
-	add_advertised_game(client->available_games, message_packet);
+	add_advertised_game(client->available_games, message_packet, FALSE); /* port: ordinary LAN discovery */
 
 	return;
 }
@@ -2591,11 +2593,12 @@ static boolean network_game_client_game_record_is_valid(
 	return TRUE;
 }
 
-static boolean add_advertised_game(
+/* port: return the entry so a direct search can join it at once */
+static struct network_advertised_game *add_advertised_game(
 	struct network_advertised_game *available_games,
-	struct message_server_game_advertise *advertisement)
+	struct message_server_game_advertise *advertisement,
+	boolean direct)
 {
-	boolean success = FALSE;
 	boolean open = TEST_FLAG(advertisement->flags, _game_advertisement_open_bit) &&
 		advertisement->machine_count < MAXIMUM_NETWORK_MACHINE_COUNT;
 	struct network_advertised_game *advertised_game = NULL;
@@ -2656,6 +2659,12 @@ static boolean add_advertised_game(
 		}
 	}
 
+	/* port: make room for an explicitly requested host even in a full list */
+	if (!advertised_game && direct)
+	{
+		advertised_game = available_games + MAXIMUM_NETWORK_ADVERTISED_GAMES - 1;
+		csmemset(advertised_game, 0, sizeof(*advertised_game));
+	}
 	if (advertised_game)
 	{
 		advertised_game->valid = TRUE;
@@ -2720,8 +2729,6 @@ static boolean add_advertised_game(
 			advertised_game->engine_type == game_engine_oddball &&
 			TEST_FLAG(advertisement->flags, _game_advertisement_oddball_variant_bit);
 
-		success = TRUE;
-
 		network_event(
 			"there is %s %s net game with %d players and %d machines",
 			advertised_game->open ? "an open" : "a closed",
@@ -2737,7 +2744,84 @@ static boolean add_advertised_game(
 			"not fatal, but we have to many active network games cannot add more to the list");
 	}
 
-	return success;
+	return advertised_game;
+}
+
+/* port: a search from a temporary UDP port gets a unicast reply even from
+an unmodified host. The client's normal System Link socket stays open. */
+static struct
+{
+	struct network_connection *connection;
+	struct transport_address host;
+	struct message_client_broadcast_game_search search;
+	unsigned long last_send;
+} direct_search;
+
+void network_game_client_direct_stop(void)
+{
+	if (direct_search.connection)
+		network_connection_delete(direct_search.connection);
+	direct_search.connection = NULL;
+}
+
+static boolean direct_search_send(void)
+{
+	message_header *message = create_network_game_message(_message_client_broadcast_game_search,
+		&direct_search.search, sizeof(direct_search.search));
+
+	direct_search.last_send = system_milliseconds();
+	return message && network_game_client_write(direct_search.connection, message,
+		GET_MESSAGE_SIZE(*message), &direct_search.host, FALSE);
+}
+
+boolean network_game_client_direct_start(unsigned long address)
+{
+	network_game_client_direct_stop();
+	direct_search.connection = network_connection_new(_network_connection_type_client, 0);
+	if (!direct_search.connection)
+		return FALSE;
+	direct_search.host.address.long_words[0] = address;
+	direct_search.host.address_length = IPV4_ADDRESS_LENGTH;
+	direct_search.host.port = NETWORK_GAME_SERVER_PORT;
+	direct_search.search.port = NETWORK_GAME_CLIENT_PORT;
+	direct_search.search.__unknown2 = HALO_PORT_NETWORK_GAME_MESSAGE_VERSION;
+	if (!XNetRandom(direct_search.search.nonce, sizeof(direct_search.search.nonce)) && direct_search_send())
+		return TRUE;
+	network_game_client_direct_stop();
+	return FALSE;
+}
+
+struct network_advertised_game *network_game_client_direct_poll(struct network_game_client *client)
+{
+	word buffer[DATAGRAM_MAXIMUM_SIZE / sizeof(word)];
+	short attempt;
+
+	if (!client || client->state != _network_game_client_state_searching || !direct_search.connection ||
+		!network_connection_idle(direct_search.connection, 0, NULL))
+		return NULL;
+	for (attempt = 0; attempt < 8; attempt++)
+	{
+		struct transport_address source;
+		struct message_server_game_advertise reply;
+		word size = sizeof(buffer);
+		short payload, type = _message_server_game_advertise, version = HALO_PORT_NETWORK_GAME_MESSAGE_VERSION;
+
+		if (!network_connection_read(direct_search.connection, buffer, &size, &source))
+			break;
+		if (source.address.long_words[0] != direct_search.host.address.long_words[0] ||
+			source.port != direct_search.host.port || size <= sizeof(message_header) ||
+			GET_MESSAGE_TYPE(*buffer) != _message_type_packet || GET_MESSAGE_FLAGS(*buffer) ||
+			((byte *)buffer)[size - 1] != _message_server_game_advertise)
+			continue;
+		payload = size - sizeof(message_header);
+		if (decode_network_game_message(&reply, buffer + 1, &payload, &type, &version, 1 /* advertisement */) &&
+			reply.port == direct_search.host.port && reply.platform == network_game_get_local_platform() &&
+			transport_nonce_is_equal(reply.client_nonce, direct_search.search.nonce))
+			return add_advertised_game(client->available_games, &reply, TRUE);
+	}
+	if (system_milliseconds() - direct_search.last_send >= 750)
+		direct_search_send();
+	return NULL;
 }
 
 static boolean network_game_client_process_incoming_messages(
