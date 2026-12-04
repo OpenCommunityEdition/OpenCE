@@ -18,7 +18,7 @@ static int sun_enabled;
 static short sun_cluster_sky(int cluster){return cluster;}
 static void modern_environment_sun_model(int enabled){sun_enabled=enabled;}
 static int mode, begins, valid, enabled, collected, mask_seen, soft_seen;
-static float radius=2, direction_seen;
+static float radius=2, expected_radius=3, direction_seen;
 static int setting(void){return mode;}
 static struct object_datum *object_try_and_get(long i){return i>=0 && i<3?objects+i:NULL;}
 static struct object_datum *object_get(long i){CHECK(i>=0 && i<3,"validated child");return objects+i;}
@@ -32,7 +32,7 @@ static void matrix4x3_from_point_and_vectors(real_matrix4x3 *m,const real_point3
 static void matrix_to_gl(const real_matrix4x3 *m,float *p){memcpy(p,m->v,64);}
 static void modern_environment_model_clear(void){enabled=sun_enabled=0;}
 static int modern_environment_model_reuse(void){enabled=valid;return valid;}
-static int modern_environment_model_begin(const float *m,float r,int soft){begins++;valid=enabled=0;soft_seen=soft;CHECK(m[12]==.25f,"interpolated family center");CHECK(r==4,"render bounds include attached object beyond collision sphere");return 1;}
+static int modern_environment_model_begin(const float *m,float r,int soft){begins++;valid=enabled=0;soft_seen=soft;CHECK(m[12]==.25f,"interpolated family center");CHECK(r==expected_radius,"family projection encloses the visible models");return 1;}
 static int environmental_casters(long root,int *remaining){CHECK(root==0,"held weapon shares owner family");collected++;return 1;}
 static void modern_environment_model_end(int complete,int mask){mask_seen=mask;valid=enabled=complete;}
 #include "under_test.inc"
@@ -44,9 +44,9 @@ int main(int argc,char **argv){
  {
   real_point3d center={0};real extent=0;int remaining=128;
   objects[1].definition_index=1;definitions[1].object.model.index=NONE;
-  CHECK(environmental_family_bounds(0,&center,&extent,&remaining,1) && extent<4,"logical turret has no silhouette");
+  CHECK(environmental_family_bounds(0,&center,&extent,&remaining) && extent<4,"logical turret has no silhouette");
   objects[1].object.first_child_object_index=2;remaining=128;
-  CHECK(environmental_family_bounds(0,&center,&extent,&remaining,1) && extent>4,"visible attachment past logical gun is retained");
+  CHECK(environmental_family_bounds(0,&center,&extent,&remaining) && extent>4,"visible attachment past logical gun is retained");
   objects[1].object.first_child_object_index=NONE;
  }
  p.lighting.distant_light_count=2;
@@ -58,6 +58,7 @@ int main(int argc,char **argv){
  CHECK(direction_seen==1,"direction normalized");
  modern_environment_model_clear();p.unique_identifier=1;
  modern_shadows_environment_model(&p,0);CHECK(begins==1 && enabled,"attached weapon reuses current family maps");
+ definitions[1].object.model.index=0;expected_radius=4;
  valid=0;modern_shadows_environment_model(&p,0);CHECK(begins==2,"new window invalidation rebuilds pose");
  modern_shadows_environment_model(&p,1);CHECK(!enabled,"world body does not shade first-person projection");
  before=begins;p.unique_identifier=2;modern_shadows_environment_model(&p,0);CHECK(begins==before && !enabled,"parent cycle bounded");

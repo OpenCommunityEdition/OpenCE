@@ -24,6 +24,9 @@ int main(int argc, char **argv)
 {
 	unsigned int i, recognized = 0;
 	int enabled, per_pixel, packed, reversed;
+#ifndef HALO_GLES
+	int distant_receivers = 0;
+#endif
 	struct xgpu_text pixel = {0};
 	if (argc == 6 && strcmp(argv[1], "translated") == 0)
 	{
@@ -70,6 +73,13 @@ int main(int argc, char **argv)
 			per_pixel && model ? &lighting : NULL, enabled);
 		CHECK((strstr(shader, "position.z += depth_bias * position.w") != NULL) == xgpu_reversed_depth,
 			"depth bias follows the desktop depth mode in program %u", i);
+#ifndef HALO_GLES
+		if (per_pixel && model && !point && lighting.position_instruction != ~0UL)
+		{
+			CHECK(strstr(shader, "xWorldPosition = r"), "distant-lit model exports its skinned world position");
+			distant_receivers++;
+		}
+#endif
 		if (point && enabled)
 		{
 			recognized++;
@@ -85,6 +95,13 @@ int main(int argc, char **argv)
 #endif
 		free(shader);
 	}
+#ifndef HALO_GLES
+	CHECK(distant_receivers > 0, "stock distant-only model shadow receivers exercised");
+	model_lighting(&pixel, 0, 0, 3);
+	CHECK(strstr(pixel.buffer, "in vec3 xWorldPosition") && strstr(pixel.buffer, "modern_environment_visibility(0,xWorldPosition)") &&
+		!strstr(pixel.buffer, "vec3 to_light"), "distant-only models receive environmental shadows independently of point lights");
+	free(pixel.buffer);memset(&pixel, 0, sizeof(pixel));
+#endif
 	CHECK(recognized >= 2, "real two-point-light programs tested");
 	for (enabled = 0; enabled < 2; enabled++)
 	{

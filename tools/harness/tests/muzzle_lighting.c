@@ -259,6 +259,10 @@ int main(int argc,char **argv)
   modern_mode=0;muzzle_lighting_projectile_created(source_for_light,1);
   CHECK(muzzle_lighting_shadow_caster(63,NONE,NONE,&shooter,&collision)==NONE,"disabled shadow system records no new provenance");
   modern_mode=1;source_for_light=NONE;on=1;vehicle_owner=1;tick++;
+  weapons[1].weapon.state=_weapon_state_primary_recoil;
+  CHECK(muzzle_lighting_shadow_caster(63,1,NONE,&shooter,&collision)==20 && collision==20,"authored turret fire identifies its chassis");
+  weapons[1].weapon.state=0;
+  CHECK(muzzle_lighting_shadow_caster(63,1,NONE,&shooter,&collision)==NONE && collision==NONE,"idle turret has no firing exemption");
   tag="vehicles\\warthog\\warthog gun";muzzle_lighting_shot(1,0);muzzle_lighting_update();
   CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,NONE,&shooter,&collision)==20 && collision==20,"turret identifies live chassis");
   vehicle_owner=0;CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,NONE,&shooter,&collision)==NONE && collision==NONE,"non-vehicle owner stays rendered");

@@ -332,7 +332,7 @@ static int fixture_casters(const struct spot_source *s,long families[MAXIMUM_OBJ
         object_get_render_bounding_sphere(it.index,&center,&radius);
         render_interpolation_object_point(it.index,&center);
         if (object->object.first_child_object_index!=NONE &&
-            !environmental_family_bounds(it.index,&center,&radius,&remaining,1)) return 0;
+            !environmental_family_bounds(it.index,&center,&radius,&remaining)) return 0;
         if (distance_squared3d(&center,&s->origin)>(s->range+radius)*(s->range+radius)) continue;
         real_vector3d delta;
         vector_from_points3d(&s->origin,&center,&delta);

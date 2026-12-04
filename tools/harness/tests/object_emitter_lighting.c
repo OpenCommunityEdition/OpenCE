@@ -17,7 +17,7 @@ struct object_datum { long definition_index; struct {
  real body_vitality,maximum_body_vitality,shield_vitality,recent_shield_damage;
  real outgoing_function_values[4]; unsigned char region_permutations[8]; real_rgb_color outgoing_change_colors[4];
  } object; };
-struct unit_datum { struct { long flags; } object; struct { short current_weapon_index; long player_index; } unit; };
+struct unit_datum { struct { long flags; short type; } object; struct { short current_weapon_index; long player_index; } unit; };
 struct block { int count; };
 struct model_region { char name[32]; };
 struct model { struct block regions; };
@@ -218,10 +218,18 @@ int main(int argc,char **argv)
  objects[0].object.parent_object_index=42;inventory=1;
  CHECK(!emitter_sample(0,0,&sample),"holstered weapon rejected");inventory=0;
  CHECK(emitter_sample(0,0,&sample),"held current weapon eligible");
+ frame(.1f);frame(.1f);
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==42 && emitting_object==0,"rod light exempts its current holder");
+ objects[0].object.parent_object_index=NONE;
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==NONE,"dropping the weapon clears the exemption");
+ object_emitter_lighting_forget();
  names[0]="weapons\\fuel rod gun\\hunter fuel rod";
  CHECK(!emitter_sample(0,0,&sample),"no phantom rods on model-less Hunter gun");
  names[0]="characters\\hunter\\hunter";objects[0].object.type=_object_type_biped;objects[0].object.parent_object_index=NONE;
  CHECK(emitter_sample(0,0,&sample)&&sample.kind==1&&sample.color.green==1,"Hunter rods share fuel-rod setting and profile");
+ frame(.1f);frame(.1f);
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object)==0,"forearm light exempts its Hunter");
+ object_emitter_lighting_forget();
  CHECK(!strcmp(last_marker,"rodflare")&&sample.position.x==marker_x,"Hunter source follows the forearm rod marker");
  marker_missing=1;CHECK(!emitter_sample(0,0,&sample),"missing Hunter rods do not invent a light");marker_missing=0;
  fuel_on=0;CHECK(!emitter_sample(0,0,&sample),"Hunter glow off with existing fuel-rod switch");fuel_on=1;
@@ -229,8 +237,8 @@ int main(int argc,char **argv)
  objects[0].object.maximum_body_vitality=objects[0].object.body_vitality=1;
  object_emitter_lighting_update();
  for(i=0;i<6;i++)frame(1.0f/30);
- slow=emitters[0].strength;object_emitter_lighting_frame_end();
- CHECK(disconnects==1&&storage[0].color.blue==0,"dark and disconnected between simulation ticks");
+ slow=emitters[0].strength;old=disconnects;object_emitter_lighting_frame_end();
+ CHECK(disconnects==old+1&&storage[allocs-1].color.blue==0,"dark and disconnected between simulation ticks");
  object_emitter_lighting_forget();now=0;object_emitter_lighting_update();
  frame(1.0f/120);CHECK(emitters[0].strength>0,"fade advances between simulation ticks");
  for(i=1;i<24;i++)frame(1.0f/120);

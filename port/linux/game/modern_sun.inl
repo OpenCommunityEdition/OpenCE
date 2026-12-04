@@ -269,7 +269,7 @@ static void sun_prepare(void)
         object_get_render_bounding_sphere(it.index,&center,&extent);
         render_interpolation_object_point(it.index,&center);
         if (obj->object.first_child_object_index != NONE &&
-            !environmental_family_bounds(it.index,&center,&extent,&remaining,1)) continue;
+            !environmental_family_bounds(it.index,&center,&extent,&remaining)) continue;
         vector_from_points3d(&basis.position,&center,&delta);
         float x = dot_product3d(&basis.forward,&delta);
         float y = dot_product3d(&basis.left,&delta);
