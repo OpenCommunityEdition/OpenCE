@@ -23,7 +23,8 @@
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/op_detected_button_style" x="54" y="163"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/op_hud_bumper_style" x="54" y="193"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/op_adaptive_triggers" x="54" y="223" platform="desktop"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/op_lightbar" x="54" y="253" platform="desktop"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/op_trigger_strength" x="54" y="253" platform="desktop"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/op_lightbar" x="54" y="283" platform="desktop"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/button_bar" y="414"/>
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
@@ -120,11 +121,20 @@
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/adaptive_triggers_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="input.adaptive_triggers" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
 	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/op_trigger_strength" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="desktop">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/trigger_strength_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/trigger_strength_spinner" x="350" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/trigger_strength_label" type="text" controller="1" width="346" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/labels" string_index="10" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/trigger_strength_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="LIGHT|NORMAL|STRONG" setting="input.trigger_strength" values="light|normal|strong" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/op_lightbar" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="desktop">
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/lightbar_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/lightbar_spinner" x="350" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/lightbar_label" type="text" controller="1" width="346" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/labels" string_index="10" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/lightbar_label" type="text" controller="1" width="346" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/labels" string_index="11" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/lightbar_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="OFF|PLAYER COLOR" setting="input.lightbar" values="off|player_color" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -150,6 +160,7 @@
 		<string text="BUTTON STYLE:"/>
 		<string text="BUMPER STYLE:"/>
 		<string text="DUALSENSE ADAPTIVE TRIGGERS:"/>
+		<string text="DUALSENSE TRIGGER STRENGTH:"/>
 		<string text="DUALSENSE LIGHTBAR STYLE:"/>
 	</strings>
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/controller_appearance/help_strings">
@@ -164,6 +175,7 @@
 		<string text="Keyboard/mouse is active. Prompts use your current\nbindings. Turn detection off to choose a fixed style."/>
 		<string text="Original: black/white buttons. Modern: LB/RB.\nKept when automatic detection is on."/>
 		<string text="Feel weapon, grenade and zoom effects on the\nDualSense triggers."/>
+		<string text="Choose how much resistance you feel when\nadaptive triggers are on."/>
 		<string text="Use your team or armor color for the lightbar\nand your player number for the player lights."/>
 	</strings>
 </menus>

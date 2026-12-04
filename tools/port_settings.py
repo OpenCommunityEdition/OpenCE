@@ -260,7 +260,7 @@ SCREENS = {
     },
     "controller_appearance": {
         "screen": "controller_appearance_screen", "spacing": 30,
-        "long_labels": ["adaptive_triggers", "lightbar"],
+        "long_labels": ["adaptive_triggers", "trigger_strength", "lightbar"],
         "header": ("header_profile_controller_setting", f"{PE}/controller_edit/header_profile_controller_setting"),
         "same_place": ["hud_button_style_xbox", "hud_button_style_ps", "hud_button_style_switch", "detected_button_style"],
         "rows": [
@@ -285,6 +285,9 @@ SCREENS = {
              "Original: black/white buttons. Modern: LB/RB.\nKept when automatic detection is on.", None),
             ("DUALSENSE ADAPTIVE TRIGGERS:", "input.adaptive_triggers", ON_OFF,
              "Feel weapon, grenade and zoom effects on the\nDualSense triggers.", "desktop"),
+            ("DUALSENSE TRIGGER STRENGTH:", "input.trigger_strength",
+             [("LIGHT", "light"), ("NORMAL", "normal"), ("STRONG", "strong")],
+             "Choose how much resistance you feel when\nadaptive triggers are on.", "desktop"),
             ("DUALSENSE LIGHTBAR STYLE:", "input.lightbar", [("OFF", "off"), ("PLAYER COLOR", "player_color")],
              "Use your team or armor color for the lightbar\nand your player number for the player lights.", "desktop"),
         ],

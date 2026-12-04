@@ -9,7 +9,7 @@ extern struct widget_instance *ui_widget_port_add_spinner(struct widget_instance
 	short x, short y, wchar_t const *const *values, short value_count);
 static boolean profile_settings_save(struct widget_instance *widget);
 
-#define GP_OPTIONS 20
+#define GP_OPTIONS 21
 #define GP_MENU_GLYPHS 8
 #define GP_KEYBOARD_GLYPHS 9
 #define GP_AUTO_DETECT 10
@@ -17,9 +17,10 @@ static boolean profile_settings_save(struct widget_instance *widget);
 #define GP_STYLE_FIRST 11
 #define GP_BUMPER 15
 #define GP_ADAPTIVE_TRIGGERS 16
-#define GP_LIGHTBAR 17
-#define GP_LEFT_DEAD_ZONE 18
-#define GP_RIGHT_DEAD_ZONE 19
+#define GP_TRIGGER_STRENGTH 17
+#define GP_LIGHTBAR 18
+#define GP_LEFT_DEAD_ZONE 19
+#define GP_RIGHT_DEAD_ZONE 20
 #define GP_CATEGORY 100
 #define GP_PLAYER 200
 #define GP_GROUP 201
@@ -64,6 +65,8 @@ static wchar_t const *const gp_switch_names[3] = { L"SWITCH CLASSIC", L"SWITCH G
 static char const *const gp_switch_values[3] = { "switch_classic", "switch_gems", "switch_modern" };
 static wchar_t const *const gp_bumper_names[2] = { L"ORIGINAL XBOX", L"MODERN XBOX" };
 static char const *const gp_bumper_values[2] = { "original", "modern" };
+static wchar_t const *const gp_strength_names[3] = { L"LIGHT", L"NORMAL", L"STRONG" };
+static char const *const gp_strength_values[3] = { "light", "normal", "strong" };
 static wchar_t const *const gp_lightbar_names[2] = { L"OFF", L"PLAYER COLOR" };
 static char const *const gp_lightbar_values[2] = { "off", "player_color" };
 static wchar_t const *const gp_group_names[5] = { L"MOVEMENT", L"COMBAT", L"GENERAL", L"COMMUNICATION",
@@ -112,6 +115,8 @@ static struct gp_option gp_options[GP_OPTIONS] =
 		L"Original: black/white buttons. Modern: LB/RB.\r\nKept when automatic detection is on.", 0, 0 },
 	{ "input.adaptive_triggers", L"TRIGGERS", 2, settings_off_on_names, settings_off_on_values,
 		L"DualSense Adaptive Triggers: feel weapon,\r\ngrenade and zoom effects on the triggers.", 0, 0 },
+	{ "input.trigger_strength", L"STRENGTH", 3, gp_strength_names, gp_strength_values,
+		L"Choose how much resistance you feel when\r\nDualSense adaptive triggers are on.", 0, 0 },
 	{ "input.lightbar", L"LIGHTBAR", 2, gp_lightbar_names, gp_lightbar_values,
 		L"DualSense Lightbar Style: use your team or armor\r\ncolor and show your number on the player lights.", 0, 0 },
 	{ "input.left_stick_dead_zone", L"LEFT STICK", 12, gp_dead_names, gp_dead_values,
@@ -359,6 +364,7 @@ static void gp_rows_build(void)
 		if (dualsense_connected())
 		{
 			gp_add(0, GP_ADAPTIVE_TRIGGERS);
+			gp_add(0, GP_TRIGGER_STRENGTH);
 			gp_add(0, GP_LIGHTBAR);
 		}
 	}

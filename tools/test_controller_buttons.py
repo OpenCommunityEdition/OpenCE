@@ -126,7 +126,7 @@ void controller_device_get(short port,struct controller_device *device){assert(p
 ''' + (ROOT / 'port/linux/game/controller_button_menu.inl').read_text() + r'''
 int main(void){
  struct widget_instance list={0},a={0},r[4]={{0}},detected={0},bumper={0},bar={0};int i,j,k,repeat;
- struct widget_instance kb={0},menu={0},triggers={0},lightbar={0};
+ struct widget_instance kb={0},menu={0},triggers={0},strength={0},lightbar={0};
  char const *names[]={"op_hud_button_style","op_hud_button_style_xbox","op_hud_button_style_ps","op_hud_button_style_switch"};
  list.child=&a;a.next=&kb;a.name="op_auto_button_detection";a.vertical_offset=73;
  kb.name="op_keyboard_glyphs";kb.next=&menu;menu.name="op_menu_button_glyphs";menu.next=&r[0];menu.visible=1;
@@ -134,7 +134,8 @@ int main(void){
  for(i=0;i<4;i++){r[i].name=names[i];r[i].next=i<3?&r[i+1]:&detected;r[i].visible=1;r[i].child=&labels[i];r[i].vertical_offset=103;styles[i].definition_tag_index=i+1;}
  detected.name="op_detected_button_style";detected.next=&bumper;
  bumper.name="op_hud_bumper_style";bumper.next=&triggers;
- triggers.name="op_adaptive_triggers";triggers.next=&lightbar;lightbar.name="op_lightbar";lightbar.next=&bar;
+ triggers.name="op_adaptive_triggers";triggers.next=&strength;
+ strength.name="op_trigger_strength";strength.next=&lightbar;lightbar.name="op_lightbar";lightbar.next=&bar;
  bar.name="button_bar";bar.vertical_offset=414;bar.visible=1;
  for(repeat=0;repeat<40;repeat++)for(k=0;k<4;k++)for(j=0;j<settings[k+1].value_count;j++){
   family=k;automatic.parameters.list.selected_index=0;styles[k].parameters.list.selected_index=j;
@@ -166,9 +167,10 @@ int main(void){
  keyboard_option.parameters.list.selected_index=1;controller_button_rows_show(&list);assert(r[0].visible&&!detected.visible);
  automatic.parameters.list.selected_index=1;styles[0].parameters.list.selected_index=11;controller_button_rows_show(&list);assert(!bumper.visible);
  dualsense=1;controller_button_rows_show(&list);
- assert(triggers.visible && triggers.vertical_offset==163 && lightbar.visible && lightbar.vertical_offset==193);
- list.focused_child=&lightbar;dualsense=0;controller_button_rows_show(&list);
- assert(!triggers.visible && !lightbar.visible && list.focused_child==&r[0]);
+ assert(triggers.visible && triggers.vertical_offset==163 && strength.visible && strength.vertical_offset==193);
+ assert(lightbar.visible && lightbar.vertical_offset==223);
+ list.focused_child=&strength;dualsense=0;controller_button_rows_show(&list);
+ assert(!triggers.visible && !strength.visible && !lightbar.visible && list.focused_child==&r[0]);
  return 0;
 }
 '''
@@ -209,8 +211,10 @@ def test_menu_generated_and_default_on():
         'input.auto_button_detection', 'display.keyboard_glyphs', 'display.menu_button_glyphs',
         'display.hud_button_style', 'display.hud_button_style_xbox', 'display.hud_button_style_ps',
         'display.hud_button_style_switch', 'display.detected_button_style', 'display.hud_bumper_style',
-        'input.adaptive_triggers', 'input.lightbar',
+        'input.adaptive_triggers', 'input.trigger_strength', 'input.lightbar',
     ]
+    assert next(r[2] for r in rows if r[1] == 'input.trigger_strength') == [
+        ('LIGHT', 'light'), ('NORMAL', 'normal'), ('STRONG', 'strong')]
     assert len(next(r[2] for r in rows if r[1] == 'display.hud_button_style')) == 12
     assert next(r[2] for r in rows if r[1] == 'display.hud_bumper_style') == [('ORIGINAL XBOX', 'original'), ('MODERN XBOX', 'modern')]
     parent = ET.parse(ROOT / f'port/assets/menus/ce/{prefix}.gamepad_setup.xml')

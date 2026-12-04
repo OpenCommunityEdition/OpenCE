@@ -54,6 +54,8 @@ static void controller_button_rows_show(struct widget_instance *list)
     dualsense = dualsense_connected();
     row = named(list, "op_adaptive_triggers", 0);
     if (row) row->visible = dualsense;
+    row = named(list, "op_trigger_strength", 0);
+    if (row) row->visible = dualsense;
     row = named(list, "op_lightbar", 0);
     if (row) row->visible = dualsense;
     if (list->focused_child && !list->focused_child->visible)

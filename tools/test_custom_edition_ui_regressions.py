@@ -64,6 +64,7 @@ int main(void) {
                 if (bumper) assert(gp.rows[0][i++] == GP_BUMPER);
                 if (connected) {
                     assert(gp.rows[0][i++] == GP_ADAPTIVE_TRIGGERS);
+                    assert(gp.rows[0][i++] == GP_TRIGGER_STRENGTH);
                     assert(gp.rows[0][i++] == GP_LIGHTBAR);
                 }
                 assert(gp.count[0] == i && gp.count[1] == 0);
