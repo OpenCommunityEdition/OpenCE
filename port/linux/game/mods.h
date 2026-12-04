@@ -110,6 +110,8 @@ pixels read at once into buffer and made the hardware's */
 boolean mod_bitmaps_read(struct bitmap_data *bitmap, void *buffer);
 /* whether a bitmap is a mod's (whose linear rows are padded as they load) */
 boolean mod_bitmaps_contain(struct bitmap_data const *bitmap);
+/* The map's bitmap flags before an active mod replaced them. */
+unsigned short mod_bitmaps_map_flags(long tag_index);
 
 /* ---------- prototypes/MOD_STRINGS.C */
 

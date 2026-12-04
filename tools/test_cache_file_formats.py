@@ -1065,20 +1065,33 @@ def test_hud_elements_without_the_high_resolution_scale_keep_theirs(report_tool,
     assert (f32_at(tags, statics + 0xB4 + 0x28), u16_at(tags, statics + 0xB4 + 0x30)) == (0.75, 3)
 
 
-@pytest.mark.parametrize("flag", [1 << 4, 1 << 7], ids=["half hud scale", "force hud use highres scale"])
-def test_hud_elements_drawing_a_halo_pc_half_scale_bitmap_are_halved(report_tool, tmp_path, flag):
-    """Halo PC's bitmap flags halve the scale of every HUD element drawing the
-    bitmap, as the element's own high resolution scale does: the first static
-    and the crosshair's item draw it, the second static does not."""
+@pytest.mark.parametrize("flag, scale", [(1 << 4, 0.5), (1 << 7, 0.25), (1 << 4 | 1 << 7, 0.25)],
+                         ids=["half hud scale", "quarter hud scale", "both"])
+def test_hud_elements_drawing_a_halo_pc_scaled_bitmap_take_its_scale(report_tool, tmp_path, flag, scale):
+    """Halo PC's bitmap flags scale every HUD element drawing the bitmap, the
+    half flag to half and the quarter flag (once "force hud use highres
+    scale") to a quarter, the quarter winning when it has both (the
+    halopc-restored HUD's): the first static and the crosshair's item draw it,
+    the second static does not."""
     cache = Map(weapon_hud=[((1.0, 0.5), 1), ((1.0, 1.0), 1), ((2.0, 2.0), 0)], hud_bitmap_flags=flag)
     returncode, report, tags = converted(report_tool, cache, tmp_path)
     assert returncode == 0 and report["hud_placements_rescaled"] == "2"
     hud = cache.addresses["test\\weapon hud"]
     statics = u32_at(tags, hud + 0x64)
     items = u32_at(tags, u32_at(tags, hud + 0x88) + 0x38)
-    assert (f32_at(tags, statics + 0x28), f32_at(tags, statics + 0x2C), u16_at(tags, statics + 0x30)) == (0.5, 0.25, 1)
+    assert (f32_at(tags, statics + 0x28), f32_at(tags, statics + 0x2C), u16_at(tags, statics + 0x30)) == (scale, scale / 2, 1)
     assert (f32_at(tags, statics + 0xB4 + 0x28), u16_at(tags, statics + 0xB4 + 0x30)) == (1.0, 1)
-    assert (f32_at(tags, items + 4), f32_at(tags, items + 8)) == (1.0, 1.0)
+    assert (f32_at(tags, items + 4), f32_at(tags, items + 8)) == (2.0 * scale, 2.0 * scale)
+
+
+def test_hud_elements_high_resolution_scale_does_not_halve_a_scaled_bitmap_again(report_tool, tmp_path):
+    """An element with the high resolution flag drawing a flagged bitmap takes
+    the bitmap's scale alone (the halopc-restored ammo icons)."""
+    cache = Map(weapon_hud=[((1.0, 1.0), 4), ((1.0, 1.0), 0), ((2.0, 2.0), 0)], hud_bitmap_flags=1 << 4 | 1 << 7)
+    returncode, report, tags = converted(report_tool, cache, tmp_path)
+    assert returncode == 0
+    statics = u32_at(tags, cache.addresses["test\\weapon hud"] + 0x64)
+    assert (f32_at(tags, statics + 0x28), u16_at(tags, statics + 0x30)) == (0.25, 0)
 
 
 @pytest.mark.parametrize("name, tags_checksum, listed", [

@@ -38,6 +38,7 @@ static void matrix4x3_transform_point(int *matrix,real_point3d const *in,real_po
 static long interface_get_tag_index(int n){return n;}
 static struct bitmap_data *bitmap_group_get_bitmap_from_sequence(long n,int a,int b){(void)n;(void)a;(void)b;return &bitmap;}
 static real mcc_hud_bitmap_scale(long n){(void)n;return mcc ? 2 : 1;}
+static real custom_edition_hud_bitmap_scale(long n){(void)n;return 1;}
 static struct font_header *font_definition_get(long n){(void)n;return &font;}
 static void hud_player_name_color(boolean ally,real_argb_color *c){(void)ally;memset(c,0,sizeof(*c));}
 static void draw_string_set_draw_mode(long a,int b,int c,int d,real_argb_color *color){(void)a;(void)b;(void)c;(void)d;(void)color;}
