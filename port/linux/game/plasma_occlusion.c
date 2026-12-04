@@ -849,7 +849,8 @@ void *plasma_occlusion_model_texture(int slot, float transform[4])
 	struct occlusion_field *field;
 	if (slot < 0 || slot >= 2)
 		return NULL;
-	if (modern_shadows_selected(model_slots[slot]) && modern_shadows_collision_owner(model_slots[slot]) == NONE)
+	if (modern_shadows_selected(model_slots[slot]) &&
+		(modern_shadows_collision_owner(model_slots[slot]) == NONE || modern_shadows_map(slot) == NONE))
 		return ammo_counter_falloff_texture(model_slots[slot], 0, transform);
 	field = field_for(model_slots[slot]);
 	if (!field)

@@ -369,9 +369,15 @@ long muzzle_lighting_shadow_caster(long light, long emitter_object, long first_p
 	{
 		weapon = weapon_try_and_get(emitter_object);
 		if (!weapon) return launching_weapon(emitter_object);
-		if (object_try_and_get_and_verify_type(weapon->object.parent_object_index, _object_mask_biped) &&
-			weapon_emitting_during_fire(weapon, &charging))
+		if (weapon_emitting_during_fire(weapon, &charging))
 		{
+			/* Authored firing lights on a mounted weapon use the same chassis as a generated turret pulse. */
+			if (object_try_and_get_and_verify_type(weapon->object.parent_object_index, _object_mask_vehicle))
+			{
+				*collision_owner = weapon->object.parent_object_index;
+				return *collision_owner;
+			}
+			if (!object_try_and_get_and_verify_type(weapon->object.parent_object_index, _object_mask_biped)) return NONE;
 			if (charging || weapon->object.parent_object_index == first_person_unit)
 				*excluded_shooter = weapon->object.parent_object_index;
 			return emitter_object;

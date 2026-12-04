@@ -66,8 +66,11 @@ int main(int argc, char **argv)
  struct nv2a_pixel_shader_key key = {0};
  struct program_entry *stock, *enhanced;
  struct program_entry entry = {1, -1, {0}};
- int n, base, immediate, lit;
+ int n, base, immediate, lit, lights;
  program.lighting.lights=2; device.vertex_shader=&program;
+#ifndef HALO_GLES
+ program.shadow_model=TRUE;
+#endif
 #ifndef HALO_ANDROID
  program.plasma_model=TRUE;
  program.plasma_lighting.lights=2;
@@ -97,21 +100,25 @@ int main(int argc, char **argv)
  if (!strcmp(argv[1], "environment"))
  {
   pp=0; shadow_mask=0;
+  for (lights=1;lights<=2;lights++)
   for (lit=0;lit<2;lit++)
   {
    memset(&program,0,sizeof(program));
 #ifndef HALO_ANDROID
-   program.plasma_model=TRUE;
-   program.plasma_lighting.lights=2;
+   program.plasma_model=(lights==2);
+   program.plasma_lighting.lights=lights;
 #endif
-   program.lighting.lights=lit*2;
+#ifndef HALO_GLES
+   program.shadow_model=TRUE;
+#endif
+   program.lighting.lights=lit*lights;
    environment_active=0;
    stock=draw_program_get(&program,FALSE,&key,0);
    CHECK(stock && !key.modern_shadow && !key.plasma_model,"inactive environment and empty shadow slots use stock shading");
    environment_active=1;
    enhanced=draw_program_get(&program,FALSE,&key,0);
 #ifndef HALO_GLES
-   CHECK(enhanced && key.modern_shadow==3 && key.per_pixel_lighting==2,"environment supports registered and verified model programs");
+   CHECK(enhanced && key.modern_shadow==3 && key.per_pixel_lighting==lights,"environment shading follows the actual distant or point lighting program");
    CHECK(!key.plasma_model && !last_optional,"environment does not activate local falloff GPU resources");
    CHECK(translated_lighting==(lit?&program.lighting:&program.plasma_lighting),"environment uses authoritative verified lighting metadata");
 #else

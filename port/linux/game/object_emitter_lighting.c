@@ -32,7 +32,7 @@ struct emitter_sample
 	real_point3d position;
 	real_vector3d direction;
 };
-enum { EMITTER_VEHICLE = 5, EMITTER_WORLD, EMITTER_FLAME };
+enum { EMITTER_FUEL_ROD = 1, EMITTER_VEHICLE = 5, EMITTER_WORLD, EMITTER_FLAME };
 
 static const struct ambient_profile
 {
@@ -231,7 +231,7 @@ static int emitter_kind_enabled(int kind)
 {
 	return lighting_config_boolean(kind == EMITTER_VEHICLE ? "display.vehicle_lighting" :
 		kind == EMITTER_WORLD ? "display.world_lighting" : kind == EMITTER_FLAME ? "display.plasma_lighting" : kind == 4 ? "display.needler_lighting" : kind == 3 ? "display.ammo_counter_lighting" : kind == 2 ? "display.covenant_shield_lighting" :
-		kind == 1 ? "display.fuel_rod_lighting" : "display.jackal_shield_lighting");
+		kind == EMITTER_FUEL_ROD ? "display.fuel_rod_lighting" : "display.jackal_shield_lighting");
 }
 
 static int emitter_shield_visible(struct object_datum *object)
@@ -326,7 +326,8 @@ static int emitter_sample(long index, int component, struct emitter_sample *samp
 				unit_inventory_get_weapon(object->object.parent_object_index, unit->unit.current_weapon_index) != index)
 				return FALSE;
 		}
-		sample->kind = 1;
+		sample->kind = EMITTER_FUEL_ROD;
+		sample->owner_unshadowed = TRUE;
 		sample->radius = 1.6f;
 		/* The Hunter's visible rods and rodflare marker belong to its animated
 		   forearm, not its separate model-less weapon. */
@@ -586,19 +587,32 @@ float object_emitter_lighting_radius(long light, float radius)
 	return radius;
 }
 
-/* Jackal shields and Ghost engines illuminate their owner without projecting
+/* Attached glows can illuminate their owner without projecting
    its point-source silhouette. Other lights still shadow that same object. */
 long object_emitter_lighting_shadow_owner(long light, long *emitter_object)
 {
 	int i;
+	struct object_datum *source;
 	*emitter_object = NONE;
 	if (light == NONE) return NONE;
 	for (i = 0; i < EMITTER_LIGHTS; i++)
 		if (emitters[i].active && emitters[i].connected && emitters[i].light == light &&
-			emitter_kind_enabled(emitters[i].kind) && object_try_and_get(emitters[i].object))
+			emitter_kind_enabled(emitters[i].kind))
 		{
+			source = object_try_and_get(emitters[i].object);
+			if (!source) return NONE;
 			*emitter_object = emitters[i].object;
-			return emitters[i].owner_unshadowed ? emitters[i].object : NONE;
+			if (!emitters[i].owner_unshadowed) return NONE;
+			if (emitters[i].kind == EMITTER_FUEL_ROD && source->object.type == _object_type_weapon)
+			{
+				long holder = source->object.parent_object_index;
+				struct unit_datum *unit = unit_try_and_get(holder);
+				if (!unit || unit->object.type != _object_type_biped ||
+					unit->unit.current_weapon_index < 0 || unit->unit.current_weapon_index >= MAXIMUM_WEAPONS_PER_UNIT ||
+					unit_inventory_get_weapon(holder, unit->unit.current_weapon_index) != *emitter_object) return NONE;
+				return holder;
+			}
+			return *emitter_object;
 		}
 	return NONE;
 }

@@ -43,7 +43,7 @@ static int authored_emitter_lighting_enabled(void) { return (allowed & 0x60)!=0;
 static int authored_emitter_lighting_category_enabled(int category) { return (allowed & (1U<<category))!=0; }
 static struct { long rasterizer_index; int category; } plasma_lighting_attachments[2] = {{5,5},{6,6}};
 static int plasma_lighting_count=2;
-static int unshadowed_object(long owner,long object) { return owner!=NONE && owner==object; }
+static int unshadowed_object(long owner,long object) { return owner!=NONE && (owner==object || (owner==0x10002 && object==0x10003)); }
 static const char *config_string(const char *s) { return mode; }
 static struct structure_bsp *global_structure_bsp_get(void) { return map; }
 static float distance_squared3d(const real_point3d *a,const real_point3d *b) {
@@ -244,7 +244,10 @@ int main(int argc,char **argv)
  muzzle_light=NONE;chassis_light=101;chassis_owner=0x10002;modern_shadows_prepare(1);
  CHECK(modern_shadows_collision_owner(1)==chassis_owner && modern_shadows_collision_owner(0)==NONE,
        "collision supplement belongs only to its own muzzle light");
- modern_shadows_model_slot(1,0);modern_shadows_receiver(0,chassis_owner);
+ CHECK(world_owner[map_for(1)]==chassis_owner && view_owner[map_for(1)]==chassis_owner,"turret omits seated casters");
+ modern_shadows_model_slot(1,0);modern_shadows_receiver(0,0x10003);
+ CHECK(modern_shadows_map(0)==NONE,"occupant ignores turret map");
+ modern_shadows_receiver(0,chassis_owner);
  CHECK(modern_shadows_map(0)!=NONE,"chassis still receives shadows from other casters in its muzzle map");
  complete=0;modern_shadows_prepare(1);
  CHECK(modern_shadows_collision_owner(1)==NONE,"failed map returns to full collision visibility");

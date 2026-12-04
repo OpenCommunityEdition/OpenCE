@@ -220,7 +220,7 @@ static BOOL temporary_written(const DWORD *instructions, unsigned long first, un
 BOOL nv2a_vertex_shader_lighting(const DWORD *instructions, unsigned long instruction_count,
 	struct nv2a_vertex_lighting *lighting)
 {
-	unsigned long count, index, diffuse;
+	unsigned long count, index, diffuse, projection = ~0UL, world_register = 0;
 	unsigned long distant[2], distant_register[2] = { 0, 0 }, point[2], point_register[2] = { 0, 0 };
 	BOOL cone[2] = { FALSE, FALSE }, translucency = FALSE, point_lights = FALSE;
 	int light;
@@ -243,6 +243,19 @@ BOOL nv2a_vertex_shader_lighting(const DWORD *instructions, unsigned long instru
 		operand_fields(instruction, 'A', &a);
 		operand_fields(instruction, 'B', &b);
 		operand_fields(instruction, 'C', &c);
+#ifndef HALO_GLES
+		/* The model's world-to-clip matrix starts at c[-96]. The first row
+		   reads its skinned world position even when there are no point lights. */
+		if ((mac == _mac_dp4 || mac == _mac_dph) &&
+			((field(instruction, 3, 20, 4) == 12 && (field(instruction, 3, 24, 4) & 8)) ||
+			 ((output_mask & 8) && field(instruction, 3, 11, 1) && !field(instruction, 3, 3, 8) && !field(instruction, 3, 2, 1))) &&
+			light_temporary(&a, FALSE) &&
+			light_constant(instruction, &b, -96, FALSE) && b.swizzle[3] == 3)
+		{
+			projection = index;
+			world_register = a.index;
+		}
+#endif
 		/* the diffuse color's x, y and z, written once and last by the sum:
 		the second distant light's term times its color, plus the rest */
 		if ((output_mask & 0xe) && field(instruction, 3, 11, 1) && field(instruction, 3, 3, 8) == 3)
@@ -309,7 +322,8 @@ BOOL nv2a_vertex_shader_lighting(const DWORD *instructions, unsigned long instru
 	lighting->normal_instruction = distant[0] < distant[1] ? distant[0] : distant[1];
 	if (temporary_written(instructions, lighting->normal_instruction, diffuse, lighting->normal_register))
 		return FALSE;
-	lighting->position_instruction = lighting->position_register = 0;
+	lighting->position_instruction = projection;
+	lighting->position_register = world_register;
 	if (point_lights)
 	{
 		unsigned long last = point[0] > point[1] ? point[0] : point[1];
@@ -521,7 +535,7 @@ char *nv2a_vertex_shader_to_glsl(const DWORD *instructions, unsigned long instru
 	/* (the pixel shader's model_lighting; the normal's length in w) */
 	if (lighting)
 		xgpu_text_append(&text, "out vec4 xWorldNormal;\n");
-	if (lighting && lighting->lights == 2)
+	if (lighting && lighting->position_instruction != ~0UL)
 		xgpu_text_append(&text, "out vec3 xWorldPosition;\n");
 	for (index = 0; index < XGPU_VERTEX_ATTRIBUTE_COUNT; index++)
 	{
@@ -580,7 +594,7 @@ char *nv2a_vertex_shader_to_glsl(const DWORD *instructions, unsigned long instru
 			xgpu_text_append(&text, "\txWorldNormal = vec4(r%lu.xyz, length(r%lu.xyz));\n",
 				lighting->normal_register, lighting->normal_register);
 		}
-		if (lighting && lighting->lights == 2 && index == lighting->position_instruction)
+		if (lighting && lighting->position_instruction != ~0UL && index == lighting->position_instruction)
 			xgpu_text_append(&text, "\txWorldPosition = r%lu.xyz;\n", lighting->position_register);
 		xgpu_text_append(&text, "\tA = "); operand(&text, instruction, 'A', relative); xgpu_text_append(&text, ";\n");
 		xgpu_text_append(&text, "\tB = "); operand(&text, instruction, 'B', relative); xgpu_text_append(&text, ";\n");

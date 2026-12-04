@@ -262,8 +262,13 @@ static int unshadowed_object(long owner, long object)
 static int model_map(int slot)
 {
 	int map = map_for(slots[slot]);
-	return map != NONE && receiver_object != NONE &&
-		unshadowed_object(selections[map].unshadowed_owner, receiver_object) ? NONE : map;
+	if (map != NONE && receiver_object != NONE)
+	{
+		long chassis = selections[map].collision_owner;
+		if (unshadowed_object(selections[map].unshadowed_owner, receiver_object) ||
+			(chassis != NONE && receiver_object != chassis && unshadowed_object(chassis, receiver_object))) return NONE;
+	}
+	return map;
 }
 
 unsigned int modern_shadows_model_mask(void)
@@ -873,7 +878,7 @@ static int environmental_casters(long object_index, int *remaining)
 
 /* Collision spheres need not enclose rendered hulls or held weapons. Use the
    render owner's bounds for every member of the same bounded caster family. */
-static int environmental_family_bounds(long index, const real_point3d *center, real *radius, int *remaining, int casters_only)
+static int environmental_family_bounds(long index, const real_point3d *center, real *radius, int *remaining)
 {
     struct object_datum *object;
     real_point3d point;
@@ -883,8 +888,8 @@ static int environmental_family_bounds(long index, const real_point3d *center, r
     (*remaining)--;
     /* Logical attachments such as the Warthog gun have no caster geometry.
        Their cached centre may be in attachment space. Visit their children. */
-    if (!casters_only || (!(object->object.flags & FLAG(_object_invisible_bit)) &&
-        object_definition_get(object->definition_index)->object.model.index != NONE))
+    if (!(object->object.flags & FLAG(_object_invisible_bit)) &&
+        object_definition_get(object->definition_index)->object.model.index != NONE)
     {
         object_get_render_bounding_sphere(index, &point, &extent);
         render_interpolation_object_point(index, &point);
@@ -896,7 +901,7 @@ static int environmental_family_bounds(long index, const real_point3d *center, r
     child = object->object.first_child_object_index;
     while (child != NONE)
     {
-        if (!environmental_family_bounds(child, center, radius, remaining, casters_only)) return 0;
+        if (!environmental_family_bounds(child, center, radius, remaining)) return 0;
         child = object_get(child)->object.next_object_index;
     }
     return 1;
@@ -960,7 +965,7 @@ static void environment_model_family(const struct rasterizer_model_begin_paramet
     object_get_bounding_sphere(root, &center, &radius);
     render_interpolation_object_point(root, &center);
     if (!(radius > 0.001f && radius < REAL_MAX)) goto unavailable;
-    if (!environmental_family_bounds(root, &center, &radius, &remaining, 0)) goto unavailable;
+    if (!environmental_family_bounds(root, &center, &radius, &remaining)) goto unavailable;
     remaining = 128;
     memset(frames, 0, sizeof(frames));
     for (i = 0; i < MIN(parameters->lighting.distant_light_count, 2); i++)
@@ -1054,7 +1059,10 @@ void modern_shadows_prepare(int primary)
 		selections[slot].unshadowed_owner = plasma_lighting_shadow_owner(selections[slot].identity, &grenade);
 		excluded_caster = muzzle_lighting_shadow_caster(selections[slot].identity, grenade.emitter_object,
 			first_person_unit, &caster_owner, &selections[slot].collision_owner);
-		if (caster_owner == NONE) caster_owner = selections[slot].unshadowed_owner;
+		if (selections[slot].collision_owner != NONE)
+			caster_owner = selections[slot].collision_owner;
+		else if (caster_owner == NONE)
+			caster_owner = selections[slot].unshadowed_owner;
 		light = &rasterizer_lights.lights[index];
 		/* Diffuse and specular share the map, including the larger extent. */
 		radius = light->radius * MAX(1.f, plasma_occlusion_specular_scale(index));

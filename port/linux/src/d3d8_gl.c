@@ -694,6 +694,7 @@ struct vertex_shader_object
 	struct nv2a_vertex_lighting plasma_lighting;
 #endif
 #ifndef HALO_GLES
+	BOOL shadow_model;
 	unsigned int modern_shadow_failed;
 	/* the vertex array its draws last used, and the streams they had
 	(setup_streams: the layout follows from the two) */
@@ -4392,8 +4393,11 @@ HRESULT WINAPI D3DDevice_CreateVertexShader(CONST DWORD *declaration, CONST DWOR
 	{
 		/* Keep the feature's instruction-based recognition independent of
 		   which programs the game marks for per-pixel lighting. */
-		object->plasma_model = nv2a_vertex_shader_lighting(object->instructions, object->instruction_count,
-			&object->plasma_lighting) && object->plasma_lighting.lights == 2;
+		BOOL recognized = nv2a_vertex_shader_lighting(object->instructions, object->instruction_count, &object->plasma_lighting);
+		object->plasma_model = recognized && object->plasma_lighting.lights == 2;
+#ifndef HALO_GLES
+		object->shadow_model = recognized && object->plasma_lighting.position_instruction != ~0UL;
+#endif
 	}
 #endif
 	/* odd values are FVF codes; programmable shader handles are even */
@@ -4592,7 +4596,7 @@ static GLuint vertex_shader_get(struct vertex_shader_object *program, BOOL immed
 		struct nv2a_vertex_lighting const *lighting = lit ? &program->lighting : NULL;
 		char *source;
 #ifndef HALO_GLES
-		if (lit && program->plasma_model && !program->lighting.lights)
+		if (lit && program->shadow_model && !program->lighting.lights)
 			lighting = &program->plasma_lighting;
 #endif
 		source = nv2a_vertex_shader_to_glsl(program->instructions, program->instruction_count,
@@ -4916,8 +4920,8 @@ static void prepare_shadow_models(struct vertex_shader_object *program,
 	struct nv2a_pixel_shader_key key)
 {
 	int variant, plasma;
-	if (!prepare_array || !(program->plasma_model || program->lighting.lights == 2)) return;
-	key.per_pixel_lighting = 2;
+	if (!prepare_array || !program->shadow_model) return;
+	key.per_pixel_lighting = (unsigned char)program->plasma_lighting.lights;
 	for (variant = 3; variant <= (prepare_spot_models ? 5 : 3); variant += 2)
 	{
 		key.modern_shadow = (unsigned char)variant;
@@ -4958,17 +4962,17 @@ static struct program_entry *draw_program_get(struct vertex_shader_object *progr
 	key->modern_shadow = 0;
 #ifndef HALO_GLES
 	key->modern_shadow = (unsigned char)modern_shadows_world_stage();
-	if ((program->plasma_model || program->lighting.lights == 2) &&
+	if (program->shadow_model &&
 		(modern_shadows_model_mask() || modern_environment_model_active())) key->modern_shadow = 3;
 	/* A driver can reject one combined material. Retry its established
 	   shadow variant without disabling the local lights or the sun. */
 	unsigned char fallback_shadow = key->modern_shadow == 4 ? 0 : key->modern_shadow;
-	if ((program->plasma_model || program->lighting.lights == 2) && modern_spot_model_active()) key->modern_shadow = 5;
+	if (program->shadow_model && modern_spot_model_active()) key->modern_shadow = 5;
 try_shadow_program:
 	if (key->modern_shadow && !(program->modern_shadow_failed & (1U << key->modern_shadow)))
 	{
 		BOOL model_shadow = key->modern_shadow == 3 || key->modern_shadow == 5;
-		int lights = model_shadow ? 2 : program->lighting.lights;
+		int lights = model_shadow ? program->plasma_lighting.lights : program->lighting.lights;
 		BOOL lit = lights && !*failed && (per_pixel_lighting() || model_shadow);
 		key->per_pixel_lighting = lit ? (unsigned char)lights : 0;
 		key->plasma_model = lit ? (unsigned char)plasma_model : 0;

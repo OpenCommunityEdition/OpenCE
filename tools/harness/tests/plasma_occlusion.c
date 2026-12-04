@@ -51,7 +51,8 @@ static unsigned long last_flags;
 static int directional_on, vehicle_only;
 static long modern_selected = NONE, chassis_owner = NONE;
 long modern_shadows_collision_owner(long index) { return index==modern_selected ? chassis_owner : NONE; }
-static int chassis_queries;
+static int chassis_queries, exempt_receiver;
+int modern_shadows_map(int slot) { return exempt_receiver ? NONE : 0; }
 void plasma_collision_object_depths(long owner,const real_point3d *p,const real_vector3d *v,int count,float *depths) { int i;CHECK(owner==42,"exact chassis datum");chassis_queries+=count;for(i=0;i<count;i++)depths[i]=.2f; }
 int modern_shadows_selected(long index) { return index != NONE && index == modern_selected; }
 struct plasma_collision_scene { int unused; };
@@ -583,6 +584,8 @@ int main(int argc, char **argv)
 	modern_selected=0;n=queries;
 	chassis_owner=42;time_ms+=20;plasma_occlusion_window();plasma_occlusion_submit(500,0);
 	CHECK(plasma_occlusion_texture(0,0) && chassis_queries==1536 && queries==n,"hybrid shadows trace only the own chassis");
+	plasma_occlusion_model_slot(0,0);exempt_receiver=1;
+	CHECK(!plasma_occlusion_model_texture(0,transform),"occupant ignores chassis-only collision field");exempt_receiver=0;
 	f=field_for(0);CHECK(f && f->collision_owner==42 && f->visibility[4095]<.1f,"owner collision field blocks the receiver");
 	modern_selected=NONE;
 	CHECK(plasma_occlusion_texture(0,0) && queries>n && field_for(0)->collision_owner==NONE,"same-view map failure rebuilds full collision visibility");
