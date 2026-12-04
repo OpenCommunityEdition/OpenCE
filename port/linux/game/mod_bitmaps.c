@@ -984,7 +984,7 @@ static long hud_digits_check(
 	unsigned short scale_mask = FLAG(CUSTOM_EDITION_BITMAP_HALF_HUD_SCALE_BIT);
 
 	if (custom_edition_cache_tags_loaded())
-		scale_mask |= FLAG(CUSTOM_EDITION_BITMAP_FORCE_HUD_HIGH_RESOLUTION_SCALE_BIT);
+		scale_mask |= FLAG(CUSTOM_EDITION_BITMAP_QUARTER_HUD_SCALE_BIT);
 	tag_iterator_new(&iterator, HUD_NUMBER_GROUP_TAG);
 	while ((tag_index = tag_iterator_next(&iterator)) != NONE)
 	{

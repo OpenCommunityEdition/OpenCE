@@ -82,6 +82,7 @@ symbols in this file:
 #include "custom_edition_hud.h" /* port: CE warning placement and reticle classification */
 #include "cache_file_formats.h" /* port: CE ammo counter spacing */
 #include "hud_hires_crosshairs.h" /* port: port/linux/game/hud_hires_tags.c */
+#include "custom_edition_hud_scale.h" /* port: port/linux/game/custom_edition_hud_scale.c */
 
 #include <math.h>
 #include <string.h>
@@ -1305,7 +1306,13 @@ static void crosshairs_draw(
 												texel_scale_v = interface_bitmap ? 1.0 : (1.0f / bitmap->height) * 1.25;
 											}
 
-											inverse_scale = 1.0f / scale;
+											/* port: and the bitmap's own scale on a Custom Edition map,
+											which its item's placement took as the map loaded: the
+											halopc-restored scope's angle ticks, four times the stock
+											ones' pixels, cover the view at a quarter of their size
+											(custom_edition_hud_scale.c) */
+											inverse_scale = 1.0f / (scale*custom_edition_hud_bitmap_scale(
+												verify_tag_reference(&element->crosshairs.bitmap)));
 											expand_u = (bitmap->width - (render.camera.viewport_bounds.x1 - render.camera.viewport_bounds.x0) * inverse_scale) *
 												texel_scale_u * -0.5f;
 											expand_v = (bitmap->height - (render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0) * inverse_scale) *
