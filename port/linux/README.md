@@ -985,6 +985,14 @@ results, and all the ports:
 - Use the math functions of musl (`port/include/halo_math.h`,
   `port/third_party/musl-math`), not the math functions of the system.
 
+### Connect by IP
+
+In **Multiplayer > Join Game > LAN**, select **Connect by IP**, enter the
+host's IPv4 address, and select **Connect**. Use this when the game does
+not appear in the LAN list, for example over a routed VPN such as
+WireGuard. The host must be reachable on UDP and TCP port 5150. This
+option is available on native builds, not in the browser.
+
 ### Play on one computer
 
 More than one copy of the game can play on one computer. Each copy must

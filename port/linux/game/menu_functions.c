@@ -3570,6 +3570,7 @@ has the focus (lobby_browser_source) */
 /* the server browser's password screen (tools/port_settings.py), and the
 longest password */
 #define PASSWORD_NAME "pc\\main_menu\\multiplayer_type_select\\join_game\\password\\password_screen"
+#define LAN_DIRECT_NAME "pc\\main_menu\\multiplayer_type_select\\join_game\\lan_direct_screen"
 #define PASSWORD_LENGTH 32
 /* the lobby's panel's lines (the gametype, the players, the countdown, the
 invite) */
@@ -3634,7 +3635,13 @@ byte network_game_client_advertised_game_kind(void *client, struct advertised_ga
 boolean network_game_client_advertised_game_dedicated(void *client, struct advertised_game *game);
 void network_game_client_tell_version(unsigned int theirs, boolean distributed);
 boolean ui_widget_port_join(struct widget_instance *widget, void *advertised_game, char const *lobby_name,
-	boolean *widget_deleted);
+	unsigned long direct_address, boolean *widget_deleted);
+struct network_game_client;
+struct network_advertised_game;
+boolean network_game_client_direct_start(unsigned long address);
+struct network_advertised_game *network_game_client_direct_poll(struct network_game_client *client);
+void network_game_client_direct_stop(void);
+int halo_parse_unicast_ipv4(const char *text, unsigned long *address); /* xnet.c */
 boolean ui_widget_port_multiplayer_player(short controller_index, long profile_index);
 boolean ui_widget_port_unjoin_player(struct widget_instance *widget, struct event_record *event,
 	boolean *widget_deleted);
@@ -5269,6 +5276,16 @@ static boolean browser_initialize(struct widget_instance *screen, struct event_r
 	if (server_browser && named(screen, "browser_mode_spinner", 0))
 		setting_load(named(screen, "browser_mode_spinner", 0));
 	visible_set(named(screen, "button_clipboard", 0), multiplayer.mode == _multiplayer_mode_direct_link);
+#ifndef HALO_WEB
+	if (multiplayer.mode == _multiplayer_mode_lan)
+	{
+		struct widget_instance *button = named(screen, "button_clipboard", 0);
+
+		visible_set(button, TRUE);
+		if (button)
+			button->parameters.text_box.string_list_index = 1;
+	}
+#endif
 	visible_set(named(screen, "join_game_button_refresh", 0), multiplayer.mode == _multiplayer_mode_server_browser);
 	{
 		struct widget_instance *list = named(screen, "join_game_items_list", 0);
@@ -6497,7 +6514,7 @@ static boolean lobby_browser_select(struct widget_instance *widget, short contro
 			return campaign_fail();
 		if (!multiplayer_player(controller))
 			return FALSE;
-		return ui_widget_port_join(widget, found, LOBBY_NAME, widget_deleted);
+		return ui_widget_port_join(widget, found, LOBBY_NAME, 0, widget_deleted);
 	}
 	if (strstr(widget->name, "button_refresh"))
 	{
@@ -6732,6 +6749,99 @@ static void browser_update(struct widget_instance *list)
 	browser_focus(list, browser_chosen_row());
 }
 
+/* ---- the LAN browser's Connect by IP prompt */
+
+static struct
+{
+	char text[TEXT_FIELD_LENGTH];
+	const wchar_t *status;
+	unsigned long address, started;
+	short controller;
+} lan_direct;
+
+static void lan_direct_save(const char *text)
+{
+	snprintf(lan_direct.text, sizeof(lan_direct.text), "%s", text);
+}
+
+static void lan_direct_edit(struct widget_instance *screen)
+{
+	struct widget_instance *row = named(screen, "lan_direct_ip", 0);
+
+	if (row)
+		text_field_begin(row, lan_direct.text, sizeof(lan_direct.text) - 1, lan_direct_save);
+}
+
+static void lan_direct_dispose(struct widget_instance *screen)
+{
+	struct widget_instance *row = named(screen, "lan_direct_ip", 0);
+
+	if (row && text_field_editing(row))
+		text_field_end(FALSE);
+	network_game_client_direct_stop();
+	lan_direct.address = 0;
+}
+
+static boolean lan_direct_submit(struct widget_instance *screen)
+{
+	unsigned long address;
+
+	if (lan_direct.address)
+		return TRUE;
+	if (text_field_editing(NULL))
+		text_field_end(TRUE);
+	if (!halo_parse_unicast_ipv4(lan_direct.text, &address))
+		lan_direct.status = L"Enter an IPv4 address.";
+	else if (!network_game_client_direct_start(address))
+		lan_direct.status = L"Could not send to that address.";
+	else
+	{
+		lan_direct.address = address;
+		lan_direct.started = system_milliseconds();
+		lan_direct.status = L"Looking for a game...";
+		return TRUE;
+	}
+	lan_direct_edit(screen);
+	return campaign_fail();
+}
+
+/* a successful join replaces this screen before the UI walks its widgets */
+boolean pc_menu_lan_direct_update(struct widget_instance *screen)
+{
+	struct widget_instance *row;
+
+	if (!screen->name || strcmp(screen->name, "lan_direct_screen"))
+		return FALSE;
+	if (lan_direct.address)
+	{
+		struct advertised_game *game = (void *)network_game_client_direct_poll(global_network_game_client_get());
+
+		if (game)
+		{
+			boolean deleted = FALSE;
+			unsigned long address = lan_direct.address;
+
+			lan_direct_dispose(screen);
+			lobby_dedicated_set(game, FALSE);
+			if (game->open && multiplayer_player(lan_direct.controller) &&
+				ui_widget_port_join(screen, game, LOBBY_NAME, address, &deleted))
+				return TRUE;
+			lan_direct.status = game->open ? L"Could not join this game." : L"This game is not open for joining.";
+			lan_direct_edit(screen);
+		}
+		else if (system_milliseconds() - lan_direct.started >= 4000)
+		{
+			lan_direct_dispose(screen);
+			lan_direct.status = L"No game answered.";
+			lan_direct_edit(screen);
+		}
+	}
+	row = named(screen, "lan_direct_ip", 0);
+	text_field_show(row, lan_direct.text, row && text_field_editing(row));
+	text_set(named(screen, "lan_direct_status", 0), lan_direct.status);
+	return FALSE;
+}
+
 /* "direct ip connect go" (Direct Link's PASTE LINK): the invite
 link on the clipboard reached, its game then in the list */
 static boolean direct_link_from_clipboard(void)
@@ -6763,7 +6873,7 @@ static boolean browser_join(struct widget_instance *widget, short controller, bo
 	if (!multiplayer_player(controller))
 		return FALSE;
 	lobby_dedicated_set(multiplayer.games[multiplayer.game_chosen], FALSE);
-	return ui_widget_port_join(widget, multiplayer.games[multiplayer.game_chosen], LOBBY_NAME, widget_deleted);
+	return ui_widget_port_join(widget, multiplayer.games[multiplayer.game_chosen], LOBBY_NAME, 0, widget_deleted);
 }
 
 /* "gamespy select item" (a row: chooses its game, or joins it once chosen)
@@ -8219,7 +8329,7 @@ static boolean preview_join(struct widget_instance *widget, short controller, bo
 	if (!lobby_local_player_count() && !multiplayer_player(controller))
 		return FALSE;
 	lobby_dedicated_set(game, lobby_joined_dedicated && p2p_joined_listed_host());
-	return ui_widget_port_join(widget, game, LOBBY_NAME, widget_deleted);
+	return ui_widget_port_join(widget, game, LOBBY_NAME, 0, widget_deleted);
 }
 
 /* ---- ADD PLAYER's screen: the Xbox's split screen profile select
@@ -9635,7 +9745,28 @@ boolean pc_menu_event_function_invoke(
 		}
 		else if (!strcmp(name, "direct ip connect go"))
 		{
+#ifndef HALO_WEB
+			if (multiplayer.mode == _multiplayer_mode_lan)
+			{
+				lan_direct.controller = controller;
+				return ui_widget_port_open(widget, LAN_DIRECT_NAME, widget_deleted);
+			}
+#endif
 			return direct_link_from_clipboard();
+		}
+		else if (!strcmp(name, "port lan direct init"))
+		{
+			lan_direct.text[0] = 0;
+			lan_direct.status = L"Enter the host's IPv4 address.";
+			lan_direct_edit(widget);
+		}
+		else if (!strcmp(name, "port lan direct submit"))
+		{
+			return lan_direct_submit(screen_of(widget));
+		}
+		else if (!strcmp(name, "port lan direct dispose"))
+		{
+			lan_direct_dispose(widget);
 		}
 		else if (!strcmp(name, "join controller to mp game"))
 		{
