@@ -400,7 +400,7 @@ static void hud_draw_bitmap_internal(
 	real_vector2d const *xy_scale,
 	real theta,
 	pixel32 color,
-	real reticle_scale);	/* port: (display.fov, view_fov.c) */
+	real reticle_scale);	/* port: (display.fov, display.reticle_scale, view_fov.c) */
 static void hud_draw_bitmap_with_meter(
 	void *meter_parameters,
 	struct bitmap_data const *bitmap,
@@ -1616,8 +1616,8 @@ static void hud_draw_bitmap_internal(
 			render.camera.viewport_bounds.y0;
 
 		/* port: the reticle scaled about the view's centre, where it aims,
-		with display.fov (view_fov.c): its offsets and separate pieces
-		shrink with its picture */
+		with display.fov or display.reticle_scale (view_fov.c): its offsets
+		and separate pieces shrink with its picture */
 		for (vertex_index = 0; vertex_index < 4; vertex_index++)
 		{
 			vertices[vertex_index].position.x = center_x +
@@ -1718,9 +1718,10 @@ static void hud_draw_bitmap_with_meter(
 		&xy_scale,
 		theta,
 		color,
-		/* port: a reticle at the centre keeps to its aim (view_fov.c) */
+		/* port: a reticle at the centre keeps to its aim or its own size
+		(view_fov.c) */
 		is_crosshair_bitmap && absolute_placement->corner == _hud_anchor_center ?
-			render_fov_reticle_scale(render.local_player_index) : 1.0f);
+			render_reticle_scale(render.local_player_index) : 1.0f);
 
 	match_assert_stack_frame("c:\\halo\\SOURCE\\interface\\hud_draw.c", 814);
 

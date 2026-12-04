@@ -1,12 +1,12 @@
 /*
 VIEW_FOV.C
 
-The first-person view's field of view (display.fov, display.viewmodel_fov)
-and whether the weapon is drawn (display.viewmodel_visible), the local
-render view only: the observer, its transitions and what the network sends
-keep the game's own camera. Each angle is horizontal at 16:9 (the vertical
-angle is kept, so other shapes of window widen or narrow as the stock view
-does), and 0 keeps the stock view. Called from the game's camera
+The first-person view's field of view (display.fov, display.viewmodel_fov),
+the aiming reticle's size (display.reticle_scale) and whether the weapon is
+drawn (display.viewmodel_visible), the local render view only: the observer,
+its transitions and what the network sends keep the game's own camera. Each
+angle is horizontal at 16:9 (the vertical angle is kept, so other shapes of
+window widen or narrow as the stock view does), and 0 keeps the stock view. Called from the game's camera
 (main.c's set_window_camera_values), its HUD (hud_draw.c) and the passes
 that draw the first-person weapon (rasterizer and render sources).
 */
@@ -163,6 +163,37 @@ real render_fov_reticle_scale(short local_player_index)
 		return 1.0f;
 	}
 	return reticle_scales[local_player_index];
+}
+
+/* the reticle's own multiple of the stock reticle (display.reticle_scale),
+0 to follow the view's angle */
+static real reticle_scale_setting(void)
+{
+	static boolean initialized;
+	static unsigned long read_at;
+	static real multiple;
+	unsigned long changes = config_changes();
+
+	if (!initialized || read_at != changes)
+	{
+		double value = config_real("display.reticle_scale");
+
+		multiple = value >= 0.25 && value <= 4.0 ? (real)value : 0.0f;
+		initialized = TRUE;
+		read_at = changes;
+	}
+	return multiple;
+}
+
+real render_reticle_scale(short local_player_index)
+{
+	real multiple = reticle_scale_setting();
+
+	/* (a size of its own, whatever the view's angle: the reticle is not the
+	view's to resize) */
+	if (multiple != 0.0f)
+		return multiple;
+	return render_fov_reticle_scale(local_player_index);
 }
 
 /* ---------- the first-person weapon's */

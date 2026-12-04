@@ -163,6 +163,9 @@ static const struct config_setting config_settings[] =
 		"The first-person view's field of view on foot, in degrees across at\n"
 		"16:9 (20 to 150); 0 keeps the stock view. Vehicles, cinematics and\n"
 		"scripted cameras keep their own." },
+	{ "display.reticle_scale", _config_real, "0.0", "HALO_RETICLE_SCALE", _environment_value, _platform_all,
+		"The aiming reticle's size, as a multiple of the stock reticle, from\n"
+		"0.25 to 4; 0 keeps it on its aim as display.fov widens the view." },
 	{ "display.viewmodel_fov", _config_real, "0.0", "HALO_VIEWMODEL_FOV", _environment_value, _platform_all,
 		"The first-person weapon's and hands' field of view, in degrees across\n"
 		"at 16:9 (20 to 150); 0 keeps the weapon's stock view, also when\n"

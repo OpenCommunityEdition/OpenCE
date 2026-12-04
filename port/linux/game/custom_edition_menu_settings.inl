@@ -651,7 +651,7 @@ int platform_display_resolutions(long *widths, long *heights, int maximum);
 int platform_window_sizes(long *widths, long *heights, int maximum);
 
 #define VIDEO_MAX 64
-#define VIDEO_CHOICES 32
+#define VIDEO_CHOICES 33
 #define VIDEO_ENTRIES 3
 /* the distance between rows: eleven fit above the description at 26 (a guess, not seen on screen) */
 #define VIDEO_ROW_PITCH 26
@@ -660,7 +660,7 @@ enum
 {
 	V_MODE, V_RESOLUTION, V_WINDOW, V_SCALING, V_VSYNC, V_FPS, V_SMOOTH, V_INSTANT,
 	V_SHOW_FPS, V_HUD, V_TEXT, V_WIDE, V_AA, V_TEXFILTER, V_SHADOW, V_PPL, V_MODEL,
-	V_FOV, V_VMFOV, V_VIEWMODELS, V_PASSENGER, V_ARMSHIELD, V_LEGS, V_SHIELDCOLOR,
+	V_FOV, V_RETICLE, V_VMFOV, V_VIEWMODELS, V_PASSENGER, V_ARMSHIELD, V_LEGS, V_SHIELDCOLOR,
 	V_OVERSHIELD, V_GLOW, V_GLOWINT, V_HDR, V_HDRDISPLAY, V_TONE, V_PAPER, V_PEAK
 };
 
@@ -701,6 +701,8 @@ static struct settings_row const video_rows[VIDEO_CHOICES] =
 		L"Stock picks models' detail by the Xbox's 480 lines;\r\nnative by this display's; highest, always the best.", 1 },
 	{ "display.fov", L"FOV:",
 		L"On foot, horizontal at 16:9, in degrees.\r\nDefault keeps the stock view.", 2 },
+	{ "display.reticle_scale", L"RETICLE:",
+		L"The reticle's size, in percent of the stock\r\nreticle. Default follows the view.", 2 },
 	{ "display.viewmodel_fov", L"VIEWMODEL FOV:",
 		L"The weapon and hands, horizontal at 16:9.\r\nDefault keeps the weapon's stock view.", 2 },
 	{ "display.viewmodel_visible", L"VIEWMODELS:",
@@ -737,7 +739,7 @@ static wchar_t const *const video_entry_labels[VIDEO_ENTRIES] =
 static wchar_t const *const video_entry_helps[VIDEO_ENTRIES] =
 {
 	L"The HUD, text, anti-aliasing, shadows and\r\nlighting. Step it left or right to open.",
-	L"The field of view and the first-person weapon.\r\nStep it left or right to open.",
+	L"The field of view, the reticle and the\r\nfirst-person weapon. Step it to open.",
 	L"Visual modifiers the stock game does not have,\r\nsuch as the shield glow. Step it to open."
 };
 
@@ -840,7 +842,7 @@ static void video_choices_read(void)
 		"SAGE:sage;BROWN:brown;TAN:tan;MAROON:maroon;SALMON:salmon";
 	long widths[VIDEO_MAX], heights[VIDEO_MAX];
 	int sizes;
-	long degrees, nits;
+	long degrees, percent, nits;
 
 	memset(video_choices, 0, sizeof(video_choices));
 	video_choice_list(&video_choices[V_MODE], "FULLSCREEN:fullscreen;BORDERLESS:borderless;WINDOWED:windowed");
@@ -872,6 +874,15 @@ static void video_choices_read(void)
 	{
 		video_choice_number(&video_choices[V_FOV], degrees);
 		video_choice_number(&video_choices[V_VMFOV], degrees);
+	}
+	video_choice_add(&video_choices[V_RETICLE], "DEFAULT", "0");
+	for (percent = 50; percent <= 200; percent += 10)
+	{
+		char shown[24], value[24];
+
+		snprintf(shown, sizeof(shown), "%ld%%", percent);
+		snprintf(value, sizeof(value), "%g", percent / 100.0);
+		video_choice_add(&video_choices[V_RETICLE], shown, value);
 	}
 	video_choice_list(&video_choices[V_VIEWMODELS], on_off);
 	video_choice_list(&video_choices[V_PASSENGER], on_off);

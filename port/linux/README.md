@@ -502,6 +502,7 @@ the setting for one start of the game. It has priority over the file.
 | `display.show_fps` | `false` | `HALO_SHOW_FPS=1` sets `true` | `true`: the frame rate at the bottom right of a game, counted over half a second and green from 30 frames each second, red below. The game's own counter, which the Xbox version's `display_framerate` console variable showed. Refer to "Frame rate". |
 | `display.direct_camera` | `true` | `HALO_DIRECT_CAMERA` | `true`: in first person, on foot, the view points where the player aims in each frame, not where the last tick left it. Refer to "Frame rate". |
 | `display.fov` | `0.0` | `HALO_FOV` | The first-person view's field of view on foot, in degrees across at 16:9, from 20 to 150. `0`: the stock view. Refer to "Field of view". |
+| `display.reticle_scale` | `0.0` | `HALO_RETICLE_SCALE` | The aiming reticle's size, as a multiple of the stock reticle, from 0.25 to 4 (25% to 400%; the menu offers 50% to 200%). `0`: the reticle scales with `display.fov`, so that it stays on the aim. Refer to "Field of view". |
 | `display.viewmodel_fov` | `0.0` | `HALO_VIEWMODEL_FOV` | The first-person weapon's and hands' field of view, in degrees across at 16:9, from 20 to 150. `0`: the weapon's stock view, also when `display.fov` widens the world. Refer to "Field of view". |
 | `display.viewmodel_visible` | `true` | `HALO_VIEWMODEL_VISIBLE` | `true`: the first-person weapon, hands and what is attached to them are drawn. `false`: they are not; firing, animation, sound and lights go on, and other players' models are drawn. |
 | `display.passenger_third_person` | `false` | `HALO_PASSENGER_THIRD_PERSON` | Third-person view for the Warthog's passenger and the Scorpion's four passengers. Uses the gunner's camera on the Warthog and the driver's on the Scorpion, within the passenger's firing arc. Smooth entry and exit; weapon zoom is disabled while riding. The reticle follows the shot's centre ray. Local view only. In the campaign and co-op only: not in multiplayer, where seeing around the vehicle would be an advantage. |
@@ -904,9 +905,10 @@ half a second.
 
 Video Setup's FOV AND VIEWMODELS screen sets the field of view of the
 first-person view (`display.fov`) and of the weapon and hands
-(`display.viewmodel_fov`), from 80 to 150 degrees in steps of 5, and can
-hide the weapon (`display.viewmodel_visible`). DEFAULT, the setting's `0`,
-keeps the stock view. `config.toml` takes any angle from 20 to 150.
+(`display.viewmodel_fov`), from 80 to 150 degrees in steps of 5. It sets
+the reticle's size too (`display.reticle_scale`) and can hide the weapon
+(`display.viewmodel_visible`). DEFAULT, the setting's `0`, keeps the stock
+view. `config.toml` takes any angle from 20 to 150.
 
 - An angle is across the screen at 16:9. Another shape keeps the same
   angle up and down, as the stock view does.
@@ -915,8 +917,12 @@ keeps the stock view. `config.toml` takes any angle from 20 to 150.
 - A scope's zoom levels keep their stock view: the extra width fades out as
   the zoom comes in. A view narrower than the stock one narrows the zoom
   too.
-- The reticles scale with the view, so that they stay on the aim. The
-  scopes' pictures keep their place.
+- By default the reticles scale with the view, so that they stay on the
+  aim. The scopes' pictures keep their place.
+- RETICLE (`display.reticle_scale`) sizes the reticle itself instead: 50%
+  to 200% of the stock reticle in the menu, 25% to 400% in `config.toml`,
+  the same at any field of view, a vehicle's too. The scopes' pictures keep
+  their place in either mode.
 - By default the weapon keeps its stock view when the world is wider:
   arms and a gun right against the camera stretch at a wide angle.
 

@@ -373,7 +373,7 @@ _video["rows"] = [row for row in _video["rows"] if row[1] not in _graphics | _ex
 _video["categories"] = [
     ("GRAPHICS:", "video_settings/graphics", "The HUD, model detail, anti-aliasing,\ndynamic lighting and shadows."),
     ("FOV AND VIEWMODELS:", "video_settings/fov_viewmodels",
-     "The field of view and the first-person\nweapon. Their defaults keep the stock view."),
+     "The field of view, the reticle and the\nfirst-person weapon."),
     ("EXTRA EFFECTS:", "video_settings/extra_effects",
      "Visual modifiers the stock game does not\nhave, such as the shield glow."),
 ]
@@ -429,6 +429,9 @@ SCREENS["video_settings/fov_viewmodels"] = {
     "rows": [
         ("FOV:", "display.fov", [("DEFAULT", "0")] + [(str(n), str(n)) for n in range(80, 151, 5)],
          "On foot, horizontal at 16:9, in degrees.\nDefault keeps the stock view.", None),
+        ("RETICLE:", "display.reticle_scale",
+         [("MATCH FOV", "0")] + [(f"{n}%", f"{n / 100:g}") for n in range(50, 201, 10)],
+         "The reticle's size, in percent of the stock\nreticle. Match FOV: it follows the view.", None),
         ("VIEWMODEL FOV:", "display.viewmodel_fov", [("DEFAULT", "0")] + [(str(n), str(n)) for n in range(80, 151, 5)],
          "The weapon and hands, horizontal at 16:9.\nDefault keeps the weapon's stock view.", None),
         ("VIEWMODELS:", "display.viewmodel_visible", ON_OFF,
