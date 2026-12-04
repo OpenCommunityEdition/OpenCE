@@ -204,6 +204,15 @@ long long host_syscall(long long number, long long a, long long b, long long c,
 		return guest_readv((int)a, (uint64_t)b, (int)c, d, 1);
 
 	case SYS_clock_gettime:
+	{
+		/* bionic's clock_gettime reads the vDSO, without entering the kernel */
+		struct timespec value;
+		long result = clock_gettime((clockid_t)a, &value);
+
+		if (result == 0)
+			timespec_out((uint64_t)b, &value);
+		return result_of(result);
+	}
 	case SYS_clock_getres:
 	{
 		struct timespec value;
