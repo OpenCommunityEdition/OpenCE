@@ -23,6 +23,7 @@ password's command is never logged nor answered with the password.
 #include "game/game_engine.h"
 #include "game/players.h"
 #include "network_chat.h"
+#include "network_coop.h"
 #include "network_distributed.h"
 #include "network_link.h"
 #include "server_director.h"
@@ -1191,7 +1192,8 @@ static void send_notice(
 	char notice[NOTICE_SIZE];
 
 	snprintf(notice, sizeof(notice), "%s", text);
-	if (!game_in_progress() || !game_engine_running())
+	/* (a co-op campaign runs without a multiplayer game engine) */
+	if (!game_in_progress() || (!game_engine_running() && !network_coop_active()))
 	{
 		/* (in the lobby the notice reaches no client: said here) */
 		say("(in the lobby: no machine sees a notice until a game runs) %s", notice);
