@@ -7599,12 +7599,10 @@ short menu_functions_glyph_offset(struct widget_instance *widget)
     return compact ? extra - balance / 2 : -extra;
 }
 
-/* MCC owns its generated key items. Only keyboard mode asks it for their
- * identities; native controller drawing and the Xbox menu choice stay intact. */
+/* MCC's generated footer icons carry their button identity in the parent. */
 short menu_functions_glyph_button(struct widget_instance *widget, short native)
 {
-    if (native == NONE && widget->parent &&
-        menu_button_glyph_keyboard_active(controller_of(widget)))
+    if (native == NONE && widget->parent)
         return mcc_pause_key_button(widget->parent->definition_tag_index, widget->definition_tag_index);
     return native;
 }

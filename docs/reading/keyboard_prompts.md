@@ -97,8 +97,8 @@ layout; the source hooks only offer the existing draw to it.
 MCC pause definitions remain owned by [mcc_pause.c](../../port/linux/game/mcc_pause.c).
 `mcc_pause_key_button` identifies only its own footer icons; `mcc_pause_key_offset`
 reads those owned child bounds to apply the compact keyboard layout. The context
-adapter calls these only in PC keyboard mode. MCC controller drawing, map tags,
-Xbox menu selection and disabled-feature behavior are unchanged. The bitmap hook
+adapter supplies the same button identities for controller glyphs. Only keyboard
+caps need the extra spacing. The bitmap hook
 is needed because MCC's generated key items do not have legacy button-tag names;
 foreign handles and handles from disposed/rebuilt menus are rejected.
 
