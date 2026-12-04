@@ -24,9 +24,9 @@
 static z_stream mcc_z_deflate_stream;
 static int mcc_z_deflate_ready;
 
-static int share_compress_enabled(struct mcc_share const *share)
+static uint8_t share_local_codecs(struct mcc_share const *share)
 {
-    return share->env.compress_enabled && share->env.compress_enabled(share->env.user);
+    return share->env.compress_enabled && share->env.compress_enabled(share->env.user) ? MCC_SHARE_CODEC_ZLIB : 0;
 }
 
 static uint32_t share_compress_block(uint8_t const *in, uint32_t raw_len, uint8_t *out, uint32_t out_cap)
@@ -378,6 +378,7 @@ static void host_request_manifest(struct mcc_share *share, long machine, struct 
         return;
     }
     transfer->used=1;
+    transfer->local_codecs=share_local_codecs(share);
     transfer->machine=machine;
     transfer->hashing=1;
     transfer->heard_at=transfer->advanced_at=now;
@@ -506,7 +507,7 @@ static void host_request_caps(struct mcc_share *share, long machine, struct mcc_
     if (host_expired(transfer,share_now(share))) { host_free(transfer); return; }
     if (transfer->hashing || !transfer->offer_complete || request->session!=transfer->session ||
         !share_same(request->level,transfer->level) || transfer->caps_replied) return;
-    agreed=share_compress_enabled(share) ? (uint8_t)(request->flags & MCC_SHARE_CODEC_ZLIB) : 0u;
+    agreed=request->flags & transfer->local_codecs;
     if (!host_reply(share,machine,MCC_SHARE_OP_CAPS,MCC_SHARE_RESULT_OK,transfer->level,
         transfer->session,0,agreed,0,0,NULL,NULL,0)) return;
     transfer->peer_codecs=agreed;
@@ -530,7 +531,7 @@ static void host_request_chunk(struct mcc_share *share, long machine, struct mcc
             request->file,0,request->offset,0,NULL,NULL,0);
         return;
     }
-    if ((compressed && (!share_compress_enabled(share) || !(transfer->peer_codecs & MCC_SHARE_CODEC_ZLIB))) ||
+    if ((compressed && !(transfer->peer_codecs & MCC_SHARE_CODEC_ZLIB)) ||
         request->file>=transfer->package.count || !request->length || request->length>max_len ||
         request->offset>=transfer->files[request->file].size ||
         request->length>transfer->files[request->file].size-request->offset) {
@@ -843,7 +844,7 @@ static void client_pump(struct mcc_share *share)
     }
     /* Decide reuse before requesting a file. The chunk window stays within that
      * file so no speculative resource requests precede its local verification. */
-    if (share_compress_enabled(share)) {
+    if (share->local_codecs) {
         if (share->caps_pending) return;
         if (!share->caps_heard && !share_elapsed(share_now(share),share->caps_sent_at,MCC_SHARE_CAPS_WAIT_MS)) return;
         if (!share->caps_heard) share->caps_heard=1;
@@ -915,6 +916,7 @@ int mcc_share_client_begin(struct mcc_share *share, char const *level, unsigned 
     share->reuse_checked_file=-1;
     share->offer_count=share->offer_received=0;
     share->offer_total=0;
+    share->local_codecs=share_local_codecs(share);
     share->state=MCC_SHARE_CLIENT_ASKING;
     share->asked_at=share->progress_at=share_now(share);
     share->ask_pending=share->terminal_pending || !client_send(share,MCC_SHARE_OP_MANIFEST,0,0,0,0);
@@ -1006,9 +1008,9 @@ static void client_manifest(struct mcc_share *share, struct mcc_share_response c
     }
     share->state=MCC_SHARE_CLIENT_WAITING;
     share->reported_at=share->progress_at=share_now(share);
-    if (share_compress_enabled(share)) {
+    if (share->local_codecs) {
         share->caps_sent_at=share->progress_at;
-        share->caps_pending=!client_send(share,MCC_SHARE_OP_CAPS,0,MCC_SHARE_CODEC_ZLIB,0,0);
+        share->caps_pending=!client_send(share,MCC_SHARE_OP_CAPS,0,share->local_codecs,0,0);
     }
     if (share->env.offered) share->env.offered(share->env.user,share->offer_total,share->credit);
     else mcc_share_client_accept(share);
@@ -1075,7 +1077,7 @@ static void client_chunk_z(struct mcc_share *share, struct mcc_share_response co
     enum mcc_share_stage_result result;
     uint32_t expected;
     uint8_t compressed;
-    if (!share_compress_enabled(share) || !(share->peer_codecs & MCC_SHARE_CODEC_ZLIB) ||
+    if (!(share->peer_codecs & MCC_SHARE_CODEC_ZLIB) ||
         !share_zero(head->credit,sizeof(head->credit)) ||
         (head->count & ~(MCC_SHARE_ZFLAG_COMPRESSED | MCC_SHARE_ZFLAG_FINAL)) ||
         !head->length || head->length!=bytes || head->length>MCC_SHARE_CHUNK_BYTES || share->outstanding<=0 ||
@@ -1160,10 +1162,10 @@ void mcc_share_client_response(struct mcc_share *share, void const *message, uns
         client_manifest(share,&head,body);
     } else if (head.op==MCC_SHARE_OP_CAPS) {
         if ((share->state!=MCC_SHARE_CLIENT_WAITING && share->state!=MCC_SHARE_CLIENT_TRANSFERRING) ||
-            !share_compress_enabled(share) || bytes || head.file || head.offset || head.length ||
+            !share->local_codecs || bytes || head.file || head.offset || head.length ||
             head.session!=share->session || !share_zero(head.credit,sizeof(head.credit)) || share->caps_heard) return;
         share->caps_heard=1;
-        share->peer_codecs=(uint8_t)(head.count & MCC_SHARE_CODEC_ZLIB);
+        share->peer_codecs=(uint8_t)(head.count & share->local_codecs);
         if (share->state==MCC_SHARE_CLIENT_TRANSFERRING) client_pump(share);
     } else if (head.op==MCC_SHARE_OP_CHUNK) {
         if (share->state!=MCC_SHARE_CLIENT_TRANSFERRING) return;
@@ -1230,7 +1232,7 @@ int mcc_share_client_percent(struct mcc_share const *share)
 
 static void client_retry_caps(struct mcc_share *share, uint32_t now)
 {
-    if (share->caps_pending && client_send(share,MCC_SHARE_OP_CAPS,0,MCC_SHARE_CODEC_ZLIB,0,0)) {
+    if (share->caps_pending && client_send(share,MCC_SHARE_OP_CAPS,0,share->local_codecs,0,0)) {
         share->caps_pending=0;
         share->caps_sent_at=now;
     }

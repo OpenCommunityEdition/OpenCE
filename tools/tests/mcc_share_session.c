@@ -1889,6 +1889,11 @@ int main(int argc,char **argv)
         W.host.env.compress_enabled=env_host_compress;
         W.join.env.compress_enabled=env_join_compress;
         CHECK(mcc_share_client_begin(&W.join,LEVEL,W.digest));
+        /* Both players change the setting while compressed requests are outstanding. */
+        for (i=0;i<20 && !(W.join.caps_heard && W.join.outstanding);i++) step();
+        CHECK(W.join.caps_heard && W.join.outstanding);
+        W.join_compress=0;
+        W.host_compress=0;
         CHECK(run_until_finished(2000) && W.finished_ok);
         CHECK(W.chunk_z_responses>0 && W.chunk_z_comp_flags>0 && !W.chunk_v1_responses);
         CHECK(W.delivered_bytes<bytes/2u);
@@ -1957,41 +1962,52 @@ int main(int argc,char **argv)
         return 0;
     }
 
-    CASE("compress_disabled") {
-        W.host_compress=0;
-        W.join_compress=1;
+    if (!strcmp(argv[1],"compress_disabled") || !strcmp(argv[1],"compress_enabled_after_begin")) {
+        int host_disabled=!strcmp(argv[1],"compress_disabled");
+        W.host_compress=!host_disabled;
+        W.join_compress=host_disabled;
         W.host.env.compress_enabled=env_host_compress;
         W.join.env.compress_enabled=env_join_compress;
         CHECK(mcc_share_client_begin(&W.join,LEVEL,W.digest));
+        /* The host has admitted the transfer; its first manifest is still in flight. */
+        step();
+        CHECK(W.host.transfers[0].used);
+        W.join_compress=1;
+        W.host_compress=1;
         CHECK(run_until_finished(2000) && W.finished_ok);
         CHECK(W.chunk_v1_responses>0 && !W.chunk_z_responses);
+        return 0;
+    }
 
-        /* Also test client setting disabled while host has compression enabled. */
+    CASE("compress_host_declines") {
+        struct mcc_share_request request;
+        struct mcc_share_response response;
+        memset(&request,0,sizeof(request));
+        snprintf(request.level,sizeof(request.level),"%s",LEVEL);
+        request.op=MCC_SHARE_OP_MANIFEST;
+        W.host.env.compress_enabled=env_host_compress;
+        W.host_compress=0;
+        mcc_share_host_request(&W.host,MACHINE,&request,sizeof(request));
+        for (i=0;i<5 && !W.join_count;i++) { mcc_share_update(&W.host); W.clock+=20; }
+        CHECK(W.join_count==1);
+        memcpy(&response,W.to_join[0].data,sizeof(response));
+        CHECK(response.op==MCC_SHARE_OP_MANIFEST && response.session);
+
+        /* Enabling compression now is for the next transfer. */
         W.host_compress=1;
-        W.join_compress=0;
-        mcc_share_host_forget(&W.host,MACHINE);
-        /* Verify host rejects OP_CHUNK_Z when host_compress is toggled off. */
-        {
-            struct mcc_share_request r;
-            W.host_compress=0;
-            memset(&r,0,sizeof(r));
-            r.op=MCC_SHARE_OP_MANIFEST;
-            strcpy(r.level,LEVEL);
-            mcc_share_host_request(&W.host,MACHINE,&r,sizeof(r));
-            mcc_share_update(&W.host);
-            W.chunk_z_responses=0;
-            W.responses=0;
-            r.op=MCC_SHARE_OP_CAPS;
-            r.flags=MCC_SHARE_CODEC_ZLIB;
-            r.session=W.host.transfers[0].session;
-            mcc_share_host_request(&W.host,MACHINE,&r,sizeof(r));
-            CHECK(W.host.transfers[0].peer_codecs==0);
-            r.op=MCC_SHARE_OP_CHUNK_Z;
-            r.length=100;
-            W.join_count=0;
-            mcc_share_host_request(&W.host,MACHINE,&r,sizeof(r));
-            CHECK(W.host.transfers[0].queued==0);
-        }
+        request.session=response.session;
+        request.op=MCC_SHARE_OP_CAPS;
+        request.flags=MCC_SHARE_CODEC_ZLIB;
+        mcc_share_host_request(&W.host,MACHINE,&request,sizeof(request));
+        CHECK(W.join_count==2);
+        memcpy(&response,W.to_join[1].data,sizeof(response));
+        CHECK(response.op==MCC_SHARE_OP_CAPS && response.count==0);
+        request.op=MCC_SHARE_OP_CHUNK_Z;
+        request.length=100;
+        mcc_share_host_request(&W.host,MACHINE,&request,sizeof(request));
+        CHECK(W.join_count==3 && !W.host.transfers[0].queued);
+        memcpy(&response,W.to_join[2].data,sizeof(response));
+        CHECK(response.op==MCC_SHARE_OP_CHUNK_Z && response.result==MCC_SHARE_RESULT_BAD_REQUEST);
         return 0;
     }
 

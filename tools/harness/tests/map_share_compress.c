@@ -20,6 +20,7 @@ and corrupt/truncated/trailing-byte rejection.
 #define MAXIMUM_SOURCES 32
 #define REQUESTS_PER_CONNECTION 8
 #define SERVING_PER_CONNECTION 8
+#define OUTPUT_BYTES 32
 #define MAXIMUM_CONNECTIONS 24
 #define MAP_SHARE_MACHINES 128
 
@@ -88,6 +89,7 @@ static void reset_world(byte *raw_piece, unsigned long raw_bytes)
 	struct connection *conn = &map_share_globals.connections[0];
 	struct download_file *df = &download->files[0];
 	static byte piece_hash[MAP_SHARE_HASH_BYTES];
+	static byte output[OUTPUT_BYTES];
 
 	if (conn->request_count > 0 && conn->requests[0].buffer)
 		free(conn->requests[0].buffer);
@@ -106,6 +108,7 @@ static void reset_world(byte *raw_piece, unsigned long raw_bytes)
 	df->piece_count = 1;
 	df->piece_hashes = piece_hash;
 
+	conn->output = output;
 	conn->used = TRUE;
 	conn->hello_heard = TRUE;
 	conn->source = 0;
@@ -117,11 +120,17 @@ static void reset_world(byte *raw_piece, unsigned long raw_bytes)
 	conn->requests[0].buffer = malloc(raw_bytes);
 }
 
-static void send_caps(struct connection *conn, unsigned long codecs)
+static void hear_caps(struct connection *conn, unsigned long codecs)
 {
 	byte body[4];
 	put_long(body, codecs);
 	frame_capabilities(conn, body, 4);
+}
+
+static void negotiate_zlib(struct connection *conn)
+{
+	send_capabilities(conn);
+	hear_caps(conn, MAP_SHARE_CODEC_ZLIB);
 }
 
 static long make_compressed_frame(byte *frame, short file_idx, long piece, unsigned long total,
@@ -159,8 +168,9 @@ int main(int argc, char **argv)
 		for (i = 0; i < piece_bytes; i++)
 			raw[i] = (byte)((i / 11u) ^ (i & 0x1fu));
 		reset_world(raw, piece_bytes);
-		send_caps(conn, MAP_SHARE_CODEC_ZLIB);
-		CHECK(conn->caps_heard && (conn->remote_codecs & MAP_SHARE_CODEC_ZLIB), "caps negotiated");
+		negotiate_zlib(conn);
+		CHECK(conn->caps_heard && (conn->agreed_codecs & MAP_SHARE_CODEC_ZLIB), "caps negotiated");
+		fake_compress_enabled = 0;
 
 		CHECK(serving_compress_piece(raw, piece_bytes, &comp, &comp_size), "compress piece");
 		CHECK(comp != NULL && comp_size > 0 && comp_size < piece_bytes / 2, "shrunk > 2x");
@@ -227,12 +237,14 @@ int main(int argc, char **argv)
 		frame_block_compressed(conn, frame, fsize);
 		CHECK(closed_count == 1 && !conn->used, "rejected before capabilities");
 
-		/* Setting disabled even if caps were heard */
+		/* Enabling compression after our hello cannot change what we offered. */
 		reset_world(raw, piece_bytes);
-		send_caps(conn, MAP_SHARE_CODEC_ZLIB);
 		fake_compress_enabled = 0;
+		send_capabilities(conn);
+		fake_compress_enabled = 1;
+		hear_caps(conn, MAP_SHARE_CODEC_ZLIB);
 		frame_block_compressed(conn, frame, fsize);
-		CHECK(closed_count == 1 && !conn->used, "rejected when disabled");
+		CHECK(closed_count == 1 && !conn->used, "rejected when compression was never offered");
 
 		free(frame);
 		free(comp);
@@ -256,7 +268,7 @@ int main(int argc, char **argv)
 		CHECK(bomb_comp_size < piece_bytes, "bomb smaller than piece");
 
 		reset_world(raw, piece_bytes);
-		send_caps(conn, MAP_SHARE_CODEC_ZLIB);
+		negotiate_zlib(conn);
 		frame = malloc(13 + bomb_comp_size);
 		CHECK(frame != NULL, "alloc frame");
 		fsize = make_compressed_frame(frame, 0, 0, bomb_comp_size, 0, bomb_comp, bomb_comp_size);
@@ -289,14 +301,14 @@ int main(int argc, char **argv)
 
 		/* 1. compressed_total >= piece_bytes must be rejected */
 		reset_world(raw, piece_bytes);
-		send_caps(conn, MAP_SHARE_CODEC_ZLIB);
+		negotiate_zlib(conn);
 		fsize = make_compressed_frame(frame, 0, 0, piece_bytes, 0, comp, comp_size);
 		frame_block_compressed(conn, frame, fsize);
 		CHECK(closed_count == 1 && !conn->used, "compressed_total >= piece_bytes rejected");
 
 		/* 2. trailing byte after valid zlib stream */
 		reset_world(raw, piece_bytes);
-		send_caps(conn, MAP_SHARE_CODEC_ZLIB);
+		negotiate_zlib(conn);
 		memcpy(frame + 13, comp, comp_size);
 		frame[13 + comp_size] = 0x55;
 		frame[0] = 0;
@@ -308,14 +320,14 @@ int main(int argc, char **argv)
 
 		/* 3. truncated zlib stream claimed as full total */
 		reset_world(raw, piece_bytes);
-		send_caps(conn, MAP_SHARE_CODEC_ZLIB);
+		negotiate_zlib(conn);
 		fsize = make_compressed_frame(frame, 0, 0, comp_size - 2, 0, comp, comp_size - 2);
 		frame_block_compressed(conn, frame, fsize);
 		CHECK(closed_count == 1 && !conn->used && !piece_had_count, "truncated stream rejected");
 
 		/* 4. mixing raw _frame_block after starting compressed piece */
 		reset_world(raw, piece_bytes);
-		send_caps(conn, MAP_SHARE_CODEC_ZLIB);
+		negotiate_zlib(conn);
 		fsize = make_compressed_frame(frame, 0, 0, comp_size, 0, comp, comp_size / 2);
 		frame_block_compressed(conn, frame, fsize);
 		CHECK(!closed_count, "first half accepted");
@@ -352,7 +364,7 @@ int main(int argc, char **argv)
 
 		/* 1. Compressed piece completes -> raw _frame_block reusing slot 0 must succeed. */
 		reset_world(raw, piece_bytes);
-		send_caps(conn, MAP_SHARE_CODEC_ZLIB);
+		negotiate_zlib(conn);
 		fsize = make_compressed_frame(frame, 0, 0, comp_size, 0, comp, comp_size);
 		frame_block_compressed(conn, frame, fsize);
 		CHECK(piece_had_count == 1 && !conn->request_count, "compressed piece done");
@@ -389,7 +401,7 @@ int main(int argc, char **argv)
 
 		/* 3. Empty 13-byte _frame_block_compressed (bytes == 0) closes connection instead of silent return. */
 		reset_world(raw, piece_bytes);
-		send_caps(conn, MAP_SHARE_CODEC_ZLIB);
+		negotiate_zlib(conn);
 		fsize = make_compressed_frame(frame, 0, 0, comp_size, 0, comp, 0);
 		frame_block_compressed(conn, frame, fsize);
 		CHECK(closed_count == 1 && !conn->used, "empty compressed block closed connection");

@@ -27,7 +27,7 @@ CASES = ["list", "admit", "manifest", "redirect", "stage_cancel", "stage_hash_an
          "verify_refused", "verify_invalid", "verify_metadata_failure", "verify_receipt_failure",
          "verify_install_failure", "verify_bind_failure", "window", "hashed_elsewhere", "hashed_elsewhere_fails",
          "compress_transfer", "compress_incompressible", "compress_v1_host_fallback", "compress_v1_client_fallback",
-         "compress_disabled", "compress_zip_bomb", "compress_hostile"]
+         "compress_disabled", "compress_enabled_after_begin", "compress_host_declines", "compress_zip_bomb", "compress_hostile"]
 
 
 @pytest.fixture(scope="module")
@@ -92,7 +92,7 @@ def test_share(share_tool, tmp_path, case):
     # zip-bomb and unnegotiated compressed chunk defenses must catch faults
     ("if (rc!=Z_STREAM_END || strm.avail_in!=0 || strm.total_out!=expected) {",
      "if (0 && (rc!=Z_STREAM_END || strm.avail_in!=0 || strm.total_out!=expected)) {", "compress_zip_bomb"),
-    ("if (!share_compress_enabled(share) || !(share->peer_codecs & MCC_SHARE_CODEC_ZLIB) ||",
+    ("if (!(share->peer_codecs & MCC_SHARE_CODEC_ZLIB) ||",
      "if (0 ||", "compress_hostile"),
 ])
 def test_negative_controls(tmp_path, before, after, case):

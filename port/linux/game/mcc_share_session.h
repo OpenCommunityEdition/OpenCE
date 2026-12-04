@@ -188,7 +188,7 @@ struct mcc_share_host_transfer {
         uint32_t offset, length;
     } queue[MCC_SHARE_WINDOW * 2];
     int queued;
-    uint8_t peer_codecs;
+    uint8_t local_codecs, peer_codecs;
     int caps_replied;
     int z_active;
     uint8_t z_flags;
@@ -243,7 +243,7 @@ struct mcc_share {
     int outstanding;
     FILE *reuse_stream;
     int reuse_checked_file, reuse_file, have_pending;
-    uint8_t peer_codecs;
+    uint8_t local_codecs, peer_codecs;
     int caps_pending, caps_heard;
     uint32_t caps_sent_at;
     uint8_t *z_recv_buf;

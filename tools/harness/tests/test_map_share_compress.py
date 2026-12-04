@@ -26,13 +26,13 @@ NEGATIVE_CONTROLS = {
         "inflate_piece", "zip-bomb-rejected",
     ),
     "unnegotiated-accepted": (
-        ("if (!config_boolean(\"network.map_share_compress\") || !(connection->remote_codecs & MAP_SHARE_CODEC_ZLIB))",
+        ("if (!(connection->agreed_codecs & MAP_SHARE_CODEC_ZLIB))",
          "if (0)"),
         "frame_block_compressed", "unnegotiated-rejected",
     ),
 }
 
-FUNCTIONS = ("put_long", "get_long", "request_find", "request_remove", "finish_piece", "inflate_piece",
+FUNCTIONS = ("put_long", "get_long", "frame_room", "frame_begin", "send_capabilities", "request_find", "request_remove", "finish_piece", "inflate_piece",
              "frame_capabilities", "frame_block", "frame_block_compressed", "serving_compress_piece")
 
 _workdir = tempfile.TemporaryDirectory(prefix="halo-harness-compress-")
