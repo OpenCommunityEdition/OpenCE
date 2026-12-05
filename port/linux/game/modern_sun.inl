@@ -161,7 +161,7 @@ static float sun_detail_focus(real_point3d *focus, float radius, float *strength
 static void sun_prepare(void)
 {
     const float radius = 12.f;
-    const float detail_radius = 4.f;
+    float detail_radius;
     float detail[2], close[4]={0}, region[16]={0};
     float reach, aim_distance = 0.f;
     real_matrix4x3 basis;
@@ -216,7 +216,7 @@ static void sun_prepare(void)
             point_from_line3d(&far_origin,axis,wide_snapped,&far_origin);
             region[12+i] = (along-wide_along)/radius;
         }
-        float detail_step = detail_radius/64.f;
+        const float detail_step = 4.f/64.f;
         detail[i] = floorf(near_along/detail_step+.5f)*detail_step - snapped;
         if (close[2] > 0.f)
         {
@@ -244,7 +244,7 @@ static void sun_prepare(void)
     if (!sun_classify_surfaces()) return;
     reusable = sun_static_unchanged(&sun_cutouts[0]) ? SUN_TILE_NEAR : 0;
     if (sun_static_unchanged(&sun_cutouts[1])) reusable |= SUN_TILE_FAR;
-    reuse = modern_environment_sun_begin(frame,far_origin.n,radius,region,detail,detail_radius,detail_focus.n,close,reusable,sky,mode == 2);
+    reuse = modern_environment_sun_begin(frame,far_origin.n,radius,region,detail,&detail_radius,detail_focus.n,close,reusable,sky,mode == 2);
     if (!reuse) return;
     reach = modern_environment_sun_outer_radius(radius);
     if (reuse != SUN_TILES_CACHED)

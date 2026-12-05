@@ -611,6 +611,8 @@ static const struct config_setting config_settings[] =
 		"Directional sun shadows on eligible nearby map geometry and objects in Modern Hard and Soft." },
 	{ "display.environment_distant_sun", _config_boolean, "false", "HALO_ENVIRONMENT_DISTANT_SUN", _environment_value, _platform_desktop,
 		"Extend Sun Shadows into the distance and toward scoped targets. Applies on the next map load." },
+	{ "display.sun_shadow_detail_range", _config_integer, "4", "HALO_SUN_SHADOW_DETAIL_RANGE", _environment_value, _platform_desktop,
+		"Radius of fine object shadows in sunlight: 4, 8 or 12 world units. Applies on the next map load." },
 	{ "display.modern_shadows", _config_string, "\"off\"", "HALO_MODERN_SHADOWS", _environment_value, _platform_desktop,
 		"Rendered shadows for up to eight enabled dynamic lights: \"off\",\n"
 		"\"hard\" or \"soft\". Changes apply on the next map load. Desktop only." },

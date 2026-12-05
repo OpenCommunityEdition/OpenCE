@@ -48,7 +48,8 @@ static struct
     float frame[16], radius;
     float detail_frame[16], detail_radius, detail[4], region[16], eye[4];
     float close_frame[16], close_radius, close[4];
-    int atlas_tiles, drawing_detail, detail_drawn;
+    int atlas_tiles, detail_scale, drawing_detail, detail_drawn;
+    long requested_detail_range;
 } sun;
 
 enum { FIXTURE_LIMIT = 2, FLASH_SLOT = 2, SPOT_SOURCES = 3, SPOT_LAYERS = 5 };
@@ -649,7 +650,12 @@ static int environment_draw_depth(GLuint target)
     {
         glBindFramebuffer(GL_FRAMEBUFFER, target);
         int depth_size = spots.rendering ? spots.size : environment.size;
-        glViewport(sun.drawing_detail*depth_size,0,depth_size,depth_size);
+        if (sun.detail_scale > 1 && sun.drawing_detail == 1)
+            glViewport(depth_size,0,depth_size*sun.detail_scale,depth_size*sun.detail_scale);
+        else if (sun.detail_scale > 1 && sun.drawing_detail == 2)
+            glViewport(0,depth_size,depth_size,depth_size);
+        else
+            glViewport(sun.drawing_detail*depth_size,0,depth_size,depth_size);
         glClipControl(GL_LOWER_LEFT,GL_ZERO_TO_ONE);
         glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_BLEND);
         glDisable(GL_CULL_FACE); glDisable(GL_POLYGON_OFFSET_FILL);
@@ -672,7 +678,8 @@ static int environment_draw_depth(GLuint target)
             int mesh=draws[draw].mesh;
             if (sun.writing && !(sun.surface_tiles[draw] & (sun.drawing_far ? SUN_TILE_FAR : SUN_TILE_NEAR))) continue;
             if (sun.drawing_detail && !(draws[draw].sun_detail & sun.drawing_detail)) continue;
-            if (sun.projecting && !sun.writing && !sun.drawing_far && (draws[draw].sun_detail & 4)) continue;
+            if (sun.projecting && !sun.writing && !sun.drawing_far && (draws[draw].sun_detail & 4) &&
+                !(sun.drawing_detail == 1 && sun.detail_scale > 1)) continue;
             bind_caster_draw(draw, &previous, bones, uv, alpha);
             if (sun.writing)
             {
@@ -823,7 +830,9 @@ int modern_environment_end(int complete, const float camera[16], const float pro
     return success;
 }
 
-static int sun_depth_resources(void)
+static void sun_prepare_detail_range(long range);
+
+static int sun_depth_resources(long detail_range)
 {
     if (sun.size != environment.size || !sun.static_depth || !sun.object_depth)
     {
@@ -835,9 +844,37 @@ static int sun_depth_resources(void)
         for (sun.atlas_tiles=3; sun.atlas_tiles>0; sun.atlas_tiles--)
             if (environment_resize_texture(&sun.object_depth,&sun.object_fbo,sun.atlas_tiles*environment.size,environment.size,0)) break;
         if (!sun.atlas_tiles) return 0;
+        sun.detail_scale = 1;
         sun.size = environment.size;
+        sun_prepare_detail_range(detail_range);
     }
     return 1;
+}
+
+/* The normal atlas holds wide, radial and player depth side by side. For a
+   wider radial projection, stack wide and player in the first column and
+   devote the remaining square to detail at the same texel density. */
+static void sun_prepare_detail_range(long range)
+{
+    GLint max_texture, viewport[2];
+    int scale;
+    if (range != 8 && range != 12) return;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE,&max_texture);
+    glGetIntegerv(GL_MAX_VIEWPORT_DIMS,viewport);
+    for (scale=(int)range/4; scale>1; scale--)
+    {
+        int width = (scale+1)*sun.size, height = scale*sun.size;
+        if (width > max_texture || height > viewport[0] || height > viewport[1]) continue;
+        if (!environment_resize_texture(&sun.object_depth,&sun.object_fbo,width,height,0)) continue;
+        sun.detail_scale = scale;
+        sun.atlas_tiles = 3;
+        sun.object_checked = 0;
+        break;
+    }
+    if (sun.atlas_tiles > 1)
+        platform_log("GPU: sun shadow detail range %d world units (requested %ld)",4*sun.detail_scale,range);
+    else
+        platform_log("GPU: object detail tile unavailable at %d; using the wide sun map",sun.size);
 }
 
 /* Only map preparation calls this. Gameplay can keep using near sunlight
@@ -876,12 +913,14 @@ float modern_environment_sun_outer_radius(float near_radius)
 }
 
 /* Return the dirty BSP tiles, SUN_TILES_CACHED on a hit, or zero on failure. */
-int modern_environment_sun_begin(const float frame[16], const float far_origin[3], float radius, const float region[16], const float detail[2], float detail_radius, const float eye[3], const float close[4], int reusable, int sky, int soft)
+int modern_environment_sun_begin(const float frame[16], const float far_origin[3], float radius, const float region[16], const float detail[2], float *object_detail_radius, const float eye[3], const float close[4], int reusable, int sky, int soft)
 {
+    float detail_radius;
     if (drawing || !xgpu_gl_ready()) return 0;
     sun.projecting = 1;
     if (!environment_resources()) goto fail;
-    if (!sun_depth_resources()) goto fail;
+    if (!sun_depth_resources(sun.requested_detail_range)) goto fail;
+    *object_detail_radius = detail_radius = 4.f*sun.detail_scale;
     memcpy(environment.frame,frame,sizeof(environment.frame));
     environment.radius = radius;
     environment.soft = soft;
@@ -895,6 +934,8 @@ int modern_environment_sun_begin(const float frame[16], const float far_origin[3
     /* Leave a texel border for snapped centres and the Soft filter. */
     detail_radius *= 1.02f;
     memcpy(sun.region,region,sizeof(sun.region));
+    /* The last region vector carries the far offset in xy and the radial tile scale in z. */
+    sun.region[14] = (float)sun.detail_scale;
     int required = SUN_TILE_NEAR;
     if (sky != sun.sky || radius != sun.radius) sun.valid = 0;
     sun.valid &= reusable;
@@ -922,7 +963,7 @@ int modern_environment_sun_begin(const float frame[16], const float far_origin[3
     sun.close[3] = close[3];
     if (close[2] > 0.f && sun.atlas_tiles==3)
         sun_fit_tile(sun.close_frame,sun.close,frame,radius,close,close[2]);
-    sun.detail[3] = 1.f/(float)sun.atlas_tiles;
+    sun.detail[3] = 1.f/(float)(sun.detail_scale > 1 ? sun.detail_scale+1 : sun.atlas_tiles);
     sun.writing = required & ~sun.valid;
     if (!sun.writing) return SUN_TILES_CACHED;
     sun.sky=sky;

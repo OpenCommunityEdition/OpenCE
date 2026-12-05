@@ -524,7 +524,7 @@ void modern_shadow_clear_draws(void)
 #include "modern_environment_gl.inl"
 #include "modern_spots_gl.inl"
 
-void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam)
+void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam, long sun_detail_range)
 {
 	GLint read_fbo, draw_fbo;
 	if (!xgpu_gl_ready()) return;
@@ -540,12 +540,17 @@ void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam
 			if (!prepare_depth_cube(&maps[slot].depth_cube[0])) break;
 	}
 	sun.projecting = sunlight;
+	sun.requested_detail_range = sun_detail_range;
 	if (environment_resources_for(0))
 	{
+		int sun_ready;
 		if (shadow_size <= 1024) environment_model_resources();
-		if (sunlight && sun_depth_resources() && distant_sun) sun_prepare_far();
+		/* Reserve the regular sun and local maps before spending memory on extra detail. */
+		sun_ready = sunlight && sun_depth_resources(4);
+		if (sun_ready && distant_sun) sun_prepare_far();
 		if (fixtures || beam) spot_depth_resources(shadow_size, fixtures ? SPOT_LAYERS : 1);
 		if (fixtures) spot_receiver_prepare();
+		if (sun_ready) sun_prepare_detail_range(sun_detail_range);
 	}
 	sun.projecting = 0;
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo);
@@ -788,7 +793,7 @@ void modern_shadow_bind(struct modern_shadow_uniforms *uniforms)
 }
 
 #else
-void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam) { (void)sunlight; (void)distant_sun; (void)fixtures; (void)beam; }
+void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam, long sun_detail_range) { (void)sunlight; (void)distant_sun; (void)fixtures; (void)beam; (void)sun_detail_range; }
 int modern_spot_mask(void) { return 0; }
 void modern_environment_model_clear(void) {}
 int modern_environment_model_active(void) { return 0; }

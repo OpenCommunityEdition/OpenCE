@@ -7,13 +7,18 @@ enum { GL_TEXTURE9, GL_TEXTURE_2D, GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT,
  GL_FLOAT, GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER, GL_NEAREST,
  GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE, GL_FRAMEBUFFER,
  GL_COLOR_ATTACHMENT0, GL_DEPTH_ATTACHMENT, GL_NONE, GL_FRAMEBUFFER_COMPLETE, GL_NO_ERROR,
- GL_UPPER_LEFT, GL_ZERO_TO_ONE, GL_TEXTURE8, GL_R32F, GL_RED };
+ GL_UPPER_LEFT, GL_ZERO_TO_ONE, GL_TEXTURE8, GL_R32F, GL_RED, GL_MAX_TEXTURE_SIZE, GL_MAX_VIEWPORT_DIMS };
 static int sun_detail_caster, sun_detail_in_batch;
 static int drawing, environment_drawing, draw_count, failed, ready=1, scale=8;
 static int deletion_calls, error_queries, next_error = GL_NO_ERROR;
 static int allocations, deletions, checks, attachments, depth_calls, handoffs, fail_fbo, fail_draw;
 static unsigned program=1, next_id=10;
 static int fail_at_check;
+static int max_dimension=32768, atlas_width, atlas_height;
+static void glGetIntegerv(GLenum token, GLint *value) {
+    value[0]=max_dimension;
+    if(token==GL_MAX_VIEWPORT_DIMS)value[1]=max_dimension;
+}
 #define platform_log(...) ((void)0)
 static GLuint targets[2];
 static int xgpu_gl_ready(void) { return ready; }
@@ -28,7 +33,10 @@ static void glBindTextures(int unit,int n,const GLuint *tex) {}
 static void glBindSampler(int unit,GLuint sampler) {}
 static void glActiveTexture(GLenum t) {}
 static void glBindTexture(GLenum t,GLuint v) {}
-static void glTexImage2D(GLenum t,int l,int f,int w,int h,int b,GLenum e,GLenum s,const void *p) {}
+static void glTexImage2D(GLenum t,int l,int f,int w,int h,int b,GLenum e,GLenum s,const void *p) {
+    atlas_width=w; atlas_height=h;
+    if(w>max_dimension || h>max_dimension) next_error=GL_NO_ERROR+1;
+}
 static void glTexParameteri(GLenum t,GLenum p,int v) {}
 static void glBindFramebuffer(GLenum t,GLuint v) {}
 static void glFramebufferTexture2D(GLenum t,GLenum a,GLenum d,GLuint v,int l) { attachments++; }
@@ -38,7 +46,6 @@ static int glCheckFramebufferStatus(GLenum t) { checks++;return fail_fbo || chec
 static int glGetError(void) { int error=next_error; next_error=GL_NO_ERROR; error_queries++; return error; }
 static void glClipControl(GLenum a,GLenum b) {}
 static int environment_resources(void);
-static int sun_depth_resources(void) { return 1; }
 static int environment_draw_depth(GLuint target) { targets[depth_calls++%2]=target;return !fail_draw; }
 static struct { unsigned alpha; } draws[256];
 #include "under_test.inc"
@@ -104,7 +111,8 @@ int main(int argc,char **argv)
     origins independently, then invalidate a cutout in just the far tile. */
  {
   float near_frame[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
-  float far_origin[3]={0},region[16]={0},close[4]={0};
+  float far_origin[3]={0},region[16]={0},close[4]={0},detail_radius;
+  sun.detail_scale=1;sun.size=128*scale;sun.static_depth=46;sun.object_depth=47;
   int both=SUN_TILE_NEAR|SUN_TILE_FAR;
   sun.valid=0; sun.far_available=1; sun.far_fbo=45;
   for(int phase=0;phase<7;phase++){
@@ -112,7 +120,8 @@ int main(int argc,char **argv)
    int want[]={3,4,1,2,2,3,3};
    if(phase==2) near_frame[12]+=1.5f;
    if(phase==3) far_origin[1]+=4.5f;
-   int dirty=modern_environment_sun_begin(near_frame,far_origin,12,region,close,4,far_origin,close,reusable,phase>=5,0);
+   int dirty=modern_environment_sun_begin(near_frame,far_origin,12,region,close,&detail_radius,far_origin,close,reusable,phase>=5,0);
+   CHECK(detail_radius==4,"default object detail radius");
    CHECK(dirty==want[phase],"cache key, retry or per-tile dependency incorrect");
    if(dirty!=SUN_TILES_CACHED){
     before=depth_calls;fail_draw=phase==5;
@@ -140,5 +149,39 @@ int main(int argc,char **argv)
     CHECK(!sun.far_fbo && !sun.far_objects && !sun.far_bsp && !sun.far_available,"no far resources survive cleanup");
     CHECK(allocations-old_allocations==deletions-old_deletions,"release partial and complete allocations exactly once");
  }
+ for(int limit=1;limit<=4;limit++){
+    modern_environment_dispose();
+    scale=32;environment.size=4096;
+    max_dimension=limit*4096;
+    CHECK(sun_depth_resources(4) && sun.atlas_tiles==(limit<3?limit:3),"prepare supported default atlas");
+    allocated=allocations;
+    sun_prepare_detail_range(4);
+    sun_prepare_detail_range(7);
+    CHECK(allocations==allocated,"default and invalid ranges allocate nothing extra");
+    GLuint original=sun.object_depth;
+    if(limit==4) fail_at_check=checks+1;
+    sun_prepare_detail_range(12);
+    CHECK(sun.detail_scale==(limit<3?1:2),"size and allocation failure fall back to a supported range");
+    if(limit<3) CHECK(sun.object_depth==original,"default texture survives fallback");
+    else CHECK(atlas_width==3*4096 && atlas_height==2*4096,"eight units keeps texel density");
+    if(limit==4){
+        sun_prepare_detail_range(12);
+        CHECK(sun.detail_scale==3 && atlas_width==4*4096 && atlas_height==3*4096,"full twelve-unit footprint");
+    }
+    {
+        float frame[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+        float origin[3]={0},region[16]={0},close[4]={0,0,1,1},radius;
+        int resident=sun.detail_scale;
+        CHECK(modern_environment_sun_begin(frame,origin,12,region,close,&radius,origin,close,0,0,1)==SUN_TILE_NEAR,
+              "detail range also works with distant sunlight disabled");
+        CHECK(radius==4*resident && sun.eye[3]==1.f/(radius*radius),"caster and receiver use the resident range");
+        CHECK(sun.region[14]==resident && sun.detail_radius==radius*1.02f && sun.close_radius==1,
+              "radial projection keeps its texel density independently of the player tile");
+        CHECK(sun.detail[3]==1.f/(resident==1?sun.atlas_tiles:resident+1),"receiver addresses the resident atlas");
+        modern_environment_sun_finish(0,tint);
+    }
+ }
+ modern_environment_dispose();
+ CHECK(!sun.detail_scale && !sun.object_depth,"map unload releases extended coverage");
  return 0;
 }
