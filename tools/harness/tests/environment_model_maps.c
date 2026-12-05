@@ -149,7 +149,8 @@ int main(int argc,char **argv)
     CHECK(!sun.far_fbo && !sun.far_objects && !sun.far_bsp && !sun.far_available,"no far resources survive cleanup");
     CHECK(allocations-old_allocations==deletions-old_deletions,"release partial and complete allocations exactly once");
  }
- for(int limit=1;limit<=4;limit++){
+ for(int limit=1;limit<=6;limit++){
+    const int fallback_scale[]={1,1,2,2,3,4};
     modern_environment_dispose();
     scale=32;environment.size=4096;
     max_dimension=limit*4096;
@@ -157,16 +158,19 @@ int main(int argc,char **argv)
     allocated=allocations;
     sun_prepare_detail_range(4);
     sun_prepare_detail_range(7);
-    CHECK(allocations==allocated,"default and invalid ranges allocate nothing extra");
+    sun_prepare_detail_range(18);
+    sun_prepare_detail_range(24);
+    CHECK(allocations==allocated,"four units and invalid ranges allocate nothing extra");
     GLuint original=sun.object_depth;
-    if(limit==4) fail_at_check=checks+1;
-    sun_prepare_detail_range(12);
-    CHECK(sun.detail_scale==(limit<3?1:2),"size and allocation failure fall back to a supported range");
-    if(limit<3) CHECK(sun.object_depth==original,"default texture survives fallback");
-    else CHECK(atlas_width==3*4096 && atlas_height==2*4096,"eight units keeps texel density");
-    if(limit==4){
-        sun_prepare_detail_range(12);
-        CHECK(sun.detail_scale==3 && atlas_width==4*4096 && atlas_height==3*4096,"full twelve-unit footprint");
+    if(limit>=4) fail_at_check=checks+1;
+    sun_prepare_detail_range(20);
+    CHECK(sun.detail_scale==fallback_scale[limit-1],"size and allocation failure fall back to a supported range");
+    if(limit<3) CHECK(sun.object_depth==original,"original texture survives fallback");
+    else CHECK(atlas_width==(sun.detail_scale+1)*4096 && atlas_height==sun.detail_scale*4096,"fallback keeps texel density");
+    if(limit>=4){
+        sun_prepare_detail_range(20);
+        CHECK(sun.detail_scale==limit-1 && atlas_width==limit*4096 && atlas_height==(limit-1)*4096,
+              "use the widest detail tile that fits at full density");
     }
     {
         float frame[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};

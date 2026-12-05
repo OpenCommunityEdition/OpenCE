@@ -858,7 +858,7 @@ static void sun_prepare_detail_range(long range)
 {
     GLint max_texture, viewport[2];
     int scale;
-    if (range != 8 && range != 12) return;
+    if (range < 8 || range > 20 || range % 4 != 0) return;
     glGetIntegerv(GL_MAX_TEXTURE_SIZE,&max_texture);
     glGetIntegerv(GL_MAX_VIEWPORT_DIMS,viewport);
     for (scale=(int)range/4; scale>1; scale--)

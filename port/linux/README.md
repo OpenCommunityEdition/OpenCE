@@ -534,7 +534,7 @@ the setting for one start of the game. It has priority over the file.
 | `display.flashlight_shadows` | `false` | `HALO_FLASHLIGHT_SHADOWS` | Shadow objects and geometry in the active flashlight beam. |
 | `display.flashlight_extra_slot` | `false` | `HALO_FLASHLIGHT_EXTRA_SLOT` | Give the active flashlight its own shadow slot. By default it shares the eight local slots. |
 | `display.environment_distant_sun` | `false` | `HALO_ENVIRONMENT_DISTANT_SUN` | Extend environmental sunlight shadows into the distance, including scoped views. Requires Sun Shadows. |
-| `display.sun_shadow_detail_range` | `4` | `HALO_SUN_SHADOW_DETAIL_RANGE` | Radius of detailed object shadows in sunlight, in world units (4, 8 or 12). Wider ranges preserve close-up sharpness and use more GPU memory. Applies on the next map load and falls back to a smaller range if needed. |
+| `display.sun_shadow_detail_range` | `12` | `HALO_SUN_SHADOW_DETAIL_RANGE` | Radius of detailed object shadows in sunlight, in world units (4, 8, 12, 16 or 20). Wider ranges preserve close-up sharpness and use more GPU memory. Applies on the next map load and falls back to a smaller range if needed. |
 | `display.plasma_lighting` | `false` | `HALO_PLASMA_LIGHTING` | Illuminate the world and models from supported projectiles, including plasma bolts, armed plasma grenades and rockets. |
 | `display.muzzle_lighting` | `false` | `HALO_MUZZLE_LIGHTING` | Enable short-lived muzzle lights on supported handheld weapons and vehicle guns. |
 | `display.plasma_occlusion` | `false` | `HALO_PLASMA_OCCLUSION` | Test supported local lights against blockers. A successfully rendered shadow map takes over for that light. |
