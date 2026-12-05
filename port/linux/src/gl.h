@@ -151,6 +151,9 @@ context has the extension, never required (gl_functions.c). On ES 3.0 and
 	X(glGetString) \
 	X(glGetIntegerv) \
 	X(glGetTexImage) \
+	X(glGetMultisamplefv) \
+	X(glTexStorage2DMultisample) \
+	X(glTextureView) \
 	X(glReadBuffer) \
 	X(glUniformMatrix4fv) \
 	X(glDeleteSamplers) \
@@ -405,6 +408,9 @@ pointers, sees the declarations without these aliases */
 #define glGetString halo_glGetString
 #define glGetIntegerv halo_glGetIntegerv
 #define glGetTexImage halo_glGetTexImage
+#define glGetMultisamplefv halo_glGetMultisamplefv
+#define glTexStorage2DMultisample halo_glTexStorage2DMultisample
+#define glTextureView halo_glTextureView
 #define glReadBuffer halo_glReadBuffer
 #define glUniformMatrix4fv halo_glUniformMatrix4fv
 #define glDeleteSamplers halo_glDeleteSamplers

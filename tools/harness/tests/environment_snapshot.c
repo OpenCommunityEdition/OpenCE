@@ -18,7 +18,7 @@ static struct { int mesh, nodes; GLuint alpha; } draws[2];
 static void glDrawArrays(GLenum mode,int first,int count) { submitted++; if (refuse_draw) error=1; }
 static int xgpu_gl_scene_target(GLuint *target,int size[2],GLenum *format,GLuint *source,int viewport[4],float offset[2])
 {
-    *target=3; size[0]=width; size[1]=512; *format=GL_DEPTH32F_STENCIL8; *source=source_image; return 1;
+    *target=3; size[0]=width; size[1]=512; *format=GL_DEPTH32F_STENCIL8; *source=source_image; return source_image ? 1 : 8;
 }
 static void copy_image(GLuint src,GLenum a,int b,int c,int d,int e,GLuint dst,GLenum f,int g,int h,int i,int j,int w,int l,int n)
 {
@@ -40,6 +40,8 @@ static void glGenTextures(int n,GLuint *out) { *out=next_name++; }
 #define glCheckFramebufferStatus(...) GL_FRAMEBUFFER_COMPLETE
 #define glDisable(...) ((void)0)
 #define glBlitFramebuffer(...) (++blits)
+static int world_resolves, refuse_resolve;
+static int resolve_world_depth(int samples) { world_resolves++; return samples==8 && !refuse_resolve; }
 #include "under_test.inc"
 
 int main(void)
@@ -56,10 +58,10 @@ int main(void)
     environment.copied=0; width*=2;
     CHECK(environment_snapshot() && queries==5,"new destination validated even with same source");
     environment.copied=0; source_image=0;
-    CHECK(environment_snapshot() && blits==2 && queries==6,"multisample depth still resolves");
+    CHECK(environment_snapshot() && blits==1 && queries==5 && world_resolves==1,"mixed pixels use the level depth resolve");
     environment.verified_copy_source=1;
-    CHECK(environment_draw_receiver(0) && submitted==1 && queries==8,"validate first sun receiver");
-    CHECK(environment_draw_receiver(0) && submitted==2 && queries==8,"stable sun draw stays queued");
+    CHECK(environment_draw_receiver(0) && submitted==1 && queries==7,"validate first sun receiver");
+    CHECK(environment_draw_receiver(0) && submitted==2 && queries==7,"stable sun draw stays queued");
     environment.destination++; error=1;
     CHECK(!environment_draw_receiver(0) && submitted==2,"rejected setup does not draw");
     refuse_draw=1;
@@ -88,5 +90,11 @@ int main(void)
       environment.verified_copy_source=0; refuse_draw=1;
       CHECK(!environment_draw_receiver(1),"multisample handoff retains ordinary fallback");
     }
+    environment.copied=0; refuse_resolve=1;
+    CHECK(environment_snapshot() && world_resolves==2 && blits==2,"rejected multisample resolve blits this frame");
+    environment.copied=0;
+    CHECK(environment_snapshot() && world_resolves==2 && blits==3,"keep the working fallback on the same target");
+    width/=2; refuse_resolve=0;
+    CHECK(environment_snapshot() && world_resolves==3 && blits==3,"retry multisample resolve after resize");
     return 0;
 }

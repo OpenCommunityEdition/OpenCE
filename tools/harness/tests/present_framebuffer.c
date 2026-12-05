@@ -9,9 +9,9 @@ typedef int GLint;
 typedef int BOOL;
 enum
 {
-    FALSE, GL_FRAMEBUFFER, GL_DRAW_FRAMEBUFFER, GL_READ_FRAMEBUFFER,
+    FALSE, TRUE, GL_FRAMEBUFFER, GL_DRAW_FRAMEBUFFER, GL_READ_FRAMEBUFFER,
     GL_COLOR_ATTACHMENT0, GL_NONE, GL_RENDERBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
-    GL_TEXTURE_2D, GL_FRAMEBUFFER_COMPLETE, GL_SCISSOR_TEST, GL_TRUE,
+    GL_TEXTURE_2D, GL_TEXTURE_2D_MULTISAMPLE, GL_FRAMEBUFFER_COMPLETE, GL_SCISSOR_TEST, GL_TRUE,
     GL_COLOR_BUFFER_BIT, GL_RGBA16F, GL_LINEAR
 };
 
@@ -23,6 +23,7 @@ struct framebuffer_entry
 };
 static struct framebuffer_entry *framebuffers;
 static GLuint draw_binding, read_binding, next_framebuffer, colors[16];
+static GLuint depth_images[16], depth_types[16], refuse_new_image_on;
 static unsigned int blits, clears, shader_presents;
 static int shader_success;
 static GLuint expected_texture;
@@ -46,6 +47,11 @@ static void glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum type
     assert(target == GL_FRAMEBUFFER && draw_binding != 0);
     if (attachment == GL_COLOR_ATTACHMENT0)
         colors[draw_binding] = texture;
+    if (attachment == GL_DEPTH_STENCIL_ATTACHMENT)
+    {
+        depth_images[draw_binding] = texture;
+        depth_types[draw_binding] = type;
+    }
 }
 
 static void glFramebufferRenderbuffer(GLenum target, GLenum attachment, GLenum type, GLuint buffer)
@@ -53,7 +59,12 @@ static void glFramebufferRenderbuffer(GLenum target, GLenum attachment, GLenum t
     glFramebufferTexture2D(target, attachment, type, buffer, 0);
 }
 
-static GLenum glCheckFramebufferStatus(GLenum target) { return GL_FRAMEBUFFER_COMPLETE; }
+static GLenum glCheckFramebufferStatus(GLenum target)
+{
+    if (draw_binding == refuse_new_image_on && depth_types[draw_binding] == GL_TEXTURE_2D_MULTISAMPLE)
+        return 0;
+    return GL_FRAMEBUFFER_COMPLETE;
+}
 static void glDrawBuffers(int count, const GLenum *buffers) { }
 static void xgpu_gl_state_invalidate(void) { }
 #define platform_log(...) ((void)0)
@@ -107,6 +118,27 @@ int main(int argc, char **argv)
     int floating;
 
     assert(argc == 2);
+    if (!strcmp(argv[1], "depth-views"))
+    {
+        GLuint first = framebuffer_find(11, 7, TRUE, 0);
+        GLuint second = framebuffer_find(12, 7, TRUE, 0);
+        GLuint other = framebuffer_find(12, 8, TRUE, 0);
+        GLuint regular = framebuffer_get(11, 7);
+        GLuint later;
+        refuse_new_image_on = first;
+        assert(!multisample_attach_depth(7, 9));
+        assert(multisample_attach_depth(7, 0));
+        assert(depth_types[second] == GL_RENDERBUFFER && depth_images[second] == 7);
+        assert(depth_types[first] == GL_RENDERBUFFER && depth_images[first] == 7);
+        refuse_new_image_on = 0;
+        assert(multisample_attach_depth(7, 9));
+        later = framebuffer_find(15, 7, TRUE, 9);
+        assert(depth_images[first] == 9 && depth_images[second] == 9 && depth_images[later] == 9);
+        assert(depth_types[first] == GL_TEXTURE_2D_MULTISAMPLE && depth_types[later] == GL_TEXTURE_2D_MULTISAMPLE);
+        assert(depth_types[regular] == GL_TEXTURE_2D && depth_images[regular] == 7);
+        assert(depth_types[other] == GL_RENDERBUFFER && depth_images[other] == 8);
+        return 0;
+    }
     floating = !strncmp(argv[1], "hdr", 3);
     shader_success = !strcmp(argv[1], "hdr");
     if (!strcmp(argv[1], "primed"))
