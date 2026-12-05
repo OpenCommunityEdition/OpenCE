@@ -485,6 +485,7 @@ symbols in this file:
 #include "server_director.h" /* port: port/linux/game/server_director.c */
 #include "bots.h" /* port: port/linux/game/bots.c */
 #include "mcc_cache.h" /* port: identify the map before publishing its title */
+#include "network_chat.h" /* port: port/linux/game/network_chat.c */
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 
 /* port: internet play's Discord presence (port/linux/src/p2p.c), and the
@@ -802,6 +803,10 @@ static void network_game_server_variant_options(
 	struct game_variant_options *options);
 static void network_game_server_remove_players_gone_while_loading(
 	struct network_game_server *server);
+/* port: compare roster entries without treating a name or team change as a rejoin */
+static boolean network_game_server_same_player(
+	struct network_player const *player0,
+	struct network_player const *player1);
 
 /* ---------- globals */
 
@@ -817,6 +822,9 @@ spawned them, and those whose machines left while the game loaded (whom no
 quit message reached, the server being in the pregame) are removed from the
 game once it has loaded (network_game_server_all_machines_have_loaded) */
 static struct network_player network_game_server_start_players[MAXIMUM_NETWORK_PLAYER_COUNT];
+
+/* port: the last loaded roster, seeded when the round starts, for chat notices */
+static struct network_player network_game_server_present_players[MAXIMUM_NETWORK_PLAYER_COUNT];
 
 /* port: each joined client machine's IPv4 address (0: none), by slot, which
 a datagram is matched to without asking every connection for its address
@@ -1766,6 +1774,40 @@ static void network_game_server_port_bots(
 		network_event("network_game_server_port_bots() failed to send updated game settings to clients");
 }
 
+/* port: a player added to a running game counts only after their machine has
+loaded it. This keeps a cancelled download or late load out of the chat. */
+static void network_game_server_note_player_presence(
+	struct network_game_server *server,
+	boolean announce)
+{
+	long index;
+
+	if (network_game_is_splitscreen_local())
+		return;
+	for (index = 0; index < MAXIMUM_NETWORK_PLAYER_COUNT; index++)
+	{
+		struct network_player *previous = &network_game_server_present_players[index];
+		struct network_player current = server->game.players[index];
+		boolean present = network_player_is_valid(&current) &&
+			network_game_server_client_machine_is_joined_to_game(server, &server->client_machines[current.machine_index]) &&
+			network_game_server_client_machine_is_loaded(server, &server->client_machines[current.machine_index]);
+
+		if (announce)
+		{
+			boolean was_present = network_player_is_valid(previous);
+			boolean same_player = present && was_present && network_game_server_same_player(previous, &current);
+
+			if (was_present && !same_player)
+				network_chat_send_player_presence(previous->name, previous->machine_index, FALSE);
+			if (present && !same_player)
+				network_chat_send_player_presence(current.name, current.machine_index, TRUE);
+		}
+		if (!present)
+			current.machine_index = NONE;
+		*previous = current;
+	}
+}
+
 boolean network_game_server_idle(
 	struct network_game_server *server)
 {
@@ -1841,6 +1883,7 @@ boolean network_game_server_idle(
 
 					case _network_game_server_state_ingame:
 						network_game_server_keep_late_joiners_alive(server);
+						network_game_server_note_player_presence(server, TRUE); /* port: chat notices */
 						break;
 
 					case _network_game_server_state_postgame:
@@ -2606,6 +2649,8 @@ void network_game_server_all_machines_have_loaded(
 			server->next_update_number + TICKS_PER_SECOND;
 	}
 	network_game_server_remove_players_gone_while_loading(server);
+	/* port: seed the chat roster without announcing the players who started the round */
+	network_game_server_note_player_presence(server, FALSE);
 	server->game.local_data.game_objects_loaded = global_network_game_client_get()
 		? network_game_client_get_game(global_network_game_client_get())->local_data.game_objects_loaded
 		: FALSE;
@@ -2710,9 +2755,6 @@ static void network_game_server_check_loading_complete(
 	network_game_server_all_machines_have_loaded(server);
 }
 
-static boolean network_game_server_same_player(
-	struct network_player const *player0,
-	struct network_player const *player1);
 static boolean network_game_server_player_among(
 	struct network_player const *player,
 	struct network_player *players,
