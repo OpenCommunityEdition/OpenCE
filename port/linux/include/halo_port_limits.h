@@ -76,8 +76,9 @@ MCC conversion holds a round's start out of an allowance; a player standing
 on a vehicle rides it (a unit's state carries the deck it stands on, the map's
 riding choice has its own message: port/linux/NETCODE.md).
 Version 44: MCC package offers are automatic under Map Sharing, and a joiner
-may satisfy omitted base resources with its own validated local files. */
-#define HALO_PORT_NETWORK_VERSION 44
+may satisfy omitted base resources with its own validated local files.
+Version 45: the host's chat settings and lines carry player presence notices. */
+#define HALO_PORT_NETWORK_VERSION 45
 /* The oldest network version this build plays with. A version raised for a
 change that machines of the version before it still play with (what they
 send each other laid out as before, and nothing either side does that the
@@ -96,7 +97,7 @@ there was a range joins only a host that advertises its own version, so
 while a newer version plays with an older one, keep this at the version the
 builds players have are of: theirs still join, and this build's join a host
 of either. */
-#define HALO_PORT_NETWORK_VERSION_ADVERTISED HALO_PORT_NETWORK_VERSION
+#define HALO_PORT_NETWORK_VERSION_ADVERTISED 44
 /* whether a machine of network version theirs plays with this one (mcc: in
 a game on an MCC map) */
 #define HALO_PORT_NETWORK_VERSION_PLAYS(theirs, mcc) \
