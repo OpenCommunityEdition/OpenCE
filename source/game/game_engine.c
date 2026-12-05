@@ -5283,7 +5283,8 @@ void game_engine_player_killed(
 			message,
 			killing_player_index);
 	}
-	else
+	/* port: use the host's chat notices when it provides them */
+	else if (network_game_is_splitscreen_local() || !network_chat_has_player_presence_notices())
 	{
 		struct data_iterator iterator;
 
