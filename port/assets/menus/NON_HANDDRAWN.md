@@ -15,7 +15,6 @@ from (the player's own; nothing is shipped). `mp_map_grafix`: the Xbox's has the
 - `ui\shell\bitmaps\sp_levels`
 - `ui\shell\main_menu\difficulty_select\difficulty_options`
 - `ui\shell\main_menu\difficulty_select\difficulty_options_small`
-- `ui\shell\main_menu\halo_logo`
 - `ui\shell\main_menu\settings_select\player_setup\player_profile_edit\color_edit\player_color_marine_large`
 
 These frames are drawn from a frame of the Xbox map's bitmap of the same name, whose other frames differ:
@@ -62,7 +61,7 @@ until it is redrawn.
 | `ce/shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__6.png` | 512x256 | `shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__6.png` |
 | `ce/shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__8.png` | 512x256 | `shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__8.png` |
 
-13 of 183 frames are placeholders.
+13 of 185 frames are placeholders.
 
 The PC version's `ui\gamespy` and `ui\ticker` fonts are drawn with `ui\small_ui`, which
 the Xbox's map has.

@@ -153,6 +153,10 @@
 	<bitmap name="main_menu/gametype_select/header_select_gametype">
 		<frame png="ce/shell/main_menu/gametype_select/header_select_gametype__0.png" width="512" height="64"/>
 	</bitmap>
+	<bitmap name="main_menu/halo_logo">
+		<frame png="ce/shell/main_menu/halo_logo__0.png" width="640" height="256" platform="desktop"/>
+		<frame png="ce/shell/main_menu/halo_logo__0_3x.png" width="640" height="256" platform="android web"/>
+	</bitmap>
 	<bitmap name="main_menu/menu_load_campaign">
 		<frame png="ce/shell/main_menu/menu_load_campaign__0.png" width="256" height="64"/>
 		<frame png="ce/shell/main_menu/menu_load_campaign__1.png" width="256" height="64"/>
