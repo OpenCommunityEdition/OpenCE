@@ -1625,23 +1625,45 @@ def _join_game_extras() -> list:
     return lines
 
 
+LAN_DIRECT_BACKGROUND = "join_game/lan_direct_background"
+LAN_DIRECT_PANEL_WIDTH = 300
+LAN_DIRECT_PANEL_HEIGHT = 160
+
+
+def lan_direct_background_svg() -> str:
+    """The alert box's frame, drawn wide enough for the two stock buttons."""
+    w, h = LAN_DIRECT_PANEL_WIDTH, LAN_DIRECT_PANEL_HEIGHT
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
+  <defs>
+    <linearGradient id="panel" gradientUnits="userSpaceOnUse" x1="0" y1="29" x2="0" y2="131">
+      <stop stop-color="#000"/>
+      <stop stop-color="#0a2446"/>
+      <stop offset="1" stop-color="#050d1c"/>
+      <stop offset="1" stop-color="#000"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="9"
+        fill="url(#panel)" fill-opacity="0.75" stroke="#2896ff" stroke-width="2"/>
+  <path d="M2 28.5H{w - 2}M2 131.5H{w - 2}" stroke="#2896ff" stroke-opacity="0.75"/>
+</svg>
+'''
+
+
 def _lan_direct_screen() -> list:
     base = f"{MT}/join_game"
-    # Widen the alert art to fit the stock controls. Its visible frame is
-    # 300 units wide; the rest of the texture is transparent padding.
-    panel_bitmap = f"{base}/lan_direct_background"
-    lines = [f'<bitmap name="{panel_bitmap}">',
-             '<frame png="ce/shell/bitmaps/alert_bkd__0.png" width="320" height="256"/>', '</bitmap>']
+    width, height = LAN_DIRECT_PANEL_WIDTH, LAN_DIRECT_PANEL_HEIGHT
+    lines = [f'<bitmap name="{LAN_DIRECT_BACKGROUND}">',
+             f'<frame png="ce/port/{LAN_DIRECT_BACKGROUND}__0.png" width="{width}" height="{height}"/>', '</bitmap>']
     lines += _widget(f"{base}/lan_direct_screen", [
         ("width", 640), ("height", 480), ("flags", "pass_unhandled_to_focused_child"),
         ("bitmap", "bitmaps/gradient_big"),
     ], ['<on event="created" run="port lan direct init"/>',
         '<on event="deleted" run="port lan direct dispose"/>',
         '<on event="b" back="true"/>', '<on event="back" back="true"/>',
-        f'<child widget="{base}/lan_direct_panel" x="170" y="160"/>'])
+        f'<child widget="{base}/lan_direct_panel" x="{(640 - width) // 2}" y="{(480 - height) // 2}"/>'])
     lines += _widget(f"{base}/lan_direct_panel", [
-        ("type", "column_list"), ("width", 320), ("height", 160),
-        ("flags", "pass_unhandled_to_focused_child up_down_tabs_children"), ("bitmap", panel_bitmap),
+        ("type", "column_list"), ("width", width), ("height", height),
+        ("flags", "pass_unhandled_to_focused_child up_down_tabs_children"), ("bitmap", LAN_DIRECT_BACKGROUND),
     ], [f'<child widget="{base}/lan_direct_ip" x="22" y="40"/>',
         f'<child widget="{base}/lan_direct_buttons" x="14" y="101"/>',
         f'<child widget="{base}/lan_direct_title" x="22" y="9"/>',

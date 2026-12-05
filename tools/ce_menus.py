@@ -350,6 +350,20 @@ def bounds_text(bounds: tuple) -> str:
 # ---------- the art
 
 
+def write_port_frame(name: str, index: int, text: str) -> str:
+    svg = MENUS / "port_svg" / f"{name}__{index}.svg"
+    svg.parent.mkdir(parents=True, exist_ok=True)
+    svg.write_text(text)
+    png = f"ce/port/{name}__{index}.png"
+    (MENUS / png).parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(render_svg(svg, SCALE), "RGBA").save(MENUS / png, optimize=True)
+    return png
+
+
+def write_lan_direct_background() -> str:
+    return write_port_frame(port_settings.LAN_DIRECT_BACKGROUND, 0, port_settings.lan_direct_background_svg())
+
+
 class Art:
     def __init__(self, tags: Tags, redraws: Path, placeholder: Path, shown: dict, pictures: Optional[Path]):
         self.tags, self.redraws, self.shown, self.pictures_folder = tags, redraws, shown, pictures
@@ -392,12 +406,7 @@ class Art:
         width, height) written to port_svg/ and drawn"""
         lines = [f"\t<bitmap{attributes([('name', name)])}>"]
         for index, (text, width, height) in enumerate(frames):
-            svg = MENUS / "port_svg" / f"{name}__{index}.svg"
-            svg.parent.mkdir(parents=True, exist_ok=True)
-            svg.write_text(text)
-            png = f"ce/port/{name}__{index}.png"
-            (MENUS / png).parent.mkdir(parents=True, exist_ok=True)
-            Image.fromarray(render_svg(svg, SCALE), "RGBA").save(MENUS / png, optimize=True)
+            png = write_port_frame(name, index, text)
             self.pngs.append(png)
             lines.append(f"\t\t<frame{attributes([('png', png), ('width', width), ('height', height)])}/>")
         lines.append("\t</bitmap>")
@@ -691,7 +700,7 @@ def regenerate_settings():
     regenerate(CE)
     manifest = MENUS / "menus.json"
     data = json.loads(manifest.read_text())
-    files = set(data["files"]) | {"ce/" + name for name in screens}
+    files = set(data["files"]) | {"ce/" + name for name in screens} | {write_lan_direct_background()}
     data["files"] = sorted(name for name in files if name.endswith(".xml")) + sorted(
         name for name in files if not name.endswith(".xml"))
     manifest.write_text(json.dumps(data, indent=1) + "\n")
@@ -736,6 +745,7 @@ def main() -> None:
                 shown[widget[f"list {kind} bitmap"]].append((right - left, bottom - top) if any(widget[f"{kind} bounds"])
                                                             else size)
     art = Art(tags, arguments.redraws, arguments.placeholder, shown, arguments.pictures)
+    art.pngs.append(write_lan_direct_background())
     fonts = Counter()
     # the widgets, a file for each folder of their tags
     folders = defaultdict(list)
