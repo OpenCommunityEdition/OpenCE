@@ -268,6 +268,10 @@ A client does not join a host of a version outside it: it shows a message
 box that says which of the two is newer, with both versions ("update the
 game" or "ask the host to update"), and stays in the list of games.
 
+In version 45, the round's settings carry the host's enemy vehicle entry
+decision, including for players joining mid-round. Both sides must use
+version 45.
+
 A version raised for a change that the version before it still plays with
 (the wire format recorded in `network_format.txt` the same, and nothing
 either side does that the other's game needs to know) keeps

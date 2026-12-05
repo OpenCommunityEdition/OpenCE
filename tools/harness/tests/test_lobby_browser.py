@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure
 
 
-def generated(fault=None):
+def generated(fault=None, allow_older=False):
     header = read('port/linux/src/p2p.h')
     version = constant(read('port/linux/include/halo_port_limits.h'), 'HALO_PORT_NETWORK_VERSION')
     ranges = re.findall(r'^#define HALO_PORT_NETWORK_VERSION_\w+(?:.*\\\n)*.*',
@@ -24,6 +24,10 @@ def generated(fault=None):
                        enum_with(header, 'P2P_LOBBY_SORT_DEDICATED'),
                        structure(header, 'p2p_listing'),
                        structure(header, 'p2p_lobby_choices')]) + '\n'
+    if allow_older:
+        # The browser still supports a compatibility range when the build allows one.
+        enums = re.sub(r'^#define HALO_PORT_NETWORK_VERSION_OLDEST \w+$',
+                       '#define HALO_PORT_NETWORK_VERSION_OLDEST (HALO_PORT_NETWORK_VERSION - 1)', enums, flags=re.M)
     source = read('port/linux/src/p2p_lobby.c')
     names = re.search(r'static const char \*const sort_names\[NUMBER_OF_P2P_LOBBY_SORTS\] =.*?\};', source,
                       re.S).group(0)
@@ -41,7 +45,7 @@ CASES = ['source', 'empty_full', 'game_type', 'maps', 'dedicated_first', 'sort_e
 
 @pytest.mark.parametrize('case', CASES)
 def test_case(case):
-    status, output = run(build('lobby_browser', generated()), case)
+    status, output = run(build('lobby_browser', generated(allow_older=case == 'older_in_range')), case)
     assert status == 0, output
 
 
@@ -62,5 +66,5 @@ def test_case(case):
       'int other_version = game.network_version != HALO_PORT_NETWORK_VERSION;'), 'older_in_range'),
 ])
 def test_negative_control(fault, case):
-    status, output = run(build('lobby_browser', generated(fault)), case)
+    status, output = run(build('lobby_browser', generated(fault, allow_older=case == 'older_in_range')), case)
     assert status == CHECK_FAILED, output

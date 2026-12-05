@@ -24,12 +24,16 @@ def versions():
                                                        read('port/linux/include/halo_port_limits.h'), re.M))
 
 
-def generated(fault=None):
+def generated(fault=None, allow_older=False):
     source = read('port/linux/src/p2p_lobby.c')
     headers = read('port/linux/src/p2p_internal.h') + read('port/linux/src/p2p.h')
     version = re.search(r"#define HALO_PORT_NETWORK_VERSION (\d+)", read('port/linux/include/halo_port_limits.h'))
     config = ''.join(f'#define {name} {size(headers, name)}\n' for name in SIZES)
     config += f'#define HALO_PORT_NETWORK_VERSION {version.group(1)}\n' + versions()
+    if allow_older:
+        # Exercise the compatibility range even when production admits only the current version.
+        config = re.sub(r'^#define HALO_PORT_NETWORK_VERSION_OLDEST \w+$',
+                        '#define HALO_PORT_NETWORK_VERSION_OLDEST (HALO_PORT_NETWORK_VERSION - 1)', config, flags=re.M)
     # (the file's constants: the listing's format and sizes, the windows and the queue's places)
     config += re.search(r"^enum\n\{\n\tLISTING_FORMAT.*?^\};\n", source, re.M | re.S).group(0)
     code = '\n'.join([structure(source, 'listing')] +
@@ -40,9 +44,9 @@ def generated(fault=None):
     return (('config.inc', config), ('under_test.inc', code))
 
 
-@pytest.mark.parametrize('case', ['filter', 'burst'])
-def test_case(case):
-    status, output = run(build('lobby_intake', generated()), case)
+@pytest.mark.parametrize('case,allow_older', [('filter', False), ('filter', True), ('burst', False)])
+def test_case(case, allow_older):
+    status, output = run(build('lobby_intake', generated(allow_older=allow_older)), case)
     assert status == 0, output
 
 
@@ -56,5 +60,5 @@ def test_case(case):
       'if (listing.version != HALO_PORT_NETWORK_VERSION)'), 'filter'),
 ])
 def test_negative_control(fault, case):
-    status, output = run(build('lobby_intake', generated(fault)), case)
+    status, output = run(build('lobby_intake', generated(fault, allow_older=case == 'filter')), case)
     assert status == CHECK_FAILED, output

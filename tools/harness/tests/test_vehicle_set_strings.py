@@ -32,20 +32,25 @@ def test_vehicle_sets_are_the_codes():
 
 
 def test_each_value_has_its_help():
-    """gametype_option_help: the rows' values' helps in turn (respawn, riding,
-    side, set, then the six vehicles' counts)"""
-    rows = [f"{VEHICLE_EDIT}/var_vehicles_respawn", f"{VEHICLE_EDIT}/var_team", f"{VEHICLE_EDIT}/var_vehicle_set"]
-    extra = ElementTree.fromstring("\n".join(port_settings.multiplayer_files()[VEHICLE_EDIT.replace('/', '.') + '.port.xml']))
-    riding = extra.find(f"strings[@name='{VEHICLE_EDIT}/var_vehicle_riding']")
-    assert riding is not None
-    rows.insert(1, f"{VEHICLE_EDIT}/var_vehicle_riding")
-    values = sum(len(riding) if row.endswith('/var_vehicle_riding') else len(strings(row)) for row in rows) + \
-        6 * len(strings(f"{VEHICLE_EDIT}/var_vehicle_options"))
+    """gametype_option_help: the help entries follow the rows and their values."""
+    name = VEHICLE_EDIT.replace('/', '.') + '.port.xml'
+    generated = "\n".join(port_settings.multiplayer_files()[name])
+    assert read(f"port/assets/menus/ce/{name}") == generated
+    extra = ElementTree.fromstring(generated)
+    dimensions = [len(strings(f"{VEHICLE_EDIT}/var_vehicles_respawn"))]
+    for key in ("vehicle_riding", "enemy_vehicle_entry"):
+        values = extra.find(f"strings[@name='{VEHICLE_EDIT}/var_{key}']")
+        assert [item.get('text') for item in values] == ["ON", "OFF"]
+        dimensions.append(len(values))
+    dimensions.append(len(strings(f"{VEHICLE_EDIT}/var_team")))
+    preset_start = sum(dimensions)
     helps = [text for text, _ in strings(f"{VEHICLE_EDIT}/cap_vehicle_options")]
-    assert len(helps) == values
-    assert "Halo PC" in helps[7 + 2 + 2 + preset("VEHICLE_PRESET_PC")]
-    assert helps[7 + 2 + 2 + preset("VEHICLE_PRESET_CUSTOM")].startswith("Customize")
+    assert len(helps) == preset_start + len(strings(f"{VEHICLE_EDIT}/var_vehicle_set")) + \
+        6 * len(strings(f"{VEHICLE_EDIT}/var_vehicle_options"))
+    assert "Halo PC" in helps[preset_start + preset("VEHICLE_PRESET_PC")]
+    assert helps[preset_start + preset("VEHICLE_PRESET_CUSTOM")].startswith("Customize")
     assert helps[7:9] == ["Players standing on a vehicle are carried by it.\\nOff: as the original game, riders slide off."] * 2
+    assert helps[9:11] == port_settings.ENEMY_VEHICLE_ENTRY_HELP
 
 
 def test_strings_xml_has_port_settings_inserts():
@@ -60,15 +65,16 @@ def test_strings_xml_has_port_settings_inserts():
         assert made == [text for text, _ in shown], name
 
 
-def test_vehicle_riding_committed_patch():
+def test_vehicle_rule_positions():
     """The committed PC-derived child list agrees with the generator's patch."""
     root = ElementTree.fromstring(read('port/assets/menus/ce/' + VEHICLE_EDIT.replace('/', '.') + '.xml'))
     children = root.find(f"widget[@name='{VEHICLE_EDIT}/vehicle_options_menu']").findall('child')
     names = [child.get('widget') for child in children]
     respawn = names.index(VEHICLE_EDIT + '/op_vehicles_respawn')
-    assert names[respawn + 1:respawn + 3] == [VEHICLE_EDIT + '/op_vehicle_riding', VEHICLE_EDIT + '/op_team']
-    riding = children[respawn + 1]
-    assert riding.attrib == {'widget': VEHICLE_EDIT + '/op_vehicle_riding', 'x': '54', 'y': '100'}
+    assert names[respawn + 1:respawn + 4] == [
+        f"{VEHICLE_EDIT}/op_{row}" for row in ("vehicle_riding", "enemy_vehicle_entry", "team")]
     patch = port_settings.WIDGET_PATCHES[VEHICLE_EDIT + '/vehicle_options_menu']['insert_before']
-    assert ElementTree.fromstring(patch[VEHICLE_EDIT + '/op_team'][0]).attrib == riding.attrib
+    added = [ElementTree.fromstring(line).attrib for line in patch[VEHICLE_EDIT + '/op_team']]
+    assert added == [child.attrib for child in children[respawn + 1:respawn + 3]]
     assert strings(VEHICLE_EDIT + '/vehicle_options_labels')[9] == ('VEHICLE RIDING:', None)
+    assert strings(VEHICLE_EDIT + '/vehicle_options_labels')[10] == ('ENEMY VEHICLE ENTRY:', None)
