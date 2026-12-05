@@ -52,8 +52,8 @@
 		<string text="That is not the game's password. Try again."/>
 		<string text="Could not join the game."/>
 	</strings>
-<bitmap name="main_menu/multiplayer_type_select/join_game/lan_direct_background">
-<frame png="ce/shell/bitmaps/alert_bkd__0.png" width="320" height="256"/>
+<bitmap name="join_game/lan_direct_background">
+<frame png="ce/port/join_game/lan_direct_background__0.png" width="300" height="160"/>
 </bitmap>
 	<widget name="main_menu/multiplayer_type_select/join_game/lan_direct_screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient_big">
 		<on event="created" run="port lan direct init"/>
@@ -62,7 +62,7 @@
 		<on event="back" back="true"/>
 		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_panel" x="170" y="160"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/join_game/lan_direct_panel" type="column_list" width="320" height="160" flags="pass_unhandled_to_focused_child up_down_tabs_children" bitmap="main_menu/multiplayer_type_select/join_game/lan_direct_background">
+	<widget name="main_menu/multiplayer_type_select/join_game/lan_direct_panel" type="column_list" width="300" height="160" flags="pass_unhandled_to_focused_child up_down_tabs_children" bitmap="join_game/lan_direct_background">
 		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_ip" x="22" y="40"/>
 		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_buttons" x="14" y="101"/>
 		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_title" x="22" y="9"/>
