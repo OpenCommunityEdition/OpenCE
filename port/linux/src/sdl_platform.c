@@ -22,6 +22,7 @@ and the debug keyboard that the game's console reads.
 #include "touch_input.h"
 #include "dualsense.h"
 #include "../game/text_filter.h"
+#include "halo_keyboard.h"
 
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -116,6 +117,18 @@ static BOOL scoreboard_pointer_active;
 #define KEYSTROKE_QUEUE_SIZE 64
 static struct platform_keystroke keystroke_queue[KEYSTROKE_QUEUE_SIZE];
 static unsigned long keystroke_head, keystroke_count;
+
+#ifdef HALO_WINDOWS
+/* used on the window's thread, like the game's chat editor */
+static BOOL chat_ime_active;
+static char chat_ime_composition[64];
+static struct
+{
+	enum halo_chat_ime_action action;
+	char text[64];
+} chat_ime_queue[KEYSTROKE_QUEUE_SIZE];
+static unsigned int chat_ime_head, chat_ime_count;
+#endif
 
 /* the system's on-screen keyboard shown or hidden as wanted (Steam's, or
 Android's) */
@@ -238,6 +251,10 @@ BOOL platform_sdl_initialize(void)
 	if (p2p_hand_off_invite())
 		exit(EXIT_SUCCESS);
 	SDL_SetHint(SDL_HINT_APP_NAME, "Halo");
+#ifdef HALO_WINDOWS
+	/* the chat draws the composition; Windows still draws the candidates */
+	SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+#endif
 #if defined(__linux__) && !defined(HALO_ARM64_GUEST) && !defined(HALO_ANDROID)
 	platform_choose_video_driver();
 #endif
@@ -1945,6 +1962,84 @@ static BOOL platform_text_has_invite_link(const char *text)
 	return FALSE;
 }
 
+#ifdef HALO_WINDOWS
+int platform_chat_ime_set(int show)
+{
+	if (!platform_window || SDL_GetCurrentThreadID() != platform_event_thread)
+		return FALSE;
+	if (show)
+	{
+		if (!chat_ime_active)
+			chat_ime_active = SDL_StartTextInput(platform_window);
+		return chat_ime_active;
+	}
+	if (chat_ime_active)
+	{
+		chat_ime_active = FALSE;
+		SDL_StopTextInput(platform_window);
+		SDL_FlushEvent(SDL_EVENT_TEXT_INPUT);
+		SDL_FlushEvent(SDL_EVENT_TEXT_EDITING);
+		chat_ime_count = 0;
+		chat_ime_composition[0] = 0;
+	}
+	return FALSE;
+}
+
+static void chat_ime_queue_event(enum halo_chat_ime_action action, char const *text)
+{
+	unsigned int tail;
+
+	if (chat_ime_count == KEYSTROKE_QUEUE_SIZE)
+		return;
+	tail = (chat_ime_head + chat_ime_count) % KEYSTROKE_QUEUE_SIZE;
+	chat_ime_queue[tail].action = action;
+	SDL_strlcpy(chat_ime_queue[tail].text, text ? text : "", sizeof(chat_ime_queue[tail].text));
+	chat_ime_count++;
+}
+
+int platform_chat_ime_next(enum halo_chat_ime_action *action, char *text, int size)
+{
+	if (!chat_ime_count)
+		return FALSE;
+	*action = chat_ime_queue[chat_ime_head].action;
+	SDL_strlcpy(text, chat_ime_queue[chat_ime_head].text, (size_t)size);
+	chat_ime_head = (chat_ime_head + 1) % KEYSTROKE_QUEUE_SIZE;
+	chat_ime_count--;
+	return TRUE;
+}
+
+void platform_chat_ime_preview(char *text, int size)
+{
+	SDL_strlcpy(text, chat_ime_composition, (size_t)size);
+}
+
+static BOOL chat_ime_key(SDL_KeyboardEvent const *key, BOOL composing)
+{
+	enum halo_chat_ime_action action;
+
+	switch (key->scancode)
+	{
+	case SDL_SCANCODE_RETURN:
+	case SDL_SCANCODE_KP_ENTER: action = _chat_ime_submit; break;
+	case SDL_SCANCODE_ESCAPE: action = _chat_ime_cancel; break;
+	case SDL_SCANCODE_TAB: action = _chat_ime_channel; break;
+	case SDL_SCANCODE_BACKSPACE: action = _chat_ime_delete; break;
+	case SDL_SCANCODE_PAGEUP: action = _chat_ime_older; break;
+	case SDL_SCANCODE_PAGEDOWN: action = _chat_ime_newer; break;
+	case SDL_SCANCODE_V:
+		if (!(key->mod & SDL_KMOD_CTRL) || (key->mod & SDL_KMOD_ALT))
+			return FALSE;
+		action = _chat_ime_paste;
+		break;
+	default:
+		return composing && key->scancode == SDL_SCANCODE_GRAVE;
+	}
+	if (!composing && !(key->repeat && (action == _chat_ime_submit || action == _chat_ime_cancel)))
+		chat_ime_queue_event(action, NULL);
+	return TRUE;
+}
+#endif
+
 /* the clipboard's text (the menus' text fields' Ctrl+V), and text put on it
 (the server settings' invite link); 0 if there is none. The main thread's */
 int platform_clipboard_get(char *text, int size)
@@ -2308,6 +2403,10 @@ static void platform_pump_events_headless(void)
 void platform_pump_events(void)
 {
 	SDL_Event event;
+#ifdef HALO_WINDOWS
+	/* the commit can clear the composition before its key is delivered */
+	BOOL chat_was_composing = chat_ime_composition[0] != 0;
+#endif
 	static BOOL looked_at_clipboard;
 	BOOL look_at_clipboard = !looked_at_clipboard;
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
@@ -2349,6 +2448,19 @@ void platform_pump_events(void)
 	{
 		switch (event.type)
 		{
+#ifdef HALO_WINDOWS
+		case SDL_EVENT_TEXT_EDITING:
+			if (chat_ime_active && event.edit.windowID == SDL_GetWindowID(platform_window))
+			{
+				SDL_strlcpy(chat_ime_composition, event.edit.text ? event.edit.text : "", sizeof(chat_ime_composition));
+				chat_was_composing |= chat_ime_composition[0] != 0;
+			}
+			break;
+		case SDL_EVENT_TEXT_INPUT:
+			if (chat_ime_active && event.text.windowID == SDL_GetWindowID(platform_window))
+				chat_ime_queue_event(_chat_ime_text, event.text.text);
+			break;
+#endif
 		case SDL_EVENT_QUIT:
 			pthread_mutex_unlock(&input_lock);
 			platform_log("window closed");
@@ -2371,6 +2483,10 @@ void platform_pump_events(void)
 				binding_captured_input = event.key.scancode;
 				break;
 			}
+#ifdef HALO_WINDOWS
+			if (chat_ime_active && event.key.down && chat_ime_key(&event.key, chat_was_composing))
+				break;
+#endif
 			queue_keystroke(&event.key);
 			if (SDL_GetTicks() < scoreboard_open_until_ms && event.key.down &&
 				(event.key.scancode == SDL_SCANCODE_PAGEUP || event.key.scancode == SDL_SCANCODE_PAGEDOWN))
@@ -2543,6 +2659,10 @@ void platform_pump_events(void)
 			input_state.mouse_wheel += event.wheel.y;
 			break;
 		case SDL_EVENT_WINDOW_FOCUS_LOST:
+#ifdef HALO_WINDOWS
+			chat_ime_count = 0;
+			chat_ime_composition[0] = 0;
+#endif
 			memset(input_state.keys, 0, sizeof(input_state.keys));
 			memset(input_state.mouse_buttons, 0, sizeof(input_state.mouse_buttons));
 			memset(mouse_buttons_pressed, 0, sizeof(mouse_buttons_pressed));
@@ -2820,6 +2940,10 @@ static void screen_keyboard_update(void)
 	int requests = SDL_GetAtomicInt(&screen_keyboard_requests);
 	int wanted = SDL_GetAtomicInt(&screen_keyboard_wanted);
 
+#ifdef HALO_WINDOWS
+	if (chat_ime_active)
+		return;
+#endif
 	if (!wanted)
 	{
 		open_time = 0;

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, function, mutated, read, run, structure
+from harness import CHECK_FAILED, build, function, mutated, network_version_macros, read, run, structure
 
 SIZES = ('P2P_KEY_SIZE', 'P2P_KEY_HASH_SIZE', 'P2P_TOKEN_SIZE', 'P2P_SEALED_TOKEN_SIZE', 'P2P_SIGNATURE_SIZE',
          'P2P_LISTING_NAME_SIZE', 'P2P_LISTING_MAP_SIZE', 'P2P_LISTING_GAMETYPE_SIZE')
@@ -18,18 +18,11 @@ def size(source, name):
     return sum(int(part) for part in value.split("+"))
 
 
-def versions():
-    """halo_port_limits.h's range: the oldest versions this build plays with and HALO_PORT_NETWORK_VERSION_PLAYS"""
-    return ''.join(line + '\n' for line in re.findall(r'^#define HALO_PORT_NETWORK_VERSION_\w+(?:.*\\\n)*.*',
-                                                       read('port/linux/include/halo_port_limits.h'), re.M))
-
-
-def generated(fault=None):
+def generated(fault=None, older_compatible=False):
     source = read('port/linux/src/p2p_lobby.c')
     headers = read('port/linux/src/p2p_internal.h') + read('port/linux/src/p2p.h')
-    version = re.search(r"#define HALO_PORT_NETWORK_VERSION (\d+)", read('port/linux/include/halo_port_limits.h'))
     config = ''.join(f'#define {name} {size(headers, name)}\n' for name in SIZES)
-    config += f'#define HALO_PORT_NETWORK_VERSION {version.group(1)}\n' + versions()
+    config += network_version_macros(older_compatible)
     # (the file's constants: the listing's format and sizes, the windows and the queue's places)
     config += re.search(r"^enum\n\{\n\tLISTING_FORMAT.*?^\};\n", source, re.M | re.S).group(0)
     code = '\n'.join([structure(source, 'listing')] +
@@ -46,6 +39,11 @@ def test_case(case):
     assert status == 0, output
 
 
+def test_accept_an_older_compatible_version():
+    status, output = run(build('lobby_intake', generated(older_compatible=True)), 'filter')
+    assert status == 0, output
+
+
 @pytest.mark.parametrize('fault, case', [
     # every listing of this version let in, however old
     (('return listing_current(&listing, retained);', 'return 1;'), 'burst'),
@@ -56,5 +54,5 @@ def test_case(case):
       'if (listing.version != HALO_PORT_NETWORK_VERSION)'), 'filter'),
 ])
 def test_negative_control(fault, case):
-    status, output = run(build('lobby_intake', generated(fault)), case)
+    status, output = run(build('lobby_intake', generated(fault, older_compatible=case == 'filter')), case)
     assert status == CHECK_FAILED, output

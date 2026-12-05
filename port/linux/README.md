@@ -1112,9 +1112,9 @@ use), the lines go at the top left, the newest highest. In split screen,
 each player's view shows the lines that player hears, and the first player
 types. No line shows, and none can be typed, in a menu, in a cinematic or
 while the HUD is hidden; opening a menu ends the line being typed. A new
-game starts with no lines. A line has 63 characters at most, letters,
-numbers and punctuation but `|` only (ASCII; `|` becomes `?`). `debug.txt`
-gets every line.
+game starts with no lines. A line holds up to 63 bytes of UTF-8, or 21
+three-byte Chinese characters. The game leaves `|` and control characters
+out of typed text. `debug.txt` gets every line.
 
 Streamer mode (refer to "Streamer mode") hides offensive words in the
 chat's lines and players' names as it does in all the text the game draws:

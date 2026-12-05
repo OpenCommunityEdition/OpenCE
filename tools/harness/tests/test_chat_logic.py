@@ -11,12 +11,14 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["text-printable", "text-control-characters", "text-pipe", "text-bounds", "text-empty", "append", "rate-burst",
+CASES = ["text-printable", "text-control-characters", "text-pipe", "text-bounds", "text-empty", "append",
+         "text-utf8", "text-utf8-bounds", "text-utf8-filter", "rate-burst",
          "rate-refill", "rate-wrap", "hears", "hears-vehicle", "flags", "alpha", "command-mute", "command-unmute",
          "command-not", "command-usage", "name-match", "name-bounds", "mute-time", "mute-wrap", "mute-again",
          "mute-full", "link-found", "link-written-out", "link-spaced", "link-word-domains", "link-not", "join-settings", "refused", "filter", "keyboard-character",
          "keyboard-move", "keyboard-tap"]
-FUNCTIONS = ("chat_text_clean", "chat_text_append", "chat_rate_take", "chat_hears", "chat_channel_from_flags",
+FUNCTIONS = ("chat_utf8_character", "chat_text_character_allowed", "chat_text_clean", "chat_text_append",
+             "chat_rate_take", "chat_hears", "chat_channel_from_flags",
              "chat_channel_flags", "chat_line_alpha", "chat_lower", "chat_command_word", "chat_command_parse",
              "chat_name_match", "chat_names_equal", "chat_mute_minutes_left", "chat_mute_find", "chat_mute_set", "chat_minutes_plural",
              "chat_alphanumeric", "chat_link_domain", "chat_text_has_link", "chat_refused", "chat_config_flags", "network_chat_handle_config",
@@ -26,19 +28,19 @@ FUNCTIONS = ("chat_text_clean", "chat_text_append", "chat_rate_take", "chat_hear
 
 # a fault in network_chat.c, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
-    "control-characters-kept": (("if (character < ' ' || character > '~' || character == '|')",
-                                 "if (character < 0 || character == '|')"), "chat_text_clean",
+    "control-characters-kept": (("return code >= ' ' &&", "return"), "chat_text_character_allowed",
                                 "text-control-characters"),
-    "pipe-kept": (("if (character < ' ' || character > '~' || character == '|')",
-                   "if (character < ' ' || character > '~')"), "chat_text_clean", "text-pipe"),
+    "pipe-kept": (("code != '|' && ", ""), "chat_text_character_allowed", "text-pipe"),
     "read-past-size": (("index < source_size && source[index]", "source[index]"), "chat_text_clean", "text-bounds"),
-    "no-length-limit": (("&& length < CHAT_TEXT_SIZE - 1; index++", "; index++"), "chat_text_clean", "text-bounds"),
+    "split-character": (("if (size > CHAT_TEXT_SIZE - 1 - length)", "if (0)"),
+                        "chat_text_clean", "text-utf8-bounds"),
+    "surrogate-kept": ((" || (value >= 0xD800 && value <= 0xDFFF)", ""), "chat_utf8_character", "text-utf8"),
     "trailing-spaces-kept": (("while (length > 0 && destination[length - 1] == ' ')", "while (0)"),
                              "chat_text_clean", "text-printable"),
-    "append-unchecked": (("if (*typed >= ' ' && *typed <= '~' && *typed != '|')", "if (*typed && *typed != '|')"),
+    "append-unchecked": (("if (size && chat_text_character_allowed(code))", "if (size)"),
                          "chat_text_append", "append"),
-    "pipe-typed": (("if (*typed >= ' ' && *typed <= '~' && *typed != '|')", "if (*typed >= ' ' && *typed <= '~')"),
-                   "chat_text_append", "text-pipe"),
+    "append-split-character": (("if (size > CHAT_TEXT_SIZE - 1 - length)", "if (0)"),
+                               "chat_text_append", "text-utf8-bounds"),
     "no-burst-limit": (("if (rate->tokens <= 0)\n\t\treturn FALSE;", ""), "chat_rate_take", "rate-burst"),
     "refill-unbounded": (("MIN((unsigned long)CHAT_BURST, rate->tokens + gained)", "(rate->tokens + gained)"),
                          "chat_rate_take", "rate-refill"),
@@ -97,7 +99,7 @@ NEGATIVE_CONTROLS = {
     "filter-level-mild-off": (('chat_names_equal(setting, "mild"))\n\t\treturn _text_filter_mild;',
                                'chat_names_equal(setting, "mild"))\n\t\treturn _text_filter_off;'),
                               "chat_filter_level", "filter"),
-    "star-past-marks": (("if (marked[index] && text[index] != ' ')", "if (text[index] != ' ')"),
+    "star-past-marks": (("marked[index++] && text[read] != ' '", "marked[index++] || text[read] != ' '"),
                         "chat_filter_star", "filter"),
     "shift-not-letters": (("if (shift && character >= 'a' && character <= 'z')", "if (shift)"),
                           "chat_keyboard_character", "keyboard-character"),

@@ -8,15 +8,12 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure
+from harness import CHECK_FAILED, build, enum_with, function, mutated, network_version_macros, read, run, structure
 
 
-def generated(fault=None):
+def generated(fault=None, older_compatible=False):
     header = read('port/linux/src/p2p.h')
-    version = constant(read('port/linux/include/halo_port_limits.h'), 'HALO_PORT_NETWORK_VERSION')
-    ranges = re.findall(r'^#define HALO_PORT_NETWORK_VERSION_\w+(?:.*\\\n)*.*',
-                        read('port/linux/include/halo_port_limits.h'), re.M)
-    enums = '\n'.join([f'#define HALO_PORT_NETWORK_VERSION {version}'] + ranges + [
+    enums = network_version_macros(older_compatible) + '\n'.join([
                        enum_with(header, 'P2P_LISTING_NAME_SIZE = 32'),
                        enum_with(header, 'P2P_LOBBY_SOURCE_ALL'),
                        enum_with(header, 'P2P_LOBBY_MAPS_YES'),
@@ -45,6 +42,11 @@ def test_case(case):
     assert status == 0, output
 
 
+def test_sort_with_an_older_compatible_version():
+    status, output = run(build('lobby_browser', generated(older_compatible=True)), 'older_in_range')
+    assert status == 0, output
+
+
 @pytest.mark.parametrize('fault,case', [
     (('(choices->source == P2P_LOBBY_SOURCE_PLAYERS && game->dedicated)',
       '(choices->source == P2P_LOBBY_SOURCE_PLAYERS && !game->dedicated)'), 'source'),
@@ -62,5 +64,5 @@ def test_case(case):
       'int other_version = game.network_version != HALO_PORT_NETWORK_VERSION;'), 'older_in_range'),
 ])
 def test_negative_control(fault, case):
-    status, output = run(build('lobby_browser', generated(fault)), case)
+    status, output = run(build('lobby_browser', generated(fault, older_compatible=case == 'older_in_range')), case)
     assert status == CHECK_FAILED, output

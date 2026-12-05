@@ -66,6 +66,17 @@ def constant(source, name):
     return constant(source + read("port/linux/include/halo_port_capacity.h"), value)
 
 
+def network_version_macros(older_compatible=False):
+    """Use the real compatibility check, including a range fixture when only one version can join."""
+    header = read("port/linux/include/halo_port_limits.h")
+    macros = "\n".join(re.findall(r"^#define HALO_PORT_NETWORK_VERSION(?:_\w+)?(?:.*\\\n)*.*", header, re.M))
+    if older_compatible:
+        previous = constant(header, "HALO_PORT_NETWORK_VERSION") - 1
+        macros = re.sub(r"^#define HALO_PORT_NETWORK_VERSION_OLDEST \d+$",
+                        f"#define HALO_PORT_NETWORK_VERSION_OLDEST {previous}", macros, flags=re.M)
+    return macros + "\n"
+
+
 def mutated(text, before, after):
     """The code with one deliberate fault (a negative control); LookupError once the code no longer has it."""
     if text.count(before) != 1:
