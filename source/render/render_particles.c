@@ -22,6 +22,7 @@ symbols in this file:
 #include "effects/particles.h"
 #include "game/players.h"
 #include "interface/first_person_weapons.h"
+#include "physics/point_physics.h" /* port: identify particles that collide with the world */
 #include "render.h"
 #include "render_cameras_internal.h"
 #include "render_particles.h"
@@ -61,6 +62,9 @@ typedef char rendered_particle_size_assert[
 	sizeof(struct rendered_particle_datum) == 8 ? 1 : -1];
 
 /* ---------- prototypes */
+
+/* port: port/linux/game/first_person_legs.c */
+boolean first_person_legs_wanted(long object_index);
 
 /* ---------- globals */
 
@@ -146,6 +150,10 @@ void render_particles(
 	if (render_particles_enabled)
 	{
 		short local_player_index = render.local_player_index;
+		/* port: use world depth for ejected particles in the view with legs */
+		boolean legs_wanted = local_player_index != NONE && !render.camera.mirrored &&
+			director_get_perspective(local_player_index) == _director_perspective_first_person &&
+			first_person_legs_wanted(player_control_get_unit_index(local_player_index));
 		long particle_index;
 
 		if (local_player_index == NONE ||
@@ -197,6 +205,20 @@ void render_particles(
 					TEST_FLAG(
 						particle->flags,
 						_particle_datum_attached_to_local_player_bit));
+				/* port: a free particle that collides with the world needs
+				its depth even if it was emitted by a first-person marker */
+				if (legs_wanted && rendered_particle->attached_to_first_person_weapon &&
+					particle->object_index == NONE)
+				{
+					struct particle_definition const *definition =
+						particle_definition_get(particle->definition_index);
+					struct point_physics_definition const *physics =
+						definition->physics.index == NONE ? NULL :
+							point_physics_definition_get(definition->physics.index);
+
+					if (physics && TEST_FLAG(physics->flags, _point_physics_structure_collisions_bit))
+						rendered_particle->attached_to_first_person_weapon = FALSE;
+				}
 			}
 		}
 
