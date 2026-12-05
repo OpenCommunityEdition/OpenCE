@@ -13,6 +13,9 @@
   (`port/assets/hud/corrections`); original artist attribution is unverified.
 - **The menus' mouse cursor** (the blue arrow the menus show for the
   mouse): by pugzysixtyfour (`port/assets/cursor`).
+- **The main menu's Halo logo**: NinjaMilez's own vector redraw, rendered
+  with their own renderer, its surface texture traced from reference
+  imagery (`port/assets/menus/svg/shell/main_menu/halo_logo.png`).
 
 ## Third-party art
 
