@@ -135,7 +135,7 @@
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/help_strings">
 		<string text=""/>
 		<string text="Choose Classic, Hard or Soft shadows.\nApplies on next map load."/>
-		<string text="Shadow map size for both systems.\n1024 is recommended for modern shadows."/>
+		<string text="Shadow map size for stock shadows and Modern dynamic shadows.\n2048 is recommended on mid-range systems and above when using\nModern shadows. 1024 is recommended for low-end systems."/>
 		<string text="Use the outdoor sky light to cast shadows\nwith the selected Modern shadow mode."/>
 		<string text="Extend Sun Shadows into the distance and\ntoward scoped targets. Applies on next map load."/>
 		<string text="Detailed sun shadows extend to this distance\nin world units. Distant Sun Shadows can carry them\nfarther. Applies on next map load."/>
