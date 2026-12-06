@@ -1804,7 +1804,7 @@ static void effect_generate_part(
 
 		case LIGHT_DEFINITION_TAG:
 		{
-			long light; /* port: retain the source of a plasma flash for its shadows. */
+			long light; /* port: retain the source of a weapon flash for its shadows. */
 			short node_index = instance->node_designator;
 
 			if (node_index != NONE)

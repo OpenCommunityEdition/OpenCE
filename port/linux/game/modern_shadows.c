@@ -1030,7 +1030,7 @@ void modern_shadows_prepare(int primary)
 {
 	struct structure_bsp const *bsp;
 	int mode = setting(), complete, slot;
-	long owners[2], first_person_unit = NONE;
+	long owners[2];
 	active = world_stage = 0;
 	prepared_sky = NONE;
 	sun_count = flash_world = 0;
@@ -1051,9 +1051,6 @@ void modern_shadows_prepare(int primary)
 	if (render_shadows) sun_prepare();
 	prepare_spots(mode);
 	select_lights();
-	if (!render.camera.mirrored && render.local_player_index != NONE &&
-		director_get_perspective(render.local_player_index) == _director_perspective_first_person)
-		first_person_unit = player_control_get_unit_index(render.local_player_index);
 	for (slot = 0; slot < MODERN_SHADOW_LIGHTS; slot++)
 	{
 		long index = selections[slot].rasterizer;
@@ -1063,10 +1060,10 @@ void modern_shadows_prepare(int primary)
 		long excluded_caster, caster_owner, emitter;
 		if (index == NONE) continue;
 		selections[slot].unshadowed_owner = plasma_lighting_shadow_owner(selections[slot].identity, &grenade);
-		if (grenade.excluded_wielder != NONE)
+		if (grenade.ammo_counter || grenade.excluded_wielder != NONE)
 		{
 			excluded_caster = grenade.excluded_wielder;
-			emitter = grenade.emitter_object;
+			emitter = grenade.ammo_counter ? NONE : grenade.emitter_object;
 			caster_owner = NONE;
 			selections[slot].collision_owner = NONE;
 		}
@@ -1074,7 +1071,7 @@ void modern_shadows_prepare(int primary)
 		{
 			long shooter;
 			excluded_caster = muzzle_lighting_shadow_caster(selections[slot].identity, grenade.emitter_object,
-				first_person_unit, &shooter, &selections[slot].collision_owner);
+				&shooter, &selections[slot].collision_owner);
 			emitter = shooter != NONE ? shooter : grenade.casing;
 			if (selections[slot].collision_owner != NONE)
 				caster_owner = selections[slot].collision_owner;

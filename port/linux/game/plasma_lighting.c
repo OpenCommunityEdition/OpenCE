@@ -172,7 +172,7 @@ float plasma_lighting_radius(long light_index, long object_index, float radius)
 long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source *grenade)
 {
 	int i;
-	long owner = object_emitter_lighting_shadow_owner(light, &grenade->emitter_object, &grenade->excluded_wielder);
+	long owner = object_emitter_lighting_shadow_owner(light, grenade);
 	grenade->grounded = FALSE;
 	grenade->casing = grenade->stuck_host = NONE;
 	if (grenade->emitter_object != NONE || light == NONE) return owner;
