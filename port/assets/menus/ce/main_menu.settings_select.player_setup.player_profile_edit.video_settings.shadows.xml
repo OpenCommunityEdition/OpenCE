@@ -126,7 +126,7 @@
 		<string text="Shadow map size for both systems.\n1024 is recommended for modern shadows."/>
 		<string text="Use the outdoor sky light to cast shadows\nwith the selected Modern shadow mode."/>
 		<string text="Extend Sun Shadows into the distance and\ntoward scoped targets. Applies on next map load."/>
-		<string text="Keep object shadows sharp within this many world\nunits. Wider ranges use more GPU memory.\nApplies on next map load."/>
+		<string text="Detailed sun shadows fade out by this distance\nin world units. Distant Sun Shadows can carry them\nfarther. Applies on next map load."/>
 		<string text="Let nearby indoor lamps cast independent\nshadows with either Modern shadow mode."/>
 		<string text="Let objects and scenery cast shadows\nin the stock flashlight beam."/>
 		<string text="Shared uses one of eight slots while lit.\nExtra allows eight other shadowed lights."/>

@@ -107,7 +107,7 @@ static struct sun_cutout_list
 {
     struct sun_cutout items[SUN_CUTOUTS];
     int count;
-} sun_cutouts[2];
+} sun_cutouts[3];
 static int part_count;
 static int map_mode, prepare_pending;
 static struct structure_bsp const *cached_bsp;
@@ -155,7 +155,7 @@ static void forget_shadow_geometry(void)
 	sun_surface_sky = NULL;
 	memset(sun_scope_views, 0, sizeof(sun_scope_views));
 	patches_ready = 0;
-	sun_cutouts[0].count = sun_cutouts[1].count = sun_count = 0;
+	sun_cutouts[0].count = sun_cutouts[1].count = sun_cutouts[2].count = sun_count = 0;
 	prepared_sky = NONE;
 	/* A mesh becomes reachable only after its complete part is indexed. */
 	if (part_count)
@@ -563,6 +563,8 @@ struct sun_bsp_clip
 	const float *far_origin;
 	float far_radius;
 	int tiles;
+	const float *detail_offset;
+	float detail_radius;
 };
 
 /* Test the mesh bounds in each dirty light-space square. Retain the full
@@ -578,12 +580,14 @@ static int sun_mesh_tiles(int part, const struct sun_bsp_clip *clip, float near_
 		{
 			float lo = parts[part].minimum[k], hi = parts[part].maximum[k];
 			float center = (lo + hi) * .5f;
-			if (tiles & SUN_TILE_NEAR) near_offset += direction[k] * (center - clip->frame[12+k]);
+			if (tiles & (SUN_TILE_NEAR | SUN_TILE_DETAIL)) near_offset += direction[k] * (center - clip->frame[12+k]);
 			if (tiles & SUN_TILE_FAR) far_offset += direction[k] * (center - clip->far_origin[k]);
 			extent += fabsf(direction[k]) * (hi-lo) * .5f;
 		}
 		if (fabsf(near_offset) > near_radius + extent) tiles &= ~SUN_TILE_NEAR;
 		if (fabsf(far_offset) > clip->far_radius + extent) tiles &= ~SUN_TILE_FAR;
+		if ((tiles & SUN_TILE_DETAIL) && fabsf(near_offset - clip->detail_offset[axis]) > clip->detail_radius + extent)
+			tiles &= ~SUN_TILE_DETAIL;
 	}
 	return tiles;
 }
@@ -631,7 +635,7 @@ static int world_casters_clipped(struct structure_bsp const *bsp, real_point3d c
 			{
 				int tile;
 				modern_environment_sun_surfaces(sun_surface_sky + m->first_surface_index, tiles);
-				for (tile = 0; alpha && tile < 2; tile++)
+				for (tile = 0; alpha && tile < 3; tile++)
 				{
 					struct sun_cutout_list *list = &sun_cutouts[tile];
 					if (!(tiles & (1 << tile))) continue;

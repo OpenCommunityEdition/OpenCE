@@ -117,7 +117,7 @@ int main(int argc,char **argv)
   sun.valid=0; sun.far_available=1; sun.far_fbo=45;
   for(int phase=0;phase<7;phase++){
    int reusable=phase==4 ? SUN_TILE_NEAR : both;
-   int want[]={3,4,1,2,2,3,3};
+   int want[]={3,SUN_TILES_CACHED,1,2,2,3,3};
    if(phase==2) near_frame[12]+=1.5f;
    if(phase==3) far_origin[1]+=4.5f;
    int dirty=modern_environment_sun_begin(near_frame,far_origin,12,region,close,&detail_radius,far_origin,close,reusable,phase>=5,0);
@@ -176,12 +176,47 @@ int main(int argc,char **argv)
         float frame[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
         float origin[3]={0},region[16]={0},close[4]={0,0,1,1},radius;
         int resident=sun.detail_scale;
-        CHECK(modern_environment_sun_begin(frame,origin,12,region,close,&radius,origin,close,0,0,1)==SUN_TILE_NEAR,
+        float near_radius;
+        for(int selected=4;selected<=20;selected+=4){
+            sun.requested_detail_range=selected;
+            near_radius=modern_environment_sun_detail_radius();
+            CHECK(near_radius==selected,"caster and receiver share the selected radius at every tier");
+            float bounds[16]={0};
+            bounds[14]=.85f*selected;
+            CHECK(modern_environment_sun_interior(bounds,.01f),"full sun replaces the stock shadow");
+            bounds[12]=.4f*selected;
+            CHECK(!modern_environment_sun_interior(bounds,.01f),"stock shadow returns in the radial transition");
+        }
+        near_radius+=4.f;
+        CHECK(modern_environment_sun_outer_radius(near_radius)==near_radius,"near fade works by itself");
+        sun.far_available=1;
+        CHECK(modern_environment_sun_outer_radius(near_radius)==36,"extension preserves distant coverage");
+        sun.far_available=0;
+        if(sun.atlas_tiles>1){
+            GLuint wide=sun.static_depth, posed=sun.object_depth;
+            fail_at_check=checks+1;
+            sun_prepare_static_detail();
+            CHECK(!sun.static_detail && sun.static_depth==wide && sun.object_depth==posed,
+                  "unavailable BSP detail preserves both usable shadow maps");
+        }
+        sun_prepare_static_detail();
+        CHECK(sun.static_detail==(sun.atlas_tiles>1),"signed BSP detail shares the available posed tile");
+        int near_tiles=SUN_TILE_NEAR|(sun.static_detail?SUN_TILE_DETAIL:0);
+        CHECK(modern_environment_sun_begin(frame,origin,near_radius,region,close,&radius,origin,close,0,0,1)==near_tiles,
               "detail range also works with distant sunlight disabled");
-        CHECK(radius==4*resident && sun.eye[3]==1.f/(radius*radius),"caster and receiver use the resident range");
+        CHECK(radius==20 && sun.eye[3]==1.f/(radius*radius),"caster and receiver use the selected range even on a smaller texture");
         CHECK(sun.region[14]==resident && sun.detail_radius==radius*1.02f && sun.close_radius==1,
-              "radial projection keeps its texel density independently of the player tile");
+              "radial projection covers the selected radius independently of the player tile");
         CHECK(sun.detail[3]==1.f/(resident==1?sun.atlas_tiles:resident+1),"receiver addresses the resident atlas");
+        CHECK(modern_environment_sun_static(1) && modern_environment_sun_finish(1,tint),"publish both static and posed details");
+        close[0]=.125f;
+        CHECK(modern_environment_sun_begin(frame,origin,near_radius,region,close,&radius,origin,close,near_tiles,0,1)==
+            (sun.static_detail?SUN_TILE_DETAIL:SUN_TILES_CACHED),"moving the fine projection preserves the wide cache");
+        if(sun.static_detail){
+            CHECK(modern_environment_sun_static(1) && modern_environment_sun_finish(1,tint),"cache the moved fine tile");
+            CHECK(modern_environment_sun_begin(frame,origin,near_radius,region,close,&radius,origin,close,SUN_TILE_NEAR,0,1)==SUN_TILE_DETAIL,
+                  "animated cutout invalidates fine BSP depth with both projections stationary");
+        }
         modern_environment_sun_finish(0,tint);
     }
  }
