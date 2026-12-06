@@ -61,6 +61,8 @@ int posix_mcc_share_path_safe(const char *name)
     start=3;
 #else
     strcpy(path,name); length=strlen(path); start=path[0]=='/' ? 1 : 0;
+    /* (the data root is "." when the game starts next to maps/) */
+    if (path[0]=='.' && path[1]=='/' && path[2]) start=2;
 #endif
     /* the first managed folder's offset, or the path's first component */
     checked=start;
