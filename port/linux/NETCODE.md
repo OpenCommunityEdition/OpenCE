@@ -284,7 +284,11 @@ alone, so 43 plays with 44 but not on an MCC map, where a host of 44 leaves
 out the base resources a machine of 43 cannot find on its own. A host of
 44 that changes to an MCC map with a machine of 43 in its lobby goes on:
 that machine's package check fails, as it does for any machine without the
-map, and the start leaves it out. Version 1 was the first of this
+map, and the start leaves it out. In version 45, the host sends player join
+and leave notices in chat. A chat settings flag tells clients to skip the
+legacy HUD quit message. The notice has no sender, so older clients discard
+it and keep their HUD quit message. Version 45 advertises 44 by default so
+older clients can still join. Version 1 was the first of this
 netcode; version 2 lets a machine join a game in progress; version 3 puts
 each player in its slot of the host's player list on every machine;
 version 4 plays the European (PAL) maps as the North American ones

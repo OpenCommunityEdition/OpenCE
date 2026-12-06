@@ -210,6 +210,8 @@ enum
 	/* the sender is a person on the machine running the game. the host
 	sets it when it sends the line on. a name so marked is drawn white */
 	_chat_line_host_bit,
+	/* this notice has no sender, so older builds discard it as a player line */
+	_chat_line_player_presence_bit,
 };
 
 /* the host's chat settings' flags (_distributed_message_chat_config) */
@@ -222,6 +224,8 @@ enum
 	/* pad[0] is the machine running the game. a build that does not set
 	this leaves that byte 0, which is that machine when it joined first */
 	_chat_config_host_machine_bit,
+	/* the host sends presence notices in place of the quit message */
+	_chat_config_player_presence_bit,
 };
 
 /* who a line is to (network_chat.h's _chat_channel_*) */
@@ -992,7 +996,7 @@ static byte chat_host_config_flags(
 	void)
 {
 	char const *setting = config_string("network.text_chat");
-	byte flags = 0;
+	byte flags = (byte)FLAG(_chat_config_player_presence_bit);
 
 	/* (in either case: HALO_NET_TEXT_CHAT=OFF is off) */
 	if (setting && !chat_names_equal(setting, "off"))
@@ -1004,7 +1008,7 @@ static byte chat_host_config_flags(
 	return flags;
 }
 
-/* the host's flags, or NONE until a client receives them; zero means off */
+/* the host's flags, or NONE until a client receives them */
 static short chat_config_flags(
 	void)
 {
@@ -1013,7 +1017,13 @@ static short chat_config_flags(
 	return chat_config.known ? chat_config.flags : NONE;
 }
 
-static void chat_send_to_clients(void *message, byte type, word size);
+boolean network_chat_has_player_presence_notices(
+	void)
+{
+	return chat_host() || TEST_FLAG(chat_config.flags, _chat_config_player_presence_bit);
+}
+
+static void chat_send_to_clients(void *message, byte type, word size, long excluded_machine);
 
 static void chat_send_config(
 	long machine_index,
@@ -1034,7 +1044,7 @@ static void chat_send_config(
 		message.config.pad[0] = (byte)host_machine;
 	}
 	if (machine_index == NONE)
-		chat_send_to_clients(&message, _distributed_message_chat_config, (word)sizeof(message));
+		chat_send_to_clients(&message, _distributed_message_chat_config, (word)sizeof(message), NONE);
 	else
 		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_chat_config, 1,
 			(word)sizeof(message));
@@ -1404,18 +1414,22 @@ static void chat_message_new(
 	csstrncpy(message->line.text, text, CHAT_TEXT_SIZE - 1);
 }
 
-/* (the host) a message of one entry sent to every client machine, reliably */
+/* (the host) a message of one entry sent to the other clients, reliably */
 static void chat_send_to_clients(
 	void *message,
 	byte type,
-	word size)
+	word size,
+	long excluded_machine)
 {
 	long machine_indices[MAXIMUM_CHAT_MACHINES];
 	short count = distributed_client_machines(machine_indices, MAXIMUM_CHAT_MACHINES);
 	short index;
 
 	for (index = 0; index < count; index++)
-		distributed_send_to_machine_reliably(machine_indices[index], message, type, 1, size);
+	{
+		if (machine_indices[index] != excluded_machine)
+			distributed_send_to_machine_reliably(machine_indices[index], message, type, 1, size);
+	}
 }
 
 /* (the host) a player's line, sent on to every machine that hears it (and
@@ -1498,8 +1512,30 @@ static void chat_host_notice(
 			(word)sizeof(message));
 		return;
 	}
-	chat_send_to_clients(&message, _distributed_message_chat_down, (word)sizeof(message));
+	chat_send_to_clients(&message, _distributed_message_chat_down, (word)sizeof(message), NONE);
 	chat_add_notice(text);
+}
+
+void network_chat_send_player_presence(
+	wchar_t const *name,
+	long machine_index,
+	boolean joined)
+{
+	struct chat_message message;
+	char ascii[CHAT_NAME_SIZE];
+	char text[CHAT_TEXT_SIZE];
+	short index;
+	long excluded_machine = joined ? machine_index : NONE;
+
+	for (index = 0; index < CHAT_NAME_SIZE - 1 && name[index]; index++)
+		ascii[index] = name[index] == '|' ? '?' : player_name_character_ascii(name[index]);
+	ascii[index] = 0;
+	snprintf(text, sizeof(text), "%s %s the game", ascii, joined ? "joined" : "left");
+	chat_message_new(&message, NONE, (byte)FLAG(_chat_line_player_presence_bit), text);
+	message.line.player_index = distributed_player_to_byte(NONE);
+	chat_send_to_clients(&message, _distributed_message_chat_down, (word)sizeof(message), excluded_machine);
+	if (excluded_machine == NONE || excluded_machine != network_game_client_get_local_machine_index())
+		chat_add_notice(text);
 }
 
 /* (the host) a player's name muted for everyone, their lines and their
@@ -1752,6 +1788,13 @@ void network_chat_handle_down(
 	csmemcpy(&line, entries, sizeof(line));
 	if (!chat_text_clean(text, line.text, CHAT_TEXT_SIZE))
 		return;
+	if (TEST_FLAG(line.flags, _chat_line_player_presence_bit))
+	{
+		/* (a notice may reach this machine before its first chat settings) */
+		chat_config.flags |= (byte)FLAG(_chat_config_player_presence_bit);
+		chat_add_notice(text);
+		return;
+	}
 	if (TEST_FLAG(line.flags, _chat_line_notice_bit))
 	{
 		chat_add_notice(text);
@@ -2154,6 +2197,7 @@ void network_chat_update(
 	if (!chat_network_game() || !game_in_progress())
 	{
 		chat_config.known = FALSE;
+		chat_config.flags = 0;
 		chat_config.host_named = FALSE;
 		chat_config.host_machine = 0;
 		chat_in_game = FALSE;
