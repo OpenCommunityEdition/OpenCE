@@ -12,6 +12,10 @@ def test_environmental_replacement_and_fallback():
 def test_sun_culling_and_surface_ownership():
     source = read('port/linux/game/modern_sun.inl')
     code = '\n'.join(function(source, fn) for fn in ('sun_reaches_view', 'sun_cluster_sky', 'sun_classify_surfaces'))
+    caster = read('port/linux/game/modern_shadows.c')
+    code += enum_with(read('port/linux/include/modern_shadows.h'), 'SUN_TILE_NEAR')
+    code += caster[caster.index('struct sun_bsp_clip\n'):caster.index('/* Test the mesh bounds')]
+    code += function(caster, 'sun_mesh_tiles')
     status, output = run(build('environment_sun', (('under_test.inc', code),)), 'all')
     assert status == 0, output
 
@@ -71,7 +75,7 @@ def test_environmental_model_gpu_resource_lifecycle():
     code += source[source.index('struct environment_receiver_uniforms'):source.index('static GLuint environment_program')]
     code += '\n'.join(function(source, n) for n in (
         'modern_environment_window', 'sun_release_far', 'modern_environment_dispose',
-        'environment_resize_texture', 'sun_prepare_detail_range', 'sun_depth_resources', 'sun_prepare_far', 'modern_environment_sun_outer_radius',
+        'environment_resize_texture', 'sun_prepare_static_detail', 'sun_prepare_detail_range', 'sun_depth_resources', 'sun_prepare_far', 'modern_environment_sun_outer_radius', 'modern_environment_sun_detail_radius', 'modern_environment_sun_interior',
         'modern_environment_model_clear', 'modern_environment_model_active',
         'modern_environment_model_reuse', 'environment_model_resources', 'modern_environment_model_begin',
         'modern_environment_model_end', 'sun_fit_tile', 'modern_environment_sun_begin',

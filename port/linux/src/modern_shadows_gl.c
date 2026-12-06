@@ -550,7 +550,10 @@ void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam
 		if (sun_ready && distant_sun) sun_prepare_far();
 		if (fixtures || beam) spot_depth_resources(shadow_size, fixtures ? SPOT_LAYERS : 1);
 		if (fixtures) spot_receiver_prepare();
-		if (sun_ready) sun_prepare_detail_range(sun_detail_range);
+		if (sun_ready) {
+			sun_prepare_detail_range(sun_detail_range);
+			sun_prepare_static_detail();
+		}
 	}
 	sun.projecting = 0;
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, read_fbo);

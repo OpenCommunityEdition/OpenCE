@@ -1087,6 +1087,20 @@ long light_new_unattached(
 	return light_index;
 }
 
+/* port: use the same attachment pose for the projected beam and its flare.
+   A tick-old headlight can fall inside its moving vehicle when reversing. */
+static void light_get_attachment_pose(long index, struct light_datum const *light,
+	real_point3d *position, real_vector3d *forward, real_vector3d *up)
+{
+	struct object_marker marker;
+	char const *name = object_get_attachment_marker_name(light->object_index, light->attachment_marker_index);
+	object_get_marker_by_name(light->object_index, name, &marker, 1);
+	*position = marker.matrix.position;
+	*forward = marker.matrix.forward;
+	*up = marker.matrix.up;
+	plasma_lighting_attachment_position(index, light->object_index, position, forward, marker.matrix.scale);
+}
+
 void lights_preprocess_scene(
 	void)
 {
@@ -1302,6 +1316,10 @@ void lights_preprocess_scene(
 					light_parameters.position = light->position;
 					light_parameters.forward = light->forward;
 					light_parameters.up = light->up;
+					/* port: the vehicle model is drawn at its interpolated pose. */
+					if (object && object->object.type == _object_type_vehicle && light->parent_light_index == NONE)
+						light_get_attachment_pose(scene_light_handle, light, &light_parameters.position,
+							&light_parameters.forward, &light_parameters.up);
 					light_parameters.radius = light->radius;
 					light_parameters.color = light->color;
 					/* port: optional flight-light tint affects only this render copy;
@@ -2134,24 +2152,14 @@ void light_reconnect_to_map(
 {
 	struct light_datum *light = light_get(light_index);
 	struct point_light_definition *definition = light_definition_get(light->definition_index);
-	struct object_marker markers[1];
 	struct location location;
 	real_point3d position;
 	real radius;
 
 	if (light->parent_light_index == NONE)
 	{
-		object_get_marker_by_name(
-			light->object_index,
-			object_get_attachment_marker_name(light->object_index, light->attachment_marker_index),
-			markers,
-			1);
-		light->position = markers[0].matrix.position;
-		light->forward = markers[0].matrix.forward;
-		light->up = markers[0].matrix.up;
-		/* port: optional render-only placement, before computing map bounds. */
-		plasma_lighting_attachment_position(light_index, light->object_index,
-			&light->position, &light->forward, markers[0].matrix.scale);
+		/* port: include the attachment's render offset when finding its map bounds. */
+		light_get_attachment_pose(light_index, light, &light->position, &light->forward, &light->up);
 	}
 	else if (object_try_and_get(light->object_index))
 	{

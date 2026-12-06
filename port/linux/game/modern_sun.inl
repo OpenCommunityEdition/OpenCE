@@ -160,7 +160,7 @@ static float sun_detail_focus(real_point3d *focus, float radius, float *strength
 
 static void sun_prepare(void)
 {
-    const float radius = 12.f;
+    float radius;
     float detail_radius;
     float detail[2], close[4]={0}, region[16]={0};
     float reach, aim_distance = 0.f;
@@ -181,6 +181,8 @@ static void sun_prepare(void)
         global_window_parameters.rasterizer_target != 0) return;
     sky = sun_cluster_sky(render.cluster_index);
     if (!render_sky_sun(sky,&toward,&tint)) return;
+    /* Leave room for camera lead, grid snapping and the filter border. */
+    radius = modern_environment_sun_detail_radius() + 4.f;
     basis.scale = 1.f;
     scale_vector3d(&toward,-1.f,&basis.up);
     perpendicular3d(&basis.up,&basis.forward);
@@ -190,9 +192,9 @@ static void sun_prepare(void)
        regions. Quantization and the outer handoff still use the same grids. */
     reach = modern_environment_sun_outer_radius(radius);
     if (reach>radius) aim_distance = sun_scope_distance();
-    point_from_line3d(&render.camera.position,&render.camera.forward,radius*.25f,&wide_focus);
+    point_from_line3d(&render.camera.position,&render.camera.forward,3.f,&wide_focus);
     point_from_line3d(&render.camera.position,&render.camera.forward,aim_distance,&detail_focus);
-    point_from_line3d(&render.camera.position,&render.camera.forward,MAX(radius*.25f,aim_distance),&focus);
+    point_from_line3d(&render.camera.position,&render.camera.forward,MAX(3.f,aim_distance),&focus);
     point_from_line3d(&render.camera.position,&render.camera.forward,4.f,&player_focus);
     close[2] = sun_detail_focus(&player_focus,3.f,&close[3]);
     if (close[2] >= 3.f) close[2] = 0.f;
@@ -244,13 +246,14 @@ static void sun_prepare(void)
     if (!sun_classify_surfaces()) return;
     reusable = sun_static_unchanged(&sun_cutouts[0]) ? SUN_TILE_NEAR : 0;
     if (sun_static_unchanged(&sun_cutouts[1])) reusable |= SUN_TILE_FAR;
+    if (sun_static_unchanged(&sun_cutouts[2])) reusable |= SUN_TILE_DETAIL;
     reuse = modern_environment_sun_begin(frame,far_origin.n,radius,region,detail,&detail_radius,detail_focus.n,close,reusable,sky,mode == 2);
     if (!reuse) return;
     reach = modern_environment_sun_outer_radius(radius);
     if (reuse != SUN_TILES_CACHED)
     {
-        struct sun_bsp_clip clip = {frame, far_origin.n, reach, reuse};
-        for (i=0; i<2; i++) if (reuse & (1<<i)) sun_cutouts[i].count = 0;
+        struct sun_bsp_clip clip = {frame, far_origin.n, reach, reuse, detail, detail_radius * 1.02f};
+        for (i=0; i<3; i++) if (reuse & (1<<i)) sun_cutouts[i].count = 0;
         ok = modern_environment_sun_static(world_casters_clipped(cached_bsp,&basis.position,radius,&clip));
     }
     /* Intersect the caster with the tile. A large or offscreen mesh may

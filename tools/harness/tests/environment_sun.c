@@ -1,5 +1,6 @@
 #include "harness.h"
 #include <string.h>
+#include <math.h>
 #define REAL_MAX 3.4e38f
 #define MAX(a,b) ((a)>(b)?(a):(b))
 #define MIN(a,b) ((a)<(b)?(a):(b))
@@ -12,6 +13,7 @@ static struct { struct block leaves, surfaces, surface_references, clusters; } b
 #define TAG_BLOCK_GET_ELEMENT(b,i,t) (((t *)(b)->address)+(i))
 static struct { struct { real_plane3d world_planes[6]; } frustum; } render;
 static unsigned char *sun_surface_sky;
+static struct { float minimum[3], maximum[3]; } parts[1];
 static real dot_product3d(const real_vector3d *a,const real_vector3d *b)
 { return a->i*b->i+a->j*b->j+a->k*b->k; }
 static real plane3d_distance_to_point(const real_plane3d *p,const real_point3d *v)
@@ -24,6 +26,17 @@ int main(void)
     long refs[][2]={{0,0},{1,0},{1,0},{2,0}};
     struct structure_leaf leaves[]={{0,0,2},{1,2,2}};
     struct structure_cluster skies[]={{0},{-1}};
+    {
+        float frame[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
+        float far_origin[3]={0},offset[2]={18,0};
+        struct sun_bsp_clip clip={frame,far_origin,36,SUN_TILE_NEAR|SUN_TILE_FAR|SUN_TILE_DETAIL,offset,4};
+        parts[0].minimum[0]=parts[0].maximum[0]=20;
+        CHECK(sun_mesh_tiles(0,&clip,12)==(SUN_TILE_DETAIL|SUN_TILE_FAR),"BSP can cast into scoped detail outside the near map");
+        parts[0].minimum[0]=parts[0].maximum[0]=3;
+        CHECK(sun_mesh_tiles(0,&clip,12)==(SUN_TILE_NEAR|SUN_TILE_FAR),"four-unit detail excludes a distant BSP mesh");
+        clip.detail_radius=20;
+        CHECK(sun_mesh_tiles(0,&clip,12)==clip.tiles,"extending detail admits the same geometry");
+    }
     render.frustum.world_planes[0]=(real_plane3d){{1,0,0},1};
     render.frustum.world_planes[1]=(real_plane3d){{-1,0,0},1};
     render.frustum.world_planes[2]=(real_plane3d){{0,1,0},1};

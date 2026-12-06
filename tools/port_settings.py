@@ -392,7 +392,7 @@ SCREENS["video_settings/shadows"] = {
          "Extend Sun Shadows into the distance and\ntoward scoped targets. Applies on next map load.", "desktop"),
         ("SUN SHADOW DETAIL RANGE:", "display.sun_shadow_detail_range",
          [(str(radius), str(radius)) for radius in (4, 8, 12, 16, 20)],
-         "Keep object shadows sharp within this many world\nunits. Wider ranges use more GPU memory.\nApplies on next map load.", "desktop"),
+         "Detailed sun shadows fade out by this distance\nin world units. Distant Sun Shadows can carry them\nfarther. Applies on next map load.", "desktop"),
         ("FIXTURE SHADOWS:", "display.environment_fixtures", ON_OFF,
          "Let nearby indoor lamps cast independent\nshadows with either Modern shadow mode.", "desktop"),
         ("FLASHLIGHT:", "display.flashlight_shadows", ON_OFF,
