@@ -2690,7 +2690,7 @@ struct xgpu_render_target *xgpu_render_target_find(unsigned long data)
 
 /* the framebuffer of these textures, or with renderbuffers, of these
 multisampled renderbuffers (render_target_multisample) */
-static GLuint framebuffer_find(GLuint color, GLuint depth, BOOL renderbuffers)
+static GLuint framebuffer_find(GLuint color, GLuint depth, BOOL renderbuffers, GLuint sample_depth)
 {
 	struct framebuffer_entry *entry, **link;
 	GLenum draw_buffer = color ? GL_COLOR_ATTACHMENT0 : GL_NONE;
@@ -2717,6 +2717,11 @@ static GLuint framebuffer_find(GLuint color, GLuint depth, BOOL renderbuffers)
 	{
 		if (color)
 			glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, color);
+#ifndef HALO_GLES
+		if (sample_depth)
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, sample_depth, 0);
+		else
+#endif
 		if (depth)
 			glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depth);
 	}
@@ -2738,8 +2743,28 @@ static GLuint framebuffer_find(GLuint color, GLuint depth, BOOL renderbuffers)
 
 static GLuint framebuffer_get(GLuint color, GLuint depth)
 {
-	return framebuffer_find(color, depth, FALSE);
+	return framebuffer_find(color, depth, FALSE, 0);
 }
+
+static GLuint multisample_framebuffer(GLuint color, struct xgpu_render_target *depth)
+{
+	GLuint sample_depth = 0;
+#ifndef HALO_GLES
+	if (depth) sample_depth = depth->sample_depth;
+#endif
+	return framebuffer_find(color, depth ? depth->multisample : 0, TRUE, sample_depth);
+}
+
+#ifndef HALO_GLES
+static void framebuffers_forget(GLuint attachment, BOOL renderbuffers);
+static void sample_views_dispose(struct xgpu_render_target *target)
+{
+	if (target->sample_stencil) glDeleteTextures(1, &target->sample_stencil);
+	if (target->sample_depth) glDeleteTextures(1, &target->sample_depth);
+	target->sample_stencil = target->sample_depth = 0;
+	target->sample_views_failed = FALSE;
+}
+#endif
 
 /* ---------- multisampling
 
@@ -2768,8 +2793,8 @@ static void render_target_resolve(struct xgpu_render_target *target)
 		return;
 	target->unresolved = FALSE;
 	/* (both found first: making a framebuffer binds it) */
-	read = target->depth ? framebuffer_find(0, target->multisample, TRUE) :
-		framebuffer_find(target->multisample, 0, TRUE);
+	read = target->depth ? multisample_framebuffer(0, target) :
+		multisample_framebuffer(target->multisample, NULL);
 	draw = target->depth ? framebuffer_get(0, target->texture) : framebuffer_get(target->texture, 0);
 	glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
 	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw);
@@ -2791,6 +2816,10 @@ static void render_target_multisample(struct xgpu_render_target *target, int sam
 	if (target->samples == samples)
 		return;
 	render_target_resolve(target);
+#ifndef HALO_GLES
+	if (target->sample_depth) framebuffers_forget(target->multisample, TRUE);
+	sample_views_dispose(target);
+#endif
 	if (!target->multisample)
 		glGenRenderbuffers(1, &target->multisample);
 	glBindRenderbuffer(GL_RENDERBUFFER, target->multisample);
@@ -2800,8 +2829,8 @@ static void render_target_multisample(struct xgpu_render_target *target, int sam
 	target->samples = samples;
 	if (!samples)
 		return;
-	draw = target->depth ? framebuffer_find(0, target->multisample, TRUE) :
-		framebuffer_find(target->multisample, 0, TRUE);
+	draw = target->depth ? multisample_framebuffer(0, target) :
+		multisample_framebuffer(target->multisample, NULL);
 #ifdef HALO_GLES
 	/* (ES blits into no multisampled framebuffer: it is cleared instead. A
 	change of the setting is taken up between frames, and the frame clears
@@ -2891,8 +2920,8 @@ static BOOL bind_targets(BOOL *has_depth)
 		render_target_multisample(&depth->target, samples);
 	if (samples)
 	{
-		state_framebuffer(framebuffer_find(color ? color->target.multisample : 0,
-			depth ? depth->target.multisample : 0, TRUE));
+		state_framebuffer(multisample_framebuffer(color ? color->target.multisample : 0,
+			depth ? &depth->target : NULL));
 		if (color)
 			color->target.unresolved = TRUE;
 		if (depth)
@@ -2910,6 +2939,88 @@ static BOOL bind_targets(BOOL *has_depth)
 
 
 #ifndef HALO_GLES
+/* Every cached color attachment sharing this depth buffer must also accept
+   the new image. Passing zero restores the original renderbuffer. */
+static BOOL multisample_attach_depth(GLuint renderbuffer, GLuint image)
+{
+	struct framebuffer_entry *fb;
+	for (fb = framebuffers; fb; fb = fb->next)
+	{
+		if (!fb->renderbuffers || fb->depth != renderbuffer)
+			continue;
+		glBindFramebuffer(GL_FRAMEBUFFER, fb->framebuffer);
+		if (image)
+		{
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, image, 0);
+			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+				return FALSE;
+		}
+		else
+			glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, renderbuffer);
+	}
+	return TRUE;
+}
+
+/* A shadow receiver needs individual depth and stencil samples. On its first
+   use, move the renderbuffer into sampleable storage without changing a sample.
+   Cached framebuffers keep their names, including the current D3D destination. */
+int xgpu_gl_scene_sample_views(unsigned int framebuffer, unsigned int *depth, unsigned int *stencil)
+{
+	struct render_target_entry *entry = render_target_get(device.depth_stencil);
+	struct xgpu_render_target *target;
+	GLuint copy = 0, image = 0, view = 0;
+	GLenum none = GL_NONE;
+	if (!entry) return 0;
+	target = &entry->target;
+	if (!target->depth || !target->samples || target->sample_views_failed) return 0;
+	if (!target->sample_depth)
+	{
+		glGenTextures(1, &image);
+		glActiveTexture(GL_TEXTURE6);
+		glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, image);
+		glTexStorage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE, target->samples, target->format,
+			target->gl_width, target->gl_height, GL_TRUE);
+		glGenTextures(1, &view);
+		glTextureView(view, GL_TEXTURE_2D_MULTISAMPLE, image, target->format, 0, 1, 0, 1);
+		glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, view);
+		glTexParameteri(GL_TEXTURE_2D_MULTISAMPLE, GL_DEPTH_STENCIL_TEXTURE_MODE, GL_STENCIL_INDEX);
+		glGenFramebuffers(1, &copy);
+		glBindFramebuffer(GL_FRAMEBUFFER, copy);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, image, 0);
+		glDrawBuffers(1, &none);
+		glReadBuffer(GL_NONE);
+		if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE)
+		{
+			glDisable(GL_SCISSOR_TEST);
+			glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+			glBlitFramebuffer(0, 0, target->gl_width, target->gl_height, 0, 0, target->gl_width, target->gl_height,
+				GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT, GL_NEAREST);
+			if (glGetError() == GL_NO_ERROR && multisample_attach_depth(target->multisample, image) && glGetError() == GL_NO_ERROR)
+			{
+				target->sample_depth = image;
+				target->sample_stencil = view;
+				glBindRenderbuffer(GL_RENDERBUFFER, target->multisample);
+				glRenderbufferStorageMultisample(GL_RENDERBUFFER, 0, target->format, 1, 1);
+				glBindRenderbuffer(GL_RENDERBUFFER, 0);
+			}
+		}
+		glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+		glDeleteFramebuffers(1, &copy);
+		if (!target->sample_depth)
+		{
+			multisample_attach_depth(target->multisample, 0);
+			glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+			glDeleteTextures(1, &image);
+			glDeleteTextures(1, &view);
+			target->sample_views_failed = TRUE;
+			glGetError();
+			return 0;
+		}
+	}
+	*depth = target->sample_depth;
+	*stencil = target->sample_stencil;
+	return 1;
+}
 int xgpu_gl_scene_target(unsigned int *framebuffer, int size[2],
     unsigned int *depth_format, unsigned int *copy_source, int viewport[4], float pixel_center[2])
 {
@@ -2929,7 +3040,7 @@ int xgpu_gl_scene_target(unsigned int *framebuffer, int size[2],
     viewport[1] = target_pixel((float)device.viewport.Y, 1);
     viewport[2] = target_pixel((float)(device.viewport.X + device.viewport.Width), 0) - viewport[0];
     viewport[3] = target_pixel((float)(device.viewport.Y + device.viewport.Height), 1) - viewport[1];
-    return size[0] > 0 && size[1] > 0 && viewport[2] > 0 && viewport[3] > 0;
+    return size[0] > 0 && size[1] > 0 && viewport[2] > 0 && viewport[3] > 0 ? target_samples : 0;
 }
 #endif
 
@@ -5298,6 +5409,9 @@ static void render_target_delete(struct render_target_entry *entry)
 	if (entry->target.multisample)
 	{
 		framebuffers_forget(entry->target.multisample, TRUE);
+#ifndef HALO_GLES
+		sample_views_dispose(&entry->target);
+#endif
 		glDeleteRenderbuffers(1, &entry->target.multisample);
 	}
 	/* (a composite that copied from the texture copies again, rather than
@@ -8773,7 +8887,7 @@ void halo_screen_tone_map(short x0, short y0, short x1, short y1)
 	render_target_resolve(&target->target);
 	/* (both found first: making a framebuffer binds it) */
 	source = framebuffer_get(target->target.texture, 0);
-	destination = target->target.samples ? framebuffer_find(target->target.multisample, 0, TRUE) : source;
+	destination = target->target.samples ? multisample_framebuffer(target->target.multisample, NULL) : source;
 	if (xgpu_post_tone_map(source, target->target.texture, destination, target->target.gl_width,
 		target->target.gl_height, corners, &hdr.tone_mapping) && target->target.samples)
 	{

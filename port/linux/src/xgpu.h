@@ -70,9 +70,13 @@ int xgpu_gl_ready(void);
    The next draw/clear binds its own targets and reapplies invalidated state. */
 void xgpu_gl_end_external_pass(void);
 /* Current D3D destination, depth attachment and viewport for a feature pass.
-   No borrowed depth texture may be sampled while attached: copy it first. */
+   Returns its sample count, or zero if unavailable. Copy depth before sampling it. */
 int xgpu_gl_scene_target(unsigned int *framebuffer, int size[2],
     unsigned int *depth_format, unsigned int *copy_source, int viewport[4], float pixel_center[2]);
+/* Borrow the two sampling views of the current multisampled depth buffer.
+   The caller must bind a different drawing framebuffer before sampling. */
+int xgpu_gl_scene_sample_views(unsigned int framebuffer, unsigned int *depth, unsigned int *stencil);
+
 #endif
 /* a texture about to be deleted: the binding shadows forget it, since GL
 may give its name to a new texture (call before glDeleteTextures) */
@@ -299,6 +303,12 @@ struct xgpu_render_target
 	since the texture last had its pixels (d3d8_gl.c,
 	render_target_multisample) */
 	GLuint multisample;
+#ifndef HALO_GLES
+	/* The renderbuffer name remains the framebuffer cache key when shadows
+	   move its pixels into a texture that can be sampled without a copy. */
+	GLuint sample_depth, sample_stencil;
+	BOOL sample_views_failed;
+#endif
 	int samples;
 	BOOL unresolved;
 	/* changes whenever the target is drawn into or cleared (d3d8_gl.c,

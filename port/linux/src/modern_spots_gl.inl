@@ -3,12 +3,15 @@
 static const char spot_shader[] =
 "uniform sampler2DArray spot_maps; uniform mat4 spot_frames[3],spot_camera,spot_projection;\n"
 "uniform vec4 spot_colors[3],spot_origins[3],spot_viewport; uniform int spot_mask,spot_soft,spot_flash_slots,spot_reversed;\n"
-"vec3 spot_world(float d){ vec2 xy=(gl_FragCoord.xy-spot_viewport.xy)/spot_viewport.zw*2.-1.;xy.y=-xy.y;\n"
-"float z=-spot_projection[3][2]/(spot_reversed!=0?1.+spot_projection[2][2]-d:d+spot_projection[2][2]);\n"
-"return (spot_camera*vec4((-xy-spot_projection[2].xy)*z/vec2(spot_projection[0][0],spot_projection[1][1]),z,1)).xyz;}\n"
-"float spot_blocked(int i,vec3 p,bool baked,out float weight){vec4 clip=spot_frames[i]*vec4(p,1);\n"
-"vec3 q=clip.xyz/max(clip.w,.00001);vec2 uv=q.xy*.5+.5;vec3 dx=dFdx(vec3(uv,q.z)),dy=dFdy(vec3(uv,q.z));\n"
+"float spot_blocked(int i,vec3 p,vec3 normal,bool baked,out float weight){vec4 clip=spot_frames[i]*vec4(p,1);\n"
+"vec3 q=clip.xyz/max(clip.w,.00001);vec2 uv=q.xy*.5+.5;\n"
+"#ifdef SCENE_RECEIVER\n"
+"mat4 rows=transpose(spot_frames[i]);vec3 w=rows[3].xyz;\n"
+"vec2 grad=2.*scene_shadow_gradient(normal,rows[0].xyz-q.x*w,rows[1].xyz-q.y*w,rows[2].xyz-q.z*w);\n"
+"#else\n"
+"vec3 dx=dFdx(vec3(uv,q.z)),dy=dFdy(vec3(uv,q.z));\n"
 "float det=dx.x*dy.y-dy.x*dx.y; vec2 grad=abs(det)>1.e-14?vec2(dx.z*dy.y-dy.z*dx.y,dx.x*dy.z-dy.x*dx.z)/det:vec2(0);\n"
+"#endif\n"
 "weight=0.;if(clip.w<=0.||q.z<=0.||q.z>=1.||dot(q.xy,q.xy)>=1.)return 0.;\n"
 "weight=(1.-smoothstep(.3,1.,length(q.xy)))*(1.-smoothstep(.25,1.,distance(p,spot_origins[i].xyz)/spot_colors[i].w));\n"
 "ivec3 size=textureSize(spot_maps,0);vec2 pos=uv*vec2(size.xy);ivec2 base=ivec2(floor(pos-float(spot_soft)*.5));vec2 f=fract(pos-.5);float result=0.;\n"
@@ -18,9 +21,9 @@ static const char spot_shader[] =
 "float v=blocker>z?1.:0.;if(i<2 && texelFetch(spot_maps,ivec3(cell,i+2),0).r>z)v=baked?0.:1.;\n"
 "vec2 a=mix(1.-f,f,vec2(off));result+=v*(spot_soft!=0?a.x*a.y:1.); }return result;}\n"
 "vec3 fixture_visibility(vec3 p,vec3 n,bool baked){vec3 removed=vec3(0);for(int i=0;i<2;i++){if((spot_mask&(1<<i))==0)continue;\n"
-"float weight;float blocked=spot_blocked(i,p,baked,weight);vec3 l=spot_origins[i].xyz-p;float facing=max(0.,dot(n,l)*inversesqrt(max(dot(l,l),1.e-12)));removed+=spot_colors[i].rgb*(weight*blocked*facing);}\n"
+"float weight;float blocked=spot_blocked(i,p,n,baked,weight);vec3 l=spot_origins[i].xyz-p;float facing=max(0.,dot(n,l)*inversesqrt(max(dot(l,l),1.e-12)));removed+=spot_colors[i].rgb*(weight*blocked*facing);}\n"
 "return sqrt(max(vec3(.30),1.-removed));}\n"
-"float beam_visibility(vec3 p){float w;return 1.-spot_blocked(2,p,false,w);}\n";
+"float beam_visibility(vec3 p){float w;return 1.-spot_blocked(2,p,vec3(0),false,w);}\n";
 
 void modern_spot_emit(struct xgpu_text *text) { xgpu_text_append(text,"%s",spot_shader); }
 int modern_spot_mask(void) { return spots.mask; }
@@ -173,10 +176,10 @@ static int spot_receiver_prepare(void)
 {
     if (!spots.receiver)
     {
-        char frag[sizeof(spot_shader)+512];
-        strcpy(frag,"#version 330 core\n"); strcat(frag,spot_shader);
+        char frag[sizeof(spot_shader)+sizeof(scene_receiver)+512];
+        strcpy(frag,"#version 330 core\n"); strcat(frag,scene_receiver); strcat(frag,spot_shader);
         strcat(frag,"uniform sampler2D scene;out vec4 color;void main(){float d=texelFetch(scene,ivec2(gl_FragCoord.xy),0).r;"
-            "vec3 p=spot_world(d),n=cross(dFdx(p),dFdy(p));n*=inversesqrt(max(dot(n,n),1.e-24));if(dot(n,spot_camera[3].xyz-p)<0.)n=-n;color=vec4(fixture_visibility(p,n,true),1);}");
+            "vec3 n; vec3 p=scene_position(scene,d,spot_camera,spot_projection,spot_viewport,spot_reversed,n);color=vec4(fixture_visibility(p,n,true),1);}");
         spots.receiver=environment_program("#version 330 core\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}",frag);
         if (!spots.receiver) return 0;
         glUseProgram(spots.receiver); spot_locations(spots.receiver,&spot_receiver_uniforms);

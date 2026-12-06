@@ -12,6 +12,9 @@ struct environment_receiver_uniforms
 static struct
 {
     GLuint depth, depth_fbo, scene_depth, scene_fbo, caster, receiver;
+    GLuint sample_depth, sample_stencil, sample_fbo, resolve_program;
+    int sample_count, resolve_unavailable, offsets_samples;
+    GLint resolve_clear_depth;
     int size, scene_size[2], copied, count, failed_size, soft, marking;
     GLenum scene_format;
     GLint caster_frame, caster_radius, caster_alpha_map, caster_bones, caster_uv, caster_alpha;
@@ -45,7 +48,8 @@ static struct
     float frame[16], radius;
     float detail_frame[16], detail_radius, detail[4], region[16], eye[4];
     float close_frame[16], close_radius, close[4];
-    int atlas_tiles, drawing_detail, detail_drawn;
+    int atlas_tiles, detail_scale, drawing_detail, detail_drawn;
+    long requested_detail_range;
 } sun;
 
 enum { FIXTURE_LIMIT = 2, FLASH_SLOT = 2, SPOT_SOURCES = 3, SPOT_LAYERS = 5 };
@@ -118,6 +122,10 @@ void modern_environment_dispose(void)
     if (environment.depth) glDeleteTextures(1, &environment.depth);
     if (environment.scene_depth) glDeleteTextures(1, &environment.scene_depth);
     if (environment.scene_fbo) glDeleteFramebuffers(1, &environment.scene_fbo);
+    if (environment.sample_depth) glDeleteTextures(1,&environment.sample_depth);
+    if (environment.sample_stencil) glDeleteTextures(1,&environment.sample_stencil);
+    if (environment.sample_fbo) glDeleteFramebuffers(1,&environment.sample_fbo);
+    if (environment.resolve_program) glDeleteProgram(environment.resolve_program);
     if (environment.caster) glDeleteProgram(environment.caster);
     if (environment.receiver) glDeleteProgram(environment.receiver);
     memset(&environment, 0, sizeof(environment));
@@ -202,6 +210,44 @@ static void environment_receiver_locations(GLuint program, struct environment_re
     }
 }
 
+/* The scene depth includes models drawn in front of the BSP. At a silhouette,
+   the other lane of a screen derivative can belong to the foreground model.
+   Depth is affine across a projected triangle. Use the neighbour closest in
+   depth on each axis. At a one-pixel opening both can be foreground,
+   so also check the parallel edge in the adjacent row or column. */
+static const char scene_receiver[] =
+    "#define SCENE_RECEIVER\n"
+    "vec3 scene_position(sampler2D scene, float d, mat4 camera, mat4 projection, vec4 viewport, int reversed, out vec3 normal){\n"
+    "    ivec2 p=ivec2(gl_FragCoord.xy), last=textureSize(scene,0)-1;\n"
+    "    vec2 back=d-vec2(texelFetch(scene,max(p-ivec2(1,0),ivec2(0)),0).r,\n"
+    "                     texelFetch(scene,max(p-ivec2(0,1),ivec2(0)),0).r);\n"
+    "    vec2 ahead=vec2(texelFetch(scene,min(p+ivec2(1,0),last),0).r,\n"
+    "                    texelFetch(scene,min(p+ivec2(0,1),last),0).r)-d;\n"
+    "    bvec2 use_back=lessThan(abs(back),abs(ahead)); vec2 slope=mix(ahead,back,use_back);\n"
+    "    if(any(lessThan(back*ahead,vec2(0)))){\n"
+    "        ivec2 step_xy=ivec2(use_back.x?-1:1,use_back.y?-1:1);\n"
+    "        float corner=texelFetch(scene,clamp(p+step_xy,ivec2(0),last),0).r;\n"
+    "        vec2 other=(corner-d-slope.yx*vec2(step_xy.yx))*vec2(step_xy);\n"
+    "        slope=mix(slope,other,bvec2(back.x*ahead.x<0. && abs(other.x)<abs(slope.x),back.y*ahead.y<0. && abs(other.y)<abs(slope.y)));\n"
+    "    }\n"
+    "    vec2 scale=vec2(projection[0][0],projection[1][1]);\n"
+    "    vec2 ndc=((gl_FragCoord.xy-viewport.xy)/viewport.zw*2.-1.)*vec2(1.,-1.);\n"
+    "    vec2 ray=(-ndc-projection[2].xy)/scale;\n"
+    "    float z=-projection[3][2]/(reversed!=0?(1.+projection[2][2])-d:d+projection[2][2]);\n"
+    "    vec2 n=slope*viewport.zw*scale*vec2(.5,-.5)*((reversed!=0?-z:z)/projection[3][2]);\n"
+    "    normal=normalize(mat3(camera)*vec3(n,1.-dot(n,ray)));\n"
+    "    return (camera*vec4(ray*z,z,1.)).xyz;\n"
+    "}\n"
+    "vec2 scene_shadow_gradient(vec3 normal,vec3 u,vec3 v,vec3 depth){\n"
+    "    vec3 vx=cross(v,normal), uy=cross(normal,u);\n"
+    "    float det=dot(u,vx);\n"
+    "    return abs(det)>1.e-12?vec2(dot(depth,vx),dot(depth,uy))/det:vec2(0);\n"
+    "}\n";
+
+static const char receiver_vertex[] =
+    "#version 330 core\n"
+    "void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2-1,0,1);}\n";
+
 static int environment_resources_for(int projector)
 {
     static const char caster_vertex[] =
@@ -218,9 +264,6 @@ static int environment_resources_for(int projector)
         "#version 330 core\n"
         "in vec2 texcoord; uniform sampler2D alpha_map; uniform int alpha_test;\n"
         "void main(){if(alpha_test!=0 && texture(alpha_map,texcoord).a<=127.0/255.0) discard;}\n";
-    static const char receiver_vertex[] =
-        "#version 330 core\n"
-        "void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(p*2-1,0,1);}\n";
     /* Rasterize the exit faces of the swept caster bounds. A visible receiver
        must lie between the camera and an exit face. This also holds when the
        camera is inside the volume, and each pixel is covered at most once. */
@@ -266,25 +309,20 @@ static int environment_resources_for(int projector)
         "void main(){\n"
         "float d=texelFetch(scene_depth,ivec2(gl_FragCoord.xy),0).r;\n"
         "if((reversed_depth!=0 && d<=0)||(reversed_depth==0 && d>=1)) discard;\n"
-        "vec2 xy=(gl_FragCoord.xy-viewport.xy)/viewport.zw; xy=vec2(xy.x*2-1,1-xy.y*2);\n"
-        "float z=-projection[3][2]/(reversed_depth!=0?(1+projection[2][2])-d:d+projection[2][2]);\n"
-        "vec3 view=vec3((-xy.x-projection[2][0])*z/projection[0][0],(-xy.y-projection[2][1])*z/projection[1][1],z);\n"
-        "vec3 world=(camera*vec4(view,1)).xyz; vec3 q=transpose(mat3(frame))*(world-frame[3].xyz)/radius;\n"
-        "vec2 uv=q.xy*0.5+0.5; float depth=0.5-0.5*q.z;\n"
-        "vec3 dx=dFdx(vec3(uv,depth)),dy=dFdy(vec3(uv,depth)); float det=dx.x*dy.y-dx.y*dy.x;\n"
-        "vec2 gradient=abs(det)>1.e-12?vec2(dx.z*dy.y-dy.z*dx.y,dx.x*dy.z-dy.x*dx.z)/det:vec2(0);\n"
-        "vec3 n=cross(dFdx(world),dFdy(world)); float nl=length(n);\n"
-        "if(any(greaterThan(abs(q.xy),vec2(1)))||q.z< -1||q.z>4||nl<1.e-12) discard;\n"
-        "if(dot(n,camera[3].xyz-world)<0.) n=-n;\n"
+        "vec3 normal; vec3 world=scene_position(scene_depth,d,camera,projection,viewport,reversed_depth,normal);\n"
+        "vec3 q=transpose(mat3(frame))*(world-frame[3].xyz)/radius;\n"
+        "if(any(greaterThan(abs(q.xy),vec2(1)))||q.z< -1||q.z>4) discard;\n"
         "#ifdef SUN\n"
-        "result=sun_light(world,n/nl,true,-z);\n"
+        "result=sun_light(world,normal,true,dot(camera[3].xyz-world,camera[2].xyz));\n"
         "#else\n"
+        "vec2 uv=q.xy*.5+.5; float depth=.5-.5*q.z;\n"
+        "vec2 gradient=scene_shadow_gradient(normal,frame[0].xyz,frame[1].xyz,-frame[2].xyz);\n"
         "float shadow=compare_at(uv,depth,gradient);\n"
         "if(soft!=0){vec2 size=vec2(textureSize(shadow_depth,0)), f=fract(uv*size-0.5), base=uv-f/size;\n"
         "shadow=mix(mix(compare_at(base,depth+dot(base-uv,gradient),gradient),compare_at(base+vec2(1,0)/size,depth+dot(base+vec2(1,0)/size-uv,gradient),gradient),f.x),\n"
         "mix(compare_at(base+vec2(0,1)/size,depth+dot(base+vec2(0,1)/size-uv,gradient),gradient),compare_at(base+1/size,depth+dot(base+1/size-uv,gradient),gradient),f.x),f.y);}\n"
         "float fade=clamp(1-q.z/4,0,1)*clamp(1+q.z*2,0,1);\n"
-        "float facing=max(dot(n/nl,-frame[2].xyz),0.);\n"
+        "float facing=max(dot(normal,-frame[2].xyz),0.);\n"
         "if(color.w==0.) shadow*=sun_fallback(world);\n"
         "result=vec4(mix(vec3(1),color.xyz,shadow*fade*facing),1);\n"
         "#endif\n}\n";
@@ -310,8 +348,9 @@ static int environment_resources_for(int projector)
     if (!environment.receiver)
     {
         const char version[] = "#version 330 core\n";
-        char source[sizeof(receiver_fragment)+sizeof(sun_coverage)];
+        char source[sizeof(receiver_fragment)+sizeof(sun_coverage)+sizeof(scene_receiver)];
         strcpy(source,version);
+        strcat(source,scene_receiver);
         strcat(source,sun_coverage);
         strcat(source,receiver_fragment+sizeof(version)-1);
         environment.receiver = environment_program(receiver_vertex,source);
@@ -332,10 +371,11 @@ static int environment_resources_for(int projector)
     {
         static const char sun_extensions[] =
             "#ifdef GL_ARB_texture_gather\n#extension GL_ARB_texture_gather : enable\n#define SUN_GATHER\n#endif\n#define SUN\n";
-        char source[sizeof(receiver_fragment)+sizeof(shadow_filter)+sizeof(sun_coverage)+sizeof(sun_lighting)+sizeof(sun_extensions)];
+        char source[sizeof(receiver_fragment)+sizeof(shadow_filter)+sizeof(sun_coverage)+sizeof(sun_lighting)+sizeof(sun_extensions)+sizeof(scene_receiver)];
         const char version[] = "#version 330 core\n";
         strcpy(source, version);
         strcat(source,sun_extensions);
+        strcat(source,scene_receiver);
         strcat(source,shadow_filter);
         strcat(source,sun_coverage);
         strcat(source,sun_lighting);
@@ -359,16 +399,113 @@ static int environment_resources(void)
     return environment_resources_for(0);
 }
 
+/* Hardware depth resolves can pick a model sample even when the stencil test
+   allows the level to receive a shadow at other samples of the same pixel.
+   Resolve a level sample once per view and share it among all projectors. */
+static int resolve_world_depth(int samples)
+{
+    static const char fragment[] =
+        "#version 430 core\n"
+        "uniform sampler2DMS depths; uniform usampler2DMS stencils;\n"
+        "uniform int samples; uniform vec4 offsets[8]; uniform float clear_depth;\n"
+        "void main(){ivec2 p=ivec2(gl_FragCoord.xy),last=textureSize(depths)-1;\n"
+        "    gl_FragDepth=clear_depth;\n"
+        "    for(int i=0;i<samples;i++){\n"
+        "        if((texelFetch(stencils,p,i).r&129u)!=128u) continue;\n"
+        "        float d=texelFetch(depths,p,i).r;\n"
+        "        vec2 back=d-vec2(texelFetch(depths,max(p-ivec2(1,0),ivec2(0)),i).r,\n"
+        "                         texelFetch(depths,max(p-ivec2(0,1),ivec2(0)),i).r);\n"
+        "        vec2 ahead=vec2(texelFetch(depths,min(p+ivec2(1,0),last),i).r,\n"
+        "                        texelFetch(depths,min(p+ivec2(0,1),last),i).r)-d;\n"
+        "        vec2 slope=mix(ahead,back,lessThan(abs(back),abs(ahead)));\n"
+        "        gl_FragDepth=d+dot(offsets[i].xy,slope); break;\n"
+        "    }}\n";
+    GLenum none = GL_NONE;
+    int width = environment.scene_size[0], height = environment.scene_size[1];
+    GLuint depth = 0, stencil = 0, program = environment.resolve_program;
+    int direct;
+    if (samples < 2 || samples > 8 || !create_resources()) return 0;
+    if (!program)
+    {
+        environment.resolve_program = program = environment_program(receiver_vertex,fragment);
+        if (!program) return 0;
+        glUseProgram(program);
+        environment.resolve_clear_depth = glGetUniformLocation(program,"clear_depth");
+        glUniform1i(glGetUniformLocation(program,"depths"),6);
+        glUniform1i(glGetUniformLocation(program,"stencils"),7);
+    }
+    glUseProgram(program);
+    direct = xgpu_gl_scene_sample_views(environment.destination, &depth, &stencil);
+    if (!direct && !environment.sample_depth)
+    {
+        glGenTextures(1,&environment.sample_depth);
+        glActiveTexture(GL_TEXTURE6);
+        glBindTexture(GL_TEXTURE_2D_MULTISAMPLE,environment.sample_depth);
+        glTexStorage2DMultisample(GL_TEXTURE_2D_MULTISAMPLE,samples,environment.scene_format,width,height,GL_TRUE);
+        glGenTextures(1,&environment.sample_stencil);
+        glTextureView(environment.sample_stencil,GL_TEXTURE_2D_MULTISAMPLE,environment.sample_depth,environment.scene_format,0,1,0,1);
+        glActiveTexture(GL_TEXTURE7);
+        glBindTexture(GL_TEXTURE_2D_MULTISAMPLE,environment.sample_stencil);
+        glTexParameteri(GL_TEXTURE_2D_MULTISAMPLE,GL_DEPTH_STENCIL_TEXTURE_MODE,GL_STENCIL_INDEX);
+        if (!environment.sample_fbo) glGenFramebuffers(1,&environment.sample_fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER,environment.sample_fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_STENCIL_ATTACHMENT,GL_TEXTURE_2D_MULTISAMPLE,environment.sample_depth,0);
+        glDrawBuffers(1,&none); glReadBuffer(GL_NONE);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE) return 0;
+    }
+    if (environment.offsets_samples != samples)
+    {
+        float offsets[8][4] = {{0}};
+        int i;
+        glBindFramebuffer(GL_FRAMEBUFFER, environment.destination);
+        for (i=0;i<samples;i++)
+        {
+            glGetMultisamplefv(GL_SAMPLE_POSITION,i,offsets[i]);
+            offsets[i][0]=.5f-offsets[i][0];
+            offsets[i][1]=.5f-offsets[i][1];
+        }
+        glUniform4fv(glGetUniformLocation(program,"offsets[0]"),samples,offsets[0]);
+        glUniform1i(glGetUniformLocation(program,"samples"),samples);
+        environment.offsets_samples = samples;
+    }
+    glDisable(GL_SCISSOR_TEST);
+    if (!direct)
+    {
+        depth = environment.sample_depth;
+        stencil = environment.sample_stencil;
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,environment.sample_fbo);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,environment.destination);
+        glBlitFramebuffer(0,0,width,height,0,0,width,height,GL_DEPTH_BUFFER_BIT|GL_STENCIL_BUFFER_BIT,GL_NEAREST);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER,environment.scene_fbo);
+    glBindTextures(6,1,&depth); glBindSampler(6,0);
+    glBindTextures(7,1,&stencil); glBindSampler(7,0);
+    glViewport(0,0,width,height);
+    glDisable(GL_CULL_FACE); glDisable(GL_POLYGON_OFFSET_FILL); glDisable(GL_STENCIL_TEST);
+    glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
+    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_ALWAYS); glDepthMask(GL_TRUE); glDepthRange(0,1);
+    glUniform1f(environment.resolve_clear_depth,xgpu_reversed_depth?0.f:1.f);
+    glBindVertexArray(vao); glDrawArrays(GL_TRIANGLES,0,3);
+    return glGetError()==GL_NO_ERROR;
+}
+
 static int environment_snapshot(void)
 {
     int size[2];
     GLenum format;
     GLuint source;
-    if (!xgpu_gl_scene_target(&environment.destination, size, &format, &source, environment.viewport, environment.pixel_center)) return 0;
+    int samples = xgpu_gl_scene_target(&environment.destination, size, &format, &source, environment.viewport, environment.pixel_center);
+    if (!samples) return 0;
     environment.multisampled_depth = source == 0;
-    if (size[0] != environment.scene_size[0] || size[1] != environment.scene_size[1] || format != environment.scene_format)
+    if (size[0] != environment.scene_size[0] || size[1] != environment.scene_size[1] || format != environment.scene_format || samples != environment.sample_count)
     {
         if (environment.scene_depth) glDeleteTextures(1, &environment.scene_depth);
+        if (environment.sample_stencil) glDeleteTextures(1,&environment.sample_stencil);
+        if (environment.sample_depth) glDeleteTextures(1,&environment.sample_depth);
+        environment.sample_depth = environment.sample_stencil = 0;
+        environment.sample_count = samples;
+        environment.offsets_samples = 0;
+        environment.resolve_unavailable = 0;
         environment.scene_depth = 0;
         sun.checked_receiver_target = environment.checked_handoff_target = 0;
         environment.verified_copy_source = 0;
@@ -416,6 +553,19 @@ static int environment_snapshot(void)
     { GLenum none = GL_NONE; glDrawBuffers(1, &none); }
     glReadBuffer(GL_NONE);
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) return 0;
+    if (samples > 1 && !environment.resolve_unavailable)
+    {
+        if (resolve_world_depth(samples))
+        {
+            environment.copied = 1;
+            return 1;
+        }
+        /* A driver may refuse the stencil view. Keep the original depth
+           blit for this target and retry when the format or samples change. */
+        environment.resolve_unavailable = 1;
+        glGetError();
+        glBindFramebuffer(GL_FRAMEBUFFER, environment.scene_fbo);
+    }
     glDisable(GL_SCISSOR_TEST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, environment.destination);
     glBlitFramebuffer(0,0,size[0],size[1],0,0,size[0],size[1],GL_DEPTH_BUFFER_BIT,GL_NEAREST);
@@ -500,7 +650,12 @@ static int environment_draw_depth(GLuint target)
     {
         glBindFramebuffer(GL_FRAMEBUFFER, target);
         int depth_size = spots.rendering ? spots.size : environment.size;
-        glViewport(sun.drawing_detail*depth_size,0,depth_size,depth_size);
+        if (sun.detail_scale > 1 && sun.drawing_detail == 1)
+            glViewport(depth_size,0,depth_size*sun.detail_scale,depth_size*sun.detail_scale);
+        else if (sun.detail_scale > 1 && sun.drawing_detail == 2)
+            glViewport(0,depth_size,depth_size,depth_size);
+        else
+            glViewport(sun.drawing_detail*depth_size,0,depth_size,depth_size);
         glClipControl(GL_LOWER_LEFT,GL_ZERO_TO_ONE);
         glDisable(GL_SCISSOR_TEST); glDisable(GL_STENCIL_TEST); glDisable(GL_BLEND);
         glDisable(GL_CULL_FACE); glDisable(GL_POLYGON_OFFSET_FILL);
@@ -523,7 +678,8 @@ static int environment_draw_depth(GLuint target)
             int mesh=draws[draw].mesh;
             if (sun.writing && !(sun.surface_tiles[draw] & (sun.drawing_far ? SUN_TILE_FAR : SUN_TILE_NEAR))) continue;
             if (sun.drawing_detail && !(draws[draw].sun_detail & sun.drawing_detail)) continue;
-            if (sun.projecting && !sun.writing && !sun.drawing_far && (draws[draw].sun_detail & 4)) continue;
+            if (sun.projecting && !sun.writing && !sun.drawing_far && (draws[draw].sun_detail & 4) &&
+                !(sun.drawing_detail == 1 && sun.detail_scale > 1)) continue;
             bind_caster_draw(draw, &previous, bones, uv, alpha);
             if (sun.writing)
             {
@@ -674,7 +830,9 @@ int modern_environment_end(int complete, const float camera[16], const float pro
     return success;
 }
 
-static int sun_depth_resources(void)
+static void sun_prepare_detail_range(long range);
+
+static int sun_depth_resources(long detail_range)
 {
     if (sun.size != environment.size || !sun.static_depth || !sun.object_depth)
     {
@@ -686,9 +844,37 @@ static int sun_depth_resources(void)
         for (sun.atlas_tiles=3; sun.atlas_tiles>0; sun.atlas_tiles--)
             if (environment_resize_texture(&sun.object_depth,&sun.object_fbo,sun.atlas_tiles*environment.size,environment.size,0)) break;
         if (!sun.atlas_tiles) return 0;
+        sun.detail_scale = 1;
         sun.size = environment.size;
+        sun_prepare_detail_range(detail_range);
     }
     return 1;
+}
+
+/* The normal atlas holds wide, radial and player depth side by side. For a
+   wider radial projection, stack wide and player in the first column and
+   devote the remaining square to detail at the same texel density. */
+static void sun_prepare_detail_range(long range)
+{
+    GLint max_texture, viewport[2];
+    int scale;
+    if (range < 8 || range > 20 || range % 4 != 0) return;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE,&max_texture);
+    glGetIntegerv(GL_MAX_VIEWPORT_DIMS,viewport);
+    for (scale=(int)range/4; scale>1; scale--)
+    {
+        int width = (scale+1)*sun.size, height = scale*sun.size;
+        if (width > max_texture || height > viewport[0] || height > viewport[1]) continue;
+        if (!environment_resize_texture(&sun.object_depth,&sun.object_fbo,width,height,0)) continue;
+        sun.detail_scale = scale;
+        sun.atlas_tiles = 3;
+        sun.object_checked = 0;
+        break;
+    }
+    if (sun.atlas_tiles > 1)
+        platform_log("GPU: sun shadow detail range %d world units (requested %ld)",4*sun.detail_scale,range);
+    else
+        platform_log("GPU: object detail tile unavailable at %d; using the wide sun map",sun.size);
 }
 
 /* Only map preparation calls this. Gameplay can keep using near sunlight
@@ -727,12 +913,14 @@ float modern_environment_sun_outer_radius(float near_radius)
 }
 
 /* Return the dirty BSP tiles, SUN_TILES_CACHED on a hit, or zero on failure. */
-int modern_environment_sun_begin(const float frame[16], const float far_origin[3], float radius, const float region[16], const float detail[2], float detail_radius, const float eye[3], const float close[4], int reusable, int sky, int soft)
+int modern_environment_sun_begin(const float frame[16], const float far_origin[3], float radius, const float region[16], const float detail[2], float *object_detail_radius, const float eye[3], const float close[4], int reusable, int sky, int soft)
 {
+    float detail_radius;
     if (drawing || !xgpu_gl_ready()) return 0;
     sun.projecting = 1;
     if (!environment_resources()) goto fail;
-    if (!sun_depth_resources()) goto fail;
+    if (!sun_depth_resources(sun.requested_detail_range)) goto fail;
+    *object_detail_radius = detail_radius = 4.f*sun.detail_scale;
     memcpy(environment.frame,frame,sizeof(environment.frame));
     environment.radius = radius;
     environment.soft = soft;
@@ -746,6 +934,8 @@ int modern_environment_sun_begin(const float frame[16], const float far_origin[3
     /* Leave a texel border for snapped centres and the Soft filter. */
     detail_radius *= 1.02f;
     memcpy(sun.region,region,sizeof(sun.region));
+    /* The last region vector carries the far offset in xy and the radial tile scale in z. */
+    sun.region[14] = (float)sun.detail_scale;
     int required = SUN_TILE_NEAR;
     if (sky != sun.sky || radius != sun.radius) sun.valid = 0;
     sun.valid &= reusable;
@@ -773,7 +963,7 @@ int modern_environment_sun_begin(const float frame[16], const float far_origin[3
     sun.close[3] = close[3];
     if (close[2] > 0.f && sun.atlas_tiles==3)
         sun_fit_tile(sun.close_frame,sun.close,frame,radius,close,close[2]);
-    sun.detail[3] = 1.f/(float)sun.atlas_tiles;
+    sun.detail[3] = 1.f/(float)(sun.detail_scale > 1 ? sun.detail_scale+1 : sun.atlas_tiles);
     sun.writing = required & ~sun.valid;
     if (!sun.writing) return SUN_TILES_CACHED;
     sun.sky=sky;

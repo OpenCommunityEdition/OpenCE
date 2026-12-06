@@ -40,6 +40,7 @@
 #include "rasterizer/rasterizer_console_vars.h"
 
 extern char const *config_string(char const *name);
+extern long config_integer(char const *name);
 extern short custom_edition_part_palette(struct vertex_buffer const *, byte const **);
 extern short mcc_cache_part_palette(void const *, byte const **);
 
@@ -934,7 +935,7 @@ int modern_shadows_prepare_loaded_map(void)
     if (sunlight) sun_classify_surfaces();
     if (fixtures) prepare_fixture_patches();
     modern_shadow_preload(sunlight, config_boolean("display.environment_distant_sun"),
-        fixtures, config_boolean("display.flashlight_shadows"));
+        fixtures, config_boolean("display.flashlight_shadows"), config_integer("display.sun_shadow_detail_range"));
     return TRUE;
 }
 

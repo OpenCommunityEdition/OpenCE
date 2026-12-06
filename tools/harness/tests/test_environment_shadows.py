@@ -71,7 +71,7 @@ def test_environmental_model_gpu_resource_lifecycle():
     code += source[source.index('struct environment_receiver_uniforms'):source.index('static GLuint environment_program')]
     code += '\n'.join(function(source, n) for n in (
         'modern_environment_window', 'sun_release_far', 'modern_environment_dispose',
-        'environment_resize_texture', 'sun_prepare_far', 'modern_environment_sun_outer_radius',
+        'environment_resize_texture', 'sun_prepare_detail_range', 'sun_depth_resources', 'sun_prepare_far', 'modern_environment_sun_outer_radius',
         'modern_environment_model_clear', 'modern_environment_model_active',
         'modern_environment_model_reuse', 'environment_model_resources', 'modern_environment_model_begin',
         'modern_environment_model_end', 'sun_fit_tile', 'modern_environment_sun_begin',

@@ -28,7 +28,7 @@ struct xgpu_text;
 void modern_spot_emit(struct xgpu_text *text);
 int modern_shadows_sun_casters(void);
 enum { SUN_TILE_NEAR = 1, SUN_TILE_FAR = 2, SUN_TILES_CACHED = 4 };
-int modern_environment_sun_begin(const float frame[16], const float far_origin[3], float radius, const float region[16], const float detail[2], float detail_radius, const float eye[3], const float close[4], int reusable, int sky, int soft);
+int modern_environment_sun_begin(const float frame[16], const float far_origin[3], float radius, const float region[16], const float detail[2], float *object_detail_radius, const float eye[3], const float close[4], int reusable, int sky, int soft);
 float modern_environment_sun_outer_radius(float near_radius);
 void modern_environment_sun_detail_caster(int eligible);
 int modern_environment_sun_interior(const float frame[16], float radius);
@@ -94,7 +94,7 @@ int modern_shadow_draw(int mesh, const float *matrices, int node_count,
 	const void *alpha_texture, const float uv_transform[8], int views);
 int modern_shadow_begin(int slot, const float position[3], float radius, int soft, int ground_grenade);
 int modern_shadow_end(void);
-void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam);
+void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam, long sun_detail_range);
 void modern_shadow_change_bsp(void);
 void modern_environment_invalidate_static(void);
 void modern_shadow_dispose(void);
