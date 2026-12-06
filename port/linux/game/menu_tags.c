@@ -49,6 +49,7 @@ menu gets FRIENDLY FIRE too.
 #include "networking/network_game_manager.h"
 #include "game/game_engine.h"
 #include "game_modes.h"
+#include "menu_switch.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -77,8 +78,11 @@ char const *ui_widget_event_handler_function_name(long function_index);
 void menu_tags_loaded(char const *map_name);
 void menu_tags_unloaded(void);
 char const *pc_menus_root_name(void);
+char const *menu_tags_main_menu_name(void);
+boolean menu_tags_pc_chosen(void);
 char const *pc_menu_function_name(long function_index);
 char const *pc_menu_game_data_input_name(long function_index);
+boolean pc_menu_custom_reticle_size(char *value, char *label, unsigned int capacity);
 boolean pc_menu_tag(long tag_index);
 boolean pc_menu_frame_placement(struct bitmap_data const *bitmap, short *x, short *y, short *width, short *height);
 
@@ -452,6 +456,7 @@ static char const *const port_game_data_input_names[] =
 	"port map vote update",
 	/* (HDR Calibration's patterns, drawn by the renderer) */
 	"port hdr calibration",
+	"port shadow rows",
 };
 
 static struct
@@ -825,6 +830,14 @@ static long spinner_split(struct halo_menu_widget const *widget, boolean values,
 	long widths[MAXIMUM_STRINGS], heights[MAXIMUM_STRINGS];
 	long added, index;
 
+	if (widget->setting && !strcmp(widget->setting, "display.reticle_scale") && count < MAXIMUM_STRINGS)
+	{
+		char value[24], label[24];
+
+		if (pc_menu_custom_reticle_size(value, label, sizeof(value)))
+			count += split(values ? value : label, pieces + count);
+		return count;
+	}
 	if (widget->setting && (!strcmp(widget->setting, "audio.output_device") ||
 		!strcmp(widget->setting, "audio.input_device")))
 	{
@@ -2630,8 +2643,9 @@ static boolean network_coop_campaign_map(void)
 }
 
 /* whether display.menus asks for the PC version's menus: "pc" in any case
-(a value neither "pc" nor "xbox" is said once in the log, and is the Xbox's) */
-static boolean menus_pc_chosen(void)
+(a value neither "pc" nor "xbox" is said once in the log, and is the Xbox's;
+menu_switch.c's too) */
+boolean menu_tags_pc_chosen(void)
 {
 	static boolean said;
 	char const *value = config_string("display.menus");
@@ -2674,6 +2688,7 @@ void menu_tags_loaded(
 	boolean game_map = strcmp(map_name, "ui") != 0;
 	boolean campaign = game_map && full_screen_campaign_map();
 	boolean coop = game_map && network_coop_campaign_map();
+	boolean pc_menus = menu_switch_pc_for_map(!game_map);
 
 	/* MCC owns its pause menus and uses these native Settings screens.
 	Do not patch embedded MCC campaign widgets. */
@@ -2690,7 +2705,7 @@ void menu_tags_loaded(
 	campaign's too, single player's or network co-op's, which also gets
 	FRIENDLY FIRE) */
 	if ((game_map && tag_loaded('Soul', MULTIPLAYER_COLLECTION) == NONE && !campaign) ||
-		!menus_pc_chosen())
+		!pc_menus)
 	{
 		return;
 	}
@@ -2880,6 +2895,14 @@ char const *pc_menus_root_name(
 		}
 		platform_log("menus: debug.menu_open: there is no widget named %s", open);
 	}
+	return menu_tags_main_menu_name();
+}
+
+/* the main menu's screen: the PC version's, when they are there, else the
+Xbox's */
+char const *menu_tags_main_menu_name(
+	void)
+{
 	return menu_tags.loaded && menu_tags.root[0] ? menu_tags.root : "ui\\shell\\main_menu\\main_menu";
 }
 

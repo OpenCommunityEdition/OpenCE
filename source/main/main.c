@@ -382,10 +382,9 @@ symbols in this file:
 #include "network_coop.h"
 #include "coop_scripts.h" /* port: port/linux/game/coop_scripts.c */
 #include "network_voice.h" /* port: port/linux/game/network_voice.c */
+#include "talking_timer.h" /* port: port/linux/game/talking_timer.c */
 #include "network_chat.h" /* port: port/linux/game/network_chat.c */
-#include "network_aim_assist.h" /* port: port/linux/game/network_aim_assist.c */
-#include "network_shield_effects.h" /* port: port/linux/game/network_shield_effects.c */
-#include "network_riding_map.h" /* port: port/linux/game/network_riding_map.c */
+#include "network_host_policy.h" /* port: port/linux/game/network_host_policy.c */
 #include "map_share.h" /* port: port/linux/game/map_share.c */
 #include "profile_sections.h" /* port: port/linux/include/profile_sections.h */
 #ifdef HALO_PROFILE
@@ -3723,12 +3722,11 @@ static boolean main_loop_iteration(
 			server_update(main_globals.main_menu_scenario_loaded, main_globals.seconds_elapsed);
 			/* port: voice chat, in the lobby and in game (port/linux/game/network_voice.c) */
 			network_voice_update();
-			/* port: apply and replicate the host's mouse aim-assist policy. */
-			network_aim_assist_update();
-			/* port: the host's shield effects, for every machine (port/linux/game/network_shield_effects.c) */
-			network_shield_effects_update();
-			/* port: the map's riding choice, for every machine (port/linux/game/network_riding_map.c) */
-			network_riding_map_update();
+			/* port: the talking timer (port/linux/game/talking_timer.c) */
+			talking_timer_update();
+			/* port: replicate host policies (aim assist, shield effects, riding)
+			(port/linux/game/network_host_policy.c) */
+			network_host_policy_update();
 			/* port: map sharing, in the lobby and in game (port/linux/game/map_share.c) */
 			map_share_update();
 			/* port: network games' text chat (port/linux/game/network_chat.c) */

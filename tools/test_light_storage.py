@@ -79,8 +79,8 @@ static void csmemset(void *destination, int value, unsigned long bytes) {
     while (bytes--) *out++ = (unsigned char)value;
 }
 '''
-    forget = function(partitions, 'cluster_partition_port_forget')
-    owner += forget
+    owner += function(partitions, 'cluster_partition_port_cluster_changed')
+    owner += function(partitions, 'cluster_partition_port_forget')
     owner += function(partitions, 'cluster_partition_new')
     owner += '''
 void initialize_partition(void) {
@@ -125,8 +125,8 @@ void _start(void) {
             for legacy in ((False, True) if windows and lto else (False,)):
                 fallback = fallbacks
                 if legacy:
-                    fallback = re.sub(r'^HALO_COMMON\(light_cluster_partition,[^\n]+\n?', '', fallback, flags=re.M)
-                    fallback = 'HALO_COMMON(light_cluster_partition, 12);\n' + fallback
+                    fallback = ('HALO_COMMON(light_cluster_partition, 12);\n'
+                                'HALO_COMMON(light_data, 4);\n')
                 (work / 'fallback.c').write_text(macro + fallback + '\n')
                 executable = work / ('probe.exe' if windows else 'probe')
                 abi = ['--target=i686-pc-windows-msvc'] if windows else ['-m32']

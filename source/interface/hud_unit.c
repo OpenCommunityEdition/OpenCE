@@ -67,6 +67,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "mcc_hud_draw.h" /* port: port/linux/game/mcc_hud_draw.h */
+#include "custom_edition_hud_scale.h" /* port: port/linux/game/custom_edition_hud_scale.c */
 #include "cseries/cseries.h"
 #include "cseries/errors.h"
 #include "cutscene/cinematics.h"
@@ -654,8 +655,11 @@ void hud_render_damage_indicators(
 		byte damage_indicators[NUMBER_OF_HUD_DAMAGE_INDICATOR_DIRECTIONS];
 		short direction;
 
-		/* port: an MCC map's indicator bitmap's own scale (mcc_hud.c) */
+		/* port: an MCC map's indicator bitmap's own scale (mcc_hud.c), or
+		a Custom Edition map's Halo PC high resolution one
+		(custom_edition_hud_scale.c) */
 		scale *= mcc_hud_bitmap_scale(definition->indicator_bitmap.index);
+		scale *= custom_edition_hud_bitmap_scale(definition->indicator_bitmap.index);
 
 		player_effect_get_damage_indicators(
 			local_player_index,

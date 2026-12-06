@@ -36,6 +36,45 @@ typedef int boolean;
 """
 
 
+def test_gamepad_appearance_rows_follow_detection_and_connection(tmp_path):
+    source = read("port/linux/game/custom_edition_menu_gamepad.inl")
+    constants = "\n".join(line for line in source.splitlines() if line.startswith("#define GP_"))
+    code = COMMON + constants + r"""
+#define CONTROLLER_REMAP_ACTIONS 1
+static int pad_action_groups[1], connected, bumper;
+static struct { int value; } gp_options[GP_OPTIONS];
+static struct { short page, group, count[2], rows[2][GP_MAXIMUM_ROWS]; } gp;
+static short gp_style_option(void) { return GP_STYLE_FIRST; }
+static int gp_bumper_visible(void) { return bumper; }
+static int dualsense_connected(void) { return connected; }
+""" + function(source, "gp_add") + function(source, "gp_rows_build") + r"""
+int main(void) {
+    short automatic, i;
+    gp.page = 2;
+    for (automatic = 0; automatic <= 1; automatic++)
+        for (connected = 0; connected <= 1; connected++)
+            for (bumper = 0; bumper <= 1; bumper++) {
+                gp_options[GP_AUTO_DETECT].value = automatic;
+                gp_rows_build();
+                i = 0;
+                assert(gp.rows[0][i++] == GP_AUTO_DETECT);
+                if (automatic) assert(gp.rows[0][i++] == GP_KEYBOARD_GLYPHS);
+                assert(gp.rows[0][i++] == GP_MENU_GLYPHS);
+                assert(gp.rows[0][i++] == GP_STYLE_FIRST);
+                if (bumper) assert(gp.rows[0][i++] == GP_BUMPER);
+                if (connected) {
+                    assert(gp.rows[0][i++] == GP_ADAPTIVE_TRIGGERS);
+                    assert(gp.rows[0][i++] == GP_TRIGGER_STRENGTH);
+                    assert(gp.rows[0][i++] == GP_LIGHTBAR);
+                }
+                assert(gp.count[0] == i && gp.count[1] == 0);
+            }
+    return 0;
+}
+"""
+    compile_run(tmp_path, code)
+
+
 def test_pause_center_uses_drawn_pieces_and_rows(tmp_path):
     source = read("port/linux/game/custom_edition_menu_tags.inl")
     code = COMMON + r"""
@@ -83,7 +122,8 @@ int main(void)
 def test_texture_coordinates_follow_pixels_not_active_map(tmp_path):
     source = read("port/linux/src/xbox_textures.c")
     metadata = source[source.index("struct custom_edition_texels\n"):
-        source.index("static void upload(", source.index("struct custom_edition_texels\n"))]
+        source.index("void halo_custom_edition_texels_forget(")]
+    metadata += function(source, "halo_custom_edition_texels_forget")
     code = COMMON + r"""
 typedef unsigned long DWORD;
 typedef unsigned int GLuint, GLenum;

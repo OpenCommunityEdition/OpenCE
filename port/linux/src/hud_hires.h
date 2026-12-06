@@ -82,7 +82,7 @@ long hud_hires_override_find(unsigned long address, unsigned long width, unsigne
 /* its GL texture (decoded and uploaded, mipmapped, on first use; 0 if it
 could not be), and the number of its mip levels */
 unsigned int hud_hires_override_texture(long asset, unsigned long *levels);
-/* a GL texture drawn from an 8-bit RGBA PNG (as the tools write them), with
+/* a GL texture drawn from an 8-bit RGB/RGBA PNG (as the tools write them), with
 all its mip levels, and their number; 0 if it could not be */
 unsigned int hud_hires_png_texture(const void *png, unsigned long size, unsigned long *levels);
 /* the HUD's textures for a map's bitmaps (port/linux/game/hud_hires_tags.c),
@@ -107,5 +107,8 @@ int hud_hires_override_point_threshold(long asset);
 long hud_hires_upscale_at(unsigned long address, long width, long height);
 unsigned int hud_hires_upscale_texture(const unsigned char *bgra, unsigned long width,
 	unsigned long height, long kind, unsigned long *levels);
+/* a texture hud_hires_upscale_texture gave no longer used by its texture
+(kept for the same pixels again: hud_hires.c) */
+void hud_hires_upscale_release(unsigned int texture);
 
 #endif

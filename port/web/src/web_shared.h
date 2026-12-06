@@ -41,7 +41,8 @@ enum
 	/* the page's: the button the player chose in the dialog the game asked
 	for (platform_ask: web_library.js's web_js_ask), -1 while it waits */
 	_web_answer = 49,
-	WEB_SHARED_WORDS = 50,
+	_web_has_touchscreen = 50, /* the page's touchscreen capability */
+	WEB_SHARED_WORDS = 51,
 };
 
 #define WEB_TOUCH_INPUTS 17

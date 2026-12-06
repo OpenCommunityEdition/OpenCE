@@ -74,6 +74,7 @@ boolean biped_riding_uncarried_write(long biped_index, real_vector3d *offset, re
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "plasma_lighting.h"
 
 /* ---------- constants */
 
@@ -658,6 +659,7 @@ void render_interpolation_frame_begin(void)
 void render_interpolation_frame_end(void)
 {
 	interpolation_rendering = FALSE;
+	plasma_lighting_frame_end();
 	interpolation_drawing = FALSE;
 }
 

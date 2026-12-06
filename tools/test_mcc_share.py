@@ -6,12 +6,12 @@ import subprocess
 import sys
 
 import pytest
-from mcc_test_support import compile_tool
+from mcc_test_support import ZLIB_FLAGS, compile_tool, compile_zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 GAME = ROOT / "port/linux/game"
 SOURCES = [ROOT / "tools/tests/mcc_share_session.c", GAME / "mcc_share_stage.c", GAME / "mcc_share_session.c",
-           GAME / "mcc_share_list.c", GAME / "mcc_share_rules.c", GAME / "mcc_package.c", GAME / "mcc_sha256.c",
+           GAME / "mcc_share_list.c", GAME / "mcc_share_rules.c", GAME / "mcc_package.c", ROOT / "port/linux/src/sha256.c",
            ROOT / "port/linux/src/posix_mcc_share.c"]
 CASES = ["list", "admit", "manifest", "redirect", "stage_cancel", "stage_hash_and_size", "stage_exists",
          "stage_install", "stage_race", "stage_move_failure", "stage_names", "transfer", "rate", "cancel",
@@ -25,12 +25,15 @@ CASES = ["list", "admit", "manifest", "redirect", "stage_cancel", "stage_hash_an
          "reuse_missing", "reuse_backpressure", "have_fields", "done_expired", "done_cancelled",
          "verify_success", "verify_recheck", "verify_heartbeat", "verify_cancel", "verify_disconnect", "verify_timeout",
          "verify_refused", "verify_invalid", "verify_metadata_failure", "verify_receipt_failure",
-         "verify_install_failure", "verify_bind_failure", "window", "hashed_elsewhere", "hashed_elsewhere_fails"]
+         "verify_install_failure", "verify_bind_failure", "window", "hashed_elsewhere", "hashed_elsewhere_fails",
+         "compress_transfer", "compress_incompressible", "compress_v1_host_fallback", "compress_v1_client_fallback",
+         "compress_disabled", "compress_enabled_after_begin", "compress_host_declines", "compress_zip_bomb", "compress_hostile"]
 
 
 @pytest.fixture(scope="module")
 def share_tool(tmp_path_factory):
-    return compile_tool(tmp_path_factory.mktemp("mcc-share-session"), SOURCES)
+    work = tmp_path_factory.mktemp("mcc-share-session")
+    return compile_tool(work, [*SOURCES, *compile_zlib(work)], extra_flags=ZLIB_FLAGS)
 
 
 def run_case(exe, case, work):
@@ -86,6 +89,11 @@ def test_share(share_tool, tmp_path, case):
     # a file hashed elsewhere is waited for, and its digest taken
     ("                if (!status) return;\n                transfer->hash_job_active=0;",
      "                transfer->hash_job_active=0;", "hashed_elsewhere"),
+    # zip-bomb and unnegotiated compressed chunk defenses must catch faults
+    ("if (rc!=Z_STREAM_END || strm.avail_in!=0 || strm.total_out!=expected) {",
+     "if (0 && (rc!=Z_STREAM_END || strm.avail_in!=0 || strm.total_out!=expected)) {", "compress_zip_bomb"),
+    ("if (!(share->peer_codecs & MCC_SHARE_CODEC_ZLIB) ||",
+     "if (0 ||", "compress_hostile"),
 ])
 def test_negative_controls(tmp_path, before, after, case):
     """Each selected check must detect its intended fault in the real code."""
@@ -100,10 +108,10 @@ def test_negative_controls(tmp_path, before, after, case):
     for source in SOURCES:
         if source in changed:
             replaced = tmp_path / ("changed_" + source.name)
-            replaced.write_text(changed[source])
+            replaced.write_text(changed[source].replace("../../third_party/zlib/zlib_prefixed.h", "zlib_prefixed.h"))
             source = replaced
         sources.append(source)
-    exe = compile_tool(tmp_path, sources)
+    exe = compile_tool(tmp_path, [*sources, *compile_zlib(tmp_path)], extra_flags=ZLIB_FLAGS)
     result = run_case(exe, case, tmp_path / "work")
     assert result.returncode == 1, result.stderr
 
@@ -115,9 +123,11 @@ def test_sanitized(tmp_path):
     clang = shutil.which("clang")
     assert clang, "clang is required for the Linux security checks"
     exe = tmp_path / "sanitized"
+    zlib_objs = compile_zlib(tmp_path)
     result = subprocess.run([clang, "-D_GNU_SOURCE", "-std=gnu89", "-g", "-O1", "-Wall", "-Wextra", "-Werror",
                              "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
-                             "-I", str(GAME), *map(str, SOURCES), "-o", str(exe)], capture_output=True, text=True)
+                             "-I", str(GAME), *ZLIB_FLAGS, *map(str, SOURCES), *map(str, zlib_objs),
+                             "-o", str(exe)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     for case in CASES:
         run = run_case(exe, case, tmp_path / ("work-" + case))

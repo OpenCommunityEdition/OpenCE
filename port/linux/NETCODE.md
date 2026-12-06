@@ -350,7 +350,7 @@ host takes a client's hits, Discord user and readiness only over its
 connection, and the host answers each machine's datagrams where they come
 from, so that a second copy of the game on one computer, on a port of its
 own, plays too; version 32 sends the host's mouse aim assist policy
-(distributed message 90, `network_aim_assist.c`), which a client must not
+(distributed message 90, `network_host_policy.c`), which a client must not
 ignore, and has a client's input say whether its player plays co-op with
 friendly fire; version 33 sends with the game's settings whether co-op's
 players hurt their AI allies (Server Setup's ALLY FRIENDLY FIRE: the host
@@ -373,7 +373,7 @@ in an Infection game the host sends its round in the game type's state
 (`struct distributed_infection_state`: each player's role and score, the
 round's phase and winner) in place of Slayer's, which each client checks whole
 before taking it. Then version 36 sends the host's shield effects (distributed
-message 91, `network_shield_effects.c`: the shield glow, its Light Show reach
+message 91, `network_host_policy.c`: the shield glow, its Light Show reach
 and the overshield effect, Server Setup's SHIELD EFFECTS), which every client
 draws in place of its player's own, so that a build that would draw its own
 cannot join. Then version 37 sends with a game's LAN advertisement (the fourth
@@ -699,7 +699,7 @@ The host's AIM ASSIST option in Player Options defaults to ALLOWED.
 BLOCK M+KB overrides optional mouse magnetism on every machine, including
 the host. Aiming with the controller or touch retains its existing behavior;
 the player's saved preference and the bullets' autoaim are unchanged.
-`network_aim_assist.c` sends the policy reliably on client ready and on
+`network_host_policy.c` sends the policy reliably on client ready and on
 change. Clients take it only from the host and default to blocked until it
 arrives. This adds distributed message 90; network version 32 requires
 matching builds so an older client cannot silently ignore the rule.
@@ -853,8 +853,16 @@ its name alone beside it, has its name given back as the map lists find it.
   download's pieces) no faster than `network.map_share_upload` (the host,
   1024 KB/s) or `network.map_seed_upload` (a player, 256 KB/s), round all
   its connections a 16 KiB block at a time, so that the game's own traffic
-  keeps the rest of the upload; `network.map_seed = false` sends none. A
-  player that has downloaded the map sends it on at once.
+  keeps the rest of the upload; `network.map_seed = false` sends none. When
+  both peers have `network.map_share_compress` enabled, each sends an additive
+  `_frame_capabilities` (`10`) frame advertising the `zlib` codec right after
+  `_frame_hello` on `MHS1` v1 connections; senders compress at most one `256 KiB`
+  piece per frame with `zlib -3` and stream it in `16 KiB` slices via
+  `_frame_block_compressed` (`11`), falling back cleanly to raw `_frame_block`
+  for incompressible pieces or unpatched V1 peers (which silently ignore unknown
+  frame types). Compressed pieces are strictly bounded on inflate before the
+  existing BLAKE2b-256 piece check. A player that has downloaded the map sends it
+  on at once.
 - **Connections.** A machine takes up to 24 connections, of which 15 others
   made (the rest are kept for its own download's), four from one address,
   eight at once that have not said hello (the oldest makes way); a
@@ -926,6 +934,16 @@ header is 12 bytes, including its checkpoint epoch.
   page. The full offer has at most 168 entries, each with kind, a 128-byte path
   buffer, size and SHA-256. Exactly one map is required. `CHUNK` requests up to
   3072 bytes; the client window is 16 and the host supports four transfers.
+  When both peers have `network.map_share_compress` enabled, the joiner sends an
+  additive `CAPS` request (`MCC_SHARE_OP_CAPS = 5`, advertising the `zlib` codec)
+  after receiving the complete manifest and switches to `CHUNK_Z`
+  (`MCC_SHARE_OP_CHUNK_Z = 6`) for `64 KiB` sequential `zlib -3` blocks streamed
+  inside existing `<= 3072`-byte response frames (`4` blocks in flight).
+  Incompressible blocks fall back to uncompressed fragments with zero expansion,
+  and older hosts that ignore `CAPS` fall back automatically to uncompressed
+  `CHUNK` requests after 500 ms (leaving `HALO_PORT_NETWORK_VERSION` at 44 for
+  additive compatibility on `testing`). Inflated blocks are bounded strictly to
+  the exact expected uncompressed length before SHA-256 verification.
   Reserved fields, counts, lengths, session IDs, offsets and sender roles are
   checked. Only the sender's established reliable stream is accepted; datagrams
   and responses from other peers cannot supply content. Backpressure retries

@@ -158,6 +158,7 @@ symbols in this file:
 #include "game/game.h"
 #include "game/game_engine.h"
 #include "interface/first_person_weapons.h"
+#include "camera/director.h" /* port: choose the light pose for the active view */
 #include "math/periodic_functions.h"
 #include "memory/data.h"
 #include "objects/light_definitions.h"
@@ -184,12 +185,15 @@ symbols in this file:
 #include "tag_files/tag_groups.h"
 #include "units/units.h"
 #include "cache/cache_files.h" /* port: (tag_iterator: light_port_glow_definition_get) */
-void shield_glow_update(void); /* port: port/linux/game/shield_glow.c */
+#include "plasma_occlusion.h" /* port: port/linux/game/plasma_occlusion.c */
+#include "muzzle_lighting.h" /* port: port/linux/game/muzzle_lighting.c */
+#include "projectile_lighting.h" /* port: port/linux/game/projectile_lighting.c */
+#include "object_emitter_lighting.h" /* port: port/linux/game/object_emitter_lighting.c */
+#include "plasma_lighting.h" /* port: port/linux/game/plasma_lighting.c */
+#include "shield_glow.h" /* port: port/linux/game/shield_glow.c */
 
 /* port: port/linux/src (halo.log) */
 void platform_log(const char *format, ...);
-
-#include "overshield_effect.h" /* port: port/linux/game/overshield_effect.c */
 
 /* ---------- constants */
 
@@ -714,13 +718,17 @@ void lights_initialize(
 void lights_dispose(
 	void)
 {
-	overshield_effect_reset(); /* port: queued identities and model heights belong to this map. */
+	muzzle_lighting_forget(); /* port: discard render-owned pulse identities */
+	projectile_lighting_forget(); /* port: discard render-owned projectile light identities */
+	object_emitter_lighting_forget(); /* port: discard render-owned emitter identities */
+	plasma_falloff_dispose(); /* port: release optional resources on shutdown too */
+	shield_glow_reset(); /* port: discard shield and overshield render state */
 	cluster_partition_delete(&light_cluster_partition);
 
 	return;
 }
 
-/* port: glows the port lights itself (port/linux/game/shield_glow.c): an
+/* port: glows owned by the optional dynamic lighting modules: an
 unattached light (light_new_unattached) on an object's node, kept alive and
 colored and sized each frame by its maker, gone a moment after its maker
 stops. Drawn with a light definition the map has (one without a lens flare
@@ -780,11 +788,120 @@ boolean light_port_glow_set(
 	return TRUE;
 }
 
+/* port: move a feature-owned, unattached glow without exposing private light
+   storage. Muzzle markers may use a different rendered pose for each view. */
+boolean light_port_glow_move(long light_index, real_point3d const *position)
+{
+	struct light_datum *light;
+	if (!light_data->valid || light_index == NONE)
+		return FALSE;
+	light = (struct light_datum *)datum_try_and_get(light_data, light_index);
+	if (!light || light->object_index != NONE || light->definition_index != light_port_glow_definition ||
+		!TEST_FLAG(light->flags, _point_light_port_glow_bit))
+		return FALSE;
+	if (TEST_FLAG(light->flags, _point_light_connected_to_map_bit))
+		light_disconnect_from_map(light_index);
+	light->position = *position;
+	light_reconnect_to_map(light_index);
+	return TRUE;
+}
+
+/* port: the light definition layout is private to this implementation. */
+float plasma_occlusion_specular_scale(long rasterizer_index)
+{
+	real scale;
+	if (rasterizer_index < 0 || rasterizer_index >= rasterizer_lights.light_count)
+		return 1.0f;
+	scale = rasterizer_lights.lights[rasterizer_index].definition->specular_radius_multiplier;
+	return scale > 0.0f ? scale : 1.0f;
+}
+
+/* port: expose source ownership for shadow selection. Native effect parts can
+   be transient or unparented. A port-created glow borrows a map definition. */
+boolean light_port_authored_dynamic(long light_index)
+{
+    struct light_datum const *light = light_index != NONE && light_data && light_data->valid ?
+        (struct light_datum const *)datum_try_and_get(light_data, light_index) : NULL;
+    struct point_light_definition const *definition;
+    if (!light || !TEST_FLAG(light->flags, _point_light_dynamic_bit) ||
+        TEST_FLAG(light->flags, _point_light_port_glow_bit)) return FALSE;
+    definition = light_definition_get(light->definition_index);
+    return !TEST_FLAG(definition->flags, _light_definition_is_first_person_flashlight_bit) &&
+        (light->parent_light_index != NONE || TEST_FLAG(definition->flags, _light_definition_dynamic_bit));
+}
+
+long light_port_emitter_object(long light_index)
+{
+	struct light_datum *light = light_index != NONE && light_data && light_data->valid ?
+		(struct light_datum *)datum_try_and_get(light_data, light_index) : NULL;
+	return light ? light->object_index : NONE;
+}
+
+/* port: this bridge keeps private light storage and partition ownership here.
+   The caller restores attachments after render interpolation ends. */
+int light_port_refresh_attachment(long light_index, long object_index)
+{
+	struct light_datum *light;
+
+	if (!light_data->valid || light_index == NONE || object_index == NONE)
+		return FALSE;
+	light = (struct light_datum *)datum_try_and_get(light_data, light_index);
+	if (!light || light->object_index != object_index ||
+		light->parent_light_index != NONE || !object_try_and_get(object_index))
+		return FALSE;
+	/* port: the engine can retain attachments while their object is outside
+	   the map. Render interpolation must not reconnect those lights. */
+	if (TEST_FLAG(light->flags, _point_light_connects_to_map_bit) &&
+		!TEST_FLAG(light->flags, _point_light_connected_to_map_bit))
+		return FALSE;
+	light_disconnect_from_map(light_index);
+	light_reconnect_to_map(light_index);
+	return TRUE;
+}
+
+/* port: save/restore a render-owned radius without exposing light datums. */
+int light_port_attachment_radius(long light_index, long object_index, float *radius, int restore)
+{
+	struct light_datum *light;
+	if (!light_data->valid || light_index == NONE || object_index == NONE)
+		return FALSE;
+	light = (struct light_datum *)datum_try_and_get(light_data, light_index);
+	if (!light || light->object_index != object_index || light->parent_light_index != NONE ||
+		!object_try_and_get(object_index))
+		return FALSE;
+	if (restore)
+		light->radius = *radius;
+	else
+		*radius = light->radius;
+	return TRUE;
+}
+
+/* port: render-only promotion of a selected lens-flare attachment. Return its
+   original dynamic flag so the feature can restore it without changing tags. */
+int light_port_dynamic_set(long light_index, long object_index, int enabled)
+{
+	struct light_datum *light;
+	int previous;
+	if (!light_data->valid || light_index == NONE || object_index == NONE)
+		return FALSE;
+	light = (struct light_datum *)datum_try_and_get(light_data, light_index);
+	if (!light || light->object_index != object_index || light->parent_light_index != NONE)
+		return FALSE;
+	previous = TEST_FLAG(light->flags, _point_light_dynamic_bit);
+	SET_FLAG(light->flags, _point_light_dynamic_bit, enabled);
+	return previous;
+}
+
 void lights_initialize_for_new_map(
 	void)
 {
-	overshield_effect_reset(); /* port: queued identities and model heights belong to this map. */
+	muzzle_lighting_forget(); /* port: discard render-owned pulse identities */
+	projectile_lighting_forget(); /* port: discard render-owned projectile light identities */
+	object_emitter_lighting_forget(); /* port: discard render-owned emitter identities */
 	light_port_glow_definition = NONE - 1; /* port: (looked for again) */
+	plasma_lighting_reset(); /* port: discard render-only attachment identities */
+	plasma_falloff_dispose(); /* port: release the previous map's optional texture */
+	shield_glow_reset(); /* port: discard handles from the previous light array */
 	data_make_valid(light_data);
 	lights_game_globals->render_lights = TRUE;
 	cluster_partition_make_valid(&light_cluster_partition);
@@ -795,7 +912,12 @@ void lights_initialize_for_new_map(
 void lights_dispose_from_old_map(
 	void)
 {
-	overshield_effect_reset(); /* port: queued identities and model heights belong to this map. */
+	muzzle_lighting_forget(); /* port: discard render-owned pulse identities */
+	projectile_lighting_forget(); /* port: discard render-owned projectile light identities */
+	object_emitter_lighting_forget(); /* port: discard render-owned emitter identities */
+	plasma_lighting_reset(); /* port: no attachment identities cross map loads */
+	plasma_falloff_dispose(); /* port: release feature-owned attenuation */
+	shield_glow_reset(); /* port: release feature state before invalidating map lights */
 	data_make_invalid(light_data);
 	cluster_partition_make_invalid(&light_cluster_partition);
 
@@ -965,6 +1087,20 @@ long light_new_unattached(
 	return light_index;
 }
 
+/* port: use the same attachment pose for the projected beam and its flare.
+   A tick-old headlight can fall inside its moving vehicle when reversing. */
+static void light_get_attachment_pose(long index, struct light_datum const *light,
+	real_point3d *position, real_vector3d *forward, real_vector3d *up)
+{
+	struct object_marker marker;
+	char const *name = object_get_attachment_marker_name(light->object_index, light->attachment_marker_index);
+	object_get_marker_by_name(light->object_index, name, &marker, 1);
+	*position = marker.matrix.position;
+	*forward = marker.matrix.forward;
+	*up = marker.matrix.up;
+	plasma_lighting_attachment_position(index, light->object_index, position, forward, marker.matrix.scale);
+}
+
 void lights_preprocess_scene(
 	void)
 {
@@ -979,6 +1115,10 @@ void lights_preprocess_scene(
 	/* port: the lights in order before they are drawn (a frame can come
 	between ticks: lights_port_recover) */
 	lights_port_recover();
+	muzzle_lighting_update(); /* port: render-time muzzle poses and pulse fade */
+	covenant_lighting_update(); /* port: missing Covenant flight lights */
+	object_emitter_lighting_update(); /* port: feature-owned rendered emitter poses */
+	rocket_lighting_update(); /* port: create flight lights before visibility collection */
 	shield_glow_update(); /* port: port/linux/game/shield_glow.c */
 	for (light_index = data_next_index(light_data, NONE);
 		light_index != NONE;
@@ -992,6 +1132,11 @@ void lights_preprocess_scene(
 			FALSE);
 		light->rasterizer_light_index = NONE;
 		lights_port.radius_writes++;
+		/* port: pass the private definition identity for exact emitter selection;
+		   refresh selected persistent attachments at the render pose,
+		   before visibility and receiver selection (plasma_lighting.c). */
+		if (light->parent_light_index == NONE)
+			plasma_lighting_prepare(light_index, light->object_index, light->definition_index);
 		if (light->parent_light_index != NONE)
 		{
 			struct point_light_definition *definition = light_definition_get(
@@ -1024,7 +1169,11 @@ void lights_preprocess_scene(
 		light_unmarked,
 		light_mark);
 	light_marker_end();
+	/* port: the first-person beam uses a viewmodel pose outside the cluster marker test. */
+	lights_globals.scene_point_light_count = modern_flashlight_include(render.local_player_index,
+		lights_globals.scene_point_lights, lights_globals.scene_point_light_count, MAXIMUM_RENDERED_LIGHTS);
 	rasterizer_lights_begin();
+	plasma_lighting_window_begin(); /* port: submitted light indices belong to this view */
 	for (rendered_cluster_index = 0;
 		rendered_cluster_index < render.rendered_cluster_count;
 		rendered_cluster_index++)
@@ -1155,6 +1304,8 @@ void lights_preprocess_scene(
 				/* port: a glow's radius is as set (light_port_glow_set) */
 				if (TEST_FLAG(light->flags, _point_light_port_glow_bit))
 					light->radius = light->intensity_scale;
+				/* port: feature-owned radius policy also feeds receiver selection. */
+				light->radius = plasma_lighting_radius(scene_light_handle, light->object_index, light->radius);
 				lights_port.radius_writes++;
 				if (light->radius != 0.0f)
 				{
@@ -1165,8 +1316,16 @@ void lights_preprocess_scene(
 					light_parameters.position = light->position;
 					light_parameters.forward = light->forward;
 					light_parameters.up = light->up;
+					/* port: the vehicle model is drawn at its interpolated pose. */
+					if (object && object->object.type == _object_type_vehicle && light->parent_light_index == NONE)
+						light_get_attachment_pose(scene_light_handle, light, &light_parameters.position,
+							&light_parameters.forward, &light_parameters.up);
 					light_parameters.radius = light->radius;
 					light_parameters.color = light->color;
+					/* port: optional flight-light tint affects only this render copy;
+					   the authored datum still supplies flares and simulation queries. */
+					if (light->parent_light_index == NONE)
+						covenant_lighting_color(light->object_index, light->definition_index, &light_parameters.color);
 					match_assert(
 						"c:\\halo\\SOURCE\\objects\\object_lights.c",
 						0x1EE,
@@ -1180,7 +1339,8 @@ void lights_preprocess_scene(
 						0x1F0,
 						light->color.blue >=0.0f && light->color.blue <=1.0f);
 
-					if (light->parent_light_index == NONE)
+					/* port: shoulder-view lights stay on the world weapon. */
+					if (light->parent_light_index == NONE && director_get_perspective(render.local_player_index) != _director_perspective_third_person)
 					{
 						boolean adjusted = FALSE;
 
@@ -1200,6 +1360,8 @@ void lights_preprocess_scene(
 							(render_interpolation.c): the light's own place is
 							the tick's, so it stepped at 30 a second while the
 							view moved every frame */
+							if (centered)
+								modern_flashlight_mount(light->object_index, &light_parameters); /* port: shadowed projector mount */
 							if (!centered)
 							{
 								struct object_marker markers[1];
@@ -1241,6 +1403,8 @@ void lights_preprocess_scene(
 
 					light->rasterizer_light_index = rasterizer_light_submit(
 						&light_parameters);
+					/* port: identify only this feature's existing submitted lights. */
+					plasma_lighting_submitted(scene_light_handle, light->rasterizer_light_index);
 					/* (port: the lights submitted so far: not a light the
 					window had no room for (MAXIMUM_LIGHTS_PER_WINDOW), whose
 					index is NONE: that made the count 0, and every object
@@ -1290,7 +1454,9 @@ void lights_preprocess_scene(
 					short marker_index;
 
 					if (object->object.type == _object_type_weapon
-						&& object->object.parent_object_index != NONE)
+						&& object->object.parent_object_index != NONE
+						/* port: show the charge flare at the world muzzle. */
+						&& director_get_perspective(render.local_player_index) != _director_perspective_third_person)
 					{
 						marker_count = first_person_weapon_get_marker_by_name_render(
 							light->object_index,
@@ -1765,12 +1931,33 @@ static void light_compute_bounding_sphere(
 		? definition->radius_modifier_upper_bound * definition->radius
 		: light->radius;
 
+	/* port: expanded render lights must reach the same visibility clusters.
+	   Owned glow radii are independent of their borrowed light template. */
+	if (maximum)
+	{
+		light_radius = shield_glow_radius(light_index, light_radius); /* port: body-sized shield bounds */
+		light_radius = muzzle_lighting_radius(light_index, light_radius); /* port: owned flash bounds */
+		light_radius = object_emitter_lighting_radius(light_index, light_radius); /* port: owned emitter bounds */
+		light_radius = projectile_lighting_radius(light_index, light->object_index, light_radius); /* port: owned projectile bounds */
+		light_radius = plasma_lighting_radius(light_index, light->object_index, light_radius);
+	}
+
 	if (!TEST_FLAG(definition->flags, _light_definition_no_specular_bit)
 		&& (specular || maximum))
 	{
 		light_radius *= definition->specular_radius_multiplier;
 	}
 
+	/* port: cull beam receivers from the same render pose used to shade them.
+	   The attachment datum still owns simulation and cluster membership. */
+	if (!maximum && !lens_flare_only && TEST_FLAG(definition->flags, _light_definition_is_first_person_flashlight_bit) &&
+		modern_spot_is_flashlight(light->rasterizer_light_index) && light->rasterizer_light_index != NONE &&
+		light->rasterizer_light_index < rasterizer_lights.light_count)
+	{
+		*position = rasterizer_lights.lights[light->rasterizer_light_index].position;
+		*radius = light_radius;
+		return;
+	}
 	if (lens_flare_only && light_radius < definition->lens_flare_radius)
 	{
 		*position = light->position;
@@ -1965,21 +2152,14 @@ void light_reconnect_to_map(
 {
 	struct light_datum *light = light_get(light_index);
 	struct point_light_definition *definition = light_definition_get(light->definition_index);
-	struct object_marker markers[1];
 	struct location location;
 	real_point3d position;
 	real radius;
 
 	if (light->parent_light_index == NONE)
 	{
-		object_get_marker_by_name(
-			light->object_index,
-			object_get_attachment_marker_name(light->object_index, light->attachment_marker_index),
-			markers,
-			1);
-		light->position = markers[0].matrix.position;
-		light->forward = markers[0].matrix.forward;
-		light->up = markers[0].matrix.up;
+		/* port: include the attachment's render offset when finding its map bounds. */
+		light_get_attachment_pose(light_index, light, &light->position, &light->forward, &light->up);
 	}
 	else if (object_try_and_get(light->object_index))
 	{

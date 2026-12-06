@@ -163,6 +163,7 @@ symbols in this file:
 #include "objects/light_definitions.h"
 #include "objects/object_definitions.h"
 #include "objects/object_lights.h"
+#include "muzzle_lighting.h" /* port: port/linux/game/muzzle_lighting.c */
 #include "objects/objects.h"
 #include "saved games/game_state.h"
 #include "scenario/scenario.h"
@@ -1803,18 +1804,20 @@ static void effect_generate_part(
 
 		case LIGHT_DEFINITION_TAG:
 		{
+			long light; /* port: retain the source of a weapon flash for its shadows. */
 			short node_index = instance->node_designator;
 
 			if (node_index != NONE)
 				node_index &= (short)(FLAG(_effect_location_first_person_bit) - 1);
 
-			light_new_unattached(
+			light = light_new_unattached(
 				part_definition->reference.index,
 				effect->object_index,
 				node_index,
 				&instance->matrix.position,
 				&instance->matrix.forward,
 				scale);
+			muzzle_lighting_effect_light(light, effect->owner_object_index, effect->object_index);
 			break;
 		}
 

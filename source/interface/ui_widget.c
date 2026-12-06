@@ -631,6 +631,7 @@ struct widget_instance;
 #include "cseries.h"
 #include "keyboard_glyphs.h" /* port: port/linux/game/keyboard_glyphs.c; HUD prompts only */
 #include "menu_button_glyphs.h" /* port: port/linux/game/menu_button_glyphs.c */
+#include "menu_switch.h" /* port: port/linux/game/menu_switch.c */
 #include "errors.h"
 #include "bitmaps/bitmap_group.h"
 #include "bitmaps/bitmaps.h"
@@ -2312,6 +2313,12 @@ void ui_widget_delete(
 		"c:\\halo\\SOURCE\\interface\\ui_widget.c",
 		469,
 		widget && widget_globals.initialized);
+	/* port: a widget already being deleted is left to that deletion. The PC
+	version's new profile screens close themselves, and their 'deleted'
+	handlers open the next screen, which replaces the active one: the screen
+	being deleted, which was otherwise deleted again here and freed twice */
+	if (widget->delete_recursion_lock)
+		return;
 	if (column_remembered_list == widget || column_remembered_row == widget)
 	{
 		column_remembered_list = NULL;
@@ -2480,7 +2487,18 @@ static void ui_widget_delete_children_recursive(
 				2754,
 				next->previous == child);
 		}
-		ui_widget_delete(child);
+		/* port: a child's deleted handler can replace this screen. The
+		child's original deletion will finish after this tree is gone. */
+		if (child->delete_recursion_lock)
+		{
+			widget->child = next;
+			if (widget->focused_child == child)
+				widget->focused_child = NULL;
+			child->parent = NULL;
+			child->next = NULL;
+		}
+		else
+			ui_widget_delete(child);
 		if (next)
 			next->previous = NULL;
 		child = next;
@@ -7358,9 +7376,11 @@ static void ui_widgets_process_mouse(
 			ui_mouse_hover_y = pointer.y;
 		}
 		/* (a click on the carnage report's touchscreen buttons is the
-		report's: touch_postgame.c) */
+		report's: touch_postgame.c; one on the Xbox's main menu's line to
+		the PC version's menus, menu_switch.c's) */
 		if (pointer.left_clicks &&
-			(!game_engine_showing_postgame() || !touch_postgame_click(pointer.click_x, pointer.click_y)))
+			(!game_engine_showing_postgame() || !touch_postgame_click(pointer.click_x, pointer.click_y)) &&
+			!(ui_mouse_menu() && menu_switch_click(ui_mouse_menu()->definition_tag_index, pointer.click_x, pointer.click_y)))
 		{
 			ui_mouse_click_pending = TRUE;
 			ui_mouse_click_x = pointer.click_x;
@@ -8008,6 +8028,10 @@ void render_ui_widgets(
 				}
 			}
 		}
+		/* port: the Xbox's main menu's line naming the way to the PC
+		version's menus (port/linux/game/menu_switch.c) */
+		if (first_players_render && we_are_at_the_main_menu && widget_globals.active_widgets[0])
+			menu_switch_render(widget_globals.active_widgets[0]->definition_tag_index);
 		if (first_players_render && !ui_mouse_targets_settled)
 		{
 			/* fit the legends while the rows are still targets (merging
@@ -9275,6 +9299,14 @@ void process_ui_widgets(
 				ui_widget_definition_get(widget->definition_tag_index);
 			struct event_record event = {0};
 
+			/* port: the main menu's switch between the Xbox's menus and the
+			PC version's, which loads ui.map again (port/linux/game/menu_switch.c) */
+			if (we_are_at_the_main_menu && !widget_globals.processing_inhibited &&
+				menu_switch_update(widget->definition_tag_index))
+			{
+				event_manager_flush();
+				return;
+			}
 			if (widget_globals.processing_inhibited ||
 				!get_next_event(&event, widget_event_controller(widget)))
 			{

@@ -17,13 +17,13 @@ def stage_tool(tmp_path_factory):
         ROOT / "port/linux/game/mcc_share_stage.c",
         ROOT / "port/linux/game/mcc_share_rules.c",
         ROOT / "port/linux/game/mcc_package.c",
-        ROOT / "port/linux/game/mcc_sha256.c",
+        ROOT / "port/linux/src/sha256.c",
         ROOT / "port/linux/src/posix_mcc_share.c",
     ])
 
 
-def run(tool, *args):
-    result = subprocess.run([str(tool), *map(str, args)], capture_output=True, text=True, timeout=20)
+def run(tool, *args, cwd=None):
+    result = subprocess.run([str(tool), *map(str, args)], cwd=cwd, capture_output=True, text=True, timeout=20)
     assert result.returncode == 0, result.stderr
     return result.stdout.strip()
 
@@ -208,6 +208,16 @@ def test_link_above_the_managed_folders_is_the_users_own(stage_tool, tmp_path):
         assert run(stage_tool, "install", link) == "install 0"
     finally:
         remove_link(link)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows resolves native paths with GetFullPathNameA")
+def test_current_directory_prefix_keeps_managed_path_checks(stage_tool, tmp_path):
+    package = tmp_path / "mcc_maps/package"
+    package.mkdir(parents=True)
+    (tmp_path / "mcc_maps/link").symlink_to(package, target_is_directory=True)
+    assert run(stage_tool, "safe", "./mcc_maps/package", cwd=tmp_path) == "1"
+    for path in ("./mcc_maps/link", "./mcc_maps/./package", "./mcc_maps/../mcc_maps/package"):
+        assert run(stage_tool, "safe", path, cwd=tmp_path) == "0"
 
 
 def test_link_below_the_managed_folders_is_refused(stage_tool, tmp_path):

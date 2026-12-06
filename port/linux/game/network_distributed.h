@@ -132,10 +132,10 @@ enum
 	/* the host's text chat settings (network_chat.c): whether its players
 	may chat and send links, to every client, reliably */
 	_distributed_message_chat_config = 89,
-	/* the host's mouse aim assist policy (network_aim_assist.c), to every
+	/* the host's mouse aim assist policy (network_host_policy.c), to every
 	client, reliably, when it is ready and when the policy changes */
 	_distributed_message_aim_assist_policy = 90,
-	/* the host's shield effects (network_shield_effects.c), to every client,
+	/* the host's shield effects (network_host_policy.c), to every client,
 	reliably, when it is ready and when they change */
 	_distributed_message_shield_effects = 91,
 	/* a client's build, as it tells it: its number, configuration, the
@@ -174,7 +174,7 @@ enum
 	/* MCC conversion progress without dispatching incomplete game state. */
 	_distributed_message_mcc_load_progress = 106,
 
-	/* the map's riding choice and the host's riding values (network_riding_map.c), reliably from the host.
+	/* the map's riding choice and the host's riding values (network_host_policy.c), reliably from the host.
 	It must stay dispatched before the MCC-only id filter (network_distributed_handle_message), which drops
 	ids from _distributed_message_mcc_grenades up outside MCC games */
 	_distributed_message_vehicle_riding_map = 107,

@@ -99,6 +99,7 @@ symbols in this file:
 /* ---------- headers */
 
 #include "mcc_hud_draw.h" /* port: port/linux/game/mcc_hud_draw.c */
+#include "custom_edition_hud_scale.h" /* port: port/linux/game/custom_edition_hud_scale.c */
 #include "cseries/cseries.h"
 #include "cseries/errors.h"
 #include "game_state.h"
@@ -763,6 +764,9 @@ void custom_render_nav_point(
 			real_rgb_color rgb_temp;
 
 			scale *= mcc_hud_bitmap_scale(bitmap_index); /* port: preserve MCC waypoint bitmap scaling. */
+			/* port: and a Halo PC high resolution HUD's arrows
+			(custom_edition_hud_scale.c) */
+			scale *= custom_edition_hud_bitmap_scale(bitmap_index);
 			corner.x = (short)screen_position.x;
 			corner.y = (short)screen_position.y;
 			alpha = PIN(255 * fast_ftol_C(arrow->opacity), 0, 255);
@@ -796,7 +800,8 @@ void custom_render_nav_point(
 				fractional_value = power(10.f, 4.f);
 				hud_draw_numbers(local_player_index, &placement, &numbers,
 					fast_ftol_C(distance), fast_ftol(fmod(fabs((real)(fractional_value * distance)), fractional_value)),
-					0, 0, 0.f);
+					/* port: as Halo PC draws it on a Custom Edition map (hud_draw_numbers) */
+					FLAG(_hud_draw_halo_pc_waypoint_bit), 0, 0.f);
 			}
 		}
 	}

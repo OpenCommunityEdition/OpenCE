@@ -163,6 +163,9 @@ static const struct config_setting config_settings[] =
 		"The first-person view's field of view on foot, in degrees across at\n"
 		"16:9 (20 to 150); 0 keeps the stock view. Vehicles, cinematics and\n"
 		"scripted cameras keep their own." },
+	{ "display.reticle_scale", _config_real, "0.0", "HALO_RETICLE_SCALE", _environment_value, _platform_all,
+		"The aiming reticle's size, as a multiple of the stock reticle, from\n"
+		"0.25 to 4; 0 keeps it on its aim as display.fov widens the view." },
 	{ "display.viewmodel_fov", _config_real, "0.0", "HALO_VIEWMODEL_FOV", _environment_value, _platform_all,
 		"The first-person weapon's and hands' field of view, in degrees across\n"
 		"at 16:9 (20 to 150); 0 keeps the weapon's stock view, also when\n"
@@ -183,7 +186,7 @@ static const struct config_setting config_settings[] =
 		"Switch: switch_classic, switch_gems, switch_modern. Controllers require high_res_hud.\n"
 		"keyboard selects binding-aware gameplay keycaps independently of high_res_hud." },
 	{ "display.menu_button_glyphs", _config_boolean, "false", "HALO_MENU_BUTTON_GLYPHS", _environment_value, _platform_all,
-		"Use the selected keyboard/controller style in PC-menu face-button legends." },
+		"Use Xbox or PlayStation dark gems, Switch gems or keyboard keycaps in PC menus." },
 	{ "display.keyboard_glyphs", _config_boolean, "false", "HALO_KEYBOARD_GLYPHS", _environment_value, _platform_all,
 		"With auto button detection on, show binding-aware gameplay keycaps after\n"
 		"keyboard/mouse activity. Off preserves existing prompts. Manual keyboard\n"
@@ -221,11 +224,20 @@ static const struct config_setting config_settings[] =
 		"and glow trails. False keeps the central 4:3 framing." },
 	{ "display.shadow_resolution", _config_integer, "128", "HALO_SHADOW_RESOLUTION", _environment_value,
 		_platform_all,
-		"The size the objects' shadows are drawn at, in pixels each way: 128 as\n"
-		"on the Xbox, or 256, 512 or 1024 for smoother edges, as soft." },
+		"The most the objects' shadows are drawn at, in pixels each way: 128 as\n"
+		"on the Xbox, or 256, 512 or 1024 for smoother edges, as soft. Each\n"
+		"stock shadow is sized for the object. Modern maps also accept 2048 and 4096." },
+	{ "display.shadow_map_reuse", _config_boolean, "false", "HALO_SHADOW_MAP_REUSE", _environment_value,
+		_platform_all,
+		"True: a small shadow's map is drawn every other frame, the frame\n"
+		"between projecting the one kept where its object is now. Less GPU time\n"
+		"with many shadows in view. False: each shadow's map each frame." },
 	{ "display.menus", _config_string, "\"pc\"", "HALO_MENUS", _environment_value, _platform_all,
 		"The menus: \"pc\" for the PC version's main menu (port/assets/menus,\n"
-		"and a menus folder here for your own), \"xbox\" for the Xbox's." },
+		"and a menus folder here for your own), \"xbox\" for the Xbox's, which\n"
+		"have no server browser, internet play or the port's settings screens.\n"
+		"Video Setup's MAIN MENU sets it, and Y (Tab) on the Xbox's main menu\n"
+		"sets \"pc\"; the menus switch at the main menu." },
 	{ "display.menu_language", _config_string, "\"maps\"", "HALO_MENU_LANGUAGE", _environment_value, _platform_all,
 		"The PC menus' language: \"maps\" for the language of the Custom Edition\n"
 		"whose loc.map is in custom_maps (as that edition shows them; English\n"
@@ -274,10 +286,18 @@ static const struct config_setting config_settings[] =
 		"Keep the GPU programs the game links under the save root (shader_cache),\n"
 		"and load them from there next time instead of linking them again, which\n"
 		"stalls a frame on some drivers; false links each every run." },
+	{ "display.shader_prepare", _config_boolean, "false", "HALO_SHADER_PREPARE", _environment_value, _platform_desktop,
+		"Prepare observed shader pairs and bounded opaque/transparent material\n"
+		"variants while loading. Uses recipe files in shader_cache and can\n"
+		"extend loading. Effects outside this pass still prepare on first use." },
 	{ "display.mcc_texture_prepare_mb", _config_integer, "0", "HALO_MCC_TEXTURE_PREPARE_MB", _environment_value, _platform_desktop,
 		"MCC only: prepare large non-paletted textures during loading, within\n"
 		"this estimated GPU memory budget in MiB (0 disables, maximum 512).\n"
 		"Does not change texture quality or the Xbox/Custom Edition caches." },
+	{ "display.texture_prepare_mb", _config_integer, "0", "HALO_TEXTURE_PREPARE_MB", _environment_value, _platform_desktop,
+		"Xbox/Custom Edition: prepare non-paletted textures while loading.\n"
+		"Budget in MiB (0 disables, maximum 128), conservatively accounting\n"
+		"for both guest and GPU storage. MCC uses its own preparation budget." },
 	{ "display.stats_log", _config_boolean, "false", "HALO_STATS_LOG", _environment_value, _platform_all,
 		"A line a second in the log with the frame rate, the mode, the map, the\n"
 		"renderer and the size of the 3D view, so a graphics bug's report or two\n"
@@ -349,6 +369,13 @@ static const struct config_setting config_settings[] =
 	{ "audio.effects_volume", _config_real, "1.0", "HALO_EFFECTS_VOLUME", _environment_value, _platform_all,
 		"The volume of every other sound (effects and speech), 0.0 to 1.0 (of\n"
 		"audio.volume)." },
+	{ "audio.talking_timer", _config_boolean, "false", "HALO_TALKING_TIMER", _environment_value, _platform_all,
+		"Call the game clock aloud in multiplayer: the seconds left in each\n"
+		"minute, a countdown from 10, and each minute as it turns, up to 30\n"
+		"minutes." },
+	{ "audio.timer_volume", _config_real, "0.8", "HALO_TIMER_VOLUME", _environment_value, _platform_all,
+		"The talking timer's voice, 0.0 to 1.0 (of audio.volume). 0.8 plays its\n"
+		"clips at their recorded level; 1.0 is 25% louder." },
 	{ "audio.buffer_frames", _config_integer, "512", "HALO_AUDIO_BUFFER_FRAMES", _environment_value,
 		_platform_desktop,
 		"The audio device's buffer, in sample frames at 48 kHz (64 to 8192): larger\n"
@@ -412,6 +439,23 @@ static const struct config_setting config_settings[] =
 		"kernel's driver of it (hid-playstation, hid-sony), which needs no setup;\n"
 		"false: through SDL's own, which needs Steam's udev rules to open it. Read\n"
 		"at start-up." },
+	{ "input.adaptive_triggers", _config_boolean, "false", "HALO_ADAPTIVE_TRIGGERS", _environment_value,
+		_platform_desktop,
+		"A PS5 DualSense's adaptive triggers (dualsense.c): the trigger mapped\n"
+		"to fire feels like the weapon; grenade/zoom effects follow their\n"
+		"trigger. Only L2/R2 have actuators. Free while paused, in menus,\n"
+		"reloading or switching. Other controllers are never touched. On\n"
+		"Linux with input.playstation_kernel_driver it needs write access to the\n"
+		"controller's hidraw device (Steam's udev rules)." },
+	{ "input.trigger_strength", _config_string, "\"normal\"", "HALO_TRIGGER_STRENGTH", _environment_value,
+		_platform_desktop,
+		"How strong a DualSense's trigger effects are: \"light\" (a hair\n"
+		"trigger: every hold or click a short light break at the top of the\n"
+		"pull), \"normal\", \"strong\" (every effect two steps firmer)." },
+	{ "input.lightbar", _config_string, "\"off\"", "HALO_LIGHTBAR", _environment_value, _platform_desktop,
+		"A PS5 DualSense's lightbar and player lights: \"player_color\", the\n"
+		"lightbar in your color (your team's in a team game) and the player\n"
+		"lights your split-screen number. \"off\": left alone." },
 	{ "input.invert_mouse", _config_boolean, "false", "HALO_MOUSE_INVERT", _environment_set_is_true, _platform_desktop,
 		"Moving the mouse forward looks down." },
 	{ "network.block_mouse_aim_assist", _config_boolean, "false", "HALO_NET_BLOCK_MOUSE_AIM_ASSIST", _environment_value,
@@ -557,6 +601,51 @@ static const struct config_setting config_settings[] =
 	{ "display.first_person_legs", _config_boolean, "false", "HALO_FIRST_PERSON_LEGS", _environment_value, _platform_all,
 		"Your own legs in first person, seen looking down: your body as others\n"
 		"see it, drawn from the waist down, moving as it moves." },
+	{ "display.environment_fixtures", _config_boolean, "false", "HALO_ENVIRONMENT_FIXTURES", _environment_value, _platform_desktop,
+		"Independent Modern shadows from up to two nearby baked indoor emitters." },
+	{ "display.flashlight_shadows", _config_boolean, "false", "HALO_FLASHLIGHT_SHADOWS", _environment_value, _platform_desktop,
+		"Shadow the direct beam of the active flashlight with its own depth map." },
+	{ "display.flashlight_extra_slot", _config_boolean, "false", "HALO_FLASHLIGHT_EXTRA_SLOT", _environment_value, _platform_desktop,
+		"Give an active shadowed flashlight an extra slot alongside all eight other local lights." },
+	{ "display.environment_sun", _config_boolean, "false", "HALO_ENVIRONMENT_SUN", _environment_value, _platform_desktop,
+		"Directional sun shadows on eligible nearby map geometry and objects in Modern Hard and Soft." },
+	{ "display.environment_distant_sun", _config_boolean, "false", "HALO_ENVIRONMENT_DISTANT_SUN", _environment_value, _platform_desktop,
+		"Extend Sun Shadows into the distance and toward scoped targets. Applies on the next map load." },
+	{ "display.near_shadow_filter", _config_string, "\"default\"", "HALO_NEAR_SHADOW_FILTER", _environment_value, _platform_desktop,
+		"Nearby sun shadows: default blends detail gradually. Cheaper skips the intermediate shadow map. Applies on the next map load." },
+	{ "display.sun_shadow_detail_range", _config_integer, "12", "HALO_SUN_SHADOW_DETAIL_RANGE", _environment_value, _platform_desktop,
+		"Detailed sun shadows extend to 4, 8, 12, 16 or 20 world units. Applies on the next map load." },
+	{ "display.modern_shadows", _config_string, "\"off\"", "HALO_MODERN_SHADOWS", _environment_value, _platform_desktop,
+		"Rendered shadows for up to eight enabled dynamic lights: \"off\",\n"
+		"\"hard\" or \"soft\". Changes apply on the next map load. Desktop only." },
+	{ "display.plasma_occlusion", _config_boolean, "false", "HALO_PLASMA_OCCLUSION", _environment_value, _platform_desktop,
+		"Collision-filtered projectile, Covenant emitter and Shield Glow visibility.\n"
+		"Off preserves unoccluded plasma lighting. At most eight occluded lights." },
+	{ "display.jackal_shield_lighting", _config_boolean, "false", "HALO_JACKAL_SHIELD_LIGHTING", _environment_value, _platform_desktop,
+		"Soft illumination from visible Jackal shields, following their colour and pose.\n"
+		"Stock shield effects remain intact. Optional occlusion uses plasma_occlusion." },
+	{ "display.weapon_glow", _config_boolean, "false", "HALO_WEAPON_GLOW", _environment_value, _platform_desktop,
+		"Held energy weapons cast soft light. Disabled by default." },
+	{ "display.vehicle_lighting", _config_boolean, "false", "HALO_VEHICLE_LIGHTING", _environment_value, _platform_desktop,
+		"Vehicle engines and headlights illuminate nearby surfaces. Disabled by default." },
+	{ "display.world_lighting", _config_boolean, "false", "HALO_WORLD_LIGHTING", _environment_value, _platform_desktop,
+		"Visible powerups and teleporters cast soft light. Disabled by default." },
+	{ "display.needler_lighting", _config_boolean, "false", "HALO_NEEDLER_LIGHTING", _environment_value, _platform_desktop,
+	  "Soft pink-purple spill and luminous crystals on held Needlers." },
+	{ "display.ammo_counter_lighting", _config_boolean, "false", "HALO_AMMO_COUNTER_LIGHTING", _environment_value, _platform_desktop,
+	  "Blue spill and screen emission from held Assault Rifle ammo counters (off by default)." },
+	{ "display.fuel_rod_lighting", _config_boolean, "false", "HALO_FUEL_ROD_LIGHTING", _environment_value, _platform_desktop,
+		"Soft green illumination from exposed Grunt and Hunter fuel rods.\n"
+		"Stock weapon effects remain intact. Optional occlusion uses plasma_occlusion." },
+	{ "display.covenant_shield_lighting", _config_boolean, "false", "HALO_COVENANT_SHIELD_LIGHTING", _environment_value, _platform_desktop,
+		"Soft illumination from active stationary Covenant shield emitters.\n"
+		"Stock shield effects remain intact. Optional occlusion uses plasma_occlusion." },
+	{ "display.muzzle_lighting", _config_boolean, "false", "HALO_MUZZLE_LIGHTING", _environment_value, _platform_desktop,
+		"Optional soft muzzle illumination with a smooth render-time fade.\n"
+		"Stock flash effects remain intact. Off keeps stock lighting." },
+	{ "display.plasma_lighting", _config_boolean, "false", "HALO_PLASMA_LIGHTING", _environment_value, _platform_desktop,
+		"Supported plasma, Covenant and rocket flight lights follow rendered poses\n"
+		"with soft world/model falloff and omni highlights. Off keeps stock lighting." },
 	{ "display.overshield_effect", _config_boolean, "false", "HALO_OVERSHIELD_EFFECT", _environment_value, _platform_all,
 		"The overshield as this machine draws it: its flare rising up the body as\n"
 		"it charges (2 seconds, 3 from a shield that was down) and staying lit,\n"
@@ -566,12 +655,12 @@ static const struct config_setting config_settings[] =
 		"drawn and heard changes.\n"
 		"In a network game, the host's network.shield_effects decides, unless\n"
 		"it is \"players\" (each player's own) or the game is co-op." },
-	{ "display.shield_glow", _config_boolean, "false", "HALO_SHIELD_GLOW", _environment_value, _platform_all,
+	{ "display.shield_glow", _config_boolean, "false", "HALO_SHIELD_GLOW", _environment_value, _platform_desktop,
 		"Energy shields light what is around them as they flare, as plasma\n"
 		"does, in the shield's own color. In a network game, the host's\n"
 		"network.shield_effects decides, unless it is \"players\" (each\n"
 		"player's own) or the game is co-op." },
-	{ "display.shield_glow_intensity", _config_string, "\"default\"", "HALO_SHIELD_GLOW_INTENSITY", _environment_value, _platform_all,
+	{ "display.shield_glow_intensity", _config_string, "\"default\"", "HALO_SHIELD_GLOW_INTENSITY", _environment_value, _platform_desktop,
 		"How far the shield glow reaches: \"default\" or \"light_show\" (three\n"
 		"times as far, and at full strength from a third of the flare).\n"
 		"In a network game, the host's network.shield_effects decides, unless\n"
@@ -764,6 +853,11 @@ static const struct config_setting config_settings[] =
 		"download it (and the resource maps it needs) from the game's players\n"
 		"into custom_maps, if its host shares it (network.map_share); false\n"
 		"leaves the game, saying which map is missing." },
+	{ "network.map_share_compress", _config_boolean, "true", "HALO_NET_MAP_SHARE_COMPRESS", _environment_value,
+		_platform_all,
+		"Compress shared CE and MCC map transfers with zlib when both peers\n"
+		"support it, falling back to uncompressed transfers for older builds\n"
+		"or incompressible blocks. On-disk map files remain unchanged." },
 	{ "network.coop_public", _config_boolean, "false", "HALO_NET_COOP_PUBLIC", _environment_value, _platform_all,
 		"Whether an online co-op game (Create Game > Internet, a SINGLEPLAYER\n"
 		"map) starts as PUBLIC or, false, PRIVATE: Server Setup's LISTING in\n"

@@ -322,7 +322,7 @@ int mcc_share_storage_find_resource(char const *maps, struct mcc_share_io const 
 static int file_matches(char const *directory, struct mcc_share_io const *io,
     struct mcc_share_file const *expected)
 {
-    struct mcc_sha256 hash;
+    struct sha256 hash;
     unsigned char bytes[16384],digest[32];
     char path[512];
     FILE *file;
@@ -330,14 +330,14 @@ static int file_matches(char const *directory, struct mcc_share_io const *io,
     uint32_t total=0;
     int ok=1;
     if (!path_join(path,directory,expected->leaf) || !io->path_safe(path) || !(file=io->open_native_read(path))) return 0;
-    mcc_sha256_begin(&hash);
+    sha256_begin(&hash);
     while ((got=fread(bytes,1,sizeof(bytes),file))!=0) {
         if (got>expected->size-total) { ok=0; break; }
-        total+=(uint32_t)got; mcc_sha256_add(&hash,bytes,(int)got);
+        total+=(uint32_t)got; sha256_add(&hash,bytes,(int)got);
     }
     if (ferror(file) || total!=expected->size) ok=0;
     if (fclose(file)) ok=0;
-    mcc_sha256_end(&hash,digest);
+    sha256_end(&hash,digest);
     return ok && !memcmp(digest,expected->sha256,32);
 }
 

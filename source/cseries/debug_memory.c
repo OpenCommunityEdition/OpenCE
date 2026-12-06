@@ -102,6 +102,26 @@ symbols in this file:
 #include "math/real_math.h"
 #include "memory/crc.h"
 
+struct memory_status
+{
+	unsigned long minimum_available_memory;
+	unsigned long maximum_available_memory;
+};
+
+#ifdef HALO_RELEASE
+/* port: release builds bypass the tracking heap (CRC32, 0xCA fill, linked
+list, exit dump) and use the C allocator directly */
+#undef realloc
+void debug_memory_manager_initialize(void) {}
+void debug_dump_memory_for_file(const char *file) { (void)file; }
+void debug_dump_memory_by_file(void) {}
+void debug_dump_memory(void) {}
+void debug_check_memory(const char *file, long line) { (void)file; (void)line; }
+void *debug_malloc(unsigned int size, boolean clear, const char *file, long line) { (void)file; (void)line; return clear ? calloc(1, size) : malloc(size); }
+void debug_free(void *pointer, const char *file, long line) { (void)file; (void)line; free(pointer); }
+void *debug_realloc(void *pointer, unsigned int size, const char *file, long line) { (void)file; (void)line; if (!size) { free(pointer); return NULL; } return realloc(pointer, size); }
+#else
+
 /* ---------- constants */
 
 enum
@@ -149,12 +169,6 @@ typedef char debug_memory_header_size_must_be_0x20[
 	sizeof(struct debug_memory_header) == 0x20 ? 1 : -1];
 typedef char debug_memory_header_checksum_offset_must_be_0x1c[
 	offsetof(struct debug_memory_header, checksum) == 0x1C ? 1 : -1];
-
-struct memory_status
-{
-	unsigned long minimum_available_memory;
-	unsigned long maximum_available_memory;
-};
 
 struct file_pointer_totals
 {
@@ -388,6 +402,8 @@ void debug_dump_memory(
 	return;
 }
 
+#endif /* !HALO_RELEASE */
+
 void check_memory_status(
 	struct memory_status *memory_status,
 	const char *location)
@@ -417,6 +433,8 @@ void check_memory_status(
 
 	return;
 }
+
+#ifndef HALO_RELEASE
 
 void debug_check_memory(
 	const char *file,
@@ -796,3 +814,5 @@ static void debug_memory_remove_pointer(
 
 	return;
 }
+
+#endif /* !HALO_RELEASE */

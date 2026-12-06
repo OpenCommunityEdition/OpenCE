@@ -397,12 +397,15 @@ class Map:
                  font_style_reference=NONE, pitch_ranges=1, bsp_sizes=(0x1000,), sound_compression=1,
                  model=None, bsp_material=None, shaders=(), animation_overlay=None,
                  weapon_hud=None, hud_bitmap_flags=None, in_map_bitmap=None, strings_name="test\\strings",
-                 strings=("hello", "world!"), name=b"test", tags_checksum=0):
+                 strings=("hello", "world!"), name=b"test", tags_checksum=0, hud_digits=None,
+                 ammo_numbers=None):
         self.bsp_sizes = bsp_sizes
         # the header's name and the tag data's checksum, by which Chimera's
         # map list knows a map
         self.name = name
         self.tags_checksum = tags_checksum
+        self.hud_digits = hud_digits
+        self.ammo_numbers = ammo_numbers
         self.sound_compression = sound_compression
         # opt-in tags and content, so the defaults above keep their counts
         self.model = model
@@ -467,6 +470,8 @@ class Map:
             tags.append(("antr", "test\\animations", False))
         if self.weapon_hud is not None:
             tags.append(("wphi", "test\\weapon hud", False))
+        if self.hud_digits is not None:
+            tags += [("matg", "test\\globals", False), ("hud#", "test\\digits", False)]
         # further structure BSPs go last, so the indices above never move
         bsp_tag_indices = [1] + [len(tags) + extra for extra in range(len(self.bsp_sizes) - 1)]
         tags += [("sbsp", f"test\\bsp {extra + 2}", False) for extra in range(len(self.bsp_sizes) - 1)]
@@ -546,6 +551,17 @@ class Map:
         tag_data.u32(sound + 0x98, self.pitch_ranges)
         address_of["test\\sound"] = sound
         address_of["test\\weapon"] = tag_data.add(bytes(0x100))
+        if self.hud_digits is not None:
+            globals_address = tag_data.reserve(0x1AC)
+            interface = tag_data.reserve(0x130)
+            digits = tag_data.reserve(0x64)
+            digits_index = [name for _, name, _ in tags].index("test\\digits")
+            tag_data.block(globals_address + 0x140, 1, interface)
+            tag_data.u32(interface + 0xB0 + 12, ((salt + digits_index) << 16) | digits_index)
+            tag_data.u32(digits + 12, ((salt + 2) << 16) | 2)
+            tag_data.put(digits + 16, struct.pack("6b", *self.hud_digits))
+            address_of["test\\globals"] = globals_address
+            address_of["test\\digits"] = digits
         for group_name, name, external in self.extra_tags:
             address_of[name] = tag_data.add(bytes(0x40))
         if self.model is not None:
@@ -560,6 +576,17 @@ class Map:
                 tag_data.u16(address_of["test\\in map bitmap"] + 6, self.hud_bitmap_flags)
                 hud_bitmap_index = [name for _, name, _ in tags].index("test\\in map bitmap")
             address_of["test\\weapon hud"] = add_weapon_hud(tag_data, self.weapon_hud, hud_bitmap_index)
+            if self.ammo_numbers:
+                hud = address_of["test\\weapon hud"]
+                tag_data.u16(hud + 0x3C, 1)
+                numbers = tag_data.reserve(0xA0 * len(self.ammo_numbers))
+                tag_data.block(hud + 0x78, len(self.ammo_numbers), numbers)
+                for i, (state, x, y, digits, view, scaling) in enumerate(self.ammo_numbers):
+                    element = numbers + 0xA0 * i
+                    tag_data.put(element, struct.pack("<3H", state, 2, view))  # stale runtime bit
+                    tag_data.put(element + 0x24, struct.pack("<hh", x, y))
+                    tag_data.u16(element + 0x30, scaling)
+                    tag_data.put(element + 0x68, bytes([digits, 1, 0]))
         for tag_index, (group_name, name, external) in enumerate(tags):
             if name in address_of:
                 tag_data.u32(instances + tag_index * 0x20 + 0x14, address_of[name])
@@ -1038,20 +1065,33 @@ def test_hud_elements_without_the_high_resolution_scale_keep_theirs(report_tool,
     assert (f32_at(tags, statics + 0xB4 + 0x28), u16_at(tags, statics + 0xB4 + 0x30)) == (0.75, 3)
 
 
-@pytest.mark.parametrize("flag", [1 << 4, 1 << 7], ids=["half hud scale", "force hud use highres scale"])
-def test_hud_elements_drawing_a_halo_pc_half_scale_bitmap_are_halved(report_tool, tmp_path, flag):
-    """Halo PC's bitmap flags halve the scale of every HUD element drawing the
-    bitmap, as the element's own high resolution scale does: the first static
-    and the crosshair's item draw it, the second static does not."""
+@pytest.mark.parametrize("flag, scale", [(1 << 4, 0.5), (1 << 7, 0.25), (1 << 4 | 1 << 7, 0.25)],
+                         ids=["half hud scale", "quarter hud scale", "both"])
+def test_hud_elements_drawing_a_halo_pc_scaled_bitmap_take_its_scale(report_tool, tmp_path, flag, scale):
+    """Halo PC's bitmap flags scale every HUD element drawing the bitmap, the
+    half flag to half and the quarter flag (once "force hud use highres
+    scale") to a quarter, the quarter winning when it has both (the
+    halopc-restored HUD's): the first static and the crosshair's item draw it,
+    the second static does not."""
     cache = Map(weapon_hud=[((1.0, 0.5), 1), ((1.0, 1.0), 1), ((2.0, 2.0), 0)], hud_bitmap_flags=flag)
     returncode, report, tags = converted(report_tool, cache, tmp_path)
     assert returncode == 0 and report["hud_placements_rescaled"] == "2"
     hud = cache.addresses["test\\weapon hud"]
     statics = u32_at(tags, hud + 0x64)
     items = u32_at(tags, u32_at(tags, hud + 0x88) + 0x38)
-    assert (f32_at(tags, statics + 0x28), f32_at(tags, statics + 0x2C), u16_at(tags, statics + 0x30)) == (0.5, 0.25, 1)
+    assert (f32_at(tags, statics + 0x28), f32_at(tags, statics + 0x2C), u16_at(tags, statics + 0x30)) == (scale, scale / 2, 1)
     assert (f32_at(tags, statics + 0xB4 + 0x28), u16_at(tags, statics + 0xB4 + 0x30)) == (1.0, 1)
-    assert (f32_at(tags, items + 4), f32_at(tags, items + 8)) == (1.0, 1.0)
+    assert (f32_at(tags, items + 4), f32_at(tags, items + 8)) == (2.0 * scale, 2.0 * scale)
+
+
+def test_hud_elements_high_resolution_scale_does_not_halve_a_scaled_bitmap_again(report_tool, tmp_path):
+    """An element with the high resolution flag drawing a flagged bitmap takes
+    the bitmap's scale alone (the halopc-restored ammo icons)."""
+    cache = Map(weapon_hud=[((1.0, 1.0), 4), ((1.0, 1.0), 0), ((2.0, 2.0), 0)], hud_bitmap_flags=1 << 4 | 1 << 7)
+    returncode, report, tags = converted(report_tool, cache, tmp_path)
+    assert returncode == 0
+    statics = u32_at(tags, cache.addresses["test\\weapon hud"] + 0x64)
+    assert (f32_at(tags, statics + 0x28), u16_at(tags, statics + 0x30)) == (0.25, 0)
 
 
 @pytest.mark.parametrize("name, tags_checksum, listed", [
@@ -1071,6 +1111,28 @@ def test_maps_chimera_lists_get_halo_pc_behaviours(report_tool, tmp_path, name, 
     assert report["halo_pc_behaviours"] == (
         "gearbox_chicago_multiply gearbox_meters hud_number_scale disable_bitmap_hud_scale_flags" if listed else "none")
     assert report["hud_placements_rescaled"] == ("0" if listed else "2")
+
+
+@pytest.mark.parametrize("name, inner, advance, expected", [
+    (b"unlisted", (1, 76, 37, 2, 0, 4), 14, True),
+    (b"renamed", (1, 76, 38, 2, 0, 4), 14, True),
+    (b"already_spaced", (1, 76, 37, 2, 0, 4), 7, False),
+    (b"different_row", (1, 76, 57, 2, 0, 4), 14, False),
+    (b"independent_view", (1, 76, 37, 2, 2, 4), 14, False),
+    (b"same_anchor", (1, 48, 37, 2, 0, 4), 14, False),
+    (b"other_magazine", (5, 76, 37, 2, 0, 4), 14, False),
+    (b"stock_scale", (1, 76, 37, 2, 0, 0), 14, False),
+])
+def test_ce_ammo_number_spacing(report_tool, tmp_path, name, inner, advance, expected):
+    cache = Map(name=name, weapon_hud=[((1, 1), 0)] * 3, hud_digits=(16, advance, 0, 0, 6, 7),
+                ammo_numbers=[(0, 48, 37, 3, 0, 4), inner, (2, 76, 37, 2, 0, 4)])
+    result, _, tags = converted(report_tool, cache, tmp_path)
+    assert result == 0
+    numbers, = struct.unpack_from("<I", tags, cache.addresses["test\\weapon hud"] - BASE + 0x7C)
+    flags = [u16_at(tags, numbers + i * 0xA0 + 2) for i in range(3)]
+    assert flags == ([2, 2, 0] if expected else [0, 0, 0])
+    assert u16_at(tags, numbers + 0x24) == 48
+    assert u16_at(tags, numbers + 0xA0 + 0x24) == inner[1]
 
 
 SCORE_HINT = 'Hold "%s" for score'

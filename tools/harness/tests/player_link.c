@@ -33,6 +33,7 @@ test_player_link.py takes the code (under_test.inc).
 #undef WIPE_BUFFER
 #undef MIN
 
+#include "sha256.inc"
 #include "p2p_crypto.inc"
 
 void posix_random_bytes(void *buffer, posix_ulong size)

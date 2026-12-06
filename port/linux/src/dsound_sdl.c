@@ -66,6 +66,7 @@ skips opening a device; audio.channels chooses stereo or 5.1
 #include "platform.h"
 #include "sdl_platform.h"
 #include "port_config.h"
+#include "talking_timer_audio.h"
 #include "voice_audio.h"
 
 #include <SDL3/SDL.h>
@@ -311,55 +312,15 @@ static float lowpass_coefficient(float gain, float cosine)
 
 /* ---------- decoding */
 
-static const int ima_index_table[16] =
-{
-	-1, -1, -1, -1, 2, 4, 6, 8,
-	-1, -1, -1, -1, 2, 4, 6, 8,
-};
+#include "xbox_adpcm.h"
 
-static const int ima_step_table[89] =
-{
-	7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
-	50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230,
-	253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963,
-	1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327,
-	3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442,
-	11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794,
-	32767,
-};
-
-static int ima_expand(int nibble, int *predictor, int *index)
-{
-	int step = ima_step_table[*index];
-	int difference = step >> 3;
-
-	if (nibble & 1) difference += step >> 2;
-	if (nibble & 2) difference += step >> 1;
-	if (nibble & 4) difference += step;
-	if (nibble & 8) difference = -difference;
-	*predictor += difference;
-	if (*predictor > 32767) *predictor = 32767;
-	if (*predictor < -32768) *predictor = -32768;
-	*index += ima_index_table[nibble];
-	if (*index < 0) *index = 0;
-	if (*index > 88) *index = 88;
-	return *predictor;
-}
-
-/* Xbox ADPCM: per block, a 4-byte header per channel (first sample, step
-index), then 4-byte groups of eight nibbles, low nibble first, alternating
-between channels; 64 samples per channel. The header's sample is the block's
-first, and the nibbles code the 63 after it: the 64th nibble only pads the
-block (the maps' sounds always have 0 there), and decoding it in place of the
-header's sample put a wrong sample in every 64, a buzz at 344 Hz in 22 kHz
-sounds. */
 static short *decode_adpcm(const unsigned char *source, unsigned long size, unsigned long channels,
 	unsigned long *frame_count)
 {
 	unsigned long block_bytes = XBOX_ADPCM_BLOCK_BYTES * channels;
 	unsigned long blocks = size / block_bytes;
 	short *samples = malloc((blocks ? blocks : 1) * XBOX_ADPCM_BLOCK_SAMPLES * channels * sizeof(short));
-	unsigned long block, channel;
+	unsigned long block;
 
 	if (!samples)
 	{
@@ -368,32 +329,8 @@ static short *decode_adpcm(const unsigned char *source, unsigned long size, unsi
 	}
 	for (block = 0; block < blocks; block++)
 	{
-		const unsigned char *data = source + block * block_bytes;
-		short *output = samples + block * XBOX_ADPCM_BLOCK_SAMPLES * channels;
-
-		for (channel = 0; channel < channels; channel++)
-		{
-			const unsigned char *header = data + channel * 4;
-			int predictor = (short)(header[0] | (header[1] << 8));
-			int index = header[2] > 88 ? 88 : header[2];
-			unsigned long group, byte;
-
-			output[channel] = (short)predictor;
-			for (group = 0; group < 8; group++)
-			{
-				const unsigned char *nibbles = data + 4 * channels + (group * channels + channel) * 4;
-
-				for (byte = 0; byte < 4; byte++)
-				{
-					/* nibble n codes sample n + 1 */
-					unsigned long sample = group * 8 + byte * 2 + 1;
-
-					output[sample * channels + channel] = (short)ima_expand(nibbles[byte] & 0xf, &predictor, &index);
-					if (sample + 1 < XBOX_ADPCM_BLOCK_SAMPLES)
-						output[(sample + 1) * channels + channel] = (short)ima_expand(nibbles[byte] >> 4, &predictor, &index);
-				}
-			}
-		}
+		xbox_adpcm_decode_block(source + block * block_bytes, channels,
+			samples + block * XBOX_ADPCM_BLOCK_SAMPLES * channels, 0);
 	}
 	*frame_count = blocks * XBOX_ADPCM_BLOCK_SAMPLES;
 	return samples;
@@ -1898,8 +1835,9 @@ static void mix(float *output, unsigned long frames)
 			output[sample] *= 0.5f;
 	}
 	lfe_lowpass(output, frames);
-	/* the players' voices (voice_audio.c), dry, under the limiter; on 5.1
-	from the front pair */
+	/* the players' voices (voice_audio.c) and the talking timer's
+	(talking_timer_audio.c), dry, under the limiter; on 5.1 from the front
+	pair */
 	if (output_channels == 6)
 	{
 		float voices[MIX_CHUNK_FRAMES * OUTPUT_CHANNELS];
@@ -1907,6 +1845,7 @@ static void mix(float *output, unsigned long frames)
 
 		memset(voices, 0, frames * OUTPUT_CHANNELS * sizeof(float));
 		voice_audio_mix(voices, frames);
+		talking_timer_audio_mix(voices, frames);
 		for (frame = 0; frame < frames; frame++)
 		{
 			output[frame * 6] += voices[frame * 2];
@@ -1916,6 +1855,7 @@ static void mix(float *output, unsigned long frames)
 	else
 	{
 		voice_audio_mix(output, frames);
+		talking_timer_audio_mix(output, frames);
 	}
 	limit(output, frames);
 }

@@ -51,7 +51,7 @@ from below its lowest node to above its highest.
 #include "effects/particles.h"
 #include "sound/sound_definitions.h"
 #include "objects/light_definitions.h"
-#include "network_shield_effects.h"
+#include "network_host_policy.h"
 #include <string.h>
 
 enum
@@ -148,7 +148,7 @@ static real_rgb_color const *overshield_effect_layer_color(struct overshield_eff
 }
 
 /* display.overshield_effect; in a network game, the host's
-(network_shield_effects.c) */
+(network_host_policy.c) */
 static boolean overshield_effect_enabled(void)
 {
 	static unsigned long changes = (unsigned long)-1;

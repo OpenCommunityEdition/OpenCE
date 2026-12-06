@@ -70,6 +70,12 @@ define MCC_SHARE_STAGE_FILES 168
 define MCC_WORKSHOP_WIRE_OFFSET 64
 define MCC_WORKSHOP_WIRE_SIZE 64
 define MCC_WORKSHOP_WIRE_VERSION 1
+enum MCC_SHARE_OP_CAPS 5
+enum MCC_SHARE_OP_CHUNK 2
+enum MCC_SHARE_OP_CHUNK_Z 6
+enum MCC_SHARE_OP_DONE 3
+enum MCC_SHARE_OP_HAVE 4
+enum MCC_SHARE_OP_MANIFEST 1
 enum VEHICLE_RIDING_DECK_VERDICT_SHIFT 1
 enum _distributed_actor_camouflaged_bit 4
 enum _distributed_actor_impulse_aligned_bit 6
@@ -223,7 +229,6 @@ enum _vehicle_riding_deck_cabin_bit 3
 enum _vehicle_riding_deck_falling_bit 0
 enum mcc_admission_op 8a8312ea736e
 enum mcc_share_file_kind 0ae653ab8b6d
-enum mcc_share_op ae61837ba751
 enum mcc_share_result c8f57489625d
 fields client_add_player_request_ingame 06ff007a9b35
 fields client_add_player_request_pregame 06ff007a9b35

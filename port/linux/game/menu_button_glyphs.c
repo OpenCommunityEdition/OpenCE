@@ -114,7 +114,7 @@ boolean menu_button_glyph_draw(short button, short port, rectangle2d const *boun
         if (key_box.x0 < 0) return FALSE;
         return menu_button_key_layout(button, &key_box, color, compact) > 0.0f;
     }
-    style = (short)controller_button_style_for_port(port);
+    style = (short)controller_menu_button_style(port);
     if (style < 3)
     {
         bitmap = hud_hires_button_bitmap(style, button);

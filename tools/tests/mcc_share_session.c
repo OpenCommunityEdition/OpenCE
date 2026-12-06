@@ -4,6 +4,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "mcc_share_session.h"
 #include "mcc_package.h"
+#include "zlib_prefixed.h"
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -101,10 +102,10 @@ static unsigned char *read_file(char const *path, unsigned *size)
 
 static void sha_of(unsigned char const *data, unsigned size, unsigned char out[32])
 {
-    struct mcc_sha256 h;
-    mcc_sha256_begin(&h);
-    mcc_sha256_add(&h,data,(int)size);
-    mcc_sha256_end(&h,out);
+    struct sha256 h;
+    sha256_begin(&h);
+    sha256_add(&h,data,(int)size);
+    sha256_end(&h,out);
 }
 
 static int same_file(char const *a, char const *b)
@@ -150,7 +151,12 @@ static struct {
     /* hash_begin's jobs: their files, polls each, cancels; a failing one */
     char hash_paths[4][1024];
     int hash_jobs, hash_polls[4], hash_cancels, hash_fail;
+    int host_compress, join_compress;
+    unsigned chunk_v1_responses, chunk_z_responses, chunk_z_raw_flags, chunk_z_comp_flags;
 } W;
+
+static int env_host_compress(void *u) { (void)u; return W.host_compress; }
+static int env_join_compress(void *u) { (void)u; return W.join_compress; }
 
 static uint32_t env_now(void *u) { (void)u; return W.clock; }
 static void env_host_finished(void *u,long machine) { (void)u; if(machine!=MACHINE)exit(91); W.host_completions++; }
@@ -182,7 +188,16 @@ static int env_response(void *u, long machine, void const *m, unsigned bytes)
     W.responses++;
     W.response_bytes+=bytes;
     if (head.op==MCC_SHARE_OP_MANIFEST && head.result==MCC_SHARE_RESULT_OK) W.manifest_pages++;
-    if (head.op==MCC_SHARE_OP_CHUNK && head.result==MCC_SHARE_RESULT_OK) W.delivered_bytes+=head.length;
+    if (head.op==MCC_SHARE_OP_CHUNK && head.result==MCC_SHARE_RESULT_OK) {
+        W.delivered_bytes+=head.length;
+        W.chunk_v1_responses++;
+    }
+    if (head.op==MCC_SHARE_OP_CHUNK_Z && head.result==MCC_SHARE_RESULT_OK) {
+        W.delivered_bytes+=head.length;
+        W.chunk_z_responses++;
+        if (head.count & MCC_SHARE_ZFLAG_COMPRESSED) W.chunk_z_comp_flags++;
+        else W.chunk_z_raw_flags++;
+    }
     if (W.join_count<600 && machine==MACHINE) {
         W.to_join[W.join_count].bytes=bytes;
         memcpy(W.to_join[W.join_count].data,m,bytes);
@@ -199,9 +214,9 @@ static void env_offered(void *u, uint64_t bytes, char const *credit)
 static int env_taken(void *u, char const *level) { (void)u;(void)level; return W.taken; }
 static void identity_digest(char const *dir, unsigned char out[32], int *ok)
 {
-    struct mcc_sha256 h;
+    struct sha256 h;
     unsigned i;
-    mcc_sha256_begin(&h);
+    sha256_begin(&h);
     *ok=1;
     for (i=0;i<3;i++) {
         char path[300];
@@ -210,10 +225,10 @@ static void identity_digest(char const *dir, unsigned char out[32], int *ok)
         snprintf(path,sizeof(path),"%s/%s",dir,names[i]);
         data=read_file(path,&size);
         if (!data) {*ok=0;break;}
-        mcc_sha256_add(&h,data,(int)size);
+        sha256_add(&h,data,(int)size);
         free(data);
     }
-    mcc_sha256_end(&h,out);
+    sha256_end(&h,out);
 }
 static int env_identity(void *u, char const *dir)
 {
@@ -287,7 +302,7 @@ static int env_hash_begin(void *u, char const *path)
 }
 static int env_hash_poll(void *u, int job, uint8_t digest[32], uint64_t *size)
 {
-    struct mcc_sha256 h;
+    struct sha256 h;
     unsigned char *data;
     unsigned bytes;
     (void)u;
@@ -296,7 +311,7 @@ static int env_hash_poll(void *u, int job, uint8_t digest[32], uint64_t *size)
     if (W.hash_fail) return -1;
     data=read_file(W.hash_paths[job],&bytes);
     if (!data) return -1;
-    mcc_sha256_begin(&h);mcc_sha256_add(&h,data,(int)bytes);mcc_sha256_end(&h,digest);
+    sha256_begin(&h);sha256_add(&h,data,(int)bytes);sha256_end(&h,digest);
     free(data);
     *size=bytes;
     return 1;
@@ -1852,6 +1867,318 @@ int main(int argc,char **argv)
         mcc_share_update(&W.join);
         CHECK(W.finished==1 && !W.finished_ok && strstr(W.finished_text,"nothing for a minute"));
         CHECK(staging_gone() && package_absent());
+        return 0;
+    }
+
+    CASE("compress_transfer") {
+        char path_h[400],path_j[400];
+        unsigned char *data;
+        unsigned bytes=200000u;
+        int identity_ok;
+        data=(unsigned char *)malloc(bytes);
+        CHECK(data!=NULL);
+        for (i=0;i<bytes;i++) data[i]=(unsigned char)((i/13u)^(i&0x3fu));
+        snprintf(path_h,sizeof(path_h),"%smcc_maps/solar_flare/m0.map",H);
+        CHECK(write_file(path_h,data,bytes));
+        free(data);
+        snprintf(path_h,sizeof(path_h),"%smcc_maps/solar_flare",H);
+        identity_digest(path_h,W.digest,&identity_ok);
+        CHECK(identity_ok);
+        W.host_compress=1;
+        W.join_compress=1;
+        W.host.env.compress_enabled=env_host_compress;
+        W.join.env.compress_enabled=env_join_compress;
+        CHECK(mcc_share_client_begin(&W.join,LEVEL,W.digest));
+        /* Both players change the setting while compressed requests are outstanding. */
+        for (i=0;i<20 && !(W.join.caps_heard && W.join.outstanding);i++) step();
+        CHECK(W.join.caps_heard && W.join.outstanding);
+        W.join_compress=0;
+        W.host_compress=0;
+        CHECK(run_until_finished(2000) && W.finished_ok);
+        CHECK(W.chunk_z_responses>0 && W.chunk_z_comp_flags>0 && !W.chunk_v1_responses);
+        CHECK(W.delivered_bytes<bytes/2u);
+        for (i=0;i<4;i++) {
+            snprintf(path_h,sizeof(path_h),"%smcc_maps/solar_flare/%s",H,names[i]);
+            snprintf(path_j,sizeof(path_j),"%smcc_maps/solar_flare/%s",J,names[i]);
+            CHECK(same_file(path_h,path_j));
+        }
+        return 0;
+    }
+
+    CASE("compress_incompressible") {
+        char path_h[400],path_j[400];
+        unsigned char *data;
+        unsigned bytes=131072u;
+        int identity_ok;
+        data=make_bytes(bytes,42u);
+        snprintf(path_h,sizeof(path_h),"%smcc_maps/solar_flare/bitmaps.map",H);
+        CHECK(write_file(path_h,data,bytes));
+        free(data);
+        snprintf(path_h,sizeof(path_h),"%smcc_maps/solar_flare",H);
+        identity_digest(path_h,W.digest,&identity_ok);
+        CHECK(identity_ok);
+        W.host_compress=1;
+        W.join_compress=1;
+        W.host.env.compress_enabled=env_host_compress;
+        W.join.env.compress_enabled=env_join_compress;
+        CHECK(mcc_share_client_begin(&W.join,LEVEL,W.digest));
+        CHECK(run_until_finished(2000) && W.finished_ok);
+        CHECK(W.chunk_z_responses>0 && W.chunk_z_raw_flags>=2u);
+        snprintf(path_h,sizeof(path_h),"%smcc_maps/solar_flare/bitmaps.map",H);
+        snprintf(path_j,sizeof(path_j),"%smcc_maps/solar_flare/bitmaps.map",J);
+        CHECK(same_file(path_h,path_j));
+        return 0;
+    }
+
+    CASE("compress_v1_host_fallback") {
+        /* Host acts like unpatched V1: never answers OP_CAPS. Client must fall back cleanly to V1 OP_CHUNK. */
+        int j;
+        W.join_compress=1;
+        W.join.env.compress_enabled=env_join_compress;
+        W.host.env.compress_enabled=NULL;
+        CHECK(mcc_share_client_begin(&W.join,LEVEL,W.digest));
+        for (j=0;j<2000 && !W.finished;j++) {
+            int k,kept=0;
+            for (k=0;k<W.host_count;k++) {
+                struct mcc_share_request r;
+                memcpy(&r,W.to_host[k].data,sizeof(r));
+                if (r.op!=MCC_SHARE_OP_CAPS) W.to_host[kept++]=W.to_host[k];
+            }
+            W.host_count=kept;
+            step();
+        }
+        CHECK(W.finished && W.finished_ok);
+        CHECK(W.chunk_v1_responses>0 && !W.chunk_z_responses);
+        return 0;
+    }
+
+    CASE("compress_v1_client_fallback") {
+        W.host_compress=1;
+        W.host.env.compress_enabled=env_host_compress;
+        W.join.env.compress_enabled=NULL;
+        CHECK(mcc_share_client_begin(&W.join,LEVEL,W.digest));
+        CHECK(run_until_finished(2000) && W.finished_ok);
+        CHECK(W.chunk_v1_responses>0 && !W.chunk_z_responses);
+        return 0;
+    }
+
+    if (!strcmp(argv[1],"compress_disabled") || !strcmp(argv[1],"compress_enabled_after_begin")) {
+        int host_disabled=!strcmp(argv[1],"compress_disabled");
+        W.host_compress=!host_disabled;
+        W.join_compress=host_disabled;
+        W.host.env.compress_enabled=env_host_compress;
+        W.join.env.compress_enabled=env_join_compress;
+        CHECK(mcc_share_client_begin(&W.join,LEVEL,W.digest));
+        /* The host has admitted the transfer; its first manifest is still in flight. */
+        step();
+        CHECK(W.host.transfers[0].used);
+        W.join_compress=1;
+        W.host_compress=1;
+        CHECK(run_until_finished(2000) && W.finished_ok);
+        CHECK(W.chunk_v1_responses>0 && !W.chunk_z_responses);
+        return 0;
+    }
+
+    CASE("compress_host_declines") {
+        struct mcc_share_request request;
+        struct mcc_share_response response;
+        memset(&request,0,sizeof(request));
+        snprintf(request.level,sizeof(request.level),"%s",LEVEL);
+        request.op=MCC_SHARE_OP_MANIFEST;
+        W.host.env.compress_enabled=env_host_compress;
+        W.host_compress=0;
+        mcc_share_host_request(&W.host,MACHINE,&request,sizeof(request));
+        for (i=0;i<5 && !W.join_count;i++) { mcc_share_update(&W.host); W.clock+=20; }
+        CHECK(W.join_count==1);
+        memcpy(&response,W.to_join[0].data,sizeof(response));
+        CHECK(response.op==MCC_SHARE_OP_MANIFEST && response.session);
+
+        /* Enabling compression now is for the next transfer. */
+        W.host_compress=1;
+        request.session=response.session;
+        request.op=MCC_SHARE_OP_CAPS;
+        request.flags=MCC_SHARE_CODEC_ZLIB;
+        mcc_share_host_request(&W.host,MACHINE,&request,sizeof(request));
+        CHECK(W.join_count==2);
+        memcpy(&response,W.to_join[1].data,sizeof(response));
+        CHECK(response.op==MCC_SHARE_OP_CAPS && response.count==0);
+        request.op=MCC_SHARE_OP_CHUNK_Z;
+        request.length=100;
+        mcc_share_host_request(&W.host,MACHINE,&request,sizeof(request));
+        CHECK(W.join_count==3 && !W.host.transfers[0].queued);
+        memcpy(&response,W.to_join[2].data,sizeof(response));
+        CHECK(response.op==MCC_SHARE_OP_CHUNK_Z && response.result==MCC_SHARE_RESULT_BAD_REQUEST);
+        return 0;
+    }
+
+    CASE("compress_zip_bomb") {
+        char path_h[400];
+        unsigned char *zero;
+        unsigned char *bomb_raw;
+        unsigned char bomb_z[1024];
+        z_stream z;
+        unsigned zlen=0;
+        int identity_ok,rc;
+        struct mcc_share_response *head;
+        unsigned char pkt[MCC_SHARE_RESPONSE_MAXIMUM];
+
+        /* Host file is exactly 65536 zero bytes so SHA-256 matches if inflated unchecked. */
+        zero=(unsigned char *)calloc(MCC_SHARE_ZBLOCK_BYTES,1);
+        bomb_raw=(unsigned char *)calloc(MCC_SHARE_ZBLOCK_BYTES+1u,1);
+        CHECK(zero!=NULL && bomb_raw!=NULL);
+        snprintf(path_h,sizeof(path_h),"%smcc_maps/solar_flare/m0.map",H);
+        CHECK(write_file(path_h,zero,MCC_SHARE_ZBLOCK_BYTES));
+        free(zero);
+        snprintf(path_h,sizeof(path_h),"%smcc_maps/solar_flare",H);
+        identity_digest(path_h,W.digest,&identity_ok);
+        CHECK(identity_ok);
+
+        memset(&z,0,sizeof(z));
+        CHECK(z_deflateInit2(&z,3,Z_DEFLATED,15,6,Z_DEFAULT_STRATEGY)==Z_OK);
+        z.next_in=(Bytef *)bomb_raw;
+        z.avail_in=(uInt)(MCC_SHARE_ZBLOCK_BYTES+1u);
+        z.next_out=(Bytef *)bomb_z;
+        z.avail_out=(uInt)sizeof(bomb_z);
+        rc=z_deflate(&z,Z_FINISH);
+        CHECK(rc==Z_STREAM_END && z.avail_in==0);
+        zlen=(unsigned)sizeof(bomb_z)-(unsigned)z.avail_out;
+        z_deflateEnd(&z);
+        free(bomb_raw);
+        CHECK(zlen>0 && zlen<=MCC_SHARE_CHUNK_BYTES);
+
+        W.host_compress=1;
+        W.join_compress=1;
+        W.host.env.compress_enabled=env_host_compress;
+        W.join.env.compress_enabled=env_join_compress;
+        CHECK(mcc_share_client_begin(&W.join,LEVEL,W.digest));
+        /* Step until CAPS succeeds and first OP_CHUNK_Z request is outstanding. */
+        for (i=0;i<10 && !(W.join.caps_heard && W.join.outstanding>0);i++) step();
+        CHECK(W.join.caps_heard && W.join.outstanding>0);
+
+        memset(pkt,0,sizeof(pkt));
+        head=(struct mcc_share_response *)pkt;
+        head->op=MCC_SHARE_OP_CHUNK_Z;
+        head->result=MCC_SHARE_RESULT_OK;
+        head->file=0;
+        head->count=(uint8_t)(MCC_SHARE_ZFLAG_COMPRESSED | MCC_SHARE_ZFLAG_FINAL);
+        head->session=W.join.session;
+        head->offset=0;
+        head->length=zlen;
+        snprintf(head->level,sizeof(head->level),"%s",LEVEL);
+        memcpy(pkt+sizeof(*head),bomb_z,zlen);
+        W.join_count=0;
+        W.finished=0;
+        mcc_share_client_response(&W.join,pkt,(unsigned)sizeof(*head)+zlen);
+        CHECK(W.finished==1 && !W.finished_ok);
+        CHECK(strstr(W.finished_text,"corrupt compressed"));
+        CHECK(staging_gone() && package_absent());
+        return 0;
+    }
+
+    CASE("compress_hostile") {
+        unsigned char pkt[MCC_SHARE_RESPONSE_MAXIMUM];
+        struct mcc_share_response *head=(struct mcc_share_response *)pkt;
+        unsigned char small_in[128],small_z[256];
+        z_stream z;
+        unsigned zlen=0;
+        int rc;
+
+        for (i=0;i<sizeof(small_in);i++) small_in[i]=(unsigned char)(i>>2);
+        memset(&z,0,sizeof(z));
+        CHECK(z_deflateInit2(&z,3,Z_DEFLATED,15,6,Z_DEFAULT_STRATEGY)==Z_OK);
+        z.next_in=small_in;z.avail_in=sizeof(small_in);
+        z.next_out=small_z;z.avail_out=sizeof(small_z);
+        rc=z_deflate(&z,Z_FINISH);
+        CHECK(rc==Z_STREAM_END && z.avail_in==0);
+        zlen=(unsigned)sizeof(small_z)-(unsigned)z.avail_out;
+        z_deflateEnd(&z);
+        CHECK(zlen>=4u && zlen<sizeof(small_in));
+
+        /* 1. Unnegotiated OP_CHUNK_Z before OP_CAPS completes must fail immediately. */
+        W.host_compress=1;
+        W.join_compress=1;
+        W.host.env.compress_enabled=env_host_compress;
+        W.join.env.compress_enabled=env_join_compress;
+        CHECK(mcc_share_client_begin(&W.join,LEVEL,W.digest));
+        /* Deliver manifest only (drop CAPS on the wire so peer_codecs stays 0). */
+        for (i=0;i<3;i++) {
+            int k,kept=0;
+            for (k=0;k<W.host_count;k++) {
+                struct mcc_share_request r;
+                memcpy(&r,W.to_host[k].data,sizeof(r));
+                if (r.op!=MCC_SHARE_OP_CAPS) W.to_host[kept++]=W.to_host[k];
+            }
+            W.host_count=kept;
+            step();
+        }
+        CHECK(W.join.state==MCC_SHARE_CLIENT_TRANSFERRING && !W.join.caps_heard && !W.join.peer_codecs);
+        W.join.outstanding=1;
+        W.finished=0;
+        memset(pkt,0,sizeof(pkt));
+        head->op=MCC_SHARE_OP_CHUNK_Z;
+        head->result=MCC_SHARE_RESULT_OK;
+        head->file=0;
+        head->count=MCC_SHARE_ZFLAG_COMPRESSED;
+        head->session=W.join.session;
+        head->offset=0;
+        head->length=10;
+        snprintf(head->level,sizeof(head->level),"%s",LEVEL);
+        mcc_share_client_response(&W.join,pkt,(unsigned)sizeof(*head)+10u);
+        CHECK(W.finished==1 && !W.finished_ok && staging_gone() && package_absent());
+
+        /* 2. Sub-cases after valid negotiation: unknown flag, truncated stream, trailing byte, mismatched flag, oversize. */
+        for (i=0;i<5;i++) {
+            unsigned j;
+            W.finished=0;W.join_count=0;W.host_count=0;
+            W.clock+=2000;
+            mcc_share_host_forget(&W.host,MACHINE);
+            W.host.hashed.valid=0;
+            CHECK(mcc_share_client_begin(&W.join,LEVEL,W.digest));
+            for (j=0;j<10 && !(W.join.caps_heard && W.join.outstanding>0);j++) step();
+            CHECK(W.join.caps_heard && W.join.outstanding>0);
+            memset(pkt,0,sizeof(pkt));
+            head->op=MCC_SHARE_OP_CHUNK_Z;
+            head->result=MCC_SHARE_RESULT_OK;
+            head->file=0;
+            head->session=W.join.session;
+            head->offset=0;
+            snprintf(head->level,sizeof(head->level),"%s",LEVEL);
+            switch (i) {
+            case 0: /* unknown flag bit */
+                head->count=(uint8_t)(MCC_SHARE_ZFLAG_FINAL | 0x80u);
+                head->length=10;
+                mcc_share_client_response(&W.join,pkt,(unsigned)sizeof(*head)+10u);
+                break;
+            case 1: /* truncated compressed stream */
+                head->count=(uint8_t)(MCC_SHARE_ZFLAG_COMPRESSED | MCC_SHARE_ZFLAG_FINAL);
+                head->length=zlen-2u;
+                memcpy(pkt+sizeof(*head),small_z,head->length);
+                mcc_share_client_response(&W.join,pkt,(unsigned)sizeof(*head)+head->length);
+                break;
+            case 2: /* trailing byte after valid stream */
+                head->count=(uint8_t)(MCC_SHARE_ZFLAG_COMPRESSED | MCC_SHARE_ZFLAG_FINAL);
+                head->length=zlen+1u;
+                memcpy(pkt+sizeof(*head),small_z,zlen);
+                pkt[sizeof(*head)+zlen]=0x55u;
+                mcc_share_client_response(&W.join,pkt,(unsigned)sizeof(*head)+head->length);
+                break;
+            case 3: /* mismatched compressed flag between fragments */
+                head->count=MCC_SHARE_ZFLAG_COMPRESSED;
+                head->length=4u;
+                memcpy(pkt+sizeof(*head),small_z,4u);
+                mcc_share_client_response(&W.join,pkt,(unsigned)sizeof(*head)+4u);
+                CHECK(!W.finished);
+                head->count=MCC_SHARE_ZFLAG_FINAL;
+                mcc_share_client_response(&W.join,pkt,(unsigned)sizeof(*head)+4u);
+                break;
+            case 4: /* uncompressed flag with wrong length (< expected) */
+                head->count=MCC_SHARE_ZFLAG_FINAL;
+                head->length=10u;
+                mcc_share_client_response(&W.join,pkt,(unsigned)sizeof(*head)+10u);
+                break;
+            }
+            CHECK(W.finished==1 && !W.finished_ok && staging_gone() && package_absent());
+        }
         return 0;
     }
 

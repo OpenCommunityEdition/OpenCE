@@ -93,10 +93,11 @@ jobs:
         run: |
           python -m pytest -q tools/test_loading_widescreen.py tools/test_loading_chant.py tools/test_overshield_rendering.py
           python -m pytest -q tools/test_custom_edition_ui_regressions.py tools/test_cache_file_formats.py
-          python -m pytest -q tools/test_linux_port.py tools/test_android_asm_convert.py tools/test_android_mirror_uploads.py tools/test_android_frame_fences.py tools/test_android_static_geometry.py tools/test_android_render_policy.py tools/test_android_ce_texture_cache.py tools/test_host_watch_hash.py tools/test_touch_menu.py tools/harness tools/test_profile.py tools/stagekit/tests tools/test_net_compare.py tools/test_server_sim.py tools/test_egg.py tools/test_deploy_gametypes.py
+          python -m pytest -q tools/test_linux_port.py tools/test_android_asm_convert.py tools/test_android_mirror_uploads.py tools/test_android_frame_fences.py tools/test_android_static_geometry.py tools/test_android_render_policy.py tools/test_android_ce_texture_cache.py tools/test_host_watch_hash.py tools/test_touch_menu.py tools/harness tools/test_profile.py tools/stagekit/tests tools/test_net_compare.py tools/test_server_sim.py tools/test_egg.py tools/test_deploy_gametypes.py tools/test_talking_timer_pack.py
           # the dedicated server: --version, and --server without maps refused (exit code 2); its cases with
           # clients need the retail maps, and are skipped
           python -m pytest -q tools/test_dedicated_server.py
+          python -m pytest -q tools/test_release_build.py
           python tools/test_light_storage.py
           python -m pytest -q \
             tools/test_mcc_local_package.py tools/test_mcc_server.py tools/test_mcc_share_menu.py tools/test_mcc_resource_selection.py tools/test_mcc_identity_candidates.py \
@@ -105,7 +106,10 @@ jobs:
             tools/test_mcc_share_storage.py tools/test_mcc_share_metadata.py tools/test_mcc_load_network.py \
             tools/test_checkpoint_epoch.py tools/test_coop_checkpoint.py tools/test_coop_checkpoint_recovery.py \
             tools/test_mcc_checkpoint.py tools/test_steam_client.py tools/test_host_mcc_hash.py tools/test_mcc_workshop_modinfo.py
-          python -m pytest -q tools/test_keyboard_glyphs.py tools/test_menu_button_glyphs.py tools/test_mcc_keyboard_glyphs.py tools/test_controller_buttons.py tools/test_controller_remap.py tools/test_controller_remap_context.py tools/test_hud_button_style.py tools/test_hud_corrections.py
+          python -m pytest -q tools/test_keyboard_glyphs.py tools/test_menu_button_glyphs.py tools/test_mcc_keyboard_glyphs.py tools/test_controller_buttons.py tools/test_controller_remap.py tools/test_controller_remap_context.py tools/test_dualsense.py tools/test_hud_button_style.py tools/test_hud_corrections.py
+          python -m pytest -q tools/test_bmp_files.py tools/test_cinematic_video_borders.py tools/test_text_filter_terms.py
+          python tools/test_death_timing.py
+          python tools/test_checkpoint_timing.py
 
       - name: Compile cache
         run: ccache --show-stats
@@ -317,7 +321,7 @@ jobs:
           fi
           ~/emsdk/emsdk activate "$EMSDK_VERSION"
           sudo apt-get update -q
-          sudo apt-get install -y -q ninja-build ccache python3-pytest mosquitto
+          sudo apt-get install -y -q ninja-build ccache python3-pytest mosquitto rsync
 
       - uses: actions/cache@v4
         with:
@@ -342,6 +346,8 @@ jobs:
           # (the dedicated server's admin page, port/assets/server_ui, against tools/server_sim.py)
           node --test tools/server_ui_tests/
           python3 -m pytest -q tools/test_web_build.py
+          # (non-root Ubuntu has rsync and enforces chmod 0000/0500, unlike the root Arch container)
+          python3 -m pytest -q tools/test_wsl_sync_tree.py
 
       - name: Test in Chromium and Firefox
         run: |

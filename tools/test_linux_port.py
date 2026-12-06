@@ -154,6 +154,44 @@ def test_link_check_rejects_undefined_weak_references(tmp_path):
     assert check(caller, local, provider) == 0
 
 
+@pytest.mark.skipif(shutil.which("clang") is None or shutil.which(linux_link_check.NM) is None,
+                    reason="clang and nm are needed to build test objects")
+def test_link_check_rejects_redundant_halo_linker_common_fallbacks(tmp_path):
+    def compile_object(name: str, text: str, *extra: str) -> Path:
+        source = write(tmp_path / f"{name}.c", text)
+        output = tmp_path / f"{name}.o"
+        subprocess.run(["clang", "-fcommon", *extra, "-c", "-o", str(output), str(source)], check=True)
+        return output
+
+    common = compile_object(
+        "halo_linker_common",
+        "__attribute__((weak, aligned(16))) unsigned char owned_global[4];\n"
+        "__attribute__((weak)) void owned_fn(void) {}\n"
+        "__attribute__((weak, aligned(16))) unsigned char missing_global[4];\n",
+        "-fprofile-generate",
+    )
+    user = compile_object(
+        "user",
+        "extern unsigned char missing_global[4]; int read_it(void) { return missing_global[0]; }\n",
+        "-fprofile-generate",
+    )
+    local = compile_object("local", "static int owned_global; int use_local(void) { return owned_global; }\n")
+    owner_data = compile_object("owner_data", "int owned_global;\n")
+    owner_fn = compile_object("owner_fn", "void owned_fn(void) {}\n")
+
+    def check(*objects: Path) -> subprocess.CompletedProcess:
+        response = write(tmp_path / "objects.rsp", "\n".join(f"'{o}'" for o in objects))
+        return subprocess.run(
+            [sys.executable, linux_link_check.__file__, str(response)], capture_output=True, text=True
+        )
+
+    assert check(common, user, local).returncode == 0
+    bad_data = check(common, user, owner_data)
+    assert bad_data.returncode == 1 and "owned_global" in bad_data.stdout
+    bad_fn = check(common, user, owner_fn)
+    assert bad_fn.returncode == 1 and "owned_fn" in bad_fn.stdout
+
+
 # ---------- game sources
 
 
@@ -314,9 +352,11 @@ def test_menu_settings_exist():
     profile = set(re.findall(r'\{ "(profile\.[a-z_]+)", \d', functions))
     # (and the actions a row does on OK rather than a setting: DISCORD ACCOUNT's LINK, setting_write's)
     actions = set(re.findall(r'!strcmp\(name, "([a-z_]+\.action)"\)', functions))
+    groups = (root / "port/linux/game/lighting_menu.c").read_text()
+    group_names = set(re.findall(r'\{"(lighting\.[a-z_]+)", \{', groups))
     for path in (MENUS / "ce").glob("*.xml"):
         for setting in re.findall(r'setting="([^"]+)"', path.read_text()):
-            assert setting in known | profile | actions, f"{path.name}: {setting}"
+            assert setting in known | profile | actions | group_names, f"{path.name}: {setting}"
     controls = set(re.findall(r'"(controls\.[a-z_]+)"', (root / "port/linux/src/xinput_sdl.c").read_text()))
     assert controls == {name for name in known if name.startswith("controls.")}
     assert controls == set(re.findall(r'\{ "(controls\.[a-z_]+)", L"', functions))
@@ -389,7 +429,8 @@ def test_p2p_signatures_and_listings(tmp_path):
             flags.append(word)
     program = tmp_path / "p2p_lobby_check"
     built = subprocess.run(["clang", *flags, "-O1", "-no-pie", "-Wl,--unresolved-symbols=ignore-all", "-o",
-                            str(program), "tools/p2p_lobby_check.c", "port/linux/src/p2p_crypto.c",
+                            str(program), "tools/p2p_lobby_check.c", "port/linux/src/sha256.c",
+                            "port/linux/src/p2p_crypto.c",
                             "port/linux/src/p2p_lobby.c", "port/third_party/monocypher/monocypher.c",
                             "port/third_party/monocypher/monocypher-ed25519.c"],
                            capture_output=True, text=True)

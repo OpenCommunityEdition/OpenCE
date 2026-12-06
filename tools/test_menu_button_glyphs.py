@@ -46,7 +46,7 @@ static struct dynamic_screen_vertex drawn[4];
 int config_boolean(char const *n){assert(!strcmp(n,"display.menu_button_glyphs"));return enabled;}
 char const *config_string(char const *n){assert(!strcmp(n,"display.menus"));return menus;}
 static int keyboard_prompt_enabled(short p){observed_port=p;return keyboard;}
-static int controller_button_style_for_port(short p){observed_port=p;return style_choice;}
+static int controller_menu_button_style(short p){observed_port=p;return style_choice;}
 static long tag_loaded(long tag,char const *name){assert(!strcmp(name,"ui\\small_ui"));return fail==1?NONE:9;}
 static long draw_string_get_font(void){return current_font;}
 static void draw_string_get_color(real_argb_color *c){*c=current_color;}
@@ -166,7 +166,7 @@ static short menu_button_glyph_compact_key_width(short b){return b?22:30;}
 static void pc_menu_widget_text_bounds(long t,rectangle2d *b,short *o){assert(t>=1&&t<=3);b->x0=0;b->x1=t==2?63:small?16:21;*o=0;}
 static int mcc_pause_owns(long t){return t==6;}
 static short mcc_pause_key_offset(long parent,long child,short width,short back){assert(parent==6&&width==30&&back==22);return child>=3?9:-2;}
-static short mcc_pause_key_button(long parent,long child){assert(parent==6);return child==1?1:child==3?0:NONE;}
+static short mcc_pause_key_button(long parent,long child){if(parent!=6)return NONE;return child==1?1:child==3?0:NONE;}
 """+function(source,'menu_functions_glyph_button')+function(source,'menu_functions_glyph_offset')+r"""
 int main(void){
  struct widget_instance parent={0},b={0},back={0},a={0},accept={0};
@@ -199,7 +199,11 @@ int main(void){
  assert(menu_functions_glyph_button(&b,NONE)==1);
  assert(menu_functions_glyph_button(&back,NONE)==NONE);
  assert(menu_functions_glyph_button(&a,2)==2);
- active=0;assert(menu_functions_glyph_button(&a,NONE)==NONE);
+ active=0;
+ assert(menu_functions_glyph_button(&a,NONE)==0);
+ assert(menu_functions_glyph_button(&b,NONE)==1);
+ assert(!menu_functions_glyph_offset(&a)&&!menu_functions_glyph_offset(&b));
+ parent.definition_tag_index=5;assert(menu_functions_glyph_button(&a,NONE)==NONE);
  return 0;
 }
 """)

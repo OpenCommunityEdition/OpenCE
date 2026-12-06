@@ -125,6 +125,16 @@ Running the game without a person at it:
 
 ## Rules of the project
 
+### Readability
+
+Before adding engine code, read a nearby implementation and one of its callers.
+Use the subsystem's vocabulary. During review, trace the change from a caller.
+A programmer new to the subsystem should be able to tell what the operation
+does, which state it changes and who owns that state. See the
+[readability guidance](CODINGSTANDARDS.md#readability) for examples and for
+using PDBs, publicly available human-authored source code and publicly
+available human-authored documentation as references.
+
 ### The game's sources
 
 - Change `source/` as little as possible, and mark each change from the

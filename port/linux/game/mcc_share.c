@@ -314,6 +314,13 @@ static uint32_t mcc_share_upload_limit(
 	return (uint32_t)PIN(kilobytes, 16, 256000) * 1024;
 }
 
+static int mcc_share_compress_enabled(
+	void *user)
+{
+	(void)user;
+	return config_boolean("network.map_share_compress");
+}
+
 static uint64_t mcc_share_free_bytes(
 	void *user)
 {
@@ -353,19 +360,19 @@ static int mcc_share_package_taken(void *user, char const *level)
 static int mcc_share_destination(void *user, char const *level,
     struct mcc_share_file const *files, int count, char folder[64])
 {
-    struct mcc_sha256 hash;
+    struct sha256 hash;
     unsigned char digest[32];
     char hex[65];
     int i;
     (void)user;
-    mcc_sha256_begin(&hash);
-    mcc_sha256_add(&hash,mcc_share_digest,32);
-    mcc_sha256_add(&hash,mcc_share_metadata,32);
+    sha256_begin(&hash);
+    sha256_add(&hash,mcc_share_digest,32);
+    sha256_add(&hash,mcc_share_metadata,32);
     for (i=0;i<count;i++) {
-        mcc_sha256_add(&hash,files[i].leaf,(int)strlen(files[i].leaf)+1);
-        mcc_sha256_add(&hash,files[i].sha256,32);
+        sha256_add(&hash,files[i].leaf,(int)strlen(files[i].leaf)+1);
+        sha256_add(&hash,files[i].sha256,32);
     }
-    mcc_sha256_end(&hash,digest); mcc_share_list_hex(digest,hex);
+    sha256_end(&hash,digest); mcc_share_list_hex(digest,hex);
     snprintf(folder,64,"dl_%.20s",hex);
     return snprintf(mcc_share_installed,sizeof(mcc_share_installed),"mcc_maps\\%s\\%s",
         folder,strrchr(level,'\\')+1)<(int)sizeof(mcc_share_installed);
@@ -984,6 +991,7 @@ void mcc_share_game_update(
 		env.free_bytes = mcc_share_free_bytes;
 		env.offered = mcc_share_offered;
 		env.destination = mcc_share_destination;
+		env.compress_enabled = mcc_share_compress_enabled;
 		env.io.make_directory = mcc_share_io_make;
 		env.io.remove_directory = mcc_share_io_remove;
 		env.io.directory_exists = mcc_share_io_exists;

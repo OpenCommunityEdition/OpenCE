@@ -1,6 +1,31 @@
 # OpenCE — coding standards
 This document is to maintain high quality code for agents and to reduce slop.
 
+### Readability
+
+- Use the same engine term for the same thing in functions, structs, fields
+  and variables. Name an operation for what its caller asks it to do.
+  For example, `unit_get_current_weapon_index(unit_index)` tells the caller
+  whose weapon it looks up and what it returns. Distinguish indices from
+  counts and ticks from seconds wherever a caller could confuse them.
+- Keep the sequence of decisions and state changes easy to follow. Extract
+  a helper when its name explains a meaningful step. If several wrappers
+  must be opened to find a single assignment, simplify the call path.
+- Group fields that describe the same state and share a lifetime. Keep state
+  in the narrowest scope its users need. For a global, make it clear which
+  subsystem owns it, when it is initialised and when it is cleared.
+- Use matching program database (PDB) symbols to check original names and
+  types where the build records them. Publicly available human-authored
+  source code can show how a subsystem groups state and how callers use it.
+  Publicly available human-authored documentation, such as a format
+  specification, can explain what a field represents and which units it uses.
+  When relying on a reference, identify the build, source revision or
+  relevant section of the document. Where a field's purpose is uncertain,
+  keep that uncertainty visible. Follow the project's source provenance,
+  licensing and Xbox SDK rules when choosing references.
+- Apply this guidance to new code and to code changed for the task. Keep
+  unrelated renames and restructuring out of the diff.
+
 ### Comments
 - **Comments explain a non-obvious *why*, never a *what*.** Well-named code already says what it does; a comment earns its place by saying something the code cannot.
 - Write one for: a hidden constraint, a workaround for a specific bug, a subtle invariant, a deliberate deviation from convention, or a trap the next reader would otherwise fall into.

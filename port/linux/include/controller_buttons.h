@@ -27,5 +27,6 @@ int controller_button_style_index(char const *name);
 int controller_button_style_family(int style);
 char const *controller_button_family_setting(int family);
 int controller_button_style_for_port(short port);
+int controller_menu_button_style(short port);
 
 #endif

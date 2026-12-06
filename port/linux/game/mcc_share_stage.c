@@ -291,18 +291,18 @@ enum mcc_share_stage_result mcc_share_stage_write(struct mcc_share_stage *stage,
         if (!stage_parents(stage,file->leaf) || !stage_path(path,sizeof(path),stage->stage_dir,file->leaf,stage->io.direct ? "" : ".part") ||
             !stage->io.path_safe(path) || !(stage->stream=fopen(path,"wbx"))) return stage_fail(stage,MCC_SHARE_STAGE_WRITE_FAILED);
         stage->owns_partial=1;
-        mcc_sha256_begin(&stage->hash); stage->written=0;
+        sha256_begin(&stage->hash); stage->written=0;
     }
     if (bytes) {
         if (fwrite(data,1,bytes,stage->stream)!=bytes) return stage_fail(stage,MCC_SHARE_STAGE_WRITE_FAILED);
-        mcc_sha256_add(&stage->hash,data,(int)bytes); stage->written+=bytes; stage->done+=bytes;
+        sha256_add(&stage->hash,data,(int)bytes); stage->written+=bytes; stage->done+=bytes;
     }
     if (stage->written<file->size) return MCC_SHARE_STAGE_OK;
     {
         unsigned char digest[32];
         char part[512],final[512];
         int closed;
-        mcc_sha256_end(&stage->hash,digest);
+        sha256_end(&stage->hash,digest);
         closed=stage->io.direct && !stage->io.direct->flush(stage->stream);
         if (fclose(stage->stream)) closed=1;
         stage->stream=NULL;
@@ -349,7 +349,7 @@ int mcc_share_stage_companion(struct mcc_share_stage *stage, char const *leaf,
     void const *data, unsigned bytes)
 {
     char path[512];
-    struct mcc_sha256 hash;
+    struct sha256 hash;
     FILE *file;
     int i,ok;
     if (!stage || stage->state!=MCC_SHARE_STAGE_STAGED || !stage->verified ||
@@ -366,8 +366,8 @@ int mcc_share_stage_companion(struct mcc_share_stage *stage, char const *leaf,
     if (fclose(file)) ok=0;
     if (!ok) { stage_fail(stage,MCC_SHARE_STAGE_WRITE_FAILED); return 0; }
     stage->companion_size[i]=bytes;
-    mcc_sha256_begin(&hash); mcc_sha256_add(&hash,data,(int)bytes);
-    mcc_sha256_end(&hash,stage->companion_sha256[i]);
+    sha256_begin(&hash); sha256_add(&hash,data,(int)bytes);
+    sha256_end(&hash,stage->companion_sha256[i]);
     return 1;
 }
 

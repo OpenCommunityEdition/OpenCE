@@ -54,9 +54,9 @@ static int never_move(char const *from,char const *to)
 static struct mcc_share_direct_io const direct_io={direct_begin,direct_finish,direct_flush};
 static void entry(struct mcc_share_file *f,unsigned kind,char const *name)
 {
-    struct mcc_sha256 hash;
+    struct sha256 hash;
     memset(f,0,sizeof(*f));f->kind=(uint8_t)kind;snprintf(f->leaf,sizeof(f->leaf),"%s",name);f->size=1;
-    mcc_sha256_begin(&hash);mcc_sha256_add(&hash,"x",1);mcc_sha256_end(&hash,f->sha256);
+    sha256_begin(&hash);sha256_add(&hash,"x",1);sha256_end(&hash,f->sha256);
 }
 int main(int argc,char **argv)
 {

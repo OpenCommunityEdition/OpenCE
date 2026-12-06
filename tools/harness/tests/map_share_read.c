@@ -70,6 +70,8 @@ FRAME_UNUSED(frame_request)
 FRAME_UNUSED(frame_refuse)
 FRAME_UNUSED(frame_hashes_request)
 FRAME_UNUSED(frame_hashes)
+FRAME_UNUSED(frame_capabilities)
+FRAME_UNUSED(frame_block_compressed)
 
 static void connection_close(struct connection *connection, char const *why)
 {
