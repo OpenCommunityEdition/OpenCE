@@ -21,7 +21,7 @@ int plasma_lighting_vehicle_occlusion(long light, long *ignore) { return FALSE; 
 long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source *grenade)
 {
 	grenade->grounded = FALSE;
-	grenade->emitter_object = grenade->casing = grenade->stuck_host = NONE;
+	grenade->excluded_wielder = grenade->emitter_object = grenade->casing = grenade->stuck_host = NONE;
 	return NONE;
 }
 void plasma_lighting_frame_end(void) {}
@@ -67,7 +67,7 @@ int covenant_lighting_owns(long light, long object) { return FALSE; }
 
 int object_emitter_lighting_enabled(void) { return FALSE; }
 void object_emitter_lighting_update(void) {}
-long object_emitter_lighting_shadow_owner(long light, long *emitter_object) { *emitter_object = NONE; return NONE; }
+long object_emitter_lighting_shadow_owner(long light, long *emitter_object, long *excluded_wielder) { *emitter_object = *excluded_wielder = NONE; return NONE; }
 void object_emitter_lighting_frame_end(void) {}
 void object_emitter_lighting_forget(void) {}
 void object_emitter_lighting_window_begin(void) {}

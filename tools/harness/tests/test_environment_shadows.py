@@ -11,7 +11,8 @@ def test_environmental_replacement_and_fallback():
 
 def test_sun_culling_and_surface_ownership():
     source = read('port/linux/game/modern_sun.inl')
-    code = '\n'.join(function(source, fn) for fn in ('sun_reaches_view', 'sun_cluster_sky', 'sun_classify_surfaces'))
+    code = function(read('port/linux/include/modern_shadows.h'), 'modern_sun_detail_extent')
+    code += '\n'.join(function(source, fn) for fn in ('sun_snap_detail', 'sun_player_detail', 'sun_reaches_view', 'sun_cluster_sky', 'sun_classify_surfaces'))
     caster = read('port/linux/game/modern_shadows.c')
     code += enum_with(read('port/linux/include/modern_shadows.h'), 'SUN_TILE_NEAR')
     code += caster[caster.index('struct sun_bsp_clip\n'):caster.index('/* Test the mesh bounds')]
@@ -72,6 +73,7 @@ def test_environmental_model_family_and_lifecycle():
 def test_environmental_model_gpu_resource_lifecycle():
     source = read('port/linux/src/modern_environment_gl.inl')
     code = enum_with(read('port/linux/include/modern_shadows.h'), 'SUN_TILE_NEAR') + '\n'
+    code += function(read('port/linux/include/modern_shadows.h'), 'modern_sun_detail_extent')
     code += source[source.index('struct environment_receiver_uniforms'):source.index('static GLuint environment_program')]
     code += '\n'.join(function(source, n) for n in (
         'modern_environment_window', 'sun_release_far', 'modern_environment_dispose',

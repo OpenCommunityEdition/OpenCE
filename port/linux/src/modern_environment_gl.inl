@@ -958,7 +958,7 @@ int modern_environment_sun_begin(const float frame[16], const float far_origin[3
     memcpy(sun.eye,eye,3*sizeof(float));
     sun.eye[3] = 1.f/(detail_radius*detail_radius);
     /* Leave a texel border for snapped centres and the Soft filter. */
-    detail_radius *= 1.02f;
+    detail_radius = modern_sun_detail_extent(detail_radius);
     memcpy(sun.region,region,sizeof(sun.region));
     sun.region[14] = (float)sun.detail_scale;
     int required = SUN_TILE_NEAR;

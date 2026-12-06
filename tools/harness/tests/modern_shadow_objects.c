@@ -78,6 +78,13 @@ int main(int argc,char **argv) {
  CHECK(submitted[2] && submitted[3] && submitted[4] && views_used[2]==3 && views_used[3]==3 && views_used[4]==3,
        "NPC, its held weapon and a dropped weapon cast into both receiver maps");
  CHECK(!submitted[5] && !submitted[6] && !submitted[7],"hidden, non-model and distant objects do not cast");
+ for(i=0;i<=2;i+=2) {
+  int other=i==0 ? 2 : 0;
+  memset(submitted,0,sizeof(submitted));
+  CHECK(object_casters(&origin,2,owners,NONE,i,i+1),"equipped glow collects other casters");
+  CHECK(!submitted[i] && !submitted[i+1] && submitted[other] && submitted[other+1] && submitted[4],
+        "only the emitting gun and its current wielder are omitted");
+ }
  owners[0]=owners[1]=NONE;memset(submitted,0,sizeof(submitted));
  CHECK(object_casters(&origin,2,owners,NONE,NONE,NONE) && views_used[0]==3 && views_used[1]==3,
        "third-person and remote player weapons retain full coverage");

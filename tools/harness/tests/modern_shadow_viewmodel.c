@@ -68,12 +68,14 @@ int main(int argc,char **argv) {
        "weapon changes select the new model, owner and pose without an AR-specific cache");
  {
   long owners[2];
-  CHECK(viewmodel_casters(owners,first.unit_index,NONE) && !hand_draws && weapon_draws==1 &&
+  CHECK(viewmodel_casters(owners,first.unit_index,NONE,first.weapon_index) && !hand_draws && !weapon_draws,
+        "a held glow excludes both first-person poses");
+  CHECK(viewmodel_casters(owners,first.unit_index,NONE,NONE) && !hand_draws && weapon_draws==1 &&
         owners[0]==first.weapon_index && owners[1]==first.unit_index,"stuck player keeps the held weapon casting");
-  CHECK(viewmodel_casters(owners,first.weapon_index,NONE) && hand_draws==1 && weapon_draws==1,
+  CHECK(viewmodel_casters(owners,first.weapon_index,NONE,NONE) && hand_draws==1 && weapon_draws==1,
         "stuck weapon keeps the player's hands casting");
-  CHECK(viewmodel_casters(owners,NONE,NONE) && hand_draws==2 && weapon_draws==2,"external light receives both draws");
-  CHECK(viewmodel_casters(owners,NONE,first.unit_index) && hand_draws==2 && weapon_draws==2,
+  CHECK(viewmodel_casters(owners,NONE,NONE,NONE) && hand_draws==2 && weapon_draws==2,"external light receives both draws");
+  CHECK(viewmodel_casters(owners,NONE,first.unit_index,NONE) && hand_draws==2 && weapon_draws==2,
         "wearer and equipped view weapon leave both shield depth layers clear");
  }
  n=copies;visible=0;
