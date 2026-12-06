@@ -11,7 +11,16 @@ struct structure_leaf { int cluster_index, first_surface_reference_index, surfac
 struct structure_cluster { short sky_index; };
 static struct { struct block leaves, surfaces, surface_references, clusters; } bsp, *cached_bsp=&bsp;
 #define TAG_BLOCK_GET_ELEMENT(b,i,t) (((t *)(b)->address)+(i))
-static struct { struct { real_plane3d world_planes[6]; } frustum; } render;
+static struct {
+    struct { real_plane3d world_planes[6]; } frustum;
+    struct { real_point3d position; real_vector3d forward; } camera;
+    short local_player_index;
+} render;
+static short player_control_get_unit_index(short player) { return 7; }
+static int object_try_and_get(long unit) { return unit == 7; }
+static void object_get_bounding_sphere(long unit,real_point3d *center,float *extent)
+{ *center=(real_point3d){1,2,3}; *extent=.6f; }
+static void render_interpolation_object_point(long unit,real_point3d *center) { center->x+=.25f; }
 static unsigned char *sun_surface_sky;
 static struct { float minimum[3], maximum[3]; } parts[1];
 static real dot_product3d(const real_vector3d *a,const real_vector3d *b)
@@ -26,6 +35,14 @@ int main(void)
     long refs[][2]={{0,0},{1,0},{1,0},{2,0}};
     struct structure_leaf leaves[]={{0,0,2},{1,2,2}};
     struct structure_cluster skies[]={{0},{-1}};
+    for (int range=4;range<=20;range+=4) {
+        float extent=modern_sun_detail_extent((float)range);
+        for (int scale=1;scale<=range/4;scale++) {
+            float texel=2.f*extent/(1024*scale);
+            float shift=(sun_snap_detail(3.77f,extent)-sun_snap_detail(-1.02f,extent))/texel;
+            CHECK(fabsf(shift-roundf(shift))<.001f,"panning shifts cutout shadows by whole texels");
+        }
+    }
     {
         float frame[16]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
         float far_origin[3]={0},offset[2]={18,0};
@@ -36,6 +53,18 @@ int main(void)
         CHECK(sun_mesh_tiles(0,&clip,12)==(SUN_TILE_NEAR|SUN_TILE_FAR),"four-unit detail excludes a distant BSP mesh");
         clip.detail_radius=20;
         CHECK(sun_mesh_tiles(0,&clip,12)==clip.tiles,"extending detail admits the same geometry");
+    }
+    {
+        real_point3d focus;
+        render.camera.position=(real_point3d){1.25f,2,3.5f};
+        for (int i=0;i<=4;i++) {
+            render.camera.forward=(real_vector3d){0,1,-1.f+i*.5f};
+            CHECK(fabsf(sun_player_detail(&focus)-.69f)<1.e-5f &&
+                focus.x==1.25f && focus.y==2.f && focus.z==3.f,
+                "turning in place preserves player texel density and the interpolated tile centre");
+        }
+        render.camera.position.x+=5;
+        CHECK(fabsf(sun_player_detail(&focus)-.69f)<1.e-5f,"third-person camera distance preserves texel density");
     }
     render.frustum.world_planes[0]=(real_plane3d){{1,0,0},1};
     render.frustum.world_planes[1]=(real_plane3d){{-1,0,0},1};

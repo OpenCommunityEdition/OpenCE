@@ -28,6 +28,8 @@ struct xgpu_text;
 void modern_spot_emit(struct xgpu_text *text);
 int modern_shadows_sun_casters(void);
 enum { SUN_TILE_NEAR = 1, SUN_TILE_FAR = 2, SUN_TILE_DETAIL = 4, SUN_TILES_CACHED = 8 };
+/* The filter border is part of the projection and its world-space texel grid. */
+static inline float modern_sun_detail_extent(float radius) { return radius * 1.02f; }
 int modern_environment_sun_begin(const float frame[16], const float far_origin[3], float radius, const float region[16], const float detail[2], float *object_detail_radius, const float eye[3], const float close[4], int reusable, int sky, int soft);
 float modern_environment_sun_outer_radius(float near_radius);
 float modern_environment_sun_detail_radius(void);

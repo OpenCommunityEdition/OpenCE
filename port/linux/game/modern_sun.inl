@@ -138,30 +138,33 @@ static float sun_scope_distance(void)
     return state->previous+(state->distance-state->previous)*render_interpolation_fraction();
 }
 
-static float sun_detail_focus(real_point3d *focus, float radius, float *strength)
+/* Anchor contact detail to the unit in light space. Changing camera pitch
+   must not resize its texels or move the tile across nearby silhouettes. */
+static float sun_player_detail(real_point3d *focus)
 {
     long unit;
-    real_point3d center;
-    float extent, pitch, proximity, weight;
-    if (render.local_player_index == NONE || render.camera.forward.k >= -.1f) return radius;
+    float extent;
+    if (render.local_player_index == NONE) return 0.f;
     unit = player_control_get_unit_index(render.local_player_index);
-    if (unit == NONE || !object_try_and_get(unit)) return radius;
-    object_get_bounding_sphere(unit,&center,&extent);
-    render_interpolation_object_point(unit,&center);
-    if (!(extent > 0.f && extent < radius)) return radius;
-    proximity = PIN(2.f-distance3d(&center,&render.camera.position),0.f,1.f);
-    pitch = PIN((-render.camera.forward.k-.1f)/.5f,0.f,1.f);
-    weight = pitch*proximity;
-    weight *= weight*(3.f-2.f*weight);
-    *strength = weight;
-    points_interpolate(focus,&center,weight,focus);
-    return radius + weight*(MAX(.25f,extent*1.15f)-radius);
+    if (unit == NONE || !object_try_and_get(unit)) return 0.f;
+    object_get_bounding_sphere(unit,focus,&extent);
+    render_interpolation_object_point(unit,focus);
+    if (!(extent > 0.f && extent < 3.f)) return 0.f;
+    return MAX(.25f,extent*1.15f);
+}
+
+static float sun_snap_detail(float along, float extent)
+{
+    /* One texel at 128 pixels across is a whole number of texels at every
+       supported resolution, including partially allocated extended atlases. */
+    float step = extent / 64.f;
+    return floorf(along/step+.5f)*step;
 }
 
 static void sun_prepare(void)
 {
     float radius;
-    float detail_radius;
+    float detail_radius, detail_extent;
     float detail[2], close[4]={0}, region[16]={0};
     float reach, aim_distance = 0.f;
     real_matrix4x3 basis;
@@ -182,7 +185,9 @@ static void sun_prepare(void)
     sky = sun_cluster_sky(render.cluster_index);
     if (!render_sky_sun(sky,&toward,&tint)) return;
     /* Leave room for camera lead, grid snapping and the filter border. */
-    radius = modern_environment_sun_detail_radius() + 4.f;
+    detail_radius = modern_environment_sun_detail_radius();
+    detail_extent = modern_sun_detail_extent(detail_radius);
+    radius = detail_radius + 4.f;
     basis.scale = 1.f;
     scale_vector3d(&toward,-1.f,&basis.up);
     perpendicular3d(&basis.up,&basis.forward);
@@ -195,9 +200,8 @@ static void sun_prepare(void)
     point_from_line3d(&render.camera.position,&render.camera.forward,3.f,&wide_focus);
     point_from_line3d(&render.camera.position,&render.camera.forward,aim_distance,&detail_focus);
     point_from_line3d(&render.camera.position,&render.camera.forward,MAX(3.f,aim_distance),&focus);
-    point_from_line3d(&render.camera.position,&render.camera.forward,4.f,&player_focus);
-    close[2] = sun_detail_focus(&player_focus,3.f,&close[3]);
-    if (close[2] >= 3.f) close[2] = 0.f;
+    close[2] = sun_player_detail(&player_focus);
+    close[3] = 1.f;
     basis.position = *global_origin3d;
     far_origin = *global_origin3d;
     /* World-anchored tile steps are integral texels at all supported tiers.
@@ -206,7 +210,8 @@ static void sun_prepare(void)
     {
         real_vector3d const *axis = i ? &basis.left : &basis.forward;
         float along = dot_product3d(axis,(real_vector3d const *)&focus);
-        float snapped = floorf(along / 1.5f + .5f) * 1.5f;
+        float wide_step = radius/16.f;
+        float snapped = floorf(along/wide_step+.5f)*wide_step;
         float near_along = dot_product3d(axis,(real_vector3d const *)&detail_focus);
         /* Express the finer tile in the wide tile's light plane. Both share
            the same BSP-fixed depth, including blockers far above the camera. */
@@ -218,13 +223,15 @@ static void sun_prepare(void)
             point_from_line3d(&far_origin,axis,wide_snapped,&far_origin);
             region[12+i] = (along-wide_along)/radius;
         }
-        const float detail_step = 4.f/64.f;
-        detail[i] = floorf(near_along/detail_step+.5f)*detail_step - snapped;
+        detail[i] = sun_snap_detail(near_along,detail_extent) - snapped;
         if (close[2] > 0.f)
         {
             float step = close[2]/64.f;
             float along_player = dot_product3d(axis,(real_vector3d const *)&player_focus);
             close[i] = floorf(along_player/step+.5f)*step-snapped;
+            /* Receiver distance already fades both tiles at the selected
+               range. Skip contact depth only when the projections are disjoint. */
+            if (fabsf(close[i]-detail[i]) > detail_extent+close[2]) close[2] = 0.f;
         }
         /* Cache the BSP on a snapped grid, but move coverage continuously.
            Even the far end of the fade stays inside the snapped depth map. */
@@ -252,7 +259,7 @@ static void sun_prepare(void)
     reach = modern_environment_sun_outer_radius(radius);
     if (reuse != SUN_TILES_CACHED)
     {
-        struct sun_bsp_clip clip = {frame, far_origin.n, reach, reuse, detail, detail_radius * 1.02f};
+        struct sun_bsp_clip clip = {frame, far_origin.n, reach, reuse, detail, detail_extent};
         for (i=0; i<3; i++) if (reuse & (1<<i)) sun_cutouts[i].count = 0;
         ok = modern_environment_sun_static(world_casters_clipped(cached_bsp,&basis.position,radius,&clip));
     }
