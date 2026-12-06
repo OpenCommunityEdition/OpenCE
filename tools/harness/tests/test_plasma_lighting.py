@@ -56,10 +56,12 @@ def test_disabled_projectile_policy_is_required():
 
 
 def test_placement_reconnect_integration():
-    reconnect = function(read('source/objects/object_lights.c'), 'light_reconnect_to_map')
-    hook = 'plasma_lighting_attachment_position(light_index, light->object_index,'
-    assert reconnect.count(hook) == 1
-    assert reconnect.index('light->position = markers[0].matrix.position;') < reconnect.index(hook)
-    assert reconnect.index(hook) < reconnect.index('light_compute_bounding_sphere(')
+    lights = read('source/objects/object_lights.c')
+    pose = function(lights, 'light_get_attachment_pose')
+    assert pose.index('*position = marker.matrix.position;') < pose.index('plasma_lighting_attachment_position(')
+    reconnect = function(lights, 'light_reconnect_to_map')
+    assert reconnect.index('light_get_attachment_pose(light_index, light, &light->position,') < reconnect.index('light_compute_bounding_sphere(')
+    submit = function(lights, 'lights_preprocess_scene')
+    assert 'light_get_attachment_pose(scene_light_handle, light, &light_parameters.position,' in submit
     stub = function(read('port/android/guest/dynamic_lighting_disabled.c'), 'plasma_lighting_attachment_position')
     assert stub[stub.index('{') + 1:stub.rindex('}')].strip() == ''
