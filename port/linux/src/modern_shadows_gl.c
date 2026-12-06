@@ -6,6 +6,7 @@
 #include <string.h>
 
 #ifndef HALO_GLES
+#include <math.h>
 enum { SHADOW_MESHES = 2048, SHADOW_DRAWS = 256,
 	SHADOW_BYTES = 32 * 1024 * 1024, SHADOW_NODES = 64 };
 static struct shadow_mesh
@@ -524,7 +525,7 @@ void modern_shadow_clear_draws(void)
 #include "modern_environment_gl.inl"
 #include "modern_spots_gl.inl"
 
-void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam, long sun_detail_range)
+void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam, long sun_detail_range, int cheaper_filter)
 {
 	GLint read_fbo, draw_fbo;
 	if (!xgpu_gl_ready()) return;
@@ -553,6 +554,7 @@ void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam
 		if (sun_ready) {
 			sun_prepare_detail_range(sun_detail_range);
 			sun_prepare_static_detail();
+			sun_prepare_contact(cheaper_filter);
 		}
 	}
 	sun.projecting = 0;
@@ -711,6 +713,7 @@ void modern_shadow_uniforms_initialize(unsigned long linked, struct modern_shado
     uniforms->sun_frame = glGetUniformLocation(linked,"sun_frame");
     uniforms->sun_color_radius = glGetUniformLocation(linked,"sun_color_radius");
     uniforms->sun_soft = glGetUniformLocation(linked,"sun_soft");
+    uniforms->sun_contact = glGetUniformLocation(linked,"sun_contact");
     uniforms->sun_close = glGetUniformLocation(linked,"sun_close");
     uniforms->sun_eye = glGetUniformLocation(linked,"sun_eye");
     uniforms->sun_detail = glGetUniformLocation(linked,"sun_detail");
@@ -749,6 +752,7 @@ void modern_shadow_bind(struct modern_shadow_uniforms *uniforms)
             glUniformMatrix4fv(uniforms->sun_frame,1,GL_FALSE,sun.frame);
             glUniform1i(uniforms->sun_soft,sun.soft);
             glUniform4fv(uniforms->sun_close,1,sun.close);
+            glUniform4fv(uniforms->sun_contact,1,sun.contact);
             glUniform4fv(uniforms->sun_eye,1,sun.eye);
             glUniform4fv(uniforms->sun_detail,1,sun.detail);
             glUniform4fv(uniforms->sun_region,4,sun.region);
@@ -796,7 +800,7 @@ void modern_shadow_bind(struct modern_shadow_uniforms *uniforms)
 }
 
 #else
-void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam, long sun_detail_range) { (void)sunlight; (void)distant_sun; (void)fixtures; (void)beam; (void)sun_detail_range; }
+void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam, long sun_detail_range, int cheaper_filter) { (void)sunlight; (void)distant_sun; (void)fixtures; (void)beam; (void)sun_detail_range; (void)cheaper_filter; }
 int modern_spot_mask(void) { return 0; }
 void modern_environment_model_clear(void) {}
 int modern_environment_model_active(void) { return 0; }

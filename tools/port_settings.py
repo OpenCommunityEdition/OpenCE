@@ -379,6 +379,7 @@ _video["categories"] = [
 ]
 SCREENS["video_settings/shadows"] = {
     "screen": "shadow_settings_screen", "header": _video["header"], "title": "SHADOWS", "spacing": 30,
+    "inputs": ["port shadow rows"],
     "rows": [
         ("SHADOW MODE:", "display.modern_shadows",
          [("CLASSIC", "off"), ("MODERN HARD", "hard"), ("MODERN SOFT", "soft")],
@@ -392,7 +393,10 @@ SCREENS["video_settings/shadows"] = {
          "Extend Sun Shadows into the distance and\ntoward scoped targets. Applies on next map load.", "desktop"),
         ("SUN SHADOW DETAIL RANGE:", "display.sun_shadow_detail_range",
          [(str(radius), str(radius)) for radius in (4, 8, 12, 16, 20)],
-         "Detailed sun shadows fade out by this distance\nin world units. Distant Sun Shadows can carry them\nfarther. Applies on next map load.", "desktop"),
+         "Detailed sun shadows extend to this distance\nin world units. Distant Sun Shadows can carry them\nfarther. Applies on next map load.", "desktop"),
+        ("NEAR SHADOW FILTER:", "display.near_shadow_filter",
+         [("DEFAULT", "default"), ("CHEAPER", "cheaper")],
+         "Default blends nearby shadow detail gradually.\nCheaper saves GPU memory and changes detail\nmore abruptly. Applies on next map load.", "desktop"),
         ("FIXTURE SHADOWS:", "display.environment_fixtures", ON_OFF,
          "Let nearby indoor lamps cast independent\nshadows with either Modern shadow mode.", "desktop"),
         ("FLASHLIGHT:", "display.flashlight_shadows", ON_OFF,
