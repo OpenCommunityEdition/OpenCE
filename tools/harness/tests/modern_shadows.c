@@ -51,6 +51,7 @@ static float distance_squared3d(const real_point3d *a,const real_point3d *b) {
 }
 static float plasma_occlusion_specular_scale(long i) { return 2; }
 static int collecting_slot;
+static long skipped_view_emitter[MODERN_SHADOW_LIGHTS];
 static long skipped_world[MODERN_SHADOW_LIGHTS], skipped_view[MODERN_SHADOW_LIGHTS], skipped_emitter[MODERN_SHADOW_LIGHTS];
 static int modern_shadow_begin(int slot,const float p[3],float radius,int soft, int ground_grenade) {
  collecting_slot=slot; begins++; captured_radius=radius; mode_soft=soft; return !failed && slot!=failed_slot;
@@ -65,7 +66,7 @@ static void plasma_falloff_specular_begin(long light) { rebound_stage=1; rebound
 static int modern_shadow_end(void) { return !failed; }
 static int world_casters(const struct structure_bsp *b,const real_point3d *p,float r) { return complete; }
 static long view_owner[MODERN_SHADOW_LIGHTS], world_owner[MODERN_SHADOW_LIGHTS];
-static int viewmodel_casters(long owners[2],long stuck_host,long unshadowed_owner) { view_owner[collecting_slot]=unshadowed_owner; skipped_view[collecting_slot]=stuck_host; owners[0]=NONE; owners[1]=0x10001; return complete; }
+static int viewmodel_casters(long owners[2],long stuck_host,long unshadowed_owner,long emitter) { skipped_view_emitter[collecting_slot]=emitter; view_owner[collecting_slot]=unshadowed_owner; skipped_view[collecting_slot]=stuck_host; owners[0]=NONE; owners[1]=0x10001; return complete; }
 static int object_casters(const real_point3d *p,float r,const long owners[2],long unshadowed_owner, long excluded_caster, long emitter) { world_owner[collecting_slot]=unshadowed_owner; skipped_emitter[collecting_slot]=emitter; skipped_world[collecting_slot]=excluded_caster; return complete; }
 static long chassis_light=NONE, chassis_owner=NONE;
 static long muzzle_light=NONE, firing_weapon=NONE;
@@ -74,9 +75,10 @@ static long muzzle_lighting_shadow_caster(long light,long emitter_object,long fi
  *collision_owner=light==chassis_light ? chassis_owner : NONE;
  return light==muzzle_light ? firing_weapon : *collision_owner;
 }
+static long needle_light=NONE;
 static long exempt_light=NONE, exempt_owner=NONE;
 static long stuck_light=NONE, impact_parent=0x10007;
-static long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source *grenade) { grenade->stuck_host=light==stuck_light ? impact_parent : NONE; grenade->casing=light==stuck_light ? 27 : NONE; grenade->emitter_object=NONE; grenade->grounded=0; return light==exempt_light ? exempt_owner : NONE; }
+static long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source *grenade) { grenade->stuck_host=light==stuck_light ? impact_parent : NONE; grenade->casing=light==stuck_light ? 27 : NONE; grenade->emitter_object=light==needle_light ? 42 : NONE; grenade->excluded_wielder=light==needle_light ? 0x10001 : NONE; grenade->grounded=0; return light==exempt_light ? exempt_owner : NONE; }
 static int spot_mask, extra_flashlight;
 static int fixtures, device_policy = TRUE;
 static long device_index = NONE;
@@ -269,6 +271,12 @@ int main(int argc,char **argv)
  CHECK(modern_shadows_model_mask()==3,"receiver end clears exception");
  exempt_light=NONE;modern_shadows_prepare(1);modern_shadows_receiver(0,exempt_owner);
  CHECK(modern_shadows_model_mask()==3,"removed exception cannot survive map preparation");
+ needle_light=100;modern_shadows_prepare(1);
+ CHECK(skipped_emitter[map_for(0)]==42 && skipped_view_emitter[map_for(0)]==42 &&
+       skipped_world[map_for(0)]==0x10001 && skipped_view[map_for(0)]==0x10001,"needle glow omits weapon and wielder in both caster passes");
+ CHECK(world_owner[map_for(1)]==NONE && skipped_world[map_for(1)]==NONE &&
+       modern_shadows_model_mask()==3,"other lights cast both silhouettes and the wielder still receives both maps");
+ needle_light=NONE;modern_shadows_prepare(1);
  modern_shadows_receiver(0,NONE);
  CHECK(modern_shadows_selected(0) && modern_shadows_selected(1), "initial pair is deterministic");
  failed_slot=1;modern_shadows_prepare(1);

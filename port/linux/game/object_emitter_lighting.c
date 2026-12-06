@@ -32,7 +32,7 @@ struct emitter_sample
 	real_point3d position;
 	real_vector3d direction;
 };
-enum { EMITTER_FUEL_ROD = 1, EMITTER_VEHICLE = 5, EMITTER_WORLD, EMITTER_FLAME };
+enum { EMITTER_FUEL_ROD = 1, EMITTER_NEEDLER = 4, EMITTER_VEHICLE, EMITTER_WORLD, EMITTER_FLAME };
 
 static const struct ambient_profile
 {
@@ -230,7 +230,7 @@ int object_emitter_lighting_enabled(void)
 static int emitter_kind_enabled(int kind)
 {
 	return lighting_config_boolean(kind == EMITTER_VEHICLE ? "display.vehicle_lighting" :
-		kind == EMITTER_WORLD ? "display.world_lighting" : kind == EMITTER_FLAME ? "display.plasma_lighting" : kind == 4 ? "display.needler_lighting" : kind == 3 ? "display.ammo_counter_lighting" : kind == 2 ? "display.covenant_shield_lighting" :
+		kind == EMITTER_WORLD ? "display.world_lighting" : kind == EMITTER_FLAME ? "display.plasma_lighting" : kind == EMITTER_NEEDLER ? "display.needler_lighting" : kind == 3 ? "display.ammo_counter_lighting" : kind == 2 ? "display.covenant_shield_lighting" :
 		kind == EMITTER_FUEL_ROD ? "display.fuel_rod_lighting" : "display.jackal_shield_lighting");
 }
 
@@ -352,7 +352,7 @@ static int emitter_sample(long index, int component, struct emitter_sample *samp
 	}
 	else if (object->object.type == _object_type_weapon && needler_lighting_position(index, &sample->position, &sample->direction))
 	{
-		sample->kind = 4;
+		sample->kind = EMITTER_NEEDLER;
 		sample->radius = 1.5f;
 		sample->color.red = 1.0f;
 		sample->color.green = 0.24f;
@@ -488,7 +488,7 @@ void object_emitter_lighting_update(void)
 		}
 		emitter->radius = sample.radius;
 		emitter->owner_unshadowed = sample.owner_unshadowed;
-		if (sample.kind == 3 || sample.kind == 4)
+		if (sample.kind == 3 || sample.kind == EMITTER_NEEDLER)
 		{
 			emitter->position = sample.position;
 			emitter->direction = sample.direction;
@@ -589,11 +589,12 @@ float object_emitter_lighting_radius(long light, float radius)
 
 /* Attached glows can illuminate their owner without projecting
    its point-source silhouette. Other lights still shadow that same object. */
-long object_emitter_lighting_shadow_owner(long light, long *emitter_object)
+long object_emitter_lighting_shadow_owner(long light, long *emitter_object, long *excluded_wielder)
 {
 	int i;
 	struct object_datum *source;
 	*emitter_object = NONE;
+	*excluded_wielder = NONE;
 	if (light == NONE) return NONE;
 	for (i = 0; i < EMITTER_LIGHTS; i++)
 		if (emitters[i].active && emitters[i].connected && emitters[i].light == light &&
@@ -602,6 +603,13 @@ long object_emitter_lighting_shadow_owner(long light, long *emitter_object)
 			source = object_try_and_get(emitters[i].object);
 			if (!source) return NONE;
 			*emitter_object = emitters[i].object;
+			/* The equipped Needler and its wielder can still receive shadows
+			   from other casters in the crystal glow. */
+			if (emitters[i].kind == EMITTER_NEEDLER)
+			{
+				*excluded_wielder = source->object.parent_object_index;
+				return NONE;
+			}
 			if (!emitters[i].owner_unshadowed) return NONE;
 			if (emitters[i].kind == EMITTER_FUEL_ROD && source->object.type == _object_type_weapon)
 			{
@@ -635,7 +643,7 @@ int object_emitter_lighting_cone(long rasterizer, float axis[3], float origin[3]
 	if (rasterizer == NONE)
 		return FALSE;
 	for (i = 0; i < EMITTER_LIGHTS; i++)
-		if (emitters[i].active && (emitters[i].kind == 3 || emitters[i].kind == 4) &&
+		if (emitters[i].active && (emitters[i].kind == 3 || emitters[i].kind == EMITTER_NEEDLER) &&
 			emitter_kind_enabled(emitters[i].kind) && emitters[i].rasterizer == rasterizer)
 		{
 			axis[0] = emitters[i].direction.i;
@@ -645,7 +653,7 @@ int object_emitter_lighting_cone(long rasterizer, float axis[3], float origin[3]
 			origin[1] = emitters[i].position.y;
 			origin[2] = emitters[i].position.z;
 			*radius = emitters[i].radius;
-			return emitters[i].kind == 4 ? 2 : 1;
+			return emitters[i].kind == EMITTER_NEEDLER ? 2 : 1;
 		}
 	return FALSE;
 }

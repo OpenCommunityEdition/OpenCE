@@ -710,7 +710,7 @@ static int model_caster(struct model const *model, real_matrix4x3 const *nodes,
 	return 1;
 }
 
-static int viewmodel_casters(long owners[2], long excluded_caster, long unshadowed_owner)
+static int viewmodel_casters(long owners[2], long excluded_caster, long unshadowed_owner, long emitter)
 {
 	int hands;
 	owners[0] = owners[1] = NONE;
@@ -722,7 +722,7 @@ static int viewmodel_casters(long owners[2], long excluded_caster, long unshadow
 		int result = modern_shadows_viewmodel(hands, &model_index, &owner, nodes);
 		if (result < 0) return 0;
 		owners[hands] = owner;
-		if (!result || owner == excluded_caster || unshadowed_object(unshadowed_owner, owner)) continue;
+		if (!result || owner == excluded_caster || owner == emitter || unshadowed_object(unshadowed_owner, owner)) continue;
 		object_function_values_for_render(owner, values);
 		if (!model_caster(model_definition_get(model_index), nodes, NULL, 0, values, MODERN_SHADOW_VIEW, NONE)) return 0;
 	}
@@ -1059,23 +1059,34 @@ void modern_shadows_prepare(int primary)
 		struct rasterizer_light_submit_parameters const *light;
 		float radius;
 		struct plasma_shadow_source grenade;
-		long excluded_caster, caster_owner;
+		long excluded_caster, caster_owner, emitter;
 		if (index == NONE) continue;
 		selections[slot].unshadowed_owner = plasma_lighting_shadow_owner(selections[slot].identity, &grenade);
-		excluded_caster = muzzle_lighting_shadow_caster(selections[slot].identity, grenade.emitter_object,
-			first_person_unit, &caster_owner, &selections[slot].collision_owner);
-		if (selections[slot].collision_owner != NONE)
-			caster_owner = selections[slot].collision_owner;
-		else if (caster_owner == NONE)
-			caster_owner = selections[slot].unshadowed_owner;
+		if (grenade.excluded_wielder != NONE)
+		{
+			excluded_caster = grenade.excluded_wielder;
+			emitter = grenade.emitter_object;
+			caster_owner = NONE;
+			selections[slot].collision_owner = NONE;
+		}
+		else
+		{
+			emitter = grenade.casing;
+			excluded_caster = muzzle_lighting_shadow_caster(selections[slot].identity, grenade.emitter_object,
+				first_person_unit, &caster_owner, &selections[slot].collision_owner);
+			if (selections[slot].collision_owner != NONE)
+				caster_owner = selections[slot].collision_owner;
+			else if (caster_owner == NONE)
+				caster_owner = selections[slot].unshadowed_owner;
+		}
 		light = &rasterizer_lights.lights[index];
 		/* Diffuse and specular share the map, including the larger extent. */
 		radius = light->radius * MAX(1.f, plasma_occlusion_specular_scale(index));
 		if (!modern_shadow_begin(slot, (float const *)&light->position, radius, mode == 2, grenade.grounded)) continue;
 		/* Caster exclusions leave both the shooter and the weapon as receivers. */
 		if (grenade.stuck_host != NONE) excluded_caster = grenade.stuck_host;
-		complete = viewmodel_casters(owners, excluded_caster, caster_owner) && world_casters(bsp, &light->position, radius) &&
-			object_casters(&light->position, radius, owners, caster_owner, excluded_caster, grenade.casing);
+		complete = viewmodel_casters(owners, excluded_caster, caster_owner, emitter) && world_casters(bsp, &light->position, radius) &&
+			object_casters(&light->position, radius, owners, caster_owner, excluded_caster, emitter);
 		if (modern_shadow_end() && complete)
 		{
 			view_unit = owners[1];
