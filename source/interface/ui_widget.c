@@ -9298,6 +9298,9 @@ void process_ui_widgets(
 			struct ui_widget_definition *definition =
 				ui_widget_definition_get(widget->definition_tag_index);
 			struct event_record event = {0};
+			/* port: polling the LAN prompt can replace it with a lobby, so
+			it runs before walking the widget tree, not during a data input */
+			extern boolean pc_menu_lan_direct_update(struct widget_instance *widget);
 
 			/* port: the main menu's switch between the Xbox's menus and the
 			PC version's, which loads ui.map again (port/linux/game/menu_switch.c) */
@@ -9306,6 +9309,11 @@ void process_ui_widgets(
 			{
 				event_manager_flush();
 				return;
+			}
+			if (pc_menu_tag(widget->definition_tag_index) && pc_menu_lan_direct_update(widget))
+			{
+				widgets_processed = TRUE;
+				continue;
 			}
 			if (widget_globals.processing_inhibited ||
 				!get_next_event(&event, widget_event_controller(widget)))

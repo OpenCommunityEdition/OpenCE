@@ -56,6 +56,10 @@ boolean network_game_client_join_first_available_game(
 	void);
 boolean network_game_client_set_team(
 	char team_index);
+/* port: the LAN browser's temporary unicast discovery socket */
+boolean network_game_client_direct_start(unsigned long address);
+struct network_advertised_game *network_game_client_direct_poll(struct network_game_client *client);
+void network_game_client_direct_stop(void);
 /* whether the advertised game's host has this machine's network version
 (else the player is told, and it is not to be joined) */
 /* port: whether the advertised game is under way, not in its lobby */
