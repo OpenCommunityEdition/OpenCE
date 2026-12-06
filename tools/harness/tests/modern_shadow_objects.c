@@ -86,8 +86,8 @@ int main(int argc,char **argv) {
         "only the emitting gun and its current wielder are omitted");
  }
  memset(submitted,0,sizeof(submitted));
- CHECK(object_casters(&origin,2,owners,NONE,0,NONE) && !submitted[0] && submitted[1] && submitted[2] && submitted[3] && submitted[4],
-       "player's ammo counter keeps the rifle, nearby NPC, NPC weapon and dropped weapon casting");
+ CHECK(object_casters(&origin,2,owners,NONE,NONE,3) && submitted[0] && submitted[1] && submitted[2] && !submitted[3] && submitted[4],
+       "NPC rifle counter keeps its holder, nearby player, player's weapon and dropped weapon casting");
  owners[0]=owners[1]=NONE;memset(submitted,0,sizeof(submitted));
  CHECK(object_casters(&origin,2,owners,NONE,NONE,NONE) && views_used[0]==3 && views_used[1]==3,
        "third-person and remote player weapons retain full coverage");

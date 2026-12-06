@@ -300,6 +300,9 @@ static int weapon_emitting_during_fire(struct weapon_datum const *weapon)
 	if (weapon->weapon.state == _weapon_state_primary_recoil || weapon->weapon.state == _weapon_state_secondary_recoil ||
 		TEST_FLAG(weapon->weapon.flags, _weapon_overheated_bit)) return TRUE;
 	for (i = 0; i < NUMBEROF(weapon->weapon.triggers); i++)
+	{
+		/* A single tap can return to idle while the muzzle light is fading. */
+		if (weapon->weapon.triggers[i].illumination > 0.f) return TRUE;
 		switch (weapon->weapon.triggers[i].state)
 		{
 		case _trigger_idle:
@@ -313,6 +316,7 @@ static int weapon_emitting_during_fire(struct weapon_datum const *weapon)
 		case _trigger_recovering:
 			return TRUE;
 		}
+	}
 	return FALSE;
 }
 

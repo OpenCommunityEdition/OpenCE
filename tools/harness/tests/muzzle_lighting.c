@@ -276,6 +276,10 @@ int main(int argc,char **argv)
     weapons[1].weapon.triggers[trigger].rate_of_fire=1.0f;
     CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==1,"automatic gun between shots");
     weapons[1].weapon.triggers[trigger].rate_of_fire=0.0f;
+    weapons[1].weapon.triggers[trigger].illumination=.25f;
+    CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==1 && shooter==20,"single-shot muzzle light still fading after trigger release");
+    CHECK(muzzle_lighting_shadow_caster(63,NONE,&shooter,&collision)==NONE && shooter==NONE,"independent light still casts both during the fade");
+    weapons[1].weapon.triggers[trigger].illumination=0.0f;
     CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==NONE,"automatic gun at rest casts normally");
    }
    weapons[1].weapon.triggers[0].state=_trigger_charged;

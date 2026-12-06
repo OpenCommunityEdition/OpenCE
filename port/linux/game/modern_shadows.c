@@ -1063,7 +1063,7 @@ void modern_shadows_prepare(int primary)
 		if (grenade.ammo_counter || grenade.excluded_wielder != NONE)
 		{
 			excluded_caster = grenade.excluded_wielder;
-			emitter = grenade.ammo_counter ? NONE : grenade.emitter_object;
+			emitter = grenade.emitter_object;
 			caster_owner = NONE;
 			selections[slot].collision_owner = NONE;
 		}
