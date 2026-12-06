@@ -130,6 +130,13 @@ int main(int argc,char **argv) {
  vehicle[2]=1;biped[0]=1;units[0].unit.parent_seat_index=0;
  objects[0].object.parent_object_index=2;
  memset(submitted,0,sizeof(submitted));
+ CHECK(object_casters(&origin,2,owners,NONE,1,0) && !submitted[0] && !submitted[1] &&
+       submitted[2] && submitted[3] && submitted[4],
+       "a rider's plasma light keeps the vehicle and nearby objects casting");
+ memset(submitted,0,sizeof(submitted));
+ CHECK(object_casters(&origin,2,owners,NONE,3,4) && submitted[0] && submitted[1] && submitted[2],
+       "another shooter's plasma light keeps the rider, their weapon and chassis casting");
+ memset(submitted,0,sizeof(submitted));
  CHECK(object_casters(&origin,2,owners,NONE,2,3) && !submitted[2] && !submitted[3] && submitted[0] && submitted[1] && submitted[4],
        "a grenade attached to the vehicle keeps its rider, held weapon and nearby object casting");
  memset(submitted,0,sizeof(submitted));

@@ -1072,12 +1072,13 @@ void modern_shadows_prepare(int primary)
 		}
 		else
 		{
-			emitter = grenade.casing;
+			long shooter;
 			excluded_caster = muzzle_lighting_shadow_caster(selections[slot].identity, grenade.emitter_object,
-				first_person_unit, &caster_owner, &selections[slot].collision_owner);
+				first_person_unit, &shooter, &selections[slot].collision_owner);
+			emitter = shooter != NONE ? shooter : grenade.casing;
 			if (selections[slot].collision_owner != NONE)
 				caster_owner = selections[slot].collision_owner;
-			else if (caster_owner == NONE)
+			else
 				caster_owner = selections[slot].unshadowed_owner;
 		}
 		light = &rasterizer_lights.lights[index];

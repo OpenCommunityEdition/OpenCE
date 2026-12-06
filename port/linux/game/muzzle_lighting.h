@@ -2,6 +2,7 @@
 #define MUZZLE_LIGHTING_H
 
 void muzzle_lighting_projectile_created(long projectile, long weapon);
+void muzzle_lighting_effect_light(long light, long owner, long mount);
 void muzzle_lighting_shot(long weapon_index, short trigger_index);
 void muzzle_lighting_update(void);
 void muzzle_lighting_frame_end(void);

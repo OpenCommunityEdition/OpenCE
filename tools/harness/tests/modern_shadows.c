@@ -237,12 +237,13 @@ int main(int argc,char **argv)
  modern_shadows_model_slot(1,0);modern_shadows_receiver(0,firing_weapon);
  CHECK(modern_shadows_map(0)!=NONE,"the firing weapon samples shadows from the biped and other geometry");
  perspective=_director_perspective_first_person;modern_shadows_prepare(1);
- CHECK(view_owner[map_for(1)]==0x10001 && world_owner[map_for(1)]==0x10001 && world_owner[map_for(0)]==NONE,
+ CHECK(skipped_view_emitter[map_for(1)]==0x10001 && skipped_emitter[map_for(1)]==0x10001 &&
+       skipped_world[map_for(1)]==firing_weapon && world_owner[map_for(1)]==NONE && skipped_emitter[map_for(0)]==NONE,
        "only the viewer's flash omits their arms and world body");
  modern_shadows_receiver(1,NONE);
  CHECK(modern_shadows_map(0)!=NONE,"other blockers can still shadow the viewer's hands");
  perspective=_director_perspective_third_person;modern_shadows_prepare(1);
- CHECK(view_owner[map_for(1)]==NONE && world_owner[map_for(1)]==NONE,"switching views restores the shooter's silhouette");
+ CHECK(skipped_view_emitter[map_for(1)]==NONE && skipped_emitter[map_for(1)]==NONE,"switching views restores the shooter's silhouette");
  muzzle_light=NONE;chassis_light=101;chassis_owner=0x10002;modern_shadows_prepare(1);
  CHECK(modern_shadows_collision_owner(1)==chassis_owner && modern_shadows_collision_owner(0)==NONE,
        "collision supplement belongs only to its own muzzle light");

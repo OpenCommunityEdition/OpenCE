@@ -42,6 +42,7 @@ void plasma_falloff_dispose(void) {}
 void rocket_lighting_update(void) {}
 
 void muzzle_lighting_projectile_created(long projectile, long weapon) {}
+void muzzle_lighting_effect_light(long light, long owner, long mount) {}
 void muzzle_lighting_shot(long weapon, short trigger) {}
 void muzzle_lighting_update(void) {}
 void muzzle_lighting_frame_end(void) {}
