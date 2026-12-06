@@ -20,7 +20,7 @@ float plasma_lighting_radius(long light, long object, float radius) { return rad
 int plasma_lighting_vehicle_occlusion(long light, long *ignore) { return FALSE; }
 long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source *grenade)
 {
-	grenade->grounded = FALSE;
+	grenade->grounded = grenade->ammo_counter = FALSE;
 	grenade->excluded_wielder = grenade->emitter_object = grenade->casing = grenade->stuck_host = NONE;
 	return NONE;
 }
@@ -42,6 +42,7 @@ void plasma_falloff_dispose(void) {}
 void rocket_lighting_update(void) {}
 
 void muzzle_lighting_projectile_created(long projectile, long weapon) {}
+void muzzle_lighting_effect_light(long light, long owner, long mount) {}
 void muzzle_lighting_shot(long weapon, short trigger) {}
 void muzzle_lighting_update(void) {}
 void muzzle_lighting_frame_end(void) {}
@@ -51,7 +52,7 @@ void muzzle_lighting_submitted(long light, long rasterizer) {}
 int muzzle_lighting_selected(long rasterizer) { return FALSE; }
 float muzzle_lighting_radius(long light, float radius) { return radius; }
 int muzzle_lighting_vehicle_occlusion(long light) { return FALSE; }
-long muzzle_lighting_shadow_caster(long light, long emitter_object, long first_person_unit,
+long muzzle_lighting_shadow_caster(long light, long emitter_object,
 	long *excluded_shooter, long *collision_owner) { *excluded_shooter = *collision_owner = NONE; return NONE; }
 
 void covenant_lighting_update(void) {}
@@ -67,7 +68,7 @@ int covenant_lighting_owns(long light, long object) { return FALSE; }
 
 int object_emitter_lighting_enabled(void) { return FALSE; }
 void object_emitter_lighting_update(void) {}
-long object_emitter_lighting_shadow_owner(long light, long *emitter_object, long *excluded_wielder) { *emitter_object = *excluded_wielder = NONE; return NONE; }
+long object_emitter_lighting_shadow_owner(long light, struct plasma_shadow_source *shadow) { shadow->ammo_counter = FALSE; shadow->emitter_object = shadow->excluded_wielder = NONE; return NONE; }
 void object_emitter_lighting_frame_end(void) {}
 void object_emitter_lighting_forget(void) {}
 void object_emitter_lighting_window_begin(void) {}

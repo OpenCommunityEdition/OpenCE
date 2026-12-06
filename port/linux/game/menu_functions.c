@@ -1919,6 +1919,32 @@ static void settings_help(struct widget_instance *list)
 	help->parameters.text_box.string_list_index = index;
 }
 
+/* Use the spinner's pending mode so choosing Hard or Soft reveals its
+   options before OK saves the settings. */
+static void shadow_rows_show(struct widget_instance *list)
+{
+	struct widget_instance *mode = named(list, "modern_shadows_spinner", 0);
+	struct pc_menu_setting *setting = mode ? pc_menu_setting_get(mode->definition_tag_index) : NULL;
+	struct widget_instance *row;
+	short index;
+	boolean modern;
+
+	if (!setting)
+		return;
+	index = mode->parameters.list.selected_index;
+	modern = index >= 0 && index < setting->value_count && strcmp(setting->values[index], "off") != 0;
+	for (row = list->child; row; row = row->next)
+	{
+		if (!strncmp(row->name, "op_", 3) && row != mode->parent && strcmp(row->name, "op_shadow_resolution"))
+			row->visible = modern;
+	}
+	if (list->focused_child && !list->focused_child->visible)
+	{
+		list->focused_child = mode->parent;
+		list->parameters.list.selected_index = 0;
+	}
+}
+
 /* Video Setup's Resolution and Window Size, in the one row's place
 (tools/port_settings.py): the one the display mode shown uses (Window Size
 the window's, Resolution fullscreen's and borderless's) is shown, and the
@@ -9948,6 +9974,8 @@ void pc_menu_game_data_function_invoke(
 		hdr_calibration_row_show(widget);
 		settings_help(widget);
 	}
+	else if (!strcmp(name, "port shadow rows"))
+		shadow_rows_show(widget);
 	else if (!strcmp(name, "port hdr calibration"))
 		hdr_calibration_update(widget);
 	else if (!strcmp(name, "controls update menu"))

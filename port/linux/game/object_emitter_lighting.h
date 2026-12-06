@@ -10,7 +10,8 @@ void object_emitter_lighting_submitted(long light, long rasterizer);
 int object_emitter_lighting_selected(long rasterizer);
 int object_emitter_lighting_vehicle_occlusion(long light);
 long object_emitter_lighting_occlusion_ignore(long light);
-long object_emitter_lighting_shadow_owner(long light, long *emitter_object, long *excluded_wielder);
+struct plasma_shadow_source;
+long object_emitter_lighting_shadow_owner(long light, struct plasma_shadow_source *shadow);
 float object_emitter_lighting_radius(long light, float radius);
 
 /* Returns 0 for no mask, 1 for the AR screen, 2 for exposed needles. */

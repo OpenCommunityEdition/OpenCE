@@ -165,7 +165,7 @@ static void sun_prepare(void)
 {
     float radius;
     float detail_radius, detail_extent;
-    float detail[2], close[4]={0}, region[16]={0};
+    float detail[2], close[3]={0}, contact[3]={0}, region[16]={0};
     float reach, aim_distance = 0.f;
     real_matrix4x3 basis;
     real_vector3d toward;
@@ -201,7 +201,13 @@ static void sun_prepare(void)
     point_from_line3d(&render.camera.position,&render.camera.forward,aim_distance,&detail_focus);
     point_from_line3d(&render.camera.position,&render.camera.forward,MAX(3.f,aim_distance),&focus);
     close[2] = sun_player_detail(&player_focus);
-    close[3] = 1.f;
+    /* Fit the sharp map and its wider transition to the actual resident atlas. */
+    if (close[2]<=0.f)
+    {
+        player_focus = detail_focus;
+        close[2] = .75f;
+    }
+    contact[2] = modern_environment_sun_contact_extent(close[2],detail_radius);
     basis.position = *global_origin3d;
     far_origin = *global_origin3d;
     /* World-anchored tile steps are integral texels at all supported tiers.
@@ -224,14 +230,16 @@ static void sun_prepare(void)
             region[12+i] = (along-wide_along)/radius;
         }
         detail[i] = sun_snap_detail(near_along,detail_extent) - snapped;
-        if (close[2] > 0.f)
         {
-            float step = close[2]/64.f;
             float along_player = dot_product3d(axis,(real_vector3d const *)&player_focus);
-            close[i] = floorf(along_player/step+.5f)*step-snapped;
-            /* Receiver distance already fades both tiles at the selected
-               range. Skip contact depth only when the projections are disjoint. */
-            if (fabsf(close[i]-detail[i]) > detail_extent+close[2]) close[2] = 0.f;
+            float *projections[2] = {close,contact};
+            for (int j=0;j<2;j++)
+            {
+                float *tile=projections[j];
+                if (tile[2]<=0.f) continue;
+                tile[i] = sun_snap_detail(along_player,tile[2])-snapped;
+                if (fabsf(tile[i]-detail[i])>detail_extent+tile[2]) tile[2]=0.f;
+            }
         }
         /* Cache the BSP on a snapped grid, but move coverage continuously.
            Even the far end of the fade stays inside the snapped depth map. */
@@ -254,7 +262,7 @@ static void sun_prepare(void)
     reusable = sun_static_unchanged(&sun_cutouts[0]) ? SUN_TILE_NEAR : 0;
     if (sun_static_unchanged(&sun_cutouts[1])) reusable |= SUN_TILE_FAR;
     if (sun_static_unchanged(&sun_cutouts[2])) reusable |= SUN_TILE_DETAIL;
-    reuse = modern_environment_sun_begin(frame,far_origin.n,radius,region,detail,&detail_radius,detail_focus.n,close,reusable,sky,mode == 2);
+    reuse = modern_environment_sun_begin(frame,far_origin.n,radius,region,detail,&detail_radius,detail_focus.n,close,contact,reusable,sky,mode == 2);
     if (!reuse) return;
     reach = modern_environment_sun_outer_radius(radius);
     if (reuse != SUN_TILES_CACHED)
@@ -287,16 +295,15 @@ static void sun_prepare(void)
         float outer_x = x - (reach>radius ? region[8] : 0.f);
         float outer_y = y - (reach>radius ? region[9] : 0.f);
         int outside_near = fabsf(x)>radius+extent || fabsf(y)>radius+extent;
-        if ((outside_near && (fabsf(outer_x)>reach+extent || fabsf(outer_y)>reach+extent)) || z>depth_extent+extent ||
-            !sun_reaches_view(&center,extent,&toward)) continue;
-        remaining = 128;
-        /* Projected distance is a lower bound along the entire shadow ray.
-           A distant caster behind the view may still overlap the near disk. */
         float dx=x-detail[0], dy=y-detail[1];
-        float radial_reach=detail_radius+extent+detail_radius/64.f;
+        float radial_reach=detail_extent+extent;
         int radial = dx*dx+dy*dy <= radial_reach*radial_reach;
+        if ((!radial && outside_near && (fabsf(outer_x)>reach+extent || fabsf(outer_y)>reach+extent)) ||
+            z>depth_extent+extent || !sun_reaches_view(&center,extent,&toward)) continue;
+        remaining = 128;
         int player = close[2]>0.f && fabsf(x-close[0])<=close[2]+extent && fabsf(y-close[1])<=close[2]+extent;
-        modern_environment_sun_detail_caster(radial | (player<<1) | (outside_near ? 4 : 0));
+        int outer = contact[2]>0.f && fabsf(x-contact[0])<=contact[2]+extent && fabsf(y-contact[1])<=contact[2]+extent;
+        modern_environment_sun_detail_caster(radial | (player<<1) | (outside_near ? 4 : 0) | (outer<<3));
         ok = environmental_casters(it.index,&remaining);
         if (z+extent < depth_extent &&
             sun_cluster_sky(obj->object.location.cluster_index) == sky)

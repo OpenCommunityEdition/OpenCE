@@ -379,20 +379,26 @@ _video["categories"] = [
 ]
 SCREENS["video_settings/shadows"] = {
     "screen": "shadow_settings_screen", "header": _video["header"], "title": "SHADOWS", "spacing": 30,
+    "inputs": ["port shadow rows"], "help_font": "ui\\small_ui",
     "rows": [
         ("SHADOW MODE:", "display.modern_shadows",
          [("CLASSIC", "off"), ("MODERN HARD", "hard"), ("MODERN SOFT", "soft")],
          "Choose Classic, Hard or Soft shadows.\nApplies on next map load.", "desktop"),
         ("SHADOW RESOLUTION:", "display.shadow_resolution",
          [(str(size), str(size)) for size in (128, 256, 512, 1024, 2048, 4096)],
-         "Shadow map size for both systems.\n1024 is recommended for modern shadows.", None),
+         "Shadow map size for stock shadows and Modern dynamic shadows.\n"
+         "2048 is recommended on mid-range systems and above when using\n"
+         "Modern shadows. 1024 is recommended for low-end systems.", None),
         ("SUN SHADOWS:", "display.environment_sun", ON_OFF,
          "Use the outdoor sky light to cast shadows\nwith the selected Modern shadow mode.", "desktop"),
         ("DISTANT SUN SHADOWS:", "display.environment_distant_sun", ON_OFF,
          "Extend Sun Shadows into the distance and\ntoward scoped targets. Applies on next map load.", "desktop"),
         ("SUN SHADOW DETAIL RANGE:", "display.sun_shadow_detail_range",
          [(str(radius), str(radius)) for radius in (4, 8, 12, 16, 20)],
-         "Detailed sun shadows fade out by this distance\nin world units. Distant Sun Shadows can carry them\nfarther. Applies on next map load.", "desktop"),
+         "Detailed sun shadows extend to this distance\nin world units. Distant Sun Shadows can carry them\nfarther. Applies on next map load.", "desktop"),
+        ("NEAR SHADOW FILTER:", "display.near_shadow_filter",
+         [("DEFAULT", "default"), ("CHEAPER", "cheaper")],
+         "Default blends nearby shadow detail gradually.\nCheaper saves GPU memory and changes detail\nmore abruptly. Applies on next map load.", "desktop"),
         ("FIXTURE SHADOWS:", "display.environment_fixtures", ON_OFF,
          "Let nearby indoor lamps cast independent\nshadows with either Modern shadow mode.", "desktop"),
         ("FLASHLIGHT:", "display.flashlight_shadows", ON_OFF,

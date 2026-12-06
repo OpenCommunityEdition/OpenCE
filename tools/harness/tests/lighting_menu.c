@@ -33,7 +33,9 @@ enum {_third_person_player_choice};
 static int third_person_policy(void) { return _third_person_player_choice; }
 struct widget_instance {
  long definition_tag_index; short type;
- struct widget_instance *parent,*child,*next;
+ struct widget_instance *parent,*child,*next,*focused_child;
+ const char *name;
+ boolean visible;
  union {struct {short selected_index,number_of_items;} list;} parameters;
 };
 struct player_profile {byte fields[8];};
@@ -56,12 +58,43 @@ static boolean main_menu_is_active(void) { return FALSE; }
 static boolean network_game_is_active(void) { return FALSE; }
 static void main_goto_main_menu(void) { CHECK(0,"lighting must not reload the frontend"); }
 #include "under_test.inc"
+static void check_shadow_rows(void)
+{
+	struct widget_instance list = {0}, mode = {0}, resolution = {0}, filter = {0}, buttons = {0}, spinner = {0};
+	int index, writes_before = writes;
+	list.child = &mode;
+	mode.next = &resolution;
+	resolution.next = &filter;
+	filter.next = &buttons;
+	mode.name = "op_modern_shadows";
+	resolution.name = "op_shadow_resolution";
+	filter.name = "op_near_shadow_filter";
+	buttons.name = "button_bar";
+	mode.visible = resolution.visible = buttons.visible = TRUE;
+	mode.child = &spinner;
+	spinner.name = "modern_shadows_spinner";
+	spinner.parent = &mode;
+	spinner.definition_tag_index = 9;
+	for (index = 2; index >= 0; index--)
+	{
+		spinner.parameters.list.selected_index = index;
+		list.focused_child = &filter;
+		list.parameters.list.selected_index = 2;
+		shadow_rows_show(&list);
+		CHECK(filter.visible == (index != 0), "Hard and Soft expose modern rows, Classic hides them");
+		CHECK(mode.visible && resolution.visible && buttons.visible, "shared rows and buttons stay accessible");
+		CHECK(list.focused_child == (index ? &filter : &mode), "focus stays on a visible row");
+		CHECK(list.parameters.list.selected_index == (index ? 2 : 0), "navigation follows focus");
+	}
+	CHECK(writes == writes_before, "switching visible settings preserves saved values");
+}
 int main(int argc, char **argv)
 {
 	char text[32];
 	int i;
 	struct widget_instance spinner;
 	(void)argc; (void)argv;
+	check_shadow_rows();
 	CHECK(setting_text("display.shadow_resolution", text, sizeof(text), FALSE) && !strcmp(text, "4096"),
 		"menu shows the effective resolution for an oversized saved setting");
 	CHECK(lighting_menu_text("display.unknown", text, sizeof(text), 0) == -1,

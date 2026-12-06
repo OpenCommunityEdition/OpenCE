@@ -21,10 +21,6 @@ static long rebound_light;
 static float captured_radius;
 static const char *mode = "off";
 static struct { struct { real_point3d position; int mirrored; } camera; short local_player_index; } render;
-enum { _director_perspective_first_person, _director_perspective_third_person };
-static short perspective = _director_perspective_third_person;
-static short director_get_perspective(short player) { return perspective; }
-static long player_control_get_unit_index(short player) { return 0x10001; }
 static struct { float game_time_sec; } global_frame_parameters;
 struct rasterizer_light_submit_parameters {
  real_point3d position; float radius;
@@ -70,15 +66,27 @@ static int viewmodel_casters(long owners[2],long stuck_host,long unshadowed_owne
 static int object_casters(const real_point3d *p,float r,const long owners[2],long unshadowed_owner, long excluded_caster, long emitter) { world_owner[collecting_slot]=unshadowed_owner; skipped_emitter[collecting_slot]=emitter; skipped_world[collecting_slot]=excluded_caster; return complete; }
 static long chassis_light=NONE, chassis_owner=NONE;
 static long muzzle_light=NONE, firing_weapon=NONE;
-static long muzzle_lighting_shadow_caster(long light,long emitter_object,long first_person_unit,long *excluded_shooter,long *collision_owner) {
- *excluded_shooter=light==muzzle_light ? first_person_unit : NONE;
+static long muzzle_lighting_shadow_caster(long light,long emitter_object,long *excluded_shooter,long *collision_owner) {
+ *excluded_shooter=light==muzzle_light ? 0x10001 : NONE;
  *collision_owner=light==chassis_light ? chassis_owner : NONE;
  return light==muzzle_light ? firing_weapon : *collision_owner;
 }
-static long needle_light=NONE;
+static long needle_light=NONE, counter_light=NONE, counter_holder=NONE;
 static long exempt_light=NONE, exempt_owner=NONE;
 static long stuck_light=NONE, impact_parent=0x10007;
-static long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source *grenade) { grenade->stuck_host=light==stuck_light ? impact_parent : NONE; grenade->casing=light==stuck_light ? 27 : NONE; grenade->emitter_object=light==needle_light ? 42 : NONE; grenade->excluded_wielder=light==needle_light ? 0x10001 : NONE; grenade->grounded=0; return light==exempt_light ? exempt_owner : NONE; }
+static long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source *source) {
+ source->stuck_host=light==stuck_light ? impact_parent : NONE;
+ source->casing=light==stuck_light ? 27 : NONE;
+ source->emitter_object=light==needle_light ? 42 : NONE;
+ source->excluded_wielder=light==needle_light ? 0x10001 : NONE;
+ source->grounded=0;
+ source->ammo_counter=light==counter_light;
+ if(source->ammo_counter) {
+  source->excluded_wielder=counter_holder;
+  source->emitter_object=firing_weapon;
+ }
+ return light==exempt_light ? exempt_owner : NONE;
+}
 static int spot_mask, extra_flashlight;
 static int fixtures, device_policy = TRUE;
 static long device_index = NONE;
@@ -235,14 +243,26 @@ int main(int argc,char **argv)
        skipped_world[map_for(0)]==NONE && modern_shadows_collision_owner(1)==NONE,
        "only the handheld flash omits its firing weapon, without chassis blocking");
  modern_shadows_model_slot(1,0);modern_shadows_receiver(0,firing_weapon);
- CHECK(modern_shadows_map(0)!=NONE,"the firing weapon samples shadows from the biped and other geometry");
- perspective=_director_perspective_first_person;modern_shadows_prepare(1);
- CHECK(view_owner[map_for(1)]==0x10001 && world_owner[map_for(1)]==0x10001 && world_owner[map_for(0)]==NONE,
-       "only the viewer's flash omits their arms and world body");
+ CHECK(modern_shadows_map(0)!=NONE,"the firing weapon still receives shadows from other casters");
+
+ CHECK(skipped_view_emitter[map_for(1)]==0x10001 && skipped_emitter[map_for(1)]==0x10001 &&
+       skipped_world[map_for(1)]==firing_weapon && world_owner[map_for(1)]==NONE && skipped_emitter[map_for(0)]==NONE,
+       "the firing pair is excluded in both draw paths");
  modern_shadows_receiver(1,NONE);
  CHECK(modern_shadows_map(0)!=NONE,"other blockers can still shadow the viewer's hands");
- perspective=_director_perspective_third_person;modern_shadows_prepare(1);
- CHECK(view_owner[map_for(1)]==NONE && world_owner[map_for(1)]==NONE,"switching views restores the shooter's silhouette");
+ counter_light=muzzle_light;
+ for(i=0;i<2;i++) {
+  mode=i ? "soft" : "hard";modern_shadows_map_loaded(1);
+  counter_holder=NONE;modern_shadows_prepare(1);
+  CHECK(skipped_world[map_for(1)]==NONE && skipped_view[map_for(1)]==NONE &&
+        skipped_emitter[map_for(1)]==firing_weapon && skipped_view_emitter[map_for(1)]==firing_weapon,
+        "an NPC casts in the counter glow while its rifle is excluded in both passes");
+  counter_holder=0x10001;modern_shadows_prepare(1);
+  CHECK(skipped_world[map_for(1)]==counter_holder && skipped_view[map_for(1)]==counter_holder &&
+        skipped_emitter[map_for(1)]==firing_weapon && skipped_view_emitter[map_for(1)]==firing_weapon &&
+        skipped_world[map_for(0)]==NONE, "the player's counter omits the rifle and holder only for its own glow");
+ }
+ counter_light=NONE;
  muzzle_light=NONE;chassis_light=101;chassis_owner=0x10002;modern_shadows_prepare(1);
  CHECK(modern_shadows_collision_owner(1)==chassis_owner && modern_shadows_collision_owner(0)==NONE,
        "collision supplement belongs only to its own muzzle light");

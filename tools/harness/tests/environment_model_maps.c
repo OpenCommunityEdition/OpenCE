@@ -1,3 +1,4 @@
+#include <math.h>
 #include "harness.h"
 #define SHADOW_DRAWS 256
 typedef unsigned GLuint;
@@ -120,7 +121,7 @@ int main(int argc,char **argv)
    int want[]={3,SUN_TILES_CACHED,1,2,2,3,3};
    if(phase==2) near_frame[12]+=1.5f;
    if(phase==3) far_origin[1]+=4.5f;
-   int dirty=modern_environment_sun_begin(near_frame,far_origin,12,region,close,&detail_radius,far_origin,close,reusable,phase>=5,0);
+   int dirty=modern_environment_sun_begin(near_frame,far_origin,12,region,close,&detail_radius,far_origin,close,close,reusable,phase>=5,0);
    CHECK(detail_radius==4,"default object detail radius");
    CHECK(dirty==want[phase],"cache key, retry or per-tile dependency incorrect");
    if(dirty!=SUN_TILES_CACHED){
@@ -184,7 +185,7 @@ int main(int argc,char **argv)
             float bounds[16]={0};
             bounds[14]=.85f*selected;
             CHECK(modern_environment_sun_interior(bounds,.01f),"full sun replaces the stock shadow");
-            bounds[12]=.4f*selected;
+            bounds[12]=.6f*selected;
             CHECK(!modern_environment_sun_interior(bounds,.01f),"stock shadow returns in the radial transition");
         }
         near_radius+=4.f;
@@ -202,23 +203,51 @@ int main(int argc,char **argv)
         sun_prepare_static_detail();
         CHECK(sun.static_detail==(sun.atlas_tiles>1),"signed BSP detail shares the available posed tile");
         int near_tiles=SUN_TILE_NEAR|(sun.static_detail?SUN_TILE_DETAIL:0);
-        CHECK(modern_environment_sun_begin(frame,origin,near_radius,region,close,&radius,origin,close,0,0,1)==near_tiles,
+        CHECK(modern_environment_sun_begin(frame,origin,near_radius,region,close,&radius,origin,close,close,0,0,1)==near_tiles,
               "detail range also works with distant sunlight disabled");
         CHECK(radius==20 && sun.eye[3]==1.f/(radius*radius),"caster and receiver use the selected range even on a smaller texture");
-        CHECK(sun.region[14]==resident && sun.detail_radius==radius*1.02f && sun.close_radius==1,
+        CHECK(sun.region[14]==resident && sun.detail_radius==modern_sun_detail_extent(radius) && sun.close_radius==1,
               "radial projection covers the selected radius independently of the player tile");
         CHECK(sun.detail[3]==1.f/(resident==1?sun.atlas_tiles:resident+1),"receiver addresses the resident atlas");
         CHECK(modern_environment_sun_static(1) && modern_environment_sun_finish(1,tint),"publish both static and posed details");
         close[0]=.125f;
-        CHECK(modern_environment_sun_begin(frame,origin,near_radius,region,close,&radius,origin,close,near_tiles,0,1)==
+        CHECK(modern_environment_sun_begin(frame,origin,near_radius,region,close,&radius,origin,close,close,near_tiles,0,1)==
             (sun.static_detail?SUN_TILE_DETAIL:SUN_TILES_CACHED),"moving the fine projection preserves the wide cache");
         if(sun.static_detail){
             CHECK(modern_environment_sun_static(1) && modern_environment_sun_finish(1,tint),"cache the moved fine tile");
-            CHECK(modern_environment_sun_begin(frame,origin,near_radius,region,close,&radius,origin,close,SUN_TILE_NEAR,0,1)==SUN_TILE_DETAIL,
+            CHECK(modern_environment_sun_begin(frame,origin,near_radius,region,close,&radius,origin,close,close,SUN_TILE_NEAR,0,1)==SUN_TILE_DETAIL,
                   "animated cutout invalidates fine BSP depth with both projections stationary");
         }
         modern_environment_sun_finish(0,tint);
     }
+ }
+ /* The intermediate tile is useful on its own and beside a distant map.
+    Turning the camera never changes its projection's texel density. */
+ max_dimension=16384;sun.size=2048;sun.atlas_tiles=3;sun.detail_scale=5;
+ for(int distant=0;distant<=1;distant++){
+    float inner=.69f, extent;
+    int previous_allocations=allocations;
+    sun.far_available=distant;
+    sun_prepare_contact(1);
+    CHECK(!sun.contact_side && !modern_environment_sun_contact_extent(inner,20) &&
+          allocations==previous_allocations,"Cheaper skips intermediate depth allocation and projection");
+    sun_prepare_contact(0);
+    CHECK(sun.contact_side==6144 && atlas_height==6144+2048*distant,"expanded depth has room for both projections");
+    extent=modern_environment_sun_contact_extent(inner,20);
+    CHECK(extent>5 && extent<6,"fine-to-radial handoff extends across several world units");
+    CHECK(inner/sun.size<extent/sun.contact_side && extent/sun.contact_side<modern_sun_detail_extent(20)/(5*sun.size),
+          "contact texel pitch lies between the inner and radial projections");
+    CHECK(modern_environment_sun_contact_extent(inner,4)<=4,"contact does not extend the selected range");
+ }
+ {
+    unsigned saved=sun.far_objects;
+    fail_fbo=1;sun.contact_side=0;sun_prepare_contact(0);fail_fbo=0;
+    CHECK(!sun.contact_side && sun.far_objects==saved,"failed contact allocation keeps distant sunlight");
+    sun.projecting=drawing=environment_drawing=1;sun.partial=sun.writing=0;
+    sun.far_available=0;sun.contact[2]=1;sun_detail_in_batch=8;
+    before=depth_calls;
+    CHECK(sun_draw_batch() && depth_calls==before+2 && (sun.detail_drawn&8) &&
+          targets[(depth_calls-1)%2]==sun.far_fbo,"a near-only view renders casters overlapping only the outer contact map");
  }
  modern_environment_dispose();
  CHECK(!sun.detail_scale && !sun.object_depth,"map unload releases extended coverage");

@@ -116,13 +116,14 @@ int main(void)
             memcmp(&position, &old_position, sizeof(position)) ||
             memcmp(&direction, &old_direction, sizeof(direction))) return 5;
         muzzle_lighting_projectile_created(17, 42);
-        if (muzzle_lighting_shadow_caster(17, 42, 9, &excluded_shooter, &collision_owner) != NONE ||
+        if (muzzle_lighting_shadow_caster(17, 42, &excluded_shooter, &collision_owner) != NONE ||
             excluded_shooter != NONE || collision_owner != NONE) return 6;
-        grenade.grounded = 1; grenade.excluded_wielder = grenade.emitter_object = grenade.casing = grenade.stuck_host = 42;
+        grenade.grounded = grenade.ammo_counter = 1;
+        grenade.excluded_wielder = grenade.emitter_object = grenade.casing = grenade.stuck_host = 42;
         if (muzzle_lighting_vehicle_occlusion(17) || plasma_lighting_vehicle_occlusion(17, NULL) ||
             object_emitter_lighting_vehicle_occlusion(17) ||
             object_emitter_lighting_occlusion_ignore(17) != NONE ||
-            object_emitter_lighting_shadow_owner(17, &grenade.emitter_object, &grenade.excluded_wielder) != NONE ||
+            object_emitter_lighting_shadow_owner(17, &grenade) != NONE || grenade.ammo_counter ||
             plasma_lighting_shadow_owner(17, &grenade) != NONE || grenade.grounded || grenade.excluded_wielder != NONE || grenade.stuck_host != NONE || grenade.casing != NONE || grenade.emitter_object != NONE ||
             object_emitter_lighting_cone(1, axis, origin, &radius) || radius != 2.5f) return 6;
         plasma_lighting_frame_end(); muzzle_lighting_frame_end(); projectile_lighting_frame_end();

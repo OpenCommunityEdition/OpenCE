@@ -85,6 +85,9 @@ int main(int argc,char **argv) {
   CHECK(!submitted[i] && !submitted[i+1] && submitted[other] && submitted[other+1] && submitted[4],
         "only the emitting gun and its current wielder are omitted");
  }
+ memset(submitted,0,sizeof(submitted));
+ CHECK(object_casters(&origin,2,owners,NONE,NONE,3) && submitted[0] && submitted[1] && submitted[2] && !submitted[3] && submitted[4],
+       "NPC rifle counter keeps its holder, nearby player, player's weapon and dropped weapon casting");
  owners[0]=owners[1]=NONE;memset(submitted,0,sizeof(submitted));
  CHECK(object_casters(&origin,2,owners,NONE,NONE,NONE) && views_used[0]==3 && views_used[1]==3,
        "third-person and remote player weapons retain full coverage");
@@ -129,6 +132,13 @@ int main(int argc,char **argv) {
  CHECK(object_casters(&origin,2,owners,NONE,NONE,NONE) && submitted[2],"external light restores rendered chassis");
  vehicle[2]=1;biped[0]=1;units[0].unit.parent_seat_index=0;
  objects[0].object.parent_object_index=2;
+ memset(submitted,0,sizeof(submitted));
+ CHECK(object_casters(&origin,2,owners,NONE,1,0) && !submitted[0] && !submitted[1] &&
+       submitted[2] && submitted[3] && submitted[4],
+       "a rider's plasma light keeps the vehicle and nearby objects casting");
+ memset(submitted,0,sizeof(submitted));
+ CHECK(object_casters(&origin,2,owners,NONE,3,4) && submitted[0] && submitted[1] && submitted[2],
+       "another shooter's plasma light keeps the rider, their weapon and chassis casting");
  memset(submitted,0,sizeof(submitted));
  CHECK(object_casters(&origin,2,owners,NONE,2,3) && !submitted[2] && !submitted[3] && submitted[0] && submitted[1] && submitted[4],
        "a grenade attached to the vehicle keeps its rider, held weapon and nearby object casting");

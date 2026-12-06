@@ -8,15 +8,19 @@ enum { _object_invisible_bit, _point_light_port_glow_bit, _point_light_connected
 enum { _weapon_overheated_bit=0, _weapon_state_primary_recoil=1, _weapon_state_secondary_recoil };
 enum { _trigger_idle, _trigger_overloading, _trigger_charging, _trigger_charged, _trigger_recovering, _trigger_tracking, _trigger_spewing };
 #define MAXIMUM_OBJECTS_PER_MAP 64
+#define MAXIMUM_LIGHTS_PER_MAP 64
 #define _object_mask_projectile 4
 static int modern_mode=1;
 static int modern_shadows_enabled(void) { return modern_mode; }
+enum { _weapon_type_undefined, _weapon_type_plasma_pistol, _weapon_type_plasma_rifle };
+static struct { struct { short weapon_type; } weapon; } gun_definition;
+#define weapon_definition_get(index) (&gun_definition)
 static long source_for_light=NONE;
 static long light_port_emitter_object(long light) { return source_for_light; }
 struct projectile_datum { struct {long owner_object_index; real bounding_sphere_radius; real_point3d bounding_sphere_center;} object; struct {real odometer;} projectile; };
 static struct projectile_datum bolt;
 static real distance_squared3d(const real_point3d *a,const real_point3d *b) {real dx=a->x-b->x;return dx*dx;}
-struct weapon_datum { struct { int state, flags; struct { int state; real rate_of_fire; } triggers[2]; } weapon; long definition_index; struct { long parent_object_index; real bounding_sphere_radius; real_point3d bounding_sphere_center; int flags; struct { int size; } node_matrices; } object; };
+struct weapon_datum { struct { int state, flags; long game_time_last_fired; real heat; struct { int state; real rate_of_fire,illumination; } triggers[2]; } weapon; long definition_index; struct { long parent_object_index; real bounding_sphere_radius; real_point3d bounding_sphere_center; int flags; struct { int size; } node_matrices; } object; };
 struct unit_datum { struct { short current_weapon_index; } unit; };
 struct object_marker { real_matrix4x3 matrix; };
 struct observer_result { real_point3d position; };
@@ -76,6 +80,7 @@ void plasma_occlusion_submit(long l,long r) { submits++; }
 int main(int argc,char **argv)
 {
  int i; real old; long light; const char *name=argv[1];
+ muzzle_lighting_forget();
  for(i=0;i<12;i++) { weapons[i].object.parent_object_index=20;weapons[i].object.node_matrices.size=sizeof(real_matrix4x3); }
  if(!strcmp(name,"pulse"))
  {
@@ -90,6 +95,51 @@ int main(int argc,char **argv)
   tick++;muzzle_lighting_shot(1,0);muzzle_lighting_update();CHECK(lights[0].color.red==1 && allocs==1,"next shot refreshes bounded light");
   render_time=1.2f;tick+=5;muzzle_lighting_update();CHECK(deletes==1,"expired light released");
  }
+ else if(!strcmp(name,"plasma"))
+ {
+  long shooter, collision;
+  const long projectile=0x10020;
+  vehicle_owner=0;
+  for (int type=_weapon_type_plasma_pistol;type<=_weapon_type_plasma_rifle;type++)
+  {
+   gun_definition.weapon.weapon_type=type;
+   tag=type==_weapon_type_plasma_rifle ? "weapons\\plasma rifle\\plasma rifle" : "weapons\\plasma pistol\\plasma pistol";
+   tick++;muzzle_lighting_shot(1,0);muzzle_lighting_update();
+   CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,&shooter,&collision)==1 &&
+         shooter==20 && collision==NONE,"the plasma pulse excludes its firing pair");
+   CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==1 && shooter==20,
+         "the weapon attachment retains both exclusions after recoil and recovery");
+   muzzle_lighting_projectile_created(projectile,1);
+   muzzle_lighting_effect_light(0x10010,20,1);
+   muzzle_lighting_effect_light(0x10011,projectile,21);
+   muzzle_lighting_effect_light(0x10012,21,1);
+   CHECK(muzzle_lighting_shadow_caster(0x10012,1,&shooter,&collision)==NONE && shooter==NONE,
+         "an unrelated impact on a plasma gun keeps that gun and its holder casting");
+   weapons[1].object.parent_object_index=NONE;held=2;bolt.projectile.odometer=5;
+   CHECK(muzzle_lighting_shadow_caster(0x10010,1,&shooter,&collision)==1 && shooter==20,
+         "the flash still excludes its shooter after dropping the weapon");
+   CHECK(muzzle_lighting_shadow_caster(0x10011,21,&shooter,&collision)==1 && shooter==20,
+         "an impact on a bystander omits the original firing pair");
+   CHECK(muzzle_lighting_shadow_caster(0x20010,NONE,&shooter,&collision)==NONE && shooter==NONE,
+         "a recycled light slot cannot inherit a flash's shooter");
+   CHECK(muzzle_lighting_shadow_caster(63,projectile,&shooter,&collision)==1 && shooter==20,
+         "a separated bolt retains its original shooter and gun after a weapon swap");
+   weapons[1].weapon.triggers[1].illumination=0.1f;
+   CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==1 && shooter==20,
+         "a dropped gun's fading trigger light remembers who fired");
+   weapons[1].weapon.triggers[1].illumination=0.f;weapons[1].weapon.heat=0.01f;
+   CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==1 && shooter==20,
+         "a dropped rifle retains the firing pair during its heat glow");
+   weapons[1].weapon.heat=0.f;
+   CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==1 && shooter==NONE,
+         "a dropped gun's own glow omits only the gun");
+   CHECK(muzzle_lighting_shadow_caster(63,0x20020,&shooter,&collision)==NONE && shooter==NONE,
+         "a new projectile in the same slot has no inherited exclusion");
+   CHECK(muzzle_lighting_shadow_caster(63,NONE,&shooter,&collision)==NONE && shooter==NONE,
+         "an independent light can still shadow the shooter and weapon");
+   held=1;weapons[1].object.parent_object_index=20;muzzle_lighting_forget();
+  }
+ }
  else if(!strcmp(name,"profiles"))
  {
   long collision, shooter;
@@ -102,12 +152,8 @@ int main(int argc,char **argv)
    if(!vehicle_owner)
    {
     muzzle_lighting_update();
-    CHECK(pulses[0].light!=NONE && muzzle_lighting_shadow_caster(pulses[0].light,NONE,NONE,&shooter,&collision)==1 &&
-          collision==NONE && shooter==NONE,"every third-person handheld flash keeps its shooter");
-    CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,20,&shooter,&collision)==1 &&
-          shooter==20,"viewer's own handheld flash excludes its shooter");
-    CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,21,&shooter,&collision)==1 &&
-          shooter==NONE,"another player's view sees the shooter");
+    CHECK(pulses[0].light!=NONE && muzzle_lighting_shadow_caster(pulses[0].light,NONE,&shooter,&collision)==1 &&
+          collision==NONE && shooter==20,"every handheld muzzle flash excludes its shooter and weapon");
    }
    muzzle_lighting_forget();
   }
@@ -206,12 +252,12 @@ int main(int argc,char **argv)
   long collision, shooter;
   vehicle_owner=0;muzzle_lighting_shot(1,0);muzzle_lighting_update();
   weapons[1].weapon.triggers[0].state=_trigger_charged;
-  CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,NONE,&shooter,&collision)==1 && shooter==NONE &&
-        collision==NONE,"a distinct shot pulse keeps its third-person shooter even during charge");
+  CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,&shooter,&collision)==1 && shooter==20 &&
+        collision==NONE,"a handheld pulse omits its shooter during charge");
   weapons[1].weapon.triggers[0].state=_trigger_idle;
-  CHECK(muzzle_lighting_shadow_caster(63,NONE,NONE,&shooter,&collision)==NONE && collision==NONE,"other light retains shooter");
+  CHECK(muzzle_lighting_shadow_caster(63,NONE,&shooter,&collision)==NONE && collision==NONE,"other light retains shooter");
   muzzle_lighting_forget();on=0;
-  CHECK(muzzle_lighting_shadow_caster(63,1,NONE,&shooter,&collision)==NONE,"idle weapon casts");
+  CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==NONE,"idle weapon casts");
   {
    const int states[] = { _trigger_charging, _trigger_charged, _trigger_overloading, _trigger_recovering, _trigger_spewing };
    for (int trigger=0;trigger<2;trigger++)
@@ -219,54 +265,63 @@ int main(int argc,char **argv)
     for (int i=0;i<NUMBEROF(states);i++)
     {
      weapons[1].weapon.triggers[trigger].state=states[i];
-     CHECK(muzzle_lighting_shadow_caster(63,1,NONE,&shooter,&collision)==1 && collision==NONE &&
-           shooter==(i<3 ? 20 : NONE),"held charge excludes the shooter in third person; firing and recovery retain it");
-     CHECK(muzzle_lighting_shadow_caster(63,1,20,&shooter,&collision)==1 && shooter==20,
-           "first-person owner is excluded for both the charge and firing attachment");
-     CHECK(muzzle_lighting_shadow_caster(63,NONE,NONE,&shooter,&collision)==NONE,"external light still shadows the active gun");
+     CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==1 && collision==NONE &&
+           shooter==20,"authored firing and recovery lights omit the holder");
+     CHECK(muzzle_lighting_shadow_caster(63,NONE,&shooter,&collision)==NONE,"external light still shadows the active gun");
      source_for_light=1;
-     CHECK(muzzle_lighting_shadow_caster(63,NONE,NONE,&shooter,&collision)==1,"stock attachment resolves the same weapon");
+     CHECK(muzzle_lighting_shadow_caster(63,NONE,&shooter,&collision)==1,"stock attachment resolves the same weapon");
      source_for_light=NONE;
      weapons[1].weapon.triggers[trigger].state=_trigger_idle;
     }
     weapons[1].weapon.triggers[trigger].rate_of_fire=1.0f;
-    CHECK(muzzle_lighting_shadow_caster(63,1,NONE,&shooter,&collision)==1,"automatic gun between shots");
+    CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==1,"automatic gun between shots");
     weapons[1].weapon.triggers[trigger].rate_of_fire=0.0f;
-    CHECK(muzzle_lighting_shadow_caster(63,1,NONE,&shooter,&collision)==NONE,"automatic gun at rest casts normally");
+    weapons[1].weapon.triggers[trigger].illumination=.25f;
+    CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==1 && shooter==20,"single-shot muzzle light still fading after trigger release");
+    CHECK(muzzle_lighting_shadow_caster(63,NONE,&shooter,&collision)==NONE && shooter==NONE,"independent light still casts both during the fade");
+    weapons[1].weapon.triggers[trigger].illumination=0.0f;
+    CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==NONE,"automatic gun at rest casts normally");
    }
    weapons[1].weapon.triggers[0].state=_trigger_charged;
    weapons[1].object.parent_object_index=NONE;
-   CHECK(muzzle_lighting_shadow_caster(63,1,NONE,&shooter,&collision)==NONE,"dropped gun with residual charge casts normally");
+   CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==NONE,"dropped gun with residual charge casts normally");
    weapons[1].object.parent_object_index=20;
    weapons[1].weapon.triggers[0].state=_trigger_idle;
   }
+  weapons[1].weapon.game_time_last_fired=tick;
+  muzzle_lighting_effect_light(0x10015,20,1);
+  muzzle_lighting_effect_light(0x10016,21,1);
+  tick++; weapons[1].object.parent_object_index=NONE;
+  CHECK(muzzle_lighting_shadow_caster(0x10015,1,&shooter,&collision)==1 && shooter==20,"the authored kinetic flash keeps its original pair after a drop");
+  weapons[1].object.parent_object_index=20;
+  CHECK(muzzle_lighting_shadow_caster(0x10016,1,&shooter,&collision)==NONE && shooter==NONE,"another object's impact on the firing gun includes the gun and holder");
   weapons[1].weapon.state=_weapon_state_secondary_recoil;
-  CHECK(muzzle_lighting_shadow_caster(63,1,NONE,&shooter,&collision)==1 && collision==NONE,"authored secondary fire without muzzle pulses");
-  CHECK(muzzle_lighting_shadow_caster(63,NONE,NONE,&shooter,&collision)==NONE,"independent light keeps firing weapon");
+  CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==1 && collision==NONE,"authored secondary fire without muzzle pulses");
+  CHECK(muzzle_lighting_shadow_caster(63,NONE,&shooter,&collision)==NONE,"independent light keeps firing weapon");
   weapons[1].weapon.state=0;weapons[1].weapon.flags=FLAG(_weapon_overheated_bit);
-  CHECK(muzzle_lighting_shadow_caster(63,1,NONE,&shooter,&collision)==1,"heat vent uses the emitting weapon");
+  CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==1,"heat vent uses the emitting weapon");
   weapons[1].weapon.flags=0;
-  CHECK(muzzle_lighting_shadow_caster(63,1,NONE,&shooter,&collision)==NONE,"recovered gun casts immediately");
+  CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==NONE,"recovered gun casts immediately");
   bolt.object.owner_object_index=20;weapons[1].object.bounding_sphere_radius=.5f;source_for_light=0x10020;
   muzzle_lighting_projectile_created(source_for_light,1);
-  CHECK(muzzle_lighting_shadow_caster(63,NONE,20,&shooter,&collision)==1 && shooter==NONE,"launched bolt ignores only the overlapping weapon");
+  CHECK(muzzle_lighting_shadow_caster(63,NONE,&shooter,&collision)==1 && shooter==NONE,"launched bolt ignores only the overlapping weapon");
   bolt.object.bounding_sphere_center.x=2;
-  CHECK(muzzle_lighting_shadow_caster(63,NONE,NONE,&shooter,&collision)==NONE,"outgoing projectile shadows gun normally after separation");
+  CHECK(muzzle_lighting_shadow_caster(63,NONE,&shooter,&collision)==NONE,"outgoing projectile shadows gun normally after separation");
   bolt.object.bounding_sphere_center.x=0;bolt.projectile.odometer=4;
-  CHECK(muzzle_lighting_shadow_caster(63,NONE,NONE,&shooter,&collision)==NONE,"returning projectile acts as external light");
+  CHECK(muzzle_lighting_shadow_caster(63,NONE,&shooter,&collision)==NONE,"returning projectile acts as external light");
   bolt.projectile.odometer=0;source_for_light=0x20020;
-  CHECK(muzzle_lighting_shadow_caster(63,NONE,NONE,&shooter,&collision)==NONE,"recycled slot cannot inherit previous gun");
+  CHECK(muzzle_lighting_shadow_caster(63,NONE,&shooter,&collision)==NONE,"recycled slot cannot inherit previous gun");
   modern_mode=0;muzzle_lighting_projectile_created(source_for_light,1);
-  CHECK(muzzle_lighting_shadow_caster(63,NONE,NONE,&shooter,&collision)==NONE,"disabled shadow system records no new provenance");
+  CHECK(muzzle_lighting_shadow_caster(63,NONE,&shooter,&collision)==NONE,"disabled shadow system records no new provenance");
   modern_mode=1;source_for_light=NONE;on=1;vehicle_owner=1;tick++;
   weapons[1].weapon.state=_weapon_state_primary_recoil;
-  CHECK(muzzle_lighting_shadow_caster(63,1,NONE,&shooter,&collision)==20 && collision==20,"authored turret fire identifies its chassis");
+  CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==1 && collision==20,"authored turret flash excludes its gun and identifies its chassis");
   weapons[1].weapon.state=0;
-  CHECK(muzzle_lighting_shadow_caster(63,1,NONE,&shooter,&collision)==NONE && collision==NONE,"idle turret has no firing exemption");
+  CHECK(muzzle_lighting_shadow_caster(63,1,&shooter,&collision)==NONE && collision==NONE,"idle turret has no firing exemption");
   tag="vehicles\\warthog\\warthog gun";muzzle_lighting_shot(1,0);muzzle_lighting_update();
-  CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,NONE,&shooter,&collision)==20 && collision==20,"turret identifies live chassis");
-  vehicle_owner=0;CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,NONE,&shooter,&collision)==NONE && collision==NONE,"non-vehicle owner stays rendered");
-  on=0;CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,NONE,&shooter,&collision)==NONE && collision==NONE,"disabled feature has no exemption");
+  CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,&shooter,&collision)==1 && collision==20,"turret pulse excludes its gun and identifies its live chassis");
+  vehicle_owner=0;CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,&shooter,&collision)==NONE && collision==NONE,"non-vehicle owner stays rendered");
+  on=0;CHECK(muzzle_lighting_shadow_caster(pulses[0].light,NONE,&shooter,&collision)==NONE && collision==NONE,"disabled feature has no exemption");
  }
  return 0;
 }

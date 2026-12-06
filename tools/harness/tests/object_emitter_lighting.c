@@ -125,7 +125,7 @@ int ambient_emitter_lighting_sample(long i,int c,struct emitter_sample *s)
 static void frame(real dt) { now+=dt;object_emitter_lighting_update(); }
 int main(int argc,char **argv)
 {
- long emitting_object, excluded_wielder;int i,old;real slow,fast;struct emitter_sample sample;
+ struct plasma_shadow_source shadow;int i,old;real slow,fast;struct emitter_sample sample;
  real_rgb_color screen={0,.2f,.35f};
  if(!strcmp(argv[1],"camera"))
  {
@@ -219,16 +219,16 @@ int main(int argc,char **argv)
  CHECK(!emitter_sample(0,0,&sample),"holstered weapon rejected");inventory=0;
  CHECK(emitter_sample(0,0,&sample),"held current weapon eligible");
  frame(.1f);frame(.1f);
- CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object,&excluded_wielder)==42 && emitting_object==0,"rod light exempts its current holder");
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==42 && shadow.emitter_object==0,"rod light exempts its current holder");
  objects[0].object.parent_object_index=NONE;
- CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object,&excluded_wielder)==NONE,"dropping the weapon clears the exemption");
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==NONE,"dropping the weapon clears the exemption");
  object_emitter_lighting_forget();
  names[0]="weapons\\fuel rod gun\\hunter fuel rod";
  CHECK(!emitter_sample(0,0,&sample),"no phantom rods on model-less Hunter gun");
  names[0]="characters\\hunter\\hunter";objects[0].object.type=_object_type_biped;objects[0].object.parent_object_index=NONE;
  CHECK(emitter_sample(0,0,&sample)&&sample.kind==1&&sample.color.green==1,"Hunter rods share fuel-rod setting and profile");
  frame(.1f);frame(.1f);
- CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object,&excluded_wielder)==0,"forearm light exempts its Hunter");
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==0,"forearm light exempts its Hunter");
  object_emitter_lighting_forget();
  CHECK(!strcmp(last_marker,"rodflare")&&sample.position.x==marker_x,"Hunter source follows the forearm rod marker");
  marker_missing=1;CHECK(!emitter_sample(0,0,&sample),"missing Hunter rods do not invent a light");marker_missing=0;
@@ -245,11 +245,11 @@ int main(int argc,char **argv)
  fast=emitters[0].strength;CHECK(fabs(slow-fast)<0.0001,"frame-rate independent easing");
  old=allocs;frame(0);CHECK(allocs==old&&emitters[0].strength==fast,"split views do not advance fade");
  marker_x=2;frame(1.0f/120);CHECK(fabs(storage[allocs-1].position.x-2.08f)<.00001f,"rendered marker follows light");
- CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object,&excluded_wielder)==0,"live shield light excludes its own Jackal");
- CHECK(object_emitter_lighting_shadow_owner(NONE,&emitting_object,&excluded_wielder)==NONE,"invalid light cannot name an owner");
- shield_on=0;CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object,&excluded_wielder)==NONE,"disabled Jackal light loses exception");shield_on=1;
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==0,"live shield light excludes its own Jackal");
+ CHECK(object_emitter_lighting_shadow_owner(NONE,&shadow)==NONE,"invalid light cannot name an owner");
+ shield_on=0;CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==NONE,"disabled Jackal light loses exception");shield_on=1;
  object_emitter_lighting_frame_end();
- CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object,&excluded_wielder)==NONE,"frame end disconnects owner exception");frame(0);
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==NONE,"frame end disconnects owner exception");frame(0);
  object_emitter_lighting_submitted(emitters[0].light,3);
  CHECK(object_emitter_lighting_selected(3),"submitted emitter selects soft path without projectile setting");
 
@@ -275,7 +275,7 @@ int main(int argc,char **argv)
  CHECK(allocs==old,"all options off allocate nothing");
  stationary_on=1;objects[0].object.type=_object_type_scenery;names[0]="scenery\\c_field_generator\\c_field_generator";
  frame(.01f);frame(.01f);
- CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object,&excluded_wielder)==NONE,"stationary shield is not exempted from modern shadows");
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==NONE,"stationary shield is not exempted from modern shadows");
  CHECK(object_emitter_lighting_occlusion_ignore(emitters[0].light)==0,"stationary shield cannot occlude itself");
  CHECK(object_emitter_lighting_occlusion_ignore(NONE)==NONE,"unowned light has no occlusion exclusion");
  stationary_on=0;CHECK(object_emitter_lighting_occlusion_ignore(emitters[0].light)==NONE,"disabled source has no exclusion");
@@ -293,8 +293,12 @@ int main(int argc,char **argv)
  objects[0].object.parent_object_index=NONE;CHECK(!emitter_sample(0,0,&sample),"dropped counter is off");
  objects[0].object.parent_object_index=42;marker_missing=1;CHECK(!emitter_sample(0,0,&sample),"missing counter marker stays stock");marker_missing=0;
  first_person=1;frame(.01f);frame(.1f);
- CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object,&excluded_wielder)==NONE && emitting_object==0,
-       "generated counter light identifies its weapon without disabling reception");
+ parent.unit.player_index=NONE;
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==NONE && shadow.ammo_counter &&
+       shadow.emitter_object==0 && shadow.excluded_wielder==NONE,"the NPC holding the rifle casts in its display glow");
+ parent.unit.player_index=0;
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==NONE && shadow.ammo_counter &&
+       shadow.excluded_wielder==42,"only the player holding the rifle is excluded, in any view");
  slow=storage[emitters[0].light-100].color.blue;
  first_person=0;frame(0);
  CHECK(fabs(storage[emitters[0].light-100].color.blue-slow*.65f/1.35f)<.0001,"first person boost does not leak into another view");
@@ -315,9 +319,9 @@ int main(int argc,char **argv)
  needler_lighting_material(&other_shader,&screen);CHECK(screen.red==0,"other materials unchanged");
  needler_lighting_material(&needle_shader,&screen);CHECK(screen.red==1&&screen.blue==.85f,"needle mask emits pink");
  frame(.01f);frame(.1f);object_emitter_lighting_submitted(emitters[0].light,7);
- CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object,&excluded_wielder)==NONE &&
-       emitting_object==0 && excluded_wielder==42,"needle glow excludes only its casting pair and keeps receivers");
- CHECK(object_emitter_lighting_shadow_owner(NONE,&emitting_object,&excluded_wielder)==NONE && excluded_wielder==NONE,
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==NONE &&
+       shadow.emitter_object==0 && shadow.excluded_wielder==42,"needle glow excludes only its casting pair and keeps receivers");
+ CHECK(object_emitter_lighting_shadow_owner(NONE,&shadow)==NONE && shadow.excluded_wielder==NONE,
        "another light does not inherit the needle wielder");
  { float axis[3],origin[3],radius;CHECK(object_emitter_lighting_cone(7,axis,origin,&radius)==2,"Needler uses broad exposed profile"); }
  { struct pixel_shader_definition pixel={{0xC00,0xC00}};
@@ -335,7 +339,7 @@ int main(int argc,char **argv)
  needler_on=0;ambient_mode=1;count=1;objects[0].object.type=_object_type_vehicle;
  objects[0].object.parent_object_index=NONE;names[0]="fixture vehicle";frame(.01f);frame(.1f);
  CHECK(emitters[0].active&&emitters[1].active&&emitters[0].light!=emitters[1].light,"two components retain distinct bounded identities");
- CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&emitting_object,&excluded_wielder)==0 && object_emitter_lighting_shadow_owner(emitters[1].light,&emitting_object,&excluded_wielder)==0,"both Ghost components identify their same owner");
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==0 && object_emitter_lighting_shadow_owner(emitters[1].light,&shadow)==0,"both Ghost components identify their same owner");
  CHECK(storage[emitters[0].light-100].position.x==1&&storage[emitters[1].light-100].position.x==4,"component positions do not overwrite one another");
  CHECK(object_emitter_lighting_vehicle_occlusion(emitters[0].light)&&object_emitter_lighting_vehicle_occlusion(emitters[1].light),"both components request chassis blocking");
  ambient_mode=0;object_emitter_lighting_frame_end();CHECK(!emitters[0].active&&!emitters[1].active,"vehicle disable releases both components");

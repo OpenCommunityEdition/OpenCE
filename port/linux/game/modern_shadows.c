@@ -939,7 +939,8 @@ int modern_shadows_prepare_loaded_map(void)
     if (sunlight) sun_classify_surfaces();
     if (fixtures) prepare_fixture_patches();
     modern_shadow_preload(sunlight, config_boolean("display.environment_distant_sun"),
-        fixtures, config_boolean("display.flashlight_shadows"), config_integer("display.sun_shadow_detail_range"));
+        fixtures, config_boolean("display.flashlight_shadows"), config_integer("display.sun_shadow_detail_range"),
+        !strcmp(config_string("display.near_shadow_filter"), "cheaper"));
     return TRUE;
 }
 
@@ -1029,7 +1030,7 @@ void modern_shadows_prepare(int primary)
 {
 	struct structure_bsp const *bsp;
 	int mode = setting(), complete, slot;
-	long owners[2], first_person_unit = NONE;
+	long owners[2];
 	active = world_stage = 0;
 	prepared_sky = NONE;
 	sun_count = flash_world = 0;
@@ -1050,9 +1051,6 @@ void modern_shadows_prepare(int primary)
 	if (render_shadows) sun_prepare();
 	prepare_spots(mode);
 	select_lights();
-	if (!render.camera.mirrored && render.local_player_index != NONE &&
-		director_get_perspective(render.local_player_index) == _director_perspective_first_person)
-		first_person_unit = player_control_get_unit_index(render.local_player_index);
 	for (slot = 0; slot < MODERN_SHADOW_LIGHTS; slot++)
 	{
 		long index = selections[slot].rasterizer;
@@ -1062,7 +1060,7 @@ void modern_shadows_prepare(int primary)
 		long excluded_caster, caster_owner, emitter;
 		if (index == NONE) continue;
 		selections[slot].unshadowed_owner = plasma_lighting_shadow_owner(selections[slot].identity, &grenade);
-		if (grenade.excluded_wielder != NONE)
+		if (grenade.ammo_counter || grenade.excluded_wielder != NONE)
 		{
 			excluded_caster = grenade.excluded_wielder;
 			emitter = grenade.emitter_object;
@@ -1071,12 +1069,13 @@ void modern_shadows_prepare(int primary)
 		}
 		else
 		{
-			emitter = grenade.casing;
+			long shooter;
 			excluded_caster = muzzle_lighting_shadow_caster(selections[slot].identity, grenade.emitter_object,
-				first_person_unit, &caster_owner, &selections[slot].collision_owner);
+				&shooter, &selections[slot].collision_owner);
+			emitter = shooter != NONE ? shooter : grenade.casing;
 			if (selections[slot].collision_owner != NONE)
 				caster_owner = selections[slot].collision_owner;
-			else if (caster_owner == NONE)
+			else
 				caster_owner = selections[slot].unshadowed_owner;
 		}
 		light = &rasterizer_lights.lights[index];
