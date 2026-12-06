@@ -375,6 +375,11 @@ OpenCE starts from the decompilation of
 high-res redraws are in [AUTHORS.md](AUTHORS.md). The main contributors are Jonas Volman (@bnunu) and MrBruh (@cybersecurity). Everyone else who has contributed is on the
 [contributors page](https://github.com/OpenCommunityEdition/OpenCE/graphs/contributors).
 
+The high-res HUD (the HIGH-RES HUD setting) is built on the HUD work of
+Aerocatia and Jessie in
+[Halo PC Restored](https://github.com/Aerocatia/halopc-restored); many
+thanks to both of them for it.
+
 ## Licence
 
 OpenCE is free software: you can give it to others and change it under the
