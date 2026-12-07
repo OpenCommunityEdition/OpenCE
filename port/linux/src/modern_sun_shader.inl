@@ -33,6 +33,7 @@ static const char sun_coverage[] =
 static const char sun_lighting[] =
     "uniform mat4 sun_frame;\n"
     "uniform vec4 sun_color_radius;\n"
+    "uniform float sun_untinted_strength;\n"
     "uniform int sun_soft;\n"
     "uniform vec4 sun_detail, sun_close, sun_contact;\n"
     "uniform sampler2D sun_bsp, sun_objects, sun_far_bsp, sun_far_objects;\n"
@@ -164,5 +165,10 @@ static const char sun_lighting[] =
     "        visibility+=weights.y*sun_visibility(sun_far_bsp,sun_far_objects,ivec2(0),size,far_uv,depth,gradient/sun_region[2].z,static_bias,bsp,vec2(0.));\n"
     "    }\n"
     "    vec3 direct=sun_color_radius.rgb*facing;\n"
-    "    return vec4(direct*visibility.x,dot(direct,vec3(.2126,.7152,.0722))*visibility.y);\n"
+    /* Static shade is already in the lightmap. Models use the full blocked
+       fraction to attenuate their directional lighting inside sun coverage. */
+    "    float blocked=bsp?visibility.y:max(0.,weights.x+weights.y-visibility.x);\n"
+    "    float shade=sun_untinted_strength*min(facing,1.)*blocked;\n"
+    "    if(bsp) shade+=dot(direct,vec3(.2126,.7152,.0722))*visibility.y;\n"
+    "    return vec4(direct*visibility.x,shade);\n"
     "}\n";

@@ -31,6 +31,7 @@
 #include "tag_files/tag_groups.h"
 #include <stdlib.h>
 #include "mcc_workshop.h"
+#include "server_director.h"
 #include <xtl.h>
 #include <errno.h>
 #include <stdio.h>
@@ -295,6 +296,16 @@ static void mcc_share_host_refused(void *user, long machine, char const *level, 
 {
     (void)user;
     error(_error_silent,"mcc share: machine #%ld's download of %s refused (result %d): %s",machine,level,result,why);
+}
+
+/* (the host) a joiner's download, for a dedicated server's events as a Custom
+Edition map's is (map_share.c); a package offered is MCC_SHARE_MAXIMUM_TOTAL_BYTES
+at most, which an unsigned long holds */
+static void mcc_share_host_progress(void *user, long machine, char const *level, uint64_t done, uint64_t total)
+{
+    (void)user;
+    server_event_map_share(machine,level,done==total ? "downloaded" : "downloading",(unsigned long)done,
+        (unsigned long)total);
 }
 
 static void mcc_share_host_package_files(void *user, char const *level,
@@ -983,6 +994,7 @@ void mcc_share_game_update(
 		env.upload_limit = mcc_share_upload_limit;
         env.host_finished = mcc_share_host_finished;
         env.host_refused = mcc_share_host_refused;
+        env.host_progress = mcc_share_host_progress;
 #if defined(HALO_ANDROID)
         env.hash_begin = mcc_share_hash_begin;
         env.hash_poll = mcc_share_hash_poll;

@@ -75,21 +75,20 @@ static void mesh_bounds(struct shadow_mesh *mesh, const struct modern_shadow_ver
 	mesh->bounded = count > 0;
 }
 
-/* Reject only when the complete posed box misses the light or a face.
-   Unknown bounds retain the original six-face submission. The margin
-   covers CPU/GPU rounding at clip seams; it never moves rendered vertices. */
-static int mesh_faces(const struct shadow_mesh *mesh, const float *matrices, int count, const float light[4])
+/* Bounds of all posed mesh nodes relative to origin, including the
+   rounding margin used by the point-light and fixture projections. */
+static int posed_mesh_bounds(const struct shadow_mesh *mesh,const float *matrices,int count,
+	const float origin[3], float minimum[3], float maximum[3])
 {
-	float minimum[3] = {0}, maximum[3] = {0}, distance = 0;
-	int node, axis, j, first = 1, face, faces = 0;
-	if (!mesh->bounded) return 63;
+	int node, axis, j, first = 1;
+	if (!mesh->bounded) return 0;
 	for (node = 0; node < SHADOW_NODES; node++)
 	{
 		const float *m;
 		if (!(mesh->nodes[node / 32] & (1U << (node % 32)))) continue;
-		if (node >= count) return 63;
+		if (node >= count) return 0;
 		m = matrices + node * 16;
-		if (m[3] != 0 || m[7] != 0 || m[11] != 0 || m[15] != 1) return 63;
+		if (m[3] != 0 || m[7] != 0 || m[11] != 0 || m[15] != 1) return 0;
 		for (axis = 0; axis < 3; axis++)
 		{
 			float low = m[12 + axis], high = low, margin;
@@ -100,16 +99,23 @@ static int mesh_faces(const struct shadow_mesh *mesh, const float *matrices, int
 				low += a < b ? a : b;
 				high += a > b ? a : b;
 			}
-			if (!(low > -1.e30f && high < 1.e30f)) return 63;
+			if (!(low > -1.e30f && high < 1.e30f)) return 0;
 			margin = .0001f * (1.f + (low < 0 ? -low : low) + (high < 0 ? -high : high));
-			low -= light[axis] + margin;
-			high -= light[axis] - margin;
+			low -= origin[axis] + margin;
+			high -= origin[axis] - margin;
 			if (first || low < minimum[axis]) minimum[axis] = low;
 			if (first || high > maximum[axis]) maximum[axis] = high;
 		}
 		first = 0;
 	}
-	if (first) return 63;
+	return !first;
+}
+
+static int mesh_faces(const struct shadow_mesh *mesh, const float *matrices, int count, const float light[4])
+{
+	float minimum[3], maximum[3], distance = 0.f;
+	int axis, j, face, faces = 0;
+	if (!posed_mesh_bounds(mesh, matrices, count, light, minimum, maximum)) return 63;
 	for (axis = 0; axis < 3; axis++)
 	{
 		float d = minimum[axis] > 0 ? minimum[axis] : maximum[axis] < 0 ? -maximum[axis] : 0;
@@ -525,7 +531,7 @@ void modern_shadow_clear_draws(void)
 #include "modern_environment_gl.inl"
 #include "modern_spots_gl.inl"
 
-void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam, long sun_detail_range, int cheaper_filter)
+void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, long sun_detail_range, int cheaper_filter)
 {
 	GLint read_fbo, draw_fbo;
 	if (!xgpu_gl_ready()) return;
@@ -549,8 +555,10 @@ void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam
 		/* Reserve the regular sun and local maps before spending memory on extra detail. */
 		sun_ready = sunlight && sun_depth_resources(4);
 		if (sun_ready && distant_sun) sun_prepare_far();
-		if (fixtures || beam) spot_depth_resources(shadow_size, fixtures ? SPOT_LAYERS : 1);
-		if (fixtures) spot_receiver_prepare();
+		if (fixtures) {
+			spot_depth_resources(shadow_size, SPOT_LAYERS);
+			spot_receiver_prepare();
+		}
 		if (sun_ready) {
 			sun_prepare_detail_range(sun_detail_range);
 			sun_prepare_static_detail();
@@ -712,6 +720,7 @@ void modern_shadow_uniforms_initialize(unsigned long linked, struct modern_shado
     uniforms->sun_enabled = 0;
     uniforms->sun_frame = glGetUniformLocation(linked,"sun_frame");
     uniforms->sun_color_radius = glGetUniformLocation(linked,"sun_color_radius");
+    uniforms->sun_untinted_strength = glGetUniformLocation(linked,"sun_untinted_strength");
     uniforms->sun_soft = glGetUniformLocation(linked,"sun_soft");
     uniforms->sun_contact = glGetUniformLocation(linked,"sun_contact");
     uniforms->sun_close = glGetUniformLocation(linked,"sun_close");
@@ -751,6 +760,7 @@ void modern_shadow_bind(struct modern_shadow_uniforms *uniforms)
             uniforms->sun_window = spot_window;
             glUniformMatrix4fv(uniforms->sun_frame,1,GL_FALSE,sun.frame);
             glUniform1i(uniforms->sun_soft,sun.soft);
+            glUniform1f(uniforms->sun_untinted_strength,sun.untinted_strength);
             glUniform4fv(uniforms->sun_close,1,sun.close);
             glUniform4fv(uniforms->sun_contact,1,sun.contact);
             glUniform4fv(uniforms->sun_eye,1,sun.eye);
@@ -800,7 +810,7 @@ void modern_shadow_bind(struct modern_shadow_uniforms *uniforms)
 }
 
 #else
-void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam, long sun_detail_range, int cheaper_filter) { (void)sunlight; (void)distant_sun; (void)fixtures; (void)beam; (void)sun_detail_range; (void)cheaper_filter; }
+void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, long sun_detail_range, int cheaper_filter) { (void)sunlight; (void)distant_sun; (void)fixtures; (void)sun_detail_range; (void)cheaper_filter; }
 int modern_spot_mask(void) { return 0; }
 void modern_environment_model_clear(void) {}
 int modern_environment_model_active(void) { return 0; }

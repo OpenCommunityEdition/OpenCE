@@ -110,3 +110,25 @@ def test_world_stencil_state_and_stock_transitions():
     for platform in ('', '#define HALO_GLES 1\n'):
         status, output = run(build('environment_stencil', (('under_test.inc', platform + code),)), 'all')
         assert status == 0, output
+
+
+def test_bsp_shader_radiosity():
+    from tools.harness import structure
+    source = read('port/linux/game/modern_spots.inl')
+    code = structure(source, 'spot_source')
+    code += function(read('port/linux/game/shader_emission.h'), 'shader_emission')
+    code += source[source.index('enum { PATCH_TRIANGLES'):source.index('static void append_patch')]
+    code += ''.join(function(source, name) for name in
+                    ('append_patch', 'store_patch', 'split_patch', 'patch_connected', 'patch_triangle', 'material_patch_batch', 'material_patches', 'legacy_material_patches'))
+    status, output = run(build('emissive_surface', (('under_test.inc', code),)), 'all')
+    assert status == 0, output
+
+def test_empty_fixture_cannot_displace_a_contributing_source():
+    from tools.harness import structure
+    source = read('port/linux/game/modern_spots.inl')
+    code = structure(source, 'spot_source') + structure(source, 'fixture_family')
+    code += 'static struct fixture_family fixture_families[4];\n'
+    code += 'static int fixture_family_count, expanded_fixtures;\n'
+    code += function(source, 'fixture_casters') + function(source, 'admit_fixture')
+    status, output = run(build('fixture_selection', (('under_test.inc', code),)), 'all')
+    assert status == 0, output

@@ -6,7 +6,10 @@ client's local RPC socket (a Unix socket, or a named pipe on Windows):
 while hosting, the game's activity carries a private party whose join
 secret is the invite, so the host can send it with Discord's "Invite to
 Join" and whoever accepts it joins. Discord only hands the secret to people
-the host invited (asking to join goes unanswered).
+the host invited (asking to join goes unanswered). The activity's lines,
+players and timer are what the game says it is playing (p2p_set_presence:
+port/linux/game/discord_presence.c). With discord.show_server off, the
+activity has no party and no invite.
 
 It goes through the Discord application in discord.application_id
 (config.toml; the project's by default), whose name is what Discord shows
@@ -32,8 +35,13 @@ disconnected.
 enum
 {
 	RETRY_INTERVAL = 20000,
+	/* (Discord takes 5 activities in 20 seconds: the latest is sent, no
+	sooner than this after the one before) */
+	ACTIVITY_INTERVAL = 5000,
+	/* a timer moved by more than this is sent again (a game's time and the
+	clock drift apart) */
+	TIMER_SLACK_SECONDS = 3,
 	BUFFER_SIZE = 16384,
-	MAXIMUM_SECRET_SIZE = 128,
 
 	_opcode_handshake = 0,
 	_opcode_frame,
@@ -56,13 +64,19 @@ static struct
 	int input_size;
 	unsigned char output[BUFFER_SIZE];
 	int output_size;
+	int output_has_visible_activity;
 
-	/* what to show; changed marks it for sending */
+	/* what to show: the game's presence, and an invite while hosting;
+	changed marks it for sending, which sent_time paces */
+	struct p2p_discord_activity presence;
+	int presence_shows_server;
 	int hosting;
-	char secret[MAXIMUM_SECRET_SIZE];
+	char secret[P2P_DISCORD_SECRET_SIZE];
 	int player_count;
 	int maximum_player_count;
 	int changed;
+	int sent;
+	unsigned long sent_time;
 
 	/* the Discord user signed in to the client (its READY), as told: an id
 	of digits, a name of the letters, digits and marks Discord's allow (a
@@ -106,6 +120,7 @@ static void discord_close(void)
 	discord.ready = 0;
 	discord.input_size = 0;
 	discord.output_size = 0;
+	discord.output_has_visible_activity = 0;
 }
 
 /* what can be written now */
@@ -113,7 +128,16 @@ static void discord_flush(void)
 {
 	while (discord.handle >= 0 && discord.output_size > 0)
 	{
-		int written = posix_discord_write(discord.handle, discord.output, discord.output_size);
+		int written;
+
+		/* A partial frame cannot be retracted or replaced on the same stream. */
+		if (discord.output_has_visible_activity && !config_boolean("discord.show_server"))
+		{
+			discord_close();
+			discord.attempted = 0;
+			return;
+		}
+		written = posix_discord_write(discord.handle, discord.output, discord.output_size);
 
 		if (written < 0)
 		{
@@ -125,6 +149,7 @@ static void discord_flush(void)
 		memmove(discord.output, discord.output + written, (size_t)(discord.output_size - written));
 		discord.output_size -= written;
 	}
+	discord.output_has_visible_activity = 0;
 }
 
 static void discord_send(int opcode, const char *json, int size)
@@ -150,36 +175,121 @@ static void discord_send(int opcode, const char *json, int size)
 	discord_flush();
 }
 
-static void send_activity(void)
+/* text added to json at *length, as a JSON string's characters if escaped
+(quotes and backslashes escaped, control characters left out): 0 once it
+does not fit */
+static int json_add(char *json, int size, int *length, const char *text, int escaped)
 {
-	char json[1024];
-	char party[2 * P2P_IDENTIFIER_SIZE + 1];
-	int size;
+	for (; *text; text++)
+	{
+		unsigned char character = (unsigned char)*text;
 
-	p2p_hex(p2p_identifier(), P2P_IDENTIFIER_SIZE, party);
-	if (discord.hosting)
-	{
-		size = snprintf(json, sizeof(json),
-			"{\"cmd\":\"SET_ACTIVITY\",\"nonce\":\"%lu\",\"args\":{\"pid\":%lu,\"activity\":{"
-			"\"details\":\"Hosting a game\",\"state\":\"Invite only\","
-			/* the image uploaded as "logo" under the application's Rich
-			Presence art assets */
-			"\"assets\":{\"large_image\":\"logo\",\"large_text\":\"Halo: Combat Evolved\"},"
-			"\"party\":{\"id\":\"%s\",\"size\":[%d,%d]},"
-			"\"secrets\":{\"join\":\"%s\"},\"instance\":false}}}",
-			++discord.nonce, (unsigned long)posix_process_id(), party, discord.player_count,
-			discord.maximum_player_count, discord.secret);
+		if (escaped && character < 0x20)
+			continue;
+		if (escaped && (character == '"' || character == '\\'))
+		{
+			if (*length >= size - 1)
+				return 0;
+			json[(*length)++] = '\\';
+		}
+		if (*length >= size - 1)
+			return 0;
+		json[(*length)++] = (char)character;
 	}
-	else
+	json[*length] = 0;
+	return 1;
+}
+
+/* the characters of UTF-8 text that json_add keeps */
+static int text_characters(const char *text)
+{
+	int count = 0;
+
+	for (; *text; text++)
+		count += (unsigned char)*text >= 0x20 && ((unsigned char)*text & 0xC0) != 0x80;
+	return count;
+}
+
+/* a field "name":"text", and its comma; none for text Discord refuses */
+static int json_add_text(char *json, int size, int *length, const char *name, const char *text)
+{
+	if (text_characters(text) < 2)
+		return 1;
+	return json_add(json, size, length, "\"", 0) && json_add(json, size, length, name, 0) &&
+		json_add(json, size, length, "\":\"", 0) && json_add(json, size, length, text, 1) &&
+		json_add(json, size, length, "\",", 0);
+}
+
+int p2p_discord_activity_json(char *json, int size, unsigned long nonce, unsigned long process_id,
+	const struct p2p_discord_activity *activity)
+{
+	char field[128];
+	int length = 0;
+	int fits;
+
+	snprintf(field, sizeof(field), "{\"cmd\":\"SET_ACTIVITY\",\"nonce\":\"%lu\",\"args\":{\"pid\":%lu,\"activity\":{",
+		nonce, process_id);
+	fits = size > 0 && json_add(json, size, &length, field, 0) &&
+		json_add_text(json, size, &length, "details", activity->details) &&
+		json_add_text(json, size, &length, "state", activity->state);
+	if (fits && activity->timer_time)
 	{
-		size = snprintf(json, sizeof(json),
-			"{\"cmd\":\"SET_ACTIVITY\",\"nonce\":\"%lu\",\"args\":{\"pid\":%lu,\"activity\":{"
-			"\"details\":\"In Menus\","
-			"\"assets\":{\"large_image\":\"logo\",\"large_text\":\"Halo: Combat Evolved\"},"
-			"\"instance\":false}}}",
-			++discord.nonce, (unsigned long)posix_process_id());
+		snprintf(field, sizeof(field), "\"timestamps\":{\"%s\":%llu},", activity->counting_down ? "end" : "start",
+			activity->timer_time);
+		fits = json_add(json, size, &length, field, 0);
 	}
-	discord_send(_opcode_frame, json, size);
+	/* (the image uploaded as "logo" under the application's Rich Presence
+	art assets) */
+	fits = fits && json_add(json, size, &length,
+		"\"assets\":{\"large_image\":\"logo\",\"large_text\":\"Halo: Combat Evolved\"},", 0);
+	if (fits && activity->party[0] && activity->player_count >= 1 && activity->player_count <= activity->maximum_player_count)
+	{
+		snprintf(field, sizeof(field), "\"party\":{\"id\":\"%s\",\"size\":[%d,%d]},", activity->party,
+			activity->player_count, activity->maximum_player_count);
+		fits = json_add(json, size, &length, field, 0);
+		if (fits && activity->secret[0])
+		{
+			fits = json_add(json, size, &length, "\"secrets\":{\"join\":\"", 0) &&
+				json_add(json, size, &length, activity->secret, 1) && json_add(json, size, &length, "\"},", 0);
+		}
+	}
+	fits = fits && json_add(json, size, &length, "\"instance\":false}}}", 0);
+	return fits ? length : 0;
+}
+
+static int send_activity(void)
+{
+	struct p2p_discord_activity activity = discord.presence;
+	char json[2048];
+	int size;
+	int show_server = config_boolean("discord.show_server") != 0;
+
+	/* The game samples its lines once a second. Keep the send pending until
+	it has sampled them with the current privacy setting. */
+	if (show_server != discord.presence_shows_server)
+		return 0;
+	activity.secret[0] = 0;
+	/* (with the server hidden, discord.show_server, no invite: its party
+	would show the game's players) */
+	if (discord.hosting && show_server)
+	{
+		snprintf(activity.secret, sizeof(activity.secret), "%s", discord.secret);
+		/* (an invite needs a party: the tunnel's count until the game says) */
+		if (activity.maximum_player_count <= 0)
+		{
+			activity.player_count = discord.player_count;
+			activity.maximum_player_count = discord.maximum_player_count;
+		}
+	}
+	size = p2p_discord_activity_json(json, sizeof(json), ++discord.nonce, (unsigned long)posix_process_id(),
+		&activity);
+	if (size > 0)
+	{
+		if (show_server)
+			discord.output_has_visible_activity = 1;
+		discord_send(_opcode_frame, json, size);
+	}
+	return 1;
 }
 
 /* a string field's value in json, without its escapes' backslashes */
@@ -243,7 +353,7 @@ static void frame_received(int opcode, char *json)
 		}
 		else if (!strcmp(event, "ACTIVITY_JOIN"))
 		{
-			char secret[MAXIMUM_SECRET_SIZE];
+			char secret[P2P_DISCORD_SECRET_SIZE];
 
 			if (json_string(json, "secret", secret, sizeof(secret)))
 			{
@@ -358,10 +468,13 @@ void p2p_discord_update(void)
 	if (discord.handle < 0)
 		return;
 	discord_read();
-	if (discord.ready && discord.changed)
+	if (discord.ready && discord.changed &&
+		(!discord.sent || (unsigned int)(p2p_now() - discord.sent_time) >= (unsigned int)ACTIVITY_INTERVAL) &&
+		send_activity())
 	{
 		discord.changed = 0;
-		send_activity();
+		discord.sent = 1;
+		discord.sent_time = p2p_now();
 	}
 }
 
@@ -372,5 +485,46 @@ void p2p_discord_set_hosting(const char *secret, int player_count, int maximum_p
 		snprintf(discord.secret, sizeof(discord.secret), "%s", secret);
 	discord.player_count = player_count;
 	discord.maximum_player_count = maximum_player_count;
+	discord.changed = 1;
+}
+
+/* XNet registers the host's public key identifier on every machine.
+Only send_activity attaches an invite, and only on the host. */
+void p2p_discord_set_session(const struct XNKID *id)
+{
+	_Static_assert(sizeof(id->ab) == P2P_DISCORD_SESSION_ID_SIZE, "Discord party ID must fit the XNet session ID");
+	pthread_mutex_lock(&p2p_lock);
+	if (id)
+		p2p_hex(id->ab, sizeof(id->ab), discord.presence.party);
+	else
+		discord.presence.party[0] = 0;
+	discord.changed = 1;
+	pthread_mutex_unlock(&p2p_lock);
+}
+
+void p2p_discord_set_presence(const char *details, const char *state, int show_server, int player_count,
+	int maximum_player_count, long timer_seconds, int counting_down, unsigned long long now)
+{
+	struct p2p_discord_activity *presence = &discord.presence;
+	unsigned long long timer_time = 0;
+	unsigned long long moved;
+
+	if (timer_seconds >= 0)
+		timer_time = counting_down ? now + (unsigned long long)timer_seconds : now - (unsigned long long)timer_seconds;
+	moved = timer_time > presence->timer_time ? timer_time - presence->timer_time : presence->timer_time - timer_time;
+	if (discord.presence_shows_server == show_server &&
+		!strcmp(presence->details, details) && !strcmp(presence->state, state) &&
+		presence->player_count == player_count && presence->maximum_player_count == maximum_player_count &&
+		presence->counting_down == counting_down && moved <= TIMER_SLACK_SECONDS)
+	{
+		return;
+	}
+	discord.presence_shows_server = show_server;
+	snprintf(presence->details, sizeof(presence->details), "%s", details);
+	snprintf(presence->state, sizeof(presence->state), "%s", state);
+	presence->player_count = player_count;
+	presence->maximum_player_count = maximum_player_count;
+	presence->counting_down = counting_down;
+	presence->timer_time = timer_time;
 	discord.changed = 1;
 }

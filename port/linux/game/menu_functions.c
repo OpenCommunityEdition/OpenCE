@@ -1919,29 +1919,49 @@ static void settings_help(struct widget_instance *list)
 	help->parameters.text_box.string_list_index = index;
 }
 
-/* Use the spinner's pending mode so choosing Hard or Soft reveals its
-   options before OK saves the settings. */
+static char const *shadow_setting_choice(struct widget_instance *spinner)
+{
+	struct pc_menu_setting *setting = spinner ? pc_menu_setting_get(spinner->definition_tag_index) : NULL;
+	short index = spinner ? spinner->parameters.list.selected_index : NONE;
+
+	return setting && index >= 0 && index < setting->value_count ? setting->values[index] : NULL;
+}
+
+/* Follow the pending choices so the menu updates before OK saves them. */
 static void shadow_rows_show(struct widget_instance *list)
 {
 	struct widget_instance *mode = named(list, "modern_shadows_spinner", 0);
-	struct pc_menu_setting *setting = mode ? pc_menu_setting_get(mode->definition_tag_index) : NULL;
+	struct widget_instance *sun = named(list, "environment_sun_spinner", 0);
+	char const *mode_choice = shadow_setting_choice(mode);
+	char const *sun_choice = shadow_setting_choice(sun);
+	boolean modern = mode_choice && strcmp(mode_choice, "off");
+	boolean show_sun_options = modern && sun_choice && !strcmp(sun_choice, "true");
 	struct widget_instance *row;
-	short index;
-	boolean modern;
+	short index, sun_index = NONE, top;
 
-	if (!setting)
-		return;
-	index = mode->parameters.list.selected_index;
-	modern = index >= 0 && index < setting->value_count && strcmp(setting->values[index], "off") != 0;
-	for (row = list->child; row; row = row->next)
+	if (!mode) return;
+	top = mode->parent->vertical_offset;
+	for (index = 0, row = list->child; row; row = row->next, index++)
 	{
-		if (!strncmp(row->name, "op_", 3) && row != mode->parent && strcmp(row->name, "op_shadow_resolution"))
+		if (strncmp(row->name, "op_", 3)) continue;
+		if (sun && row == sun->parent) sun_index = index;
+		if (!strcmp(row->name, "op_environment_distant_sun") || !strcmp(row->name, "op_sun_colour_tint") ||
+			!strcmp(row->name, "op_sun_shadow_detail_range"))
+			row->visible = show_sun_options;
+		else if (row != mode->parent && strcmp(row->name, "op_shadow_resolution"))
 			row->visible = modern;
+		if (row->visible)
+		{
+			row->vertical_offset = top;
+			top += 30;
+		}
 	}
 	if (list->focused_child && !list->focused_child->visible)
 	{
-		list->focused_child = mode->parent;
-		list->parameters.list.selected_index = 0;
+		if (modern && sun_index != NONE)
+			focus_row(list, sun_index);
+		else
+			focus_row(list, 0);
 	}
 }
 
@@ -5387,6 +5407,16 @@ static void map_display_name(char const *map_name, wchar_t *text)
 static void game_map_name(struct advertised_game const *game, wchar_t *text)
 {
 	map_display_name(game->map_name, text);
+}
+
+/* (what Discord shows: discord_presence.c) */
+void menus_map_display_name(char const *map_name, wchar_t *text, short size)
+{
+	wchar_t name[ROW_TEXT_LENGTH];
+
+	map_display_name(map_name, name);
+	ustrncpy(text, name, size - 1);
+	text[size - 1] = 0;
 }
 
 /* ---- Join Game > Server Browser: internet play's public games (their

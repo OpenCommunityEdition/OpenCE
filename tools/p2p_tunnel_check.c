@@ -24,6 +24,7 @@ the game's own list otherwise).
 #include "platform.h"
 #include "posix.h"
 #include "port_config.h"
+#include "player_link.h"
 #include "p2p_internal.h"
 
 #ifndef _WIN32
@@ -165,6 +166,8 @@ int posix_hardware_id_source(char *text, int size)
 	(void)size;
 	return 0;
 }
+
+void mcc_memory_log_startup(void) { }
 
 int crash_reporter_process(void)
 {
@@ -344,6 +347,14 @@ void p2p_lobby_slot_topic(const unsigned char *key_hash, char *topic, int size)
 	p2p_hex(key_hash, P2P_KEY_HASH_SIZE, hex);
 	snprintf(topic, (size_t)size, "%s%s", P2P_LOBBY_SLOT_PREFIX, hex);
 }
+/* This check exercises the tunnel without requesting a linked account. */
+int player_link_needed_master(void) { return -1; }
+void player_link_binding(const unsigned char *secret, unsigned char *binding)
+{
+	(void)secret;
+	memset(binding, 0, PLAYER_LINK_BINDING_SIZE);
+}
+
 void p2p_discord_update(void) { }
 void p2p_discord_user(char *id, int id_size, char *name, int name_size)
 {
@@ -355,6 +366,13 @@ void p2p_discord_user(char *id, int id_size, char *name, int name_size)
 void p2p_discord_set_hosting(const char *secret, int player_count, int maximum_player_count)
 {
 	(void)secret; (void)player_count; (void)maximum_player_count;
+}
+
+void p2p_discord_set_presence(const char *details, const char *state, int show_server, int player_count,
+	int maximum_player_count, long timer_seconds, int counting_down, unsigned long long now)
+{
+	(void)details; (void)state; (void)show_server; (void)player_count; (void)maximum_player_count;
+	(void)timer_seconds; (void)counting_down; (void)now;
 }
 
 /* ---------- the check */

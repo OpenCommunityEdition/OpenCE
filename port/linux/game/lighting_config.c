@@ -21,6 +21,9 @@ static struct
 	{"display.covenant_shield_lighting", 0},
 	{"display.fuel_rod_lighting", 0},
 	{"display.weapon_glow", 0},
+	{"display.environment_fixtures", 0},
+	{"display.emissive_shader_shadows", 0},
+	{"display.flashlight_shadows", 0},
 	{"display.vehicle_lighting", 0},
 	{"display.world_lighting", 0}
 };
@@ -42,4 +45,12 @@ int lighting_config_boolean(const char *name)
 	for (i = 0; i < sizeof(preferences) / sizeof(preferences[0]); i++)
 		if (!strcmp(name, preferences[i].name)) return preferences[i].value;
 	return config_boolean(name);
+}
+
+/* Either preference enables the combined control in profiles saved before
+   the fixture and flashlight rows were joined. Saving the row sets both. */
+int lighting_fixture_shadows_enabled(void)
+{
+	return lighting_config_boolean("display.environment_fixtures") ||
+		lighting_config_boolean("display.flashlight_shadows");
 }

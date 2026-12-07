@@ -2,7 +2,8 @@
 static short prepared_sky;
 boolean render_shadows = TRUE;
 static void sun_prepare(void) {}
-static int patches_ready, sun_count;
+static int patches_ready, patch_count, patch_capacity, sun_count;
+static void *patches;
 static void prepare_spots(int mode) { (void)mode; }
 static unsigned char *sun_surface_sky;
 static struct { int count; } sun_cutouts[3];
@@ -80,8 +81,8 @@ static long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source
  source->emitter_object=light==needle_light ? 42 : NONE;
  source->excluded_wielder=light==needle_light ? 0x10001 : NONE;
  source->grounded=0;
- source->ammo_counter=light==counter_light;
- if(source->ammo_counter) {
+ source->exclude_emitter=light==counter_light;
+ if(source->exclude_emitter) {
   source->excluded_wielder=counter_holder;
   source->emitter_object=firing_weapon;
  }
@@ -92,9 +93,11 @@ static int fixtures, device_policy = TRUE;
 static long device_index = NONE;
 static int light_port_authored_dynamic(long handle) { return handle == device_index; }
 static int game_engine_allow_dynamic_lighting(void) { return device_policy; }
-static int config_boolean(const char *s) { if (!strcmp(s,"display.environment_fixtures")) return fixtures; CHECK(!strcmp(s,"display.flashlight_extra_slot"),"flashlight budget option"); return extra_flashlight; }
+static int lighting_fixture_shadows_enabled(void) { return fixtures; }
+static int config_boolean(const char *s) { CHECK(!strcmp(s,"display.flashlight_extra_slot"),"flashlight budget option"); return extra_flashlight; }
 static int modern_spot_mask(void) { return spot_mask; }
 static unsigned short mesh_index[1];
+void modern_shadows_reset(void);
 #include "under_test.inc"
 static int selection_stability(void)
 {
@@ -102,7 +105,10 @@ static int selection_stability(void)
  for (fps=30; fps<=120; fps*=2) {
   sun_scope_views[0].distance=36.f;
   part_count=1; mesh_index[0]=1;
+  mode="hard"; modern_shadows_map_loaded(1);
+  int before_reset=disposals;
   modern_shadows_reset(); modern_shadows_window();
+  CHECK(disposals==before_reset,"same-map restart keeps the preloaded sun atlas");
   CHECK(!sun_scope_views[0].distance,"map reset clears the scoped aim distance");
   CHECK(!part_count && !mesh_index[0],"map reset evicts the indexed mesh");
   modern_shadows_submitted(100,0); modern_shadows_submitted(101,1); modern_shadows_submitted(102,2);
@@ -331,6 +337,8 @@ int main(int argc,char **argv)
  before=disposals; mode="off"; modern_shadows_map_loaded(1); modern_shadows_prepare(1);
  CHECK(prepared_sky==NONE && !patches_ready,"disable clears the prepared map sources");
  CHECK(disposals==before+1 && !cached_bsp && !active, "disable releases resources");
+ before=disposals;mode="hard";modern_shadows_map_loaded(1);modern_shadows_map_loaded(0);
+ CHECK(disposals==before+1 && !map_mode,"true map unload releases the sun targets");
  modern_shadows_window();
  CHECK(identities[0]==NONE && slots[0]==NONE, "window transition clears light identities and slots");
  CHECK(!modern_shadows_view_receiver() && receiver_object==NONE, "window transition clears receiver kind and identity");

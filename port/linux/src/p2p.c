@@ -93,6 +93,7 @@ only look up and create stand-ins.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 enum
 {
@@ -3814,6 +3815,17 @@ void p2p_set_game_player_counts(int count, int maximum)
 	pthread_mutex_lock(&p2p_lock);
 	p2p.game_player_count = count;
 	p2p.game_player_maximum = maximum;
+	pthread_mutex_unlock(&p2p_lock);
+}
+
+void p2p_set_presence(const char *details, const char *state, int show_server, int player_count,
+	int maximum_player_count, long timer_seconds, int counting_down)
+{
+	if (!p2p.running)
+		return;
+	pthread_mutex_lock(&p2p_lock);
+	p2p_discord_set_presence(details, state, show_server, player_count, maximum_player_count, timer_seconds, counting_down,
+		(unsigned long long)time(NULL));
 	pthread_mutex_unlock(&p2p_lock);
 }
 

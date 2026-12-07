@@ -2,6 +2,7 @@
    Reserve the full light-space depth of the BSP so distant cliffs still block
    sunlight. Families at the edge share a receiver-space fade with their old projection. */
 extern int config_boolean(const char *name);
+extern boolean render_sky_sun(short sky_index, real_vector3d *direction, real_rgb_color *color, real *power);
 static long sun_families[MAXIMUM_OBJECTS_PER_MAP];
 static int prepared_families;
 int modern_shadows_sun_casters(void) { return sun_count; }
@@ -173,7 +174,7 @@ static void sun_prepare(void)
     real_point3d focus, wide_focus, detail_focus, player_focus, far_origin;
     struct object_iterator it;
     struct object_datum *obj;
-    float frame[16], color[3], depth_extent = 1.f;
+    float frame[16], color[3], power, untinted_strength = 0.f, depth_extent = 1.f;
     int ok = 1, reuse, reusable, i;
     short sky;
     prepared_families = 0;
@@ -183,7 +184,7 @@ static void sun_prepare(void)
         !game_engine_allow_dynamic_lighting() || !rasterizer_debug_options.draw_environment_shadows ||
         global_window_parameters.rasterizer_target != 0) return;
     sky = sun_cluster_sky(render.cluster_index);
-    if (!render_sky_sun(sky,&toward,&tint)) return;
+    if (!render_sky_sun(sky,&toward,&tint,&power)) return;
     /* Leave room for camera lead, grid snapping and the filter border. */
     detail_radius = modern_environment_sun_detail_radius();
     detail_extent = modern_sun_detail_extent(detail_radius);
@@ -309,8 +310,14 @@ static void sun_prepare(void)
             sun_cluster_sky(obj->object.location.cluster_index) == sky)
             sun_families[prepared_families++] = it.index;
     }
-    for (i=0;i<3;i++) color[i] = .65f*PIN(tint.n[i],0.f,1.f);
-    if (modern_environment_sun_finish(ok,color)) prepared_sky = sky;
+    if (config_boolean("display.sun_colour_tint"))
+        for (i=0;i<3;i++) color[i] = .65f*PIN(tint.n[i],0.f,1.f);
+    else
+    {
+        memset(color,0,sizeof(color));
+        untinted_strength = .65f*PIN(power,0.f,1.f);
+    }
+    if (modern_environment_sun_finish(ok,color,untinted_strength)) prepared_sky = sky;
 }
 
 void modern_shadows_sun_project(void)

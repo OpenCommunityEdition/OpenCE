@@ -3,6 +3,14 @@
 static const char spot_shader[] =
 "uniform sampler2DArray spot_maps; uniform mat4 spot_frames[3],spot_camera,spot_projection;\n"
 "uniform vec4 spot_colors[3],spot_origins[3],spot_viewport; uniform int spot_mask,spot_soft,spot_flash_slots,spot_reversed;\n"
+"uniform vec4 spot_crops[2];\n"
+"float spot_depth(int layer,vec2 uv,float depth,vec2 grad,bool combine,bool baked){\n"
+"ivec3 size=textureSize(spot_maps,0);vec2 pos=uv*vec2(size.xy);ivec2 base=ivec2(floor(pos-float(spot_soft)*.5));vec2 f=fract(pos-.5);float result=0.;\n"
+"for(int t=0;t<=3*spot_soft;t++){ivec2 off=ivec2(t&1,t>>1),cell=clamp(base+off,ivec2(0),size.xy-1);\n"
+"float z=depth+dot((vec2(cell)+.5)/vec2(size.xy)-uv,grad)+max(.000001,.0005*depth);\n"
+"float v=texelFetch(spot_maps,ivec3(cell,layer),0).r>z?1.:0.;\n"
+"if(combine && texelFetch(spot_maps,ivec3(cell,layer+2),0).r>z)v=baked?0.:1.;\n"
+"vec2 a=mix(1.-f,f,vec2(off));result+=v*(spot_soft!=0?a.x*a.y:1.); }return result;}\n"
 "float spot_blocked(int i,vec3 p,vec3 normal,bool baked,out float weight){vec4 clip=spot_frames[i]*vec4(p,1);\n"
 "vec3 q=clip.xyz/max(clip.w,.00001);vec2 uv=q.xy*.5+.5;\n"
 "#ifdef SCENE_RECEIVER\n"
@@ -14,14 +22,17 @@ static const char spot_shader[] =
 "#endif\n"
 "weight=0.;if(clip.w<=0.||q.z<=0.||q.z>=1.||dot(q.xy,q.xy)>=1.)return 0.;\n"
 "weight=(1.-smoothstep(.3,1.,length(q.xy)))*(1.-smoothstep(.25,1.,distance(p,spot_origins[i].xyz)/spot_colors[i].w));\n"
-"ivec3 size=textureSize(spot_maps,0);vec2 pos=uv*vec2(size.xy);ivec2 base=ivec2(floor(pos-float(spot_soft)*.5));vec2 f=fract(pos-.5);float result=0.;\n"
-"for(int t=0;t<=3*spot_soft;t++){ivec2 off=ivec2(t&1,t>>1),cell=clamp(base+off,ivec2(0),size.xy-1);\n"
-"float z=q.z+dot((vec2(cell)+.5)/vec2(size.xy)-uv,grad)+max(.000001,.0005*q.z);\n"
-"int layer=i==2?size.z-1:i;float blocker=texelFetch(spot_maps,ivec3(cell,layer),0).r;\n"
-"float v=blocker>z?1.:0.;if(i<2 && texelFetch(spot_maps,ivec3(cell,i+2),0).r>z)v=baked?0.:1.;\n"
-"vec2 a=mix(1.-f,f,vec2(off));result+=v*(spot_soft!=0?a.x*a.y:1.); }return result;}\n"
+"if(i==2)return spot_depth(textureSize(spot_maps,0).z-1,uv,q.z,grad,false,false);\n"
+"vec4 crop=spot_crops[i];if(all(equal(crop.zw,vec2(1))))return spot_depth(i,uv,q.z,grad,true,baked);\n"
+"vec2 object_uv=uv*crop.zw-crop.xy;float moving=0.;\n"
+"if(all(greaterThanEqual(object_uv,vec2(0))) && all(lessThan(object_uv,vec2(1))))\n"
+"    moving=spot_depth(i,object_uv,q.z,grad/crop.zw,false,false);\n"
+"float world=spot_depth(i+2,uv,q.z,grad,false,false);return baked?moving*(1.-world):max(moving,world);}\n"
 "vec3 fixture_visibility(vec3 p,vec3 n,bool baked){vec3 removed=vec3(0);for(int i=0;i<2;i++){if((spot_mask&(1<<i))==0)continue;\n"
-"float weight;float blocked=spot_blocked(i,p,n,baked,weight);vec3 l=spot_origins[i].xyz-p;float facing=max(0.,dot(n,l)*inversesqrt(max(dot(l,l),1.e-12)));removed+=spot_colors[i].rgb*(weight*blocked*facing);}\n"
+"float weight;float blocked=spot_blocked(i,p,n,baked,weight);vec3 l=spot_origins[i].xyz-p;float d2=max(dot(l,l),1.e-12);\n"
+"float facing=max(0.,dot(n,l)*inversesqrt(d2));float area=spot_origins[i].w;\n"
+"if(area>0.)weight*=area/(area+3.141593*d2);\n"
+"removed+=spot_colors[i].rgb*(weight*blocked*facing);}\n"
 "return sqrt(max(vec3(.30),1.-removed));}\n"
 "float beam_visibility(vec3 p){float w;return 1.-spot_blocked(2,p,vec3(0),false,w);}\n";
 
@@ -85,6 +96,56 @@ static int flush_spot_batch(void)
     return 1;
 }
 
+/* Only the moving depth layer is fitted. The BSP map stays in its original
+   light frame, including geometry outside the current caster footprint. */
+void modern_spot_fit_objects(float crop[4])
+{
+    static const float origin[3]={0};
+    float low[2]={1,1}, high[2]={0,0};
+    float *frame=environment.frame;
+    if (spots.spot_partial) return;
+    for (int i=0;i<draw_count;i++)
+    {
+        float lo[3],hi[3], projected_lo[3],projected_hi[3];
+        if (!posed_mesh_bounds(&meshes[draws[i].mesh],draws[i].matrices,draws[i].nodes,
+            origin,lo,hi)) return;
+        for (int k=0;k<3;k++)
+        {
+            int row=k==2 ? 3 : k;
+            float a=frame[12+row], b=a;
+            for (int axis=0;axis<3;axis++)
+            {
+                float x=frame[axis*4+row]*lo[axis], y=frame[axis*4+row]*hi[axis];
+                a+=fminf(x,y); b+=fmaxf(x,y);
+            }
+            projected_lo[k]=a; projected_hi[k]=b;
+        }
+        float near=projected_lo[2],far=projected_hi[2];
+        if (far<=0.f || projected_lo[0]>far || projected_hi[0]<-far ||
+            projected_lo[1]>far || projected_hi[1]<-far) continue;
+        if (near<=.005f) return;
+        for (int k=0;k<2;k++)
+        {
+            float a=projected_lo[k],b=projected_hi[k];
+            low[k]=fminf(low[k],.5f+.5f*a/(a<0 ? near : far));
+            high[k]=fmaxf(high[k],.5f+.5f*b/(b>0 ? near : far));
+        }
+    }
+    for (int k=0;k<2;k++)
+    {
+        float a=fmaxf(0,low[k]), b=fminf(1,high[k]);
+        if (a>b) return;
+        float zoom=8.f;
+        while (zoom>1.f && (b-a)*zoom>.875f) zoom*=.5f;
+        /* Snap to a sixteenth of a tile. At every supported resolution this
+           shifts the map by whole texels and leaves room for the Soft taps. */
+        float offset=floorf(((a+b)*.5f*zoom-.5f)*16.f+.5f)/16.f;
+        crop[k]=fmaxf(0,fminf(zoom-1.f,offset)); crop[k+2]=zoom;
+        for (int j=0;j<4;j++)
+            frame[j*4+k]=zoom*frame[j*4+k]+(zoom-1.f-2.f*crop[k])*frame[j*4+3];
+    }
+}
+
 int modern_spot_end(int complete)
 {
     int ok=complete && environment_draw_depth(spots.fbo);
@@ -107,10 +168,12 @@ int modern_spot_end(int complete)
     return ok;
 }
 
-void modern_spot_publish(int slot, const float frame[16], const float origin[3], const float color[4], int soft)
+void modern_spot_publish(int slot, const float frame[16], const float origin[3], float emitting_area, const float color[4], const float crop[4], int soft)
 {
+    if (crop) memcpy(spots.crops[slot],crop,4*sizeof(float));
     memcpy(spots.frames[slot],frame,sizeof(spots.frames[slot]));
     memcpy(spots.origins[slot],origin,3*sizeof(float));
+    spots.origins[slot][3]=emitting_area;
     memcpy(spots.colors[slot],color,sizeof(spots.colors[slot]));
     spots.mask |= 1<<slot;
     spots.soft=soft;
@@ -131,6 +194,7 @@ static void spot_locations(GLuint program, struct modern_shadow_uniforms *u)
     u->spot_window=0;
     u->last_flash_slots=-1;
     u->spot_mask=glGetUniformLocation(program,"spot_mask");
+    u->spot_crops=glGetUniformLocation(program,"spot_crops");
     u->spot_frames=glGetUniformLocation(program,"spot_frames");
     u->spot_origins=glGetUniformLocation(program,"spot_origins");
     u->spot_colors=glGetUniformLocation(program,"spot_colors");
@@ -160,6 +224,7 @@ static void spot_bind(struct modern_shadow_uniforms *u)
     float v[4];
     for (int i=0;i<4;i++) v[i]=(float)environment.viewport[i];
     v[0]+=environment.pixel_center[0]; v[1]+=environment.pixel_center[1];
+    glUniform4fv(u->spot_crops,2,&spots.crops[0][0]);
     glUniformMatrix4fv(u->spot_frames,3,GL_FALSE,&spots.frames[0][0]);
     glUniform4fv(u->spot_origins,3,&spots.origins[0][0]);
     glUniform4fv(u->spot_colors,3,&spots.colors[0][0]);

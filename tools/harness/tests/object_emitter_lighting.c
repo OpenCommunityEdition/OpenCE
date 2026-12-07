@@ -1,14 +1,19 @@
 #include "harness.h"
 #include <math.h>
+#include <float.h>
+#define REAL_MAX FLT_MAX
 #include <string.h>
 #define MAX(a,b) ((a)>(b)?(a):(b))
 #define MIN(a,b) ((a)<(b)?(a):(b))
+#define NUMBEROF(a) (sizeof(a)/sizeof((a)[0]))
 #define PIN(a,b,c) MIN(MAX(a,b),c)
 enum { _object_type_biped=0, _object_type_vehicle=1, _object_type_weapon=2, _object_type_scenery=6,
  _object_mask_vehicle=2, _object_mask_equipment=8, _object_mask_biped=1, _object_mask_weapon=4, _object_mask_scenery=64,
  _object_invisible_bit=0, _object_shield_depleted_bit=2,
  MAXIMUM_REGIONS_PER_OBJECT=8, MAXIMUM_WEAPONS_PER_UNIT=4 };
-typedef struct { real red,green,blue; } real_rgb_color;
+enum { _object_mask_all=0xffff, _model_detail_rules_outside=0, _model_geometry_part_stripped_bit=0 };
+typedef union { struct { real red,green,blue; }; real n[3]; } real_rgb_color;
+struct shader_radiosity_properties { real power; real_rgb_color color_of_emitted_light; };
 typedef struct { real scale; real_vector3d forward,left,up; real_point3d position; } real_matrix4x3;
 struct object_marker { real_matrix4x3 matrix; };
 struct object_datum { long definition_index; struct {
@@ -18,16 +23,39 @@ struct object_datum { long definition_index; struct {
  real outgoing_function_values[4]; unsigned char region_permutations[8]; real_rgb_color outgoing_change_colors[4];
  } object; };
 struct unit_datum { struct { long flags; short type; } object; struct { short current_weapon_index; long player_index; } unit; };
-struct block { int count; };
-struct model_region { char name[32]; };
-struct model { struct block regions; };
+struct block { int count; void *address; };
+struct model_region { char name[32]; struct block permutations; };
+struct model_region_permutation { short geometry_indices[5]; };
+struct model_geometry { struct block parts; };
+struct model_geometry_part { short shader_index, flags, centroid_primary_node_index; struct block triangle_buffer; real_point3d centroid; };
+struct model_node { real_matrix4x3 runtime_default_inverse_matrix; };
+struct model_shader_reference { struct { long group_tag,index; } shader; };
+struct model { struct block regions, geometries, shaders, nodes; };
 struct object_definition { struct { struct { long index; } model; } object; };
 static struct object_datum objects[10];
 static struct unit_datum parent;
-static struct model model={{1}};
-static struct model_region fake_region={"shield"};
+static struct model_region_permutation permutations[3]={{{0}},{{0,0,0,0,1}},{{0}}};
+static struct model_region fake_region={"shield",{3,permutations}};
+static struct model_geometry_part parts[2]={{.triangle_buffer={1}},{.shader_index=1,.triangle_buffer={1}}};
+static struct model_geometry geometries[]={{{1,parts}},{{1,parts+1}}};
+static struct model_shader_reference shaders[]={{{'sotr',1}},{{'soso',2}}};
+static struct model_node model_node;
+static struct model model={{1,&fake_region},{2,geometries},{2,shaders},{1,&model_node}};
 static struct object_definition definition;
-#define TAG_BLOCK_GET_ELEMENT(b,i,t) (&fake_region)
+#define TAG_BLOCK_GET_ELEMENT(b,i,t) ((t *)(b)->address+(i))
+#define VALID_INDEX(i,n) ((unsigned)(i)<(unsigned)(n))
+static int model_detail_geometry_index(const struct model *m,const struct model_region_permutation *p,int lod,int rule) { return p->geometry_indices[lod]; }
+static real_matrix4x3 pose;
+static real_matrix4x3 *object_get_node_matrices(long index) { return &pose; }
+static void matrix4x3_multiply(const real_matrix4x3 *a,const real_matrix4x3 *b,real_matrix4x3 *m)
+{ *m=*a; m->position.x+=b->position.x; }
+static void matrix4x3_transform_point(const real_matrix4x3 *m,const real_point3d *a,real_point3d *p)
+{ *p=*a; p->x+=m->position.x; }
+static int expanded_on, fixture_on, modern_on, host_allows=1;
+static int lighting_fixture_shadows_enabled(void) { return fixture_on; }
+static int modern_shadows_enabled(void) { return modern_on; }
+static int game_engine_allow_dynamic_lighting(void) { return host_allows; }
+static unsigned long tag_get_group_tag(long i) { return i==1 ? 'sotr' : 'soso'; }
 static const char *names[10];
 static real now,marker_x=1,marker_scale=1;
 static int marker_rotate;
@@ -80,6 +108,7 @@ static long game_time_get(void) { return (long)(now*30); }
 real render_interpolation_game_time_sec(long ticks) { return now; }
 int lighting_config_boolean(const char *name)
 {
+ if (!strcmp(name,"display.emissive_shader_shadows")) return expanded_on;
  if (!strcmp(name,"display.jackal_shield_lighting")) return shield_on;
  if (!strcmp(name,"display.fuel_rod_lighting")) return fuel_on;
  if (!strcmp(name,"display.covenant_shield_lighting")) return stationary_on;
@@ -100,7 +129,7 @@ static void light_delete(long l) { storage[l-100].active=0;deletes++; }
 static void light_disconnect_from_map(long l)
 { CHECK(storage[l-100].connected,"double disconnect");storage[l-100].connected=0;disconnects++; }
 void plasma_occlusion_submit(long l,long r) {}
-struct shader { int unused; };
+struct shader { struct { struct shader_radiosity_properties radiosity; } base; };
 struct pixel_shader_definition { unsigned long rgb_outputs[8]; };
 static struct shader screen_shader, needle_shader, core_shader, crystal_shader, other_shader;
 static int screen_present=1;
@@ -126,7 +155,30 @@ static void frame(real dt) { now+=dt;object_emitter_lighting_update(); }
 int main(int argc,char **argv)
 {
  struct plasma_shadow_source shadow;int i,old;real slow,fast;struct emitter_sample sample;
- real_rgb_color screen={0,.2f,.35f};
+ real_rgb_color screen={.green=.2f,.blue=.35f};
+ if(!strcmp(argv[1],"radiosity"))
+ {
+  struct shader_radiosity_properties *r=&screen_shader.base.radiosity;
+  real_rgb_color low,high;
+  r->color_of_emitted_light.green=.5f;
+  CHECK(!shader_emission(r,&low),"zero power disables a luminous material");
+  r->power=NAN;CHECK(!shader_emission(r,&low),"invalid power rejected");
+  r->power=10;CHECK(shader_emission(r,&low),"authored material emits");
+  r->power=20;CHECK(shader_emission(r,&high)&&high.green==2*low.green,"power scales radiance");
+  shield_on=0;fixture_on=modern_on=1;objects[0].object.node_matrices.size=sizeof(pose);
+  pose.position.x=3;parts[0].centroid.x=2;
+  frame(.1f);frame(.1f);CHECK(!allocs,"original fixture setting adds no model shader lights");
+  expanded_on=1;
+  frame(.1f);frame(.1f);
+  CHECK(allocs==1&&storage[0].position.x==5&&storage[0].color.green>0,"posed emitting part owns a dynamic light");
+  CHECK(object_emitter_lighting_shadow_owner(100,&shadow)==NONE&&shadow.exclude_emitter&&shadow.emitter_object==0,"source remains a receiver");
+  CHECK(object_emitter_lighting_occlusion_ignore(100)==0,"source cannot occlude its own light");
+  objects[0].object.regions_destroyed_flags=1;frame(.1f);CHECK(!storage[0].active,"destroyed region releases the light");
+  objects[0].object.regions_destroyed_flags=0;host_allows=0;frame(.1f);frame(.1f);CHECK(allocs==1,"host policy blocks model lights");
+  host_allows=1;modern_on=0;frame(.1f);frame(.1f);CHECK(allocs==1,"classic uses stock model lighting");
+  modern_on=1;object_emitter_lighting_forget();r->power=0;frame(.1f);frame(.1f);CHECK(allocs==1,"map transition forgets material cache");
+  return 0;
+ }
  if(!strcmp(argv[1],"camera"))
  {
   real_point3d position;real_vector3d direction;
@@ -177,6 +229,11 @@ int main(int argc,char **argv)
   objects[i].object.outgoing_change_colors[2].blue=1;
  }
  CHECK(emitter_sample(0,0,&sample)&&sample.kind==0&&sample.owner_unshadowed&&sample.radius==3.6f&&sample.color.green>=.42f,"minor shield profile");
+ names[0]="custom\\shield bearer";objects[0].object.region_permutations[0]=2;
+ CHECK(emitter_sample(0,0,&sample)&&sample.strength>0,"visible alternate shield permutation on a renamed biped");
+ objects[0].object.region_permutations[0]=1;
+ CHECK(!emitter_sample(0,0,&sample),"arm and marker without shield material emit no light");
+ objects[0].object.region_permutations[0]=0;
 
  CHECK(fabs(sample.position.z-.06f)<.00001f&&fabs(sample.position.x-marker_x-.08f)<.00001f,"shield source clears the hub while retaining its radius");
  marker_rotate=1;marker_scale=2;
@@ -226,6 +283,7 @@ int main(int argc,char **argv)
  names[0]="weapons\\fuel rod gun\\hunter fuel rod";
  CHECK(!emitter_sample(0,0,&sample),"no phantom rods on model-less Hunter gun");
  names[0]="characters\\hunter\\hunter";objects[0].object.type=_object_type_biped;objects[0].object.parent_object_index=NONE;
+ fake_region.name[0]='x';
  CHECK(emitter_sample(0,0,&sample)&&sample.kind==1&&sample.color.green==1,"Hunter rods share fuel-rod setting and profile");
  frame(.1f);frame(.1f);
  CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==0,"forearm light exempts its Hunter");
@@ -234,6 +292,7 @@ int main(int argc,char **argv)
  marker_missing=1;CHECK(!emitter_sample(0,0,&sample),"missing Hunter rods do not invent a light");marker_missing=0;
  fuel_on=0;CHECK(!emitter_sample(0,0,&sample),"Hunter glow off with existing fuel-rod switch");fuel_on=1;
  names[0]="characters\\jackal\\jackal";objects[0].object.type=0;objects[0].object.parent_object_index=NONE;
+ fake_region.name[0]='s';
  objects[0].object.maximum_body_vitality=objects[0].object.body_vitality=1;
  object_emitter_lighting_update();
  for(i=0;i<6;i++)frame(1.0f/30);
@@ -294,10 +353,10 @@ int main(int argc,char **argv)
  objects[0].object.parent_object_index=42;marker_missing=1;CHECK(!emitter_sample(0,0,&sample),"missing counter marker stays stock");marker_missing=0;
  first_person=1;frame(.01f);frame(.1f);
  parent.unit.player_index=NONE;
- CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==NONE && shadow.ammo_counter &&
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==NONE && shadow.exclude_emitter &&
        shadow.emitter_object==0 && shadow.excluded_wielder==NONE,"the NPC holding the rifle casts in its display glow");
  parent.unit.player_index=0;
- CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==NONE && shadow.ammo_counter &&
+ CHECK(object_emitter_lighting_shadow_owner(emitters[0].light,&shadow)==NONE && shadow.exclude_emitter &&
        shadow.excluded_wielder==42,"only the player holding the rifle is excluded, in any view");
  slow=storage[emitters[0].light-100].color.blue;
  first_person=0;frame(0);

@@ -6,6 +6,12 @@
 #include "objects/object_lights.h"
 #include "tag_files/tag_files.h"
 #include "models/model_definitions.h"
+#include "cache/cache_files.h"
+#include "model_geometry_types.h"
+#include "model_detail.h"
+#include "shader_emission.h"
+#include "modern_shadows.h"
+#include "game/game_engine.h"
 #include "items/weapons.h"
 #include "units/units.h"
 #include "camera/observer.h"
@@ -33,7 +39,7 @@ struct emitter_sample
 	real_point3d position;
 	real_vector3d direction;
 };
-enum { EMITTER_FUEL_ROD = 1, EMITTER_AMMO_COUNTER = 3, EMITTER_NEEDLER, EMITTER_VEHICLE, EMITTER_WORLD, EMITTER_FLAME };
+enum { EMITTER_FUEL_ROD = 1, EMITTER_AMMO_COUNTER = 3, EMITTER_NEEDLER, EMITTER_VEHICLE, EMITTER_WORLD, EMITTER_FLAME, EMITTER_RADIOSITY };
 
 static const struct ambient_profile
 {
@@ -219,20 +225,68 @@ static struct emitter_light
 	real_point3d position;
 	real_vector3d direction;
 } emitters[EMITTER_LIGHTS];
-static const real_rgb_color emitter_black = {0, 0, 0};
+static const real_rgb_color emitter_black = {0};
+
+static int model_emission_enabled(void)
+{
+	return lighting_config_boolean("display.emissive_shader_shadows") &&
+		modern_shadows_enabled() && lighting_fixture_shadows_enabled() &&
+		game_engine_allow_dynamic_lighting();
+}
 
 int object_emitter_lighting_enabled(void)
 {
 	return lighting_config_boolean("display.jackal_shield_lighting") || lighting_config_boolean("display.fuel_rod_lighting") ||
 		lighting_config_boolean("display.covenant_shield_lighting") || lighting_config_boolean("display.ammo_counter_lighting") ||
-		lighting_config_boolean("display.needler_lighting") || ambient_emitter_lighting_enabled();
+		lighting_config_boolean("display.needler_lighting") || ambient_emitter_lighting_enabled() || model_emission_enabled();
 }
 
 static int emitter_kind_enabled(int kind)
 {
+	if (kind == EMITTER_RADIOSITY) return model_emission_enabled();
 	return lighting_config_boolean(kind == EMITTER_VEHICLE ? "display.vehicle_lighting" :
 		kind == EMITTER_WORLD ? "display.world_lighting" : kind == EMITTER_FLAME ? "display.plasma_lighting" : kind == EMITTER_NEEDLER ? "display.needler_lighting" : kind == EMITTER_AMMO_COUNTER ? "display.ammo_counter_lighting" : kind == 2 ? "display.covenant_shield_lighting" :
 		kind == EMITTER_FUEL_ROD ? "display.fuel_rod_lighting" : "display.jackal_shield_lighting");
+}
+
+/* The off permutation can still carry the arm and the light marker. Look
+   for the shield surface in the permutation's most detailed geometry. */
+static int biped_shield_surface(struct object_datum *object)
+{
+	long index = object_definition_get(object->definition_index)->object.model.index;
+	struct model *model;
+	int i, p;
+	if (index == NONE) return FALSE;
+	model = model_definition_get(index);
+	for (i = 0; i < MIN(model->regions.count, MAXIMUM_REGIONS_PER_OBJECT); i++)
+	{
+		struct model_region *region = TAG_BLOCK_GET_ELEMENT(&model->regions, i, struct model_region);
+		int selected = object->object.region_permutations[i];
+		struct model_region_permutation *permutation;
+		if (strcmp(region->name, "shield") || TEST_FLAG(object->object.regions_destroyed_flags, i) ||
+			!VALID_INDEX(selected, region->permutations.count)) continue;
+		permutation = TAG_BLOCK_GET_ELEMENT(&region->permutations, selected, struct model_region_permutation);
+		{
+			int g = model_detail_geometry_index(model, permutation, 4, _model_detail_rules_outside);
+			struct model_geometry *geometry;
+			if (!VALID_INDEX(g, model->geometries.count)) continue;
+			geometry = TAG_BLOCK_GET_ELEMENT(&model->geometries, g, struct model_geometry);
+			for (p = 0; p < geometry->parts.count; p++)
+			{
+				struct model_geometry_part *part = TAG_BLOCK_GET_ELEMENT(&geometry->parts, p, struct model_geometry_part);
+				struct model_shader_reference *ref;
+				if ((part->flags & FLAG(_model_geometry_part_stripped_bit)) || !part->triangle_buffer.count ||
+					!VALID_INDEX(part->shader_index, model->shaders.count)) continue;
+				ref = TAG_BLOCK_GET_ELEMENT(&model->shaders, part->shader_index, struct model_shader_reference);
+				if (ref->shader.index != NONE)
+				{
+					unsigned long group = tag_get_group_tag(ref->shader.index);
+					if (group == 'sotr' || group == 'schi') return TRUE;
+				}
+			}
+		}
+	}
+	return FALSE;
 }
 
 static int emitter_shield_visible(struct object_datum *object)
@@ -245,6 +299,8 @@ static int emitter_shield_visible(struct object_datum *object)
 		object->object.shield_vitality <= 0.0f ||
 		TEST_FLAG(object->object.damage_flags, _object_shield_depleted_bit))
 		return FALSE;
+	if (object->object.type == _object_type_biped)
+		return TRUE;
 	model = model_definition_get(definition->object.model.index);
 	for (i = 0; i < model->regions.count && i < MAXIMUM_REGIONS_PER_OBJECT; i++)
 	{
@@ -279,8 +335,8 @@ static int emitter_sample(long index, int component, struct emitter_sample *samp
 		marker_name = NULL;
 	else if (component)
 		return FALSE;
-	else if ((object->object.type == _object_type_biped &&
-		(!strcmp(name, "characters\\jackal\\jackal") || !strcmp(name, "characters\\jackal\\jackal major"))) ||
+	else if ((object->object.type == _object_type_biped && lighting_config_boolean("display.jackal_shield_lighting") &&
+		biped_shield_surface(object)) ||
 		(object->object.type == _object_type_scenery && !strcmp(name, "scenery\\c_field_generator\\c_field_generator")))
 	{
 		sample->kind = object->object.type == _object_type_scenery ? 2 : 0;
@@ -401,12 +457,110 @@ static void emitter_release(struct emitter_light *emitter)
 	memset(emitter, 0, sizeof(*emitter));
 }
 
+static void emitter_submit(long object_index, int component, struct emitter_sample sample, real now)
+{
+	int i, slot;
+	struct emitter_light *emitter;
+	real_rgb_color color;
+	real blend;
+	long definition;
+	slot = NONE;
+	for (i = 0; i < EMITTER_LIGHTS; i++)
+	{
+		if (emitters[i].active && emitters[i].object == object_index && emitters[i].component == component)
+		{
+			slot = i;
+			if (emitters[i].kind != sample.kind) emitter_release(&emitters[i]);
+			break;
+		}
+		if (!emitters[i].active && slot == NONE)
+			slot = i;
+	}
+	if (slot == NONE && sample.kind != EMITTER_RADIOSITY && sample.strength > 0.f)
+	{
+		for (i = 0; i < EMITTER_LIGHTS; i++)
+			if (emitters[i].kind == EMITTER_RADIOSITY) { slot = i; break; }
+		if (slot != NONE) emitter_release(&emitters[slot]);
+	}
+	/* New ambient sources must not displace the baseline's held-weapon
+	   and shield lights. Reclaim the weakest ambient slot only when a
+	   visible baseline emitter needs one; the eight-light budget stays. */
+	if (slot == NONE && sample.kind < EMITTER_VEHICLE && sample.strength > 0.0f)
+	{
+		for (i = 0; i < EMITTER_LIGHTS; i++)
+			if (emitters[i].kind >= EMITTER_VEHICLE &&
+				(slot == NONE || emitters[i].strength < emitters[slot].strength))
+				slot = i;
+		if (slot != NONE) emitter_release(&emitters[slot]);
+	}
+	if (slot == NONE || (!emitters[slot].active && sample.strength <= 0.0f))
+		return;
+	emitter = &emitters[slot];
+	if (!emitter->active)
+	{
+		emitter->active = TRUE;
+		emitter->object = object_index;
+		emitter->kind = sample.kind;
+		emitter->position = sample.position;
+		emitter->component = component;
+		emitter->light = emitter->rasterizer = NONE;
+		emitter->last_time = now;
+	}
+	emitter->seen = TRUE;
+	/* Exponential easing has the same response at 30, 60 and 120 FPS.
+	   Repeated views at the same render time do not advance the fade. */
+	blend = 1.0f - (real)exp(-(double)PIN(now - emitter->last_time, 0.0f, 0.25f) / 0.08);
+	emitter->strength += (sample.strength - emitter->strength) * blend;
+	emitter->last_time = now;
+	if (sample.kind == EMITTER_FLAME)
+	{
+		/* Particle-only objects have no model pose to interpolate. Smooth
+		   their bounded centroid with the same render-time response. */
+		emitter->position.x += (sample.position.x - emitter->position.x) * blend;
+		emitter->position.y += (sample.position.y - emitter->position.y) * blend;
+		emitter->position.z += (sample.position.z - emitter->position.z) * blend;
+		sample.position = emitter->position;
+	}
+	emitter->radius = sample.radius;
+	emitter->owner_unshadowed = sample.owner_unshadowed;
+	if (sample.kind == EMITTER_AMMO_COUNTER || sample.kind == EMITTER_NEEDLER)
+	{
+		emitter->position = sample.position;
+		emitter->direction = sample.direction;
+	}
+	if (emitter->strength < 0.002f)
+	{
+		if (sample.strength <= 0.0f)
+			emitter_release(emitter);
+		return;
+	}
+	color.red = sample.color.red * emitter->strength * sample.view_gain;
+	color.green = sample.color.green * emitter->strength * sample.view_gain;
+	color.blue = sample.color.blue * emitter->strength * sample.view_gain;
+	if (emitter->light == NONE)
+	{
+		definition = light_port_glow_definition_get();
+		if (definition != NONE)
+			emitter->light = light_new_unattached(definition, NONE, 0, &sample.position, global_forward3d, 0.0f);
+	}
+	if (!light_port_glow_set(emitter->light, NONE, &color, emitter->radius) ||
+		!light_port_glow_move(emitter->light, &sample.position))
+	{
+		emitter_release(emitter);
+		return;
+	}
+	emitter->connected = TRUE;
+}
+
+#include "model_emission.inl"
+
 void object_emitter_lighting_update(void)
 {
 	struct object_iterator iterator;
 	struct object_datum *object;
 	unsigned long mask;
-	int i, slot, component;
+	int i, component;
+	int model_emission = model_emission_enabled();
 	real now = render_interpolation_game_time_sec(game_time_get());
 	for (i = 0; i < EMITTER_LIGHTS; i++)
 	{
@@ -417,6 +571,7 @@ void object_emitter_lighting_update(void)
 	if (!object_emitter_lighting_enabled())
 		return;
 	mask = ambient_emitter_lighting_begin();
+	model_light_count = 0;
 	if (lighting_config_boolean("display.jackal_shield_lighting") || lighting_config_boolean("display.fuel_rod_lighting"))
 		mask |= _object_mask_biped;
 	if (lighting_config_boolean("display.fuel_rod_lighting") || lighting_config_boolean("display.ammo_counter_lighting") ||
@@ -425,98 +580,20 @@ void object_emitter_lighting_update(void)
 	if (lighting_config_boolean("display.covenant_shield_lighting")) mask |= _object_mask_scenery;
 	/* With no live stream and no enabled object emitters, skip the object
 	   walk. Still release unseen stream lights below. */
-	object_iterator_new(&iterator, mask, 0);
-	while (mask && (object = object_iterator_next(&iterator)) != NULL)
-	for (component = 0; component < (object->object.type == _object_type_vehicle ? 2 : 1); component++)
+	object_iterator_new(&iterator, model_emission ? _object_mask_all : mask, 0);
+	while ((mask || model_emission) && (object = object_iterator_next(&iterator)) != NULL)
 	{
-		struct emitter_sample sample;
-		struct emitter_light *emitter;
-		real_rgb_color color;
-		real blend;
-		long definition;
-		if (!emitter_sample(iterator.index, component, &sample))
-			continue;
-		slot = NONE;
-		for (i = 0; i < EMITTER_LIGHTS; i++)
+		if (model_emission) collect_model_lights(iterator.index, object);
+		if (!TEST_FLAG(mask, object->object.type)) continue;
+		for (component = 0; component < (object->object.type == _object_type_vehicle ? 2 : 1); component++)
 		{
-			if (emitters[i].active && emitters[i].object == iterator.index && emitters[i].component == component)
-			{
-				slot = i;
-				if (emitters[i].kind != sample.kind) emitter_release(&emitters[i]);
-				break;
-			}
-			if (!emitters[i].active && slot == NONE)
-				slot = i;
+			struct emitter_sample sample;
+			if (emitter_sample(iterator.index, component, &sample))
+				emitter_submit(iterator.index, component, sample, now);
 		}
-		/* New ambient sources must not displace the baseline's held-weapon
-		   and shield lights. Reclaim the weakest ambient slot only when a
-		   visible baseline emitter needs one; the eight-light budget stays. */
-		if (slot == NONE && sample.kind < EMITTER_VEHICLE && sample.strength > 0.0f)
-		{
-			for (i = 0; i < EMITTER_LIGHTS; i++)
-				if (emitters[i].kind >= EMITTER_VEHICLE &&
-					(slot == NONE || emitters[i].strength < emitters[slot].strength))
-					slot = i;
-			if (slot != NONE) emitter_release(&emitters[slot]);
-		}
-		if (slot == NONE || (!emitters[slot].active && sample.strength <= 0.0f))
-			continue;
-		emitter = &emitters[slot];
-		if (!emitter->active)
-		{
-			emitter->active = TRUE;
-			emitter->object = iterator.index;
-			emitter->kind = sample.kind;
-			emitter->position = sample.position;
-			emitter->component = component;
-			emitter->light = emitter->rasterizer = NONE;
-			emitter->last_time = now;
-		}
-		emitter->seen = TRUE;
-		/* Exponential easing has the same response at 30, 60 and 120 FPS.
-		   Repeated views at the same render time do not advance the fade. */
-		blend = 1.0f - (real)exp(-(double)PIN(now - emitter->last_time, 0.0f, 0.25f) / 0.08);
-		emitter->strength += (sample.strength - emitter->strength) * blend;
-		emitter->last_time = now;
-		if (sample.kind == EMITTER_FLAME)
-		{
-			/* Particle-only objects have no model pose to interpolate. Smooth
-			   their bounded centroid with the same render-time response. */
-			emitter->position.x += (sample.position.x - emitter->position.x) * blend;
-			emitter->position.y += (sample.position.y - emitter->position.y) * blend;
-			emitter->position.z += (sample.position.z - emitter->position.z) * blend;
-			sample.position = emitter->position;
-		}
-		emitter->radius = sample.radius;
-		emitter->owner_unshadowed = sample.owner_unshadowed;
-		if (sample.kind == EMITTER_AMMO_COUNTER || sample.kind == EMITTER_NEEDLER)
-		{
-			emitter->position = sample.position;
-			emitter->direction = sample.direction;
-		}
-		if (emitter->strength < 0.002f)
-		{
-			if (sample.strength <= 0.0f)
-				emitter_release(emitter);
-			continue;
-		}
-		color.red = sample.color.red * emitter->strength * sample.view_gain;
-		color.green = sample.color.green * emitter->strength * sample.view_gain;
-		color.blue = sample.color.blue * emitter->strength * sample.view_gain;
-		if (emitter->light == NONE)
-		{
-			definition = light_port_glow_definition_get();
-			if (definition != NONE)
-				emitter->light = light_new_unattached(definition, NONE, 0, &sample.position, global_forward3d, 0.0f);
-		}
-		if (!light_port_glow_set(emitter->light, NONE, &color, emitter->radius) ||
-			!light_port_glow_move(emitter->light, &sample.position))
-		{
-			emitter_release(emitter);
-			continue;
-		}
-		emitter->connected = TRUE;
 	}
+	for (i = 0; i < model_light_count; i++)
+		emitter_submit(model_lights[i].object, model_lights[i].component, model_lights[i].sample, now);
 	for (i = 0; i < EMITTER_LIGHTS; i++)
 		if (emitters[i].active && !emitters[i].seen)
 			emitter_release(&emitters[i]);
@@ -543,6 +620,8 @@ void object_emitter_lighting_frame_end(void)
 
 void object_emitter_lighting_forget(void)
 {
+	memset(model_materials, 0, sizeof(model_materials));
+	model_light_count = 0;
 	ammo_counter_lighting_forget();
 	needler_lighting_forget();
 	authored_emitter_lighting_forget();
@@ -596,7 +675,7 @@ long object_emitter_lighting_shadow_owner(long light, struct plasma_shadow_sourc
 	struct object_datum *source;
 	shadow->emitter_object = NONE;
 	shadow->excluded_wielder = NONE;
-	shadow->ammo_counter = FALSE;
+	shadow->exclude_emitter = FALSE;
 	if (light == NONE) return NONE;
 	for (i = 0; i < EMITTER_LIGHTS; i++)
 		if (emitters[i].active && emitters[i].connected && emitters[i].light == light &&
@@ -605,12 +684,17 @@ long object_emitter_lighting_shadow_owner(long light, struct plasma_shadow_sourc
 			source = object_try_and_get(emitters[i].object);
 			if (!source) return NONE;
 			shadow->emitter_object = emitters[i].object;
+			if (emitters[i].kind == EMITTER_RADIOSITY)
+			{
+				shadow->exclude_emitter = TRUE;
+				return NONE;
+			}
 			if (emitters[i].kind == EMITTER_AMMO_COUNTER)
 			{
 				long holder = source->object.parent_object_index;
 				struct unit_datum *unit = unit_try_and_get(holder);
 				/* The display remains a separate light even while the rifle fires. */
-				shadow->ammo_counter = TRUE;
+				shadow->exclude_emitter = TRUE;
 				if (unit && unit->unit.player_index != NONE)
 					shadow->excluded_wielder = holder;
 				return NONE;
@@ -643,8 +727,8 @@ long object_emitter_lighting_occlusion_ignore(long light)
 	/* A luminous shield must not block its own point approximation. Other
 	   scenery and machines still occlude it; bipeds/weapons are not blockers. */
 	for (i = 0; i < EMITTER_LIGHTS; i++)
-		if (emitters[i].active && emitters[i].kind == 2 && emitters[i].light == light &&
-			light != NONE && emitter_kind_enabled(2))
+		if (emitters[i].active && (emitters[i].kind == 2 || emitters[i].kind == EMITTER_RADIOSITY) && emitters[i].light == light &&
+			light != NONE && emitter_kind_enabled(emitters[i].kind))
 			return emitters[i].object;
 	return NONE;
 }

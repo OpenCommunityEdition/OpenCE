@@ -927,9 +927,12 @@ header is 12 bytes, including its checkpoint epoch.
   download prompt, then the transfer) does not hold the game's start, as a
   Custom Edition map's downloader does not: the host leaves it and its players
   out of the start (`network_game_server_hold_map_fetcher_players`) and it
-  joins the game in progress once it has the package. A machine still checking
-  its own copy does hold the start, until its admission ends: told to load
-  before then, it could not.
+  joins the game in progress once it has the package. With the gametype's auto
+  team balance on, the players who start are evened as the lobby's are, so
+  that the held, most of one team, do not leave it almost empty; the held join
+  the smaller team when they come. A machine still checking its own copy does
+  hold the start, until its admission ends: told to load before then, it could
+  not.
 - **Messages and bounds.** `MANIFEST` responses carry up to 16 file entries per
   page. The full offer has at most 168 entries, each with kind, a 128-byte path
   buffer, size and SHA-256. Exactly one map is required. `CHUNK` requests up to

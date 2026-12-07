@@ -192,8 +192,9 @@ void p2p_signal_lobby_topics(int listed, int browsing);
 on each broker that connects later; closing: a tombstone, after which the
 slot is cleared and nothing is published again */
 void p2p_signal_lobby_publish(const unsigned char *listing, int size, int closing);
-/* asks the hosts to publish again */
-void p2p_signal_lobby_query(void);
+/* asks the hosts to publish again: 0 if no broker carries the slots to ask
+through */
+int p2p_signal_lobby_query(void);
 /* the game is quitting: the tombstone published (p2p_signal_lobby_publish)
 and the slot cleared on every ready broker now, whatever their buckets, and
 the connections closed cleanly */
@@ -376,6 +377,8 @@ slot's retained copy, sent on subscribing */
 void p2p_lobby_slot_heard(const char *hash_text, const unsigned char *payload, int size, int retained);
 /* a query was heard */
 void p2p_lobby_query_heard(void);
+/* a query was published to a broker; under p2p_lock */
+void p2p_lobby_query_sent(void);
 /* a probe of a host (its identifier) ended: its ping in milliseconds, -1 if
 it was not reached; under p2p_lock */
 void p2p_lobby_probed(const unsigned char *identifier, int ping);
@@ -395,5 +398,38 @@ void p2p_discord_user(char *id, int id_size, char *name, int name_size);
 /* what to show: hosting with an invite link's secret and player counts, or
 not (secret NULL) */
 void p2p_discord_set_hosting(const char *secret, int player_count, int maximum_player_count);
+/* the game's presence (p2p_set_presence), its timer as Unix time from now
+(seconds); under p2p_lock */
+void p2p_discord_set_presence(const char *details, const char *state, int show_server, int player_count,
+	int maximum_player_count, long timer_seconds, int counting_down, unsigned long long now);
+
+enum
+{
+	P2P_DISCORD_SECRET_SIZE = 128,
+	P2P_DISCORD_SESSION_ID_SIZE = 8, /* XNKID, advertised by the host */
+};
+
+/* an activity as Discord's SET_ACTIVITY takes it */
+struct p2p_discord_activity
+{
+	/* its lines (UTF-8 of whole characters; one shorter than 2 characters
+	is left out, as Discord refuses it) */
+	char details[P2P_PRESENCE_TEXT_SIZE];
+	char state[P2P_PRESENCE_TEXT_SIZE];
+	/* the party: the registered session identifier as hex, its players and the most
+	it takes (none shown unless 1 <= count <= maximum), and a hosted game's
+	join secret (empty: none) */
+	char party[2 * P2P_DISCORD_SESSION_ID_SIZE + 1];
+	int player_count;
+	int maximum_player_count;
+	char secret[P2P_DISCORD_SECRET_SIZE];
+	/* the timer's Unix time (seconds): when it started, or with counting_down
+	when it ends; 0: none */
+	unsigned long long timer_time;
+	int counting_down;
+};
+/* the SET_ACTIVITY command's JSON: its length, or 0 if it does not fit */
+int p2p_discord_activity_json(char *json, int size, unsigned long nonce, unsigned long process_id,
+	const struct p2p_discord_activity *activity);
 
 #endif

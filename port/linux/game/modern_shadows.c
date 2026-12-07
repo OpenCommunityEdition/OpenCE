@@ -27,6 +27,7 @@
 #include "bitmaps/bitmap_group_lookup.h"
 #include "cache/texture_cache.h"
 #include "model_detail.h"
+#include "lighting_config.h"
 #include "plasma_lighting.h"
 #include "plasma_occlusion.h"
 #include "muzzle_lighting.h"
@@ -90,7 +91,8 @@ static struct
 /* Zero means empty. The map-lifetime cache holds at most half the buckets. */
 enum { MESH_BUCKETS = 2 * SHADOW_PARTS };
 static unsigned short mesh_index[MESH_BUCKETS];
-static int patches_ready;
+static int patches_ready, patch_count, patch_capacity;
+static struct spot_source *patches;
 static unsigned char *sun_surface_sky;
 struct sun_scope_view { long unit, tick; float previous, distance; };
 static struct sun_scope_view sun_scope_views[MAXIMUM_LOCAL_PLAYERS];
@@ -139,6 +141,7 @@ void modern_shadows_map_loaded(int gameplay)
 	char const *value = gameplay ? config_string("display.modern_shadows") : "off";
 	map_mode = !strcmp(value, "hard") ? 1 : !strcmp(value, "soft") ? 2 : 0;
 	prepare_pending = map_mode != 0;
+	if (!gameplay) modern_shadows_reset();
 }
 
 int modern_shadows_enabled(void) { return setting() != 0; }
@@ -154,7 +157,9 @@ static void forget_shadow_geometry(void)
 	if (sun_surface_sky) free(sun_surface_sky);
 	sun_surface_sky = NULL;
 	memset(sun_scope_views, 0, sizeof(sun_scope_views));
-	patches_ready = 0;
+	if (patches) free(patches);
+	patches = NULL;
+	patches_ready = patch_count = patch_capacity = 0;
 	sun_cutouts[0].count = sun_cutouts[1].count = sun_cutouts[2].count = sun_count = 0;
 	prepared_sky = NONE;
 	/* A mesh becomes reachable only after its complete part is indexed. */
@@ -188,7 +193,10 @@ static void check_static_breakables(struct structure_bsp const *bsp)
 
 void modern_shadows_reset(void)
 {
-	modern_shadow_dispose();
+	/* Restarting a scenario rebuilds its light array. Drop all identities
+	   and geometry, but keep the sun atlas allocated for this map. */
+	if (map_mode) modern_shadow_change_bsp();
+	else modern_shadow_dispose();
 	forget_shadow_geometry();
 }
 
@@ -801,7 +809,7 @@ static void select_lights(void)
 	float scores[SHADOW_LIGHTS] = {0}, retained[MODERN_SHADOW_LIGHTS] = {0};
 	long index;
 	int i, order, ordered[MODERN_SHADOW_LIGHTS];
-	int authored = config_boolean("display.environment_fixtures") && game_engine_allow_dynamic_lighting();
+	int authored = lighting_fixture_shadows_enabled() && game_engine_allow_dynamic_lighting();
 	for (i = 0; i < MODERN_SHADOW_LIGHTS; i++) selections[i].rasterizer = selections[i].unshadowed_owner = NONE;
 	for (index = 0; index < MIN(rasterizer_lights.light_count, SHADOW_LIGHTS); index++)
 	{
@@ -935,11 +943,11 @@ int modern_shadows_prepare_loaded_map(void)
         progress_bar_end();
     }
     sunlight = config_boolean("display.environment_sun");
-    fixtures = config_boolean("display.environment_fixtures");
+    fixtures = lighting_fixture_shadows_enabled();
     if (sunlight) sun_classify_surfaces();
     if (fixtures) prepare_fixture_patches();
     modern_shadow_preload(sunlight, config_boolean("display.environment_distant_sun"),
-        fixtures, config_boolean("display.flashlight_shadows"), config_integer("display.sun_shadow_detail_range"),
+        fixtures, config_integer("display.sun_shadow_detail_range"),
         !strcmp(config_string("display.near_shadow_filter"), "cheaper"));
     return TRUE;
 }
@@ -1060,7 +1068,7 @@ void modern_shadows_prepare(int primary)
 		long excluded_caster, caster_owner, emitter;
 		if (index == NONE) continue;
 		selections[slot].unshadowed_owner = plasma_lighting_shadow_owner(selections[slot].identity, &grenade);
-		if (grenade.ammo_counter || grenade.excluded_wielder != NONE)
+		if (grenade.exclude_emitter || grenade.excluded_wielder != NONE)
 		{
 			excluded_caster = grenade.excluded_wielder;
 			emitter = grenade.emitter_object;

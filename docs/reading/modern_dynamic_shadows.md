@@ -11,4 +11,14 @@ Open Video Setup, choose Graphics, then Dynamic Lighting to enable emitters. Und
 
 The shadow pass follows each material's cutout mask. Model shaders use the base bitmap's alpha channel. Environment shaders use the bump bitmap's alpha channel, which can carry the openings in chain-link fences and railings. World geometry applies the authored scroll and bump scale. Models use their base texture coordinates.
 
+Sun Colour Tint is on by default. Turn it off to keep the brightness and colour of exposed outdoor lightmaps. A passing object then darkens the baked surface equally across its colour channels. On models, a sun blocker attenuates the existing directional light. Ambient light, weapon glows and other local lights keep their own contributions. Both modes use the same sky light, caster geometry and distance fade.
+
+With Fixture Shadows enabled, the renderer reads the shader's radiosity power and emitted RGB. For example, a glowing wall panel with zero power adds no shadow source. For an emitting BSP surface, `material_patches` groups nearby triangles and uses their area and surface normal to place a directed light. Long strips receive several sources along their length. Their areas sum to the original surface area. A panel's shadow removes part of the baked illumination when a new caster blocks the panel. At the same point, doubling the power doubles the panel's contribution up to the shadow filter's brightness limit.
+
+On models, [the emitter pass](../../port/linux/game/model_emission.inl) places a local light at the posed part centroid. Destroying a region or selecting a permutation without the emitting material removes its light. The nearest local camera and the material's emitted intensity determine which parts compete for the eight local lights. Existing weapon and shield emitters have priority. Model lights reach up to eight world units, with a full-scale RGB intensity at 100 units of authored power for a white emitter.
+
+A same-map restart invalidates shadow geometry and cached depths. It retains the sun targets and detail range established at map load, including when a multiplayer level restarts in singleplayer. Unloading the map releases those resources.
+
+Fixture Shadows also controls shadows in the active flashlight beam. If an older configuration enabled either flashlights or fixtures, the combined switch starts on. Flashlight Budget still chooses whether a lit beam shares the local light budget or uses its own slot.
+
 The [settings table](../../port/linux/README.md) lists the individual controls. The [feature tests](../../tools/harness/tests/test_modern_shadows.py) exercise selection, ownership and resource limits.

@@ -602,15 +602,20 @@ static const struct config_setting config_settings[] =
 		"Your own legs in first person, seen looking down: your body as others\n"
 		"see it, drawn from the waist down, moving as it moves." },
 	{ "display.environment_fixtures", _config_boolean, "false", "HALO_ENVIRONMENT_FIXTURES", _environment_value, _platform_desktop,
-		"Independent Modern shadows from up to two nearby baked indoor emitters." },
+		"Fixture Shadows enables nearby fixtures and the flashlight beam." },
+	{ "display.emissive_shader_shadows", _config_boolean, "false", "HALO_EMISSIVE_SHADER_SHADOWS", _environment_value, _platform_desktop,
+		"With Modern Fixture Shadows, use the expanded set of emissive map surfaces and models.\n"
+		"False keeps the original limited map-surface projectors. Applies on the next map load." },
 	{ "display.flashlight_shadows", _config_boolean, "false", "HALO_FLASHLIGHT_SHADOWS", _environment_value, _platform_desktop,
-		"Shadow the direct beam of the active flashlight with its own depth map." },
+		"Earlier flashlight preference. Either this or environment_fixtures enables Fixture Shadows." },
 	{ "display.flashlight_extra_slot", _config_boolean, "false", "HALO_FLASHLIGHT_EXTRA_SLOT", _environment_value, _platform_desktop,
 		"Give an active shadowed flashlight an extra slot alongside all eight other local lights." },
 	{ "display.environment_sun", _config_boolean, "false", "HALO_ENVIRONMENT_SUN", _environment_value, _platform_desktop,
 		"Directional sun shadows on eligible nearby map geometry and objects in Modern Hard and Soft." },
 	{ "display.environment_distant_sun", _config_boolean, "false", "HALO_ENVIRONMENT_DISTANT_SUN", _environment_value, _platform_desktop,
 		"Extend Sun Shadows into the distance and toward scoped targets. Applies on the next map load." },
+	{ "display.sun_colour_tint", _config_boolean, "true", "HALO_SUN_COLOUR_TINT", _environment_value, _platform_desktop,
+		"Add the sky's sunlight colour with Modern Sun Shadows. Turn off to preserve exposed lightmaps." },
 	{ "display.near_shadow_filter", _config_string, "\"default\"", "HALO_NEAR_SHADOW_FILTER", _environment_value, _platform_desktop,
 		"Nearby sun shadows: default blends detail gradually. Cheaper skips the intermediate shadow map. Applies on the next map load." },
 	{ "display.sun_shadow_detail_range", _config_integer, "12", "HALO_SUN_SHADOW_DETAIL_RANGE", _environment_value, _platform_desktop,
@@ -993,6 +998,11 @@ static const struct config_setting config_settings[] =
 		_environment_value, _platform_desktop,
 		"The Discord application internet play invites go through while the\n"
 		"Discord desktop client runs; empty for none." },
+	{ "discord.show_server", _config_boolean, "true", "HALO_DISCORD_SHOW_SERVER", _environment_value,
+		_platform_desktop,
+		"Show in Discord the server you play on: the game's name, its players\n"
+		"and a hosted game's invite; false shows only what is played\n"
+		"(\"Multiplayer\", \"Co-op\")." },
 
 	{ "update.auto", _config_boolean, "true", "HALO_UPDATE_AUTO", _environment_value, _platform_all,
 		"Look for a new version when the game starts, and offer to update to it;\n"
