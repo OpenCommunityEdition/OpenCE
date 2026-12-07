@@ -403,6 +403,7 @@ void p2p_discord_set_presence(const char *details, const char *state, int player
 enum
 {
 	P2P_DISCORD_SECRET_SIZE = 128,
+	P2P_DISCORD_SESSION_ID_SIZE = 8, /* XNKID, advertised by the host */
 };
 
 /* an activity as Discord's SET_ACTIVITY takes it */
@@ -412,10 +413,10 @@ struct p2p_discord_activity
 	is left out, as Discord refuses it) */
 	char details[P2P_PRESENCE_TEXT_SIZE];
 	char state[P2P_PRESENCE_TEXT_SIZE];
-	/* the party: this machine's identifier as hex, its players and the most
+	/* the party: the registered session identifier as hex, its players and the most
 	it takes (none shown unless 1 <= count <= maximum), and a hosted game's
 	join secret (empty: none) */
-	char party[2 * P2P_IDENTIFIER_SIZE + 1];
+	char party[2 * P2P_DISCORD_SESSION_ID_SIZE + 1];
 	int player_count;
 	int maximum_player_count;
 	char secret[P2P_DISCORD_SECRET_SIZE];

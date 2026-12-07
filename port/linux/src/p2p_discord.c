@@ -228,7 +228,7 @@ int p2p_discord_activity_json(char *json, int size, unsigned long nonce, unsigne
 	art assets) */
 	fits = fits && json_add(json, size, &length,
 		"\"assets\":{\"large_image\":\"logo\",\"large_text\":\"Halo: Combat Evolved\"},", 0);
-	if (fits && activity->player_count >= 1 && activity->player_count <= activity->maximum_player_count)
+	if (fits && activity->party[0] && activity->player_count >= 1 && activity->player_count <= activity->maximum_player_count)
 	{
 		snprintf(field, sizeof(field), "\"party\":{\"id\":\"%s\",\"size\":[%d,%d]},", activity->party,
 			activity->player_count, activity->maximum_player_count);
@@ -249,7 +249,6 @@ static void send_activity(void)
 	char json[2048];
 	int size;
 
-	p2p_hex(p2p_identifier(), P2P_IDENTIFIER_SIZE, activity.party);
 	activity.secret[0] = 0;
 	if (discord.hosting)
 	{
@@ -461,6 +460,20 @@ void p2p_discord_set_hosting(const char *secret, int player_count, int maximum_p
 	discord.player_count = player_count;
 	discord.maximum_player_count = maximum_player_count;
 	discord.changed = 1;
+}
+
+/* XNet registers the host's public key identifier on every machine.
+Only send_activity attaches an invite, and only on the host. */
+void p2p_discord_set_session(const struct XNKID *id)
+{
+	_Static_assert(sizeof(id->ab) == P2P_DISCORD_SESSION_ID_SIZE, "Discord party ID must fit the XNet session ID");
+	pthread_mutex_lock(&p2p_lock);
+	if (id)
+		p2p_hex(id->ab, sizeof(id->ab), discord.presence.party);
+	else
+		discord.presence.party[0] = 0;
+	discord.changed = 1;
+	pthread_mutex_unlock(&p2p_lock);
 }
 
 void p2p_discord_set_presence(const char *details, const char *state, int player_count, int maximum_player_count,

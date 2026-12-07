@@ -242,6 +242,11 @@ static struct network_game *presence_network_game(
 
 /* ---------- public code */
 
+void discord_presence_level_restarted(void)
+{
+	discord_presence_globals.updated = FALSE;
+}
+
 void discord_presence_update(
 	boolean main_menu)
 {

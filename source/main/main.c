@@ -3051,6 +3051,7 @@ static void main_reset_map_private(
 		create_local_players();
 		game_time_start();
 		game_initial_pulse();
+		discord_presence_level_restarted(); /* port: time the new run of the same level */
 		ui_widgets_disable_pause_game(30);
 
 		main_globals.reset_map = FALSE;

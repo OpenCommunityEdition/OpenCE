@@ -9,7 +9,35 @@ static struct
 {
 	struct p2p_discord_activity presence;
 	int changed;
+	int hosting, player_count, maximum_player_count;
+	unsigned long nonce;
+	char secret[P2P_DISCORD_SECRET_SIZE];
 } discord;
+
+typedef struct XNKID { unsigned char ab[8]; } XNKID;
+typedef struct { unsigned char ab[16]; } XNKEY;
+#define INT int
+#define WSAAPI
+static int p2p_lock;
+#define pthread_mutex_lock(lock) ((void)(lock))
+#define pthread_mutex_unlock(lock) ((void)(lock))
+enum { _opcode_frame = 1 };
+static int posix_process_id(void) { return 1234; }
+
+static char sent_activity[2048];
+static void discord_send(int opcode, const char *json, int size)
+{
+	CHECK(opcode == _opcode_frame && size < (int)sizeof(sent_activity), "unexpected Discord frame");
+	memcpy(sent_activity, json, size + 1);
+}
+
+static struct
+{
+	boolean updated;
+	short phase;
+	char phase_map[128];
+	unsigned long phase_time;
+} discord_presence_globals;
 
 #include "under_test.inc"
 
@@ -128,6 +156,43 @@ int main(int argc, char **argv)
 		discord.changed = 0;
 		p2p_discord_set_presence("In Lobby", "", 1, 16, -1, TRUE, 5000);
 		CHECK(discord.changed && !strcmp(discord.presence.details, "In Lobby"), "a line changed");
+	}
+	CASE("session")
+	{
+		XNKID id = { { 0, 1, 2, 3, 4, 5, 6, 7 } };
+		XNKEY key = { { 0 } };
+
+		p2p_discord_set_presence("In Lobby", "Team Slayer", 2, 16, -1, FALSE, 1000);
+		XNetRegisterKey(&id, &key);
+		discord.hosting = 1;
+		strcpy(discord.secret, "test-invite");
+		send_activity();
+		CHECK(strstr(sent_activity, "\"id\":\"0001020304050607\"") &&
+			strstr(sent_activity, "\"join\":\"test-invite\""), "host advertises the session and invite");
+
+		XNetUnregisterKey(&id);
+		discord.hosting = 0;
+		send_activity();
+		CHECK(!strstr(sent_activity, "\"party\""), "no registered session, no party");
+
+		XNetRegisterKey(&id, &key);
+		send_activity();
+		CHECK(strstr(sent_activity, "\"id\":\"0001020304050607\"") &&
+			!strstr(sent_activity, "\"secrets\""), "guest shares the party ID only");
+		id.ab[7]++;
+		XNetRegisterKey(&id, &key);
+		send_activity();
+		CHECK(strstr(sent_activity, "\"id\":\"0001020304050608\""), "joining another party replaces its ID");
+	}
+	CASE("restart")
+	{
+		CHECK(presence_phase_seconds(2, "a30", 1000) == 0, "new level");
+		discord_presence_globals.updated = TRUE;
+		CHECK(presence_phase_seconds(2, "a30", 61000) == 60, "continuing the level");
+		discord_presence_level_restarted();
+		CHECK(presence_phase_seconds(2, "a30", 62000) == 0, "restarting the same level resets the timer");
+		discord_presence_globals.updated = TRUE;
+		CHECK(presence_phase_seconds(2, "a30", 67000) == 5, "time since restart");
 	}
 	CASE("utf8")
 	{

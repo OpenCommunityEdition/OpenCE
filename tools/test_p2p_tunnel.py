@@ -69,6 +69,10 @@ def program(tmp_path_factory):
     executable = work / ("p2p_tunnel_check.exe" if PLATFORM == "windows" else "p2p_tunnel_check")
     target = [flag for flag in flags if flag.startswith("--target") or flag in ("-m32", "-flto=full", "-flto")]
     link = ["-fuse-ld=lld"] if PLATFORM == "windows" else ["-no-pie"]
+    if PLATFORM == "windows":
+        # This standalone check uses native thread handles. The game prefix renames these three imports.
+        for symbol in ("CreateThread@24", "WaitForSingleObject@8", "CloseHandle@4"):
+            link.append(f"-Wl,/alternatename:_halo_xbox_{symbol}=_{symbol}")
     built = subprocess.run(["clang", *flags, "-o", str(work / "check.o"), "-c", "tools/p2p_tunnel_check.c"],
                            cwd=ROOT, capture_output=True, text=True)
     assert built.returncode == 0, built.stderr[-4000:]
