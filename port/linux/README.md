@@ -530,7 +530,7 @@ the setting for one start of the game. It has priority over the file.
 | `display.texture_prepare_mb` | `0` | `HALO_TEXTURE_PREPARE_MB` | Windows and Linux, Xbox/CE maps: load non-paletted textures through the existing cache before gameplay. Conservative budget in MiB, at most 128; zero disables. Does not change texture quality. |
 | `display.modern_shadows` | `"off"` | `HALO_MODERN_SHADOWS` | Classic, Hard or Soft. Hard and Soft shadow up to eight local lights per view. Changes take effect on map load. See the [renderer guide](../../docs/reading/modern_dynamic_shadows.md). |
 | `display.environment_sun` | `false` | `HALO_ENVIRONMENT_SUN` | Shadow nearby geometry and objects using the active sky direction. |
-| `display.environment_fixtures` | `false` | `HALO_ENVIRONMENT_FIXTURES` | Give up to two nearby eligible baked emitters independent shadows. |
+| `display.environment_fixtures` | `false` | `HALO_ENVIRONMENT_FIXTURES` | Give up to two nearby baked fixtures independent shadows. Model parts with positive shader radiosity can contribute to the local light budget. |
 | `display.flashlight_shadows` | `false` | `HALO_FLASHLIGHT_SHADOWS` | Shadow objects and geometry in the active flashlight beam. |
 | `display.flashlight_extra_slot` | `false` | `HALO_FLASHLIGHT_EXTRA_SLOT` | Give the active flashlight its own shadow slot. By default it shares the eight local slots. |
 | `display.environment_distant_sun` | `false` | `HALO_ENVIRONMENT_DISTANT_SUN` | Extend environmental sunlight shadows into the distance, including scoped views. Requires Sun Shadows. |

@@ -602,7 +602,7 @@ static const struct config_setting config_settings[] =
 		"Your own legs in first person, seen looking down: your body as others\n"
 		"see it, drawn from the waist down, moving as it moves." },
 	{ "display.environment_fixtures", _config_boolean, "false", "HALO_ENVIRONMENT_FIXTURES", _environment_value, _platform_desktop,
-		"Independent Modern shadows from up to two nearby baked indoor emitters." },
+		"Modern shadows from nearby baked fixtures and model parts with authored radiosity." },
 	{ "display.flashlight_shadows", _config_boolean, "false", "HALO_FLASHLIGHT_SHADOWS", _environment_value, _platform_desktop,
 		"Shadow the direct beam of the active flashlight with its own depth map." },
 	{ "display.flashlight_extra_slot", _config_boolean, "false", "HALO_FLASHLIGHT_EXTRA_SLOT", _environment_value, _platform_desktop,

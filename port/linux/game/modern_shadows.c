@@ -90,7 +90,8 @@ static struct
 /* Zero means empty. The map-lifetime cache holds at most half the buckets. */
 enum { MESH_BUCKETS = 2 * SHADOW_PARTS };
 static unsigned short mesh_index[MESH_BUCKETS];
-static int patches_ready;
+static int patches_ready, patch_count, patch_capacity;
+static struct spot_source *patches;
 static unsigned char *sun_surface_sky;
 struct sun_scope_view { long unit, tick; float previous, distance; };
 static struct sun_scope_view sun_scope_views[MAXIMUM_LOCAL_PLAYERS];
@@ -139,6 +140,7 @@ void modern_shadows_map_loaded(int gameplay)
 	char const *value = gameplay ? config_string("display.modern_shadows") : "off";
 	map_mode = !strcmp(value, "hard") ? 1 : !strcmp(value, "soft") ? 2 : 0;
 	prepare_pending = map_mode != 0;
+	if (!gameplay) modern_shadows_reset();
 }
 
 int modern_shadows_enabled(void) { return setting() != 0; }
@@ -154,7 +156,9 @@ static void forget_shadow_geometry(void)
 	if (sun_surface_sky) free(sun_surface_sky);
 	sun_surface_sky = NULL;
 	memset(sun_scope_views, 0, sizeof(sun_scope_views));
-	patches_ready = 0;
+	if (patches) free(patches);
+	patches = NULL;
+	patches_ready = patch_count = patch_capacity = 0;
 	sun_cutouts[0].count = sun_cutouts[1].count = sun_cutouts[2].count = sun_count = 0;
 	prepared_sky = NONE;
 	/* A mesh becomes reachable only after its complete part is indexed. */
@@ -188,7 +192,10 @@ static void check_static_breakables(struct structure_bsp const *bsp)
 
 void modern_shadows_reset(void)
 {
-	modern_shadow_dispose();
+	/* Restarting a scenario rebuilds its light array. Drop all identities
+	   and geometry, but keep the sun atlas allocated for this map. */
+	if (map_mode) modern_shadow_change_bsp();
+	else modern_shadow_dispose();
 	forget_shadow_geometry();
 }
 
@@ -1060,7 +1067,7 @@ void modern_shadows_prepare(int primary)
 		long excluded_caster, caster_owner, emitter;
 		if (index == NONE) continue;
 		selections[slot].unshadowed_owner = plasma_lighting_shadow_owner(selections[slot].identity, &grenade);
-		if (grenade.ammo_counter || grenade.excluded_wielder != NONE)
+		if (grenade.exclude_emitter || grenade.excluded_wielder != NONE)
 		{
 			excluded_caster = grenade.excluded_wielder;
 			emitter = grenade.emitter_object;

@@ -21,7 +21,7 @@ int modern_spot_flash_slot(int slot);
 int modern_spot_mask(void);
 int modern_spot_begin(int layer, const float frame[16], int cacheable);
 int modern_spot_end(int complete);
-void modern_spot_publish(int slot, const float frame[16], const float origin[3], const float color[4], int soft);
+void modern_spot_publish(int slot, const float frame[16], const float origin[3], float emitting_area, const float color[4], int soft);
 void modern_spot_camera(const float camera[16], const float projection[16]);
 void modern_spot_bsp(void);
 struct xgpu_text;

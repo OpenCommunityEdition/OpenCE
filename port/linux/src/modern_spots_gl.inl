@@ -21,7 +21,10 @@ static const char spot_shader[] =
 "float v=blocker>z?1.:0.;if(i<2 && texelFetch(spot_maps,ivec3(cell,i+2),0).r>z)v=baked?0.:1.;\n"
 "vec2 a=mix(1.-f,f,vec2(off));result+=v*(spot_soft!=0?a.x*a.y:1.); }return result;}\n"
 "vec3 fixture_visibility(vec3 p,vec3 n,bool baked){vec3 removed=vec3(0);for(int i=0;i<2;i++){if((spot_mask&(1<<i))==0)continue;\n"
-"float weight;float blocked=spot_blocked(i,p,n,baked,weight);vec3 l=spot_origins[i].xyz-p;float facing=max(0.,dot(n,l)*inversesqrt(max(dot(l,l),1.e-12)));removed+=spot_colors[i].rgb*(weight*blocked*facing);}\n"
+"float weight;float blocked=spot_blocked(i,p,n,baked,weight);vec3 l=spot_origins[i].xyz-p;float d2=max(dot(l,l),1.e-12);\n"
+"float facing=max(0.,dot(n,l)*inversesqrt(d2));float area=spot_origins[i].w;\n"
+"if(area>0.)weight*=area/(area+3.141593*d2);\n"
+"removed+=spot_colors[i].rgb*(weight*blocked*facing);}\n"
 "return sqrt(max(vec3(.30),1.-removed));}\n"
 "float beam_visibility(vec3 p){float w;return 1.-spot_blocked(2,p,vec3(0),false,w);}\n";
 
@@ -107,10 +110,11 @@ int modern_spot_end(int complete)
     return ok;
 }
 
-void modern_spot_publish(int slot, const float frame[16], const float origin[3], const float color[4], int soft)
+void modern_spot_publish(int slot, const float frame[16], const float origin[3], float emitting_area, const float color[4], int soft)
 {
     memcpy(spots.frames[slot],frame,sizeof(spots.frames[slot]));
     memcpy(spots.origins[slot],origin,3*sizeof(float));
+    spots.origins[slot][3]=emitting_area;
     memcpy(spots.colors[slot],color,sizeof(spots.colors[slot]));
     spots.mask |= 1<<slot;
     spots.soft=soft;
