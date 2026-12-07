@@ -386,6 +386,7 @@ symbols in this file:
 #include "network_chat.h" /* port: port/linux/game/network_chat.c */
 #include "network_host_policy.h" /* port: port/linux/game/network_host_policy.c */
 #include "map_share.h" /* port: port/linux/game/map_share.c */
+#include "discord_presence.h" /* port: port/linux/game/discord_presence.c */
 #include "profile_sections.h" /* port: port/linux/include/profile_sections.h */
 #ifdef HALO_PROFILE
 #include "profile_trace.h" /* port: port/linux/src/profile_trace.c */
@@ -3050,6 +3051,7 @@ static void main_reset_map_private(
 		create_local_players();
 		game_time_start();
 		game_initial_pulse();
+		discord_presence_level_restarted(); /* port: time the new run of the same level */
 		ui_widgets_disable_pause_game(30);
 
 		main_globals.reset_map = FALSE;
@@ -3731,6 +3733,8 @@ static boolean main_loop_iteration(
 			map_share_update();
 			/* port: network games' text chat (port/linux/game/network_chat.c) */
 			network_chat_update();
+			/* port: what Discord shows is played (port/linux/game/discord_presence.c) */
+			discord_presence_update(main_globals.main_menu_scenario_loaded);
 			profile_scope_enter(main_network_start_frame_section)
 			connection = main_globals.connection;
 			if (connection==_game_connection_network_client)

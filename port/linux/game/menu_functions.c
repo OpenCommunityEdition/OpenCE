@@ -5409,6 +5409,16 @@ static void game_map_name(struct advertised_game const *game, wchar_t *text)
 	map_display_name(game->map_name, text);
 }
 
+/* (what Discord shows: discord_presence.c) */
+void menus_map_display_name(char const *map_name, wchar_t *text, short size)
+{
+	wchar_t name[ROW_TEXT_LENGTH];
+
+	map_display_name(map_name, name);
+	ustrncpy(text, name, size - 1);
+	text[size - 1] = 0;
+}
+
 /* ---- Join Game > Server Browser: internet play's public games (their
 hosts' listings, p2p_lobby.c: the brokers' player-hosted games and the
 master servers' dedicated servers, master_list.c). Joining one joins its

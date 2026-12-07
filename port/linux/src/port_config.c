@@ -998,6 +998,11 @@ static const struct config_setting config_settings[] =
 		_environment_value, _platform_desktop,
 		"The Discord application internet play invites go through while the\n"
 		"Discord desktop client runs; empty for none." },
+	{ "discord.show_server", _config_boolean, "true", "HALO_DISCORD_SHOW_SERVER", _environment_value,
+		_platform_desktop,
+		"Show in Discord the server you play on: the game's name, its players\n"
+		"and a hosted game's invite; false shows only what is played\n"
+		"(\"Multiplayer\", \"Co-op\")." },
 
 	{ "update.auto", _config_boolean, "true", "HALO_UPDATE_AUTO", _environment_value, _platform_all,
 		"Look for a new version when the game starts, and offer to update to it;\n"

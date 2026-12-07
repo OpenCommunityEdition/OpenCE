@@ -735,7 +735,8 @@ the setting for one start of the game. It has priority over the file.
 | `server.map_vote_choices` | `4` | `HALO_SERVER_MAP_VOTE_CHOICES` | The entries a map vote offers (`2` to `8`). |
 | `server.map_vote_seconds` | `20` | `HALO_SERVER_MAP_VOTE_SECONDS` | How long a map vote runs (`5` to `120`); it ends sooner once every player has voted. |
 | `server.master_publish_address` | `false` | `HALO_SERVER_MASTER_PUBLISH_ADDRESS` | `true`: the master servers can give this server's address to players. `false`: only their probe uses it. |
-| `discord.application_id` | the application of the project | `HALO_DISCORD_APPLICATION` | The Discord application for invites. Empty: no Discord. |
+| `discord.application_id` | the application of the project | `HALO_DISCORD_APPLICATION` | The Discord application for invites and what Discord shows you play. Empty: no Discord. |
+| `discord.show_server` | `true` | `HALO_DISCORD_SHOW_SERVER` | `true`: Discord shows the server you play on (the game's name), its players and a hosted game's invite. `false`: only what is played ("Multiplayer", or "Co-op" on a campaign level), with no players and no invite. SHOW SERVER IN DISCORD in Settings > Network Setup (desktop). |
 | `update.auto` | `true` | `HALO_UPDATE_AUTO` | `true`: at start-up, the game looks for a new version. Refer to "Updates". `false`: the game does not look. |
 | `streamer.enabled` | `false` | `HALO_STREAMER_MODE` | `true`: streamer mode hides offensive words, as stars, in the names and text of other players, maps and mods, at the levels below. Refer to "Streamer mode". STREAMER MODE in Settings > Network Setup > Streamer Mode. |
 | `streamer.slurs` | `"mild"` | `HALO_STREAMER_SLURS` | With `streamer.enabled`, the slurs (race, ethnicity, sexuality, gender, disability) hidden: `"off"`, `"severe"`, `"strong"` (strong and severe) or `"mild"` (all). CENSOR SLURS in Settings > Network Setup > Streamer Mode. |
@@ -1666,8 +1667,21 @@ In the game, each machine has an address in 100.64.0.0/10:
 
 ### Discord
 
-If the Discord desktop client operates, the game of the host shows in
-Discord (through the application of `discord.application_id`). The activity
+If the Discord desktop client operates, Discord shows what you play (through
+the application of `discord.application_id`, with internet play on):
+
+| Where | First line | Second line | Timer |
+| --- | --- | --- | --- |
+| The menus | In Menus | | Since they opened |
+| A lobby | Multiplayer - In Lobby (or Co-op) | The game's name (14 of 128) | Since it opened |
+| A multiplayer game | Team Slayer on Blood Gulch | The game's name (14 of 128) | The time limit's time left, else the game's time |
+| Its scores at the end | Team Slayer on Blood Gulch | Postgame (14 of 128) | Since the game ended |
+| A campaign level | The Silent Cartographer | Campaign - Legendary, or in network co-op the game's name - Legendary (3 of 4) | Since the level started |
+
+A split screen game shows "Split Screen" in place of the game's name ("Co-op"
+on a campaign level). Names show as streamer mode shows them.
+
+While you host an internet game, the activity
 has a private party with the invite as its join secret. The host can send
 the invite with the invite button of Discord. When a person accepts it, that
 person joins the game. If the game does not operate, Discord starts it.
