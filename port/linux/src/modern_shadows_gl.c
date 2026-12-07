@@ -75,21 +75,20 @@ static void mesh_bounds(struct shadow_mesh *mesh, const struct modern_shadow_ver
 	mesh->bounded = count > 0;
 }
 
-/* Reject only when the complete posed box misses the light or a face.
-   Unknown bounds retain the original six-face submission. The margin
-   covers CPU/GPU rounding at clip seams; it never moves rendered vertices. */
-static int mesh_faces(const struct shadow_mesh *mesh, const float *matrices, int count, const float light[4])
+/* Bounds of all posed mesh nodes relative to origin, including the
+   rounding margin used by the point-light and fixture projections. */
+static int posed_mesh_bounds(const struct shadow_mesh *mesh,const float *matrices,int count,
+	const float origin[3], float minimum[3], float maximum[3])
 {
-	float minimum[3] = {0}, maximum[3] = {0}, distance = 0;
-	int node, axis, j, first = 1, face, faces = 0;
-	if (!mesh->bounded) return 63;
+	int node, axis, j, first = 1;
+	if (!mesh->bounded) return 0;
 	for (node = 0; node < SHADOW_NODES; node++)
 	{
 		const float *m;
 		if (!(mesh->nodes[node / 32] & (1U << (node % 32)))) continue;
-		if (node >= count) return 63;
+		if (node >= count) return 0;
 		m = matrices + node * 16;
-		if (m[3] != 0 || m[7] != 0 || m[11] != 0 || m[15] != 1) return 63;
+		if (m[3] != 0 || m[7] != 0 || m[11] != 0 || m[15] != 1) return 0;
 		for (axis = 0; axis < 3; axis++)
 		{
 			float low = m[12 + axis], high = low, margin;
@@ -100,16 +99,23 @@ static int mesh_faces(const struct shadow_mesh *mesh, const float *matrices, int
 				low += a < b ? a : b;
 				high += a > b ? a : b;
 			}
-			if (!(low > -1.e30f && high < 1.e30f)) return 63;
+			if (!(low > -1.e30f && high < 1.e30f)) return 0;
 			margin = .0001f * (1.f + (low < 0 ? -low : low) + (high < 0 ? -high : high));
-			low -= light[axis] + margin;
-			high -= light[axis] - margin;
+			low -= origin[axis] + margin;
+			high -= origin[axis] - margin;
 			if (first || low < minimum[axis]) minimum[axis] = low;
 			if (first || high > maximum[axis]) maximum[axis] = high;
 		}
 		first = 0;
 	}
-	if (first) return 63;
+	return !first;
+}
+
+static int mesh_faces(const struct shadow_mesh *mesh, const float *matrices, int count, const float light[4])
+{
+	float minimum[3], maximum[3], distance = 0.f;
+	int axis, j, face, faces = 0;
+	if (!posed_mesh_bounds(mesh, matrices, count, light, minimum, maximum)) return 63;
 	for (axis = 0; axis < 3; axis++)
 	{
 		float d = minimum[axis] > 0 ? minimum[axis] : maximum[axis] < 0 ? -maximum[axis] : 0;

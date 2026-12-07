@@ -21,7 +21,8 @@ int modern_spot_flash_slot(int slot);
 int modern_spot_mask(void);
 int modern_spot_begin(int layer, const float frame[16], int cacheable);
 int modern_spot_end(int complete);
-void modern_spot_publish(int slot, const float frame[16], const float origin[3], float emitting_area, const float color[4], int soft);
+void modern_spot_fit_objects(float crop[4]);
+void modern_spot_publish(int slot, const float frame[16], const float origin[3], float emitting_area, const float color[4], const float crop[4], int soft);
 void modern_spot_camera(const float camera[16], const float projection[16]);
 void modern_spot_bsp(void);
 struct xgpu_text;
@@ -112,7 +113,7 @@ struct modern_shadow_uniforms
     unsigned long long spot_window, sun_window;
     int sun_enabled;
     int last_flash_slots;
-    int spot_frames, spot_origins, spot_colors, spot_mask, spot_flash_slots, spot_camera, spot_projection, spot_viewport, spot_reversed, spot_soft;
+    int spot_frames, spot_crops, spot_origins, spot_colors, spot_mask, spot_flash_slots, spot_camera, spot_projection, spot_viewport, spot_reversed, spot_soft;
     int sun_frame, sun_color_radius, sun_untinted_strength, sun_soft, sun_detail, sun_region, sun_eye, sun_close, sun_contact;
     int environment_frames, environment_radius, environment_mask, environment_filter;
 };

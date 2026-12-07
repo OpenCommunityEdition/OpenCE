@@ -59,7 +59,7 @@ static struct
 {
     GLuint depth, fbo, receiver;
     int size, layers, layer, rendering, spot_partial, valid_static, checked_layers, mask, soft;
-    float origins[SPOT_SOURCES][4], frames[SPOT_SOURCES][16], colors[SPOT_SOURCES][4], static_frames[FIXTURE_LIMIT][16];
+    float crops[FIXTURE_LIMIT][4], origins[SPOT_SOURCES][4], frames[SPOT_SOURCES][16], colors[SPOT_SOURCES][4], static_frames[FIXTURE_LIMIT][16];
     float camera[16], projection[16];
 } spots;
 static unsigned long long spot_window;

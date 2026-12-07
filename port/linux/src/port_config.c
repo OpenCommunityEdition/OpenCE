@@ -602,7 +602,10 @@ static const struct config_setting config_settings[] =
 		"Your own legs in first person, seen looking down: your body as others\n"
 		"see it, drawn from the waist down, moving as it moves." },
 	{ "display.environment_fixtures", _config_boolean, "false", "HALO_ENVIRONMENT_FIXTURES", _environment_value, _platform_desktop,
-		"Fixture Shadows enables nearby fixtures, emissive models and the flashlight beam together." },
+		"Fixture Shadows enables nearby fixtures and the flashlight beam." },
+	{ "display.emissive_shader_shadows", _config_boolean, "false", "HALO_EMISSIVE_SHADER_SHADOWS", _environment_value, _platform_desktop,
+		"With Modern Fixture Shadows, use the expanded set of emissive map surfaces and models.\n"
+		"False keeps the original limited map-surface projectors. Applies on the next map load." },
 	{ "display.flashlight_shadows", _config_boolean, "false", "HALO_FLASHLIGHT_SHADOWS", _environment_value, _platform_desktop,
 		"Earlier flashlight preference. Either this or environment_fixtures enables Fixture Shadows." },
 	{ "display.flashlight_extra_slot", _config_boolean, "false", "HALO_FLASHLIGHT_EXTRA_SLOT", _environment_value, _platform_desktop,
