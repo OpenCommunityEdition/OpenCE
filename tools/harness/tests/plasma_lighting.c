@@ -117,7 +117,7 @@ float shield_glow_radius(long l,float r) { return r; }
 void authored_emitter_wing_position(long light, long object, real_point3d *position) {}
 int authored_emitter_lighting_enabled(void) { return authored_on && enabled; }
 int authored_emitter_lighting_profile(long o,long d,float *s,float *offset,int *owner_unshadowed) { *owner_unshadowed=0; if(!authored_on) return 0; if(authored_on==3) return AUTHORED_EMITTER_PLASMA_GRENADE; *s=2.2f; *offset=.02f; *owner_unshadowed=1; return 2; }
-long object_emitter_lighting_shadow_owner(long light, struct plasma_shadow_source *shadow) { shadow->ammo_counter = FALSE; shadow->emitter_object = shadow->excluded_wielder = NONE; return NONE; }
+long object_emitter_lighting_shadow_owner(long light, struct plasma_shadow_source *shadow) { shadow->exclude_emitter = FALSE; shadow->emitter_object = shadow->excluded_wielder = NONE; return NONE; }
 int authored_emitter_lighting_category_enabled(int c) { return enabled; }
 #include "under_test.inc"
 

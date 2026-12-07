@@ -530,8 +530,9 @@ the setting for one start of the game. It has priority over the file.
 | `display.texture_prepare_mb` | `0` | `HALO_TEXTURE_PREPARE_MB` | Windows and Linux, Xbox/CE maps: load non-paletted textures through the existing cache before gameplay. Conservative budget in MiB, at most 128; zero disables. Does not change texture quality. |
 | `display.modern_shadows` | `"off"` | `HALO_MODERN_SHADOWS` | Classic, Hard or Soft. Hard and Soft shadow up to eight local lights per view. Changes take effect on map load. See the [renderer guide](../../docs/reading/modern_dynamic_shadows.md). |
 | `display.environment_sun` | `false` | `HALO_ENVIRONMENT_SUN` | Shadow nearby geometry and objects using the active sky direction. |
-| `display.environment_fixtures` | `false` | `HALO_ENVIRONMENT_FIXTURES` | Give up to two nearby eligible baked emitters independent shadows. |
-| `display.flashlight_shadows` | `false` | `HALO_FLASHLIGHT_SHADOWS` | Shadow objects and geometry in the active flashlight beam. |
+| `display.sun_colour_tint` | `true` | `HALO_SUN_COLOUR_TINT` | Add sky-coloured sunlight with Modern Sun Shadows. Off preserves exposed lightmaps and casts neutral shadows using the same sky direction and authored power. |
+| `display.environment_fixtures` | `false` | `HALO_ENVIRONMENT_FIXTURES` | Fixture Shadows controls nearby baked fixtures, emissive models and the flashlight beam together. The menu writes both stored preferences. |
+| `display.flashlight_shadows` | `false` | `HALO_FLASHLIGHT_SHADOWS` | Earlier flashlight preference. Enabling either this or `display.environment_fixtures` enables the combined Fixture Shadows control. |
 | `display.flashlight_extra_slot` | `false` | `HALO_FLASHLIGHT_EXTRA_SLOT` | Give the active flashlight its own shadow slot. By default it shares the eight local slots. |
 | `display.environment_distant_sun` | `false` | `HALO_ENVIRONMENT_DISTANT_SUN` | Extend environmental sunlight shadows into the distance, including scoped views. Requires Sun Shadows. |
 | `display.near_shadow_filter` | `"default"` | `HALO_NEAR_SHADOW_FILTER` | In Modern Hard and Soft, `"default"` blends nearby sun shadow detail gradually. `"cheaper"` skips the intermediate shadow map to save GPU memory and rendering work. The change in detail is more visible as you move. Applies on the next map load. |

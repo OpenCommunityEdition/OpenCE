@@ -20,7 +20,7 @@ float plasma_lighting_radius(long light, long object, float radius) { return rad
 int plasma_lighting_vehicle_occlusion(long light, long *ignore) { return FALSE; }
 long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source *grenade)
 {
-	grenade->grounded = grenade->ammo_counter = FALSE;
+	grenade->grounded = grenade->exclude_emitter = FALSE;
 	grenade->excluded_wielder = grenade->emitter_object = grenade->casing = grenade->stuck_host = NONE;
 	return NONE;
 }
@@ -68,7 +68,7 @@ int covenant_lighting_owns(long light, long object) { return FALSE; }
 
 int object_emitter_lighting_enabled(void) { return FALSE; }
 void object_emitter_lighting_update(void) {}
-long object_emitter_lighting_shadow_owner(long light, struct plasma_shadow_source *shadow) { shadow->ammo_counter = FALSE; shadow->emitter_object = shadow->excluded_wielder = NONE; return NONE; }
+long object_emitter_lighting_shadow_owner(long light, struct plasma_shadow_source *shadow) { shadow->exclude_emitter = FALSE; shadow->emitter_object = shadow->excluded_wielder = NONE; return NONE; }
 void object_emitter_lighting_frame_end(void) {}
 void object_emitter_lighting_forget(void) {}
 void object_emitter_lighting_window_begin(void) {}

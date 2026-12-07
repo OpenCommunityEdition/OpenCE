@@ -525,7 +525,7 @@ void modern_shadow_clear_draws(void)
 #include "modern_environment_gl.inl"
 #include "modern_spots_gl.inl"
 
-void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam, long sun_detail_range, int cheaper_filter)
+void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, long sun_detail_range, int cheaper_filter)
 {
 	GLint read_fbo, draw_fbo;
 	if (!xgpu_gl_ready()) return;
@@ -549,8 +549,10 @@ void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam
 		/* Reserve the regular sun and local maps before spending memory on extra detail. */
 		sun_ready = sunlight && sun_depth_resources(4);
 		if (sun_ready && distant_sun) sun_prepare_far();
-		if (fixtures || beam) spot_depth_resources(shadow_size, fixtures ? SPOT_LAYERS : 1);
-		if (fixtures) spot_receiver_prepare();
+		if (fixtures) {
+			spot_depth_resources(shadow_size, SPOT_LAYERS);
+			spot_receiver_prepare();
+		}
 		if (sun_ready) {
 			sun_prepare_detail_range(sun_detail_range);
 			sun_prepare_static_detail();
@@ -712,6 +714,7 @@ void modern_shadow_uniforms_initialize(unsigned long linked, struct modern_shado
     uniforms->sun_enabled = 0;
     uniforms->sun_frame = glGetUniformLocation(linked,"sun_frame");
     uniforms->sun_color_radius = glGetUniformLocation(linked,"sun_color_radius");
+    uniforms->sun_untinted_strength = glGetUniformLocation(linked,"sun_untinted_strength");
     uniforms->sun_soft = glGetUniformLocation(linked,"sun_soft");
     uniforms->sun_contact = glGetUniformLocation(linked,"sun_contact");
     uniforms->sun_close = glGetUniformLocation(linked,"sun_close");
@@ -751,6 +754,7 @@ void modern_shadow_bind(struct modern_shadow_uniforms *uniforms)
             uniforms->sun_window = spot_window;
             glUniformMatrix4fv(uniforms->sun_frame,1,GL_FALSE,sun.frame);
             glUniform1i(uniforms->sun_soft,sun.soft);
+            glUniform1f(uniforms->sun_untinted_strength,sun.untinted_strength);
             glUniform4fv(uniforms->sun_close,1,sun.close);
             glUniform4fv(uniforms->sun_contact,1,sun.contact);
             glUniform4fv(uniforms->sun_eye,1,sun.eye);
@@ -800,7 +804,7 @@ void modern_shadow_bind(struct modern_shadow_uniforms *uniforms)
 }
 
 #else
-void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, int beam, long sun_detail_range, int cheaper_filter) { (void)sunlight; (void)distant_sun; (void)fixtures; (void)beam; (void)sun_detail_range; (void)cheaper_filter; }
+void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, long sun_detail_range, int cheaper_filter) { (void)sunlight; (void)distant_sun; (void)fixtures; (void)sun_detail_range; (void)cheaper_filter; }
 int modern_spot_mask(void) { return 0; }
 void modern_environment_model_clear(void) {}
 int modern_environment_model_active(void) { return 0; }

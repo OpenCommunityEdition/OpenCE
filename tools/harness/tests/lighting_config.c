@@ -1,9 +1,14 @@
 #include "harness.h"
 static unsigned long generation;
-static int enabled, reads, change_at;
+static int enabled, reads, change_at, fixture_bits = -1;
 unsigned long config_changes(void) { return generation; }
 int config_boolean(const char *name)
-{ reads++;if(reads==change_at){enabled=1;generation++;}return enabled; }
+{
+ reads++;if(reads==change_at){enabled=1;generation++;}
+ if(fixture_bits>=0 && !strcmp(name,"display.environment_fixtures")) return fixture_bits&1;
+ if(fixture_bits>=0 && !strcmp(name,"display.flashlight_shadows")) return (fixture_bits&2)!=0;
+ return enabled;
+}
 #include "under_test.inc"
 int main(int argc,char **argv)
 {
@@ -21,5 +26,9 @@ int main(int argc,char **argv)
  generation++;change_at=reads+2;
  CHECK(!lighting_config_boolean("display.plasma_lighting"),"first value was read before intervening change");
  CHECK(lighting_config_boolean("display.plasma_lighting"),"intervening change cannot leave a stale value cached");
+ for(fixture_bits=0;fixture_bits<4;fixture_bits++) {
+  generation++;
+  CHECK(lighting_fixture_shadows_enabled()==(fixture_bits!=0),"both render paths honour either saved preference");
+ }
  return 0;
 }

@@ -15,6 +15,7 @@ static const struct lighting_menu_group
 	{"lighting.weapon_glow", {"display.weapon_glow", "display.fuel_rod_lighting",
 		"display.ammo_counter_lighting", "display.needler_lighting", NULL}},
 	{"lighting.shield_emitters", {"display.jackal_shield_lighting", "display.covenant_shield_lighting", NULL}},
+	{"lighting.fixture_shadows", {"display.environment_fixtures", "display.flashlight_shadows", NULL}},
 };
 
 static const struct lighting_menu_group *lighting_menu_group(const char *name)

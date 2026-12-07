@@ -90,8 +90,8 @@ static real render_sky_globals[MAXIMUM_SKIES_PER_SCENARIO] = {0.f};
 
 /* ---------- public code */
 
-/* Select the dominant exterior radiosity source from the converted active sky. */
-boolean render_sky_sun(short sky_index, real_vector3d *direction, real_rgb_color *color)
+/* port: Return the dominant exterior light and its authored power separately for untinted shadows. */
+boolean render_sky_sun(short sky_index, real_vector3d *direction, real_rgb_color *color, real *power)
 {
 	struct sky *sky;
 	real best = 0.f;
@@ -107,6 +107,7 @@ boolean render_sky_sun(short sky_index, real_vector3d *direction, real_rgb_color
 		if (!(axis.k > 0.f) || !(normalize3d(&axis) > 0.f)) continue;
 		best = score;
 		*direction = axis;
+		*power = light->radiosity_power;
 		color->red = light->radiosity_color.red * light->radiosity_power;
 		color->green = light->radiosity_color.green * light->radiosity_power;
 		color->blue = light->radiosity_color.blue * light->radiosity_power;

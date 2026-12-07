@@ -2,6 +2,7 @@
    ownership from both the directional sun and the eight dynamic lights. */
 #include "devices/devices.h"
 #include "devices/device_light_fixtures.h"
+#include "shader_emission.h"
 
 #include "interface/first_person_weapons.h"
 #include "physics/collisions.h"
@@ -18,7 +19,7 @@ void modern_flashlight_mount(long wearer, struct rasterizer_light_submit_paramet
     long weapon;
     if (!setting() || render.local_player_index == NONE ||
         player_control_get_unit_index(render.local_player_index) != wearer ||
-        !config_boolean("display.flashlight_shadows") || !game_engine_allow_dynamic_lighting()) return;
+        !lighting_fixture_shadows_enabled() || !game_engine_allow_dynamic_lighting()) return;
     point_from_line3d(&light->position,&light->forward,.5f,&origin);
     if (distance_squared3d(&origin,&render.camera.position) < .0025f)
     {
@@ -41,7 +42,7 @@ struct spot_source
 {
     real_point3d origin;
     real_vector3d axis, up;
-    float range, angle, color[4], distance;
+    float range, angle, color[4], distance, emitting_area;
     int placed, priority;
 };
 struct spot_definition
@@ -64,7 +65,7 @@ enum { spot_dynamic = 1 << 0, spot_first_person_flashlight = 1 << 4 };
    Include its live attachment even when its third-person marker was culled. */
 short modern_flashlight_include(short view, long *lights, short count, short capacity)
 {
-    if (!setting() || view == NONE || !config_boolean("display.flashlight_shadows") || capacity <= 0)
+    if (!setting() || view == NONE || !lighting_fixture_shadows_enabled() || capacity <= 0)
         return count;
     long wearer = player_control_get_unit_index(view);
     struct unit_datum *unit = wearer == NONE ? NULL : unit_get(wearer);
@@ -117,6 +118,10 @@ static void spot_frame(const struct spot_source *s,float frame[16])
 static void admit_fixture(struct spot_source chosen[2], struct spot_source s)
 {
     real_point3d end;
+    s.distance=distance_squared3d(&render.camera.position,&s.origin);
+    s.priority=s.placed && s.distance<=4.f*s.range*s.range;
+    if (chosen[1].range && (chosen[1].priority>s.priority ||
+        (chosen[1].priority==s.priority && chosen[1].distance<=s.distance))) return;
     float base=s.range*tanf(s.angle);
     point_from_line3d(&s.origin,&s.axis,s.range,&end);
     for (int plane=0;plane<6;plane++)
@@ -126,10 +131,8 @@ static void admit_fixture(struct spot_source chosen[2], struct spot_source s)
         float width=base*sqrtf(MAX(0.f,1.f-axial*axial));
         if (plane3d_distance_to_point(p,&s.origin)>0 && plane3d_distance_to_point(p,&end)>width) return;
     }
-    s.distance=distance_squared3d(&render.camera.position,&s.origin);
     /* An authored fixture near this view takes precedence over inferred
        radiosity patches. A distant fixture cannot monopolize a room's slots. */
-    s.priority=s.placed && s.distance<=4.f*s.range*s.range;
     for (int i=0;i<2;i++)
     {
         if (chosen[i].range && distance_squared3d(&chosen[i].origin,&s.origin)<.015625f) return;
@@ -141,12 +144,69 @@ static void admit_fixture(struct spot_source chosen[2], struct spot_source s)
     }
 }
 
-/* A radiosity patch has a source location only where connected triangles
-   have one emitting plane. Curved glow cones do not qualify. Discover once
-   per active BSP. The texture, map name and cache family are irrelevant. */
-enum { PATCH_TRIANGLES=64, PATCH_LIMIT=256 };
-static struct spot_source patches[PATCH_LIMIT];
-static int patch_count;
+/* Discover connected emitting faces at BSP preparation. Bound each adjacency
+   search while admitting patches throughout the BSP, including large materials. */
+enum { PATCH_TRIANGLES=64, PATCH_SPLIT_DEPTH=6 };
+/* Half of the maximum patch light range, in world units. */
+#define PATCH_SPAN 4.f
+
+static void append_patch(const struct spot_source *s)
+{
+    if (patch_count == patch_capacity)
+    {
+        int capacity;
+        struct spot_source *grown;
+        if ((size_t)patch_capacity > SIZE_MAX / (2 * sizeof(*patches))) return;
+        capacity = MAX(32, 2 * patch_capacity);
+        grown = realloc(patches, capacity * sizeof(*patches));
+        if (!grown) return;
+        patches = grown;
+        patch_capacity = capacity;
+    }
+    patches[patch_count++] = *s;
+}
+
+static void store_patch(real_point3d center, real_vector3d axis, real area, real power, const real_rgb_color *emission)
+{
+    struct spot_source s={0};
+    s.axis=axis;
+    point_from_line3d(&center,&axis,.01f,&s.origin);
+    s.angle=1.20f;
+    s.emitting_area=area;
+    s.range=PIN(sqrtf(power*area),.25f,8.f);
+    for (int k=0;k<3;k++) s.color[k]=.4f*emission->n[k];
+    s.color[3]=s.range;
+    append_patch(&s);
+}
+
+/* Bisect the longest edge. Both centers stay on the authored face and the
+   children share its area. Bound the work even for enormous map surfaces. */
+static void split_patch(const real_point3d v[3], real_vector3d axis, real area,
+    real power, const real_rgb_color *emission, int depth)
+{
+    int edge=0;
+    real length=0.f;
+    real_point3d point;
+    for (int i=0;i<3;i++)
+    {
+        float d=distance_squared3d(&v[i],&v[(i+1)%3]);
+        if (d>length) { length=d; edge=i; }
+    }
+    if (length>PATCH_SPAN*PATCH_SPAN && depth<PATCH_SPLIT_DEPTH)
+    {
+        int end=(edge+1)%3;
+        real_point3d child[3]={v[0],v[1],v[2]};
+        for (int k=0;k<3;k++) point.n[k]=.5f*(v[edge].n[k]+v[end].n[k]);
+        child[end]=point;
+        split_patch(child,axis,area*.5f,power,emission,depth+1);
+        child[end]=v[end];
+        child[edge]=point;
+        split_patch(child,axis,area*.5f,power,emission,depth+1);
+        return;
+    }
+    for (int k=0;k<3;k++) point.n[k]=(v[0].n[k]+v[1].n[k]+v[2].n[k])/3.f;
+    store_patch(point,axis,area,power,emission);
+}
 
 static int patch_connected(const real_point3d a[3],const real_point3d b[3])
 {
@@ -157,34 +217,24 @@ static int patch_connected(const real_point3d a[3],const real_point3d b[3])
     return shared>=2;
 }
 
-static void material_patches(const struct structure_material *m)
+static void material_patch_batch(const struct structure_material *m, const BYTE *vertices,
+    int stride, int first, int count, real power, const real_rgb_color *emission)
 {
-    const struct shader_radiosity_properties *r;
-    if (m->shader.index==NONE || m->surface_count<=0 || m->surface_count>PATCH_TRIANGLES ||
-        !m->vertices.hardware_format || m->first_surface_index<0 ||
-        m->first_surface_index>cached_bsp->surfaces.count-m->surface_count) return;
-    r=&shader_definition_get(m->shader.index)->base.radiosity;
-    if (!(r->power>0.f)) return;
-    if (m->vertices.type!=_rasterizer_vertex_type_environment_compressed &&
-        m->vertices.type!=_rasterizer_vertex_type_environment_uncompressed) return;
-    int stride=rasterizer_geometry_get_vertex_size(m->vertices.type);
-    if (stride<12 || m->vertices.count<=0 || m->vertices.count>65535) return;
-    BYTE *vertices=NULL;
     real_point3d triangles[PATCH_TRIANGLES][3];
     int groups[PATCH_TRIANGLES];
+    float areas[PATCH_TRIANGLES];
+    real_point3d minimum[PATCH_TRIANGLES],maximum[PATCH_TRIANGLES];
     real_vector3d normals[PATCH_TRIANGLES];
-    struct structure_surface const *surfaces=(const struct structure_surface *)cached_bsp->surfaces.address+m->first_surface_index;
-    IDirect3DVertexBuffer8_Lock(m->vertices.hardware_format,0,m->vertices.count*stride,&vertices,D3DLOCK_READONLY);
-    if (!vertices) return;
-    int ok=1, i, j;
-    for (i=0;i<m->surface_count && ok;i++)
+    struct structure_surface const *surfaces=(const struct structure_surface *)cached_bsp->surfaces.address+first;
+    int i, j;
+    for (i=0;i<count;i++)
     {
         groups[i]=i;
         normals[i]=*global_zero_vector3d;
         for (j=0;j<3;j++)
         {
             int v=surfaces[i].vertex_indices[j];
-            if (v>=m->vertices.count) { ok=0; break; }
+            if (v>=m->vertices.count) return;
             BYTE const *vertex=vertices+v*stride;
             memcpy(&triangles[i][j],vertex,sizeof(real_point3d));
             real_vector3d normal;
@@ -197,49 +247,87 @@ static void material_patches(const struct structure_material *m)
             else memcpy(&normal,vertex+12,sizeof(normal));
             add_vectors3d(&normals[i],&normal,&normals[i]);
         }
-    }
-    IDirect3DVertexBuffer8_Unlock(m->vertices.hardware_format);
-    if (!ok) return;
-    for (i=0;i<m->surface_count;i++)
-        for (j=0;j<i;j++)
-            if (groups[i]!=groups[j] && patch_connected(triangles[i],triangles[j]))
-            {
-                int from=groups[i],to=groups[j];
-                for (int k=0;k<=i;k++) if (groups[k]==from) groups[k]=to;
-            }
-    for (i=0;i<m->surface_count && patch_count<PATCH_LIMIT;i++)
-    {
-        if (groups[i]!=i) continue;
-        struct spot_source s={0};
-        float total=0;
-        for (j=0;j<m->surface_count;j++)
         {
             real_vector3d a,b,n;
-            if (groups[j]!=i) continue;
-            vector_from_points3d(&triangles[j][0],&triangles[j][1],&a);
-            vector_from_points3d(&triangles[j][0],&triangles[j][2],&b);
+            vector_from_points3d(&triangles[i][0],&triangles[i][1],&a);
+            vector_from_points3d(&triangles[i][0],&triangles[i][2],&b);
             cross_product3d(&a,&b,&n);
-            if (dot_product3d(&n,&normals[j])<0) scale_vector3d(&n,-1.f,&n);
-            float area=magnitude3d(&n);
+            if (dot_product3d(&n,&normals[i])<0) scale_vector3d(&n,-1.f,&n);
+            areas[i]=normalize3d(&n);
+            normals[i]=n;
+            for (int k=0;k<3;k++)
+            {
+                minimum[i].n[k]=MIN(triangles[i][0].n[k],MIN(triangles[i][1].n[k],triangles[i][2].n[k]));
+                maximum[i].n[k]=MAX(triangles[i][0].n[k],MAX(triangles[i][1].n[k],triangles[i][2].n[k]));
+            }
+            if (!(areas[i]>.00001f)) groups[i]=NONE;
+            else if (distance_squared3d(&minimum[i],&maximum[i])>PATCH_SPAN*PATCH_SPAN)
+            {
+                split_patch(triangles[i],n,.5f*areas[i],power,emission,0);
+                groups[i]=NONE;
+            }
+        }
+    }
+    for (i=0;i<count;i++)
+        for (j=0;j<i;j++)
+            if (groups[i]!=NONE && groups[j]!=NONE && groups[i]!=groups[j] && dot_product3d(&normals[groups[i]],&normals[groups[j]])>.999f &&
+                patch_connected(triangles[i],triangles[j]))
+            {
+                int from=groups[i],to=groups[j];
+                real_point3d low,high;
+                for (int k=0;k<3;k++)
+                {
+                    low.n[k]=MIN(minimum[from].n[k],minimum[to].n[k]);
+                    high.n[k]=MAX(maximum[from].n[k],maximum[to].n[k]);
+                }
+                if (distance_squared3d(&low,&high)>PATCH_SPAN*PATCH_SPAN) continue;
+                minimum[to]=low;
+                maximum[to]=high;
+                for (int face=0;face<=i;face++) if (groups[face]==from) groups[face]=to;
+            }
+    for (i=0;i<count;i++)
+    {
+        if (groups[i]!=i) continue;
+        real_vector3d axis={0};
+        real_point3d center={0};
+        float total=0;
+        for (j=0;j<count;j++)
+        {
+            float area=areas[j];
+            if (groups[j]!=i) continue;
             total+=area;
             for (int k=0;k<3;k++)
             {
-                s.axis.n[k]+=n.n[k];
-                s.origin.n[k]+=area*(triangles[j][0].n[k]+triangles[j][1].n[k]+triangles[j][2].n[k])/3.f;
+                axis.n[k]+=area*normals[j].n[k];
+                center.n[k]+=area*(triangles[j][0].n[k]+triangles[j][1].n[k]+triangles[j][2].n[k])/3.f;
             }
         }
-        if (!(total>.00001f) || normalize3d(&s.axis)<.999f*total) continue;
-        for (int k=0;k<3;k++)
-        {
-            s.origin.n[k]/=total;
-            s.color[k]=.4f*PIN(r->color_of_emitted_light.n[k],0.f,1.f);
-        }
-        point_from_line3d(&s.origin,&s.axis,.01f,&s.origin);
-        s.angle=1.20f;
-        s.range=PIN(sqrtf(r->power*total*.5f),.25f,8.f);
-        s.color[3]=s.range;
-        patches[patch_count++]=s;
+        if (!(total>.00001f) || normalize3d(&axis)<=0.f) continue;
+        for (int k=0;k<3;k++) center.n[k]/=total;
+        store_patch(center,axis,total*.5f,power,emission);
     }
+}
+
+static void material_patches(const struct structure_material *m)
+{
+    BYTE *vertices=NULL;
+    const struct shader_radiosity_properties *r;
+    real_rgb_color emission;
+    int stride, offset;
+    if (m->shader.index==NONE || m->surface_count<=0 || !m->vertices.hardware_format ||
+        m->first_surface_index<0 || m->first_surface_index>cached_bsp->surfaces.count-m->surface_count ||
+        m->vertices.count<=0 || m->vertices.count>65535) return;
+    r=&shader_definition_get(m->shader.index)->base.radiosity;
+    if (!shader_emission(r,&emission)) return;
+    if (m->vertices.type!=_rasterizer_vertex_type_environment_compressed &&
+        m->vertices.type!=_rasterizer_vertex_type_environment_uncompressed) return;
+    stride=rasterizer_geometry_get_vertex_size(m->vertices.type);
+    if (stride<sizeof(real_point3d)+sizeof(real_vector3d)) return;
+    IDirect3DVertexBuffer8_Lock(m->vertices.hardware_format,0,m->vertices.count*stride,&vertices,D3DLOCK_READONLY);
+    if (!vertices) return;
+    for (offset=0;offset<m->surface_count;offset+=PATCH_TRIANGLES)
+        material_patch_batch(m,vertices,stride,m->first_surface_index+offset,MIN(PATCH_TRIANGLES,m->surface_count-offset),r->power,&emission);
+    IDirect3DVertexBuffer8_Unlock(m->vertices.hardware_format);
 }
 
 static void prepare_fixture_patches(void)
@@ -373,12 +461,9 @@ static int flashlight_object_casters(real_point3d const *origin, real radius, lo
 
 static void prepare_spots(int mode)
 {
-    int fixtures=config_boolean("display.environment_fixtures");
-    int beam=config_boolean("display.flashlight_shadows");
     float frame[16];
-    if ((!fixtures && !beam) || !game_engine_allow_dynamic_lighting() ||
+    if (!lighting_fixture_shadows_enabled() || !game_engine_allow_dynamic_lighting() ||
         !rasterizer_debug_options.draw_environment_shadows) return;
-    if (fixtures)
     {
         struct spot_source chosen[2]={0};
         find_fixtures(chosen);
@@ -400,12 +485,12 @@ static void prepare_spots(int mode)
                 int remaining=128;
                 ok=environmental_casters(families[j],&remaining);
             }
-            if (modern_spot_end(ok)) modern_spot_publish(i,frame,s->origin.n,s->color,mode==2);
+            if (modern_spot_end(ok)) modern_spot_publish(i,frame,s->origin.n,s->emitting_area,s->color,mode==2);
         }
     }
     float nearest=REAL_MAX;
     long best=NONE;
-    for (long i=0;beam && i<rasterizer_lights.light_count;i++)
+    for (long i=0;i<rasterizer_lights.light_count;i++)
     {
         const struct rasterizer_light_submit_parameters *light=&rasterizer_lights.lights[i];
         const struct spot_definition *d=(const void *)light->definition;
@@ -435,7 +520,7 @@ static void prepare_spots(int mode)
                 if (modern_spot_end(complete))
                 {
                     flashlight_index=best;
-                    modern_spot_publish(2,frame,s.origin.n,s.color,mode==2);
+                    modern_spot_publish(2,frame,s.origin.n,0.f,s.color,mode==2);
                 }
             }
         }

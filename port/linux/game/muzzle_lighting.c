@@ -424,6 +424,31 @@ float muzzle_lighting_radius(long light_index, float radius)
 	return radius;
 }
 
+static long biped_trigger_light_weapon(long light, long biped)
+{
+	struct unit_datum *unit = object_try_and_get_and_verify_type(biped, _object_mask_biped);
+	int i;
+	if (!unit || unit->unit.current_weapon_index < 0 || unit->unit.current_weapon_index >= MAXIMUM_WEAPONS_PER_UNIT)
+		return NONE;
+	for (i = 0; i < MAXIMUM_NUMBER_OF_ATTACHMENTS_PER_OBJECT; i++)
+	{
+		const char *marker;
+		long equipped;
+		struct weapon_datum *weapon;
+		if (unit->object.attachment_types[i] != _object_attachment_type_light ||
+			unit->object.attachment_indices[i] != light) continue;
+		marker = object_get_attachment_marker_name(biped, i);
+		if (!marker || (strcmp(marker, "primary trigger") && strcmp(marker, "secondary trigger"))) return NONE;
+		/* An integral weapon uses its biped's trigger marker as its muzzle. */
+		equipped = unit_inventory_get_weapon(biped, unit->unit.current_weapon_index);
+		weapon = weapon_try_and_get(equipped);
+		if (weapon && weapon->object.parent_object_index == biped &&
+			weapon_definition_get(weapon->definition_index)->object.model.index == NONE)
+			return equipped;
+	}
+	return NONE;
+}
+
 /* The authored flash can outlive recoil and its trigger's recovery state.
    Its attachment still identifies the emitting weapon for the light's lifetime. */
 long muzzle_lighting_shadow_caster(long light, long emitter_object,
@@ -446,7 +471,13 @@ long muzzle_lighting_shadow_caster(long light, long emitter_object,
 	if (emitter_object != NONE)
 	{
 		weapon = weapon_try_and_get(emitter_object);
-		if (!weapon) return launching_weapon(emitter_object, excluded_shooter);
+		if (!weapon)
+		{
+			long equipped = biped_trigger_light_weapon(light, emitter_object);
+			if (equipped == NONE) return launching_weapon(emitter_object, excluded_shooter);
+			*excluded_shooter = emitter_object;
+			return equipped;
+		}
 		if (plasma_weapon(weapon) &&
 			!object_try_and_get_and_verify_type(weapon->object.parent_object_index, _object_mask_vehicle))
 		{

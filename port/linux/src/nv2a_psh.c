@@ -600,16 +600,18 @@ static void model_lighting(struct xgpu_text *text, BOOL point_lights, BOOL plasm
 		vertices' normals have, as the programs light by it unnormalized
 		(shorter than 1 on some models: the first-person weapons) */
 		"\tvec3 n = xWorldNormal.xyz * (xWorldNormal.w * inversesqrt(max(dot(xWorldNormal.xyz, xWorldNormal.xyz), 1.0e-24)));\n"
+		"%s"
 		/* the ambient light, the first distant light, which also lights the
 		back by the translucency, and the second */
 		"\tfloat facing = dot(n, -model_lights[7].xyz);\n"
 		"\tvec3 light = model_lights[11].xyz + max(max(facing, -facing * model_lights[0].z), 0.0) * model_lights[8].xyz%s +\n"
 		"\t\tmax(dot(n, -model_lights[9].xyz), 0.0) * model_lights[10].xyz%s;\n",
 		XGPU_MODEL_LIGHT_COUNT, (point_lights || modern_shadow) ? "in vec3 xWorldPosition;\n" : "",
-		modern_shadow ? " * modern_environment_visibility(0,xWorldPosition)" : "",
-		modern_shadow ? " * modern_environment_visibility(1,xWorldPosition)" : "");
+		modern_shadow ? "\tvec4 sunlight = sun_light(xWorldPosition,n,false,0.);\n" : "",
+		modern_shadow ? " * modern_environment_visibility(0,xWorldPosition) * (1.-sunlight.a)" : "",
+		modern_shadow ? " * modern_environment_visibility(1,xWorldPosition) * (1.-sunlight.a)" : "");
 	if (modern_shadow == 5) xgpu_text_append(text,"\tlight *= fixture_visibility(xWorldPosition,n,false);\n");
-	if (modern_shadow) xgpu_text_append(text,"\tlight += sun_light(xWorldPosition,n,false,0.).rgb;\n");
+	if (modern_shadow) xgpu_text_append(text,"\tlight += sunlight.rgb;\n");
 	/* each point light: its position and 1 / radius squared, its cone's axis
 	and falloff scale, its color and falloff offset */
 	for (light = 0; point_lights && light < 2; light++)

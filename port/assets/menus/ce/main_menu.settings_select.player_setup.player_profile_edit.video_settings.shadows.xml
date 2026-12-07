@@ -18,10 +18,10 @@
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_shadow_resolution" x="54" y="103"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_environment_sun" x="54" y="133" platform="desktop"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_environment_distant_sun" x="54" y="163" platform="desktop"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_sun_shadow_detail_range" x="54" y="193" platform="desktop"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_near_shadow_filter" x="54" y="223" platform="desktop"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_environment_fixtures" x="54" y="253" platform="desktop"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_flashlight_shadows" x="54" y="283" platform="desktop"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_sun_colour_tint" x="54" y="193" platform="desktop"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_sun_shadow_detail_range" x="54" y="223" platform="desktop"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_near_shadow_filter" x="54" y="253" platform="desktop"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_fixture_shadows" x="54" y="283" platform="desktop"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_flashlight_extra_slot" x="54" y="313" platform="desktop"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/button_bar" y="414"/>
 	</widget>
@@ -66,11 +66,20 @@
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/environment_distant_sun_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="display.environment_distant_sun" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
 	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_sun_colour_tint" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="desktop">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/sun_colour_tint_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/sun_colour_tint_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/sun_colour_tint_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/labels" string_index="4" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/sun_colour_tint_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="display.sun_colour_tint" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="created" run="port setting load"/>
+	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_sun_shadow_detail_range" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="desktop">
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/sun_shadow_detail_range_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/sun_shadow_detail_range_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/sun_shadow_detail_range_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/labels" string_index="4" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/sun_shadow_detail_range_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/labels" string_index="5" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/sun_shadow_detail_range_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="4|8|12|16|20" setting="display.sun_shadow_detail_range" values="4|8|12|16|20" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
@@ -79,27 +88,18 @@
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/near_shadow_filter_label"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/near_shadow_filter_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/near_shadow_filter_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/labels" string_index="5" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/near_shadow_filter_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/labels" string_index="6" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/near_shadow_filter_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="DEFAULT|CHEAPER" setting="display.near_shadow_filter" values="default|cheaper" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_environment_fixtures" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="desktop">
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/environment_fixtures_label"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/environment_fixtures_spinner" x="320" y="1"/>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_fixture_shadows" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="desktop">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/fixture_shadows_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/fixture_shadows_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/environment_fixtures_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/labels" string_index="6" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/fixture_shadows_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/labels" string_index="7" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/environment_fixtures_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="display.environment_fixtures" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
-		<on event="created" run="port setting load"/>
-	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_flashlight_shadows" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="desktop">
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/flashlight_shadows_label"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/flashlight_shadows_spinner" x="320" y="1"/>
-	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/flashlight_shadows_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/labels" string_index="7" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
-	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/flashlight_shadows_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="display.flashlight_shadows" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/fixture_shadows_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="lighting.fixture_shadows" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/op_flashlight_extra_slot" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="desktop">
@@ -126,22 +126,22 @@
 		<string text="SHADOW RESOLUTION:"/>
 		<string text="SUN SHADOWS:"/>
 		<string text="DISTANT SUN SHADOWS:"/>
+		<string text="SUN COLOUR TINT:"/>
 		<string text="SUN SHADOW DETAIL RANGE:"/>
 		<string text="NEAR SHADOW FILTER:"/>
 		<string text="FIXTURE SHADOWS:"/>
-		<string text="FLASHLIGHT:"/>
 		<string text="FLASHLIGHT BUDGET:"/>
 	</strings>
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/help_strings">
 		<string text=""/>
 		<string text="Choose Classic, Hard or Soft shadows.\nApplies on next map load."/>
-		<string text="Shadow map size for stock shadows and Modern dynamic shadows.\n2048 is recommended on mid-range systems and above when using\nModern shadows. 1024 is recommended for low-end systems."/>
+		<string text="Shadow map size. For Modern shadows, use 2048 on\nmid-range or faster GPUs and 1024 on lower-end GPUs."/>
 		<string text="Use the outdoor sky light to cast shadows\nwith the selected Modern shadow mode."/>
 		<string text="Extend Sun Shadows into the distance and\ntoward scoped targets. Applies on next map load."/>
-		<string text="Detailed sun shadows extend to this distance\nin world units. Distant Sun Shadows can carry them\nfarther. Applies on next map load."/>
-		<string text="Default blends nearby shadow detail gradually.\nCheaper saves GPU memory and changes detail\nmore abruptly. Applies on next map load."/>
-		<string text="Let nearby indoor lamps cast independent\nshadows with either Modern shadow mode."/>
-		<string text="Let objects and scenery cast shadows\nin the stock flashlight beam."/>
+		<string text="On adds the sky's sunlight colour. Off keeps\nthe map's baked lighting and casts sun shadows."/>
+		<string text="Near sun shadow range in world units. Distant Sun\nShadows extend coverage. Applies on next map load."/>
+		<string text="Default blends detail. Cheaper saves GPU memory\nwith a sharper transition. Applies on next map load."/>
+		<string text="Cast shadows from light fixtures, emissive\nsurfaces and the flashlight beam."/>
 		<string text="Shared uses one of eight slots while lit.\nExtra allows eight other shadowed lights."/>
 	</strings>
 </menus>

@@ -13,7 +13,7 @@ enum { _trigger_idle, _trigger_overloading, _trigger_charging, _trigger_charged,
 static int modern_mode=1;
 static int modern_shadows_enabled(void) { return modern_mode; }
 enum { _weapon_type_undefined, _weapon_type_plasma_pistol, _weapon_type_plasma_rifle };
-static struct { struct { short weapon_type; } weapon; } gun_definition;
+static struct { struct { short weapon_type; } weapon; struct { struct { long index; } model; } object; } gun_definition;
 #define weapon_definition_get(index) (&gun_definition)
 static long source_for_light=NONE;
 static long light_port_emitter_object(long light) { return source_for_light; }
@@ -21,7 +21,11 @@ struct projectile_datum { struct {long owner_object_index; real bounding_sphere_
 static struct projectile_datum bolt;
 static real distance_squared3d(const real_point3d *a,const real_point3d *b) {real dx=a->x-b->x;return dx*dx;}
 struct weapon_datum { struct { int state, flags; long game_time_last_fired; real heat; struct { int state; real rate_of_fire,illumination; } triggers[2]; } weapon; long definition_index; struct { long parent_object_index; real bounding_sphere_radius; real_point3d bounding_sphere_center; int flags; struct { int size; } node_matrices; } object; };
-struct unit_datum { struct { short current_weapon_index; } unit; };
+enum { MAXIMUM_NUMBER_OF_ATTACHMENTS_PER_OBJECT=8, _object_attachment_type_light=1 };
+struct unit_datum { struct { short current_weapon_index; } unit;
+ struct { int attachment_types[8]; long attachment_indices[8]; } object; };
+static const char *attachment_marker;
+static const char *object_get_attachment_marker_name(long owner,int slot) { return attachment_marker; }
 struct object_marker { real_matrix4x3 matrix; };
 struct observer_result { real_point3d position; };
 static struct weapon_datum weapons[21];
@@ -289,6 +293,17 @@ int main(int argc,char **argv)
    weapons[1].weapon.triggers[0].state=_trigger_idle;
   }
   weapons[1].weapon.game_time_last_fired=tick;
+  unit.object.attachment_types[0]=_object_attachment_type_light;
+  unit.object.attachment_indices[0]=0x10019;
+  gun_definition.object.model.index=NONE;attachment_marker="primary trigger";
+  CHECK(muzzle_lighting_shadow_caster(0x10019,20,&shooter,&collision)==1 && shooter==20 && collision==NONE,
+        "biped-mounted integral gun charge excludes only the gun and biped");
+  CHECK(muzzle_lighting_shadow_caster(0x20019,20,&shooter,&collision)==NONE && shooter==NONE,
+        "other light on the same biped can still project its shadow");
+  attachment_marker="head";
+  CHECK(muzzle_lighting_shadow_caster(0x10019,20,&shooter,&collision)==NONE && shooter==NONE,
+        "other biped attachment still casts the gun and biped");
+  gun_definition.object.model.index=0;
   muzzle_lighting_effect_light(0x10015,20,1);
   muzzle_lighting_effect_light(0x10016,21,1);
   tick++; weapons[1].object.parent_object_index=NONE;

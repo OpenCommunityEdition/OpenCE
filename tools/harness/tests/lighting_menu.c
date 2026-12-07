@@ -1,22 +1,23 @@
 #include "harness.h"
 #include <string.h>
-static int values[7], writes;
+static int values[9], writes;
 static char shadow_mode[16]="off";
 static const char *keys[] = {"display.weapon_glow", "display.fuel_rod_lighting",
 	"display.ammo_counter_lighting", "display.needler_lighting",
-	"display.jackal_shield_lighting", "display.covenant_shield_lighting", "display.vehicle_lighting"};
+	"display.jackal_shield_lighting", "display.covenant_shield_lighting", "display.vehicle_lighting",
+	"display.environment_fixtures", "display.flashlight_shadows"};
 static long config_integer(const char *name) { return !strcmp(name, "display.shadow_resolution") ? 8192 : 0; }
 int config_boolean(const char *name)
 {
 	int i;
-	for (i = 0; i < 7; i++) if (!strcmp(keys[i], name)) return values[i];
+	for (i = 0; i < 9; i++) if (!strcmp(keys[i], name)) return values[i];
 	return 0;
 }
 int config_write(const char *name, const char *value)
 {
 	int i;
 	if (!strcmp(name,"display.modern_shadows")) { snprintf(shadow_mode,sizeof(shadow_mode),"%s",value);writes++;return 1; }
-	for (i = 0; i < 7; i++) if (!strcmp(keys[i], name))
+	for (i = 0; i < 9; i++) if (!strcmp(keys[i], name))
 	{
 		values[i] = !strcmp(value, "true"); writes++; return 1;
 	}
@@ -95,6 +96,14 @@ int main(int argc, char **argv)
 	struct widget_instance spinner;
 	(void)argc; (void)argv;
 	check_shadow_rows();
+	for (i=0;i<4;i++) {
+		values[7]=i&1; values[8]=(i&2)!=0;
+		CHECK(lighting_menu_text("lighting.fixture_shadows", text, sizeof(text), 0) &&
+			!strcmp(text,i?"true":"false"),"load both legacy fixture and beam preferences");
+	}
+	CHECK(lighting_menu_write("lighting.fixture_shadows","false") && !values[7] && !values[8],"Off disables fixtures and beam");
+	CHECK(lighting_menu_write("lighting.fixture_shadows","true") && values[7] && values[8],"On enables fixtures and beam");
+	writes=0;
 	CHECK(setting_text("display.shadow_resolution", text, sizeof(text), FALSE) && !strcmp(text, "4096"),
 		"menu shows the effective resolution for an oversized saved setting");
 	CHECK(lighting_menu_text("display.unknown", text, sizeof(text), 0) == -1,
