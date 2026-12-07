@@ -173,5 +173,15 @@ void texture_prepare_map(void);
 int render_prepare_texture(void const *header);
 /* port/linux/game/material_prepare.c: optional loading-only shader selection. */
 #include "../game/material_prepare.h"
+/* Read-only Forge sidecar runtime playback (port/linux/game/forge_sidecar.c). */
+struct tag_block;
+void forge_sidecar_tick(void);
+int forge_sidecar_should_skip_scenario_object(
+	struct scenario_object_datum const *scenario_object,
+	struct tag_block const *palette);
+int forge_sidecar_should_skip_netgame_equipment_spawn(
+	long equipment_block_index,
+	long definition_index,
+	void const *position);
 
 #endif
