@@ -427,13 +427,9 @@ public class HaloActivity extends SDLActivity {
     }
 
     /**
-     * the game fills the whole screen, under the display cutout and the
-     * system bars. SDL asks for the cutout but sets it on a copy of the
-     * window's attributes it never hands back (setAttributes), so before
-     * Android 15 (which always draws edge to edge) the window stays below
-     * the status bar's area, a black bar at the top (AYN Thor, Android 13);
-     * the bars are hidden again at every focus gain, a swipe from an edge
-     * showing them for a moment
+     * SDL changes the cutout mode on the window's existing LayoutParams.
+     * Calling setAttributes() notifies the window manager of the change so
+     * the game can fill the status bar area on devices such as the AYN Thor.
      */
     @SuppressWarnings("deprecation") // the flags, for ROMs that ignore WindowInsetsController
     private void hideSystemBars() {
