@@ -87,6 +87,7 @@ def test_receiver_specific_depth_maps():
     code = code[:code.index('/* Meshes are immutable')] + re.search(
         r'struct modern_shadow_uniforms\s*\{[^}]+\};', header)[0]
     code += source[source.index('enum { SHADOW_MESHES'):source.index('static void create_depth_cube')]
+    code += function(read('port/linux/src/modern_spots_gl.inl'), 'modern_spot_fit_objects')
     for name in ('prepare_depth_cube', 'modern_shadow_begin', 'modern_shadow_draw', 'modern_shadow_end', 'modern_shadow_clear_draws', 'dispose_shadow_meshes', 'modern_shadow_dispose', 'modern_shadow_bind'):
         code += function(source, name)
     status, output = run(build('modern_shadow_maps', (('under_test.inc', code),)), 'maps')

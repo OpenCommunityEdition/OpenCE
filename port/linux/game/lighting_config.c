@@ -22,6 +22,7 @@ static struct
 	{"display.fuel_rod_lighting", 0},
 	{"display.weapon_glow", 0},
 	{"display.environment_fixtures", 0},
+	{"display.emissive_shader_shadows", 0},
 	{"display.flashlight_shadows", 0},
 	{"display.vehicle_lighting", 0},
 	{"display.world_lighting", 0}

@@ -1,4 +1,5 @@
 #include "harness.h"
+#include <math.h>
 static struct { int model,soft; unsigned static_depth,object_depth; float tint[3],frame[16],radius,detail[4],region[8],eye[4],close[4],contact[4]; } sun;
 static int sun_detail_caster, sun_detail_in_batch;
 static int flush_spot_batch(void) {return 0;}
@@ -104,7 +105,41 @@ static int modern_shadows_view_receiver(void) { return receiver; }
 static float modern_shadows_world_extent(void) { return 1; }
 static void platform_log(const char *format,...) {}
 int modern_shadow_end(void);
+static struct { float frame[16]; } environment;
+static struct { int spot_partial; } spots;
 #include "under_test.inc"
+
+static void check_fixture_fit(void) {
+ float crop[4]={0,0,1,1}, wide[16]={0};
+ wide[0]=wide[5]=wide[11]=1.f; /* X/Z, Y/Z */
+ for(int i=0;i<2;i++) {
+  meshes[i].bounded=1;meshes[i].nodes[0]=1;
+  for(int axis=0;axis<3;axis++){meshes[i].minimum[axis]=-.1f;meshes[i].maximum[axis]=.1f;}
+  draws[i].mesh=i;draws[i].nodes=1;
+  draws[i].matrices[0]=draws[i].matrices[5]=draws[i].matrices[10]=draws[i].matrices[15]=1.f;
+ }
+ draws[0].matrices[12]=.8f;draws[0].matrices[14]=3.f;
+ draws[1].matrices[14]=-2.f; /* A door behind the panel cannot consume map detail. */
+ draw_count=2;memcpy(environment.frame,wide,sizeof(wide));
+ modern_spot_fit_objects(crop);
+ CHECK(crop[2]==8 && crop[3]==8,"nearby animated geometry gets more fixture texels");
+ for(int corner=0;corner<8;corner++){
+  float x=.8f+(corner&1?.1f:-.1f), y=corner&2?.1f:-.1f, z=3.f+(corner&4?.1f:-.1f);
+  float u=(x/z*.5f+.5f)*crop[2]-crop[0],v=(y/z*.5f+.5f)*crop[3]-crop[1];
+  float drawn_u=.5f+.5f*(environment.frame[0]*x+environment.frame[8]*z)/z;
+  float drawn_v=.5f+.5f*(environment.frame[5]*y+environment.frame[9]*z)/z;
+  CHECK(u>0 && u<1 && v>0 && v<1 && fabsf(u-drawn_u)<.0001f && fabsf(v-drawn_v)<.0001f,
+    "every posed corner is inside the tile at the receiver sampling coordinate");
+ }
+ crop[0]=crop[1]=0;crop[2]=crop[3]=1;
+ memcpy(environment.frame,wide,sizeof(wide));draws[1].matrices[14]=0;
+ modern_spot_fit_objects(crop);
+ CHECK(!memcmp(environment.frame,wide,sizeof(wide)) && crop[2]==1 && crop[3]==1,"a caster crossing the light plane keeps complete coverage");
+ draws[1].matrices[14]=-2.f;spots.spot_partial=1;modern_spot_fit_objects(crop);
+ CHECK(!memcmp(environment.frame,wide,sizeof(wide)),"a previously flushed batch retains its projection");
+ spots.spot_partial=0;draw_count=0;memset(draws,0,2*sizeof(draws[0]));memset(meshes,0,2*sizeof(meshes[0]));
+}
+
 /* Sample the skinned triangle surface, not just its vertices: a large
    triangle can cross a face or the light radius with every vertex outside. */
 static void check_surface_bounds(void) {
@@ -151,6 +186,7 @@ static void check_surface_bounds(void) {
  CHECK(culled>50 && samples>1000,"surface sampling exercises rejected faces and visible geometry");
 }
 int main(int argc,char **argv) {
+ check_fixture_fit();
  float matrix[16]={0},uv[8]={1,0,0,.25f,0,1,0,.5f},origin[3]={0};int i;
  struct modern_shadow_uniforms uniforms={0};
  check_surface_bounds();

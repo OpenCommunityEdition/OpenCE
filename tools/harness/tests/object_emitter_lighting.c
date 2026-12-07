@@ -51,7 +51,7 @@ static void matrix4x3_multiply(const real_matrix4x3 *a,const real_matrix4x3 *b,r
 { *m=*a; m->position.x+=b->position.x; }
 static void matrix4x3_transform_point(const real_matrix4x3 *m,const real_point3d *a,real_point3d *p)
 { *p=*a; p->x+=m->position.x; }
-static int fixture_on, modern_on, host_allows=1;
+static int expanded_on, fixture_on, modern_on, host_allows=1;
 static int lighting_fixture_shadows_enabled(void) { return fixture_on; }
 static int modern_shadows_enabled(void) { return modern_on; }
 static int game_engine_allow_dynamic_lighting(void) { return host_allows; }
@@ -108,6 +108,7 @@ static long game_time_get(void) { return (long)(now*30); }
 real render_interpolation_game_time_sec(long ticks) { return now; }
 int lighting_config_boolean(const char *name)
 {
+ if (!strcmp(name,"display.emissive_shader_shadows")) return expanded_on;
  if (!strcmp(name,"display.jackal_shield_lighting")) return shield_on;
  if (!strcmp(name,"display.fuel_rod_lighting")) return fuel_on;
  if (!strcmp(name,"display.covenant_shield_lighting")) return stationary_on;
@@ -166,6 +167,8 @@ int main(int argc,char **argv)
   r->power=20;CHECK(shader_emission(r,&high)&&high.green==2*low.green,"power scales radiance");
   shield_on=0;fixture_on=modern_on=1;objects[0].object.node_matrices.size=sizeof(pose);
   pose.position.x=3;parts[0].centroid.x=2;
+  frame(.1f);frame(.1f);CHECK(!allocs,"original fixture setting adds no model shader lights");
+  expanded_on=1;
   frame(.1f);frame(.1f);
   CHECK(allocs==1&&storage[0].position.x==5&&storage[0].color.green>0,"posed emitting part owns a dynamic light");
   CHECK(object_emitter_lighting_shadow_owner(100,&shadow)==NONE&&shadow.exclude_emitter&&shadow.emitter_object==0,"source remains a receiver");

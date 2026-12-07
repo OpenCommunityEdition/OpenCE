@@ -34,6 +34,7 @@ static float dot_product3d(const xyz *a,const xyz *b) { return a->n[0]*b->n[0]+a
 static void vector_from_points3d(const xyz *a,const xyz *b,xyz *v) { for(int i=0;i<3;i++) v->n[i]=b->n[i]-a->n[i]; }
 static float distance_squared3d(const xyz *a,const xyz *b) { xyz d;vector_from_points3d(a,b,&d);return dot_product3d(&d,&d); }
 static void scale_vector3d(const xyz *a,float s,xyz *b) { for(int i=0;i<3;i++) b->n[i]=a->n[i]*s; }
+static float magnitude3d(const xyz *v) { return sqrtf(dot_product3d(v,v)); }
 static float normalize3d(xyz *n) { float size=sqrtf(dot_product3d(n,n));if(size>0) scale_vector3d(n,1.f/size,n);return size; }
 static void add_vectors3d(const xyz *a,const xyz *b,xyz *v) { for(int i=0;i<3;i++) v->n[i]=a->n[i]+b->n[i]; }
 static void cross_product3d(const xyz *a,const xyz *b,xyz *v) {
@@ -62,6 +63,14 @@ int main(void)
     material_patches(&m);
     CHECK(!patch_count && !locks,"zero-power material emits nothing");
     shader.base.radiosity.power=8.f;
+    legacy_material_patches(&m);
+    CHECK(!patch_count && !locks,"original fixture path skips large materials");
+    m.surface_count=1;legacy_material_patches(&m);
+    CHECK(patch_count==1 && !patches[0].emitting_area && patches[0].range==2.f &&
+        fabsf(patches[0].color[1]-.2f)<.0001f,"original flat projector keeps its colour and reach");
+    for(int i=0;i<300;i++) legacy_material_patches(&m);
+    CHECK(patch_count==256 && !locks,"original BSP projector limit");
+    patch_count=0;m.surface_count=count;
     material_patches(&m);
     CHECK(patch_count==count && !locks,"every island of a large BSP material is eligible");
     CHECK(patches[299].emitting_area==.5f && patches[299].range==2.f,"triangle area determines reach");
@@ -71,6 +80,8 @@ int main(void)
     vertices[5].point=(xyz){{0,0,1}};
     material_patches(&m);
     CHECK(patch_count==2,"a crease emits from both planes");
+    patch_count=0;legacy_material_patches(&m);
+    CHECK(!patch_count,"original path rejects a connected crease");
     patch_count=0;m.first_surface_index=count-1;material_patches(&m);
     CHECK(!patch_count && !locks,"out-of-bounds material rejected before locking");
     patch_count=0;m.first_surface_index=0;m.surface_count=1;
