@@ -844,7 +844,7 @@ Every event has `seq` (rising, never reused while the server runs; a
 | `score` | `map, gametype, variant, teams, team_scores[]` (team games), `players[]` (once a second at most, on a change) |
 | `kick`, `ban`, `unban`, `mute`, `unmute` | `name, by, reason?, until?` |
 | `speed_hack` | `machine, names, rate, ahead_ticks, action` (`kicked`, or `unverified`: its datagrams alone said so, and it stays) |
-| `map_share` | `machine, map, state` (`asked`, `downloading` at each tenth, `downloaded` or `failed` once for each request), `progress` (0 to 100: a percentage already) |
+| `map_share` | `machine, map, state` (`asked`, `downloading` at each tenth, `downloaded` or `failed` once for each request), `progress` (0 to 100: a percentage already). An MCC package's download (`map` is its `mcc_maps\…` level) has `downloading` when its first bytes go and at each tenth of its files' bytes sent or already on the joiner's machine, then `downloaded` once the joiner has checked and installed it; it has no `asked` or `failed` |
 | `warning` | `text` (a newer release, with `server.auto_update`) |
 | `reloaded` | `rotation_changed, rejected[]` (`{"entry","reason"}` of each entry left out) |
 | `master` | `url, listed, probe, code, message` |

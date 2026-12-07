@@ -590,6 +590,31 @@ static void host_queue_pop(struct mcc_share_host_transfer *transfer)
     transfer->queued--;
 }
 
+/* The bytes of the package's first files. */
+static uint64_t host_package_bytes(struct mcc_share_host_transfer const *transfer, int files)
+{
+    uint64_t bytes=0;
+    int i;
+    for (i=0;i<files && i<transfer->package.count;i++) bytes+=transfer->files[i].size;
+    return bytes;
+}
+
+/* The package sent to the joiner, or already held by it, up to a point of a file
+ * (the files go in order): said to the host's log when the first bytes go and at
+ * each tenth passed. The whole is said only on DONE, once the joiner has checked
+ * and installed it. */
+static void host_progress(struct mcc_share *share, struct mcc_share_host_transfer *transfer, int file, uint32_t end)
+{
+    uint64_t done=host_package_bytes(transfer,file)+end;
+    uint64_t total=host_package_bytes(transfer,transfer->package.count);
+    int tenth;
+    if (!share->env.host_progress || !total || done>=total) return;
+    tenth=(int)(done*10/total);
+    if (tenth<transfer->progress_said) return;
+    transfer->progress_said=tenth+1;
+    share->env.host_progress(share->env.user,transfer->machine,transfer->level,done,total);
+}
+
 static void host_serve(struct mcc_share *share, struct mcc_share_host_transfer *transfer)
 {
     uint32_t now=share_now(share);
@@ -650,6 +675,7 @@ static void host_serve(struct mcc_share *share, struct mcc_share_host_transfer *
                 if (transfer->z_sent==transfer->z_total) {
                     transfer->z_active=0;
                     host_queue_pop(transfer);
+                    host_progress(share,transfer,index,offset+length);
                 }
             }
             continue;
@@ -660,6 +686,7 @@ static void host_serve(struct mcc_share *share, struct mcc_share_host_transfer *
         transfer->sent_bytes+=length;
         transfer->advanced_at=now;
         host_queue_pop(transfer);
+        host_progress(share,transfer,index,offset+length);
     }
 }
 
@@ -680,6 +707,7 @@ static void host_request_have(struct mcc_share *share, long machine, struct mcc_
     transfer->request_file++;
     transfer->reused_files++;
     transfer->heard_at=transfer->advanced_at=now;
+    host_progress(share,transfer,transfer->request_file,0);
 }
 
 void mcc_share_host_request(struct mcc_share *share, long machine, void const *message, unsigned bytes)
@@ -705,6 +733,10 @@ void mcc_share_host_request(struct mcc_share *share, long machine, void const *m
             share_same(request.level,transfer->level) &&
             (!request.flags || (transfer->request_file==transfer->package.count && !transfer->queued &&
                                !transfer->z_active && !host_expired(transfer,share_now(share))))) {
+            if (request.flags && share->env.host_progress) {
+                uint64_t total=host_package_bytes(transfer,transfer->package.count);
+                share->env.host_progress(share->env.user,machine,transfer->level,total,total);
+            }
             mcc_share_host_forget(share,machine);
             if (request.flags && share->env.host_finished)
                 share->env.host_finished(share->env.user,machine);

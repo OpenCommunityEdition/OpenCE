@@ -135,6 +135,10 @@ struct mcc_share_env {
     /* Optional: a transfer the host gave up before offering it (the reply says only
      * its result), and why, for the host's log. */
     void (*host_refused)(void *user, long machine, char const *level, int result, char const *why);
+    /* Optional: how far a joiner has got, for the host's log: the package's bytes
+     * sent or already held, of all of them. Said when the first go and at each
+     * tenth passed; done equals total only on a valid successful DONE. */
+    void (*host_progress)(void *user, long machine, char const *level, uint64_t done, uint64_t total);
     /* Optional: a file's SHA-256 and size worked out elsewhere (the host's
      * threads), not a slice a frame here. begin: a job, or -1 (hashed here);
      * poll: 1 done, 0 not yet, -1 failed; cancel releases a job not done. */
@@ -196,6 +200,7 @@ struct mcc_share_host_transfer {
     uint8_t *z_buf;
     uint32_t sent_bytes;
     unsigned reused_files;
+    int progress_said;               /* the last tenth said to host_progress, plus one (0: none) */
 };
 
 enum mcc_share_client_state {
