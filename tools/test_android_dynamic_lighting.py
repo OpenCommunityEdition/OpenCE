@@ -150,6 +150,11 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
     shadow_rows = port_settings.SCREENS['video_settings/shadows']['rows']
     assert shadow_rows[1][1] == 'display.shadow_resolution' and shadow_rows[1][4] is None
     assert shadow_rows[1][2][-1] == ('4096', '4096')
+    sun = next(i for i, row in enumerate(shadow_rows) if row[1] == 'display.environment_distant_sun')
+    tint = shadow_rows[sun + 1]
+    assert tint[:3] == ('SUN COLOUR TINT:', 'display.sun_colour_tint', port_settings.ON_OFF)
+    assert tint[4] == 'desktop'
+    assert re.search(r'\{ "display\.sun_colour_tint", _config_boolean, "true", [^\n]*_platform_desktop,', config)
     for _, setting, _, _, platform in [*spec['rows'], shadow_rows[0]]:
         assert platform == ('desktop' if setting == 'display.modern_shadows' else 'desktop web')
         groups = {

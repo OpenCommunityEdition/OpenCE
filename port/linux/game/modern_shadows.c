@@ -27,6 +27,7 @@
 #include "bitmaps/bitmap_group_lookup.h"
 #include "cache/texture_cache.h"
 #include "model_detail.h"
+#include "lighting_config.h"
 #include "plasma_lighting.h"
 #include "plasma_occlusion.h"
 #include "muzzle_lighting.h"
@@ -808,7 +809,7 @@ static void select_lights(void)
 	float scores[SHADOW_LIGHTS] = {0}, retained[MODERN_SHADOW_LIGHTS] = {0};
 	long index;
 	int i, order, ordered[MODERN_SHADOW_LIGHTS];
-	int authored = config_boolean("display.environment_fixtures") && game_engine_allow_dynamic_lighting();
+	int authored = lighting_fixture_shadows_enabled() && game_engine_allow_dynamic_lighting();
 	for (i = 0; i < MODERN_SHADOW_LIGHTS; i++) selections[i].rasterizer = selections[i].unshadowed_owner = NONE;
 	for (index = 0; index < MIN(rasterizer_lights.light_count, SHADOW_LIGHTS); index++)
 	{
@@ -942,11 +943,11 @@ int modern_shadows_prepare_loaded_map(void)
         progress_bar_end();
     }
     sunlight = config_boolean("display.environment_sun");
-    fixtures = config_boolean("display.environment_fixtures");
+    fixtures = lighting_fixture_shadows_enabled();
     if (sunlight) sun_classify_surfaces();
     if (fixtures) prepare_fixture_patches();
     modern_shadow_preload(sunlight, config_boolean("display.environment_distant_sun"),
-        fixtures, config_boolean("display.flashlight_shadows"), config_integer("display.sun_shadow_detail_range"),
+        fixtures, config_integer("display.sun_shadow_detail_range"),
         !strcmp(config_string("display.near_shadow_filter"), "cheaper"));
     return TRUE;
 }

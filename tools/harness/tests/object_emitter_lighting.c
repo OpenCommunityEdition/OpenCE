@@ -52,6 +52,7 @@ static void matrix4x3_multiply(const real_matrix4x3 *a,const real_matrix4x3 *b,r
 static void matrix4x3_transform_point(const real_matrix4x3 *m,const real_point3d *a,real_point3d *p)
 { *p=*a; p->x+=m->position.x; }
 static int fixture_on, modern_on, host_allows=1;
+static int lighting_fixture_shadows_enabled(void) { return fixture_on; }
 static int modern_shadows_enabled(void) { return modern_on; }
 static int game_engine_allow_dynamic_lighting(void) { return host_allows; }
 static unsigned long tag_get_group_tag(long i) { return i==1 ? 'sotr' : 'soso'; }
@@ -107,7 +108,6 @@ static long game_time_get(void) { return (long)(now*30); }
 real render_interpolation_game_time_sec(long ticks) { return now; }
 int lighting_config_boolean(const char *name)
 {
- if (!strcmp(name,"display.environment_fixtures")) return fixture_on;
  if (!strcmp(name,"display.jackal_shield_lighting")) return shield_on;
  if (!strcmp(name,"display.fuel_rod_lighting")) return fuel_on;
  if (!strcmp(name,"display.covenant_shield_lighting")) return stationary_on;

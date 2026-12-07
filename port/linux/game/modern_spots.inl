@@ -19,7 +19,7 @@ void modern_flashlight_mount(long wearer, struct rasterizer_light_submit_paramet
     long weapon;
     if (!setting() || render.local_player_index == NONE ||
         player_control_get_unit_index(render.local_player_index) != wearer ||
-        !config_boolean("display.flashlight_shadows") || !game_engine_allow_dynamic_lighting()) return;
+        !lighting_fixture_shadows_enabled() || !game_engine_allow_dynamic_lighting()) return;
     point_from_line3d(&light->position,&light->forward,.5f,&origin);
     if (distance_squared3d(&origin,&render.camera.position) < .0025f)
     {
@@ -65,7 +65,7 @@ enum { spot_dynamic = 1 << 0, spot_first_person_flashlight = 1 << 4 };
    Include its live attachment even when its third-person marker was culled. */
 short modern_flashlight_include(short view, long *lights, short count, short capacity)
 {
-    if (!setting() || view == NONE || !config_boolean("display.flashlight_shadows") || capacity <= 0)
+    if (!setting() || view == NONE || !lighting_fixture_shadows_enabled() || capacity <= 0)
         return count;
     long wearer = player_control_get_unit_index(view);
     struct unit_datum *unit = wearer == NONE ? NULL : unit_get(wearer);
@@ -461,12 +461,9 @@ static int flashlight_object_casters(real_point3d const *origin, real radius, lo
 
 static void prepare_spots(int mode)
 {
-    int fixtures=config_boolean("display.environment_fixtures");
-    int beam=config_boolean("display.flashlight_shadows");
     float frame[16];
-    if ((!fixtures && !beam) || !game_engine_allow_dynamic_lighting() ||
+    if (!lighting_fixture_shadows_enabled() || !game_engine_allow_dynamic_lighting() ||
         !rasterizer_debug_options.draw_environment_shadows) return;
-    if (fixtures)
     {
         struct spot_source chosen[2]={0};
         find_fixtures(chosen);
@@ -493,7 +490,7 @@ static void prepare_spots(int mode)
     }
     float nearest=REAL_MAX;
     long best=NONE;
-    for (long i=0;beam && i<rasterizer_lights.light_count;i++)
+    for (long i=0;i<rasterizer_lights.light_count;i++)
     {
         const struct rasterizer_light_submit_parameters *light=&rasterizer_lights.lights[i];
         const struct spot_definition *d=(const void *)light->definition;

@@ -93,7 +93,8 @@ static int fixtures, device_policy = TRUE;
 static long device_index = NONE;
 static int light_port_authored_dynamic(long handle) { return handle == device_index; }
 static int game_engine_allow_dynamic_lighting(void) { return device_policy; }
-static int config_boolean(const char *s) { if (!strcmp(s,"display.environment_fixtures")) return fixtures; CHECK(!strcmp(s,"display.flashlight_extra_slot"),"flashlight budget option"); return extra_flashlight; }
+static int lighting_fixture_shadows_enabled(void) { return fixtures; }
+static int config_boolean(const char *s) { CHECK(!strcmp(s,"display.flashlight_extra_slot"),"flashlight budget option"); return extra_flashlight; }
 static int modern_spot_mask(void) { return spot_mask; }
 static unsigned short mesh_index[1];
 void modern_shadows_reset(void);
