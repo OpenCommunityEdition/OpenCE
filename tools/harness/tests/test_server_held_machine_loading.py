@@ -14,7 +14,8 @@ CASES = ['need-ended-not-loading', 'need-ended-check-complete', 'need-ended-not-
 FUNCTIONS = ('network_game_server_client_machine_is_joined_to_game', 'network_game_server_discard_held_players',
              'network_game_server_queue_held_players', 'network_game_server_release_map_fetchers',
              'network_game_server_client_machine_game_loading_complete',
-             'network_game_server_check_loading_complete', 'network_game_server_idle_pregame_tasks')
+             'network_game_server_check_loading_complete', 'network_game_server_balance_teams_step',
+             'network_game_server_idle_pregame_tasks')
 
 # a fault in network_server_manager.c, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
