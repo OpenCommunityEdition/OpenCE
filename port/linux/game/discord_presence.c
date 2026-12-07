@@ -19,7 +19,9 @@ timer:
   on).
 
 A game's and a gametype's names are its host's, shown as streamer mode
-shows them.
+shows them. With discord.show_server off, no game's name or players are
+shown (nor a hosted game's invite: p2p_discord.c): a multiplayer game shows
+"Multiplayer", network co-op "Co-op".
 */
 
 #include "cseries.h"
@@ -45,6 +47,8 @@ shows them.
 
 /* menu_functions.c's */
 void menus_map_display_name(char const *map_name, wchar_t *text, short size);
+/* port/linux/src/port_config.c */
+int config_boolean(char const *name);
 
 /* ---------- constants */
 
@@ -260,9 +264,11 @@ void discord_presence_update(
 	long timer_seconds;
 	boolean counting_down = FALSE;
 	boolean campaign;
+	boolean show_server;
 
 	if (discord_presence_globals.updated && now - discord_presence_globals.updated_time < UPDATE_INTERVAL_MILLISECONDS)
 		return;
+	show_server = config_boolean("discord.show_server") != 0;
 	/* (a film, the attract mode's too, plays in the menus) */
 	if (game_connection() == _game_connection_film_playback)
 	{
@@ -271,7 +277,7 @@ void discord_presence_update(
 	}
 	if (game && network_game_is_splitscreen_local())
 		text_add(state, sizeof(state), "Split Screen");
-	else if (game)
+	else if (game && show_server)
 	{
 		player_count = game->player_count;
 		maximum_player_count = game->maximum_players;
@@ -323,6 +329,9 @@ void discord_presence_update(
 				text_add(details, sizeof(details), " on ");
 		}
 		text_add(details, sizeof(details), title);
+		/* (a game whose server is not shown) */
+		if (!state[0])
+			text_add(state, sizeof(state), "Multiplayer");
 		if (!game_engine_in_play())
 		{
 			state[0] = 0;

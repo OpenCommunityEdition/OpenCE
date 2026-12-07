@@ -8,7 +8,8 @@ secret is the invite, so the host can send it with Discord's "Invite to
 Join" and whoever accepts it joins. Discord only hands the secret to people
 the host invited (asking to join goes unanswered). The activity's lines,
 players and timer are what the game says it is playing (p2p_set_presence:
-port/linux/game/discord_presence.c).
+port/linux/game/discord_presence.c). With discord.show_server off, the
+activity has no party and no invite.
 
 It goes through the Discord application in discord.application_id
 (config.toml; the project's by default), whose name is what Discord shows
@@ -250,7 +251,9 @@ static void send_activity(void)
 	int size;
 
 	activity.secret[0] = 0;
-	if (discord.hosting)
+	/* (with the server hidden, discord.show_server, no invite: its party
+	would show the game's players) */
+	if (discord.hosting && config_boolean("discord.show_server"))
 	{
 		snprintf(activity.secret, sizeof(activity.secret), "%s", discord.secret);
 		/* (an invite needs a party: the tunnel's count until the game says) */

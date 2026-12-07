@@ -24,6 +24,14 @@ static int p2p_lock;
 enum { _opcode_frame = 1 };
 static int posix_process_id(void) { return 1234; }
 
+/* discord.show_server */
+static int show_server = 1;
+static int config_boolean(char const *name)
+{
+	CHECK(!strcmp(name, "discord.show_server"), "an unexpected setting read");
+	return show_server;
+}
+
 static char sent_activity[2048];
 static void discord_send(int opcode, const char *json, int size)
 {
@@ -183,6 +191,28 @@ int main(int argc, char **argv)
 		XNetRegisterKey(&id, &key);
 		send_activity();
 		CHECK(strstr(sent_activity, "\"id\":\"0001020304050608\""), "joining another party replaces its ID");
+	}
+	CASE("hidden")
+	{
+		XNKID id = { { 0, 1, 2, 3, 4, 5, 6, 7 } };
+		XNKEY key = { { 0 } };
+
+		/* (the game's presence shows no players with the server hidden) */
+		p2p_discord_set_presence("Team Slayer on Blood Gulch", "Multiplayer", 0, 0, -1, FALSE, 1000);
+		XNetRegisterKey(&id, &key);
+		discord.hosting = 1;
+		discord.player_count = 3;
+		discord.maximum_player_count = 16;
+		strcpy(discord.secret, "test-invite");
+		send_activity();
+		CHECK(strstr(sent_activity, "\"join\":\"test-invite\"") && strstr(sent_activity, "\"size\":[3,16]"),
+			"shown: the host's invite, with the tunnel's players");
+		show_server = 0;
+		send_activity();
+		CHECK(!strstr(sent_activity, "\"party\"") && !strstr(sent_activity, "\"secrets\"") &&
+			!strstr(sent_activity, "test-invite") && strstr(sent_activity, "\"state\":\"Multiplayer\""),
+			"hidden: no party and no invite, the lines kept");
+		show_server = 1;
 	}
 	CASE("restart")
 	{

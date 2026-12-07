@@ -219,6 +219,10 @@ SCREENS = {
              "Join the game of an invite link copied before\nswitching to the game.", "desktop android"),
             ("CHECK FOR UPDATES:", "update.auto", ON_OFF,
              "Look for a new version when the game starts.", "desktop android"),
+            # (Discord's status, p2p_discord.c: the desktop's alone)
+            ("SHOW SERVER IN DISCORD:", "discord.show_server", ON_OFF,
+             "Show the server you play on, its players and its\ninvite in your Discord status. OFF hides them.",
+             "desktop"),
             ("PLAYER NAMES:", "display.player_names",
              [("ALL", "all"), ("ALLIES", "allies"), ("ENEMIES", "enemies"), ("NONE", "none")],
              "In multiplayer, whose names are drawn above their\nheads.", None),

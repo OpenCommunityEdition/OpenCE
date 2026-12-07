@@ -1,5 +1,6 @@
 """What Discord shows: the SET_ACTIVITY command's JSON (its lines escaped, a line Discord refuses left out, the party,
-an invite's secret and the timer) and when a presence is sent again (port/linux/src/p2p_discord.c); the presence's
+an invite's secret and the timer, none of the server's with discord.show_server off) and when a presence is sent
+again (port/linux/src/p2p_discord.c); the presence's
 UTF-8 of the game's wide text (port/linux/game/discord_presence.c)."""
 import sys
 from pathlib import Path
@@ -9,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ['menus', 'game', 'host', 'escaped', 'refused', 'fits', 'timer', 'utf8', 'session', 'restart']
+CASES = ['menus', 'game', 'host', 'escaped', 'refused', 'fits', 'timer', 'utf8', 'session', 'restart', 'hidden']
 
 DISCORD = ['json_add', 'text_characters', 'json_add_text', 'p2p_discord_activity_json', 'p2p_discord_set_presence',
            'p2p_discord_set_session', 'send_activity']
@@ -51,6 +52,7 @@ def test_case(case):
     (("activity->player_count <= activity->maximum_player_count", "1"), 'p2p_discord_activity_json', 'escaped'),
     (("activity->secret, 1)", "activity->secret, 0)"), 'p2p_discord_activity_json', 'host'),
     (('activity->counting_down ? "end" : "start"', '"start"'), 'p2p_discord_activity_json', 'game'),
+    (('discord.hosting && config_boolean("discord.show_server")', 'discord.hosting'), 'send_activity', 'hidden'),
     (("if (*length >= size - 1)\n\t\t\treturn 0;\n\t\tjson[(*length)++] = (char)character;",
       "json[(*length)++] = (char)character;"), 'json_add', 'fits'),
     (("moved <= TIMER_SLACK_SECONDS", "moved <= 60"), 'p2p_discord_set_presence', 'timer'),
