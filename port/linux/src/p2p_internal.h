@@ -395,5 +395,37 @@ void p2p_discord_user(char *id, int id_size, char *name, int name_size);
 /* what to show: hosting with an invite link's secret and player counts, or
 not (secret NULL) */
 void p2p_discord_set_hosting(const char *secret, int player_count, int maximum_player_count);
+/* the game's presence (p2p_set_presence), its timer as Unix time from now
+(seconds); under p2p_lock */
+void p2p_discord_set_presence(const char *details, const char *state, int player_count, int maximum_player_count,
+	long timer_seconds, int counting_down, unsigned long long now);
+
+enum
+{
+	P2P_DISCORD_SECRET_SIZE = 128,
+};
+
+/* an activity as Discord's SET_ACTIVITY takes it */
+struct p2p_discord_activity
+{
+	/* its lines (UTF-8 of whole characters; one shorter than 2 characters
+	is left out, as Discord refuses it) */
+	char details[P2P_PRESENCE_TEXT_SIZE];
+	char state[P2P_PRESENCE_TEXT_SIZE];
+	/* the party: this machine's identifier as hex, its players and the most
+	it takes (none shown unless 1 <= count <= maximum), and a hosted game's
+	join secret (empty: none) */
+	char party[2 * P2P_IDENTIFIER_SIZE + 1];
+	int player_count;
+	int maximum_player_count;
+	char secret[P2P_DISCORD_SECRET_SIZE];
+	/* the timer's Unix time (seconds): when it started, or with counting_down
+	when it ends; 0: none */
+	unsigned long long timer_time;
+	int counting_down;
+};
+/* the SET_ACTIVITY command's JSON: its length, or 0 if it does not fit */
+int p2p_discord_activity_json(char *json, int size, unsigned long nonce, unsigned long process_id,
+	const struct p2p_discord_activity *activity);
 
 #endif
