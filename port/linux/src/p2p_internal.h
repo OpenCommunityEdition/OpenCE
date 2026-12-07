@@ -397,8 +397,8 @@ not (secret NULL) */
 void p2p_discord_set_hosting(const char *secret, int player_count, int maximum_player_count);
 /* the game's presence (p2p_set_presence), its timer as Unix time from now
 (seconds); under p2p_lock */
-void p2p_discord_set_presence(const char *details, const char *state, int player_count, int maximum_player_count,
-	long timer_seconds, int counting_down, unsigned long long now);
+void p2p_discord_set_presence(const char *details, const char *state, int show_server, int player_count,
+	int maximum_player_count, long timer_seconds, int counting_down, unsigned long long now);
 
 enum
 {

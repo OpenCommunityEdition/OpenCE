@@ -10,10 +10,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ['menus', 'game', 'host', 'escaped', 'refused', 'fits', 'timer', 'utf8', 'session', 'restart', 'hidden']
+CASES = ['menus', 'game', 'host', 'escaped', 'refused', 'fits', 'timer', 'utf8', 'session', 'restart', 'hidden',
+         'host-opt-out', 'guest-opt-out', 'queued-opt-out']
 
 DISCORD = ['json_add', 'text_characters', 'json_add_text', 'p2p_discord_activity_json', 'p2p_discord_set_presence',
-           'p2p_discord_set_session', 'send_activity']
+           'p2p_discord_set_session', 'discord_close', 'discord_flush', 'discord_send', 'send_activity']
 PRESENCE = ['text_add', 'text_add_wide', 'presence_phase_seconds', 'discord_presence_level_restarted']
 
 
@@ -52,7 +53,7 @@ def test_case(case):
     (("activity->player_count <= activity->maximum_player_count", "1"), 'p2p_discord_activity_json', 'escaped'),
     (("activity->secret, 1)", "activity->secret, 0)"), 'p2p_discord_activity_json', 'host'),
     (('activity->counting_down ? "end" : "start"', '"start"'), 'p2p_discord_activity_json', 'game'),
-    (('discord.hosting && config_boolean("discord.show_server")', 'discord.hosting'), 'send_activity', 'hidden'),
+    (('discord.hosting && show_server', 'discord.hosting'), 'send_activity', 'hidden'),
     (("if (*length >= size - 1)\n\t\t\treturn 0;\n\t\tjson[(*length)++] = (char)character;",
       "json[(*length)++] = (char)character;"), 'json_add', 'fits'),
     (("moved <= TIMER_SLACK_SECONDS", "moved <= 60"), 'p2p_discord_set_presence', 'timer'),

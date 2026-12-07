@@ -64,10 +64,12 @@ static struct
 	int input_size;
 	unsigned char output[BUFFER_SIZE];
 	int output_size;
+	int output_has_visible_activity;
 
 	/* what to show: the game's presence, and an invite while hosting;
 	changed marks it for sending, which sent_time paces */
 	struct p2p_discord_activity presence;
+	int presence_shows_server;
 	int hosting;
 	char secret[P2P_DISCORD_SECRET_SIZE];
 	int player_count;
@@ -118,6 +120,7 @@ static void discord_close(void)
 	discord.ready = 0;
 	discord.input_size = 0;
 	discord.output_size = 0;
+	discord.output_has_visible_activity = 0;
 }
 
 /* what can be written now */
@@ -125,7 +128,16 @@ static void discord_flush(void)
 {
 	while (discord.handle >= 0 && discord.output_size > 0)
 	{
-		int written = posix_discord_write(discord.handle, discord.output, discord.output_size);
+		int written;
+
+		/* A partial frame cannot be retracted or replaced on the same stream. */
+		if (discord.output_has_visible_activity && !config_boolean("discord.show_server"))
+		{
+			discord_close();
+			discord.attempted = 0;
+			return;
+		}
+		written = posix_discord_write(discord.handle, discord.output, discord.output_size);
 
 		if (written < 0)
 		{
@@ -137,6 +149,7 @@ static void discord_flush(void)
 		memmove(discord.output, discord.output + written, (size_t)(discord.output_size - written));
 		discord.output_size -= written;
 	}
+	discord.output_has_visible_activity = 0;
 }
 
 static void discord_send(int opcode, const char *json, int size)
@@ -244,16 +257,21 @@ int p2p_discord_activity_json(char *json, int size, unsigned long nonce, unsigne
 	return fits ? length : 0;
 }
 
-static void send_activity(void)
+static int send_activity(void)
 {
 	struct p2p_discord_activity activity = discord.presence;
 	char json[2048];
 	int size;
+	int show_server = config_boolean("discord.show_server") != 0;
 
+	/* The game samples its lines once a second. Keep the send pending until
+	it has sampled them with the current privacy setting. */
+	if (show_server != discord.presence_shows_server)
+		return 0;
 	activity.secret[0] = 0;
 	/* (with the server hidden, discord.show_server, no invite: its party
 	would show the game's players) */
-	if (discord.hosting && config_boolean("discord.show_server"))
+	if (discord.hosting && show_server)
 	{
 		snprintf(activity.secret, sizeof(activity.secret), "%s", discord.secret);
 		/* (an invite needs a party: the tunnel's count until the game says) */
@@ -266,7 +284,12 @@ static void send_activity(void)
 	size = p2p_discord_activity_json(json, sizeof(json), ++discord.nonce, (unsigned long)posix_process_id(),
 		&activity);
 	if (size > 0)
+	{
+		if (show_server)
+			discord.output_has_visible_activity = 1;
 		discord_send(_opcode_frame, json, size);
+	}
+	return 1;
 }
 
 /* a string field's value in json, without its escapes' backslashes */
@@ -446,12 +469,12 @@ void p2p_discord_update(void)
 		return;
 	discord_read();
 	if (discord.ready && discord.changed &&
-		(!discord.sent || (unsigned int)(p2p_now() - discord.sent_time) >= (unsigned int)ACTIVITY_INTERVAL))
+		(!discord.sent || (unsigned int)(p2p_now() - discord.sent_time) >= (unsigned int)ACTIVITY_INTERVAL) &&
+		send_activity())
 	{
 		discord.changed = 0;
 		discord.sent = 1;
 		discord.sent_time = p2p_now();
-		send_activity();
 	}
 }
 
@@ -479,8 +502,8 @@ void p2p_discord_set_session(const struct XNKID *id)
 	pthread_mutex_unlock(&p2p_lock);
 }
 
-void p2p_discord_set_presence(const char *details, const char *state, int player_count, int maximum_player_count,
-	long timer_seconds, int counting_down, unsigned long long now)
+void p2p_discord_set_presence(const char *details, const char *state, int show_server, int player_count,
+	int maximum_player_count, long timer_seconds, int counting_down, unsigned long long now)
 {
 	struct p2p_discord_activity *presence = &discord.presence;
 	unsigned long long timer_time = 0;
@@ -489,12 +512,14 @@ void p2p_discord_set_presence(const char *details, const char *state, int player
 	if (timer_seconds >= 0)
 		timer_time = counting_down ? now + (unsigned long long)timer_seconds : now - (unsigned long long)timer_seconds;
 	moved = timer_time > presence->timer_time ? timer_time - presence->timer_time : presence->timer_time - timer_time;
-	if (!strcmp(presence->details, details) && !strcmp(presence->state, state) &&
+	if (discord.presence_shows_server == show_server &&
+		!strcmp(presence->details, details) && !strcmp(presence->state, state) &&
 		presence->player_count == player_count && presence->maximum_player_count == maximum_player_count &&
 		presence->counting_down == counting_down && moved <= TIMER_SLACK_SECONDS)
 	{
 		return;
 	}
+	discord.presence_shows_server = show_server;
 	snprintf(presence->details, sizeof(presence->details), "%s", details);
 	snprintf(presence->state, sizeof(presence->state), "%s", state);
 	presence->player_count = player_count;

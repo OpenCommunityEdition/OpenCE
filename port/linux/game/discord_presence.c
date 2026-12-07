@@ -359,7 +359,7 @@ void discord_presence_update(
 
 	text_filter_utf8(details);
 	text_filter_utf8(state);
-	p2p_set_presence(details, state, player_count, maximum_player_count, timer_seconds, counting_down);
+	p2p_set_presence(details, state, show_server, player_count, maximum_player_count, timer_seconds, counting_down);
 	discord_presence_globals.updated = TRUE;
 	discord_presence_globals.updated_time = now;
 

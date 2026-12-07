@@ -368,10 +368,10 @@ void p2p_discord_set_hosting(const char *secret, int player_count, int maximum_p
 	(void)secret; (void)player_count; (void)maximum_player_count;
 }
 
-void p2p_discord_set_presence(const char *details, const char *state, int player_count, int maximum_player_count,
-	long timer_seconds, int counting_down, unsigned long long now)
+void p2p_discord_set_presence(const char *details, const char *state, int show_server, int player_count,
+	int maximum_player_count, long timer_seconds, int counting_down, unsigned long long now)
 {
-	(void)details; (void)state; (void)player_count; (void)maximum_player_count;
+	(void)details; (void)state; (void)show_server; (void)player_count; (void)maximum_player_count;
 	(void)timer_seconds; (void)counting_down; (void)now;
 }
 

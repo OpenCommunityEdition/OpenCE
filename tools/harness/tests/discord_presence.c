@@ -5,10 +5,15 @@ DISCORD_PRESENCE.C (test)
 #include "harness.h"
 #include "definitions.inc"
 
+enum { BUFFER_SIZE = 16384 };
+
 static struct
 {
 	struct p2p_discord_activity presence;
 	int changed;
+	int presence_shows_server, output_has_visible_activity;
+	int handle, ready, attempted, input_size, output_size;
+	unsigned char output[BUFFER_SIZE];
 	int hosting, player_count, maximum_player_count;
 	unsigned long nonce;
 	char secret[P2P_DISCORD_SECRET_SIZE];
@@ -33,10 +38,31 @@ static int config_boolean(char const *name)
 }
 
 static char sent_activity[2048];
-static void discord_send(int opcode, const char *json, int size)
+static int write_budget = -1;
+static int bytes_written;
+static void posix_discord_close(int handle) { (void)handle; }
+#define platform_log(...) ((void)0)
+
+static int posix_discord_write(int handle, const void *buffer, int size)
 {
-	CHECK(opcode == _opcode_frame && size < (int)sizeof(sent_activity), "unexpected Discord frame");
-	memcpy(sent_activity, json, size + 1);
+	const unsigned char *frame = buffer;
+
+	(void)handle;
+	if (write_budget >= 0)
+	{
+		if (size > write_budget)
+			size = write_budget;
+		write_budget -= size;
+	}
+	else
+	{
+		CHECK(size >= 8 && size - 8 < (int)sizeof(sent_activity) && frame[0] == _opcode_frame,
+			"unexpected Discord frame");
+		memcpy(sent_activity, frame + 8, size - 8);
+		sent_activity[size - 8] = 0;
+	}
+	bytes_written += size;
+	return size;
 }
 
 static struct
@@ -142,27 +168,27 @@ int main(int argc, char **argv)
 	CASE("timer")
 	{
 		memset(&discord, 0, sizeof(discord));
-		p2p_discord_set_presence("In Menus", "", 0, 0, 10, FALSE, 1000);
+		p2p_discord_set_presence("In Menus", "", show_server, 0, 0, 10, FALSE, 1000);
 		CHECK(discord.changed && discord.presence.timer_time == 990, "started 10 seconds ago");
 		discord.changed = 0;
-		p2p_discord_set_presence("In Menus", "", 0, 0, 10, FALSE, 1000 + TIMER_SLACK_SECONDS);
+		p2p_discord_set_presence("In Menus", "", show_server, 0, 0, 10, FALSE, 1000 + TIMER_SLACK_SECONDS);
 		CHECK(!discord.changed && discord.presence.timer_time == 990, "a timer within the slack is not sent");
-		p2p_discord_set_presence("In Menus", "", 0, 0, 10, FALSE, 1000 + TIMER_SLACK_SECONDS + 1);
+		p2p_discord_set_presence("In Menus", "", show_server, 0, 0, 10, FALSE, 1000 + TIMER_SLACK_SECONDS + 1);
 		CHECK(discord.changed && discord.presence.timer_time == 994, "a timer moved further is");
 		discord.changed = 0;
-		p2p_discord_set_presence("In Menus", "", 0, 0, 120, TRUE, 1000);
+		p2p_discord_set_presence("In Menus", "", show_server, 0, 0, 120, TRUE, 1000);
 		CHECK(discord.changed && discord.presence.timer_time == 1120 && discord.presence.counting_down,
 			"counting down: its end");
 		discord.changed = 0;
-		p2p_discord_set_presence("In Menus", "", 0, 0, -1, TRUE, 1000);
+		p2p_discord_set_presence("In Menus", "", show_server, 0, 0, -1, TRUE, 1000);
 		CHECK(discord.changed && !discord.presence.timer_time, "no timer");
 		discord.changed = 0;
-		p2p_discord_set_presence("In Menus", "", 0, 0, -1, TRUE, 5000);
+		p2p_discord_set_presence("In Menus", "", show_server, 0, 0, -1, TRUE, 5000);
 		CHECK(!discord.changed, "still none");
-		p2p_discord_set_presence("In Menus", "", 1, 16, -1, TRUE, 5000);
+		p2p_discord_set_presence("In Menus", "", show_server, 1, 16, -1, TRUE, 5000);
 		CHECK(discord.changed, "the players changed");
 		discord.changed = 0;
-		p2p_discord_set_presence("In Lobby", "", 1, 16, -1, TRUE, 5000);
+		p2p_discord_set_presence("In Lobby", "", show_server, 1, 16, -1, TRUE, 5000);
 		CHECK(discord.changed && !strcmp(discord.presence.details, "In Lobby"), "a line changed");
 	}
 	CASE("session")
@@ -170,7 +196,7 @@ int main(int argc, char **argv)
 		XNKID id = { { 0, 1, 2, 3, 4, 5, 6, 7 } };
 		XNKEY key = { { 0 } };
 
-		p2p_discord_set_presence("In Lobby", "Team Slayer", 2, 16, -1, FALSE, 1000);
+		p2p_discord_set_presence("In Lobby", "Team Slayer", show_server, 2, 16, -1, FALSE, 1000);
 		XNetRegisterKey(&id, &key);
 		discord.hosting = 1;
 		strcpy(discord.secret, "test-invite");
@@ -198,7 +224,7 @@ int main(int argc, char **argv)
 		XNKEY key = { { 0 } };
 
 		/* (the game's presence shows no players with the server hidden) */
-		p2p_discord_set_presence("Team Slayer on Blood Gulch", "Multiplayer", 0, 0, -1, FALSE, 1000);
+		p2p_discord_set_presence("Team Slayer on Blood Gulch", "Multiplayer", show_server, 0, 0, -1, FALSE, 1000);
 		XNetRegisterKey(&id, &key);
 		discord.hosting = 1;
 		discord.player_count = 3;
@@ -207,12 +233,50 @@ int main(int argc, char **argv)
 		send_activity();
 		CHECK(strstr(sent_activity, "\"join\":\"test-invite\"") && strstr(sent_activity, "\"size\":[3,16]"),
 			"shown: the host's invite, with the tunnel's players");
+		discord.changed = 0;
 		show_server = 0;
+		p2p_discord_set_presence("Team Slayer on Blood Gulch", "Multiplayer", show_server, 0, 0, -1, FALSE, 1001);
+		CHECK(discord.changed, "changing visibility schedules a send even when the sampled lines match");
 		send_activity();
 		CHECK(!strstr(sent_activity, "\"party\"") && !strstr(sent_activity, "\"secrets\"") &&
 			!strstr(sent_activity, "test-invite") && strstr(sent_activity, "\"state\":\"Multiplayer\""),
 			"hidden: no party and no invite, the lines kept");
 		show_server = 1;
+	}
+	if (!strcmp(case_name, "host-opt-out") || !strcmp(case_name, "guest-opt-out"))
+	{
+		XNKID id = { { 0, 1, 2, 3, 4, 5, 6, 7 } };
+		XNKEY key = { { 0 } };
+
+		XNetRegisterKey(&id, &key);
+		discord.hosting = !strcmp(case_name, "host-opt-out");
+		strcpy(discord.secret, "test-invite");
+		p2p_discord_set_presence("Slayer on Blood Gulch", "Review Server", show_server, 3, 16, -1, FALSE, 1000);
+		send_activity();
+		CHECK(strstr(sent_activity, "Review Server") && strstr(sent_activity, "\"size\":[3,16]"),
+			"the visible sample includes the server and party");
+
+		show_server = 0;
+		sent_activity[0] = 0;
+		send_activity();
+		CHECK(!sent_activity[0], "discard the visible sample if Discord is ready before the next game update");
+		p2p_discord_set_presence("Slayer on Blood Gulch", "Multiplayer", show_server, 0, 0, -1, FALSE, 1001);
+		send_activity();
+		CHECK(strstr(sent_activity, "\"state\":\"Multiplayer\"") && !strstr(sent_activity, "Review Server") &&
+			!strstr(sent_activity, "\"party\"") && !strstr(sent_activity, "\"secrets\""),
+			"send the fresh hidden activity without the server, party or invite");
+	}
+	CASE("queued-opt-out")
+	{
+		p2p_discord_set_presence("In Lobby", "Review Server", show_server, 3, 16, -1, FALSE, 1000);
+		write_budget = 4;
+		send_activity();
+		CHECK(bytes_written == 4 && discord.output_size > 0, "part of the visible frame should be queued");
+		show_server = 0;
+		write_budget = BUFFER_SIZE;
+		discord_flush();
+		CHECK(bytes_written == 4 && discord.handle < 0 && !discord.output_size,
+			"drop the partial frame without writing any more of it");
 	}
 	CASE("restart")
 	{

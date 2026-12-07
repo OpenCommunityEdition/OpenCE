@@ -107,8 +107,8 @@ enum
 {
 	P2P_PRESENCE_TEXT_SIZE = 128,
 };
-void p2p_set_presence(const char *details, const char *state, int player_count, int maximum_player_count,
-	long timer_seconds, int counting_down);
+void p2p_set_presence(const char *details, const char *state, int show_server, int player_count,
+	int maximum_player_count, long timer_seconds, int counting_down);
 
 /* ---- the server browser's public games (p2p_lobby.c) */
 
