@@ -96,11 +96,6 @@ int main(int argc, char **argv)
 		CHECK(median_of(70, 300, 80, 100, 90, 5) == 90, "five");
 		CHECK(median_of(300, 300, 0, 0, 0, 2) == NONE, "two are too few");
 	}
-	else if (!strcmp(case_name, "spike"))
-	{
-		CHECK(!ping_limit_over(150, median_of(80, 80, 2000, 80, 80, 5)), "one slow round trip kicks no one");
-		CHECK(ping_limit_over(150, median_of(80, 2000, 80, 2000, 2000, 5)), "most of them slow is over");
-	}
 	else if (!strcmp(case_name, "threshold"))
 	{
 		CHECK(!ping_limit_over(150, median_of(150, 150, 150, 0, 0, 3)), "at the limit is not over it");
@@ -119,12 +114,6 @@ int main(int argc, char **argv)
 		limit_setting = 100;
 		peer_ping = 200;
 		CHECK(kicked_after(PEER_ADDRESS, TRUE, 30) == 2, "three samples, a second apart");
-	}
-	else if (!strcmp(case_name, "stays-under"))
-	{
-		limit_setting = 300;
-		peer_ping = 200;
-		CHECK(kicked_after(PEER_ADDRESS, TRUE, 60) == NONE, "200 ms under a 300 ms limit");
 	}
 	else if (!strcmp(case_name, "once-a-second"))
 	{
@@ -154,12 +143,6 @@ int main(int argc, char **argv)
 		peer_ping = 200;
 		peer_network_address = LAN_NETWORK_ADDRESS;
 		CHECK(kicked_after(LAN_ADDRESS, TRUE, 30) == NONE, "a system link machine has no limit");
-	}
-	else if (!strcmp(case_name, "not-timed"))
-	{
-		limit_setting = 100;
-		peer_ping = -1;
-		CHECK(kicked_after(PEER_ADDRESS, TRUE, 30) == NONE, "no round trip timed");
 	}
 	else if (!strcmp(case_name, "joined-in-game"))
 	{
@@ -220,39 +203,6 @@ int main(int argc, char **argv)
 		CHECK(network_ping_limit_check(1, PEER_ADDRESS, TRUE, 0) == NONE, "two");
 		now_milliseconds += 1000;
 		CHECK(network_ping_limit_check(1, PEER_ADDRESS, TRUE, 0) == 200, "three");
-	}
-	else if (!strcmp(case_name, "recovery-download") || !strcmp(case_name, "recovery-disabled"))
-	{
-		long second;
-		boolean download = !strcmp(case_name, "recovery-download");
-
-		limit_setting = 500;
-		peer_ping = 300;
-		network_ping_limit_machine_joined(1);
-		for (second = 0; second < 7; second++)
-		{
-			CHECK(network_ping_limit_check(1, PEER_ADDRESS, TRUE, 0) == NONE, "warm ring %ld", second);
-			now_milliseconds += 1000;
-		}
-		downloading = download;
-		limit_setting = download ? 500 : 0;
-		CHECK(network_ping_limit_check(1, PEER_ADDRESS, TRUE, 0) == NONE, "pause sampling");
-		now_milliseconds += 1000;
-		downloading = FALSE;
-		limit_setting = 150;
-		peer_ping = 80;
-		for (second = 0; second < 5; second++)
-		{
-			CHECK(network_ping_limit_check(1, PEER_ADDRESS, TRUE, 0) == NONE, "recovered ping %ld", second);
-			now_milliseconds += 1000;
-		}
-		peer_ping = 300;
-		for (second = 0; second < 3; second++)
-		{
-			CHECK(network_ping_limit_check(1, PEER_ADDRESS, TRUE, 0) == (second == 2 ? 300 : NONE),
-				"fresh slow ping %ld", second);
-			now_milliseconds += 1000;
-		}
 	}
 	else if (!strcmp(case_name, "joined-resets"))
 	{

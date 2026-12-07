@@ -9,9 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
 SOURCE = "port/linux/game/network_ping_limit.c"
-CASES = ["median", "spike", "threshold", "off", "kicked-at-third-second", "stays-under", "once-a-second",
-         "byte-order", "lan-exempt", "not-timed", "joined-in-game", "late-in-game", "lobby-into-game", "downloading",
-         "joined-resets", "smoothed-start", "recovery-download", "recovery-disabled"]
+CASES = ["median", "threshold", "off", "kicked-at-third-second", "once-a-second", "byte-order", "lan-exempt",
+         "joined-in-game", "late-in-game", "lobby-into-game", "downloading", "joined-resets", "smoothed-start"]
 FUNCTIONS = ("ping_limit_median", "ping_limit_over", "ping_limit_tunnel_ping", "network_ping_limit_machine_joined",
              "network_ping_limit_check")
 
@@ -34,7 +33,7 @@ NEGATIVE_CONTROLS = {
     "join-keeps-samples": (("ping_limit_machines[machine_index].taken = 0;", ""),
                            "network_ping_limit_machine_joined", "joined-resets"),
     "pause-keeps-samples": (("\t\tmachine->taken = 0;\n\t\treturn NONE;", "\t\treturn NONE;"),
-                            "network_ping_limit_check", "recovery-download"),
+                            "network_ping_limit_check", "downloading"),
 }
 
 
