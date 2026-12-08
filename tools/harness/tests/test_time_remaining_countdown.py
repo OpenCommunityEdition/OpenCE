@@ -1,6 +1,6 @@
 """Halo PC's countdown of a time limit's end (display.time_remaining, each player's own; on by default by the
-project's choice, though the Xbox game had no time limit): each local player's HUD messages get "5:00 Remaining",
-"2:00 Remaining", "1:00 Remaining" and " :30 Remaining", then " :05 Remaining" to " :01 Remaining", each when that much time is left to
+project's choice, though the Xbox game had no time limit): each local player's HUD messages get "20:00 Remaining",
+"15:00 Remaining", "10:00 Remaining", "5:00 Remaining", "2:00 Remaining", "1:00 Remaining" and " :30 Remaining", then " :05 Remaining" to " :01 Remaining", each when that much time is left to
 the tick, from the game time the machine has, so a client counts as the host does, also stepping several ticks at
 once, joining during the countdown or playing Infection's round. A line whose time had passed when the game was first
 seen is not shown. Nothing with the setting off, without a time limit, or once the game is over."""
@@ -12,7 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 
-CASES = ['counts-down', 'setting-off', 'no-time-limit', 'longer-game', 'client-steps', 'joined-late',
+CASES = ['counts-down', 'setting-off', 'no-time-limit', 'longer-game', 'long-game', 'client-steps', 'joined-late',
          'game-over-early', 'next-game', 'infection', 'no-strings']
 
 
@@ -49,6 +49,10 @@ def test_case(case):
     ('longer-game', (' || second == 5 * 60', '')),
     # (no two minutes' line)
     ('longer-game', (' || second == 2 * 60', '')),
+    # (no ten, fifteen or twenty minutes' line)
+    ('long-game', ('second == 10 * 60 || ', '')),
+    ('long-game', (' || second == 15 * 60', '')),
+    ('long-game', (' || second == 20 * 60', '')),
     # (no thirty seconds' line)
     ('counts-down', ('second == 30 || ', '')),
     # (the first second seen printed: a late joiner's line out of step)

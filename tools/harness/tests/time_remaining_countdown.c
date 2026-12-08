@@ -5,7 +5,7 @@
 
 /* game_engine.c's countdown of a time limit's end
 (game_engine_update_time_remaining): each local player's HUD messages get
-5:00, 2:00, 1:00 and :30, then a line a second from :05, from the game time this
+20:00, 15:00, 10:00, 5:00, 2:00, 1:00 and :30, then a line a second from :05, from the game time this
 machine has, as the player's setting says */
 
 #define TICKS_PER_SECOND 30
@@ -179,6 +179,7 @@ static void check_lines(short local_player_index, long end_ticks, long const *se
 static long const last_five[] = { 5, 4, 3, 2, 1 };
 static long const from_thirty[] = { 30, 5, 4, 3, 2, 1 };
 static long const from_five_minutes[] = { 300, 120, 60, 30, 5, 4, 3, 2, 1 };
+static long const from_twenty_minutes[] = { 1200, 900, 600, 300, 120, 60, 30, 5, 4, 3, 2, 1 };
 
 int main(int argc, char **argv)
 {
@@ -223,6 +224,14 @@ int main(int argc, char **argv)
 		add(0);
 		play(0, 18000, 1);
 		check_lines(0, 18000, from_five_minutes, 9);
+	}
+	CASE("long-game")
+	{
+		/* a thirty-minute game: 20:00, 15:00 and 10:00 too */
+		options.time_limit = 30;
+		add(0);
+		play(0, 54000, 1);
+		check_lines(0, 54000, from_twenty_minutes, 12);
 	}
 	CASE("client-steps")
 	{
