@@ -107,6 +107,13 @@ static void mcc_load_network_peer_left(long machine_index) { (void)machine_index
 static int mcc_load_network_host_waiting(long machine_index) { (void)machine_index; return 0; }
 
 static void network_event(char const *text, ...) { (void)text; }
+/* (a player's game: a dedicated server's loading times are not logged) */
+static int halo_server_mode(void) { return 0; }
+static void server_director_machine_loaded(long machine_index, boolean local, long still_loading)
+{
+	(void)machine_index; (void)local; (void)still_loading;
+}
+static void server_director_machine_load_timed_out(long machine_index) { (void)machine_index; }
 static boolean wide_to_ascii(unsigned short const *wide, char *ascii, long size)
 {
 	(void)wide;

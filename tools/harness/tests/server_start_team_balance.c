@@ -77,6 +77,9 @@ static boolean map_share_machine_needs_map(long machine_index)
 }
 
 static void network_event(char const *text, ...) { (void)text; }
+/* (a player's game: a dedicated server's loading times are not logged) */
+static int halo_server_mode(void) { return 0; }
+static void server_director_loading_started(void) { }
 static int mcc_ui_network_map_pending(struct network_game_server *s) { (void)s; return 0; }
 static void network_game_port_vehicle_riding_start(struct network_game *game) { (void)game; }
 static void mcc_load_network_start(struct network_game *game) { (void)game; }
