@@ -328,6 +328,8 @@ static const struct config_setting config_settings[] =
 		"Gulch's base) stay apart at any distance in place of flickering\n"
 		"through each other. false: 24 bits, as the Xbox's. Taken up when the\n"
 		"game starts." },
+	{ "display.bloom", _config_boolean, "false", "HALO_BLOOM", _environment_value, _platform_all,
+		"Give bright parts of the 3D view a soft glow when rendering in SDR." },
 	{ "display.hdr", _config_boolean, "false", "HALO_HDR", _environment_value, _platform_all,
 		"Draw the 3D view into a floating-point back buffer, which keeps what\n"
 		"the game's additive effects (explosions, plasma, lights, the sun's\n"

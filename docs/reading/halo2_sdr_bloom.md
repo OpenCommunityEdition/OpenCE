@@ -1,7 +1,26 @@
 # Halo 2 SDR bloom references
 
-These three gameplay shots are the visual references for optional SDR bloom in
-OpenCE. ToughGamingGuy identifies the source for both recordings as an original
+Use Halo 2 Reformation in MCC Classic graphics as the primary SDR tuning
+reference. For a repeatable comparison, capture a steady fixture, moving
+plasma and a daylight exterior at a known resolution and brightness, with
+HDR disabled. Keep the unscaled frames alongside the clip. The mod author's
+[trailer](https://www.youtube.com/watch?v=NQMqU7pWiTU) identifies the
+[Workshop release](https://steamcommunity.com/sharedfiles/filedetails/?id=3361280895).
+
+## Milestones
+
+| Milestone | Work | Completion check | Status |
+| --- | --- | --- | --- |
+| 1. Pin the SDR references | Capture a steady fixture, blue rifle and green pistol fire, and a daylight exterior in Reformation Classic. Record the mod version, brightness, resolution and timestamps. | A reviewer can replay the same shots and step through the projectiles at native resolution. Use original Xbox footage to cross-check the overall look. | Xbox shots pinned. Matched Reformation clips pending. |
+| 2. Put the candidate in the renderer | Apply bloom to each SDR world view before the HUD. Capture the same moving bolt immediately before and after the pass. | Compare consecutive frames with anti-aliasing off and with 4× MSAA. Identify any gaps in the halo and whether the candidate predicts them. | Implemented and tested on Windows. The blue rifle bolt kept its fringe. The green pistol bolt usually produced none. |
+| 3. Tune the SDR preset | Match the fixture fringe, projectile colour and falloff against Reformation. Use pale outdoor surfaces to check for lost detail. | One preset reproduces the observed differences between sources, preserves bright surface detail and gives repeatable results in motion. | Pending the reference clips. |
+| 4. Add the player control | Expose Bloom in the Dynamic Lighting submenu. Keep it off by default and independent of dynamic light emitters. | Toggle it in game, restart, verify persistence and compare the world and HUD with it on and off. | The renderer has a config switch. Menu work is pending. |
+| 5. Validate cost and compatibility | Compare bloom off and on at original and native resolutions, in split-screen and across supported platforms. | Check view boundaries, sustained frame rate, time below target and the most demanding minute. Record platform and hardware coverage. | Windows, Android and web builds passed. Windows has the first runtime comparison. |
+
+## Original Xbox cross-check
+
+These three shots document the appearance on the original console.
+ToughGamingGuy identifies the source for both recordings as an original
 Xbox connected through an AV-to-HDMI converter to an Elgato HD60. The first
 video includes The Armory before Cairo Station. Times below are relative to
 each linked video.
@@ -45,5 +64,21 @@ Across the outdoor crop, the broad trial (threshold ramp 0.62–0.92, blur
 0.016 of view height, additive strength 0.42) newly clipped 32.21% of the
 pixels. A pixel counted if every input channel was below 255 and at least
 one output channel reached 255. The candidate newly clipped none. This measures
-clipping in one CE image. Moving plasma, independent player views and the
-cost of the filter still need an in-engine comparison.
+clipping in one CE image.
+
+## First in-game motion comparison
+
+The Windows test used a fixed camera on Blood Gulch at 640×480 in SDR. A
+test build launched ordinary plasma rifle and pistol projectiles across the
+view. Each pair of frames records the scene immediately before and after the
+bloom pass on the same draw. A pre-shot pair identifies glow already present
+in the background.
+
+The blue bolt added a measurable fringe on all ten frames of its crossing
+with anti-aliasing off and on all twelve with 4× MSAA. Its brightness varied
+as it moved. With either setting the green bolt usually added zero in the
+surrounding fringe at 8-bit precision. An independent evaluation of the
+candidate on the captured source frames agreed with the renderer to within
+one channel value across the projectile strip with anti-aliasing off, and
+two with 4× MSAA. The pistol result is consistent with the current filter.
+Compare it with Reformation before changing the threshold.

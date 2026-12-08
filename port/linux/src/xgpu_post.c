@@ -63,6 +63,9 @@ enum
 	_post_program_present,
 	_post_program_fill,
 	_post_program_shadow_blur,
+	_post_program_bloom_extract,
+	_post_program_bloom_blur,
+	_post_program_bloom_composite,
 	NUMBER_OF_POST_PROGRAMS
 };
 
@@ -74,6 +77,7 @@ enum
 	_post_set_hdr,
 	_post_set_fill,
 	_post_set_shadow_blur,
+	_post_set_bloom,
 	NUMBER_OF_POST_SETS
 };
 
@@ -107,6 +111,8 @@ and black past the map's edges, as the game's blur reads */
 	GLuint shadow_textures[4], shadow_framebuffers[4];
 	unsigned long shadow_widths[4];
 	GLuint shadow_sampler;
+	GLuint bloom_textures[2], bloom_framebuffers[2];
+	GLsizei bloom_width, bloom_height;
 	/* linear and clamped, as FXAA and SMAA sample */
 	GLuint sampler;
 	/* no attributes: the triangle comes from gl_VertexID */
@@ -498,6 +504,50 @@ static const char *const smaa_mains[] =
 };
 #endif
 
+static const char *const bloom_sources[] =
+{
+	/* threshold each source texel before averaging so that moving highlights
+	smaller than a downsampled pixel still contribute */
+	"uniform sampler2D color_texture;\n"
+	"uniform vec4 metrics;\n"
+	"out vec4 result;\n"
+	"void main() {\n"
+	"    ivec2 start = ivec2(metrics.xy) + 4 * ivec2(gl_FragCoord.xy);\n"
+	"    vec3 sum = vec3(0.0);\n"
+	"    for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {\n"
+	"        ivec2 pixel = min(start + ivec2(x, y), ivec2(metrics.zw) - 1);\n"
+	"        vec3 c = texelFetch(color_texture, pixel, 0).rgb;\n"
+	"        sum += c * smoothstep(0.78, 0.98, max(c.r, max(c.g, c.b)));\n"
+	"    }\n"
+	"    result = vec4(sum / 16.0, 1.0);\n"
+	"}\n",
+	"uniform sampler2D color_texture;\n"
+	"uniform vec4 metrics;\n"
+	"out vec4 result;\n"
+	"void main() {\n"
+	"    ivec2 p = ivec2(gl_FragCoord.xy), step_texel = ivec2(metrics.xy);\n"
+	"    ivec2 last = ivec2(metrics.zw) - 1;\n"
+	"    float sigma = 0.008 * metrics.w;\n"
+	"    vec3 sum = texelFetch(color_texture, p, 0).rgb;\n"
+	"    float total = 1.0;\n"
+	"    for (int i = 1; i <= int(ceil(3.0 * sigma)); ++i) {\n"
+	"        float d = float(i) / sigma;\n"
+	"        float w = exp(-0.5 * d * d);\n"
+	"        sum += w * (texelFetch(color_texture, max(p - i * step_texel, ivec2(0)), 0).rgb\n"
+	"                  + texelFetch(color_texture, min(p + i * step_texel, last), 0).rgb);\n"
+	"        total += 2.0 * w;\n"
+	"    }\n"
+	"    result = vec4(sum / total, 1.0);\n"
+	"}\n",
+	"uniform sampler2D color_texture;\n"
+	"uniform vec4 metrics;\n"
+	"out vec4 result;\n"
+	"void main() {\n"
+	"    vec2 p = clamp((gl_FragCoord.xy - metrics.xy) * 0.25, vec2(0.5), metrics.zw - 0.5);\n"
+	"    result = vec4(0.30 * texture(color_texture, p / vec2(textureSize(color_texture, 0))).rgb, 1.0);\n"
+	"}\n"
+};
+
 /* a program, its samplers given their texture units; 0 if it does not
 build */
 static GLuint program_build(int which)
@@ -505,7 +555,8 @@ static GLuint program_build(int which)
 	static const char *const names[NUMBER_OF_POST_PROGRAMS] =
 	{
 		"FXAA", "SMAA edge detection", "SMAA blending weight", "SMAA neighborhood blending",
-		"HDR tone mapping", "HDR presentation", "HDR calibration", "shadow blur"
+		"HDR tone mapping", "HDR presentation", "HDR calibration", "shadow blur",
+		"bloom highlights", "bloom blur", "bloom composite"
 	};
 	static const struct
 	{
@@ -548,6 +599,8 @@ static GLuint program_build(int which)
 	{
 		xgpu_text_append(&text, "%s", shadow_blur_source);
 	}
+	else if (which >= _post_program_bloom_extract && which <= _post_program_bloom_composite)
+		xgpu_text_append(&text, "%s", bloom_sources[which - _post_program_bloom_extract]);
 #ifndef HALO_GLES
 	else if (xgpu_smaa_shader_size)
 	{
@@ -808,6 +861,75 @@ BOOL xgpu_post_prepare(BOOL smaa)
 BOOL xgpu_post_prepare_hdr(void)
 {
 	return programs_prepare(_post_set_hdr, _post_program_tone_map, _post_program_present);
+}
+
+BOOL xgpu_post_prepare_bloom(void)
+{
+	return programs_prepare(_post_set_bloom, _post_program_bloom_extract, _post_program_bloom_composite);
+}
+
+static void bloom_draw(int which, GLuint texture, GLuint framebuffer, float x, float y, float z, float w)
+{
+	float metrics[4] = { x, y, z, w };
+
+	glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+	texture_bind(0, texture);
+	glUseProgram(post.programs[which]);
+	glUniform4fv(post.metrics[which], 1, metrics);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, GLsizei height, const GLint corners[4])
+{
+	GLsizei across = (corners[2] - corners[0] + 3) / 4;
+	GLsizei down = (corners[3] - corners[1] + 3) / 4;
+	int i;
+
+	if (post.failed[_post_set_bloom])
+		return FALSE;
+	if (corners[2] <= corners[0] || corners[3] <= corners[1])
+		return TRUE;
+	/* size the scratch textures to the back buffer once for all the player views */
+	width = (width + 3) / 4;
+	height = (height + 3) / 4;
+	if (width != post.bloom_width || height != post.bloom_height)
+	{
+		glDeleteFramebuffers(2, post.bloom_framebuffers);
+		glDeleteTextures(2, post.bloom_textures);
+		post.bloom_framebuffers[0] = post.bloom_framebuffers[1] = 0;
+		post.bloom_textures[0] = post.bloom_textures[1] = 0;
+		for (i = 0; i < 2; i++)
+		{
+			post.bloom_textures[i] = texture_new(GL_RGBA8, width, height, GL_RGBA, NULL);
+			post.bloom_framebuffers[i] = framebuffer_new(post.bloom_textures[i]);
+			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+			{
+				platform_log("bloom: cannot allocate %dx%d render target", width, height);
+				glDeleteFramebuffers(2, post.bloom_framebuffers);
+				glDeleteTextures(2, post.bloom_textures);
+				post.failed[_post_set_bloom] = TRUE;
+				return FALSE;
+			}
+		}
+		post.bloom_width = width;
+		post.bloom_height = height;
+	}
+	pass_state();
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+	glViewport(0, 0, across, down);
+	bloom_draw(_post_program_bloom_extract, source_texture, post.bloom_framebuffers[0],
+		corners[0], corners[1], corners[2], corners[3]);
+	bloom_draw(_post_program_bloom_blur, post.bloom_textures[0], post.bloom_framebuffers[1], 1, 0, across, down);
+	bloom_draw(_post_program_bloom_blur, post.bloom_textures[1], post.bloom_framebuffers[0], 0, 1, across, down);
+	/* the light uses each channel's remaining SDR headroom; blending into
+	the original target also preserves the individual samples with MSAA */
+	glViewport(corners[0], corners[1], corners[2] - corners[0], corners[3] - corners[1]);
+	glEnable(GL_BLEND);
+	glBlendEquation(GL_FUNC_ADD);
+	glBlendFunc(GL_ONE_MINUS_DST_COLOR, GL_ONE);
+	bloom_draw(_post_program_bloom_composite, post.bloom_textures[0], destination, corners[0], corners[1], across, down);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	return TRUE;
 }
 
 BOOL xgpu_post_anti_alias(BOOL smaa, GLuint framebuffer, GLenum format, unsigned long width,

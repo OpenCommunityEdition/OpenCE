@@ -371,6 +371,8 @@ struct xgpu_tone_mapping
 /* the tone mapping and presentation programs made now; FALSE if they
 cannot be (once FALSE, it stays so) */
 BOOL xgpu_post_prepare_hdr(void);
+BOOL xgpu_post_prepare_bloom(void);
+BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, GLsizei height, const GLint corners[4]);
 
 /* tone maps the corners (as xgpu_post_anti_alias's) of a GL_RGBA16F target:
 reads its pixels from source_texture (source is its framebuffer), writes the
