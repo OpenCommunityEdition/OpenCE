@@ -36,7 +36,7 @@ static int people_count;
 static struct data_array *player_data;
 static struct game_variant_options options;
 static long now_ticks;
-/* (display.time_remaining on, as each case but setting-off has it) */
+/* (display.time_remaining's default: on) */
 static boolean infection, setting = TRUE, string_list_loaded = TRUE;
 static long infection_ticks;
 

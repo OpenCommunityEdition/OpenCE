@@ -1,5 +1,5 @@
-"""Halo PC's countdown of a time limit's end (display.time_remaining, each player's own; off by default, as the
-Xbox game had no time limit): each local player's HUD messages get "5:00 Remaining",
+"""Halo PC's countdown of a time limit's end (display.time_remaining, each player's own; on by default by the
+project's choice, though the Xbox game had no time limit): each local player's HUD messages get "5:00 Remaining",
 "1:00 Remaining" and " :30 Remaining", then " :10 Remaining" to " :01 Remaining", each when that much time is left to
 the tick, from the game time the machine has, so a client counts as the host does, also stepping several ticks at
 once, joining during the countdown or playing Infection's round. A line whose time had passed when the game was first

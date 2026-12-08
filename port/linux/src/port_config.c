@@ -258,8 +258,8 @@ static const struct config_setting config_settings[] =
 		"clock." },
 	/* port: Halo PC's countdown of a time limit's end, which the Xbox game
 	had not (it had no time limit): game_engine.c's
-	game_engine_update_time_remaining. Off by default: the stock game's */
-	{ "display.time_remaining", _config_boolean, "false", "HALO_TIME_REMAINING", _environment_value, _platform_all,
+	game_engine_update_time_remaining. On by default: the project's choice */
+	{ "display.time_remaining", _config_boolean, "true", "HALO_TIME_REMAINING", _environment_value, _platform_all,
 		"In a multiplayer game with a time limit, count down its end in the HUD's\n"
 		"messages, as Halo PC does: \"5:00 Remaining\", \"1:00 Remaining\", \" :30\n"
 		"Remaining\", then \" :10 Remaining\" to \" :01 Remaining\", a line each\n"

@@ -4950,7 +4950,7 @@ static void game_engine_update_vehicle_respawn(
 }
 
 /* port: Halo PC's countdown of a time limit's end, as display.time_remaining
-says (off by default: the Xbox game had no time limit). Each local player's
+says (on by default; the Xbox game had no time limit). Each local player's
 HUD messages get a line when five minutes, one minute and thirty seconds are
 left, then at each whole second from GAME_ENGINE_TIME_REMAINING_SECONDS down
 to one, " :05 Remaining": the game's time string and multiplayer_game_text's
