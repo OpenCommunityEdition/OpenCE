@@ -192,6 +192,11 @@ static struct
 	char const *leave_reasons[MAXIMUM_MACHINES];
 	real leave_reason_seconds[MAXIMUM_MACHINES];
 	long long seen_joined[MAXIMUM_SLOTS];
+	/* the machines' loading: when the game's start was sent (0: none waited
+	for), and the slowest machine so far */
+	long long loading_started;
+	real loading_slowest;
+	long loading_slowest_machine;
 	real motd_waits[MAXIMUM_SLOTS];
 	boolean motd_sent[MAXIMUM_SLOTS];
 	char invite[P2P_LISTING_INVITE_SIZE];
@@ -2393,6 +2398,93 @@ void server_update(
 	}
 }
 
+/* ---------- the machines' loading */
+
+/* the machine's players' names, ", " between them, into text ("machine
+<n>" when it has none) */
+static void server_machine_player_names(
+	long machine_index,
+	char *text,
+	long size)
+{
+	struct network_game *game = server_game();
+	long slot;
+	long length = 0;
+
+	text[0] = 0;
+	for (slot = 0; game && slot < MAXIMUM_SLOTS && length < size; slot++)
+	{
+		char name[16];
+
+		if (!network_player_is_valid(&game->players[slot]) || game->players[slot].machine_index != machine_index)
+			continue;
+		server_status_player_name(slot, name, sizeof(name));
+		length += snprintf(text + length, (size_t)(size - length), "%s%s", length ? ", " : "", name);
+	}
+	if (!text[0])
+		snprintf(text, (size_t)size, "machine %ld", machine_index);
+}
+
+void server_director_loading_started(void)
+{
+	server.loading_started = posix_server_unix_milliseconds();
+	server.loading_slowest = 0;
+	server.loading_slowest_machine = NONE;
+}
+
+static real server_loading_seconds(void)
+{
+	return server.loading_started ? (real)(posix_server_unix_milliseconds() - server.loading_started) / 1000.0f :
+		0.0f;
+}
+
+void server_director_machine_loaded(
+	long machine_index,
+	boolean local,
+	long still_loading)
+{
+	char names[128];
+	real seconds = server_loading_seconds();
+
+	if (local)
+	{
+		server_log(_server_log_info, "game", "the server loaded the map in %.1f s%s", seconds,
+			still_loading ? "" : ", the last");
+		return;
+	}
+	server_machine_player_names(machine_index, names, sizeof(names));
+	server_log(_server_log_info, "game", "%s (machine %ld) loaded the map in %.1f s%s", names, machine_index,
+		seconds, still_loading ? "" : ", the last");
+	if (seconds >= server.loading_slowest)
+	{
+		server.loading_slowest = seconds;
+		server.loading_slowest_machine = machine_index;
+	}
+}
+
+void server_director_machines_loaded(void)
+{
+	char names[128] = "";
+
+	if (!server.loading_started)
+		return;
+	if (server.loading_slowest_machine != NONE)
+		server_machine_player_names(server.loading_slowest_machine, names, sizeof(names));
+	server_log(_server_log_info, "game", "the machines' loading took %.1f s%s%s%s", server_loading_seconds(),
+		names[0] ? " (the slowest: " : "", names, names[0] ? ")" : "");
+	server.loading_started = 0;
+}
+
+void server_director_machine_load_timed_out(
+	long machine_index)
+{
+	char names[128];
+
+	server_machine_player_names(machine_index, names, sizeof(names));
+	server_log(_server_log_warning, "game", "%s (machine %ld) had not loaded the map after %.1f s: left out of the game",
+		names, machine_index, server_loading_seconds());
+}
+
 #else
 
 void server_update(boolean main_menu_loaded, real seconds)
@@ -2431,6 +2523,22 @@ boolean server_director_end_game(short reason, boolean skip_postgame)
 }
 
 void server_director_player_removed(long machine_index, char const *reason)
+{
+}
+
+void server_director_loading_started(void)
+{
+}
+
+void server_director_machine_loaded(long machine_index, boolean local, long still_loading)
+{
+}
+
+void server_director_machines_loaded(void)
+{
+}
+
+void server_director_machine_load_timed_out(long machine_index)
 {
 }
 
