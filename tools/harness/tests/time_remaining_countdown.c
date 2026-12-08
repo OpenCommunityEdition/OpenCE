@@ -5,7 +5,7 @@
 
 /* game_engine.c's countdown of a time limit's end
 (game_engine_update_time_remaining): each local player's HUD messages get
-5:00, 1:00 and :30, then a line a second from :10, from the game time this
+5:00, 2:00, 1:00 and :30, then a line a second from :05, from the game time this
 machine has, as the player's setting says */
 
 #define TICKS_PER_SECOND 30
@@ -175,10 +175,10 @@ static void check_lines(short local_player_index, long end_ticks, long const *se
 	CHECK(found == count, "local player %d got %d lines, not %d", local_player_index, found, count);
 }
 
-/* the last ten seconds, then the minutes' lines a game is long enough for */
-static long const last_ten[] = { 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 };
-static long const from_thirty[] = { 30, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 };
-static long const from_five_minutes[] = { 300, 60, 30, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1 };
+/* the last five seconds, then the lines a game is long enough for */
+static long const last_five[] = { 5, 4, 3, 2, 1 };
+static long const from_thirty[] = { 30, 5, 4, 3, 2, 1 };
+static long const from_five_minutes[] = { 300, 120, 60, 30, 5, 4, 3, 2, 1 };
 
 int main(int argc, char **argv)
 {
@@ -196,9 +196,9 @@ int main(int argc, char **argv)
 		add(NONE);
 		add(1);
 		play(0, 1800, 1);
-		check_lines(0, 1800, from_thirty, 11);
-		check_lines(1, 1800, from_thirty, 11);
-		CHECK(line_count == 22, "%d lines", line_count);
+		check_lines(0, 1800, from_thirty, 6);
+		check_lines(1, 1800, from_thirty, 6);
+		CHECK(line_count == 12, "%d lines", line_count);
 	}
 	CASE("setting-off")
 	{
@@ -217,11 +217,12 @@ int main(int argc, char **argv)
 	}
 	CASE("longer-game")
 	{
-		/* a ten-minute game: 5:00, 1:00, :30, then its last ten seconds */
+		/* a ten-minute game: 5:00, 2:00, 1:00, :30, then its last five
+		seconds */
 		options.time_limit = 10;
 		add(0);
 		play(0, 18000, 1);
-		check_lines(0, 18000, from_five_minutes, 13);
+		check_lines(0, 18000, from_five_minutes, 9);
 	}
 	CASE("client-steps")
 	{
@@ -229,26 +230,26 @@ int main(int argc, char **argv)
 		though not always on its second's own tick */
 		add(0);
 		play(0, 1800, 3);
-		CHECK(line_count == 11, "%d lines", line_count);
-		CHECK(!strcmp(lines[0].text, " :30 Remaining") && !strcmp(lines[10].text, " :01 Remaining"),
-			"\"%s\" to \"%s\"", lines[0].text, lines[10].text);
+		CHECK(line_count == 6, "%d lines", line_count);
+		CHECK(!strcmp(lines[0].text, " :30 Remaining") && !strcmp(lines[5].text, " :01 Remaining"),
+			"\"%s\" to \"%s\"", lines[0].text, lines[5].text);
 	}
 	CASE("joined-late")
 	{
-		/* a player joining in progress with seven seconds left: the first
-		second seen only noted, then :06 down */
+		/* a player joining in progress with five seconds left: the first
+		second seen only noted, then :04 down */
 		add(0);
-		play(1800 - 7 * 30, 1800, 1);
-		check_lines(0, 1800, last_ten + 4, 6);
+		play(1800 - 5 * 30, 1800, 1);
+		check_lines(0, 1800, last_five + 1, 4);
 	}
 	CASE("game-over-early")
 	{
-		/* the score to win reached with eight seconds left: no lines after */
+		/* the score to win reached with three seconds left: no lines after */
 		add(0);
-		play(0, 1800 - 8 * 30, 1);
+		play(0, 1800 - 3 * 30, 1);
 		CHECK(line_count == 4, "%d lines before the game ended", line_count);
 		game_engine_globals.postgame_state = game_engine_mode_postgame_delay;
-		play(1800 - 8 * 30 + 1, 1800, 1);
+		play(1800 - 3 * 30 + 1, 1800, 1);
 		CHECK(line_count == 4, "%d lines once the game was over", line_count);
 	}
 	CASE("next-game")
@@ -259,7 +260,7 @@ int main(int argc, char **argv)
 		play(0, 1800, 1);
 		line_count = 0;
 		play(0, 1800, 1);
-		check_lines(0, 1800, from_thirty, 11);
+		check_lines(0, 1800, from_thirty, 6);
 	}
 	CASE("infection")
 	{
@@ -271,15 +272,15 @@ int main(int argc, char **argv)
 			now_ticks = 600 - infection_ticks;
 			game_engine_update_time_remaining();
 		}
-		check_lines(0, 600, last_ten, 10);
+		check_lines(0, 600, last_five, 5);
 	}
 	CASE("no-strings")
 	{
 		/* without the text tag: the time alone */
 		string_list_loaded = FALSE;
 		add(0);
-		play(1500, 1500 + 30, 1);
-		CHECK(line_count == 1 && !strcmp(lines[0].text, " :09"), "\"%s\"", line_count ? lines[0].text : "");
+		play(1650, 1650 + 30, 1);
+		CHECK(line_count == 1 && !strcmp(lines[0].text, " :04"), "\"%s\"", line_count ? lines[0].text : "");
 	}
 
 	return 0;

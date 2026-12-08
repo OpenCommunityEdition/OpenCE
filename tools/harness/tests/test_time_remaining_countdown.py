@@ -1,6 +1,6 @@
 """Halo PC's countdown of a time limit's end (display.time_remaining, each player's own; on by default by the
 project's choice, though the Xbox game had no time limit): each local player's HUD messages get "5:00 Remaining",
-"1:00 Remaining" and " :30 Remaining", then " :10 Remaining" to " :01 Remaining", each when that much time is left to
+"2:00 Remaining", "1:00 Remaining" and " :30 Remaining", then " :05 Remaining" to " :01 Remaining", each when that much time is left to
 the tick, from the game time the machine has, so a client counts as the host does, also stepping several ticks at
 once, joining during the countdown or playing Infection's round. A line whose time had passed when the game was first
 seen is not shown. Nothing with the setting off, without a time limit, or once the game is over."""
@@ -43,12 +43,14 @@ def test_case(case):
     ('setting-off', ('config_boolean("display.time_remaining")', '1')),
     # (the seconds rounded down: each line a tick after the second before it)
     ('counts-down', ('(left + TICKS_PER_SECOND - 1) / TICKS_PER_SECOND', 'left / TICKS_PER_SECOND')),
-    # (no limit to the last ten seconds: a line every second of the game)
+    # (no limit to the last five seconds: a line every second of the game)
     ('counts-down', ('(second >= 1 && second <= GAME_ENGINE_TIME_REMAINING_SECONDS) ||', 'second >= 1 ||')),
     # (no five minutes' line)
-    ('longer-game', ('second == 30 || second == 60 || second == 5 * 60', 'second == 30 || second == 60')),
+    ('longer-game', (' || second == 5 * 60', '')),
+    # (no two minutes' line)
+    ('longer-game', (' || second == 2 * 60', '')),
     # (no thirty seconds' line)
-    ('counts-down', ('second == 30 || second == 60 || second == 5 * 60', 'second == 60 || second == 5 * 60')),
+    ('counts-down', ('second == 30 || ', '')),
     # (the first second seen printed: a late joiner's line out of step)
     ('joined-late', ('static long game_engine_time_remaining_second = NONE;',
                      'static long game_engine_time_remaining_second = 0x7FFFFFFF;')),
