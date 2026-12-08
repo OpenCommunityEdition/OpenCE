@@ -993,6 +993,10 @@ not appear in the LAN list, for example over a routed VPN such as
 WireGuard. The host must be reachable on UDP and TCP port 5150. This
 option is available on native builds, not in the browser.
 
+If the match is already under way, its preview opens first. On each extra
+controller, press **Start** and choose a profile, then select **Join Game**
+to enter the match together.
+
 ### Play on one computer
 
 More than one copy of the game can play on one computer. Each copy must
