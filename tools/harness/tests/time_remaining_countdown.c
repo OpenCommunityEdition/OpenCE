@@ -5,7 +5,7 @@
 
 /* game_engine.c's countdown of a time limit's end
 (game_engine_update_time_remaining): each local player's HUD messages get
-20:00, 15:00, 10:00, 5:00, 2:00, 1:00 and :30, then a line a second from :05, from the game time this
+20:00, 15:00, 10:00, each minute from 5:00 to 1:00 and :30, then a line a second from :05, from the game time this
 machine has, as the player's setting says */
 
 #define TICKS_PER_SECOND 30
@@ -178,8 +178,8 @@ static void check_lines(short local_player_index, long end_ticks, long const *se
 /* the last five seconds, then the lines a game is long enough for */
 static long const last_five[] = { 5, 4, 3, 2, 1 };
 static long const from_thirty[] = { 30, 5, 4, 3, 2, 1 };
-static long const from_five_minutes[] = { 300, 120, 60, 30, 5, 4, 3, 2, 1 };
-static long const from_twenty_minutes[] = { 1200, 900, 600, 300, 120, 60, 30, 5, 4, 3, 2, 1 };
+static long const from_five_minutes[] = { 300, 240, 180, 120, 60, 30, 5, 4, 3, 2, 1 };
+static long const from_twenty_minutes[] = { 1200, 900, 600, 300, 240, 180, 120, 60, 30, 5, 4, 3, 2, 1 };
 
 int main(int argc, char **argv)
 {
@@ -218,12 +218,12 @@ int main(int argc, char **argv)
 	}
 	CASE("longer-game")
 	{
-		/* a ten-minute game: 5:00, 2:00, 1:00, :30, then its last five
-		seconds */
+		/* a ten-minute game: each minute from 5:00 to 1:00, :30, then its
+		last five seconds */
 		options.time_limit = 10;
 		add(0);
 		play(0, 18000, 1);
-		check_lines(0, 18000, from_five_minutes, 9);
+		check_lines(0, 18000, from_five_minutes, 11);
 	}
 	CASE("long-game")
 	{
@@ -231,7 +231,7 @@ int main(int argc, char **argv)
 		options.time_limit = 30;
 		add(0);
 		play(0, 54000, 1);
-		check_lines(0, 54000, from_twenty_minutes, 12);
+		check_lines(0, 54000, from_twenty_minutes, 14);
 	}
 	CASE("client-steps")
 	{

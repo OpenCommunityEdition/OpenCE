@@ -1,6 +1,6 @@
 """Halo PC's countdown of a time limit's end (display.time_remaining, each player's own; on by default by the
 project's choice, though the Xbox game had no time limit): each local player's HUD messages get "20:00 Remaining",
-"15:00 Remaining", "10:00 Remaining", "5:00 Remaining", "2:00 Remaining", "1:00 Remaining" and " :30 Remaining", then " :05 Remaining" to " :01 Remaining", each when that much time is left to
+"15:00 Remaining", "10:00 Remaining", each minute from "5:00 Remaining" to "1:00 Remaining" and " :30 Remaining", then " :05 Remaining" to " :01 Remaining", each when that much time is left to
 the tick, from the game time the machine has, so a client counts as the host does, also stepping several ticks at
 once, joining during the countdown or playing Infection's round. A line whose time had passed when the game was first
 seen is not shown. Nothing with the setting off, without a time limit, or once the game is over."""
@@ -45,10 +45,12 @@ def test_case(case):
     ('counts-down', ('(left + TICKS_PER_SECOND - 1) / TICKS_PER_SECOND', 'left / TICKS_PER_SECOND')),
     # (no limit to the last five seconds: a line every second of the game)
     ('counts-down', ('(second >= 1 && second <= GAME_ENGINE_TIME_REMAINING_SECONDS) ||', 'second >= 1 ||')),
-    # (no five minutes' line)
-    ('longer-game', (' || second == 5 * 60', '')),
-    # (no two minutes' line)
-    ('longer-game', (' || second == 2 * 60', '')),
+    # (the minutes' lines only to 2:00: no 5:00, 4:00 or 3:00)
+    ('longer-game', ('second <= 5 * 60', 'second <= 2 * 60')),
+    # (every other minute: no 5:00, 3:00 or 1:00)
+    ('longer-game', ('second % 60 == 0', 'second % 120 == 0')),
+    # (a line at no time left)
+    ('counts-down', ('second >= 60 && ', '')),
     # (no ten, fifteen or twenty minutes' line)
     ('long-game', ('second == 10 * 60 || ', '')),
     ('long-game', (' || second == 15 * 60', '')),
