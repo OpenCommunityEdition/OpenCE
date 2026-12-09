@@ -40,7 +40,7 @@ request #420 by arisson2001rojas-design.
 #include "game_modes.h"
 #include "infection.h"
 #include "network_infection.h"
-#include "network_distributed.h"
+#include "network_chat.h"
 
 #include <stdio.h>
 
@@ -261,8 +261,8 @@ boolean infection_melee_rider_visible(
 
 /* ---- the host's round */
 
-/* a player's name as a notice's text: what is not plain ASCII a '?', as
-distributed_machine_player_names writes it */
+/* a player's name as the chat writes it in ASCII (player_name_character_ascii:
+a Latin letter without its mark, '?' for what has none) */
 static void infection_name_text(
 	wchar_t const *name,
 	short length,
@@ -273,12 +273,12 @@ static void infection_name_text(
 	short index;
 
 	for (index = 0; index < length && name[index] && count + 1 < size; index++)
-		text[count++] = name[index] >= 32 && name[index] < 127 ? (char)name[index] : '?';
+		text[count++] = player_name_character_ascii(name[index]);
 	text[count] = 0;
 }
 
-/* (the host) a line about a player in everyone's chat, as the host's
-notices are shown (distributed_send_notice): every build shows them */
+/* (the host) a line about a player among everyone's chat lines, where the
+chat is shown (network_chat_host_say): every build shows them */
 static void infection_announce(
 	long player_index,
 	char const *format)
@@ -289,11 +289,12 @@ static void infection_announce(
 
 	infection_name_text(player->name, (short)NUMBEROF(player->name), name, sizeof(name));
 	snprintf(notice, sizeof(notice), format, name);
-	distributed_send_notice(notice);
+	network_chat_host_say(notice);
 }
 
 /* whether the one human left is told to everyone now: once a round, and only
-once there were more (a round of two players starts with one) */
+if there were more (several_humans: from the round's start, the humans left
+once the first zombies are chosen; a round of two players starts with one) */
 static boolean infection_last_human_due(
 	long humans,
 	long zombies,
@@ -779,7 +780,6 @@ static void infection_update(
 		return;
 	infection.state.phase = _distributed_infection_active;
 	infection.state.phase_tick = now;
-	infection.several_humans = FALSE;
 	infection.last_human_told = FALSE;
 	/* the first zombies, drawn without repeats, leaving a human */
 	for (index = 0; index < MIN(count - 1, options->infection_initial_zombies); index++)
@@ -795,6 +795,9 @@ static void infection_update(
 		infection_reconcile_player(chosen);
 		infection_equip(chosen);
 	}
+	/* (the humans left: one turned before the round's next update is still
+	told when they are the last) */
+	infection.several_humans = humans - MIN(count - 1, (long)options->infection_initial_zombies) > 1;
 	infection.state.revision++;
 	platform_log("infection: active, %ld players, %ld zombies", count,
 		MIN(count - 1, (long)options->infection_initial_zombies));
