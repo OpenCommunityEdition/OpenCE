@@ -608,7 +608,8 @@ SCREENS["network_setup/discord_account"] = {
 # Network Setup's multiplayer HUD: its rows, moved from Network Setup, and the
 # text chat's (port/linux/game/network_chat.c)
 SCREENS["network_setup/multiplayer_hud"] = {
-    "screen": "multiplayer_hud_settings_screen", "header": _network["header"], "spacing": 30,
+    # (27: ten rows, the last clear of the help at 350, as Network Setup's)
+    "screen": "multiplayer_hud_settings_screen", "header": _network["header"], "spacing": 27,
     "rows": _hud_rows + [
         ("TEXT CHAT:", "display.text_chat", [("SHOW", "true"), ("HIDE", "false")],
          "SHOW the text chat, or HIDE it: no lines, and\nits keys and D-pad Up open nothing.", None),
@@ -616,6 +617,10 @@ SCREENS["network_setup/multiplayer_hud"] = {
          "The text chat's colors: COLORS, names in their\nteam's color; WHITE, as Custom Edition.", None),
         ("MATCH TIMER:", "display.match_timer", ON_OFF,
          "Draw a clock at the bottom right in multiplayer,\ncounting up from the start of the game.", None),
+        # (Halo PC's countdown: game_engine.c's
+        # game_engine_update_time_remaining)
+        ("TIME REMAINING:", "display.time_remaining", ON_OFF,
+         "Count down a time limit's end in the HUD's\nmessages, as Halo PC does.", None),
         ("TALKING TIMER:", "audio.talking_timer", ON_OFF,
          "Call the game clock aloud in multiplayer: the\nseconds left, a countdown, and each new minute.", None),
         ("TIMER VOLUME:", "audio.timer_volume", VOLUMES,
