@@ -16,10 +16,11 @@ def generated(fault=None):
     if fault == 'clients-too':
         code = mutated(code, ' || game_connection() != _game_connection_network_server', '')
     if fault == 'name-not-ascii':
-        code = mutated(code, "name[index] >= 32 && name[index] < 127 ? (char)name[index] : '?'", '(char)name[index]')
+        code = mutated(code, 'player_name_character_ascii(name[index])', '(char)name[index]')
     if fault == 'single-kills':
         code = mutated(code, '\treturn NULL;\n}', '\treturn "Kill";\n}')
-    return (('multi_kill_lines.inc', code),)
+    names = function(read('source/game/players.c'), 'player_name_character_ascii')
+    return (('player_name_ascii.inc', names), ('multi_kill_lines.inc', code))
 
 
 CASES = ['run', 'client', 'no-killer', 'full-name', 'not-ascii']
@@ -45,3 +46,10 @@ def test_called_where_the_announcer_is_chosen():
     shown = engine.index('game_show_score_extended(', at)
     assert hook < shown
     assert 'killing_player->statistics.multiple_kills);' in engine[hook:shown]
+
+
+def test_said_in_the_chat_only():
+    # (among the chat's lines, as the chat is shown: not the console's notice)
+    announce = function(read('port/linux/game/network_distributed.c'), 'distributed_announce_multiple_kills')
+    assert 'network_chat_host_say(text);' in announce
+    assert 'distributed_send_notice' not in announce

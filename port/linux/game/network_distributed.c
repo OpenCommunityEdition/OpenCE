@@ -5289,8 +5289,9 @@ static char const *distributed_multiple_kills_name(
 	return NULL;
 }
 
-/* a multi-kill's line: the player's name (what is not plain ASCII a '?', as
-distributed_machine_player_names writes it) and the announcer's name */
+/* a multi-kill's line: the player's name as the chat writes it in ASCII
+(player_name_character_ascii: a Latin letter without its mark, '?' for what
+has none) and the announcer's name */
 static void distributed_multiple_kills_text(
 	wchar_t const *name,
 	short length,
@@ -5303,7 +5304,7 @@ static void distributed_multiple_kills_text(
 	short index;
 
 	for (index = 0; index < length && name[index] && count + 1 < (long)sizeof(plain); index++)
-		plain[count++] = name[index] >= 32 && name[index] < 127 ? (char)name[index] : '?';
+		plain[count++] = player_name_character_ascii(name[index]);
 	plain[count] = 0;
 	snprintf(text, size, "%s got a %s!", plain, kills);
 }
@@ -5320,7 +5321,8 @@ void distributed_announce_multiple_kills(
 		return;
 	player = player_get(player_index);
 	distributed_multiple_kills_text(player->name, (short)NUMBEROF(player->name), kills, text, sizeof(text));
-	distributed_send_notice(text);
+	/* (among everyone's chat lines, where the chat is shown) */
+	network_chat_host_say(text);
 }
 
 /* (the host) ... on one client's console only, or (NONE) the host's own */

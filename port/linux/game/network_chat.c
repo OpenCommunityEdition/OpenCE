@@ -1890,6 +1890,13 @@ void network_chat_say_unchecked(
 		chat_send(channel, text, FALSE, FALSE);
 }
 
+void network_chat_host_say(
+	char const *text)
+{
+	if (game_connection() == _game_connection_network_server)
+		chat_host_notice(NONE, text);
+}
+
 static void chat_input_begin(
 	short channel, short controller, boolean physical)
 {

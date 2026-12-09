@@ -374,7 +374,7 @@ real distributed_vitality_unpack(word value);
 (machine_index; NONE: the host's own) */
 void distributed_send_notice(char const *text);
 void distributed_send_notice_to_machine(long machine_index, char const *text);
-/* (the host) a player's multi-kill as everyone's chat shows it, as the
+/* (the host) a player's multi-kill among everyone's chat lines, as the
 announcer names it (game_engine.c): two kills a Double Kill, three a Triple
 Kill, four or more a Killtacular; nothing on a client */
 void distributed_announce_multiple_kills(long player_index, short multiple_kills);

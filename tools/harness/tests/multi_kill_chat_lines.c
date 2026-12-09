@@ -13,12 +13,13 @@ static int sent_count;
 #define NUMBEROF(array) ((long)(sizeof(array) / sizeof((array)[0])))
 static short game_connection(void) { return connection; }
 static struct player_datum *player_get(long index) { return &players[index]; }
-static void distributed_send_notice(char const *text)
+static void network_chat_host_say(char const *text)
 {
 	if (sent_count < 8)
 		strcpy(sent[sent_count], text);
 	sent_count++;
 }
+#include "player_name_ascii.inc"
 #include "multi_kill_lines.inc"
 
 static void name(long index, wchar_t const *text)
@@ -69,7 +70,7 @@ int main(int argc, char **argv)
 	{
 		name(1, L"G\x00fcven\x0001");
 		distributed_announce_multiple_kills(1, 3);
-		CHECK(!strcmp(sent[0], "G?ven? got a Triple Kill!"), "the line: \"%s\"", sent[0]);
+		CHECK(!strcmp(sent[0], "Guven? got a Triple Kill!"), "the line: \"%s\"", sent[0]);
 	}
 	else
 		return 2;
