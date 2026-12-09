@@ -115,6 +115,20 @@ static int parse_ipv4(const char *text, const char *end, unsigned long *address)
 	return 1;
 }
 
+/* the game's transport addresses are in host byte order */
+int halo_parse_unicast_ipv4(const char *text, unsigned long *address)
+{
+	unsigned long parsed;
+
+	if (!parse_ipv4(text, text + strlen(text), &parsed))
+		return 0;
+	parsed = halo_ws_ntohl(parsed);
+	if (!(parsed >> 24) || parsed >> 24 >= 224)
+		return 0;
+	*address = parsed;
+	return 1;
+}
+
 static void net_settings_read(void)
 {
 	const char *text;

@@ -1616,7 +1616,7 @@ def _join_game_extras() -> list:
     """the browser's added titles, Direct Link's clipboard button, the
     password screen, and the browser's words"""
     base = f"{MT}/join_game"
-    lines = _password_screen()
+    lines = _password_screen() + _lan_direct_screen()
     lines += _strings(f"{base}/browser_words", BROWSER_WORDS)
     # (the error panel's words, in a box as the error box: its own text is
     # the game's error messages')
@@ -1626,12 +1626,83 @@ def _join_game_extras() -> list:
                                              ("text_y", 35), ("text_flags", "no_focus_test")], [])
     lines += _header(f"{base}/header_server_browser", f"{base}/header_server_browser")
     lines += _header(f"{base}/header_direct_link", f"{base}/header_direct_link")
+    lines += _strings(f"{base}/direct_button_words", ["PASTE LINK", "CONNECT BY IP"])
     lines += _widget(f"{base}/button_clipboard", [("type", "text"), ("width", 128), ("height", 24),
                                                   ("bitmap", "bitmaps/text_button_background"),
-                                                  ("text", "PASTE LINK"), ("font", "ui\\small_ui"),
+                                                  ("string_list", f"{base}/direct_button_words"), ("font", "ui\\small_ui"),
                                                   ("color", "#FFFFFFFF"), ("align", "center"), ("text_y", 2)],
                      ['<on event="a" run="direct ip connect go"/>', '<on event="start" run="direct ip connect go"/>',
                       '<on event="left_mouse" run="mouse emit accept event"/>'])
+    return lines
+
+
+LAN_DIRECT_BACKGROUND = "join_game/lan_direct_background"
+LAN_DIRECT_PANEL_WIDTH = 300
+LAN_DIRECT_PANEL_HEIGHT = 160
+
+
+def lan_direct_background_svg() -> str:
+    """The alert box's frame, drawn wide enough for the two stock buttons."""
+    w, h = LAN_DIRECT_PANEL_WIDTH, LAN_DIRECT_PANEL_HEIGHT
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
+  <defs>
+    <linearGradient id="panel" gradientUnits="userSpaceOnUse" x1="0" y1="29" x2="0" y2="131">
+      <stop stop-color="#000"/>
+      <stop stop-color="#0a2446"/>
+      <stop offset="1" stop-color="#050d1c"/>
+      <stop offset="1" stop-color="#000"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="{w - 2}" height="{h - 2}" rx="9"
+        fill="url(#panel)" fill-opacity="0.75" stroke="#2896ff" stroke-width="2"/>
+  <path d="M2 28.5H{w - 2}M2 131.5H{w - 2}" stroke="#2896ff" stroke-opacity="0.75"/>
+</svg>
+'''
+
+
+def _lan_direct_screen() -> list:
+    base = f"{MT}/join_game"
+    width, height = LAN_DIRECT_PANEL_WIDTH, LAN_DIRECT_PANEL_HEIGHT
+    lines = [f'<bitmap name="{LAN_DIRECT_BACKGROUND}">',
+             f'<frame png="ce/port/{LAN_DIRECT_BACKGROUND}__0.png" width="{width}" height="{height}"/>', '</bitmap>']
+    lines += _widget(f"{base}/lan_direct_screen", [
+        ("width", 640), ("height", 480), ("flags", "pass_unhandled_to_focused_child"),
+        ("bitmap", "bitmaps/gradient_big"),
+    ], ['<on event="created" run="port lan direct init"/>',
+        '<on event="deleted" run="port lan direct dispose"/>',
+        '<on event="b" back="true"/>', '<on event="back" back="true"/>',
+        f'<child widget="{base}/lan_direct_panel" x="{(640 - width) // 2}" y="{(480 - height) // 2}"/>'])
+    lines += _widget(f"{base}/lan_direct_panel", [
+        ("type", "column_list"), ("width", width), ("height", height),
+        ("flags", "pass_unhandled_to_focused_child up_down_tabs_children"), ("bitmap", LAN_DIRECT_BACKGROUND),
+    ], [f'<child widget="{base}/lan_direct_ip" x="22" y="40"/>',
+        f'<child widget="{base}/lan_direct_buttons" x="14" y="101"/>',
+        f'<child widget="{base}/lan_direct_title" x="22" y="9"/>',
+        f'<child widget="{base}/lan_direct_status" x="22" y="73"/>'])
+    for key, width, height, font, text in (("ip", 256, 28, "large_ui", None),
+                                           ("title", 256, 24, "large_ui", "CONNECT BY IP"),
+                                           ("status", 256, 24, "small_ui", None),
+                                           ("connect", 128, 24, "small_ui", "CONNECT"),
+                                           ("cancel", 128, 24, "small_ui", "CANCEL")):
+        attrs = [("type", "text"), ("width", width), ("height", height), ("font", f"ui\\{font}"),
+                 ("text", text)]
+        # Left-align the address so adding and removing the caret does not move it.
+        attrs += [("text_x", 12)] if key == "ip" else [("align", "center")]
+        events = []
+        if key in ("ip", "connect", "cancel"):
+            action = 'back="true"' if key == "cancel" else 'run="port lan direct submit"'
+            events = [f'<on event="a" {action}/>', f'<on event="start" {action}/>']
+            if key != "ip":
+                events += ['<on event="left_mouse" run="mouse emit accept event"/>']
+            attrs += [("bitmap", "bitmaps/text_button_background" if key != "ip" else "bitmaps/option_bkds_sm"),
+                      ("color", "#FFFFFFFF"), ("text_y", 3)]
+        else:
+            attrs += [("color", "#FF2896FF"), ("text_flags", "no_focus_test")]
+        lines += _widget(f"{base}/lan_direct_{key}", attrs, events)
+    lines += _widget(f"{base}/lan_direct_buttons", [
+        ("type", "column_list"), ("width", 272), ("height", 24),
+        ("flags", "pass_unhandled_to_focused_child left_right_tabs_items"),
+    ], [f'<child widget="{base}/lan_direct_connect"/>', f'<child widget="{base}/lan_direct_cancel" x="144"/>'])
     return lines
 
 
