@@ -1119,7 +1119,8 @@ types. No line shows, and none can be typed, in a menu, in a cinematic or
 while the HUD is hidden; opening a menu ends the line being typed. In
 network co-op only a menu hides the chat: the players can talk through the
 cinematics (above the letterbox's bars) and while a level's scripts hide
-the HUD. The touch controls hide in a cinematic, so their D-pad Up opens
+the HUD; in split screen, the one view a cinematic shows has the line any
+of its players types. The touch controls hide in a cinematic, so their D-pad Up opens
 nothing then; a keyboard's or a controller's does. A new
 game starts with no lines. A line has 63 characters at most, letters,
 numbers and punctuation but `|` only (ASCII; `|` becomes `?`). `debug.txt`

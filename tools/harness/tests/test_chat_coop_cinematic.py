@@ -1,6 +1,7 @@
 """The text chat through a network co-op game's cinematics: in network co-op only a menu hides the chat (not a
 cinematic, nor the HUD a level's scripts hide), the votes' keys still do nothing in a cinematic, a multiplayer or
-local game hides it as before, and the lines are drawn clear of the letterbox's bars. network_chat.c, with
+local game hides it as before, the lines and the on-screen keyboard are drawn clear of the letterbox's bars, and
+the one view a cinematic draws in split screen shows the line another local player types. network_chat.c, with
 network_coop.c's network_coop_active."""
 
 import re
@@ -10,11 +11,11 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run  # noqa: E402
+from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run  # noqa: E402
 
 CASES = ["coop-cinematic", "coop-hud-hidden", "coop-menu", "coop-playing", "multiplayer-cinematic",
-         "local-cinematic", "letterbox-bottom", "letterbox-top"]
-CHAT = ("chat_view_hidden", "chat_hidden", "chat_letterbox_height", "chat_edge_clear_of_letterbox")
+         "local-cinematic", "split-screen-typing", "letterbox-bottom", "letterbox-top"]
+CHAT = ("chat_view_hidden", "chat_hidden", "chat_letterbox_height", "chat_edge_clear_of_letterbox", "chat_typing_view")
 
 # a fault in the code, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -30,6 +31,8 @@ NEGATIVE_CONTROLS = {
                              "chat_edge_clear_of_letterbox", "letterbox-bottom"),
     "under-the-top-bar": (("return (short)MAX(edge, bar);", "return edge;"), "chat_edge_clear_of_letterbox",
                           "letterbox-top"),
+    "typed-line-only-in-own-view": (("return cinematic_in_progress() && local_player_index", "return FALSE && local_player_index"),
+                                    "chat_typing_view", "split-screen-typing"),
     "bar-past-its-height": (("if (amount > 1.0f)", "if (amount > 2.0f)"), "chat_letterbox_height",
                             "letterbox-bottom"),
 }
@@ -46,6 +49,8 @@ def generated(fault=None, faulty_function=None):
     coop = read("port/linux/game/network_coop.c")
     config = enum_with(read("source/game/game.h"), "_game_connection_network_server") + "\n"
     config += scenario_types(read("source/scenario/scenario_definitions.h"))
+    config += f"enum {{ CHAT_TEXT_SIZE = {constant(chat, 'CHAT_TEXT_SIZE')} }};\n"
+    config += re.search(r"^static struct\n\{[^{}]*\} chat_input;", chat, re.M).group(0) + "\n"
     text = ""
     for source, names in ((coop, ("network_coop_active",)), (chat, CHAT)):
         for name in names:
@@ -78,4 +83,7 @@ def test_the_chat_and_its_lines_use_them():
     assert "!chat_view_hidden() && !chat_input.active" in update
     assert "chat_speaker(TRUE) == NONE || !chat_shown() || chat_hidden()" in update
     assert "!chat_shown() || chat_hidden()" in draw
-    assert "edge = chat_edge_clear_of_letterbox(edge, touch," in draw
+    assert "edge = chat_edge_clear_of_letterbox(edge, touch, view_height);" in draw
+    assert "keyboard_window.y1 = chat_edge_clear_of_letterbox(window.y1, FALSE, view_height);" in draw
+    assert "chat_keyboard_draw(font_index, &keyboard_window, line_height);" in draw
+    assert "chat_input.active ? chat_typing_view(local_player_index) :" in draw

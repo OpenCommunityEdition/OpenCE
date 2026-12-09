@@ -2141,6 +2141,18 @@ static short chat_edge_clear_of_letterbox(
 	return (short)MIN(edge, view_height - bar);
 }
 
+/* whether this local player's view shows the line being typed: the typing
+player's own, or, while a cinematic draws the first local player's view
+alone for them all (main_game_render), that one; the line is still the
+typing player's */
+static boolean chat_typing_view(
+	short local_player_index)
+{
+	if (local_player_index == controller_remap_local_player(chat_input.controller))
+		return TRUE;
+	return cinematic_in_progress() && local_player_index == local_player_get_next(NONE);
+}
+
 /* (the host) the machines in the game: one gone has its lines' count let go,
 so a machine new to its slot starts afresh */
 static void chat_host_update_rates(
@@ -2821,11 +2833,12 @@ void network_chat_draw(
 {
 	long font_index = hud_get_font_index();
 	unsigned long now = system_milliseconds();
-	boolean speaker = chat_input.active ? local_player_index == controller_remap_local_player(chat_input.controller) :
+	boolean speaker = chat_input.active ? chat_typing_view(local_player_index) :
 		local_player_index == local_player_get_next(NONE);
 	boolean typing = speaker && chat_input.active && !console_is_active();
 	boolean touch = chat_touch_layout();
 	rectangle2d window = render.camera.window_bounds;
+	short view_height = (short)(render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0);
 	real_argb_color text_color;
 	struct font_header *font;
 	short line_height;
@@ -2884,8 +2897,7 @@ void network_chat_draw(
 		rows = CHAT_LINES_SHOWN_ANDROID;
 	}
 	right = (short)MIN(right, window.x1);
-	edge = chat_edge_clear_of_letterbox(edge, touch,
-		(short)(render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0));
+	edge = chat_edge_clear_of_letterbox(edge, touch, view_height);
 	/* (laid out at the font's size, the column as much wider; drawn scaled
 	about its corner where the lines start, the bottom left, or the top left
 	with the touch controls) */
@@ -2941,9 +2953,13 @@ void network_chat_draw(
 		rows--;
 		if (chat_keyboard.open)
 		{
-			/* (the on-screen keyboard at its own size) */
+			/* (the on-screen keyboard at its own size, above the letterbox's
+			bottom bar) */
+			rectangle2d keyboard_window = window;
+
+			keyboard_window.y1 = chat_edge_clear_of_letterbox(window.y1, FALSE, view_height);
 			rasterizer_text_set_scale(1.0f, 0.0f, 0.0f);
-			chat_keyboard_draw(font_index, &window, line_height);
+			chat_keyboard_draw(font_index, &keyboard_window, line_height);
 			rasterizer_text_set_scale(scale, (real)left, (real)anchor);
 		}
 		/* (scrolled back: a row saying newer lines are below) */

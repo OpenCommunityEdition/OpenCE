@@ -5,8 +5,10 @@ The text chat through a network co-op game's cinematics, real code over a
 fake world: port/linux/game/network_chat.c hides the chat, so that no line
 is typed nor shown, in a menu, a cinematic or while the HUD is hidden, but
 in network co-op (network_coop.c's network_coop_active) only in a menu; the
-votes' keys still do nothing in a cinematic; and the lines are drawn clear
-of the letterbox's bars (cinematics.c's cinematic_render).
+votes' keys still do nothing in a cinematic; the lines are drawn clear
+of the letterbox's bars (cinematics.c's cinematic_render); and while a
+cinematic draws the first local player's view alone (main.c's
+main_game_render), that view shows the line another local player types.
 test_chat_coop_cinematic.py takes the code (under_test.inc).
 */
 
@@ -36,7 +38,12 @@ static struct cinematic_global_data *cinematic_globals = &cinematic_data;
 static struct hud_scripted_globals_data hud_data = { TRUE };
 static struct hud_scripted_globals_data *hud_scripted_globals = &hud_data;
 
+/* the local players: each controller's (controller_remap.c), and the first */
+static short controller_players[4] = { 0, 1, 2, 3 };
+
 static short game_connection(void) { return connection; }
+static short controller_remap_local_player(short controller) { return controller_players[controller]; }
+static short local_player_get_next(short local_player_index) { return local_player_index == NONE ? 0 : NONE; }
 static boolean game_engine_running(void) { return engine_running; }
 static boolean ui_widgets_active(void) { return menu_up; }
 static boolean cinematic_in_progress(void) { return cinematic; }
@@ -92,6 +99,19 @@ int main(int argc, char **argv)
 		connection = _game_connection_local;
 		cinematic = TRUE;
 		CHECK(chat_hidden(), "the chat shown in a local game's cinematic");
+	}
+	else if (!strcmp(name, "split-screen-typing"))
+	{
+		/* the second local player types (on the second controller) */
+		chat_input.active = TRUE;
+		chat_input.controller = 1;
+		CHECK(chat_typing_view(1), "the typing player's view without the line");
+		CHECK(!chat_typing_view(0), "another player's own view with the line");
+		cinematic = TRUE;
+		CHECK(chat_typing_view(0), "the cinematic's one view without the second player's line");
+		CHECK(!chat_typing_view(2), "a view the cinematic does not draw with the line");
+		chat_input.controller = 0;
+		CHECK(chat_typing_view(0), "the first player's own line not in the cinematic's view");
 	}
 	else if (!strcmp(name, "letterbox-bottom"))
 	{
