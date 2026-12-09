@@ -12978,7 +12978,11 @@ hs_external_global_settable_by_maps): what changes the player's settings
 (their profile's), other players' games (ending a game for everyone, the
 HUD text every player sees), and the globals that outlive the map (they
 keep their values into the maps played after it, a host's other players'
-among them) */
+among them). rider_ejection is not among them: the host's scripts set it
+too, and a client whose scripts didn't threw itself out of a flipped vehicle
+that the host kept it in (Extinction's), again each round trip. What a
+downloaded map leaves of it is put back once the map is gone
+(hs_dispose_from_old_map) */
 static char const *const hs_functions_denied_to_downloaded_maps[]=
 {
 	"player0_look_invert_pitch",
@@ -12990,7 +12994,6 @@ static char const *const hs_functions_denied_to_downloaded_maps[]=
 static char const *const hs_globals_denied_to_downloaded_maps[]=
 {
 	"cheat_deathless_player",
-	"rider_ejection",
 	"stun_enable",
 	"rasterizer_near_clip_distance",
 	"rasterizer_far_clip_distance",
@@ -13002,6 +13005,40 @@ static char const *const hs_globals_denied_to_downloaded_maps[]=
 /* port: whether the map whose scripts are checked is a downloaded one
 (hs_scenario_functions_check) */
 static boolean hs_scenario_downloaded = FALSE;
+
+/* port: rider_ejection as it was before a downloaded map's scripts could set
+it, for hs_dispose_from_old_map to put back (bipeds.c's) */
+extern boolean rider_ejection;
+static boolean hs_downloaded_map_rider_ejection_held = FALSE;
+static boolean hs_downloaded_map_rider_ejection = TRUE;
+
+/* port: a downloaded map's scripts are about to run: rider_ejection as it
+is now is kept for after it */
+static void hs_downloaded_map_rider_ejection_hold(
+	void)
+{
+	if (!hs_downloaded_map_rider_ejection_held)
+	{
+		hs_downloaded_map_rider_ejection = rider_ejection;
+		hs_downloaded_map_rider_ejection_held = TRUE;
+	}
+
+	return;
+}
+
+/* port: the map is gone: what its scripts left of rider_ejection goes with
+it */
+static void hs_downloaded_map_rider_ejection_restore(
+	void)
+{
+	if (hs_downloaded_map_rider_ejection_held)
+	{
+		rider_ejection = hs_downloaded_map_rider_ejection;
+		hs_downloaded_map_rider_ejection_held = FALSE;
+	}
+
+	return;
+}
 
 /* port: whether the map whose scripts are checked is a campaign level
 (hs_scenario_functions_check): its scripts may call map_name, which names the
@@ -13349,7 +13386,10 @@ static void hs_scenario_functions_check(
 	map_share_map_downloaded) */
 	hs_scenario_downloaded = map_share_map_downloaded(cache_file_loaded_map_name());
 	if (hs_scenario_downloaded)
+	{
 		error(_error_silent, "%s is a downloaded map: its scripts may call and set less", cache_file_loaded_map_name());
+		hs_downloaded_map_rider_ejection_hold();
+	}
 	csmemset(hs_syntax_nodes_marked, 0, sizeof(hs_syntax_nodes_marked));
 	for (script_index = 0; script_index<scenario->hs_scripts.count; script_index++)
 	{
@@ -13860,6 +13900,9 @@ void hs_dispose_from_old_map(
 	them only then) */
 	csmemset(hs_scenario_disabled_scripts, 0, sizeof(hs_scenario_disabled_scripts));
 	csmemset(hs_scenario_disabled_globals, 0, sizeof(hs_scenario_disabled_globals));
+	/* port: what a downloaded map's scripts left of rider_ejection stays
+	with it */
+	hs_downloaded_map_rider_ejection_restore();
 	hs_runtime_dispose_from_old_map();
 	object_lists_dispose_from_old_map();
 	return;

@@ -389,7 +389,11 @@ void game_tick(
 	them would place the map's actors and objects a second time and make
 	decisions that belong to the host. */
 	if (!(network_game_distributed_client() && network_coop_active()))
+	{
 		profile_scope(game_tick_hs_section, hs_update();)
+		/* port: what they set of the game's rules a client keeps (cheats.c) */
+		cheats_network_client_scripts_ran();
+	}
 	profile_scope(game_tick_recorded_animations_section, recorded_animations_update();)
 	profile_scope(game_tick_objects_section, objects_update();)
 	profile_scope(game_tick_players_after_section, players_update_after_game();)
