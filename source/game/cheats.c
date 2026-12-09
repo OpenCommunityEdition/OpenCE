@@ -110,9 +110,14 @@ void cheats_dispose(
 	return;
 }
 
+static void cheats_network_client_scripts_release(void);
+
 void cheats_dispose_from_old_map(
 	void)
 {
+	/* port: a client's map's rules go with the map */
+	cheats_network_client_scripts_release();
+
 	return;
 }
 
@@ -132,6 +137,9 @@ static struct cheat_globals cheats_scripts_cheat = { 0 };
 static boolean cheats_scripts_rider_ejection = TRUE;
 static boolean cheats_scripts_player_autoaim = TRUE;
 static boolean cheats_scripts_player_magnetism = TRUE;
+/* port: whether the live rules are a client's map's, which go with the map
+(cheats_network_client_scripts_release) */
+static boolean cheats_scripts_kept = FALSE;
 
 /* port: what the machine draws of the world put back as it draws it for
 everyone: nothing seen through walls (wireframe, a drawing mode, the
@@ -217,6 +225,26 @@ void cheats_network_client_scripts_ran(
 	cheats_scripts_rider_ejection = rider_ejection;
 	cheats_scripts_player_autoaim = player_autoaim_flag;
 	cheats_scripts_player_magnetism = player_magnetism_flag;
+	cheats_scripts_kept = TRUE;
+
+	return;
+}
+
+/* port: the map whose scripts' rules a client kept is gone: the rules are
+the stock ones again, as the enforcement left them each frame before (it
+puts back none once the machine plays its own game: its next game, hosted
+or alone, would keep the client's map's). A machine that never was a client
+of the map keeps its own, as the game does */
+static void cheats_network_client_scripts_release(
+	void)
+{
+	if (!cheats_scripts_kept)
+		return;
+	csmemset(&cheat, 0, sizeof(cheat));
+	rider_ejection = TRUE;
+	player_autoaim_flag = TRUE;
+	player_magnetism_flag = TRUE;
+	cheats_scripts_kept = FALSE;
 
 	return;
 }
@@ -335,6 +363,8 @@ static long cheat_player_index(
 void cheats_initialize_for_new_map(
 	void)
 {
+	/* port: (in case the old map was not disposed of) */
+	cheats_network_client_scripts_release();
 	cheats_load();
 	/* port: a new map's rules are the stock ones until its scripts set others */
 	csmemset(&cheats_scripts_cheat, 0, sizeof(cheats_scripts_cheat));

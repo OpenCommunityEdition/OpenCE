@@ -28,6 +28,7 @@ static void tick(boolean scripts_rider_ejection, int frames)
 
 static void new_map(void)
 {
+	cheats_dispose_from_old_map();
 	cheats_initialize_for_new_map();
 	warnings = 0;
 }
@@ -106,6 +107,39 @@ int main(int argc, char **argv)
 		client = TRUE;
 		cheats_network_client_enforce();
 		CHECK(rider_ejection && !cheat.jetpack, "the host's own were kept as the map's");
+	}
+	else if (!strcmp(name, "client-then-host"))
+	{
+		/* a client's map turned rider ejection off; then the machine hosts:
+		the client's map's rules went with it */
+		new_map();
+		for (i = 0; i < 10; i++)
+			tick(FALSE, 2);
+		cheat.infinite_ammo = TRUE;
+		cheats_network_client_scripts_ran();
+		client = FALSE;
+		new_map();
+		cheats_network_client_enforce();
+		CHECK(rider_ejection, "the client's map's rider_ejection stayed off in the machine's own game");
+		CHECK(!cheat.infinite_ammo, "the client's map's cheat stayed in the machine's own game");
+	}
+	else if (!strcmp(name, "client-then-menu"))
+	{
+		/* leaving to the menu disposes of the map before any next one */
+		new_map();
+		tick(FALSE, 2);
+		client = FALSE;
+		cheats_dispose_from_old_map();
+		CHECK(rider_ejection, "the client's map's rider_ejection outlived the map");
+	}
+	else if (!strcmp(name, "host-keeps-own"))
+	{
+		/* a machine that was no client keeps its own across maps, as the game does */
+		client = FALSE;
+		new_map();
+		rider_ejection = FALSE;
+		new_map();
+		CHECK(!rider_ejection, "a host's own rider_ejection was put back");
 	}
 	else
 		return 2;
