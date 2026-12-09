@@ -575,6 +575,7 @@ symbols in this file:
 #include "network_votekick.h" /* port: port/linux/game/network_votekick.c */
 #include "network_voice.h" /* port: port/linux/game/network_voice.c */
 #include "network_chat.h" /* port: port/linux/game/network_chat.c */
+#include "network_distributed.h" /* port: port/linux/game/network_distributed.c */
 /* (network_server_manager_internal.h's: the host's game record) */
 struct network_game *network_game_server_get_game(struct network_game_server *server);
 #include "objects.h"
@@ -5431,6 +5432,14 @@ void game_engine_player_killed(
 			message = (killing_player->statistics.kills_in_a_row % 5)
 				? _game_engine_message_killed_enemy
 				: _game_engine_message_ten_kills_in_a_row;
+		}
+		/* port: the host tells everyone's chat a multi-kill, as the
+		announcer names it (network_distributed.c) */
+		if (message == _game_engine_message_double_kill || message == _game_engine_message_triple_kill ||
+			message == _game_engine_message_multi_kill)
+		{
+			distributed_announce_multiple_kills(killing_player_index,
+				killing_player->statistics.multiple_kills);
 		}
 
 		game_show_score_extended(
