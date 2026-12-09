@@ -531,7 +531,10 @@ left out, fog, grass or water off), as set before joining too
 scripts set of the cheats, autoaim, magnetism and rider ejection (as
 Extinction's turn rider ejection off each tick) is the host's rules, as its
 scripts set the same: a client keeps it until the next map
-(`cheats_network_client_scripts_ran`).
+(`cheats_network_client_scripts_ran`). A map downloaded from its host may
+set rider ejection too, so that a client keeps its riders in a flipped
+vehicle as the host does (Extinction's and Hugeass's set it), and what it
+leaves is put back once the map is gone (`hs_dispose_from_old_map`).
 
 The host also finds a client whose game runs faster than time (a speed
 hack, which speeds up the machine's own clock, so that nothing on it can
