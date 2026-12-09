@@ -123,6 +123,12 @@ const struct server_rule_definition server_rule_definitions[] =
 	RULE_INTEGER("team_scoring", NULL, "race", _server_engine_race, 0, 2, "How a team's laps are counted"),
 };
 
+/* a co-op entry's one rule (not a gametype's, so not in the table above) */
+static const char *const coop_difficulty_words[] = { "easy", "normal", "hard", "impossible", NULL };
+const struct server_rule_definition server_coop_difficulty_rule =
+	RULE_CHOICE("difficulty", NULL, "coop", ALL, coop_difficulty_words,
+		"The co-op level's difficulty, in place of server.coop_difficulty");
+
 int server_rule_definition_count(void)
 {
 	return (int)(sizeof(server_rule_definitions) / sizeof(server_rule_definitions[0]));
@@ -472,7 +478,9 @@ int server_rotation_parse_entry(const char *text, int length, struct server_entr
 			value_length = strlen(value_text);
 			while (value_length && is_space(value_text[value_length - 1]))
 				value_text[--value_length] = 0;
-			definition = server_rule_find(rule);
+			/* (a co-op entry's difficulty: in place of server.coop_difficulty) */
+			definition = !strcmp(entry->gametype, "coop") && text_equal_case(rule, server_coop_difficulty_rule.key) ?
+				&server_coop_difficulty_rule : server_rule_find(rule);
 			if (!definition)
 			{
 				snprintf(entry->rejected, sizeof(entry->rejected), "no rule is named \"%s\"", rule);

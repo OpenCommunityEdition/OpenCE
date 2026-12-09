@@ -892,7 +892,8 @@ a rotation that long is saved whole and read back after a restart.
   `maps/<name>.map`, else a Custom Edition map of `custom_maps`),
   `custom_maps\<name>` (a Custom Edition map; `/` is taken for `\`), or a
   level's path (`levels\test\bloodgulch\bloodgulch`). A campaign level is
-  played as co-op only: `<level>:coop`, at `server.coop_difficulty`.
+  played as co-op only: `<level>:coop`, at `server.coop_difficulty`, or
+  at its own with `+difficulty=easy` (`normal`, `hard`, `impossible`).
 - The gametype (`slayer` when there is none) is a built-in's name
   (`slayer`, `team_slayer`, `slayer_pro`, `elimination`, `phantoms`,
   `endurance`, `rockets`, `snipers`, `stalker`, `ctf`, `ironctf`,

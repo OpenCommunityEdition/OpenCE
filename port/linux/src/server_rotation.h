@@ -71,6 +71,9 @@ struct server_rule_definition
 /* the rules, in order; their count */
 extern const struct server_rule_definition server_rule_definitions[];
 int server_rule_definition_count(void);
+/* a co-op entry's difficulty (<level>:coop+difficulty=easy): its value 0
+easy to 3 impossible */
+extern const struct server_rule_definition server_coop_difficulty_rule;
 /* the rule of a key or alias (in any case), NULL if none */
 const struct server_rule_definition *server_rule_find(const char *key);
 /* the value text (a number, true/false/yes/no/on/off/1/0, a choice's word or

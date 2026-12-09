@@ -580,6 +580,7 @@ static boolean server_apply_entry(
 		static char const *const difficulties[] = { "easy", "normal", "hard", "impossible" };
 		char const *setting = config_string("server.coop_difficulty");
 		short difficulty;
+		int rule;
 
 		for (difficulty = 0; difficulty < (short)NUMBEROF(difficulties) && strcmp(setting, difficulties[difficulty]);
 			difficulty++)
@@ -587,6 +588,15 @@ static boolean server_apply_entry(
 		}
 		if (difficulty == (short)NUMBEROF(difficulties))
 			difficulty = 1;
+		/* (the entry's own, +difficulty=easy) */
+		for (rule = 0; rule < entry->rule_count; rule++)
+		{
+			if (!strcmp(entry->rules[rule].key, server_coop_difficulty_rule.key) &&
+				entry->rules[rule].value >= 0 && entry->rules[rule].value < (long)NUMBEROF(difficulties))
+			{
+				difficulty = (short)entry->rules[rule].value;
+			}
+		}
 		if (!(entry->map_kind == _server_map_mcc ?
 			ui_widget_port_mcc_cooperative_level_choose(entry->level, difficulty) :
 			ui_widget_port_cooperative_level_choose(entry->level, difficulty)))
