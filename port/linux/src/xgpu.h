@@ -167,7 +167,7 @@ struct nv2a_pixel_shader_key
 	unsigned long alpha_test_function;
 	unsigned char fog_enable;
 	unsigned char fog_table_mode;
-	/* inside a visibility test: count the samples that pass (Android) */
+	/* count passing samples (desktop flares use 2 for sample-frequency shading) */
 	unsigned char count_samples;
 	/* a high-res HUD meter (hud_hires.h) drawn with the meter's blend (the
 	destination kept by the source's alpha): that alpha is eased to 1 by the
@@ -200,7 +200,8 @@ struct nv2a_pixel_shader_key
 	unsigned char plasma_model;
 	/* Desktop prototype: 1 specular / 2 diffuse world attenuation, 3 model. */
 	unsigned char modern_shadow;
-	/* The procedural surface is needed only while a shield draw enables it. */
+	/* a z-sprite draw whose only observable output is additive RGB */
+	unsigned char additive_zsprite;
 };
 
 char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key);
