@@ -2091,6 +2091,9 @@ boolean network_game_server_start_network_game(
 			else
 				network_event("signalling client machines to begin loading for network game (some machines missed it)");
 			server->sent_start_game_message = TRUE;
+			/* port: a dedicated server logs each machine's loading time */
+			if (halo_server_mode())
+				server_director_loading_started();
 			mcc_load_network_start(&server->game); /* port: bind MCC progress before loading */
 			csmemcpy(network_game_server_start_players, server->game.players,
 				sizeof(network_game_server_start_players));
@@ -2553,6 +2556,9 @@ void network_game_server_all_machines_have_loaded(
 	long client_machine_index;
 
 	network_event("all machines have successfully loaded");
+	/* port: and the time a dedicated server's machines took */
+	if (halo_server_mode())
+		server_director_machines_loaded();
 	mcc_load_network_disconnect(); /* port: the MCC conversion wait is over */
 
 	server->state = _network_game_server_state_ingame;
@@ -2634,6 +2640,10 @@ void network_game_server_client_machine_game_loading_complete(
 	{
 		network_event("still waiting for machines to finish loading (%ld left)", loading_machine_count);
 	}
+	/* port: a dedicated server logs each machine's loading time */
+	if (halo_server_mode())
+		server_director_machine_loaded(machine->machine_index,
+			network_game_server_client_machine_is_local(server, machine), loading_machine_count);
 
 	if (all_machines_loaded == TRUE)
 		network_game_server_all_machines_have_loaded(server);
@@ -5615,6 +5625,9 @@ static boolean network_game_server_idle_pregame_tasks(
 							sizeof(ascii_name))
 							? ascii_name
 							: "<unknown name>");
+					/* port: said in a dedicated server's log */
+					if (halo_server_mode())
+						server_director_machine_load_timed_out(server->client_machines[i].machine_index);
 					removed = network_game_server_remove_client_machine_from_game(
 						server,
 						&server->client_machines[i]);

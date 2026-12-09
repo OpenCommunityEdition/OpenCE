@@ -52,6 +52,44 @@
 		<string text="That is not the game's password. Try again."/>
 		<string text="Could not join the game."/>
 	</strings>
+<bitmap name="join_game/lan_direct_background">
+<frame png="ce/port/join_game/lan_direct_background__0.png" width="300" height="160"/>
+</bitmap>
+	<widget name="main_menu/multiplayer_type_select/join_game/lan_direct_screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient_big">
+		<on event="created" run="port lan direct init"/>
+		<on event="deleted" run="port lan direct dispose"/>
+		<on event="b" back="true"/>
+		<on event="back" back="true"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_panel" x="170" y="160"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/lan_direct_panel" type="column_list" width="300" height="160" flags="pass_unhandled_to_focused_child up_down_tabs_children" bitmap="join_game/lan_direct_background">
+		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_ip" x="22" y="40"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_buttons" x="14" y="101"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_title" x="22" y="9"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_status" x="22" y="73"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/lan_direct_ip" type="text" width="256" height="28" font="ui\large_ui" text_x="12" bitmap="bitmaps/option_bkds_sm" color="#FFFFFFFF" text_y="3">
+		<on event="a" run="port lan direct submit"/>
+		<on event="start" run="port lan direct submit"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/lan_direct_title" type="text" width="256" height="24" font="ui\large_ui" text="CONNECT BY IP" align="center" color="#FF2896FF" text_flags="no_focus_test">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/lan_direct_status" type="text" width="256" height="24" font="ui\small_ui" align="center" color="#FF2896FF" text_flags="no_focus_test">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/lan_direct_connect" type="text" width="128" height="24" font="ui\small_ui" text="CONNECT" align="center" bitmap="bitmaps/text_button_background" color="#FFFFFFFF" text_y="3">
+		<on event="a" run="port lan direct submit"/>
+		<on event="start" run="port lan direct submit"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/lan_direct_cancel" type="text" width="128" height="24" font="ui\small_ui" text="CANCEL" align="center" bitmap="bitmaps/text_button_background" color="#FFFFFFFF" text_y="3">
+		<on event="a" back="true"/>
+		<on event="start" back="true"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/lan_direct_buttons" type="column_list" width="272" height="24" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_connect"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_cancel" x="144"/>
+	</widget>
 	<strings name="main_menu/multiplayer_type_select/join_game/browser_words">
 		<string text="of"/>
 		<string text="players"/>
@@ -111,7 +149,11 @@
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/join_game/header_direct_link" controller="1" left="35" top="11" width="363" height="59" bitmap="main_menu/multiplayer_type_select/join_game/header_direct_link">
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/join_game/button_clipboard" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="PASTE LINK" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+	<strings name="main_menu/multiplayer_type_select/join_game/direct_button_words">
+		<string text="PASTE LINK"/>
+		<string text="CONNECT BY IP"/>
+	</strings>
+	<widget name="main_menu/multiplayer_type_select/join_game/button_clipboard" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" string_list="main_menu/multiplayer_type_select/join_game/direct_button_words" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
 		<on event="a" run="direct ip connect go"/>
 		<on event="start" run="direct ip connect go"/>
 		<on event="left_mouse" run="mouse emit accept event"/>

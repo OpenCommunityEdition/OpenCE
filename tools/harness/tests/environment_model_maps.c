@@ -84,19 +84,34 @@ int main(int argc,char **argv)
  CHECK(!modern_environment_sun_finish(1,tint,0.f) && !sun.object_checked,"first draw failure leaves the target retryable");
  sun.projecting=drawing=environment_drawing=1;
  CHECK(modern_environment_sun_finish(1,tint,0.f) && targets[(depth_calls-1)%2]==44 && !drawing,"empty object map still publishes static-only sunlight");
- int queries=error_queries;
+ int queries=error_queries, before=depth_calls;
  sun.projecting=drawing=environment_drawing=1;
  CHECK(modern_environment_sun_finish(1,no_tint,.4f) && error_queries==queries,"validated posed target draws without a driver round trip");
+ CHECK(depth_calls==before,"consecutive empty views reuse the cleared object atlas");
  CHECK(sun.untinted_strength==.4f && !memcmp(sun.tint,no_tint,sizeof(no_tint)),"untinted view publishes shadow strength and zero added light");
  sun_detail_caster=1;
  sun.projecting=drawing=environment_drawing=sun_detail_in_batch=1;sun.atlas_tiles=2;
- int before=depth_calls;
+ draw_count=1;before=depth_calls;
  CHECK(modern_environment_sun_finish(1,tint,0.f) && depth_calls==before+2 && sun.detail_drawn && !sun.drawing_detail,"overlapping families draw into both sun tiles");
  CHECK(sun.untinted_strength==0.f && !memcmp(sun.tint,tint,sizeof(tint)),"tinted view replaces neutral strength and publishes its sky colour");
  CHECK(!sun_detail_caster,"finishing sunlight clears detail eligibility");
  sun.projecting=drawing=environment_drawing=1;sun_detail_in_batch=3;sun.atlas_tiles=3;sun.close_radius=.5f;
- before=depth_calls;
+ draw_count=1;before=depth_calls;
  CHECK(modern_environment_sun_finish(1,tint,0.f) && depth_calls==before+3 && sun.detail_drawn==3 && !sun.drawing_detail,"close player and radial tiles share the posed batch");
+ sun.projecting=drawing=environment_drawing=1;
+ before=depth_calls;
+ CHECK(modern_environment_sun_finish(1,tint,0.f) && depth_calls==before+1,"the last caster leaving clears its old depth");
+ sun.projecting=drawing=environment_drawing=1;
+ draw_count=SHADOW_DRAWS;
+ CHECK(sun_draw_batch() && !draw_count && sun.partial,"flush a full posed batch");
+ CHECK(modern_environment_sun_finish(1,tint,0.f),"publish the flush with an empty tail");
+ sun.projecting=drawing=environment_drawing=1;
+ before=depth_calls;
+ CHECK(modern_environment_sun_finish(1,tint,0.f) && depth_calls==before+1,"a flushed caster still needs clearing next view");
+ CHECK(environment_resize_texture(&sun.object_depth,&sun.object_fbo,512,512,0),"replace the empty atlas");
+ sun.projecting=drawing=environment_drawing=1;
+ before=depth_calls;
+ CHECK(modern_environment_sun_finish(1,tint,0.f) && depth_calls==before+1,"new depth storage must be cleared before sampling");
  modern_environment_sun_model(1);CHECK(modern_environment_model_active(),"prepared sun reaches models independently");
  modern_environment_window();modern_environment_sun_model(1);
  CHECK(!modern_environment_model_active(),"next view cannot sample stale sun");
@@ -135,7 +150,10 @@ int main(int argc,char **argv)
     }
     fail_draw=0;
    }
+   before=depth_calls;
    CHECK(modern_environment_sun_finish(phase!=5,tint,0.f)==(phase!=5),"incomplete sunlight sampled");
+   if(dirty!=SUN_TILES_CACHED && phase!=5)
+    CHECK(depth_calls==before+2,"rewriting BSP depth invalidates the clear state of the posed maps");
   }
  }
  modern_environment_dispose();
@@ -246,7 +264,7 @@ int main(int argc,char **argv)
     fail_fbo=1;sun.contact_side=0;sun_prepare_contact(0);fail_fbo=0;
     CHECK(!sun.contact_side && sun.far_objects==saved,"failed contact allocation keeps distant sunlight");
     sun.projecting=drawing=environment_drawing=1;sun.partial=sun.writing=0;
-    sun.far_available=0;sun.contact[2]=1;sun_detail_in_batch=8;
+    sun.far_available=0;sun.contact[2]=1;sun_detail_in_batch=8;draw_count=1;
     before=depth_calls;
     CHECK(sun_draw_batch() && depth_calls==before+2 && (sun.detail_drawn&8) &&
           targets[(depth_calls-1)%2]==sun.far_fbo,"a near-only view renders casters overlapping only the outer contact map");

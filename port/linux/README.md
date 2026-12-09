@@ -554,6 +554,7 @@ the setting for one start of the game. It has priority over the file.
 | `display.player_names` | `"all"` | `HALO_PLAYER_NAMES` | In multiplayer, whose names are drawn above their heads: `"all"`, `"allies"`, `"enemies"` or `"none"`. An ally's name is drawn above the triangle the game shows over teammates. An enemy's name shows only within the motion sensor's reach, while the enemy is in sight and not camouflaged, so it never shows where an enemy hides. The gametype's motion tracker setting also applies: no names if it shows no players, only allies' if it shows only friends. |
 | `display.player_name_scale` | `1.0` | `HALO_PLAYER_NAME_SCALE` | How large the players' names are drawn: `1.0` is three quarters of the size of the HUD's text, from `0.25` to `4`. With high-res text, larger names are rasterized at their size, so they stay sharp. |
 | `display.match_timer` | `false` | `HALO_MATCH_TIMER` | `true`: a multiplayer game draws its clock at the bottom right, counting up from the game's first tick, which the items' respawn periods count from too: a weapon is back on the map at every multiple of its period on the clock. Campaign and co-op have none. MATCH TIMER in Settings > Network Setup > Multiplayer HUD. |
+| `display.time_remaining` | `true` | `HALO_TIME_REMAINING` | `true`: in a multiplayer game with a time limit, the HUD's messages (on the left, under the health and shield meters) count down its end as Halo Custom Edition and MCC do: `20:00 Remaining`, `15:00 Remaining`, `10:00 Remaining`, a line each minute from `5:00 Remaining` to `1:00 Remaining`, `:30 Remaining`, then a line a second from `:05 Remaining` to `:01 Remaining`, each fading as the game's messages do. A line whose time has already passed when the game starts or is joined is not shown. Each player's own setting, in a network game too: each machine counts from its own game time, so the host sends nothing for it. The Xbox game had no time limit; the countdown is on by default by the project's choice. TIME REMAINING in Settings > Network Setup > Multiplayer HUD. |
 | `display.text_chat` | `true` | `HALO_TEXT_CHAT` | Show the text chat of network games (Settings > Network Setup > Multiplayer HUD > TEXT CHAT). `false` hides its lines, and its keys and a controller's D-pad Up open nothing. Refer to "Text chat". |
 | `display.chat_style` | `"colors"` | `HALO_CHAT_STYLE` | The text chat's colours (Settings > Network Setup > Multiplayer HUD > CHAT TEXT): `"colors"`, the player's name in their team's colour and the text a pale blue; `"white"`, all of it white, as Custom Edition. |
 | `display.scoreboard_team_layout` | `"teams"` | `HALO_SCOREBOARD_TEAM_LAYOUT` | How the multiplayer scoreboard (hold BACK, or tab) lists a team game's players. `"teams"`: a column for each team, red on the left and blue on the right. `"score"`: all the players in order of score. With more players than fit, the mouse wheel and Page Up / Page Down scroll the scoreboard. |
@@ -985,6 +986,18 @@ results, and all the ports:
 - Use the math functions of musl (`port/include/halo_math.h`,
   `port/third_party/musl-math`), not the math functions of the system.
 
+### Connect by IP
+
+In **Multiplayer > Join Game > LAN**, select **Connect by IP**, enter the
+host's IPv4 address, and select **Connect**. Use this when the game does
+not appear in the LAN list, for example over a routed VPN such as
+WireGuard. The host must be reachable on UDP and TCP port 5150. This
+option is available on native builds, not in the browser.
+
+If the match is already under way, its preview opens first. On each extra
+controller, press **Start** and choose a profile, then select **Join Game**
+to enter the match together.
+
 ### Play on one computer
 
 More than one copy of the game can play on one computer. Each copy must
@@ -1116,7 +1129,12 @@ the touch controls are (Android, and a browser whose touch controls you
 use), the lines go at the top left, the newest highest. In split screen,
 each player's view shows the lines that player hears, and the first player
 types. No line shows, and none can be typed, in a menu, in a cinematic or
-while the HUD is hidden; opening a menu ends the line being typed. A new
+while the HUD is hidden; opening a menu ends the line being typed. In
+network co-op only a menu hides the chat: the players can talk through the
+cinematics (above the letterbox's bars) and while a level's scripts hide
+the HUD; in split screen, the one view a cinematic shows has the line any
+of its players types. The touch controls hide in a cinematic, so their D-pad Up opens
+nothing then; a keyboard's or a controller's does. A new
 game starts with no lines. A line has 63 characters at most, letters,
 numbers and punctuation but `|` only (ASCII; `|` becomes `?`). `debug.txt`
 gets every line.
@@ -2094,7 +2112,7 @@ Other changes:
 | `hs/hs.c` | The console's `mods_reload`, `mods_enable` and `mods_list`, which a client may run too. |
 | `ai/action_vehicle.c` | On Custom Edition maps, AI can take a seat in any unit a script sends it to, bipeds included, as on Halo PC (`ai_scripting_go_to_vehicle_internal` accepts any unit). On Xbox maps, only vehicle seats. |
 | `hs/hs_runtime.c`, `hs/object_lists.c`, `units/units.c`, `objects/scenery.c` | A script that holds an object or a list that no longer exists gets none, not a crash: a global, a function's result or an argument with a deleted object's index is none, and walking a list passes over the objects that are gone. `list_count` still counts them. |
-| `interface/ui_widget.c`, `interface/ui_widget_event_handler_functions.c`, `interface/ui_widget_game_data_input_functions.c` | The main menu is the PC version's from `port/assets/menus` (`display.menus`); the menus' widgets can call the port's functions (`game/menu_functions.c`) and send the PC version's custom activation event; the widgets' memory is 256 KB, not 16 KB; the main menu switches between the Xbox's menus and the PC version's (`game/menu_switch.c`); the main menu and Multiplayer clear co-op's controllers, so that a gamepad going back to controller 1 is not a controller unplugged; the lobby's split screen players leave alone, and one who quits in game is not joined to the next game (`interface/player_ui.c`). |
+| `interface/ui_widget.c`, `interface/ui_widget_event_handler_functions.c`, `interface/ui_widget_game_data_input_functions.c` | The main menu is the PC version's from `port/assets/menus` (`display.menus`); the menus' widgets can call the port's functions (`game/menu_functions.c`) and send the PC version's custom activation event; the port's functions can tell a screen gone back to from one opened (the settings screens' changes kept while a page is open are shown only then); the widgets' memory is 256 KB, not 16 KB; the main menu switches between the Xbox's menus and the PC version's (`game/menu_switch.c`); the main menu and Multiplayer clear co-op's controllers, so that a gamepad going back to controller 1 is not a controller unplugged; the lobby's split screen players leave alone, and one who quits in game is not joined to the next game (`interface/player_ui.c`). |
 | `interface/player_ui.c` | Fast setup opens the pregame screen through the port's menus (the lobby), as `interface/ui_widget.c` does. |
 | `interface/ui_widget.c` | After a won network co-op level, the host gets the same pregame screen as a client. Its START NOW starts the next level, which `network_game_server_port_cooperative_won` has already set up. The original shows the host the map select, which pauses the countdown and lists multiplayer maps. |
 | `game/game_engine.c`, `game/game_engine.h`, `game/game_engine_slayer.c`, `game/game.c`, `game/aim_assist.c`, `game/players.c`, `objects/damage.c`, `objects/objects.c`, `units/units.c`, `items/weapons.c`, `saved games/playlist_profile.c`, `saved games/saved_game_files.c` | OpenCE's gametypes (`game/game_modes.c`, "OpenCE gametypes"): the gametype's PC options carry a mode and Hardcore with their options; the built-in ones are written after the Xbox's default gametypes; Infection's and Gun Game's game engines are Slayer's with their rules; SWAT's headshots, Hardcore's motion sensor, aim assist and restore of the killer; Infection's zombies' skulls, grenades, powerups, seats and melee. |
@@ -2141,6 +2159,7 @@ Other changes:
 | `sound/game_sound.c`, `physics/collisions.c`, `physics/collisions.h` | A sound's wall test asks only whether something is in the way (`collision_port_test_vector_blocked`), as a ray tracer's shadow and occlusion rays do, and ends at the first hit: a ray blocked by the level tests no objects, and among objects it ends at the first that blocks. Each sound is tested as often as before and its answer is the same; the nearest hit, which the sound never used, is no longer looked for. In a 32x co-op crowd on Assault on the Control Room, a sound's test took about a quarter less time with this and per-type cluster lists of objects together (1.24 to 0.92 microseconds on average, over about 48,000 rays in each of two runs each way). |
 | `math/real_math.h` | `square_root` takes the root in single precision, one instruction on every port (`__builtin_elementwise_sqrt`; the double root, as before, where the compiler lacks it), not of the float as a double rounded back: the same bits for every float (a double carries more than twice a float's precision), without two conversions and the slower double root. `sqrtf` would not do: on 32-bit Windows it can be a call into the C runtime. |
 | `main/main.c` | The talking timer (`game/talking_timer.c`) runs each frame. |
+| `game/game_engine.c` | Halo PC's countdown of a time limit's end (`display.time_remaining`): each local player's HUD messages get `20:00 Remaining`, `15:00 Remaining`, `10:00 Remaining`, each minute from `5:00 Remaining` to `1:00 Remaining`, ` :30 Remaining`, then ` :05 Remaining` to ` :01 Remaining`, the game's time string and `ui\multiplayer_game_text`'s ` Remaining`, as the scoreboard's title has. |
 
 The x86 inline assembly of the game is replaced by C. Thus the compiler
 can optimize that code for each processor:

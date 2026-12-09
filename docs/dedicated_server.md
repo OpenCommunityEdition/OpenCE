@@ -121,8 +121,16 @@ One line per event, for the operator and the panel:
 ```
 2026-10-19T18:03:11Z INFO server: ready (tunnel 2302/udp, web 127.0.0.1:8080, listing public)
 2026-10-19T18:03:40Z INFO player: Milenko joined (slot 0, machine 1)
+2026-10-19T18:03:58Z INFO game: Milenko (machine 1) loaded the map in 4.2 s, the last
+2026-10-19T18:03:58Z INFO game: the machines' loading took 4.2 s (the slowest: Milenko)
 2026-10-19T18:04:02Z INFO game: started: CTF on bloodgulch, 2 players
 ```
+
+As a game starts, each machine's time to load its map is said, from the
+start sent to the machines, then the whole wait and its slowest machine (the
+server itself when it took longest); a
+machine still loading 60 seconds after the first finished is left out of the
+game, with a warning.
 
 The fields are the time (UTC), the level (`INFO`, `WARN`, `ERROR`), the
 category (`server`, `lobby`, `game`, `player`, `chat`, `moderation`, `net`,
@@ -892,7 +900,8 @@ a rotation that long is saved whole and read back after a restart.
   `maps/<name>.map`, else a Custom Edition map of `custom_maps`),
   `custom_maps\<name>` (a Custom Edition map; `/` is taken for `\`), or a
   level's path (`levels\test\bloodgulch\bloodgulch`). A campaign level is
-  played as co-op only: `<level>:coop`, at `server.coop_difficulty`.
+  played as co-op only: `<level>:coop`, at `server.coop_difficulty`, or
+  at its own with `+difficulty=easy` (`normal`, `hard`, `impossible`).
 - The gametype (`slayer` when there is none) is a built-in's name
   (`slayer`, `team_slayer`, `slayer_pro`, `elimination`, `phantoms`,
   `endurance`, `rockets`, `snipers`, `stalker`, `ctf`, `ironctf`,

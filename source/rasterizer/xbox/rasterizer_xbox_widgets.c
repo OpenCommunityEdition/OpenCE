@@ -85,6 +85,7 @@ symbols in this file:
 #include "rasterizer/rasterizer_widgets.h"
 #include "rasterizer/rasterizer.h"
 #include "rasterizer/rasterizer_console_vars.h"
+#include "flare_visibility.h" /* port: port/linux/src/d3d8_gl.c */
 
 /* ---------- constants */
 
@@ -987,6 +988,12 @@ long _rasterizer_widget_submit_occlusion_test(
 			pixel_count = MAX(0, (x1 - x0) * (y1 - y0));
 			if (pixel_count > 0)
 			{
+#ifndef HALO_GLES
+				/* port: the debug rectangles write colour and depth in draw order */
+				if (!rasterizer_debug_options.lens_flare_occlusion_debug &&
+					xgpu_submit_flare_visibility(x0, y0, x1, y1, projected_center.z, index))
+					return pixel_count;
+#endif
 				IDirect3DDevice8_BeginVisibilityTest(global_d3d_device);
 				IDirect3DDevice8_Begin(
 					global_d3d_device,

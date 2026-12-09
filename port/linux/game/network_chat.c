@@ -24,8 +24,10 @@ the last CHAT_MAXIMUM_LINES. Where the touch controls hold the bottom left
 left under the weapon's panel, the newest highest, at the font's own size. Each local player's view shows the lines that
 player hears; the first local player types, and their view shows the line
 being typed (its end, when it is wider than the column). No line is typed or
-shown in a menu, a cinematic, or while the HUD is hidden, and the lines of a
-game are let go when the next starts.
+shown in a menu, a cinematic, or while the HUD is hidden (in network co-op,
+only in a menu: the players talk through the cinematics, the lines clear of
+the letterbox's bars), and the lines of a game are let go when the next
+starts.
 
 A client sends its line to the host (_distributed_message_chat_up,
 reliably), which takes it only from the client's own stream, from one of
@@ -93,6 +95,7 @@ to no one, and the host's notices say what came of it.
 #include "network_votekick.h"
 #include "network_voice.h"
 #include "network_chat.h"
+#include "network_coop.h"
 #include "text_filter.h"
 #include "halo_keyboard.h"
 #include "server_director.h"
@@ -1890,6 +1893,13 @@ void network_chat_say_unchecked(
 		chat_send(channel, text, FALSE, FALSE);
 }
 
+void network_chat_host_say(
+	char const *text)
+{
+	if (game_connection() == _game_connection_network_server)
+		chat_host_notice(NONE, text);
+}
+
 static void chat_input_begin(
 	short channel, short controller, boolean physical)
 {
@@ -2084,12 +2094,70 @@ unsigned char network_chat_keyboard_open(
 	return chat_input.active && (chat_keyboard.open || chat_input.system_keyboard);
 }
 
-/* whether the chat is out of sight: a menu up (the pause menu, however it
-was opened), a cinematic, or the HUD hidden; no line is typed nor shown */
-static boolean chat_hidden(
+/* whether the game's view is out of sight: a menu up (the pause menu,
+however it was opened), a cinematic, or the HUD hidden; the votes' keys do
+nothing then, as their box is not drawn (network_votekick.c) */
+static boolean chat_view_hidden(
 	void)
 {
 	return ui_widgets_active() || cinematic_in_progress() || (hud_scripted_globals && !hud_scripted_globals->show_hud);
+}
+
+/* whether the chat is out of sight, so that no line is typed nor shown: as
+the view is, but in network co-op only a menu hides it, so that the players
+talk through the cinematics and the HUD their scripts hide */
+static boolean chat_hidden(
+	void)
+{
+	if (network_coop_active())
+		return ui_widgets_active();
+	return chat_view_hidden();
+}
+
+/* the height of the bars a cinematic's letterbox draws across the top and
+bottom of a view this high (an eighth of it each, all the way in:
+cinematic_render), which the lines keep clear of */
+static short chat_letterbox_height(
+	short view_height)
+{
+	real amount;
+
+	if (!cinematic_globals)
+		return 0;
+	amount = cinematic_globals->letterbox_amount;
+	if (amount <= 0.0f)
+		return 0;
+	if (amount > 1.0f)
+		amount = 1.0f;
+	return (short)(amount * 0.125f * view_height + 1.0f);
+}
+
+/* the edge the lines are drawn from moved clear of a cinematic's letterbox,
+which is drawn over the view after the HUD: below its top bar where the
+lines go down from it (the touch controls'), above its bottom one where they
+go up */
+static short chat_edge_clear_of_letterbox(
+	short edge,
+	boolean down,
+	short view_height)
+{
+	short bar = chat_letterbox_height(view_height);
+
+	if (down)
+		return (short)MAX(edge, bar);
+	return (short)MIN(edge, view_height - bar);
+}
+
+/* whether this local player's view shows the line being typed: the typing
+player's own, or, while a cinematic draws the first local player's view
+alone for them all (main_game_render), that one; the line is still the
+typing player's */
+static boolean chat_typing_view(
+	short local_player_index)
+{
+	if (local_player_index == controller_remap_local_player(chat_input.controller))
+		return TRUE;
+	return cinematic_in_progress() && local_player_index == local_player_get_next(NONE);
 }
 
 /* (the host) the machines in the game: one gone has its lines' count let go,
@@ -2185,7 +2253,7 @@ void network_chat_update(
 		unsigned long vote_keys = 0;
 		unsigned long vote_pad = 0;
 
-		if (chat_network_game() && game_in_progress() && !chat_hidden() && !chat_input.active && !console_is_active())
+		if (chat_network_game() && game_in_progress() && !chat_view_hidden() && !chat_input.active && !console_is_active())
 		{
 			vote_keys = halo_keyboard_actions(0) & (FLAG(HALO_KEYBOARD_VOTE_YES) | FLAG(HALO_KEYBOARD_VOTE_NO));
 			if (network_vote_pad_open())
@@ -2772,11 +2840,12 @@ void network_chat_draw(
 {
 	long font_index = hud_get_font_index();
 	unsigned long now = system_milliseconds();
-	boolean speaker = chat_input.active ? local_player_index == controller_remap_local_player(chat_input.controller) :
+	boolean speaker = chat_input.active ? chat_typing_view(local_player_index) :
 		local_player_index == local_player_get_next(NONE);
 	boolean typing = speaker && chat_input.active && !console_is_active();
 	boolean touch = chat_touch_layout();
 	rectangle2d window = render.camera.window_bounds;
+	short view_height = (short)(render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0);
 	real_argb_color text_color;
 	struct font_header *font;
 	short line_height;
@@ -2835,6 +2904,7 @@ void network_chat_draw(
 		rows = CHAT_LINES_SHOWN_ANDROID;
 	}
 	right = (short)MIN(right, window.x1);
+	edge = chat_edge_clear_of_letterbox(edge, touch, view_height);
 	/* (laid out at the font's size, the column as much wider; drawn scaled
 	about its corner where the lines start, the bottom left, or the top left
 	with the touch controls) */
@@ -2890,9 +2960,13 @@ void network_chat_draw(
 		rows--;
 		if (chat_keyboard.open)
 		{
-			/* (the on-screen keyboard at its own size) */
+			/* (the on-screen keyboard at its own size, above the letterbox's
+			bottom bar) */
+			rectangle2d keyboard_window = window;
+
+			keyboard_window.y1 = chat_edge_clear_of_letterbox(window.y1, FALSE, view_height);
 			rasterizer_text_set_scale(1.0f, 0.0f, 0.0f);
-			chat_keyboard_draw(font_index, &window, line_height);
+			chat_keyboard_draw(font_index, &keyboard_window, line_height);
 			rasterizer_text_set_scale(scale, (real)left, (real)anchor);
 		}
 		/* (scrolled back: a row saying newer lines are below) */

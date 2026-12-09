@@ -26,6 +26,7 @@ typedef struct fence *GLsync;
 #define GL_QUERY_RESULT_AVAILABLE 0x8867
 #define GL_QUERY_BUFFER 0x9192
 #define GL_QUERY_BUFFER_BINDING 0x9193
+#define GL_SHADER_STORAGE_BUFFER 0x90D2
 #define GL_SYNC_GPU_COMMANDS_COMPLETE 0x9117
 #define GL_SYNC_FLUSH_COMMANDS_BIT 0x00000001
 #define GL_ALREADY_SIGNALED 0x911A
@@ -54,7 +55,11 @@ static struct
 	ULONGLONG visibility_serial;
 	BOOL visibility_unavailable;
 	BOOL visibility_logging;
-	GLuint visibility_buffer;
+	BOOL visibility_cpu_queries;
+	BOOL flare_shader_failed, preparing_flare_draw, use_flare_batch;
+	unsigned long flare_draw_count;
+	float flare_vertices[VISIBILITY_TEST_SLOTS][4][4];
+	GLuint visibility_buffer, flare_counter_buffer;
 	volatile GLuint *visibility_mapped;
 	struct
 	{
@@ -149,6 +154,24 @@ static void glEndQuery(GLenum target) { }
 /* (the screen's pixels: a sample a game pixel) */
 static float target_scale[2] = { 1.0f, 1.0f };
 static int target_samples = 1;
+static struct program_entry { int unused; } flare_program;
+static BOOL shader_unavailable;
+static unsigned long flare_buffer_binds;
+
+static struct program_entry *prepare_draw(BOOL immediate)
+{
+	CHECK(immediate && device.preparing_flare_draw, "wrong program requested for flare visibility");
+	return shader_unavailable ? NULL : &flare_program;
+}
+
+static void glBindBufferBase(GLenum target, GLuint binding, GLuint buffer)
+{
+	CHECK(target == GL_SHADER_STORAGE_BUFFER && !binding && buffer == device.flare_counter_buffer,
+		"flare counts sent to another buffer");
+	flare_buffer_binds++;
+}
+
+static void xgpu_draw_flare_visibility(void) { device.flare_draw_count = 0; }
 
 static void platform_log(const char *format, ...)
 {
@@ -218,6 +241,7 @@ static struct visibility_batch *frame(unsigned long index)
 static void start(BOOL logging)
 {
 	device.visibility_buffer = 7;
+	device.flare_counter_buffer = 8;
 	device.visibility_mapped = results;
 	device.visibility_logging = logging;
 	device.visibility_known[10] = 77;
@@ -276,6 +300,56 @@ int main(int argc, char **argv)
 {
 	const char *case_name = argv[1];
 
+	if (!strcmp(case_name, "flare_counts") || !strcmp(case_name, "flare_counts_cpu_queries"))
+	{
+		struct visibility_batch *batch = &device.visibility_batches[0];
+
+		start(FALSE);
+		device.gl_ready = TRUE;
+		device.visibility_cpu_queries = !strcmp(case_name, "flare_counts_cpu_queries");
+		batch->queries[0] = 1;
+		tested(12, 21);
+		target_samples = 4;
+		xgpu_begin_flare_visibility(7);
+		CHECK(xgpu_submit_flare_visibility(1, 3, 11, 7, 0.5f, 10) &&
+			xgpu_submit_flare_visibility(2, 4, 12, 8, 0.25f, 11) &&
+			xgpu_submit_flare_visibility(1, 3, 11, 7, 0.75f, 10), "flare query unexpectedly required");
+		CHECK(flare_buffer_binds == 1 && device.flare_draw_count == 3 && batch->count == 4,
+			"three rectangles did not follow the individual query");
+		CHECK(device.flare_vertices[1][2][0] == 12 && device.flare_vertices[1][2][1] == 8 &&
+			device.flare_vertices[1][2][2] == 0.25f, "the second rectangle lost its corner or depth");
+		results[1] = 36;
+		results[2] = 0;
+		results[3] = 18;
+		xgpu_draw_flare_visibility();
+		present(0);
+		present(1);
+		CHECK(result(10) == 77 && result(11) == 88, "counts published before their fence");
+		gpu_run(ULONG_MAX);
+		present(2);
+		CHECK(result(12) == 21 && result(11) == 0 && result(10) == 5,
+			"individual or per-flare counts overwritten or incorrectly scaled");
+		CHECK(xgpu_visibility_test_counted(10) == 2 && xgpu_visibility_test_counted(11) == 1,
+			"two tests of one slot lost their submission order");
+	}
+	CASE("flare_fallback")
+	{
+		start(FALSE);
+		xgpu_begin_flare_visibility(7);
+		xgpu_begin_flare_visibility(6);
+		CHECK(!xgpu_submit_flare_visibility(0, 0, 1, 1, 0, 10) &&
+			!device.visibility_batches[0].count && !device.visibility_ended[10],
+			"a small pass consumed a batch slot");
+		xgpu_begin_flare_visibility(7);
+		device.visibility_batches[0].count = VISIBILITY_TEST_SLOTS;
+		CHECK(!xgpu_submit_flare_visibility(0, 0, 1, 1, 0, 10), "full result buffer accepted a flare");
+		device.visibility_batches[0].count = 0;
+		shader_unavailable = TRUE;
+		CHECK(!xgpu_submit_flare_visibility(0, 0, 1, 1, 0, 10) && device.flare_shader_failed,
+			"a missing shader did not request individual queries");
+		CHECK(!device.visibility_batches[0].count && !device.visibility_ended[10],
+			"a failed submission consumed a counter or a slot number");
+	}
 	CASE("quiet")
 	{
 		/* without debug.gl_debug, nothing before the swap asks the driver

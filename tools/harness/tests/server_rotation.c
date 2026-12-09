@@ -618,6 +618,20 @@ int main(int argc, char **argv)
 		CHECK(playable("a10:coop+riding=true") && rule_of("vehicle_riding") == 1, "a10:coop+riding=true: %s", entry.rejected);
 		return 0;
 	}
+	/* a co-op entry's own difficulty; a multiplayer entry has none */
+	CASE("coop-difficulty")
+	{
+		CHECK(playable("a10:coop+difficulty=easy") && rule_of("difficulty") == 0, "a10:coop+difficulty=easy: %s",
+			entry.rejected);
+		CHECK(playable("a10:coop+riding=false+DIFFICULTY=Impossible") && entry.rule_count == 2 &&
+			rule_of("difficulty") == 3, "%d rules, difficulty %ld: %s", entry.rule_count, rule_of("difficulty"),
+			entry.rejected);
+		CHECK(rejected_with("a10:coop+difficulty=noble", "difficulty takes easy, normal, hard or impossible"),
+			"difficulty=noble: %s", entry.rejected);
+		CHECK(rejected_with("bloodgulch:slayer+difficulty=easy", "no rule is named \"difficulty\""),
+			"a slayer entry's difficulty: %s", entry.rejected);
+		return 0;
+	}
 	/* numbers in range, booleans' words, choices' words and indices; why not */
 	CASE("rule-values")
 	{

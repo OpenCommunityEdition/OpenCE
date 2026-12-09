@@ -256,6 +256,15 @@ static const struct config_setting config_settings[] =
 		"from the game's first tick, which the items' respawn periods count from\n"
 		"too: a weapon is back on the map at every multiple of its period on the\n"
 		"clock." },
+	/* port: Halo PC's countdown of a time limit's end, which the Xbox game
+	had not (it had no time limit): game_engine.c's
+	game_engine_update_time_remaining. On by default: the project's choice */
+	{ "display.time_remaining", _config_boolean, "true", "HALO_TIME_REMAINING", _environment_value, _platform_all,
+		"In a multiplayer game with a time limit, count down its end in the HUD's\n"
+		"messages, as Halo PC does: \"20:00 Remaining\", \"15:00\", \"10:00\", each\n"
+		"minute from \"5:00\" to \"1:00\", \" :30\", then \" :05 Remaining\" to \" :01\n"
+		"Remaining\", a line each second. Each player's own, in a network game\n"
+		"too." },
 	{ "display.scoreboard_team_layout", _config_string, "\"teams\"", "HALO_SCOREBOARD_TEAM_LAYOUT", _environment_value,
 		_platform_all,
 		"How the scoreboard lists a team game's players: \"teams\" in a column for\n"
