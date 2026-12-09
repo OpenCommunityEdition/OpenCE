@@ -120,9 +120,9 @@ One line per event, for the operator and the panel:
 
 ```
 2026-10-19T18:03:11Z INFO server: ready (tunnel 2302/udp, web 127.0.0.1:8080, listing public)
-2026-10-19T18:03:40Z INFO player: Milenko joined (slot 0, machine 1)
-2026-10-19T18:03:58Z INFO game: Milenko (machine 1) loaded the map in 4.2 s, the last
-2026-10-19T18:03:58Z INFO game: the machines' loading took 4.2 s (the slowest: Milenko)
+2026-10-19T18:03:40Z INFO player: Player1 joined (slot 0, machine 1)
+2026-10-19T18:03:58Z INFO game: Player1 (machine 1) loaded the map in 4.2 s, the last
+2026-10-19T18:03:58Z INFO game: the machines' loading took 4.2 s (the slowest: Player1)
 2026-10-19T18:04:02Z INFO game: started: CTF on bloodgulch, 2 players
 ```
 
@@ -726,7 +726,7 @@ and `web_port` `server.web_port`. `capabilities` is the RCON's hello's. The rota
 the entry after the one played last (the first while none has been).
 
 A player is
-`{"slot":0,"name":"Milenko","team":0,"score":3,"kills":3,"deaths":1,"assists":0,"ping":42,"machine":1,"joined":1760899000,"muted":false}`;
+`{"slot":0,"name":"Player1","team":0,"score":3,"kills":3,"deaths":1,"assists":0,"ping":42,"machine":1,"joined":1760899000,"muted":false}`;
 with the owner role, or `server.log_addresses`, also
 `"address":"203.0.113.5","hwid":"…"`. `team` is 0 (red), 1 (blue) or -1
 (no teams); `ping` is in milliseconds, `null` when it is not known yet.
@@ -767,12 +767,12 @@ Every frame is text holding one JSON object. The server speaks first:
 ← {"type":"auth","password":"…","by":"paul"}       or {"type":"auth","token":"<session token>"}
 → {"type":"auth","ok":true,"role":"admin"}
 → {"type":"auth","ok":false,"error":{"code":"denied"}}  and the connection closes (1008)
-← {"type":"command","id":1,"line":"kick Milenko"}    or {"type":"command","id":1,"command":"say","args":["two words"]}
-→ {"type":"reply","id":1,"ok":true,"lines":["Milenko kicked by the host"]}
+← {"type":"command","id":1,"line":"kick Player1"}    or {"type":"command","id":1,"command":"say","args":["two words"]}
+→ {"type":"reply","id":1,"ok":true,"lines":["Player1 kicked by the host"]}
 → {"type":"reply","id":2,"ok":false,"lines":["…why…"]}                       (the command ran and failed)
 → {"type":"reply","id":3,"ok":false,"lines":[],"error":{"code":"busy","message":"…"}}   (not run)
 ← {"type":"subscribe","events":["player","chat","game","moderation","status","log","master"],"after":1830}
-→ {"type":"event","seq":1831,"time":1760900000123,"event":"player_joined","slot":3,"name":"Milenko",…,"replay":true}
+→ {"type":"event","seq":1831,"time":1760900000123,"event":"player_joined","slot":3,"name":"Player1",…,"replay":true}
 → {"type":"event","seq":1831,"time":…,"event":"status","status":{…the status…}}   (at the subscribe, then every 2 s)
 → {"type":"event","time":…,"event":"log","n":5120,"level":"info","cat":"game","text":"…"}   (no seq: n is its sequence)
 ← {"type":"ping"}
