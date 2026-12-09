@@ -57,6 +57,7 @@ static struct pc_menu_setting shadow_setting={9,"display.modern_shadows",3,{"off
 static struct pc_menu_setting sun_setting={10,"display.environment_sun",2,{"true","false"},NONE};
 static struct pc_menu_setting *pc_menu_setting_get(long i) { return i==7?&group_setting:i==8?&vehicle_setting:i==9?&shadow_setting:i==10?&sun_setting:NULL; }
 static boolean main_menu_is_active(void) { return FALSE; }
+#define ui_widget_port_going_back() FALSE
 static boolean network_game_is_active(void) { return FALSE; }
 static void main_goto_main_menu(void) { CHECK(0,"lighting must not reload the frontend"); }
 #include "under_test.inc"
