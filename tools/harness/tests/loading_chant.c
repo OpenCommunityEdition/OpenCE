@@ -208,7 +208,10 @@ static void lifecycle_test(void)
         assert(IDirectSoundBuffer_SetPitch(voice, pitches[i]) == DS_OK);
     }
     for (i = 0; i < 2; i++) {
+        progress_bar_globals.initial_progress = .25f;
+        last_t = .9f;
         progress_bar_begin(FALSE);
+        assert(progress_bar_globals.initial_progress == 0.f && last_t == 0.f);
         assert(progress_bar_mode.active && energy() > 1e-6);
         progress_bar_end(); /* both success and failure use this boundary */
         assert(!progress_bar_mode.active);
