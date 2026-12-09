@@ -1608,6 +1608,9 @@ void progress_bar_begin(
 
 	/* port: drawing and feedback capture use the same framing this load. */
 	loading_widescreen_begin();
+	/* port: a second load may reuse the textures of a completed load */
+	progress_bar_globals.initial_progress= 0.f;
+	last_t= 0.f;
 	for (sound_index= 0; sound_index<NUMBER_OF_PROGRESS_BAR_SOUNDS; sound_index++)
 	{
 		if (progress_bar_globals.sounds[sound_index])
@@ -1828,7 +1831,8 @@ void progress_bar_eachframe(
 		progress_bar_mode.state= 1;
 	}
 
-	if (time - progress_bar_globals.start_time>1000)
+	/* port: keep the feedback textures and chant across initial load phases */
+	if (!progress_bar_mode.active && time - progress_bar_globals.start_time>1000)
 	{
 		last_t= 0;
 		if (progress_bar_mode.texture0)
@@ -1871,7 +1875,8 @@ void progress_bar_display(
 		if (!progress_bar_mode.texture0)
 		{
 			progress_bar_make_stuff_ready();
-			progress_bar_globals.initial_progress= progress;
+			/* port: a single completed copy frame has no remaining range */
+			progress_bar_globals.initial_progress= progress < 1.f ? progress : 0.f;
 		}
 
 		if (progress_bar_rendering_enabled)

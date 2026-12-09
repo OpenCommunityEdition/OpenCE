@@ -14,6 +14,7 @@
 #include "rasterizer/rasterizer_transparent_geometry.h"
 #include "shaders/shader_definitions.h"
 #include "material_prepare.h"
+#include "map_loading.h"
 #include "modern_shadows.h"
 #include "../src/port_config.h"
 #include <xtl.h>
@@ -123,11 +124,12 @@ void material_prepare_map(void)
     struct vertex_buffer vertices;
     struct transparent_geometry_group transparent;
     struct tag_iterator iterator;
+    struct shader *materials[MATERIAL_PREPARE_LIMIT];
     real_matrix4x3 nodes[2];
     real_rgb_color colors[16];
     real values[16];
     long index;
-    unsigned count=0,variant;
+    unsigned count=0,material_count=0,variant,completed_variants=0,total_variants=0;
     short saved_mode;
     int shadows, ordinary;
     if (config_server_mode_enabled() || config_boolean("debug.null_renderer")) return;
@@ -184,14 +186,17 @@ void material_prepare_map(void)
     transparent.animation=&parameters.animation;
     transparent.model_base_map_scale=parameters.base_map_scale;
     tag_iterator_new(&iterator,'shdr');
-    while ((index=tag_iterator_next(&iterator))!=NONE && count<MATERIAL_PREPARE_LIMIT && prepared_draws<MATERIAL_DRAW_LIMIT) {
+    while (material_count<MATERIAL_PREPARE_LIMIT && (index=tag_iterator_next(&iterator))!=NONE) {
         struct shader *shader=tag_get('shdr',index);
-        unsigned variants;
-        static short const types[]={0,1,4,5,6,7};
         if (!shader || shader->base.type<3 || shader->base.type>6) continue;
         if (!ordinary && shader->base.type > 4) continue;
-        count++;
-        variants=shader->base.type<=4 ? 24 : 18;
+        materials[material_count++]=shader;
+        total_variants+=shader->base.type<=4 ? 24 : 18;
+    }
+    while (count<material_count && prepared_draws<MATERIAL_DRAW_LIMIT) {
+        struct shader *shader=materials[count++];
+        unsigned variants=shader->base.type<=4 ? 24 : 18;
+        static short const types[]={0,1,4,5,6,7};
         for (variant=0;variant<variants && prepared_draws<MATERIAL_DRAW_LIMIT;variant++) {
             unsigned choice=variant/3,fog=variant%3;
             vertices.type=shader->base.type<=4 ? types[2+choice/4] : types[choice];
@@ -212,6 +217,16 @@ void material_prepare_map(void)
                 transparent.shader=shader;
                 transparent.geometry_flags=parameters.geometry_flags;
                 rasterizer_transparent_geometry_group_draw(&transparent,TRUE);
+            }
+            completed_variants++;
+            if (shadows && map_loading_frame_due()) {
+                int flags=render_material_prepare_set_draw_flags(0);
+                float fraction=MAX((float)completed_variants/total_variants,
+                    (float)prepared_draws/MATERIAL_DRAW_LIMIT);
+                preparing=0;
+                map_loading_shadows(.25f + .75f*fraction);
+                preparing=1;
+                render_material_prepare_set_draw_flags(flags);
             }
         }
     }

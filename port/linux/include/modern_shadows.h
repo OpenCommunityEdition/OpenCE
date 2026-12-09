@@ -4,6 +4,7 @@
 #define MODERN_SHADOWS_H
 
 void modern_shadows_map_loaded(int gameplay);
+int modern_shadows_requested_mode(void);
 int modern_shadows_prepare_loaded_map(void);
 void modern_shadows_prepare(int primary);
 int modern_shadows_enabled(void);
