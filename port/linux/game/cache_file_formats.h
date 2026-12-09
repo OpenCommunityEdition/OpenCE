@@ -407,7 +407,8 @@ enum cache_file_status custom_edition_cache_convert(
 	uint8_t *tag_cache,
 	uint32_t loaded_bytes,
 	char const *map_name,
-	struct custom_edition_conversion_report *report);
+	struct custom_edition_conversion_report *report,
+	void (*progress)(int32_t done, int32_t total));
 
 /* A walk of the placements of a HUD definition (custom_edition_hud_placements_walk):
 `block_elements` gives the first of the `element_bytes`-byte elements of the

@@ -1757,6 +1757,23 @@ int render_prepare_texture(void const *header)
 	return 0;
 }
 
+/* Keep the warm-up framebuffer and VAO alive while the loading screen
+   temporarily needs ordinary texture bindings and a real backbuffer draw. */
+#ifndef HALO_GLES
+int render_material_prepare_set_draw_flags(int flags)
+{
+	int previous = material_preparing;
+	if (!flags)
+	{
+		memset(device.textures, 0, sizeof(device.textures));
+		if (prepare_fbo) glBindFramebuffer(GL_DRAW_FRAMEBUFFER, prepare_draw_target);
+		xgpu_gl_end_external_pass();
+	}
+	material_preparing = flags;
+	return previous;
+}
+#endif
+
 int render_material_prepare_mode(int enabled)
 {
 #ifndef HALO_GLES

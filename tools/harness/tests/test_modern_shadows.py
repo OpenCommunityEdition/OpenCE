@@ -29,11 +29,20 @@ def test_selection_and_lifecycle():
     check_selection(constant(read('port/linux/include/modern_shadows.h'), 'MODERN_SHADOW_LIGHTS'))
 
 
+def test_initial_loading_screen_lifetime():
+    loading = read('port/linux/game/map_loading.c')
+    shadow = function(read('port/linux/game/modern_shadows.c'), 'modern_shadows_prepare_loaded_map')
+    binary = build('map_loading', (('loading.inc', loading[loading.index('static int active'):]),
+                                   ('initial_shadow.inc', shadow)))
+    status, output = run(binary, 'initial')
+    assert status == 0, output
+
+
 def check_selection(budget, fault=False):
     source = read('port/linux/game/modern_shadows.c')
     code = source[source.index('static int part_count;'):source.index('static int setting(void)')]
     code += function(read('port/linux/game/plasma_lighting.c'), 'plasma_lighting_selected')
-    for name in ('setting', 'modern_shadows_map_loaded', 'forget_shadow_geometry', 'modern_shadows_reset', 'modern_shadows_window',
+    for name in ('setting', 'modern_shadows_requested_mode', 'modern_shadows_map_loaded', 'forget_shadow_geometry', 'modern_shadows_reset', 'modern_shadows_window',
                  'modern_shadows_submitted', 'modern_shadows_model_slot',
                  'map_for', 'model_map', 'modern_shadows_map', 'modern_shadows_model_mask', 'modern_shadows_selected',
                  'modern_shadows_receiver', 'modern_shadows_view_receiver', 'modern_shadows_collision_owner',

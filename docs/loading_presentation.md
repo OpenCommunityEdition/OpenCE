@@ -23,13 +23,19 @@ These small engine hooks are necessary because projection and front-buffer
 capture are private to their respective implementations. Map loading and
 simulation contracts are unchanged.
 
-MCC conversion keeps its own stage tracking and draw scheduling in
-[mcc_loading.c](../port/linux/game/mcc_loading.c). `mcc_loading_begin` starts
-the same stock loading renderer, `mcc_loading_pulse` displays its progress,
-and `mcc_loading_end` closes it on success or failure. Consequently the same
-framing choice, mask, feedback and chant apply without a second MCC effect.
-The MCC pulse draws only this standalone effect while tags are incomplete;
-it does not run ordinary gameplay or menu rendering during conversion.
+The initial loading screen tracks the Xbox map copy, Custom Edition tag
+conversion or MCC conversion. On desktop, Hard and Soft shadows use the
+last part of the same screen to prepare shadow resources and material
+variants. An Xbox map already in the cache can start directly with shadow
+preparation. Restarting the mission, reverting a checkpoint or crossing into
+another BSP does not open the screen.
+
+[map_loading.c](../port/linux/game/map_loading.c) presents the stock effect
+on the backbuffer during synchronous work. Each material variant finishes
+before the renderer can present another loading frame. MCC keeps its
+conversion stages and network progress pulses in
+[mcc_loading.c](../port/linux/game/mcc_loading.c). Its network reporting
+ends when conversion finishes, before local shadow preparation.
 
 The game already supplies the chant's samples, four voices, pitches and volume
 envelopes. `mix_buffers` and the DirectSound buffer functions in
