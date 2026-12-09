@@ -56,7 +56,7 @@ static struct
 	BOOL visibility_unavailable;
 	BOOL visibility_logging;
 	BOOL visibility_cpu_queries;
-	BOOL flare_shader_failed, preparing_flare_draw;
+	BOOL flare_shader_failed, preparing_flare_draw, use_flare_batch;
 	unsigned long flare_draw_count;
 	float flare_vertices[VISIBILITY_TEST_SLOTS][4][4];
 	GLuint visibility_buffer, flare_counter_buffer;
@@ -310,6 +310,7 @@ int main(int argc, char **argv)
 		batch->queries[0] = 1;
 		tested(12, 21);
 		target_samples = 4;
+		xgpu_begin_flare_visibility(7);
 		CHECK(xgpu_submit_flare_visibility(1, 3, 11, 7, 0.5f, 10) &&
 			xgpu_submit_flare_visibility(2, 4, 12, 8, 0.25f, 11) &&
 			xgpu_submit_flare_visibility(1, 3, 11, 7, 0.75f, 10), "flare query unexpectedly required");
@@ -334,6 +335,12 @@ int main(int argc, char **argv)
 	CASE("flare_fallback")
 	{
 		start(FALSE);
+		xgpu_begin_flare_visibility(7);
+		xgpu_begin_flare_visibility(6);
+		CHECK(!xgpu_submit_flare_visibility(0, 0, 1, 1, 0, 10) &&
+			!device.visibility_batches[0].count && !device.visibility_ended[10],
+			"a small pass consumed a batch slot");
+		xgpu_begin_flare_visibility(7);
 		device.visibility_batches[0].count = VISIBILITY_TEST_SLOTS;
 		CHECK(!xgpu_submit_flare_visibility(0, 0, 1, 1, 0, 10), "full result buffer accepted a flare");
 		device.visibility_batches[0].count = 0;

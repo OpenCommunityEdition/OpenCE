@@ -1713,6 +1713,7 @@ struct gl_device
 	BOOL flare_shader_failed;
 	BOOL preparing_flare_draw;
 	unsigned long flare_draw_count;
+	BOOL use_flare_batch;
 	float flare_vertices[VISIBILITY_TEST_SLOTS][4][4];
 	/* except with AMD's own driver, the GPU copies each batch's counts into
 	its part of this buffer, mapped for the CPU to read */
@@ -8487,6 +8488,12 @@ void WINAPI D3DDevice_DrawIndexedVertices(D3DPRIMITIVETYPE primitive_type, UINT 
 }
 
 #ifndef HALO_GLES
+void xgpu_begin_flare_visibility(long candidate_count)
+{
+	/* A few hardware queries cost less than clearing and copying the batch counters. */
+	device.use_flare_batch = candidate_count > 6;
+}
+
 void xgpu_draw_flare_visibility(void)
 {
 	static struct vertex_array_entry *array;
@@ -8523,7 +8530,8 @@ int xgpu_submit_flare_visibility(short x0, short y0, short x1, short y1, float d
 	unsigned long test;
 	float (*vertices)[4];
 
-	if (!device.visibility_mapped || !device.flare_counter_buffer || device.flare_shader_failed ||
+	if (!device.use_flare_batch || !device.visibility_mapped || !device.flare_counter_buffer ||
+		device.flare_shader_failed ||
 		device.visibility_batch >= VISIBILITY_BATCH_COUNT)
 		return FALSE;
 	batch = &device.visibility_batches[device.visibility_batch];

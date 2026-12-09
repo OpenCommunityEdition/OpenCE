@@ -54,7 +54,7 @@ def generated(fault=None):
         'visibility_readback_gl_ok', 'visibility_fall_back_to_queries', 'visibility_send_batch',
         'visibility_read_batch', 'D3DDevice_BeginVisibilityTest', 'D3DDevice_EndVisibilityTest',
         'D3DDevice_GetVisibilityTestResult', 'xgpu_visibility_tests_ended', 'xgpu_visibility_test_counted',
-        'xgpu_submit_flare_visibility'))
+        'xgpu_begin_flare_visibility', 'xgpu_submit_flare_visibility'))
     if fault:
         code = mutated(code, *fault)
     return (('config.inc', config), ('under_test.inc', code))

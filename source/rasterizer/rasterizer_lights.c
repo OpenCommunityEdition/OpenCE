@@ -1001,6 +1001,9 @@ void rasterizer_lens_flares_submit_occlusion_tests(
 	{
 		short lens_flare_index;
 
+#ifndef HALO_GLES
+		xgpu_begin_flare_visibility(local_lens_flare_count); /* port: choose the query path for this pass */
+#endif
 		rasterizer_widget_begin(
 			_widget_type_internal_occlusion_test,
 			FLAG(_rasterizer_widget_z_enable_bit));
