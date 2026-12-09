@@ -26,6 +26,11 @@ boolean network_game_server_playing(
 
 struct network_game_server;
 struct game_variant;
+struct network_game;
+struct network_player;
+
+/* port: announce a change to the playing host's roster */
+void network_game_server_player_presence(struct network_game *game, struct network_player const *player, boolean joined);
 
 struct network_game_server *network_game_server_create(
 	void);
