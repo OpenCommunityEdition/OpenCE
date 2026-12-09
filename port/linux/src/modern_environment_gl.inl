@@ -44,7 +44,7 @@ static struct
     float tint[3], untinted_strength;
     int ready, model, soft, partial;
     int writing, sky;
-    int size, valid, projecting, object_checked;
+    int size, valid, projecting, object_checked, object_maps_clear;
     float frame[16], radius;
     float detail_frame[16], detail_radius, detail[4], region[16], eye[4];
     float close_frame[16], close_radius, close[4];
@@ -169,6 +169,8 @@ static int environment_resize_texture(GLuint *current, GLuint *target, int width
     }
     if (*current) glDeleteTextures(1, current);
     *current = next;
+    if (current == &sun.object_depth || current == &sun.far_objects)
+        sun.object_maps_clear = 0;
     return 1;
 }
 
@@ -1073,7 +1075,11 @@ void modern_environment_sun_surfaces(const unsigned char *owners, int tiles)
    the same map without dropping later casters. Clear each attachment once. */
 static int sun_draw_batch(void)
 {
+    /* An empty tail after a flush still has casters. Static BSP passes
+       can also write depth into the posed maps' attachments. */
+    int empty = !sun.writing && !sun.partial && !draw_count && !failed;
     if (!sun.projecting || !environment_drawing) return 0;
+    if (empty && sun.object_maps_clear) return 1;
     if (sun.writing & SUN_TILE_NEAR)
     {
         glBindFramebuffer(GL_FRAMEBUFFER,environment.depth_fbo);
@@ -1134,6 +1140,7 @@ static int sun_draw_batch(void)
         sun.drawing_detail = 0;
         sun.detail_drawn |= 8;
     }
+    sun.object_maps_clear = ok && empty;
     sun_detail_in_batch = 0;
     sun.partial = 1;
     draw_count = 0;
@@ -1161,6 +1168,7 @@ int modern_environment_sun_finish(int complete, const float color[3], float unti
        error every frame serializes unrelated lighting work ahead of this pass. */
     if (sun.ready && !sun.object_checked)
         sun.object_checked = sun.ready = glGetError() == GL_NO_ERROR;
+    if (!sun.ready) sun.object_maps_clear = 0;
     if (!(sun.detail_drawn & 1) && !sun.static_detail) sun.detail[2] = 0.f;
     if (!(sun.detail_drawn & 8)) sun.contact[2] = 0.f;
     if (!(sun.detail_drawn & 2)) sun.close[2] = 0.f;
