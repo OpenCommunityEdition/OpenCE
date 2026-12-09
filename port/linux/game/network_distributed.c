@@ -5275,27 +5275,39 @@ void distributed_send_notice(
 		_distributed_to_clients_reliably);
 }
 
-/* the announcer's name for a run of kills (game_engine.c's messages), NULL
-for a single kill */
-static char const *distributed_multiple_kills_name(
+/* a run of kills' line, as the announcer names it (game_engine.c's
+messages), with the player's name for its "%s"; NULL for a single kill */
+static char const *distributed_multiple_kills_line(
 	short multiple_kills)
 {
 	if (multiple_kills >= 4)
-		return "Killtacular";
+		return "%s got a Killtacular!";
 	if (multiple_kills == 3)
-		return "Triple Kill";
+		return "%s got a Triple Kill!";
 	if (multiple_kills == 2)
-		return "Double Kill";
+		return "%s got a Double Kill!";
 	return NULL;
 }
 
-/* a multi-kill's line: the player's name as the chat writes it in ASCII
+/* kills in a row's line, as the announcer names it: a Killing Spree at five,
+Running Riot at each five more; NULL between */
+static char const *distributed_kills_in_a_row_line(
+	short kills_in_a_row)
+{
+	if (kills_in_a_row == 5)
+		return "%s is on a Killing Spree!";
+	if (kills_in_a_row > 5 && kills_in_a_row % 5 == 0)
+		return "%s is Running Riot!";
+	return NULL;
+}
+
+/* a line about a player: the player's name as the chat writes it in ASCII
 (player_name_character_ascii: a Latin letter without its mark, '?' for what
-has none) and the announcer's name */
-static void distributed_multiple_kills_text(
+has none) in the line's "%s" */
+static void distributed_kills_text(
 	wchar_t const *name,
 	short length,
-	char const *kills,
+	char const *line,
 	char *text,
 	long size)
 {
@@ -5306,23 +5318,37 @@ static void distributed_multiple_kills_text(
 	for (index = 0; index < length && name[index] && count + 1 < (long)sizeof(plain); index++)
 		plain[count++] = player_name_character_ascii(name[index]);
 	plain[count] = 0;
-	snprintf(text, size, "%s got a %s!", plain, kills);
+	snprintf(text, size, line, plain);
+}
+
+/* (the host) a player's line among everyone's chat lines, where the chat is
+shown */
+static void distributed_announce_kills(
+	long player_index,
+	char const *line)
+{
+	struct player_datum *player;
+	char text[64];
+
+	if (!line || game_connection() != _game_connection_network_server || player_index == NONE)
+		return;
+	player = player_get(player_index);
+	distributed_kills_text(player->name, (short)NUMBEROF(player->name), line, text, sizeof(text));
+	network_chat_host_say(text);
 }
 
 void distributed_announce_multiple_kills(
 	long player_index,
 	short multiple_kills)
 {
-	char const *kills = distributed_multiple_kills_name(multiple_kills);
-	struct player_datum *player;
-	char text[64];
+	distributed_announce_kills(player_index, distributed_multiple_kills_line(multiple_kills));
+}
 
-	if (!kills || game_connection() != _game_connection_network_server || player_index == NONE)
-		return;
-	player = player_get(player_index);
-	distributed_multiple_kills_text(player->name, (short)NUMBEROF(player->name), kills, text, sizeof(text));
-	/* (among everyone's chat lines, where the chat is shown) */
-	network_chat_host_say(text);
+void distributed_announce_kills_in_a_row(
+	long player_index,
+	short kills_in_a_row)
+{
+	distributed_announce_kills(player_index, distributed_kills_in_a_row_line(kills_in_a_row));
 }
 
 /* (the host) ... on one client's console only, or (NONE) the host's own */

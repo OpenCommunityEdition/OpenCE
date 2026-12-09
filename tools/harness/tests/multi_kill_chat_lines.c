@@ -72,6 +72,28 @@ int main(int argc, char **argv)
 		distributed_announce_multiple_kills(1, 3);
 		CHECK(!strcmp(sent[0], "Guven? got a Triple Kill!"), "the line: \"%s\"", sent[0]);
 	}
+	else if (!strcmp(case_name, "spree"))
+	{
+		/* twenty kills in a row: a Killing Spree at five, Running Riot at
+		ten, fifteen and twenty */
+		short kills;
+
+		for (kills = 1; kills <= 20; kills++)
+			distributed_announce_kills_in_a_row(0, kills);
+		CHECK(sent_count == 4, "%d lines for 20 kills in a row", sent_count);
+		CHECK(!strcmp(sent[0], "Guven is on a Killing Spree!"), "five: \"%s\"", sent[0]);
+		CHECK(!strcmp(sent[1], "Guven is Running Riot!"), "ten: \"%s\"", sent[1]);
+		CHECK(!strcmp(sent[2], "Guven is Running Riot!"), "fifteen: \"%s\"", sent[2]);
+		CHECK(!strcmp(sent[3], "Guven is Running Riot!"), "twenty: \"%s\"", sent[3]);
+	}
+	else if (!strcmp(case_name, "spree-client"))
+	{
+		/* a client's own copy of the statistics tells no one */
+		connection = _game_connection_network_client;
+		distributed_announce_kills_in_a_row(0, 5);
+		distributed_announce_kills_in_a_row(0, 15);
+		CHECK(sent_count == 0, "%d lines from a machine that is not the host", sent_count);
+	}
 	else
 		return 2;
 
