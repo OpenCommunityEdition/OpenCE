@@ -6230,6 +6230,20 @@ static unsigned long model_light_register(int light)
 	return (unsigned long)(XGPU_VERTEX_CONSTANT_BIAS + (light ? -80 + light : -82));
 }
 
+static BOOL additive_zsprite_draw(const struct nv2a_pixel_shader_key *key)
+{
+	/* The effective stencil mask includes shadow receiver marking. A visibility
+	test counts even completely black fragments. Keep the implicit lookup for
+	a biased depth map (ES supplies that bias as an argument to texture). */
+	return key->texture_modes == 0x00054421 &&
+		!D3D__TextureState[1][D3DTSS_MIPMAPLODBIAS] && gl_state.blend &&
+		gl_state.blend_equation == GL_FUNC_ADD && gl_state.blend_source == GL_ONE &&
+		gl_state.blend_destination == GL_ONE && !key->source_blend &&
+		!(gl_state.color_mask & 8) && !gl_state.depth_mask &&
+		(!gl_state.stencil_test || !gl_state.stencil_write_mask) &&
+		!device.visibility_test_active;
+}
+
 static struct program_entry *prepare_draw(BOOL immediate)
 {
 	/* (the fixed-function program compiled only with OpenGL there: not by
@@ -6302,6 +6316,7 @@ static struct program_entry *prepare_draw(BOOL immediate)
 #endif
 	key.fog_enable = D3D__RenderState[D3DRS_FOGENABLE] != 0;
 	key.source_blend = source_blend_in_shader();
+	key.additive_zsprite = additive_zsprite_draw(&key);
 	key.fog_table_mode = (unsigned char)D3D__RenderState[D3DRS_FOGTABLEMODE];
 #ifdef HALO_GLES
 	key.count_samples = device.visibility_test_active && xgpu_capabilities.atomic_counters;

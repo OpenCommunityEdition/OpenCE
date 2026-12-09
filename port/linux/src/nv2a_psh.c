@@ -374,6 +374,23 @@ static void sample(struct xgpu_text *text, const struct nv2a_pixel_shader_key *k
 	}
 }
 
+/* The effect's ordinary tint multiplies t0.rgb by v1.rgb, then optionally
+	by the fog factor. Its final combiner copies that product. Other combiners
+	can add colour even in black parts of the primary map. */
+static BOOL black_zsprite_adds_nothing(const struct nv2a_pixel_shader_key *key)
+{
+	const DWORD *state = key->combiner_state;
+	int count = state[D3DRS_PSCOMBINERCOUNT] & 0xff;
+
+	return key->additive_zsprite && key->sampler_type[1] == _xgpu_sampler_2d &&
+		!key->modern_shadow && !key->alpha_kill[0] && !key->alpha_test_samples &&
+		state[D3DRS_PSFINALCOMBINERINPUTSABCD] == 0x0000000c &&
+		state[D3DRS_PSRGBINPUTS0] == 0x08050000 && state[D3DRS_PSRGBOUTPUTS0] == 0xc0 &&
+		(count == 1 || (count == 2 && state[D3DRS_PSRGBINPUTS0 + 1] == 0x0c140000 &&
+			state[D3DRS_PSRGBOUTPUTS0 + 1] == 0xc00)) &&
+		!*config_string("debug.gpu_debug_expression") && !config_boolean("debug.gpu_debug_flat");
+}
+
 static void texture_stage(struct xgpu_text *text, const struct nv2a_pixel_shader_key *key, int stage)
 {
 	const DWORD *state = key->combiner_state;
@@ -390,6 +407,17 @@ static void texture_stage(struct xgpu_text *text, const struct nv2a_pixel_shader
 	{
 	case _mode_project2d:
 	case _mode_project3d:
+		if (stage == 1 && black_zsprite_adds_nothing(key))
+		{
+			/* The neighbouring fragments may discard. Take the gradients
+			before that decision so the depth map retains its mip level. */
+			xgpu_text_append(text,
+				"\tvec2 depth_uv = (xT1.xy / (xT1.w != 0.0 ? xT1.w : 1.0)) * texture_scale[1].xy;\n"
+				"\tvec2 dx = dFdx(depth_uv), dy = dFdy(depth_uv);\n"
+				"\tif (all(equal(t0.rgb, vec3(0.0)))) discard;\n"
+				"\tt1 = textureGrad(tex1, depth_uv, dx, dy);\n");
+			break;
+		}
 		snprintf(coordinates, sizeof(coordinates), "vec4(xT%d.xyz / (xT%d.w != 0.0 ? xT%d.w : 1.0), 1.0)", stage, stage, stage);
 		xgpu_text_append(text, "\tt%d = ", stage);
 		sample(text, key, stage, coordinates);
