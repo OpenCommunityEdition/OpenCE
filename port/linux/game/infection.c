@@ -40,6 +40,9 @@ request #420 by arisson2001rojas-design.
 #include "game_modes.h"
 #include "infection.h"
 #include "network_infection.h"
+#include "network_chat.h"
+
+#include <stdio.h>
 
 void platform_log(char const *format, ...);
 
@@ -64,6 +67,10 @@ static struct
 	boolean equipping;
 	/* the map has no skull, or one could not be given: the round ends */
 	boolean missing_skull;
+	/* the round has had more than one human, and its last one has been told
+	to everyone (infection_last_human_due) */
+	boolean several_humans;
+	boolean last_human_told;
 } infection;
 
 /* ---- the players' roles */
@@ -253,6 +260,54 @@ boolean infection_melee_rider_visible(
 }
 
 /* ---- the host's round */
+
+/* a player's name as the chat writes it in ASCII (player_name_character_ascii:
+a Latin letter without its mark, '?' for what has none) */
+static void infection_name_text(
+	wchar_t const *name,
+	short length,
+	char *text,
+	long size)
+{
+	long count = 0;
+	short index;
+
+	for (index = 0; index < length && name[index] && count + 1 < size; index++)
+		text[count++] = player_name_character_ascii(name[index]);
+	text[count] = 0;
+}
+
+/* (the host) a line about a player among everyone's chat lines, where the
+chat is shown (network_chat_host_say): every build shows them */
+static void infection_announce(
+	long player_index,
+	char const *format)
+{
+	struct player_datum *player = player_get(player_index);
+	char name[NUMBEROF(player->name) + 1];
+	char notice[64];
+
+	infection_name_text(player->name, (short)NUMBEROF(player->name), name, sizeof(name));
+	snprintf(notice, sizeof(notice), format, name);
+	network_chat_host_say(notice);
+}
+
+/* whether the one human left is told to everyone now: once a round, and only
+if there were more (several_humans: from the round's start, the humans left
+once the first zombies are chosen; a round of two players starts with one) */
+static boolean infection_last_human_due(
+	long humans,
+	long zombies,
+	boolean *several_humans,
+	boolean *last_human_told)
+{
+	if (humans > 1)
+		*several_humans = TRUE;
+	if (humans != 1 || !zombies || !*several_humans || *last_human_told)
+		return FALSE;
+	*last_human_told = TRUE;
+	return TRUE;
+}
 
 static void infection_finish(
 	long winner)
@@ -593,6 +648,7 @@ static void infection_player_killed_player(
 	{
 		dead->role = _distributed_infection_role_zombie;
 		platform_log("infection: player %ld infected", slot);
+		infection_announce(dead_player_index, "%s got infected");
 	}
 	infection_reconcile_player(dead_player_index);
 	/* (the body's skull is deleted on the player's next tick, once the
@@ -636,6 +692,7 @@ static void infection_update(
 	long humans = 0;
 	long zombies = 0;
 	long count = 0;
+	long human = NONE;
 	long index;
 	long now = game_time_get();
 
@@ -657,7 +714,10 @@ static void infection_update(
 			infection_player_added(iterator.datum_index);
 		infection_reconcile_player(iterator.datum_index);
 		if (infection.state.players[slot].role == _distributed_infection_role_human)
+		{
 			humans++;
+			human = iterator.datum_index;
+		}
 		else
 			zombies++;
 		/* (the first zombies are chosen of the living: a full map can leave
@@ -694,6 +754,11 @@ static void infection_update(
 			platform_log("infection: result %ld, %ld humans, %ld zombies", result, humans, zombies);
 			infection_finish(result == 2 ? NONE : result);
 		}
+		else if (infection_last_human_due(humans, zombies, &infection.several_humans,
+			&infection.last_human_told))
+		{
+			infection_announce(human, "%s is the last man standing!");
+		}
 		return;
 	}
 	if (count < 2)
@@ -715,6 +780,7 @@ static void infection_update(
 		return;
 	infection.state.phase = _distributed_infection_active;
 	infection.state.phase_tick = now;
+	infection.last_human_told = FALSE;
 	/* the first zombies, drawn without repeats, leaving a human */
 	for (index = 0; index < MIN(count - 1, options->infection_initial_zombies); index++)
 	{
@@ -729,6 +795,9 @@ static void infection_update(
 		infection_reconcile_player(chosen);
 		infection_equip(chosen);
 	}
+	/* (the humans left: one turned before the round's next update is still
+	told when they are the last) */
+	infection.several_humans = humans - MIN(count - 1, (long)options->infection_initial_zombies) > 1;
 	infection.state.revision++;
 	platform_log("infection: active, %ld players, %ld zombies", count,
 		MIN(count - 1, (long)options->infection_initial_zombies));
@@ -758,6 +827,8 @@ static boolean infection_initialize_for_new_map(
 	infection.state.game_number = network_game_get_game() ? network_game_get_number_of_games_played() : 0;
 	infection.missing_skull = get_ball_definition_index() == NONE;
 	infection.equipping = FALSE;
+	infection.several_humans = FALSE;
+	infection.last_human_told = FALSE;
 	/* (everyone respawns; the variant's traits give zombies no infinite
 	grenades nor camouflage) */
 	variant->universal_variant.lives = 0;
