@@ -127,7 +127,8 @@ One line per event, for the operator and the panel:
 ```
 
 As a game starts, each machine's time to load its map is said, from the
-start sent to the machines, then the whole wait and its slowest machine; a
+start sent to the machines, then the whole wait and its slowest machine (the
+server itself when it took longest); a
 machine still loading 60 seconds after the first finished is left out of the
 game, with a warning.
 

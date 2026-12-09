@@ -193,10 +193,11 @@ static struct
 	real leave_reason_seconds[MAXIMUM_MACHINES];
 	long long seen_joined[MAXIMUM_SLOTS];
 	/* the machines' loading: when the game's start was sent (0: none waited
-	for), and the slowest machine so far */
+	for), and the slowest machine so far (the server's own, or a client's) */
 	long long loading_started;
 	real loading_slowest;
 	long loading_slowest_machine;
+	boolean loading_slowest_server;
 	real motd_waits[MAXIMUM_SLOTS];
 	boolean motd_sent[MAXIMUM_SLOTS];
 	char invite[P2P_LISTING_INVITE_SIZE];
@@ -2430,6 +2431,7 @@ void server_director_loading_started(void)
 	server.loading_started = posix_server_unix_milliseconds();
 	server.loading_slowest = 0;
 	server.loading_slowest_machine = NONE;
+	server.loading_slowest_server = FALSE;
 }
 
 static real server_loading_seconds(void)
@@ -2446,6 +2448,12 @@ void server_director_machine_loaded(
 	char names[128];
 	real seconds = server_loading_seconds();
 
+	if (seconds >= server.loading_slowest)
+	{
+		server.loading_slowest = seconds;
+		server.loading_slowest_machine = machine_index;
+		server.loading_slowest_server = local;
+	}
 	if (local)
 	{
 		server_log(_server_log_info, "game", "the server loaded the map in %.1f s%s", seconds,
@@ -2455,11 +2463,6 @@ void server_director_machine_loaded(
 	server_machine_player_names(machine_index, names, sizeof(names));
 	server_log(_server_log_info, "game", "%s (machine %ld) loaded the map in %.1f s%s", names, machine_index,
 		seconds, still_loading ? "" : ", the last");
-	if (seconds >= server.loading_slowest)
-	{
-		server.loading_slowest = seconds;
-		server.loading_slowest_machine = machine_index;
-	}
 }
 
 void server_director_machines_loaded(void)
@@ -2468,7 +2471,9 @@ void server_director_machines_loaded(void)
 
 	if (!server.loading_started)
 		return;
-	if (server.loading_slowest_machine != NONE)
+	if (server.loading_slowest_server)
+		snprintf(names, sizeof(names), "the server");
+	else if (server.loading_slowest_machine != NONE)
 		server_machine_player_names(server.loading_slowest_machine, names, sizeof(names));
 	server_log(_server_log_info, "game", "the machines' loading took %.1f s%s%s%s", server_loading_seconds(),
 		names[0] ? " (the slowest: " : "", names, names[0] ? ")" : "");
