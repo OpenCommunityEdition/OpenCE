@@ -136,6 +136,11 @@ static boolean we_are_at_the_main_menu = TRUE;
 #define custom_edition_menu_widget_deleted(widget) ((void)0)
 #define ui_widget_port_row_forget(widget) ((void)0)
 static struct widget_instance *ui_mouse_hover_row, *ui_widget_port_error_text_box;
+typedef struct { short y0, x0, y1, x1; } rectangle2d;
+#include "mouse_target.inc"
+static struct ui_mouse_target ui_mouse_targets[4];
+static long ui_mouse_target_count, ui_mouse_dead_count, ui_mouse_dead_after[1];
+static rectangle2d ui_mouse_dead_bounds[1];
 wchar_t *ui_widget_port_error_text;
 static struct widget_instance *column_remembered_list, *column_remembered_row;
 
@@ -206,6 +211,43 @@ int main(int argc, char **argv)
 	define(MENU, "main_menu_list", NONE);
 	define(MENU_ITEM, "main_menu_item", EDIT);
 	define(PLAIN, "plain_screen", NONE);
+
+	CASE("hover-after-row-deletion")
+	{
+		rectangle2d menu_bounds = { 0, 0, 60, 100 };
+		rectangle2d row_bounds = { 0, 0, 20, 100 };
+
+		menu = open_screen(PLAIN);
+		item = ui_widget_load_by_name_or_tag(NULL, PLAIN, menu, NONE, NONE, NONE, NONE);
+		ui_mouse_targets[0] = (struct ui_mouse_target){ .widget = menu, .bounds = menu_bounds, .kind = _ui_mouse_target_item };
+		ui_mouse_targets[1] = (struct ui_mouse_target){ .widget = item, .bounds = row_bounds, .kind = _ui_mouse_target_item };
+		ui_mouse_targets[2] = ui_mouse_targets[1];
+		ui_mouse_target_count = 3;
+		ui_mouse_hover_row = item;
+		CHECK(ui_mouse_target_at(5, 5)->widget == item, "the drawn row did not receive hover");
+		ui_widget_delete(item);
+		CHECK(!pool_holds(item), "the row is still in the widget pool");
+		CHECK(!ui_mouse_target_at(5, 5), "pending hover hit a deleted row or the menu behind it");
+		CHECK(!ui_mouse_hover_row && !ui_mouse_targets[1].widget && !ui_mouse_targets[2].widget,
+			"a reference to the deleted row survived");
+		CHECK(ui_mouse_target_at(5, 40)->widget == menu, "deleting a row disabled the rest of the menu");
+		return 0;
+	}
+	CASE("deleted-button-label")
+	{
+		rectangle2d icon = { 0, 0, 20, 20 };
+		rectangle2d labeled_button = { 0, 0, 20, 100 };
+
+		menu = open_screen(PLAIN);
+		item = ui_widget_load_by_name_or_tag(NULL, PLAIN, menu, NONE, NONE, NONE, NONE);
+		ui_mouse_targets[0] = (struct ui_mouse_target){ .widget = menu, .label = item,
+			.bounds = labeled_button, .icon_bounds = icon, .kind = _ui_mouse_target_button };
+		ui_mouse_target_count = 1;
+		ui_widget_delete(item);
+		CHECK(!ui_mouse_targets[0].label && !ui_mouse_target_at(50, 5), "deleted label still belongs to the button");
+		CHECK(ui_mouse_target_at(5, 5)->widget == menu, "deleting the label disabled the button icon");
+		return 0;
+	}
 
 	/* the new profile's screens close one after another (auto_close), each
 	opening the next: each is deleted once, and the last is shown */
