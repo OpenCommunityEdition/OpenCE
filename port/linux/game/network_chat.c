@@ -68,9 +68,11 @@ A dedicated server takes a player's "!switch" or "!team" (the whole line)
 as their asking to change teams (server_team_switch.c): the line is sent on
 to no one, and the host's notices say what came of it.
 
-A dedicated server's OP's line (server_commands.c) goes as a notice of the
-host's, "[OP] Guven: hello", which every build shows and no other machine can
-send. The chat of a player whose name claims "[OP]" and who is none is refused.
+A dedicated server's OP (server_commands.c) is a player who said "!op <code>",
+a line sent on to no one. An OP's lines are their own, "[OP] " before the
+text ("Guven: [OP] hello"), heard on their channel and muted as anyone's; the
+host refuses the line of a player who is no OP and whose name has "[OP]" in it
+or whose line starts with it.
 */
 
 #include "controller_remap.h"
@@ -1444,18 +1446,30 @@ static boolean chat_name_claims_op(
 	return FALSE;
 }
 
-/* an OP's line as a notice of the host's: "[OP] Guven: hello", into line of
-size bytes; how much of the text it took (a long one, cut at a space if it
-can be, goes on in the next) */
+/* whether a line claims to be an OP's: "[op]" at its start (after spaces),
+in either case */
+static boolean chat_text_claims_op(
+	char const *text)
+{
+	static char const claim[] = "[op]";
+	long matched = 0;
+
+	while (*text == ' ')
+		text++;
+	while (claim[matched] && chat_lower(text[matched]) == claim[matched])
+		matched++;
+	return !claim[matched];
+}
+
+/* an OP's line with the tag before it: "[OP] hello", into line of size bytes;
+how much of the text it took (a long one, cut at a space if it can be, goes
+on in the next) */
 static long chat_op_line(
 	char *line,
 	long size,
-	char const *name,
-	short channel,
 	char const *text)
 {
-	long used = snprintf(line, (size_t)size, "[OP] %s%s: ", name, channel == _chat_channel_team ? " (team)" :
-		channel == _chat_channel_vehicle ? " (vehicle)" : "");
+	long used = snprintf(line, (size_t)size, "[OP] ");
 	long room = size - 1 - used;
 	long taken = (long)strlen(text);
 
@@ -1493,7 +1507,6 @@ static void chat_host_send(
 	boolean host_name;
 	boolean op;
 	char const *rest = text;
-	char name[CHAT_NAME_SIZE];
 
 	if (!sender || sender->quit_out_of_game)
 		return;
@@ -1504,20 +1517,19 @@ static void chat_host_send(
 		flags |= (byte)FLAG(_chat_line_host_bit);
 	server_event_chat(player_index, channel, text);
 	op = server_commands_machine_is_op(distributed_player_machine(player_index));
-	chat_player_name_ascii(sender, name);
 	do
 	{
+		char line[CHAT_TEXT_SIZE];
+		char const *said = text;
+
+		/* (an OP's: their own line still, the tag before its text, so that
+		it is heard on its channel and muted as anyone's) */
 		if (op)
 		{
-			char line[CHAT_TEXT_SIZE];
-
-			rest += chat_op_line(line, sizeof(line), name, channel, rest);
-			chat_message_new(&message, NONE, (byte)FLAG(_chat_line_notice_bit), line);
+			rest += chat_op_line(line, sizeof(line), rest);
+			said = line;
 		}
-		else
-		{
-			chat_message_new(&message, player_index, flags, text);
-		}
+		chat_message_new(&message, player_index, flags, said);
 		for (index = 0; index < count; index++)
 		{
 			struct data_iterator iterator;
@@ -1539,22 +1551,22 @@ static void chat_host_send(
 					(word)sizeof(message));
 			}
 		}
-	}
-	while (op && *rest);
-	for (local_player_index = local_player_get_next(NONE); local_player_index != NONE;
-		local_player_index = local_player_get_next(local_player_index))
-	{
-		long local_index = local_player_get_player_index(local_player_index);
-
-		if (local_index != NONE &&
-			((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(local_index) == player_index ||
-				chat_hears(channel, has_teams, sender->team_index, player_get(local_index)->team_index,
-					sender_vehicle, chat_player_vehicle(player_get(local_index)))))
+		for (local_player_index = local_player_get_next(NONE); local_player_index != NONE;
+			local_player_index = local_player_get_next(local_player_index))
 		{
-			chat_add_line(player_index, channel, text, host_name);
-			break;
+			long local_index = local_player_get_player_index(local_player_index);
+
+			if (local_index != NONE &&
+				((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(local_index) == player_index ||
+					chat_hears(channel, has_teams, sender->team_index, player_get(local_index)->team_index,
+						sender_vehicle, chat_player_vehicle(player_get(local_index)))))
+			{
+				chat_add_line(player_index, channel, said, host_name);
+				break;
+			}
 		}
 	}
+	while (op && *rest);
 }
 
 /* (the host) a notice to a client machine; or (NONE) to every one, and
@@ -1751,14 +1763,25 @@ void network_chat_handle_up(
 	}
 	/* (a muted player's line goes no further: they are told for how long) */
 	chat_player_name_ascii(sender, name);
-	/* (a dedicated server's OP's command: not said, muted or not) */
+	/* (a dedicated server's "!op <code>": said to no one, the code in it) */
+	if (server_commands_op_login(machine_index, name, text))
+		return;
+	/* (an OP's command: not said, muted or not) */
 	if (server_commands_op_chat(machine_index, name, text))
 		return;
-	/* (nor a name made up to look like an OP's lines) */
-	if (halo_server_mode() && chat_name_claims_op(name) && !server_commands_machine_is_op(machine_index))
+	/* (nor a name or a line made up to look like an OP's) */
+	if (halo_server_mode() && !server_commands_machine_is_op(machine_index))
 	{
-		chat_host_notice(machine_index, "Your line was not sent: \"[OP]\" in a name is for this server's OPs");
-		return;
+		if (chat_name_claims_op(name))
+		{
+			chat_host_notice(machine_index, "Your line was not sent: \"[OP]\" in a name is for this server's OPs");
+			return;
+		}
+		if (chat_text_claims_op(text))
+		{
+			chat_host_notice(machine_index, "Your line was not sent: \"[OP]\" is for this server's OPs");
+			return;
+		}
 	}
 	/* (a dedicated server's player's "!switch" or "!team", the whole line,
 	muted or not: said to no one, they are moved to the other team and

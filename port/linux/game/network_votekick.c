@@ -43,9 +43,10 @@ chooses:
   TARGET_PROTECTION_SECONDS, both by address and hardware id.
 - The host's own players are never voted against; the host kicks and bans
   as it likes (network_server_manager.c), and its machine votes as any
-  other. Nor is a dedicated server's OP (server_commands.c), whose hardware
-  id is a stable id but no proof: a vote against one is refused, one running
-  when the player becomes an OP ends, and an OP is never kept out.
+  other. Nor is a dedicated server's OP (server_commands.c), a player who
+  said their OP code since their machine joined: a vote against one is
+  refused, and one running when the player says it ends, the moment it
+  would kick them too. One kept out before saying it is kept out as anyone.
 - Only the host speaks: what a client did wrong is told to it alone, at
   most once a second; the votes to everyone, only as they change.
 - A machine kicked by a vote is kept out of the host's games, by address
@@ -490,6 +491,8 @@ void network_votekick_machine_joined(
 	votekick_generations[machine_index]++;
 	votekick_requested[machine_index] = FALSE;
 	votekick.voted[machine_index] = FALSE;
+	/* (nor is it an OP, till its player says their code) */
+	server_commands_machine_joined(machine_index);
 }
 
 /* (network_server_manager.c) whether a machine of the address (as it
@@ -500,9 +503,6 @@ boolean network_votekick_kept_out(
 {
 	unsigned long real_address = distributed_real_address(address);
 
-	/* (a dedicated server's OP never is) */
-	if (server_commands_hardware_id_is_op(hardware_id))
-		return FALSE;
 	/* (nor the player a vote runs against, joining again during it: it
 	would drop the machine voted against for a new one, out of the vote) */
 	if (votekick.active && votekick_host() &&
@@ -728,6 +728,15 @@ static char const *votekick_end_game_refused(
 	return NULL;
 }
 
+/* whether the vote is to kick a player who is a dedicated server's OP now,
+their machine still the one voted against */
+static boolean votekick_target_is_op(
+	void)
+{
+	return votekick.kind == _network_vote_kick && votekick_target_present() &&
+		server_commands_machine_is_op(votekick.target_machine);
+}
+
 /* the vote passed: the player kicked and kept out, or the game ended; or
 (left) the player left during a vote to kick them, which passes it too (no
 one dodges a vote by leaving), and is kept out as well */
@@ -737,6 +746,14 @@ static void votekick_pass(
 	char notice[160];
 	long ban_minutes = PIN(config_integer("network.votekick_ban_minutes"), 1, 24 * 60);
 
+	/* (the player an OP since the last tick, the deciding vote coming first:
+	no kick) */
+	if (votekick_target_is_op())
+	{
+		distributed_send_notice("The vote to kick ended: that player is an OP");
+		votekick_end();
+		return;
+	}
 	if (votekick.kind == _network_vote_end_game)
 	{
 		snprintf(notice, sizeof(notice), "The vote to end the game passed (%d yes, %d no): the game ends",
@@ -1082,8 +1099,8 @@ void network_votekick_host_tick(
 	}
 	if (!votekick.active)
 		return;
-	/* (the player made an OP as it ran: over, here or gone, nobody kept out) */
-	if (votekick.kind == _network_vote_kick && server_commands_hardware_id_is_op(votekick.target_hardware_id))
+	/* (the player an OP as it ran: over) */
+	if (votekick_target_is_op())
 	{
 		distributed_send_notice("The vote to kick ended: that player is an OP");
 		votekick_end();

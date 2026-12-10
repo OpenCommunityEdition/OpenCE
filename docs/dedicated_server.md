@@ -211,7 +211,7 @@ the game's console commands of those names.
 | `sv_vpn_check <address>` | moderator | Whether an IPv4 address is refused as a VPN's, and by what (`netlist`, `vpn_block.txt`, `vpn_allow.txt`) |
 | `sv_vpn_fetch` | admin | Fetches the masters' netlists now |
 | `mute <player> [<minutes>]`, `unmute <player>` | moderator | The host's mute of a player's chat and voice for everyone |
-| `sv_op <player>` (`op`), `sv_deop <player\|#number\|hardware id>` (`deop`), `sv_ops` | admin | Makes a player an OP, a player again, and lists the OPs ("OPs", below) |
+| `sv_op <player>` (`op`), `sv_deop <player\|#number\|name>` (`deop`), `sv_ops` | admin | Makes a player an OP with a new code, a player again, and lists the OPs ("OPs", below) |
 | `sv_map <map> [<gametype>]`, `sv_map <entry>` | moderator | Plays that game (or a rotation entry, `map:gametype+rule=value`; a co-op one too), below |
 | `sv_map_next` (`sv_next`) | moderator | Ends the game without its scores and plays the rotation's next |
 | `sv_end_game` | moderator | Ends the game: its scores, then the next |
@@ -369,10 +369,20 @@ its scores and postgame shown (`game_ended`'s reason `vote`).
 ### OPs
 
 An OP is a player an admin trusts in the game: the Players section's **Make
-OP**, or `sv_op <player>`. No vote can kick an OP: a vote against one is
-refused, one already running ends, and an OP is never kept out by an earlier
-vote. An OP's chat runs these commands with the moderator's role (a ban is
-for a day at most), answers them to the OP alone, and says them to nobody:
+OP**, or `sv_op <player>`. Each OP has a code of their own, ten letters and
+digits that `sv_op` makes and says once: to the admin (the web page shows it
+in a dialog) and to the player's game, as a notice only they see. The player
+is an OP at once, and after each later join says `!op <code>` in the chat,
+which nobody else hears and no log keeps. They are an OP until their machine
+leaves. A wrong code is refused, and that machine's next is not heard for 5
+seconds. `sv_op` for an OP who lost their code gives them a new one, and the
+old one stops working.
+
+No vote can kick an OP: a vote against one is refused, and one running when
+the player says their code ends, even when its deciding vote comes first.
+A player kept out by a vote before saying their code is kept out as anyone.
+An OP's chat runs these commands with the moderator's role (a ban is for a
+day at most), answers them to the OP alone, and says them to nobody:
 
 | In the chat | Runs |
 | --- | --- |
@@ -383,19 +393,16 @@ for a day at most), answers them to the OP alone, and says them to nobody:
 | `!map <map> [<gametype>]`, `!map <entry>` | `sv_map` |
 
 A player who is no OP is told so, and those words are not said. An OP's
-other lines show as `[OP] Guven: hello`: the host sends them as its notices
-(a pale gold unless a machine draws its chat white), which every build
-shows and no other machine can send, cut into more lines when they are long.
-A player's scoreboard mute does not hide them. Nobody else can look the same:
-the chat of a player whose name has `[OP]` in it, in either case, and who is
-no OP is refused. OPs are kept
-in `ops.txt` (in `paths.logs`, else the data root), a line of `<hardware
-id><tab><name>` each, 64 at most, which `sv_reload` reads again. An OP is
-known by the machine's hardware id, so each of a person's devices is made an
-OP on its own, and a machine without one cannot be. A hardware id is a stable
-id, not a proof: a machine tells its own, every host it joins logs it, and a
-machine that told an OP's would be taken for that OP. Keep OP to those you
-can stand behind, and remove it with `sv_deop` if a device changes hands. It
+other lines are their own, with `[OP] ` before the text (`Guven: [OP]
+hello`): heard on their channel (everyone, team or vehicle) and hidden by a
+player's scoreboard mute as anyone's. Nobody else can look the same: the
+host refuses the line of a player who is no OP and whose name has `[OP]` in
+it, or whose line starts with it, in either case.
+
+OPs are kept in `ops.txt` (in `paths.logs`, else the data root, readable by
+the server's user alone), a line of `<the code's SHA-256, hex><tab><name>`
+each, 64 at most, which `sv_reload` reads again. The codes themselves are
+kept nowhere. A list that cannot be saved leaves the old one as it was. It
 is the host's alone: no machine needs a new build, and the network version
 does not change.
 

@@ -46,6 +46,9 @@ password's command is never logged nor answered with the password.
 
 void platform_log(char const *format, ...);
 void platform_translate_path(char const *xbox_path, char *host_path, unsigned long host_path_size);
+void p2p_sha256(const void *data, int size, unsigned char *digest); /* port: port/linux/src/p2p_crypto.c */
+void posix_random_bytes(void *buffer, unsigned int size); /* port: port/linux/src/posix.c */
+unsigned long system_milliseconds(void);
 
 #if HALO_SERVER_BUILD
 
@@ -63,17 +66,35 @@ enum
 	NOTICE_SIZE = 128,
 	/* the OPs of ops.txt, and their chat's commands waiting for a frame */
 	MAXIMUM_OPS = 64,
-	OP_HARDWARE_ID_SIZE = 2 * P2P_HARDWARE_ID_BYTES + 1,
+	/* (a SHA-256 in hex) */
+	OP_CODE_HASH_SIZE = 2 * 32 + 1,
+	/* (of OP_CODE_LETTERS' 31: about 49 bits) */
+	OP_CODE_LENGTH = 10,
 	MAXIMUM_OP_LINES_PENDING = 8,
+	/* (the machines whose players may have said a code) */
+	MAXIMUM_OP_MACHINES = HALO_PORT_MAXIMUM_NETWORK_MACHINES,
+	/* (after a wrong code, before the machine's next is heard) */
+	OP_REFUSED_SECONDS = 5,
 };
 
 #define BANS_FILE "d:\\bans.txt"
 #define OPS_FILE "d:\\ops.txt"
+#define OP_CODE_LETTERS "abcdefghjkmnpqrstuvwxyz23456789"
 
 struct server_op
 {
-	char hardware_id[OP_HARDWARE_ID_SIZE];
+	char code_hash[OP_CODE_HASH_SIZE];
 	char name[16];
+};
+
+/* a machine whose player said an OP's code: whose, and the address it said
+it from (another machine in the slot is not it) */
+struct server_op_login
+{
+	char code_hash[OP_CODE_HASH_SIZE];
+	unsigned long address;
+	/* (when a wrong code was last said: one a few seconds) */
+	unsigned long refused_time;
 };
 
 static struct
@@ -88,6 +109,7 @@ static struct
 		char line[SERVER_COMMAND_LINE_SIZE];
 	} pending[MAXIMUM_OP_LINES_PENDING];
 	long pending_count;
+	struct server_op_login logins[MAXIMUM_OP_MACHINES];
 } server_ops;
 
 static struct
@@ -1770,41 +1792,137 @@ static boolean command_mute(char const *line, long count, char **words)
 	return TRUE;
 }
 
-/* ---------- OPs: players known by their hardware ids (ops.txt, a line of
-"<hardware id><tab><name>" each). A machine tells its hardware id, and could
-tell another's: a stable id, not a proof (p2p_hardware_id) */
+/* ---------- OPs: players an admin trusts, each known by a code of their own
+(ops.txt, a line of "<the code's SHA-256, hex><tab><name>" each: the codes
+themselves are kept nowhere). sv_op makes a code and tells it to the player
+and to the admin; the player says "!op <code>" in the chat after joining,
+which no one else hears, and is an OP until their machine leaves. A machine's
+hardware id is no proof (a machine could tell another's), so it is none of
+this */
 
-/* an OP's place in a list, by hardware id; NONE if not there (no id is
-never an OP's) */
+/* an OP's place in a list, by the hash of their code; NONE if not there (no
+hash is never an OP's) */
 static long op_find(
 	struct server_op const *ops,
 	long count,
-	char const *hardware_id)
+	char const *code_hash)
 {
 	long index;
 
-	if (!hardware_id || !hardware_id[0])
+	if (!code_hash || !code_hash[0])
 		return NONE;
 	for (index = 0; index < count; index++)
 	{
-		if (!strcmp(ops[index].hardware_id, hardware_id))
+		if (!strcmp(ops[index].code_hash, code_hash))
 			return index;
 	}
 	return NONE;
 }
 
-/* a line of ops.txt into an OP: FALSE if it is none (a hardware id of its
-exact length, then nothing or a tab and a name) */
+/* an OP's place in a list, by name in either case; NONE if not there */
+static long op_find_name(
+	struct server_op const *ops,
+	long count,
+	char const *name)
+{
+	long index;
+
+	for (index = 0; name && name[0] && index < count; index++)
+	{
+		if (!csstrcasecmp(ops[index].name, name))
+			return index;
+	}
+	return NONE;
+}
+
+/* a line of ops.txt into an OP: FALSE if it is none (a hash of its exact
+length, then nothing or a tab and a name) */
 static boolean op_parse_line(
 	char const *line,
 	struct server_op *op)
 {
 	size_t length = strspn(line, "0123456789abcdef");
 
-	if (length != OP_HARDWARE_ID_SIZE - 1 || (line[length] && line[length] != '\t'))
+	if (length != OP_CODE_HASH_SIZE - 1 || (line[length] && line[length] != '\t'))
 		return FALSE;
-	snprintf(op->hardware_id, sizeof(op->hardware_id), "%.*s", (int)length, line);
+	snprintf(op->code_hash, sizeof(op->code_hash), "%.*s", (int)length, line);
 	snprintf(op->name, sizeof(op->name), "%s", line[length] ? line + length + 1 : "");
+	return TRUE;
+}
+
+/* a new code, of OP_CODE_LENGTH of OP_CODE_LETTERS (none that looks like
+another), from random bytes; each letter from a byte below the largest
+multiple of the letters' count, so that none comes up more often */
+static void op_code_make(
+	char *code,
+	unsigned char const *(*next_byte)(void))
+{
+	long letters = (long)sizeof(OP_CODE_LETTERS) - 1;
+	long limit = 256 - 256 % letters;
+	long index;
+
+	for (index = 0; index < OP_CODE_LENGTH; index++)
+	{
+		unsigned char byte;
+
+		do
+			byte = *next_byte();
+		while (byte >= limit);
+		code[index] = OP_CODE_LETTERS[byte % letters];
+	}
+	code[OP_CODE_LENGTH] = 0;
+}
+
+/* a code's hash, as ops.txt keeps it: in lower case, spaces round it gone
+(it is said as typed) */
+static void op_code_hash(
+	char const *code,
+	char *hash)
+{
+	char kept[OP_CODE_LENGTH + 1];
+	unsigned char digest[32];
+	long length = 0;
+	long index;
+
+	while (*code == ' ')
+		code++;
+	while (code[length] && code[length] != ' ' && length < OP_CODE_LENGTH)
+	{
+		kept[length] = (char)tolower((unsigned char)code[length]);
+		length++;
+	}
+	/* (a code of the wrong length, or more after it, is no code: no hash) */
+	if (length != OP_CODE_LENGTH || (code[length] && code[length] != ' '))
+	{
+		hash[0] = 0;
+		return;
+	}
+	for (index = length; code[index] == ' '; index++)
+	{
+	}
+	if (code[index])
+	{
+		hash[0] = 0;
+		return;
+	}
+	kept[length] = 0;
+	p2p_sha256(kept, (int)length, digest);
+	for (index = 0; index < 32; index++)
+		snprintf(hash + 2 * index, 3, "%02x", digest[index]);
+}
+
+/* whether a line is "!op", in either case, alone or with what follows it;
+the rest after it in code */
+static boolean op_login_line(
+	char const *text,
+	char const **code)
+{
+	if (tolower((unsigned char)text[0]) != '!' || tolower((unsigned char)text[1]) != 'o' ||
+		tolower((unsigned char)text[2]) != 'p' || (text[3] && text[3] != ' '))
+	{
+		return FALSE;
+	}
+	*code = text + 3;
 	return TRUE;
 }
 
@@ -1869,43 +1987,86 @@ static void server_ops_load(
 	fclose(file);
 }
 
+/* ops.txt written whole, then put in place of the old: a save that fails
+leaves the old list as it was. Readable by the server's user alone */
 static boolean server_ops_save(
 	void)
 {
-	FILE *file = fopen(OPS_FILE, "w");
+	static char text[MAXIMUM_OPS * (OP_CODE_HASH_SIZE + 32)];
+	char path[1024];
+	unsigned long size = 0;
 	long index;
 
-	if (!file)
-		return FALSE;
+	platform_translate_path(OPS_FILE, path, sizeof(path));
 	for (index = 0; index < server_ops.count; index++)
-		fprintf(file, "%s\t%s\n", server_ops.list[index].hardware_id, server_ops.list[index].name);
-	return fclose(file) == 0;
+	{
+		size += (unsigned long)snprintf(text + size, sizeof(text) - size, "%s\t%s\n",
+			server_ops.list[index].code_hash, server_ops.list[index].name);
+	}
+	if (!posix_server_write_file(path, text, size))
+		return FALSE;
+	posix_server_private_file(path);
+	return TRUE;
 }
 
-boolean server_commands_hardware_id_is_op(
-	char const *hardware_id)
+/* whether a machine is the one it was when its player said their code: the
+same machine, joined at the same time from the same address */
+static boolean server_ops_login_current(
+	long machine_index)
 {
-	char kept[OP_HARDWARE_ID_SIZE];
-
-	if (!halo_server_mode())
-		return FALSE;
-	server_ops_load();
-	p2p_hardware_id_sanitize(kept, sizeof(kept), hardware_id);
-	return op_find(server_ops.list, server_ops.count, kept) != NONE;
+	return VALID_INDEX(machine_index, MAXIMUM_OP_MACHINES) &&
+		server_ops.logins[machine_index].code_hash[0] &&
+		server_ops.logins[machine_index].address == network_game_server_machine_address(machine_index) &&
+		server_ops.logins[machine_index].address != 0;
 }
 
 boolean server_commands_machine_is_op(
 	long machine_index)
 {
-	return server_commands_hardware_id_is_op(network_game_server_machine_hardware_id(machine_index));
+	if (!halo_server_mode() || !server_ops_login_current(machine_index))
+		return FALSE;
+	server_ops_load();
+	/* (and still in ops.txt: sv_deop ends it at once) */
+	return op_find(server_ops.list, server_ops.count, server_ops.logins[machine_index].code_hash) != NONE;
+}
+
+/* (network_votekick.c, as a machine joins a game) nobody is an OP till they
+say their code */
+void server_commands_machine_joined(
+	long machine_index)
+{
+	if (VALID_INDEX(machine_index, MAXIMUM_OP_MACHINES))
+		csmemset(&server_ops.logins[machine_index], 0, sizeof(server_ops.logins[machine_index]));
+}
+
+/* a machine's player is the OP of a hash from now on, until it leaves */
+static void server_ops_login(
+	long machine_index,
+	char const *code_hash)
+{
+	snprintf(server_ops.logins[machine_index].code_hash, sizeof(server_ops.logins[machine_index].code_hash), "%s",
+		code_hash);
+	server_ops.logins[machine_index].address = network_game_server_machine_address(machine_index);
+}
+
+static unsigned char const *op_random_byte(
+	void)
+{
+	static unsigned char byte;
+
+	posix_random_bytes(&byte, 1);
+	return &byte;
 }
 
 static boolean command_op(char const *line, long count, char **words)
 {
 	struct network_game *game = server_game();
 	struct server_op op;
+	char code[OP_CODE_LENGTH + 1];
+	char text[NOTICE_SIZE];
 	long slot;
 	long machine_index;
+	long found;
 	long index;
 
 	if (count < 2)
@@ -1918,43 +2079,54 @@ static boolean command_op(char const *line, long count, char **words)
 		return FALSE;
 	machine_index = game->players[slot].machine_index;
 	server_ops_load();
-	p2p_hardware_id_sanitize(op.hardware_id, sizeof(op.hardware_id), network_game_server_machine_hardware_id(machine_index));
 	server_status_player_name(slot, op.name, sizeof(op.name));
-	if (strlen(op.hardware_id) != OP_HARDWARE_ID_SIZE - 1)
+	for (index = 0; op.name[index]; index++)
 	{
-		say("sv_op: %s's machine tells no hardware id", op.name);
-		return FALSE;
+		if ((unsigned char)op.name[index] < ' ' || op.name[index] == '\t')
+			op.name[index] = ' ';
 	}
-	if (op_find(server_ops.list, server_ops.count, op.hardware_id) != NONE)
+	if (server_commands_machine_is_op(machine_index))
 	{
 		say("sv_op: %s is an OP already", op.name);
 		return FALSE;
 	}
-	if (server_ops.count == MAXIMUM_OPS)
+	if (!network_game_server_machine_address(machine_index))
+	{
+		say("sv_op: %s plays on the server's own machine", op.name);
+		return FALSE;
+	}
+	/* (an OP of the name already: a new code for them, the old one no more) */
+	found = op_find_name(server_ops.list, server_ops.count, op.name);
+	if (found == NONE && server_ops.count == MAXIMUM_OPS)
 	{
 		say("sv_op: %d OPs at most (sv_ops lists them)", MAXIMUM_OPS);
 		return FALSE;
 	}
-	for (index = 0; op.name[index]; index++)
-	{
-		if ((unsigned char)op.name[index] < ' ')
-			op.name[index] = ' ';
-	}
-	server_ops.list[server_ops.count++] = op;
+	op_code_make(code, op_random_byte);
+	op_code_hash(code, op.code_hash);
+	if (found == NONE)
+		found = server_ops.count++;
+	server_ops.list[found] = op;
 	if (!server_ops_save())
 	{
-		server_ops.count--;
+		/* (the list as ops.txt still has it) */
+		server_ops.loaded = FALSE;
 		say("sv_op: could not write ops.txt");
 		return FALSE;
 	}
+	server_ops_login(machine_index, op.code_hash);
 	server_log(_server_log_info, "moderation", "%s is an OP now (%s)", op.name, server_role_name(server_commands.role));
 	moderation_event("op", op.name, NULL, 0);
-	send_notice(machine_index, "You are an OP on this server: !kick, !ban, !mute, !unmute, !next and !map in the chat");
+	/* (the code to the admin, and to the player alone: no log keeps it) */
+	say("sv_op: %s is an OP; their code is %s (they say !op %s in the chat after joining)", op.name, code, code);
+	snprintf(text, sizeof(text), "You are an OP here. Your code: %s. After joining, say !op %s", code, code);
+	send_notice(machine_index, text);
+	send_notice(machine_index, "OP chat: !kick, !ban, !mute, !unmute, !next, !map");
 	return TRUE;
 }
 
-/* sv_deop: an OP by #number (sv_ops), hardware id or name in the list, else
-a player in the game by slot or name */
+/* sv_deop: an OP by #number (sv_ops) or name in the list, else a player in
+the game by slot or name */
 static boolean command_deop(char const *line, long count, char **words)
 {
 	struct network_game *game = server_game();
@@ -1964,7 +2136,7 @@ static boolean command_deop(char const *line, long count, char **words)
 
 	if (count < 2)
 	{
-		say("sv_deop: give a player, or an OP's #number (sv_ops) or hardware id");
+		say("sv_deop: give a player, or an OP's #number or name (sv_ops)");
 		return FALSE;
 	}
 	server_ops_load();
@@ -1977,22 +2149,18 @@ static boolean command_deop(char const *line, long count, char **words)
 	}
 	else
 	{
-		found = op_find(server_ops.list, server_ops.count, words[1]);
-		for (index = 0; found == NONE && !isdigit((unsigned char)words[1][0]) && index < server_ops.count; index++)
-		{
-			if (!csstrcasecmp(server_ops.list[index].name, words[1]))
-				found = index;
-		}
+		if (!isdigit((unsigned char)words[1][0]))
+			found = op_find_name(server_ops.list, server_ops.count, words[1]);
 		if (found == NONE)
 		{
 			long slot = find_player("sv_deop", words[1]);
-			char kept[OP_HARDWARE_ID_SIZE];
+			long machine_index;
 
 			if (slot == NONE)
 				return FALSE;
-			p2p_hardware_id_sanitize(kept, sizeof(kept),
-				network_game_server_machine_hardware_id(game->players[slot].machine_index));
-			found = op_find(server_ops.list, server_ops.count, kept);
+			machine_index = game->players[slot].machine_index;
+			if (server_ops_login_current(machine_index))
+				found = op_find(server_ops.list, server_ops.count, server_ops.logins[machine_index].code_hash);
 		}
 	}
 	if (found == NONE)
@@ -2017,19 +2185,13 @@ static boolean command_deop(char const *line, long count, char **words)
 
 static boolean command_ops(char const *line, long count, char **words)
 {
-	boolean addresses = server_commands.role >= _server_role_owner || config_boolean("server.log_addresses");
 	long index;
 
 	server_ops_load();
 	if (!server_ops.count)
 		say("no OPs (sv_op <player> makes one)");
 	for (index = 0; index < server_ops.count; index++)
-	{
-		if (addresses)
-			say("#%ld %s  hwid %s", index, server_ops.list[index].name, server_ops.list[index].hardware_id);
-		else
-			say("#%ld %s", index, server_ops.list[index].name);
-	}
+		say("#%ld %s", index, server_ops.list[index].name);
 	return TRUE;
 }
 
@@ -2060,6 +2222,48 @@ boolean server_commands_op_chat(
 	snprintf(server_ops.pending[server_ops.pending_count].name, sizeof(server_ops.pending[0].name), "%s", name);
 	snprintf(server_ops.pending[server_ops.pending_count].line, sizeof(server_ops.pending[0].line), "%s", line);
 	server_ops.pending_count++;
+	return TRUE;
+}
+
+/* (network_chat.c, as the host hears a line) "!op <code>": TRUE if the line
+was one, said to nobody and logged nowhere (the code is in it). The right
+code makes the machine's player that OP until the machine leaves; after a
+wrong one, the machine's next is not heard for OP_REFUSED_SECONDS */
+boolean server_commands_op_login(
+	long machine_index,
+	char const *name,
+	char const *text)
+{
+	char const *code;
+	char hash[OP_CODE_HASH_SIZE];
+	struct server_op_login *login;
+	unsigned long now = system_milliseconds();
+	long found;
+
+	if (!halo_server_mode() || !op_login_line(text, &code))
+		return FALSE;
+	if (!VALID_INDEX(machine_index, MAXIMUM_OP_MACHINES) || !network_game_server_machine_address(machine_index))
+		return TRUE;
+	login = &server_ops.logins[machine_index];
+	if (login->refused_time && now - login->refused_time < OP_REFUSED_SECONDS * 1000UL)
+	{
+		distributed_send_notice_to_machine(machine_index, "Wait a few seconds before saying a code again");
+		return TRUE;
+	}
+	server_ops_load();
+	op_code_hash(code, hash);
+	found = op_find(server_ops.list, server_ops.count, hash);
+	if (found == NONE)
+	{
+		login->refused_time = now | 1;
+		server_log(_server_log_warning, "moderation", "%s said an OP code that is none", name);
+		distributed_send_notice_to_machine(machine_index, "That is no OP code of this server's");
+		return TRUE;
+	}
+	server_ops_login(machine_index, hash);
+	login->refused_time = 0;
+	server_log(_server_log_info, "moderation", "%s is the OP %s", name, server_ops.list[found].name);
+	distributed_send_notice_to_machine(machine_index, "You are an OP: !kick, !ban, !mute, !unmute, !next, !map");
 	return TRUE;
 }
 
@@ -2451,8 +2655,8 @@ static struct server_command const server_command_table[] =
 		command_mute },
 	{ "unmute", NULL, _server_role_moderator, "<player>", "unmutes a player", command_mute },
 	{ "sv_op", "op", _server_role_admin, "<player>",
-		"makes a player an OP, by hardware id: no vote kicks them, and they have the chat's commands", command_op },
-	{ "sv_deop", "deop", _server_role_admin, "<player|#number|hardware id>", "makes an OP a player again", command_deop },
+		"makes a player an OP, with a code of their own (said back): no vote kicks them, and they have the chat's commands", command_op },
+	{ "sv_deop", "deop", _server_role_admin, "<player|#number|name>", "makes an OP a player again", command_deop },
 	{ "sv_ops", NULL, _server_role_admin, "", "ops.txt's OPs", command_ops },
 	{ "sv_map", NULL, _server_role_moderator, "<map> [gametype]", "plays that game now (the rotation goes on after)",
 		command_map },
@@ -2569,7 +2773,11 @@ char *server_commands_run(char const *line, int role, int origin, boolean *succe
 	return NULL;
 }
 
-boolean server_commands_hardware_id_is_op(char const *hardware_id)
+void server_commands_machine_joined(long machine_index)
+{
+}
+
+boolean server_commands_op_login(long machine_index, char const *name, char const *text)
 {
 	return FALSE;
 }

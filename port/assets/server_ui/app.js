@@ -819,8 +819,17 @@ function startPage(root) {
     } else if (action === 'unmute') {
       ask(`Unmute ${who}?`, para('Their chat and voice reach everyone again.'), 'Unmute', () => send());
     } else if (action === 'op') {
-      ask(`Make ${who} an OP?`, para('No vote can kick them, and they get chat commands. Known by hardware id: a stable id, no proof.'),
-        'Make OP', () => send());
+      // (the code once, in a dialog of its own: the server keeps only its hash)
+      ask(`Make ${who} an OP?`, para('They get a code of their own, to say as !op <code> in the chat after joining. ' +
+        'While signed in, no vote can kick them, and they get chat commands.'), 'Make OP', async () => {
+        const result = await send();
+        if (!result.ok) return result;
+        const lines = (result.data && result.data.lines) || [];
+        setTimeout(() => ask(`${player.name}'s OP code`, [para(lines.join(' ')),
+          para('Give it to them privately if they missed it in the game. It is not shown again: Make OP gives a new one.')],
+        'Done', () => ({ ok: true })), 0);
+        return { ok: true, data: {} };
+      });
     } else if (action === 'deop') {
       ask(`Remove OP from ${who}?`, para('They become a normal player again.'), 'Remove OP', () => send());
     } else {

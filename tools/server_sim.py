@@ -806,8 +806,8 @@ COMMANDS = [
     ("mute", None, "moderator", "<player> [minutes]", "mutes a player's chat and voice for everyone"),
     ("unmute", None, "moderator", "<player>", "unmutes a player"),
     ("sv_op", "op", "admin", "<player>",
-     "makes a player an OP, by hardware id: no vote kicks them, and they have the chat's commands"),
-    ("sv_deop", "deop", "admin", "<player|#number|hardware id>", "makes an OP a player again"),
+     "makes a player an OP, with a code of their own (said back): no vote kicks them, and they have the chat's commands"),
+    ("sv_deop", "deop", "admin", "<player|#number|name>", "makes an OP a player again"),
     ("sv_ops", None, "admin", "", "ops.txt's OPs"),
     ("sv_map", None, "moderator", "<map> [gametype]", "plays that game now (the rotation goes on after)"),
     ("sv_map_next", "sv_next", "moderator", "", "ends the game, no scores, and plays the next"),
@@ -1595,44 +1595,47 @@ class Sim:
         if len(words) < 2:
             raise Failed("sv_op: give a player's slot (sv_players) or name")
         player = self.find_player("sv_op", words[1])
-        if any(op["hwid"] == player.hwid for op in self.ops):
+        if player.op:
             raise Failed(f"sv_op: {player.name} is an OP already")
-        self.ops.append({"hwid": player.hwid, "name": player.name})
+        # (a code of the server's letters; the list keeps its hash, the
+        # player's machine the hash it signed in with)
+        code = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(10))
+        digest = hashlib.sha256(code.encode()).hexdigest()
+        self.ops = [op for op in self.ops if op["name"].lower() != player.name.lower()]
+        self.ops.append({"hash": digest, "name": player.name})
         player.op = True
         self.log("info", "moderation", f"{player.name} is an OP now ({role})")
         self.moderation_event("op", player.name, role)
-        return []
+        return [f"sv_op: {player.name} is an OP; their code is {code} (they say !op {code} in the chat after joining)"]
 
     def c_sv_deop(self, line, words, role):
         if len(words) < 2:
-            raise Failed("sv_deop: give a player, or an OP's #number (sv_ops) or hardware id")
+            raise Failed("sv_deop: give a player, or an OP's #number or name (sv_ops)")
         target = words[1]
         found = None
         if target.startswith("#"):
             if target[1:].isdigit() and int(target[1:]) < len(self.ops):
                 found = self.ops[int(target[1:])]
         else:
-            found = next((op for op in self.ops if op["hwid"] == target or
-                          (not target[0].isdigit() and op["name"].lower() == target.lower())), None)
+            if not target[0].isdigit():
+                found = next((op for op in self.ops if op["name"].lower() == target.lower()), None)
             if not found:
                 player = self.find_player("sv_deop", target)
-                found = next((op for op in self.ops if op["hwid"] == player.hwid), None)
+                found = next((op for op in self.ops if player.op and op["name"].lower() == player.name.lower()), None)
         if not found:
             raise Failed(f"sv_deop: {target} is not an OP (sv_ops lists them)")
         self.ops.remove(found)
         for player in self.players.values():
-            if player.hwid == found["hwid"]:
+            if player.name.lower() == found["name"].lower():
                 player.op = False
         self.log("info", "moderation", f"{found['name']} is no OP now ({role})")
         self.moderation_event("deop", found["name"], role)
         return []
 
     def c_sv_ops(self, line, words, role):
-        addresses = role == "owner" or self.value("server.log_addresses")
         if not self.ops:
             return ["no OPs (sv_op <player> makes one)"]
-        return [f"#{index} {op['name']}" + (f"  hwid {op['hwid']}" if addresses else "")
-                for index, op in enumerate(self.ops)]
+        return [f"#{index} {op['name']}" for index, op in enumerate(self.ops)]
 
     def c_kick(self, line, words, role):
         if len(words) < 2:

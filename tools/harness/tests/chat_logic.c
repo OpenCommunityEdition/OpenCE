@@ -54,17 +54,13 @@ int main(int argc, char **argv)
 		CHECK(clean(text, "a~!{}", 64) == 5 && !strcmp(text, "a~!{}"), "'%s'", text);
 	}
 
-	/* an OP's line: the tag before the name, and who it is to */
+	/* an OP's line: the tag before its text */
 	CASE("op-line")
 	{
-		long taken = chat_op_line(text, sizeof(text), "Guven", _chat_channel_everyone, "hello");
+		long taken = chat_op_line(text, sizeof(text), "hello");
 
-		CHECK(!strcmp(text, "[OP] Guven: hello"), "'%s'", text);
+		CHECK(!strcmp(text, "[OP] hello"), "'%s'", text);
 		CHECK(taken == 5, "took %ld", taken);
-		chat_op_line(text, sizeof(text), "Guven", _chat_channel_team, "hello");
-		CHECK(!strcmp(text, "[OP] Guven (team): hello"), "'%s'", text);
-		chat_op_line(text, sizeof(text), "Guven", _chat_channel_vehicle, "hello");
-		CHECK(!strcmp(text, "[OP] Guven (vehicle): hello"), "'%s'", text);
 	}
 
 	/* a long line goes on in the next, all of it said and none overrun */
@@ -85,17 +81,29 @@ int main(int argc, char **argv)
 
 			while (*rest && parts < 8)
 			{
-				rest += chat_op_line(text, sizeof(text), "ElevenChars", _chat_channel_vehicle, rest);
+				rest += chat_op_line(text, sizeof(text), rest);
 				CHECK(strlen(text) < sizeof(text), "overran");
-				CHECK(!strncmp(text, "[OP] ElevenChars (vehicle): ", 28), "'%s'", text);
+				CHECK(!strncmp(text, "[OP] ", 5), "'%s'", text);
 				if (said[0] && index == 0)
 					strcat(said, " ");
-				strcat(said, text + 28);
+				strcat(said, text + 5);
 				parts++;
 			}
-			CHECK(parts >= 2 && parts < 8, "%d parts", parts);
+			CHECK(parts == 2, "%d parts", parts);
 			CHECK(!strcmp(said, lines[index]), "'%s'", said);
 		}
+	}
+
+	/* a line that claims the tag: at its start, after spaces, in either case */
+	CASE("op-text-claim")
+	{
+		CHECK(chat_text_claims_op("[OP] hello"), "the tag");
+		CHECK(chat_text_claims_op("  [op]hello"), "after spaces, in lower case");
+		CHECK(chat_text_claims_op("[Op]"), "alone");
+		CHECK(!chat_text_claims_op("hello [OP]"), "later in the line");
+		CHECK(!chat_text_claims_op("OP hello"), "the word");
+		CHECK(!chat_text_claims_op("[OP"), "half of it");
+		CHECK(!chat_text_claims_op(""), "no line");
 	}
 
 	/* a name that claims the tag, wherever and in either case */

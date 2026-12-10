@@ -369,7 +369,12 @@ def test_making_a_player_an_op_is_the_admins(sim):
         status, _, body = sim.request("POST", f"/api/players/{first['slot']}/op", {"name": first["name"]}, headers=moderator)
         assert status == 403
     status, _, body = sim.request("POST", f"/api/players/{first['slot']}/op", {"name": first["name"]}, headers=headers)
-    assert status == 200 and body == {"ok": True, "lines": []}
+    assert status == 200 and body["ok"] is True and len(body["lines"]) == 1
+    # (the code once, to the admin: the list keeps its hash)
+    code = re.search(r"their code is ([a-z2-9]{10}) ", body["lines"][0])
+    assert code, body["lines"][0]
+    status, _, body = sim.request("POST", "/api/command", {"line": "sv_ops"}, headers=headers)
+    assert code.group(1) not in json.dumps(body)
     players = sim.request("GET", "/api/players", headers=headers)[2]["players"]
     assert next(player for player in players if player["slot"] == first["slot"])["op"] is True
     status, _, body = sim.request("POST", f"/api/players/{first['slot']}/deop", {"name": first["name"]}, headers=headers)
