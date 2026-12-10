@@ -533,8 +533,11 @@ Extinction's turn rider ejection off each tick) is the host's rules, as its
 scripts set the same: a client keeps it until the next map
 (`cheats_network_client_scripts_ran`). A map downloaded from its host may
 set rider ejection too, so that a client keeps its riders in a flipped
-vehicle as the host does (Extinction's and Hugeass's set it), and what it
-leaves is put back once the map is gone (`hs_dispose_from_old_map`).
+vehicle as the host does (Extinction's and Hugeass's set it). What any
+map's scripts leave of rider ejection, the host's too, is put back once the
+map is gone (`hs_dispose_from_old_map`): a host that kept Extinction's off
+into the maps after it kept its riders in flipped vehicles that its clients
+threw themselves out of, again each round trip.
 
 The host also finds a client whose game runs faster than time (a speed
 hack, which speeds up the machine's own clock, so that nothing on it can
