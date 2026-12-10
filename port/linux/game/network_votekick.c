@@ -491,8 +491,6 @@ void network_votekick_machine_joined(
 	votekick_generations[machine_index]++;
 	votekick_requested[machine_index] = FALSE;
 	votekick.voted[machine_index] = FALSE;
-	/* (nor is it an OP, till its player says their code) */
-	server_commands_machine_joined(machine_index);
 }
 
 /* (network_server_manager.c) whether a machine of the address (as it

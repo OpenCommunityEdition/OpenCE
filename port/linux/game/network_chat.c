@@ -1517,7 +1517,7 @@ static void chat_host_send(
 		flags |= (byte)FLAG(_chat_line_host_bit);
 	server_event_chat(player_index, channel, text);
 	/* (the player's own: not another's on their machine) */
-	op = server_commands_player_is_op(DATUM_INDEX_NEW(player_index, sender->identifier));
+	op = server_commands_player_is_op(sender->network_player_data.machine_index, sender->network_player_data.controller_index);
 	do
 	{
 		char line[CHAT_TEXT_SIZE];
@@ -1758,20 +1758,20 @@ void network_chat_handle_up(
 		!distributed_machine_has_player(machine_index, line.player_index) ||
 		!chat_rate_take(&chat_rates[machine_index], now) ||
 		!chat_text_clean(text, line.text, CHAT_TEXT_SIZE) ||
-		(sender = distributed_player(line.player_index)) == NULL)
+		(sender = distributed_player(line.player_index)) == NULL || sender->quit_out_of_game)
 	{
 		return;
 	}
 	/* (a muted player's line goes no further: they are told for how long) */
 	chat_player_name_ascii(sender, name);
 	/* (a dedicated server's "!op <code>": said to no one, the code in it) */
-	if (server_commands_op_login(machine_index, DATUM_INDEX_NEW(line.player_index, sender->identifier), name, text))
+	if (server_commands_op_login(machine_index, sender->network_player_data.controller_index, name, text))
 		return;
 	/* (an OP's command: not said, muted or not) */
-	if (server_commands_op_chat(machine_index, DATUM_INDEX_NEW(line.player_index, sender->identifier), name, text))
+	if (server_commands_op_chat(machine_index, sender->network_player_data.controller_index, name, text))
 		return;
 	/* (nor a name or a line made up to look like an OP's) */
-	if (halo_server_mode() && !server_commands_player_is_op(DATUM_INDEX_NEW(line.player_index, sender->identifier)))
+	if (halo_server_mode() && !server_commands_player_is_op(machine_index, sender->network_player_data.controller_index))
 	{
 		if (chat_name_claims_op(name))
 		{

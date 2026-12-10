@@ -376,10 +376,9 @@ shows it in a dialog): no notice, log or console line has it, and `sv_op`
 from the server's own console, whose lines are logged, is refused. The admin
 gives the code to the player privately. The player is an OP at once, and
 after each later join says `!op <code>` in the chat, which nobody else hears
-and no log keeps. They are an OP until they leave. It is that player's
-alone: another playing on the same machine (split-screen) gets neither the
-commands nor the tag, though no vote kicks the machine while an OP plays on
-it. A wrong code is refused, and that machine's next is not heard for 5
+and no log keeps. They stay signed in across map changes. Split-screen players
+sign in separately, each with their own code, commands and chat tag. A vote
+cannot kick their machine while any of them is signed in. A wrong code is refused, and that machine's next is not heard for 5
 seconds. `sv_op` again, for an OP signed in or one who lost their code,
 gives them a new code, and the old one stops working once the new is
 saved.

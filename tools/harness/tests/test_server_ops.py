@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
+from harness import CHECK_FAILED, build, function, mutated, read, run, structure  # noqa: E402
 
 CASES = ["parse", "find", "code-make", "code-hash", "login-line", "chat-words", "chat-not-words", "chat-long"]
 FUNCTIONS = ("op_find", "op_find_name", "op_parse_line", "op_code_make", "op_code_hash", "op_login_line", "op_chat_line")
@@ -57,24 +57,12 @@ def generated(fault=None, faulty_function=None):
 
 def test_an_op_is_one_who_said_the_code_since_joining():
     source = read("port/linux/game/server_commands.c")
-    is_op = function(source, "server_ops_machine_op")
-    assert "server_ops_login_current(machine_index)" in is_op, "anyone is an OP"
-    assert "server_ops_login_player_here(machine_index)" in is_op, "an OP who left stays one"
-    assert "op_find(server_ops.list, server_ops.count, server_ops.logins[machine_index].code_hash)" in is_op, \
-        "an OP taken out of ops.txt stays one"
-    here = function(source, "server_ops_login_player_here")
-    assert "datum->identifier == (short)DATUM_INDEX_TO_IDENTIFIER(player)" in here, \
-        "another player in the OP's place is the OP"
-    assert "!datum->quit_out_of_game" in here and "distributed_player_machine(absolute_index) == machine_index" in here
-    player = function(source, "server_commands_player_is_op")
-    assert "server_ops.logins[machine_index].player == player" in player, \
-        "every player of an OP's machine (split-screen) is the OP"
-    current = function(source, "server_ops_login_current")
-    assert "network_game_server_machine_address(machine_index)" in current, "another machine in the slot is an OP"
     assert "hardware_id" not in source[source.index("/* ---------- OPs"):source.index("static boolean command_map(")], \
         "a hardware id, which a machine tells, makes an OP"
-    joined = function(read("port/linux/game/network_votekick.c"), "network_votekick_machine_joined")
-    assert "server_commands_machine_joined(machine_index);" in joined, "a machine that joins is an OP before its code"
+    manager = read("source/networking/network_server_manager.c")
+    assert "server_commands_clear_machine(machine_index);" in manager
+    assert "server_commands_clear_machine(client->machine_index);" in function(manager, "network_game_server_remove_client_machine_from_game")
+    assert "server_commands_player_left(" in function(manager, "network_game_server_remove_player_from_game")
     login = function(source, "server_commands_op_login")
     assert login.index("OP_REFUSED_SECONDS") < login.index("op_code_hash(code, hash);"), "codes may be guessed at speed"
     logged = re.findall(r"server_log\((.*?)\);", login, re.S)
@@ -82,6 +70,21 @@ def test_an_op_is_one_who_said_the_code_since_joining():
     for call in logged:
         arguments = call[call.rindex('"') + 1:]
         assert not re.search(r"\b(code|hash|text)\b", arguments), f"the code is logged: server_log({call})"
+
+
+def test_split_screen_operator_sessions_across_rounds():
+    source = read("port/linux/game/server_commands.c")
+    config, _ = generated()
+    storage = source.index("static struct", source.index("struct server_op_login\n"))
+    end = source.index("} server_ops;", storage) + len("} server_ops;")
+    sessions = ("op_find", "op_code_hash", "op_login_line", "op_chat_line", "server_ops_player_op",
+                "server_commands_player_is_op", "server_commands_machine_is_op", "server_commands_player_left",
+                "server_commands_clear_machine", "server_ops_login", "server_ops_player_in_roster",
+                "server_commands_op_login", "server_commands_op_chat", "server_commands_op_update")
+    includes = (config, ("sessions.inc", structure(source, "server_op_login") + "\n" + source[storage:end]),
+                ("under_test.inc", "\n".join(function(source, name) for name in sessions)))
+    status, output = run(build("server_op_sessions", includes), "sessions")
+    assert status == 0, output
 
 
 def test_the_op_list_is_written_whole_and_private_before_it_takes_the_old_ones_place():
@@ -104,7 +107,7 @@ def test_the_code_goes_to_the_admins_answer_alone():
     for call in re.findall(r"server_log\((.*?)\);", op, re.S):
         assert not re.search(r"\bcode\b", call[call.rindex('"') + 1:]), f"the code is logged: server_log({call})"
     assert "is an OP already" not in op, "an OP's code cannot be replaced"
-    assert op.index("server_ops_save()") < op.index("server_ops_login(machine_index, player, op.code_hash);"), \
+    assert op.index("server_ops_save()") < op.index("server_ops_login(machine_index, controller_index, op.code_hash);"), \
         "the new code is taken before it is saved"
 
 
@@ -126,7 +129,7 @@ def test_a_vote_against_an_op_is_refused_and_ended():
 def test_the_chat_commands_are_a_moderators_and_wait_for_a_frame():
     source = read("port/linux/game/server_commands.c")
     chat = function(source, "server_commands_op_chat")
-    assert "server_commands_player_is_op(player)" in chat, "anyone's chat line, or an OP's machine's, is a command"
+    assert "server_commands_player_is_op(machine_index, controller_index)" in chat, "anyone's chat line, or an OP's machine's, is a command"
     update = function(source, "server_commands_op_update")
     assert "server_commands_machine_is_op(" not in update, "a command runs for an OP's machine, not the OP"
     assert "server_commands_run(" not in chat, "a command runs while the machines' messages are being read"
@@ -142,13 +145,13 @@ def test_the_chat_commands_are_a_moderators_and_wait_for_a_frame():
 def test_an_ops_line_is_their_own_and_a_false_tag_is_refused():
     source = read("port/linux/game/network_chat.c")
     send = function(source, "chat_host_send")
-    assert "server_commands_player_is_op(DATUM_INDEX_NEW(player_index, sender->identifier))" in send and \
+    assert "server_commands_player_is_op(sender->network_player_data.machine_index, sender->network_player_data.controller_index)" in send and \
         "chat_op_line(" in send, "an OP's line has no tag, or every line of their machine has it"
     assert "_chat_line_notice_bit" not in send, "an OP's line is a notice: no sender, no mute, no channel"
     assert "chat_message_new(&message, player_index, flags, said);" in send, "an OP's line is not theirs"
     hears = function(source, "network_chat_handle_up")
     assert "chat_name_claims_op(name)" in hears and "chat_text_claims_op(text)" in hears, "anyone may claim [OP]"
-    refused = hears.index("!server_commands_player_is_op(DATUM_INDEX_NEW(line.player_index, sender->identifier))")
+    refused = hears.index("!server_commands_player_is_op(machine_index, sender->network_player_data.controller_index)")
     assert refused < hears.index("chat_name_claims_op(") < hears.index("chat_host_send(")
     assert refused < hears.index("chat_text_claims_op(") < hears.index("chat_host_send(")
 

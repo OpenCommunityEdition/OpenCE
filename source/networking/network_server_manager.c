@@ -2505,6 +2505,8 @@ address, real address or hardware id) */
 				network_game_server_client_machine_join_times[machine_index] = system_milliseconds();
 				/* (its time played for votes starts over) */
 				network_votekick_machine_joined(machine_index);
+				/* port: a new connection starts with no signed-in operators. */
+				server_commands_clear_machine(machine_index);
 				network_afk_machine_joined(machine_index);
 				/* (and its voice chat key) */
 				network_voice_machine_joined(machine_index);
@@ -3511,9 +3513,14 @@ boolean network_game_server_remove_player_from_game(
 
 	if (machine->machine_index == player->machine_index)
 	{
+		/* port: the roster entry may be invalidated by the removal. */
+		long controller_index = player->controller_index;
+
 		success = network_game_remove_player(&server->game, player);
 		if (success == TRUE)
 		{
+			/* port: a replacement on the same controller must sign in again. */
+			server_commands_player_left(machine->machine_index, controller_index);
 			network_event(
 				"server removed player from machine #%d at controller index #%d from the game",
 				player->machine_index,
@@ -4096,6 +4103,8 @@ boolean network_game_server_remove_client_machine_from_game(
 				(network_game_server_reset_to_pregame), they were the players
 				of a machine that had gone, which nothing took out */
 				network_game_server_discard_held_players(client->machine_index);
+				/* port: sign out every operator on this connection. */
+				server_commands_clear_machine(client->machine_index);
 				if (VALID_INDEX(client->machine_index, MAXIMUM_NETWORK_MACHINE_COUNT))
 					network_game_server_map_pending[client->machine_index] = FALSE;
 			}
