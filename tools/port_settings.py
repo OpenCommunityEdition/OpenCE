@@ -432,8 +432,8 @@ SCREENS["video_settings/dynamic_lighting"] = {
 }
 # Android can apply screen bloom but omits the extra light emitters.
 SCREENS["video_settings/dynamic_lighting"]["rows"] = [
-    ("BLOOM:", "display.bloom", ON_OFF,
-     "Give bright surfaces and effects a soft glow.", None),
+    ("BLOOM:", "display.bloom", [("OFF", "off"), ("DEFAULT", "default"), ("STRONG", "strong"), ("STRONGER", "stronger")],
+     "Default is the recommended choice for Bloom\nin SDR and HDR.", None),
 ] + [
     (*row[:4], row[4] or "desktop web") for row in SCREENS["video_settings/dynamic_lighting"]["rows"]
 ]

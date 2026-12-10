@@ -337,8 +337,8 @@ static const struct config_setting config_settings[] =
 		"Gulch's base) stay apart at any distance in place of flickering\n"
 		"through each other. false: 24 bits, as the Xbox's. Taken up when the\n"
 		"game starts." },
-	{ "display.bloom", _config_boolean, "false", "HALO_BLOOM", _environment_value, _platform_all,
-		"Give bright parts of the 3D view a soft glow in SDR and HDR." },
+	{ "display.bloom", _config_string, "\"off\"", "HALO_BLOOM", _environment_value, _platform_all,
+		"Glow around bright highlights in SDR and HDR: off, default, strong or stronger." },
 	{ "display.hdr", _config_boolean, "false", "HALO_HDR", _environment_value, _platform_all,
 		"Draw the 3D view into a floating-point back buffer, which keeps what\n"
 		"the game's additive effects (explosions, plasma, lights, the sun's\n"
@@ -2028,7 +2028,13 @@ static void config_set_from_file(struct config_value *value, const struct config
 			wrong_type = 1;
 		break;
 	case _config_string:
-		if (datum.type == TOML_STRING)
+		if (datum.type == TOML_BOOLEAN && !strcmp(setting->name, "display.bloom"))
+		{
+			/* Older playtests stored Bloom as an on/off switch. */
+			free(value->string);
+			value->string = strdup(datum.u.boolean ? "default" : "off");
+		}
+		else if (datum.type == TOML_STRING)
 		{
 			free(value->string);
 			value->string = strdup(datum.u.s);
@@ -2431,6 +2437,13 @@ static const char *config_environment(const struct config_setting *setting)
 	}
 	if (!environment)
 		environment = config_environment_file(setting);
+	if (environment && !strcmp(setting->name, "display.bloom"))
+	{
+		if (!strcmp(environment, "strong") || !strcmp(environment, "stronger"))
+			return environment;
+		/* HALO_BLOOM also accepts the previous boolean spellings. */
+		return config_text_is_false(environment) ? "off" : "default";
+	}
 	return environment;
 }
 

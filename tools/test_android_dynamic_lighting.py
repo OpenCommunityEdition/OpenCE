@@ -158,7 +158,7 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
     for _, setting, _, _, platform in [*spec['rows'], shadow_rows[0]]:
         if setting == 'display.bloom':
             assert platform is None
-            assert re.search(r'\{ "display\.bloom", _config_boolean, "false", [^\n]*_platform_all,', config)
+            assert re.search(r'\{ "display\.bloom", _config_string, "\\"off\\"", [^\n]*_platform_all,', config)
             continue
         assert platform == ('desktop' if setting == 'display.modern_shadows' else 'desktop web')
         groups = {
@@ -189,8 +189,11 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
                 android_rows = [c.get('widget').split('/')[-1] for c in options.findall('child')
                                 if 'android' in c.get('platform', 'android').split()]
                 assert android_rows == ['op_bloom', 'button_bar']
+                assert r'Default is the recommended choice for Bloom\nin SDR and HDR.' in [
+                    item.get('text') for item in widgets.iter('string')]
                 spinner = next(w for w in widgets.iter('widget') if w.get('setting') == 'display.bloom')
-                assert list(zip(spinner.get('strings').split('|'), spinner.get('values').split('|'))) == port_settings.ON_OFF
+                assert list(zip(spinner.get('strings').split('|'), spinner.get('values').split('|'))) == [
+                    ('OFF', 'off'), ('DEFAULT', 'default'), ('STRONG', 'strong'), ('STRONGER', 'stronger')]
             elif name.endswith('video_settings.xml'):
                 assert not any(c.get('widget', '').endswith(('/op_dynamic_lighting', '/op_shadows'))
                                for c in widgets.iter('child'))

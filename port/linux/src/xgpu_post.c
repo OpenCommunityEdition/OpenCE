@@ -274,6 +274,7 @@ of staying saturated. Without an HDR display, as GT7's SDR: 250 nits white,
 the selected tone curve then apply to the lamp and its halo together. */
 static const char hdr_bloom_composite[] =
 	"uniform sampler2D near_texture, wide_texture;\n"
+	"uniform float bloom_gain;\n"
 	"uniform vec4 bloom_view;\n"
 	"vec3 add_bloom(vec3 scene) {\n"
 	"    vec2 p = (gl_FragCoord.xy - bloom_view.xy) * 0.25;\n"
@@ -281,7 +282,7 @@ static const char hdr_bloom_composite[] =
 	"    vec2 wide_uv = clamp(p * 0.25, vec2(0.5), ceil(bloom_view.zw * 0.25) - 0.5) / vec2(textureSize(wide_texture, 0));\n"
 	"    vec3 glow = mix(texture(near_texture, near_uv).rgb, texture(wide_texture, wide_uv).rgb, 0.75);\n"
 	"    float room = 1.0 - smoothstep(0.015, 0.45, brightness(scene));\n"
-	"    return scene + 0.18 * room * glow;\n"
+	"    return scene + bloom_gain * room * glow;\n"
 	"}\n";
 
 static const char tone_map_source[] =
@@ -615,6 +616,7 @@ static const char *const bloom_sources[] =
 	"    }\n"
 	"    result = vec4(sum / total, 1.0);\n"
 	"}\n",
+	"uniform float bloom_gain;\n"
 	"uniform sampler2D color_texture, wide_texture, scene_texture;\n"
 	"uniform vec4 metrics;\n"
 	"out vec4 result;\n"
@@ -624,7 +626,7 @@ static const char *const bloom_sources[] =
 	"    vec2 wide_uv = clamp(p * 0.25, vec2(0.5), ceil(metrics.zw * 0.25) - 0.5) / vec2(textureSize(wide_texture, 0));\n"
 	"    vec3 glow = mix(texture(color_texture, near_uv).rgb, texture(wide_texture, wide_uv).rgb, 0.75);\n"
 	"    float room = 1.0 - smoothstep(0.14, 0.69, brightness(texture(scene_texture, near_uv).rgb));\n"
-	"    result = vec4(0.95 * room * glow, 1.0);\n"
+	"    result = vec4(bloom_gain * room * glow, 1.0);\n"
 	"}\n"
 };
 
@@ -963,13 +965,23 @@ BOOL xgpu_post_prepare_hdr(void)
 	return programs_prepare(_post_set_hdr, _post_program_tone_map, _post_program_present);
 }
 
-BOOL xgpu_post_prepare_bloom(BOOL hdr)
+BOOL xgpu_post_prepare_bloom(BOOL hdr, float strength)
 {
+	GLuint program;
+	BOOL ready;
+
 	if (hdr)
-		return programs_prepare(_post_set_hdr_bloom, _post_program_bloom_downsample, _post_program_bloom_downsample) &&
+		ready = programs_prepare(_post_set_hdr_bloom, _post_program_bloom_downsample, _post_program_bloom_downsample) &&
 			programs_prepare(_post_set_hdr_bloom, _post_program_bloom_blur, _post_program_bloom_blur) &&
 			programs_prepare(_post_set_hdr_bloom, _post_program_hdr_bloom_scene, _post_program_hdr_bloom_tone_map);
-	return programs_prepare(_post_set_bloom, _post_program_bloom_downsample, _post_program_bloom_composite);
+	else
+		ready = programs_prepare(_post_set_bloom, _post_program_bloom_downsample, _post_program_bloom_composite);
+	if (!ready)
+		return FALSE;
+	program = post.programs[hdr ? _post_program_hdr_bloom_tone_map : _post_program_bloom_composite];
+	glUseProgram(program);
+	glUniform1f(glGetUniformLocation(program, "bloom_gain"), (hdr ? 0.18f : 0.95f) * strength);
+	return TRUE;
 }
 
 static void bloom_draw(int which, GLuint texture, GLuint framebuffer, float x, float y, float z, float w)
