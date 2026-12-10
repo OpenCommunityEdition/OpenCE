@@ -41,11 +41,17 @@ static size_t map_share_name_base_length(char const *name)
 #endif
 
 static char s_harness_root[256];
+static int s_install_present;
 
-static void platform_translate_path(char const *xbox_path, char *out, unsigned long out_size)
+static FILE *sidecar_test_fopen(char const *xbox_path, char const *mode)
 {
 	size_t i = 0;
-	char normalized[256];
+	char normalized[256], path[512];
+
+	int installed = !strncmp(xbox_path, "h:\\", 3);
+	if (!installed && strncmp(xbox_path, "d:\\", 3))
+		return NULL;
+	xbox_path += 3;
 
 	while (xbox_path[i] && i + 1u < sizeof(normalized))
 	{
@@ -57,7 +63,8 @@ static void platform_translate_path(char const *xbox_path, char *out, unsigned l
 		i++;
 	}
 	normalized[i] = '\0';
-	snprintf(out, (size_t)out_size, "%s%s", s_harness_root, normalized);
+	snprintf(path, sizeof(path), "%s%s%s", s_harness_root, installed ? "installed/" : "", normalized);
+	return fopen(path, mode);
 }
 
 #include "under_test.inc"
@@ -67,7 +74,13 @@ static void platform_translate_path(char const *xbox_path, char *out, unsigned l
 static struct forge_sidecar_spawn s_spawns[FORGE_SIDECAR_MAX_SPAWNS];
 static struct forge_sidecar_netgame_flag s_flags[FORGE_SIDECAR_MAX_FLAGS];
 static int s_spawn_count, s_flag_count;
+#define CUSTOM_EDITION_MAP_DIRECTORY "d:\\custom_maps\\"
+#define CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "h:\\maps\\"
+#define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
+#define custom_edition_install_present() s_install_present
+#define fopen sidecar_test_fopen
 #include "sidecar_under_test.inc"
+#undef fopen
 
 static void write_temp_txt(char const *path, char const *content)
 {
@@ -90,7 +103,6 @@ static void build_tmp_prefix(char *dir_out, size_t dir_sz, char *full_out, size_
 }
 
 #define VALID_INDEX(i, n) ((unsigned)(i) < (unsigned)(n))
-#define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
 #define TAG_BLOCK_GET_ELEMENT(b, i, t) (&((t *)(b)->address)[i])
 enum { _team_red, _team_blue };
 enum { game_engine_ctf = 1, game_engine_race = 5, _netgame_flag_ctf_flag = 0 };
@@ -136,6 +148,16 @@ static void reset_sidecar_runtime(void)
 struct p2p_listing { int network_version, kind; char name[32], gametype[32]; };
 static void text_to_wide(char const *s, wchar_t *out, size_t cap) { mbstowcs(out, s, cap); }
 static int player_name_clean(wchar_t *s, size_t cap) { return !!*s; }
+static struct forge_sidecar_tag_instance tags[2];
+static void *cache_files_tag_instances(long *count) { *count = NUMBEROF(tags); return tags; }
+static unsigned long tag_get_group_tag(long index) { return tags[index].group_tag; }
+static char const *tag_get_name(long index) { return tags[index].name; }
+
+enum { _particle_system_active_bit = 0 };
+struct particle_system_datum { int flags; long object_index; };
+static struct particle_system_datum particles;
+#define particle_system_get(index) (&particles)
+#define SET_FLAG(flags, bit, value) ((flags) = ((flags) & ~(1 << (bit))) | ((!!(value)) << (bit)))
 #include "round.inc"
 
 static void check_round(void)
@@ -376,6 +398,58 @@ int main(int argc, char **argv)
 		CHECK(loaded == NULL, "both corrupt primary and corrupt .prev must reject cleanly");
 		remove(primary_p);
 		remove(prev_p);
+	}
+	else CASE("installed_sidecar")
+	{
+		char folder[512], install_map[560], stock_map[560];
+		char *text;
+		build_tmp_prefix(dir, sizeof(dir), path, sizeof(path), "forge_install");
+		snprintf(s_harness_root, sizeof(s_harness_root), "%sforge_install/", dir);
+		harness_mkdir(s_harness_root);
+		snprintf(folder, sizeof(folder), "%sinstalled", s_harness_root);
+		harness_mkdir(folder);
+		snprintf(folder, sizeof(folder), "%sinstalled/maps", s_harness_root);
+		harness_mkdir(folder);
+		snprintf(install_map, sizeof(install_map), "%s/shared.txt", folder);
+		snprintf(folder, sizeof(folder), "%smaps", s_harness_root);
+		harness_mkdir(folder);
+		snprintf(stock_map, sizeof(stock_map), "%s/shared.txt", folder);
+		write_temp_txt(install_map, "[ForgeState]\ninstalled\n");
+		write_temp_txt(stock_map, "[ForgeState]\nstock\n");
+		s_install_present = 1;
+		text = load_verified_sidecar_for_leaf("shared", NULL, NULL);
+		CHECK(text && strstr(text, "installed"), "the installed sidecar shown in the catalog must win");
+		free(text);
+		s_install_present = 0;
+		text = load_verified_sidecar_for_leaf("shared", NULL, NULL);
+		CHECK(text && strstr(text, "stock"), "stock sidecar missing without a CE install");
+		free(text);
+		remove(install_map);
+		remove(stock_map);
+	}
+	else CASE("tag_identity")
+	{
+		char const *path = "objects\\\\shared";
+		tags[0].group_tag = 'scen';
+		tags[0].name = path;
+		tags[0].tag_index = 0;
+		tags[0].base_address = &tags[0];
+		CHECK(resolve_active_map_object_tag('weap', path) == NONE, "scenery substituted for a missing weapon");
+		CHECK(!forge_edit_matches_tag(0, 'weap', path), "weapon edit accepted a scenery definition");
+		tags[1] = tags[0];
+		tags[1].group_tag = 'weap';
+		tags[1].tag_index = 1;
+		CHECK(resolve_active_map_object_tag('weap', path) == 1 && forge_edit_matches_tag(1, 'weap', path),
+			"same-path scenery hid a loaded weapon");
+		tags[1].name = NULL;
+		CHECK(resolve_active_map_object_tag('weap', path) == NONE, "unnamed tag accepted");
+	}
+	else CASE("orphan_particles")
+	{
+		particles.flags = 3;
+		particles.object_index = 12;
+		particle_system_orphan(0);
+		CHECK(particles.flags == 2 && particles.object_index == NONE, "orphan kept emitting or retained its owner");
 	}
 	else CASE("local_round")
 		check_round();

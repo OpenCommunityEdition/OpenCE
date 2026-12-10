@@ -22,7 +22,7 @@ def generated(fault=None):
     ])
 
     fs = read("port/linux/game/forge_sidecar.c")
-    types += "\n" + structure(fs, "forge_sidecar_spawn") + "\n" + structure(fs, "forge_sidecar_netgame_flag") + "\n"
+    types += "\n" + structure(fs, "forge_sidecar_tag_instance") + "\n" + structure(fs, "forge_sidecar_spawn") + "\n" + structure(fs, "forge_sidecar_netgame_flag") + "\n"
 
     fn_names = [
         "forge_validate_map_leaf",
@@ -43,13 +43,16 @@ def generated(fault=None):
     ]
     sidecar_code = "\n".join(function(fs, name) for name in fn_names)
 
-    functions = ("leaf_from_path", "sidecar_read_base_map", "find_mp_level_index", "forge_edit_is_equipment", "equipment_edit_index",
+    functions = ("is_object_group_tag", "resolve_active_map_object_tag", "forge_edit_matches_tag", "leaf_from_path",
+                 "sidecar_read_base_map", "find_mp_level_index", "forge_edit_is_equipment", "equipment_edit_index",
                  "forge_sidecar_local", "forge_sidecar_clear_selection", "forge_sidecar_choose_multiplayer_map",
                  "apply_scenario_spawns", "apply_scenario_netgame_flags", "forge_sidecar_uses_team_starts",
                  "forge_sidecar_prepare_map", "forge_sidecar_dispose_map",
                  "forge_sidecar_should_skip_netgame_equipment_spawn")
     round_code = "\n".join(function(fs, name) for name in functions)
     round_code += "\n" + function(read("port/linux/game/menu_functions.c"), "lobby_browser_valid_games")
+
+    round_code += "\n" + function(read("source/effects/particle_systems.c"), "particle_system_orphan")
 
     if fault:
         if fault[0] in code:
@@ -67,6 +70,7 @@ def generated(fault=None):
 @pytest.mark.parametrize("case", [
     "basic", "modes", "sp_default", "invalid",
     "leaf_validation", "finite_and_clamp", "checksum_and_prev", "prespawn_index_and_clear", "local_round",
+    "tag_identity", "orphan_particles", "installed_sidecar",
 ])
 def test_case(case):
     status, output = run(build("forge_sidecar", generated()), case)

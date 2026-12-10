@@ -12,6 +12,7 @@ Read-only runtime playback of OpenCE Forge .txt sidecar maps using active-map
 #endif
 
 #include "cseries.h"
+#include "cache/cache_files.h"
 #include "game/game.h"
 #include "game/game_engine.h"
 #include "game/players.h"
@@ -28,14 +29,11 @@ Read-only runtime playback of OpenCE Forge .txt sidecar maps using active-map
 #include "networking/network_game_globals.h"
 #include "mcc_cache.h"
 #include "mcc_maps.h"
+#include "custom_edition_cache.h"
 #include "custom_edition_maps.h"
 #include "forge_cache_builder.h"
 #include "forge_sidecar.h"
 
-#undef fopen
-#undef fclose
-#undef fread
-#undef fseek
 #undef malloc
 #undef free
 
@@ -388,14 +386,14 @@ static void euler_to_forward_up(
 	vectors3d_from_euler_angles3d(forward, up, &angles);
 }
 
-static char *read_entire_text_file(char const *host_path, size_t *out_size)
+static char *read_entire_text_file(char const *path, size_t *out_size)
 {
 	FILE *f;
 	long fsz;
 	char *buf;
 	size_t nread;
 
-	f = fopen(host_path, "rb");
+	f = fopen(path, "rb");
 	if (!f)
 		return NULL;
 	if (fseek(f, 0, SEEK_END) != 0)
@@ -491,17 +489,12 @@ static int is_object_group_tag(uint32_t group_tag)
 
 static long resolve_active_map_object_tag(uint32_t group_tag, char const *tag_path)
 {
-	long def_idx;
 	long count = 0;
 	long i;
 	struct forge_sidecar_tag_instance *instances;
 
 	if (!tag_path || !tag_path[0] || !is_object_group_tag(group_tag))
 		return NONE;
-
-	def_idx = tag_loaded((tag)group_tag, tag_path);
-	if (def_idx != NONE)
-		return def_idx;
 
 	instances = (struct forge_sidecar_tag_instance *)cache_files_tag_instances(&count);
 	if (!instances || count <= 0)
@@ -516,15 +509,6 @@ static long resolve_active_map_object_tag(uint32_t group_tag, char const *tag_pa
 		{
 			return instances[i].tag_index;
 		}
-	}
-	for (i = 0; i < count; i++)
-	{
-		uint32_t g;
-		if (instances[i].tag_index == NONE || !instances[i].base_address || !instances[i].name)
-			continue;
-		g = (uint32_t)instances[i].group_tag;
-		if (is_object_group_tag(g) && _stricmp(instances[i].name, tag_path) == 0)
-			return instances[i].tag_index;
 	}
 	return NONE;
 }
@@ -616,10 +600,21 @@ static void move_existing_object(
 	}
 }
 
+static boolean forge_edit_matches_tag(long definition, uint32_t group, char const *path)
+{
+	char const *name;
+
+	if (definition == NONE || tag_get_group_tag(definition) != group)
+		return FALSE;
+	name = tag_get_name(definition);
+	return name && *name && !_stricmp(name, path);
+}
+
 static long find_default_object_near(
 	float ox,
 	float oy,
 	float oz,
+	uint32_t group_tag,
 	char const *tag_path)
 {
 	struct object_iterator iter;
@@ -644,12 +639,8 @@ static long find_default_object_near(
 		{
 			continue;
 		}
-		if (obj->definition_index != NONE && tag_path && tag_path[0])
-		{
-			char const *oname = tag_get_name(obj->definition_index);
-			if (oname && oname[0] && _stricmp(oname, tag_path) != 0)
-				continue;
-		}
+		if (!forge_edit_matches_tag(obj->definition_index, group_tag, tag_path))
+			continue;
 		for (i = 0; i < s_instance_count; i++)
 		{
 			if (s_instances[i].active && s_instances[i].object_index == iter.index)
@@ -699,6 +690,7 @@ static long find_default_object_by_index_or_near(
 	float ox,
 	float oy,
 	float oz,
+	uint32_t group_tag,
 	char const *tag_path)
 {
 	struct scenario *scen = global_scenario_try_and_get();
@@ -716,13 +708,13 @@ static long find_default_object_by_index_or_near(
 			if (sobj)
 			{
 				long exact = find_default_object_near(
-					sobj->position.x, sobj->position.y, sobj->position.z, tag_path);
+					sobj->position.x, sobj->position.y, sobj->position.z, group_tag, tag_path);
 				if (exact != NONE)
 					return exact;
 			}
 		}
 	}
-	return find_default_object_near(ox, oy, oz, tag_path);
+	return find_default_object_near(ox, oy, oz, group_tag, tag_path);
 }
 
 static boolean forge_edit_is_equipment(short category, uint32_t group)
@@ -1213,7 +1205,7 @@ static void parse_and_apply_sidecar(char const *text_buf)
 				continue;
 			found_oidx = find_default_object_by_index_or_near(
 				ed->scenario_category, ed->scenario_block_index,
-				ed->orig_x, ed->orig_y, ed->orig_z, ed->tag_path);
+				ed->orig_x, ed->orig_y, ed->orig_z, ed->group_tag, ed->tag_path);
 			if (found_oidx != NONE)
 				object_delete(found_oidx);
 			continue;
@@ -1223,11 +1215,11 @@ static void parse_and_apply_sidecar(char const *text_buf)
 			continue;
 
 		if (ed->scenario_category == FORGE_SCEN_CAT_NETGAME_EQUIPMENT)
-			found_oidx = find_default_object_near(ed->new_x, ed->new_y, ed->new_z, ed->tag_path);
+			found_oidx = find_default_object_near(ed->new_x, ed->new_y, ed->new_z, ed->group_tag, ed->tag_path);
 		else
 			found_oidx = find_default_object_by_index_or_near(
 				ed->scenario_category, ed->scenario_block_index,
-				ed->orig_x, ed->orig_y, ed->orig_z, ed->tag_path);
+				ed->orig_x, ed->orig_y, ed->orig_z, ed->group_tag, ed->tag_path);
 		if (found_oidx != NONE && s_instance_count < FORGE_SIDECAR_MAX_INSTANCES)
 		{
 			int idx = s_instance_count++;
@@ -1262,7 +1254,11 @@ static char *load_verified_sidecar_for_leaf(
 	size_t *out_len,
 	int *out_used_prev)
 {
-	static char const *const folders[2] = {"custom_maps\\", "maps\\"};
+	char const *const folders[] = {
+		CUSTOM_EDITION_MAP_DIRECTORY,
+		custom_edition_install_present() ? CUSTOM_EDITION_INSTALL_MAP_DIRECTORY : NULL,
+		"d:\\maps\\"
+	};
 	int f_i;
 
 	if (out_len)
@@ -1272,16 +1268,16 @@ static char *load_verified_sidecar_for_leaf(
 	if (!forge_validate_map_leaf(leaf))
 		return NULL;
 
-	for (f_i = 0; f_i < 2; f_i++)
+	for (f_i = 0; f_i < (int)NUMBEROF(folders); f_i++)
 	{
 		char xbox_path[256];
-		char host_path[512];
 		size_t sz = 0;
 		char *buf;
 
+		if (!folders[f_i])
+			continue;
 		snprintf(xbox_path, sizeof(xbox_path), "%s%s.txt", folders[f_i], leaf);
-		platform_translate_path(xbox_path, host_path, sizeof(host_path));
-		buf = read_entire_text_file(host_path, &sz);
+		buf = read_entire_text_file(xbox_path, &sz);
 		if (buf)
 		{
 			if (strstr(buf, "[ForgeState]") != NULL && forge_sidecar_verify_checksum(buf, sz))
@@ -1294,8 +1290,7 @@ static char *load_verified_sidecar_for_leaf(
 
 			/* Primary file exists but failed integrity/header validation; try .prev backup. */
 			snprintf(xbox_path, sizeof(xbox_path), "%s%s.txt.prev", folders[f_i], leaf);
-			platform_translate_path(xbox_path, host_path, sizeof(host_path));
-			buf = read_entire_text_file(host_path, &sz);
+			buf = read_entire_text_file(xbox_path, &sz);
 			if (buf)
 			{
 				if (strstr(buf, "[ForgeState]") != NULL && forge_sidecar_verify_checksum(buf, sz))
@@ -1590,7 +1585,6 @@ int forge_sidecar_should_skip_scenario_object(
 	int16_t scen_cat = FORGE_SCEN_CAT_NONE;
 	int16_t block_idx = -1;
 	long def_idx = NONE;
-	char const *tag_path = NULL;
 	int m_i;
 	int i;
 
@@ -1632,8 +1626,6 @@ int forge_sidecar_should_skip_scenario_object(
 	{
 		def_idx = TAG_BLOCK_GET_ELEMENT(
 			palette, scenario_object->palette_entry_index, struct scenario_object_palette_entry)->reference.index;
-		if (def_idx != NONE)
-			tag_path = tag_get_name(def_idx);
 	}
 
 	for (i = 0; i < s_parsed_def_count; i++)
@@ -1651,7 +1643,7 @@ int forge_sidecar_should_skip_scenario_object(
 			float dx = scenario_object->position.x - d->orig_x;
 			float dy = scenario_object->position.y - d->orig_y;
 			float dz = scenario_object->position.z - d->orig_z;
-			if (tag_path && d->tag_path[0] && _stricmp(tag_path, d->tag_path) != 0)
+			if (!forge_edit_matches_tag(def_idx, d->group_tag, d->tag_path))
 				continue;
 			if (dx * dx + dy * dy <= 36.0f && (float)fabs((double)dz) <= 12.0f)
 				return 1;
