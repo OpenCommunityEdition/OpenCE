@@ -11,11 +11,24 @@ HDR disabled. Keep the unscaled frames alongside the clip. The mod author's
 
 | Milestone | Work | Completion check | Status |
 | --- | --- | --- | --- |
-| 1. Pin the SDR references | Capture a steady fixture, blue rifle and green pistol fire, and a daylight exterior in Reformation Classic. Record the mod version, brightness, resolution and timestamps. | A reviewer can replay the same shots and step through the projectiles at native resolution. Use original Xbox footage to cross-check the overall look. | Xbox shots pinned. Matched Reformation clips pending. |
+| 1. Pin the SDR references | Capture a steady fixture, blue rifle and green pistol fire, and a daylight exterior in Reformation Classic. Record the mod version, brightness, resolution and timestamps. | A reviewer can replay the same shots and step through the projectiles at native resolution. Use original Xbox footage to cross-check the overall look. | Reformation and Xbox video timestamps pinned. Controlled local captures pending. |
 | 2. Put the candidate in the renderer | Apply bloom to each SDR world view before the HUD. Capture the same moving bolt immediately before and after the pass. | Compare consecutive frames with anti-aliasing off and with 4× MSAA. Identify any gaps in the halo and whether the candidate predicts them. | Implemented and tested on Windows. The blue rifle bolt kept its fringe. The green pistol bolt usually produced none. |
-| 3. Tune the SDR preset | Match the fixture fringe, projectile colour and falloff against Reformation. Use pale outdoor surfaces to check for lost detail. | One preset reproduces the observed differences between sources, preserves bright surface detail and gives repeatable results in motion. | Pending the reference clips. |
+| 3. Tune the SDR preset | Match the fixture fringe, projectile colour and falloff against Reformation. Use pale outdoor surfaces to check for lost detail. | One preset reproduces the observed differences between sources, preserves bright surface detail and gives repeatable results in motion. | Four extraction thresholds compared. Keep the current candidate pending a side-on pistol reference. |
 | 4. Add the player control | Expose Bloom in the Dynamic Lighting submenu. Keep it off by default and independent of dynamic light emitters. | Toggle it in game, restart, verify persistence and compare the world and HUD with it on and off. | The renderer has a config switch. Menu work is pending. |
 | 5. Validate cost and compatibility | Compare bloom off and on at original and native resolutions, in split-screen and across supported platforms. | Check view boundaries, sustained frame rate, time below target and the most demanding minute. Record platform and hardware coverage. | Windows, Android and web builds passed. Windows has the first runtime comparison. |
+
+## Reformation footage
+
+| Shot | What the recording shows | How to use it |
+| --- | --- | --- |
+| [Evacuation sign, 0:31](https://www.youtube.com/watch?v=NQMqU7pWiTU&t=31s) | The author's restored view shows yellow lettering and dark bars inside the red sign. The narrow surrounding metal frame is distinct. An original Xbox inset shows the same sign. | Check that the fixture stays legible and that glow does not obscure its frame. |
+| [Sunlit metal, 0:57](https://www.youtube.com/watch?v=NQMqU7pWiTU&t=57s) | In the Xbox and restored views the upper rail is bright. The mottling on the near face of the metal block and the joints in the darker ground remain visible. | Compare texture at the edge of a highlight and in the foreground of the same shot. |
+| [Cairo Station firefight, 12:06–12:12](https://www.youtube.com/watch?v=1ZT1FjYM5xY&t=726s) | At 12:06 the player fires two blue plasma rifles. By 12:11 the player fires a pistol in the left hand and a rifle in the right. At 12:11.50 a blue-white shot is visible between the rifle and the reticle. Around 12:11.57 a compact green-white light is visible near the reticle, well away from the green muzzle flash. | Step through the 2160p60 upload to compare the colours and distinguish muzzle flash from the light downrange. The shots converge on the target, so the green light near the reticle cannot establish the width of the pistol's airborne halo. |
+
+The published clips do not record the in-game brightness or the capture
+transfer function. For a calibrated comparison, use a fixed camera with
+both bolts crossing the same dark background, clear of their muzzles and
+impacts. The locally installed Workshop manifest identifies version 1.0.0.
 
 ## Original Xbox cross-check
 
@@ -82,3 +95,26 @@ candidate on the captured source frames agreed with the renderer to within
 one channel value across the projectile strip with anti-aliasing off, and
 two with 4× MSAA. The pistol result is consistent with the current filter.
 Compare it with Reformation before changing the threshold.
+
+## How much does a lower threshold help the pistol?
+
+Only the start of the extraction ramp varies in this offline comparison.
+The end stays at 0.98, with the prototype's blur, blend and intermediate
+8-bit rounding. The input is the saved bloom-off Windows frames. Flight
+counts cover the ten rifle frames and the twenty pistol frames at ticks
+150–159 with anti-aliasing off. A frame counts when any channel in the
+six-pixel band around the bolt gains at least one 8-bit level after
+subtracting the pre-shot background glow. This counts even very faint
+changes. The outdoor measurement uses the snow and concrete crop above.
+
+| Ramp start | Rifle frames with added fringe | Pistol frames with added fringe | Outdoor pixels gaining 4 or more levels in any channel |
+| --- | ---: | ---: | ---: |
+| 0.78 (prototype) | 10/10 | 1/20 | 31.5% |
+| 0.70 | 10/10 | 5/20 | 50.7% |
+| 0.62 | 10/10 | 9/20 | 61.3% |
+| 0.50 | 10/10 | 11/20 | 67.6% |
+
+Even at 0.50 the pistol's strongest added fringe reached just three
+levels, and more than twice as much of the outdoor crop brightened by four
+levels or more. Keep 0.78 for the next comparison. Judge the complete CE
+projectile against the side-on reference as well as its added bloom.
