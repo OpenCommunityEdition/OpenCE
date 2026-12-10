@@ -852,6 +852,15 @@ static void video_reticle_choices(struct video_choice *choice)
 		video_choice_add(choice, label, value);
 }
 
+static void video_draw_distance_choices(struct video_choice *choice)
+{
+	char value[24];
+
+	video_choice_list(choice, "DEFAULT:1024;MEDIUM:2048;HIGH:4096");
+	if (pc_menu_custom_draw_distance(value, sizeof(value)))
+		video_choice_add(choice, value, value);
+}
+
 static void video_choices_read(void)
 {
 	static char const on_off[] = "OFF:false;ON:true";
@@ -886,7 +895,7 @@ static void video_choices_read(void)
 	video_choice_list(&video_choices[V_SHADOW], "128:128;256:256;512:512;1024:1024");
 	video_choice_list(&video_choices[V_PPL], on_off);
 	video_choice_list(&video_choices[V_MODEL], "STOCK:stock;NATIVE:native;HIGHEST:highest");
-	video_choice_list(&video_choices[V_DRAW], "DEFAULT:1024;MEDIUM:2048;HIGH:4096");
+	video_draw_distance_choices(&video_choices[V_DRAW]);
 	video_choice_add(&video_choices[V_FOV], "DEFAULT", "0");
 	video_choice_add(&video_choices[V_VMFOV], "DEFAULT", "0");
 	for (degrees = 80; degrees <= 150; degrees += 5)
