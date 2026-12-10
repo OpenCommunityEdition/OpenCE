@@ -197,7 +197,7 @@
 		<string text="Draw a frame for every display refresh, blending\nbetween the game's 30 ticks a second."/>
 		<string text="In first person, turn the view the moment the\nmouse moves, not up to two ticks later."/>
 		<string text="PC: Custom Edition's. Xbox: the original's, without\nthe server browser, internet play or these settings."/>
-		<string text="The HUD, model detail, anti-aliasing,\ndynamic lighting and shadows."/>
+		<string text="The HUD, model detail, draw distance,\nanti-aliasing, dynamic lighting and shadows."/>
 		<string text="The field of view, the reticle and the\nfirst-person weapon."/>
 		<string text="Visual modifiers the stock game does not\nhave, such as the shield glow."/>
 	</strings>

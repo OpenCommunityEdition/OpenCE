@@ -14,6 +14,7 @@ RASTERIZER_COMMON.C
 #include "scenario.h"
 #include "rasterizer_common.h"
 #include "rasterizer_cinematics.h"
+#include "draw_distance.h" /* port: port/linux/game/draw_distance.c */
 
 /* ---------- constants */
 
@@ -50,6 +51,9 @@ void rasterizer_initialize_for_new_map(
 	}
 
 	rasterizer_set_near_clip_distance(0.f);
+	/* port: display.draw_distance's far clip distance for each map, before its
+	scripts run: the console's or the last map's scripts' value not kept */
+	draw_distance_map_start();
 
 	return;
 }
