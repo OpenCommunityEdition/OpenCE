@@ -134,6 +134,10 @@ SCREENS = {
              "The overshield rises up the body and stays lit,\nin its own color. Online: the host's choice.", None),
             ("MODEL DETAIL:", "display.model_detail", [("STOCK", "stock"), ("NATIVE", "native"), ("HIGHEST", "highest")],
              "Stock picks models' detail by the Xbox's 480 lines;\nnative by this display's; highest, always the best.", None),
+            # (the camera's far clip distance, in world units: port/linux/game/draw_distance.c)
+            ("DRAW DISTANCE:", "display.draw_distance",
+             [("DEFAULT", "1024"), ("MEDIUM", "2048"), ("HIGH", "4096")],
+             "How far the level is drawn, in world units:\nDefault 1024 as stock, Medium 2048, High 4096.", None),
             ("SHIELD GLOW:", "display.shield_glow", ON_OFF,
              "Shields light their surroundings as they flare.\nOnline: the host's choice.", None),
             ("GLOW INTENSITY:", "display.shield_glow_intensity", [("DEFAULT", "default"), ("LIGHT SHOW", "light_show")],
@@ -333,13 +337,15 @@ _video = SCREENS["video_settings"]
 _graphics = {"display.widescreen_loading", "display.show_fps", "display.high_res_hud",
              "display.high_res_text", "display.anti_aliasing",
              "display.anisotropic_filtering", "display.per_pixel_lighting",
-             "display.model_detail"}
+             "display.model_detail", "display.draw_distance"}
 # (the visual modifiers: a screen of their own, Extra Effects)
 _extra_effects = {"display.shield_glow", "display.shield_glow_intensity",
                   "display.overshield_effect", "display.hdr", "display.hdr_output", "display.hdr_tone_mapping", "display.hdr_paper_white",
                   "display.hdr_peak_brightness"}
+# (eleven places on the desktop: a 25px step, as Video Setup's, puts the last
+# at 323, clear of the help at 358; at 28 it would be in the help)
 SCREENS["video_settings/graphics"] = {
-    "screen": "graphics_settings_screen", "header": _video["header"], "spacing": 28,
+    "screen": "graphics_settings_screen", "header": _video["header"], "spacing": 25,
     "platform_places": True, "help_top": 358, "help_height": 54,
     "rows": [row for row in _video["rows"] if row[1] in _graphics],
     "categories": [
@@ -375,7 +381,8 @@ SCREENS["video_settings/hdr_calibration"] = {
 }
 _video["rows"] = [row for row in _video["rows"] if row[1] not in _graphics | _extra_effects]
 _video["categories"] = [
-    ("GRAPHICS:", "video_settings/graphics", "The HUD, model detail, anti-aliasing,\ndynamic lighting and shadows."),
+    ("GRAPHICS:", "video_settings/graphics",
+     "The HUD, model detail, draw distance,\nanti-aliasing, dynamic lighting and shadows."),
     ("FOV AND VIEWMODELS:", "video_settings/fov_viewmodels",
      "The field of view, the reticle and the\nfirst-person weapon."),
     ("EXTRA EFFECTS:", "video_settings/extra_effects",

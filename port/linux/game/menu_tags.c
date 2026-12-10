@@ -83,6 +83,7 @@ boolean menu_tags_pc_chosen(void);
 char const *pc_menu_function_name(long function_index);
 char const *pc_menu_game_data_input_name(long function_index);
 boolean pc_menu_custom_reticle_size(char *value, char *label, unsigned int capacity);
+boolean pc_menu_custom_draw_distance(char *value, unsigned int capacity);
 boolean pc_menu_tag(long tag_index);
 boolean pc_menu_frame_placement(struct bitmap_data const *bitmap, short *x, short *y, short *width, short *height);
 
@@ -839,6 +840,14 @@ static long spinner_split(struct halo_menu_widget const *widget, boolean values,
 
 		if (pc_menu_custom_reticle_size(value, label, sizeof(value)))
 			count += split(values ? value : label, pieces + count);
+		return count;
+	}
+	if (widget->setting && !strcmp(widget->setting, "display.draw_distance") && count < MAXIMUM_STRINGS)
+	{
+		char value[24];
+
+		if (pc_menu_custom_draw_distance(value, sizeof(value)))
+			count += split(value, pieces + count);
 		return count;
 	}
 	if (widget->setting && (!strcmp(widget->setting, "audio.output_device") ||
