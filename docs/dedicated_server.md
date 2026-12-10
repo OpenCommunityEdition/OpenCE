@@ -369,14 +369,20 @@ its scores and postgame shown (`game_ended`'s reason `vote`).
 ### OPs
 
 An OP is a player an admin trusts in the game: the Players section's **Make
-OP**, or `sv_op <player>`. Each OP has a code of their own, ten letters and
-digits that `sv_op` makes and says once: to the admin (the web page shows it
-in a dialog) and to the player's game, as a notice only they see. The player
-is an OP at once, and after each later join says `!op <code>` in the chat,
-which nobody else hears and no log keeps. They are an OP until their machine
-leaves. A wrong code is refused, and that machine's next is not heard for 5
-seconds. `sv_op` for an OP who lost their code gives them a new one, and the
-old one stops working.
+OP**, or `sv_op <player>` from the web page or its API, while a game is being
+played. Each OP has a code of their own, ten letters and digits that `sv_op`
+makes and says once, in the answer to the admin who asked (the web page
+shows it in a dialog): no notice, log or console line has it, and `sv_op`
+from the server's own console, whose lines are logged, is refused. The admin
+gives the code to the player privately. The player is an OP at once, and
+after each later join says `!op <code>` in the chat, which nobody else hears
+and no log keeps. They are an OP until they leave. It is that player's
+alone: another playing on the same machine (split-screen) gets neither the
+commands nor the tag, though no vote kicks the machine while an OP plays on
+it. A wrong code is refused, and that machine's next is not heard for 5
+seconds. `sv_op` again, for an OP signed in or one who lost their code,
+gives them a new code, and the old one stops working once the new is
+saved.
 
 No vote can kick an OP: a vote against one is refused, and one running when
 the player says their code ends, even when its deciding vote comes first.
@@ -399,10 +405,11 @@ player's scoreboard mute as anyone's. Nobody else can look the same: the
 host refuses the line of a player who is no OP and whose name has `[OP]` in
 it, or whose line starts with it, in either case.
 
-OPs are kept in `ops.txt` (in `paths.logs`, else the data root, readable by
-the server's user alone), a line of `<the code's SHA-256, hex><tab><name>`
-each, 64 at most, which `sv_reload` reads again. The codes themselves are
-kept nowhere. A list that cannot be saved leaves the old one as it was. It
+OPs are kept in `ops.txt` (in `paths.logs`, else the data root), a line of
+`<the code's SHA-256, hex><tab><name>` each, 64 at most, which `sv_reload`
+reads again. The codes themselves are kept nowhere. The list is written to a
+file readable by the server's user alone, then put in place of the old: one
+that cannot be saved leaves the old as it was. It
 is the host's alone: no machine needs a new build, and the network version
 does not change.
 

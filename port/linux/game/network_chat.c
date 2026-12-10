@@ -69,7 +69,7 @@ as their asking to change teams (server_team_switch.c): the line is sent on
 to no one, and the host's notices say what came of it.
 
 A dedicated server's OP (server_commands.c) is a player who said "!op <code>",
-a line sent on to no one. An OP's lines are their own, "[OP] " before the
+a line sent on to no one: that player alone, not another on their machine. An OP's lines are their own, "[OP] " before the
 text ("Guven: [OP] hello"), heard on their channel and muted as anyone's; the
 host refuses the line of a player who is no OP and whose name has "[OP]" in it
 or whose line starts with it.
@@ -1516,7 +1516,8 @@ static void chat_host_send(
 	if (host_name)
 		flags |= (byte)FLAG(_chat_line_host_bit);
 	server_event_chat(player_index, channel, text);
-	op = server_commands_machine_is_op(distributed_player_machine(player_index));
+	/* (the player's own: not another's on their machine) */
+	op = server_commands_player_is_op(DATUM_INDEX_NEW(player_index, sender->identifier));
 	do
 	{
 		char line[CHAT_TEXT_SIZE];
@@ -1764,13 +1765,13 @@ void network_chat_handle_up(
 	/* (a muted player's line goes no further: they are told for how long) */
 	chat_player_name_ascii(sender, name);
 	/* (a dedicated server's "!op <code>": said to no one, the code in it) */
-	if (server_commands_op_login(machine_index, name, text))
+	if (server_commands_op_login(machine_index, DATUM_INDEX_NEW(line.player_index, sender->identifier), name, text))
 		return;
 	/* (an OP's command: not said, muted or not) */
-	if (server_commands_op_chat(machine_index, name, text))
+	if (server_commands_op_chat(machine_index, DATUM_INDEX_NEW(line.player_index, sender->identifier), name, text))
 		return;
 	/* (nor a name or a line made up to look like an OP's) */
-	if (halo_server_mode() && !server_commands_machine_is_op(machine_index))
+	if (halo_server_mode() && !server_commands_player_is_op(DATUM_INDEX_NEW(line.player_index, sender->identifier)))
 	{
 		if (chat_name_claims_op(name))
 		{

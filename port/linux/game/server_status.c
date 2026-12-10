@@ -204,7 +204,8 @@ void server_status_player(
 		csmemcpy(wide, player->name, sizeof(wide));
 		server_json_boolean(json, "muted", network_chat_host_name_muted(wide));
 	}
-	server_json_boolean(json, "op", server_commands_machine_is_op(player->machine_index));
+	server_json_boolean(json, "op", datum &&
+		server_commands_player_is_op(DATUM_INDEX_NEW(player->player_list_index, datum->identifier)));
 	/* (its machine's build, as it told it: null from a build that does not) */
 	{
 		struct distributed_client_build build;

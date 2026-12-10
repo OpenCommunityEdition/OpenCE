@@ -1595,8 +1595,7 @@ class Sim:
         if len(words) < 2:
             raise Failed("sv_op: give a player's slot (sv_players) or name")
         player = self.find_player("sv_op", words[1])
-        if player.op:
-            raise Failed(f"sv_op: {player.name} is an OP already")
+        again = player.op
         # (a code of the server's letters; the list keeps its hash, the
         # player's machine the hash it signed in with)
         code = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(10))
@@ -1604,9 +1603,13 @@ class Sim:
         self.ops = [op for op in self.ops if op["name"].lower() != player.name.lower()]
         self.ops.append({"hash": digest, "name": player.name})
         player.op = True
-        self.log("info", "moderation", f"{player.name} is an OP now ({role})")
-        self.moderation_event("op", player.name, role)
-        return [f"sv_op: {player.name} is an OP; their code is {code} (they say !op {code} in the chat after joining)"]
+        if again:
+            self.log("info", "moderation", f"{player.name} has a new OP code ({role})")
+        else:
+            self.log("info", "moderation", f"{player.name} is an OP now ({role})")
+            self.moderation_event("op", player.name, role)
+        said = "has a new code, the old one no more" if again else "is an OP"
+        return [f"sv_op: {player.name} {said}; their code is {code} (they say !op {code} in the chat after joining)"]
 
     def c_sv_deop(self, line, words, role):
         if len(words) < 2:
