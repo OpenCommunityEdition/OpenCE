@@ -8993,6 +8993,11 @@ void WINAPI D3DDevice_Clear(DWORD count, CONST D3DRECT *rectangles, DWORD flags,
 
 /* ---------- the scene's post-processing passes */
 
+int halo_screen_bloom_active(void)
+{
+	return bloom_active && device.gl_ready;
+}
+
 void halo_screen_bloom(short x0, short y0, short x1, short y1)
 {
 	struct render_target_entry *entry;

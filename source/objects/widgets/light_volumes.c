@@ -43,6 +43,9 @@ symbols in this file:
 #include "game/game.h" /* port: game_connection */
 #include "interface/first_person_weapons.h" /* port: the viewmodel's markers */
 #include "objects/objects.h"
+#include "game/game_globals.h" /* port: projectile impact damage */
+#include "items/projectile_definitions.h" /* port: plasma flight glow */
+#include "objects/damage_effect_definitions.h" /* port: plasma damage category */
 #include "rasterizer/rasterizer_widgets.h"
 #include "rasterizer/rasterizer.h"
 #include "render/render.h"
@@ -262,6 +265,27 @@ static boolean light_volume_marker(
 	return FALSE;
 }
 
+/* port: the impact damage category is authored on the projectile. Weapon names
+   and the colour of the light volume can both change on custom maps. */
+static boolean projectile_light_volume_has_bloom(long object_index)
+{
+	enum { plasma_damage_category = 10 }; /* _damage_category_plasma in damage.c */
+	struct object_datum *object;
+	struct projectile_definition const *projectile;
+	struct tag_reference const *impact;
+
+	if (!halo_screen_bloom_active())
+		return FALSE;
+	object = object_try_and_get(object_index);
+	if (!object || object->object.type != _object_type_projectile)
+		return FALSE;
+	projectile = projectile_definition_get(object->definition_index);
+	impact = &projectile->projectile.impact_damage;
+	if (impact->index == NONE || impact->group_tag != DAMAGE_EFFECT_DEFINITION_TAG)
+		return FALSE;
+	return damage_effect_definition_get(impact->index)->damage.category == plasma_damage_category;
+}
+
 void light_volume_render(
 	long object_index,
 	long light_volume_index)
@@ -322,6 +346,9 @@ void light_volume_render(
 					first_person_weapon_get_local_index(object_index) == render.local_player_index &&
 					csstrcmp(definition->attachment_marker, "flashlight") != 0;
 
+				/* port: only a plasma projectile lends its sprite to the surrounding glow. */
+				boolean plasma_bloom = projectile_light_volume_has_bloom(object_index);
+
 				pass_count = on_the_gun ? 2 : 1;
 				for (pass = 0; pass < pass_count; pass++)
 				{
@@ -368,6 +395,16 @@ void light_volume_render(
 						(1.f - brightness_fraction) * frame->color_hither.alpha +
 						frame->color_yon.alpha * brightness_fraction;
 					color.alpha *= brightness;
+					/* port: a wider, fainter copy uses the marker, fade and depth
+					test of the bolt. The original sprite supplies its bright core. */
+					if (plasma_bloom)
+					{
+						real_argb_color fringe = color;
+
+						fringe.alpha *= 0.24f;
+						rasterizer_widget_draw_sprite3d(&position, radius * 2.6f, NULL,
+							0.0f, real_argb_color_to_pixel32(&fringe));
+					}
 					rasterizer_widget_draw_sprite3d(
 						&position,
 						radius,

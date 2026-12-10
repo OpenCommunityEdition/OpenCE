@@ -44,6 +44,24 @@ The HDR renderer keeps the SDR blur widths. It decodes the native scene to linea
 
 The [matched scene comparisons and frame timings](halo_bloom_benchmarks.md) cover the SDR reference, HDR tone-mapped to SDR, and native HDR output on the XG27ACDNG.
 
+## Plasma in flight
+
+With Bloom enabled, a projectile with a light volume and plasma impact damage
+draws a faint outer copy of each volume sprite at 2.6 times its authored radius
+and 24% of its alpha. The sprites follow the bolt's marker, colour, texture,
+depth test and fade in both renderers. This gives a small moving source enough
+width to read against sunlit rock while keeping the fixture presets intact.
+
+At 640×480 on Blood Gulch with interpolation and 4× MSAA, the uncharged
+pistol head measured 11 pixels vertically on all 20 sampled frames in each
+renderer, up from 5–6. The measurement counts rows near the brightest part
+of the head that gained over 10 levels in any 8-bit channel relative to the
+pre-shot background. The rifle kept a visible fringe throughout its sampled
+crossing too. The Boarding Action lamp and its surroundings matched the
+previous tuning pixel for pixel on six simulation ticks in each renderer.
+These HDR comparisons use GT7 tone mapping to SDR. The frame timings linked
+above predate the additional plasma sprites.
+
 ## Reformation footage
 
 | Shot | What the recording shows | How to use it |
