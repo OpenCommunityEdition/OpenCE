@@ -226,6 +226,9 @@ static boolean network_game_server_client_machine_is_local(
 }
 
 /* No MCC transfer is active in these legacy disconnection cases. */
+static long cleared_op_machine = NONE;
+static void server_commands_clear_machine(long machine_index) { cleared_op_machine = machine_index; }
+
 void mcc_share_game_peer_left(struct network_game_server_client_machine *client) { (void)client; }
 #include "under_test.inc"
 
@@ -293,6 +296,7 @@ static void machine_gone(void)
 {
 	CHECK(network_game_server_remove_client_machine_from_game(&server, &server.client_machines[GONE]),
 		"the machine was not removed");
+	CHECK(cleared_op_machine == GONE, "removed connection retained its operators");
 	downloading[GONE] = FALSE;
 }
 

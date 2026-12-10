@@ -331,6 +331,12 @@ static const struct config_setting config_settings[] =
 		"size on the display's, so that more detail is kept at a distance at high\n"
 		"resolutions; \"highest\" draws the models \"native\" does, each at its most\n"
 		"detailed level." },
+	{ "display.draw_distance", _config_integer, "1024", "HALO_DRAW_DISTANCE", _environment_value, _platform_all,
+		"How far the camera draws the level, objects and effects, in world units\n"
+		"(one is ten feet), from 256 to 4096: 1024 as the Xbox; 2048 or 4096 to\n"
+		"see across the largest Custom Edition maps. A map's fog that turns\n"
+		"opaque nearer still ends the view there. The console's and a map's\n"
+		"scripts' rasterizer_far_clip_distance change it until the next map." },
 	{ "display.reversed_depth", _config_boolean, "true", "HALO_REVERSED_DEPTH", _environment_value, _platform_desktop,
 		"Keep depth in 32-bit floats, reversed (1 near, 0 far), as precise far\n"
 		"away as near: surfaces a few millimetres apart (the lights on Blood\n"
@@ -713,7 +719,7 @@ static const struct config_setting config_settings[] =
 		"custom_maps folder for Custom Edition maps and their bitmaps.map,\n"
 		"sounds.map and loc.map (game.custom_edition); empty for none." },
 	{ "paths.logs", _config_string, "\"\"", "HALO_LOG_ROOT", _environment_value, _platform_desktop,
-		"Where debug.txt, bans.txt and cheaters.txt go; empty for the data\n"
+		"Where debug.txt, bans.txt, cheaters.txt and ops.txt go; empty for the data\n"
 		"folder. Lets the data folder be read-only (a dedicated server's maps\n"
 		"mounted so)." },
 	{ "paths.custom_maps", _config_string, "\"\"", "HALO_CUSTOM_MAPS_ROOT", _environment_value, _platform_desktop,
