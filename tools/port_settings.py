@@ -412,7 +412,7 @@ SCREENS["video_settings/shadows"] = {
 }
 SCREENS["video_settings/dynamic_lighting"] = {
     "screen": "dynamic_lighting_settings_screen", "header": _video["header"], "spacing": 28,
-    "help_top": 370, "help_height": 40,
+    "help_top": 360, "help_height": 46,
     "rows": [
         ("PROJECTILE LIGHTS:", "display.plasma_lighting", ON_OFF,
          "Plasma, grenades, rockets and flame streams cast\nsoft light on nearby surfaces and models.", None),
