@@ -43,6 +43,7 @@ symbols in this file:
 #include "game/game.h" /* port: game_connection */
 #include "interface/first_person_weapons.h" /* port: the viewmodel's markers */
 #include "objects/objects.h"
+#include "objects/light_definitions.h" /* port: mounted projectile lights */
 #include "game/game_globals.h" /* port: projectile impact damage */
 #include "items/projectile_definitions.h" /* port: plasma flight glow */
 #include "objects/damage_effect_definitions.h" /* port: plasma damage category */
@@ -265,14 +266,16 @@ static boolean light_volume_marker(
 	return FALSE;
 }
 
-/* port: the impact damage category is authored on the projectile. Weapon names
-   and the colour of the light volume can both change on custom maps. */
+/* port: mounted energy bolts carry both a light volume and a light attachment.
+   Use their authored light even when dynamic projectile lighting is off. */
 static boolean projectile_light_volume_has_bloom(long object_index)
 {
-	enum { plasma_damage_category = 10 }; /* _damage_category_plasma in damage.c */
+	enum { mounted_weapon_damage_category = 8, plasma_damage_category = 10 }; /* damage.c */
 	struct object_datum *object;
-	struct projectile_definition const *projectile;
+	struct projectile_definition *projectile;
 	struct tag_reference const *impact;
+	short category;
+	long i;
 
 	if (!halo_screen_bloom_active())
 		return FALSE;
@@ -283,7 +286,20 @@ static boolean projectile_light_volume_has_bloom(long object_index)
 	impact = &projectile->projectile.impact_damage;
 	if (impact->index == NONE || impact->group_tag != DAMAGE_EFFECT_DEFINITION_TAG)
 		return FALSE;
-	return damage_effect_definition_get(impact->index)->damage.category == plasma_damage_category;
+	category = damage_effect_definition_get(impact->index)->damage.category;
+	if (category == plasma_damage_category)
+		return TRUE;
+	if (category != mounted_weapon_damage_category)
+		return FALSE;
+
+	for (i = 0; i < projectile->object.attachments.count; i++)
+	{
+		struct object_attachment_definition const *attachment = TAG_BLOCK_GET_ELEMENT(
+			&projectile->object.attachments, i, struct object_attachment_definition);
+		if (attachment->type.group_tag == LIGHT_DEFINITION_TAG && attachment->type.index != NONE)
+			return TRUE;
+	}
+	return FALSE;
 }
 
 void light_volume_render(
