@@ -29,8 +29,6 @@ int forge_sidecar_verify_checksum(
 	size_t text_len);
 
 int forge_sidecar_should_skip_netgame_equipment_spawn(
-	long equipment_block_index,
-	long definition_index,
-	void const *position);
+	long equipment_block_index);
 
 #endif

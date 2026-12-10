@@ -99,7 +99,7 @@ struct tag_block { int count; void *address; };
 struct scenario { struct tag_block players, netgame_flags, netgame_equipment; };
 struct player_starting_location { real_point3d position; float facing; short team_index, game_types[4]; };
 struct scenario_netgame_flag { real_point3d position; float facing; short team_index, type; };
-struct scenario_netgame_equipment { int value; };
+struct scenario_netgame_equipment { real_point3d position; float facing; };
 static struct scenario scenario;
 static struct tag_block s_original_spawns, s_original_flags, s_original_equipment;
 static struct scenario_netgame_equipment *s_round_equipment;
@@ -112,7 +112,7 @@ static char const *const maps[] = { "levels\\test\\arena", "custom_maps\\arena",
 #define game_connection() connection
 #define global_network_game_server_get() server
 #define network_game_is_splitscreen_local() split
-#define global_scenario_get() (&scenario)
+#define global_scenario_try_and_get() (&scenario)
 #define game_engine_has_teams() TRUE
 #define game_engine_running() TRUE
 #define game_engine_get_variant() (&variant)
@@ -145,11 +145,15 @@ static void check_round(void)
 	struct p2p_listing games[] = {{44, 0, "Ordinary", "Forge"}, {44, 0xc6, "Editor", ""},
 		{0x4635, 0, "Old", ""}, {0x4636, 0, "New", ""}};
 	char dir[256], path[512], folder[512];
-	real_point3d point = { 10, 20, 1 };
+	struct scenario_netgame_equipment stock_items[2] = {{{10, 20, 1}, 0}, {{10, 20, 1}, 0}};
 	char const *variant_text = "Base Map: mcc_maps/arena\n[ForgeState]\n"
 		"SPAWN|4|0|0|0|-1|3\nSPAWN|8|0|0|0|1|31\n"
 		"NETGAME_FLAG|12|0|0|0|0|0\n"
-		"DEFAULT_EDIT|1935893870|1|10|20|1|10|20|1|0|0|0|rock\n";
+		"DEFAULT_EDIT|1935893870|1|10|20|1|10|20|1|0|0|0|rock\n"
+		"DEFAULT_EDIT|2003132784|1|10|20|1|10|20|1|0|0|0|pickup\n"
+		"DEFAULT_INDEX|1|2|1\n"
+		"DEFAULT_EDIT|2003132784|0|10|20|1|40|50|1|0|0|0|pickup\n"
+		"DEFAULT_INDEX|2|2|0\n";
 	build_tmp_prefix(dir, sizeof(dir), path, sizeof(path), "forge_round");
 	snprintf(s_harness_root, sizeof(s_harness_root), "%sforge_round/", dir);
 	harness_mkdir(s_harness_root);
@@ -164,6 +168,8 @@ static void check_round(void)
 	scenario.netgame_flags.address = flags;
 	scenario.players.count = 1;
 	scenario.players.address = &original;
+	scenario.netgame_equipment.address = stock_items;
+	scenario.netgame_equipment.count = 2;
 	server = split = 1;
 	connection = _game_connection_network_server;
 	forge_sidecar_prepare_map("mcc_maps\\arena");
@@ -175,7 +181,10 @@ static void check_round(void)
 		TAG_BLOCK_GET_ELEMENT(&scenario.netgame_flags, 0, struct scenario_netgame_flag)->position.x == 12 &&
 		TAG_BLOCK_GET_ELEMENT(&scenario.netgame_flags, 1, struct scenario_netgame_flag)->position.x == 20,
 		"CTF must see the authored base and retain the other team as soon as the round starts");
-	CHECK(!forge_sidecar_should_skip_netgame_equipment_spawn(0, 0, &point), "scenery suppressed nearby equipment");
+	CHECK(!forge_sidecar_should_skip_netgame_equipment_spawn(0), "scenery suppressed nearby equipment");
+	CHECK(forge_sidecar_should_skip_netgame_equipment_spawn(1), "deleted equipment still spawned");
+	CHECK(((struct scenario_netgame_equipment *)scenario.netgame_equipment.address)[0].position.x == 40 &&
+		stock_items[0].position.x == 10, "a moved pickup must spawn at its new position without altering the map");
 	forge_sidecar_dispose_map();
 	CHECK(scenario.players.address == &original && scenario.netgame_flags.address == flags, "stock blocks lost");
 	forge_sidecar_prepare_map("mcc_maps\\arena");

@@ -9198,6 +9198,9 @@ static void game_engine_update_item_spawn(
 				&scenario->netgame_equipment,
 				equipment_index,
 				struct scenario_netgame_equipment);
+		/* port: a deleted Forge pickup has no item to choose on this or later spawn ticks */
+		if (forge_sidecar_should_skip_netgame_equipment_spawn(equipment_index))
+			continue;
 		if (match_game_type(
 			game_engine_get_type(),
 			NUMBEROF(equipment->game_type),
@@ -9237,9 +9240,6 @@ static void game_engine_update_item_spawn(
 				{
 					continue;
 				}
-				/* port: skip netgame_equipment items deleted or relocated by a Forge sidecar */
-				if (forge_sidecar_should_skip_netgame_equipment_spawn(equipment_index, definition_index, &equipment->position))
-					continue;
 				object_placement_data_new(
 					&placement_data,
 					definition_index,

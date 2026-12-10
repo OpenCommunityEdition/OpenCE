@@ -43,7 +43,7 @@ def generated(fault=None):
     ]
     sidecar_code = "\n".join(function(fs, name) for name in fn_names)
 
-    functions = ("leaf_from_path", "sidecar_read_base_map", "find_mp_level_index", "forge_edit_is_equipment",
+    functions = ("leaf_from_path", "sidecar_read_base_map", "find_mp_level_index", "forge_edit_is_equipment", "equipment_edit_index",
                  "forge_sidecar_local", "forge_sidecar_clear_selection", "forge_sidecar_choose_multiplayer_map",
                  "apply_scenario_spawns", "apply_scenario_netgame_flags", "forge_sidecar_uses_team_starts",
                  "forge_sidecar_prepare_map", "forge_sidecar_dispose_map",

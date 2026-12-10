@@ -731,72 +731,24 @@ static boolean forge_edit_is_equipment(short category, uint32_t group)
 		(category == FORGE_SCEN_CAT_NONE && (group == 'weap' || group == 'eqip' || group == 'itmc'));
 }
 
-static void update_scenario_equipment_edit(
-	int16_t scen_cat,
-	int16_t block_idx,
-	float ox,
-	float oy,
-	float oz,
-	float nx,
-	float ny,
-	float nz,
-	float nyaw,
-	int deleted)
+/* Match legacy edits against the original positions even after another
+placement has moved. Indexed edits refer directly to the scenario block. */
+static long equipment_edit_index(struct tag_block const *original, struct forge_default_object_edit const *edit)
 {
-	struct scenario *scen = global_scenario_try_and_get();
-	long si;
+	struct scenario_netgame_equipment const *items = original->address;
+	long i;
 
-	if (!s_round_equipment || !scen)
-		return;
-	if (scen_cat == FORGE_SCEN_CAT_NETGAME_EQUIPMENT && block_idx >= 0 && block_idx >= scen->netgame_equipment.count)
-		return;
-	if (scen_cat == FORGE_SCEN_CAT_NETGAME_EQUIPMENT && block_idx >= 0)
+	if (edit->scenario_category == FORGE_SCEN_CAT_NETGAME_EQUIPMENT && edit->scenario_block_index >= 0)
+		return VALID_INDEX(edit->scenario_block_index, original->count) ? edit->scenario_block_index : NONE;
+	for (i = 0; i < original->count; i++)
 	{
-		struct scenario_netgame_equipment *eq = TAG_BLOCK_GET_ELEMENT(
-			&scen->netgame_equipment, (long)block_idx, struct scenario_netgame_equipment);
-		if (deleted)
-		{
-			eq->item_collection.index = NONE;
-			eq->position.x = -99999.0f;
-			eq->position.y = -99999.0f;
-			eq->position.z = -99999.0f;
-		}
-		else
-		{
-			eq->position.x = nx;
-			eq->position.y = ny;
-			eq->position.z = nz;
-			eq->facing = nyaw;
-		}
-		return;
-	}
-
-	for (si = 0; si < scen->netgame_equipment.count; si++)
-	{
-		struct scenario_netgame_equipment *eq = TAG_BLOCK_GET_ELEMENT(
-			&scen->netgame_equipment, si, struct scenario_netgame_equipment);
-		float dx = eq->position.x - ox;
-		float dy = eq->position.y - oy;
-		float dz = eq->position.z - oz;
+		float dx = items[i].position.x - edit->orig_x;
+		float dy = items[i].position.y - edit->orig_y;
+		float dz = items[i].position.z - edit->orig_z;
 		if (dx * dx + dy * dy + dz * dz < 16.0f)
-		{
-			if (deleted)
-			{
-				eq->item_collection.index = NONE;
-				eq->position.x = -99999.0f;
-				eq->position.y = -99999.0f;
-				eq->position.z = -99999.0f;
-			}
-			else
-			{
-				eq->position.x = nx;
-				eq->position.y = ny;
-				eq->position.z = nz;
-				eq->facing = nyaw;
-			}
-			break;
-		}
+			return i;
 	}
+	return NONE;
 }
 
 /* Each start has four game-type slots. The five standard modes together use
@@ -1251,15 +1203,9 @@ static void parse_and_apply_sidecar(char const *text_buf)
 		struct forge_default_object_edit const *ed = &s_parsed_defs[i];
 		long found_oidx;
 
-		if (forge_edit_is_equipment(ed->scenario_category, ed->group_tag))
-		{
-			update_scenario_equipment_edit(
-				ed->scenario_category, ed->scenario_block_index,
-				ed->orig_x, ed->orig_y, ed->orig_z,
-				ed->new_x, ed->new_y, ed->new_z, ed->new_yaw,
-				ed->deleted);
-		}
-
+		/* Deleted equipment is suppressed before the gametype creates its item. */
+		if (ed->deleted && forge_edit_is_equipment(ed->scenario_category, ed->group_tag))
+			continue;
 		if (ed->deleted)
 		{
 			/* Indexed stock placements were already suppressed before creation. */
@@ -1276,9 +1222,12 @@ static void parse_and_apply_sidecar(char const *text_buf)
 		if (s_prespawn_clear_stock)
 			continue;
 
-		found_oidx = find_default_object_by_index_or_near(
-			ed->scenario_category, ed->scenario_block_index,
-			ed->orig_x, ed->orig_y, ed->orig_z, ed->tag_path);
+		if (ed->scenario_category == FORGE_SCEN_CAT_NETGAME_EQUIPMENT)
+			found_oidx = find_default_object_near(ed->new_x, ed->new_y, ed->new_z, ed->tag_path);
+		else
+			found_oidx = find_default_object_by_index_or_near(
+				ed->scenario_category, ed->scenario_block_index,
+				ed->orig_x, ed->orig_y, ed->orig_z, ed->tag_path);
 		if (found_oidx != NONE && s_instance_count < FORGE_SIDECAR_MAX_INSTANCES)
 		{
 			int idx = s_instance_count++;
@@ -1458,14 +1407,14 @@ void forge_sidecar_clear_selection(void)
 
 void forge_sidecar_prepare_map(char const *map_name)
 {
-	struct scenario *scen = global_scenario_get();
+	struct scenario *scen = global_scenario_try_and_get();
 	char const *leaf = leaf_from_path(map_name);
 	char base_map[256];
 	int used_prev = 0;
 	int i;
 
 	reset_sidecar_runtime();
-	if (!forge_sidecar_local() || !_stricmp(leaf, "ui"))
+	if (!scen || !forge_sidecar_local() || !_stricmp(leaf, "ui"))
 	{
 		forge_sidecar_clear_selection();
 		return;
@@ -1494,19 +1443,34 @@ void forge_sidecar_prepare_map(char const *map_name)
 	{
 		struct forge_default_object_edit const *edit = &s_parsed_defs[i];
 
-		if (scen->netgame_equipment.count > 0 &&
-			forge_edit_is_equipment(edit->scenario_category, edit->group_tag))
+		long index;
+		struct scenario_netgame_equipment *item;
+
+		if (!forge_edit_is_equipment(edit->scenario_category, edit->group_tag))
+			continue;
+		index = equipment_edit_index(s_round_equipment ? &s_original_equipment : &scen->netgame_equipment, edit);
+		if (index == NONE)
+			continue;
+		/* Resolve deletions to a single placement before the first item spawns. */
+		s_parsed_defs[i].scenario_category = FORGE_SCEN_CAT_NETGAME_EQUIPMENT;
+		s_parsed_defs[i].scenario_block_index = (short)index;
+		if (edit->deleted)
+			continue;
+		if (!s_round_equipment)
 		{
 			size_t bytes = scen->netgame_equipment.count * sizeof(*s_round_equipment);
 			s_round_equipment = malloc(bytes);
-			if (s_round_equipment)
-			{
-				memcpy(s_round_equipment, scen->netgame_equipment.address, bytes);
-				s_original_equipment = scen->netgame_equipment;
-				scen->netgame_equipment.address = s_round_equipment;
-			}
-			break;
+			if (!s_round_equipment)
+				continue;
+			s_original_equipment = scen->netgame_equipment;
+			memcpy(s_round_equipment, scen->netgame_equipment.address, bytes);
+			scen->netgame_equipment.address = s_round_equipment;
 		}
+		item = &s_round_equipment[index];
+		item->position.x = edit->new_x;
+		item->position.y = edit->new_y;
+		item->position.z = edit->new_z;
+		item->facing = edit->new_yaw;
 	}
 	apply_scenario_spawns(scen);
 	apply_scenario_netgame_flags(scen);
@@ -1514,15 +1478,16 @@ void forge_sidecar_prepare_map(char const *map_name)
 
 void forge_sidecar_dispose_map(void)
 {
-	struct scenario *scen = global_scenario_get();
+	struct scenario *scen = global_scenario_try_and_get();
 
-	if (s_spawn_count)
+	if (scen && s_spawn_count)
 		scen->players = s_original_spawns;
-	if (s_flag_count)
+	if (scen && s_flag_count)
 		scen->netgame_flags = s_original_flags;
 	if (s_round_equipment)
 	{
-		scen->netgame_equipment = s_original_equipment;
+		if (scen)
+			scen->netgame_equipment = s_original_equipment;
 		free(s_round_equipment);
 		s_round_equipment = NULL;
 	}
@@ -1674,7 +1639,7 @@ int forge_sidecar_should_skip_scenario_object(
 	for (i = 0; i < s_parsed_def_count; i++)
 	{
 		struct forge_default_object_edit const *d = &s_parsed_defs[i];
-		if (!d->deleted)
+		if (!d->deleted || forge_edit_is_equipment(d->scenario_category, d->group_tag))
 			continue;
 		if (d->scenario_category >= 0 && d->scenario_block_index >= 0)
 		{
@@ -1695,39 +1660,18 @@ int forge_sidecar_should_skip_scenario_object(
 	return 0;
 }
 
-int forge_sidecar_should_skip_netgame_equipment_spawn(
-	long equipment_block_index,
-	long definition_index,
-	void const *position)
+int forge_sidecar_should_skip_netgame_equipment_spawn(long equipment_block_index)
 {
-	real_point3d const *pos = (real_point3d const *)position;
 	int i;
 
-	(void)definition_index;
 	if (s_prespawn_clear_stock)
-		return 1;
-	if (!pos)
-		return 0;
-
+		return TRUE;
 	for (i = 0; i < s_parsed_def_count; i++)
 	{
-		struct forge_default_object_edit const *d = &s_parsed_defs[i];
-		if (!d->deleted || !forge_edit_is_equipment(d->scenario_category, d->group_tag))
-			continue;
-		if (d->scenario_category == FORGE_SCEN_CAT_NETGAME_EQUIPMENT && d->scenario_block_index >= 0)
-		{
-			if ((long)d->scenario_block_index == equipment_block_index)
-				return 1;
-		}
-		else if (d->scenario_category == FORGE_SCEN_CAT_NONE)
-		{
-			float dx = pos->x - d->orig_x;
-			float dy = pos->y - d->orig_y;
-			float dz = pos->z - d->orig_z;
-			if (dx * dx + dy * dy + dz * dz < 16.0f)
-				return 1;
-		}
+		struct forge_default_object_edit const *edit = &s_parsed_defs[i];
+		if (edit->deleted && edit->scenario_category == FORGE_SCEN_CAT_NETGAME_EQUIPMENT &&
+			edit->scenario_block_index == equipment_block_index)
+			return TRUE;
 	}
-
-	return 0;
+	return FALSE;
 }
