@@ -1,7 +1,9 @@
 # Halo 2 SDR bloom references
 
-Use Halo 2 Reformation in MCC Classic graphics as the primary SDR tuning
-reference. For a repeatable comparison, capture a steady fixture, moving
+The target is a soft, early-2000s glow around lights in CE’s authored rooms.
+Halo 2 on Xbox and Reformation in MCC Classic graphics guide the look.
+Choose the final width and strength in OpenCE, using ceiling lamps, coloured
+panels and the transition from shadow into daylight. For a repeatable comparison, capture a steady fixture, moving
 plasma and a daylight exterior at a known resolution and brightness, with
 HDR disabled. Keep the unscaled frames alongside the clip. The mod author's
 [trailer](https://www.youtube.com/watch?v=NQMqU7pWiTU) identifies the
@@ -12,10 +14,25 @@ HDR disabled. Keep the unscaled frames alongside the clip. The mod author's
 | Milestone | Work | Completion check | Status |
 | --- | --- | --- | --- |
 | 1. Pin the SDR references | Capture a steady fixture, blue rifle and green pistol fire, and a daylight exterior in Reformation Classic. Record the mod version, brightness, resolution and timestamps. | A reviewer can replay the same shots and step through the projectiles at native resolution. Use original Xbox footage to cross-check the overall look. | Recorded the Midship fixture and rifle, Headlong pistol and Outskirts exterior locally in SDR. Regret adds an oblique green crossing against stone. The two weapons were recorded at different ranges. |
-| 2. Put the candidate in the renderer | Apply bloom to each SDR world view before the HUD. Capture the same moving bolt immediately before and after the pass. | Compare consecutive frames with anti-aliasing off and with 4× MSAA. Identify any gaps in the halo and whether the candidate predicts them. | Implemented and tested on Windows. The blue rifle bolt kept its fringe. The green pistol bolt usually produced none. |
-| 3. Tune the SDR preset | Match the fixture fringe, projectile colour and falloff against Reformation. Use pale outdoor surfaces to check for lost detail. | One preset reproduces the observed differences between sources, preserves bright surface detail and gives repeatable results in motion. | Retain the 0.78–0.98 extraction ramp for SDR. Green fire stayed visible throughout the sampled crossings in both games. |
+| 2. Put the candidate in the renderer | Apply bloom to each SDR world view before the HUD. Capture the same moving bolt immediately before and after the pass. | Compare consecutive frames with anti-aliasing off and with 4× MSAA. Identify any gaps in the halo and whether the candidate predicts them. | Implemented and tested on Windows. The blue rifle bolt kept its fringe. The uncharged pistol added only a faint fringe on some frames. |
+| 3. Tune the SDR preset | Tune the fixture fringe and falloff in CE interiors. Check projectile colour in motion. Use pale outdoor surfaces to check for lost detail. | A soft halo is visible around fixtures while bright surface detail and moving projectiles remain legible. | The wider preset combines two blur radii and weights highlights by luminance and local contrast. See the measurements below. |
 | 4. Add the player control | Expose Bloom in the Dynamic Lighting submenu. Keep it off by default and independent of dynamic light emitters. | Toggle it in game, restart, verify persistence and compare the world and HUD with it on and off. | Bloom is off by default under Graphics → Dynamic Lighting. The Windows menu saved the preference with the emitter switches off. |
 | 5. Validate cost and compatibility | Compare bloom off and on at original and native resolutions, in split-screen and across supported platforms. | Check view boundaries, sustained frame rate, time below target and the most demanding minute. Record platform and hardware coverage. | [Windows timings, split-screen checks and WebGL 2 gameplay](halo2_sdr_bloom_validation.md) recorded. Android passed build validation. Android hardware testing remains open. |
+
+## Current SDR preset
+
+A light stands out when it is bright relative to the surface around it.
+The renderer measures brightness from 65% Rec. 709 luma and 35% strongest
+RGB channel. It uses a gradual response to both absolute brightness and
+brightness above the local average. This lets isolated coloured lights
+contribute while a large area of evenly lit concrete contributes little.
+
+The extracted colour spreads through two separable Gaussian blurs. Their
+standard deviations are 0.9% and 3% of the player's view height, about 4 and
+14 full-resolution pixels at 480 lines. The broader blur supplies three
+quarters of the glow. The blend tapers on bright receiving pixels and uses
+each colour channel's remaining SDR headroom. It runs on the finished world
+view before the HUD. See the [in-game checks](halo2_sdr_bloom_validation.md).
 
 ## Reformation footage
 
@@ -91,8 +108,8 @@ with anti-aliasing off and 20/20 with 4× MSAA. Comparing whole
 projectiles supports a steady appearance in motion. The different
 projected sizes, materials and viewing angles preclude an exact match of
 fringe width. Raising bloom enough to compensate for the difference in
-the base projectile would also brighten other sources. Retain the
-prototype preset for SDR.
+the base projectile would also brighten other sources. This was the reason the first prototype
+kept its extraction ramp during the projectile trials.
 
 ## Original Xbox cross-check
 
@@ -114,7 +131,7 @@ colour and falloff. An exact Xbox filter radius, brightness threshold or blend
 weight cannot be inferred from these frames. Use a fixed camera and paired
 bloom-off and bloom-on captures to isolate OpenCE's contribution.
 
-## Starting values for the SDR prototype
+## Earlier narrow prototype
 
 An offline comparison used three existing CE gameplay captures at their
 original sizes: a patterned luminous panel, a plasma shot on Blood Gulch,
@@ -124,7 +141,7 @@ include the HUD, and only the scene features were judged.
 
 The broad additive trial obscured the pattern in the panel and bleached
 the outdoor ledge. A narrower fringe with a softer blend preserved both.
-Use the following as the first in-engine candidate:
+The first in-engine candidate used these settings.
 
 1. In the game's gamma-encoded SDR colour, weight each RGB pixel by
    `smoothstep(0.78, 0.98, max(r, g, b))`, then average into a texture one
@@ -157,10 +174,10 @@ as it moved. With either setting the green bolt usually added zero in the
 surrounding fringe at 8-bit precision. An independent evaluation of the
 candidate on the captured source frames agreed with the renderer to within
 one channel value across the projectile strip with anti-aliasing off, and
-two with 4× MSAA. The pistol result is consistent with the current filter.
-The Regret comparison above records the SDR tuning decision.
+two with 4× MSAA. The pistol result was consistent with the narrow filter.
+The Regret comparison above records the comparison that informed the projectile trials.
 
-## How much does a lower threshold help the pistol?
+## Lower-threshold trials with the narrow prototype
 
 Only the start of the extraction ramp varies in this offline comparison.
 The end stays at 0.98, with the prototype's blur, blend and intermediate
@@ -180,4 +197,4 @@ changes. The outdoor measurement uses the snow and concrete crop above.
 
 Even at 0.50 the pistol's strongest added fringe reached just three
 levels, and more than twice as much of the outdoor crop brightened by four
-levels or more. The Regret crossing and the OpenCE flight captures support retaining 0.78.
+levels or more. The Regret crossing and the OpenCE flight captures supported retaining 0.78 for that prototype.

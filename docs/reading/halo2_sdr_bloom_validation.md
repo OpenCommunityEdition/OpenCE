@@ -1,5 +1,45 @@
 # SDR bloom validation
 
+## Wider fixture glow
+
+On Windows at 640×480, Boarding Action's ceiling lamp brightened the band
+8–14 pixels outside its edge by an average of 14.7 levels on an 8-bit
+scale. The same band gained 14.8 in the offline preview. The band nearest
+the lamp gained about 25 levels in the renderer and 43 in the preview.
+The resulting falloff leaves the lamp edge visible. Same-frame captures
+also cover Derelict’s blue panels, Portent’s pink fixtures, Blood Gulch
+and the walk from the lit structure onto blue snow in CMT Snow Grove.
+On Sidewinder the player walked from the base lights into the open canyon.
+For Sidewinder, CMT Snow Grove, Ice Fields and the MCC map Mercury Falling,
+13 paired frames per map were sampled across the capture. No pixel whose
+three channels started below 255 gained a channel at 255 in these samples.
+
+On Blood Gulch the moving plasma rifle added a fringe in 12/12 sampled
+frames with AA off and 12/12 with 4× MSAA. The uncharged pistol added a
+fringe in 5/20 and 6/20 frames respectively, peaking at one and two 8-bit
+levels. Counts measure a six-pixel band outside the moving source after
+subtracting the pre-shot background glow.
+
+| Windows, 2560×1440, 4× MSAA | Mean FPS | Mean frame time | Slowest minute FPS | Time below 60 FPS |
+| --- | ---: | ---: | ---: | ---: |
+| Bloom on | 604.9 | 1.653 ms | 604.0 | 0 s |
+| Bloom off | 646.3 | 1.547 ms | 645.1 | 0 s |
+
+Both 66-second runs used the same Blood Gulch view, alternating plasma,
+Modern Soft 2048 and all dynamic light controls, on an RTX 5070 Ti. The
+difference was 0.106 ms per frame. This single pair measures whole-frame
+time. The matrix below applies to the earlier preset.
+
+In two-player split-screen, a bright strip touched the last line of the
+upper view. The lower view and HUD matched in all 91 frame pairs with AA
+off and all 91 with 4× MSAA. With HDR tone mapping enabled on an SDR
+display the counter recorded zero SDR bloom passes in 1,686 frames.
+Chromium WebGL 2 rendered Boarding Action and retained the menu setting
+across reloads. Android built successfully. Android hardware and native
+Linux gameplay have not been checked for this preset.
+
+## Earlier narrow preset
+
 Branch `investigate-halo2-bloom`, revision `23e73fd46`. NVIDIA GeForce RTX 5070 Ti, OpenGL driver 621.47. All 24 bloom-on runs preceded the 24 bloom-off runs. Each cell is one uncapped run with VSync off.
 
 Blood Gulch, a fixed camera and an alternating plasma pistol or rifle projectile every 15 simulation ticks. Timing began at tick 210 and continued for 66 seconds per run. Resolution is the measured back buffer size. Dynamic lighting controls were switched together, including light occlusion and shield glow. Optional fixture, sun and distant sun shadows and per-pixel lighting were off throughout. Only emitters present in the scene contribute work.
