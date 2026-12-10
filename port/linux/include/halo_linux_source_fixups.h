@@ -175,6 +175,10 @@ int render_prepare_texture(void const *header);
 #include "../game/material_prepare.h"
 /* Read-only Forge sidecar runtime playback (port/linux/game/forge_sidecar.c). */
 struct tag_block;
+int forge_sidecar_uses_team_starts(void);
+void forge_sidecar_prepare_map(char const *map_name);
+void forge_sidecar_dispose_map(void);
+void forge_sidecar_clear_selection(void);
 void forge_sidecar_tick(void);
 int forge_sidecar_should_skip_scenario_object(
 	struct scenario_object_datum const *scenario_object,

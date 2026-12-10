@@ -81,6 +81,7 @@ short custom_edition_maps_display_index_of(
 	short index);
 
 /* the level name to load for a display index, or NULL */
+boolean custom_edition_maps_sidecar_only(short display_index);
 char const *custom_edition_maps_level_name(
 	short display_index);
 

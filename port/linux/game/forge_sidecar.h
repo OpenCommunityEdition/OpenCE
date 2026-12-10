@@ -10,11 +10,10 @@ using active-map [MAP] tags (Phase 1).
 
 /* ---------- prototypes/FORGE_SIDECAR.C */
 
-void forge_sidecar_menu_loaded(
-	char const *map_name);
-
-void forge_sidecar_menu_unloaded(
-	void);
+int forge_sidecar_uses_team_starts(void);
+void forge_sidecar_prepare_map(char const *map_name);
+void forge_sidecar_dispose_map(void);
+void forge_sidecar_clear_selection(void);
 
 boolean forge_sidecar_choose_multiplayer_map(
 	short level_index);

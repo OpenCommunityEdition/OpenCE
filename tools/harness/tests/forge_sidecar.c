@@ -62,6 +62,11 @@ static void platform_translate_path(char const *xbox_path, char *out, unsigned l
 
 #include "under_test.inc"
 #include "sidecar_types.inc"
+#define FORGE_SIDECAR_MAX_SPAWNS 256
+#define FORGE_SIDECAR_MAX_FLAGS 128
+static struct forge_sidecar_spawn s_spawns[FORGE_SIDECAR_MAX_SPAWNS];
+static struct forge_sidecar_netgame_flag s_flags[FORGE_SIDECAR_MAX_FLAGS];
+static int s_spawn_count, s_flag_count;
 #include "sidecar_under_test.inc"
 
 static void write_temp_txt(char const *path, char const *content)
@@ -82,6 +87,115 @@ static void build_tmp_prefix(char *dir_out, size_t dir_sz, char *full_out, size_
 	snprintf(dir_out, dir_sz, "/tmp/");
 #endif
 	snprintf(full_out, full_sz, "%s%s.txt", dir_out, leaf);
+}
+
+#define VALID_INDEX(i, n) ((unsigned)(i) < (unsigned)(n))
+#define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
+#define TAG_BLOCK_GET_ELEMENT(b, i, t) (&((t *)(b)->address)[i])
+enum { _team_red, _team_blue };
+enum { game_engine_ctf = 1, game_engine_race = 5, _netgame_flag_ctf_flag = 0 };
+enum { _game_connection_local, _game_connection_network_client, _game_connection_network_server };
+struct tag_block { int count; void *address; };
+struct scenario { struct tag_block players, netgame_flags, netgame_equipment; };
+struct player_starting_location { real_point3d position; float facing; short team_index, game_types[4]; };
+struct scenario_netgame_flag { real_point3d position; float facing; short team_index, type; };
+struct scenario_netgame_equipment { int value; };
+static struct scenario scenario;
+static struct tag_block s_original_spawns, s_original_flags, s_original_equipment;
+static struct scenario_netgame_equipment *s_round_equipment;
+static char s_selected_base[256], s_selected_sidecar_leaf[128], *s_round_text;
+static int s_prespawn_active, s_prespawn_clear_stock, s_parsed_def_count;
+static struct forge_default_object_edit s_parsed_defs[FORGE_MAX_DEFAULT_OBJECT_EDITS];
+static int connection, server, split, selected_level, errors;
+static struct { int game_engine_index; } variant = { game_engine_ctf };
+static char const *const maps[] = { "levels\\test\\arena", "custom_maps\\arena", "custom_maps\\variant" };
+#define game_connection() connection
+#define global_network_game_server_get() server
+#define network_game_is_splitscreen_local() split
+#define global_scenario_get() (&scenario)
+#define game_engine_has_teams() TRUE
+#define game_engine_running() TRUE
+#define game_engine_get_variant() (&variant)
+#define custom_edition_maps_level_display_index(i) ((i) ? 0x4000 + (i) : 0)
+#define custom_edition_maps_level_name(i) ((i) ? maps[(i) - 0x4000] : NULL)
+#define custom_edition_maps_sidecar_only(i) ((i) == 0x4002)
+#define mcc_level_name(s) (!_strnicmp(s, "mcc_maps\\", 9))
+#define mcc_maps_find(s) (!_stricmp(s, "mcc_maps\\arena") ? 7 : NONE)
+#define mcc_maps_level_name(i) ((i) == 7 ? "mcc_maps\\arena" : NULL)
+#define ui_widget_port_mcc_multiplayer_map_choose(name) (selected_level = 7, TRUE)
+#define ui_widget_port_multiplayer_maps(names, last) (*(names) = maps, 3)
+#define ui_widget_port_multiplayer_map_choose(i) (selected_level = (i), TRUE)
+#define display_error_text_deferred(text, player) (++errors)
+static void reset_sidecar_runtime(void)
+{
+	s_spawn_count = s_flag_count = s_prespawn_active = s_prespawn_clear_stock = s_parsed_def_count = 0;
+}
+
+/* Browser listing names are independent of the wire version and game kind. */
+#define P2P_LISTING_NAME_SIZE 31
+struct p2p_listing { int network_version, kind; char name[32], gametype[32]; };
+static void text_to_wide(char const *s, wchar_t *out, size_t cap) { mbstowcs(out, s, cap); }
+static int player_name_clean(wchar_t *s, size_t cap) { return !!*s; }
+#include "round.inc"
+
+static void check_round(void)
+{
+	struct scenario_netgame_flag flags[2] = {0};
+	struct player_starting_location original = {0}, *starts;
+	struct p2p_listing games[] = {{44, 0, "Ordinary", "Forge"}, {44, 0xc6, "Editor", ""},
+		{0x4635, 0, "Old", ""}, {0x4636, 0, "New", ""}};
+	char dir[256], path[512], folder[512];
+	real_point3d point = { 10, 20, 1 };
+	char const *variant_text = "Base Map: mcc_maps/arena\n[ForgeState]\n"
+		"SPAWN|4|0|0|0|-1|3\nSPAWN|8|0|0|0|1|31\n"
+		"NETGAME_FLAG|12|0|0|0|0|0\n"
+		"DEFAULT_EDIT|1935893870|1|10|20|1|10|20|1|0|0|0|rock\n";
+	build_tmp_prefix(dir, sizeof(dir), path, sizeof(path), "forge_round");
+	snprintf(s_harness_root, sizeof(s_harness_root), "%sforge_round/", dir);
+	harness_mkdir(s_harness_root);
+	snprintf(folder, sizeof(folder), "%scustom_maps/", s_harness_root);
+	harness_mkdir(folder);
+	snprintf(path, sizeof(path), "%svariant.txt", folder);
+	write_temp_txt(path, variant_text);
+	CHECK(forge_sidecar_choose_multiplayer_map(2) && selected_level == 7, "namespaced MCC base lost to same-leaf map");
+	flags[1].team_index = 1;
+	flags[1].position.x = 20;
+	scenario.netgame_flags.count = 2;
+	scenario.netgame_flags.address = flags;
+	scenario.players.count = 1;
+	scenario.players.address = &original;
+	server = split = 1;
+	connection = _game_connection_network_server;
+	forge_sidecar_prepare_map("mcc_maps\\arena");
+	starts = scenario.players.address;
+	CHECK(scenario.players.count == 3 && starts[0].team_index == 0 && starts[1].team_index == 1 &&
+		starts[0].game_types[0] == 1 && starts[0].game_types[1] == 2 &&
+		starts[2].game_types[0] == 12 && starts[2].team_index == 1, "team or gametype lost");
+	CHECK(scenario.netgame_flags.count == 2 &&
+		TAG_BLOCK_GET_ELEMENT(&scenario.netgame_flags, 0, struct scenario_netgame_flag)->position.x == 12 &&
+		TAG_BLOCK_GET_ELEMENT(&scenario.netgame_flags, 1, struct scenario_netgame_flag)->position.x == 20,
+		"CTF must see the authored base and retain the other team as soon as the round starts");
+	CHECK(!forge_sidecar_should_skip_netgame_equipment_spawn(0, 0, &point), "scenery suppressed nearby equipment");
+	forge_sidecar_dispose_map();
+	CHECK(scenario.players.address == &original && scenario.netgame_flags.address == flags, "stock blocks lost");
+	forge_sidecar_prepare_map("mcc_maps\\arena");
+	CHECK(scenario.players.count == 3, "local round restart forgot the variant");
+	forge_sidecar_dispose_map();
+	split = 0;
+	CHECK(!forge_sidecar_choose_multiplayer_map(2), "online host selected a local variant");
+	forge_sidecar_prepare_map("custom_maps\\variant");
+	CHECK(!s_prespawn_active && scenario.players.address == &original, "online host auto-applied a sidecar");
+	connection = _game_connection_network_client;
+	CHECK(!forge_sidecar_local(), "network client allowed through");
+	server = 0;
+	connection = _game_connection_local;
+	write_temp_txt(path, "Base Map: mcc_maps/missing\n[ForgeState]\n");
+	CHECK(!forge_sidecar_choose_multiplayer_map(2), "missing MCC base accepted");
+	CHECK(find_mp_level_index(maps, 3, "arena") == 0 &&
+		find_mp_level_index(maps, 3, "custom_maps\\arena") == 1 &&
+		find_mp_level_index(maps, 3, "custom_maps\\variant") == NONE, "base map identity");
+	CHECK(lobby_browser_valid_games(games, 4) == 1 && !strcmp(games[0].name, "Ordinary"), "browser identity");
+	remove(path);
 }
 
 int main(int argc, char **argv)
@@ -235,9 +349,9 @@ int main(int argc, char **argv)
 		CHECK(forge_sidecar_verify_checksum(legacy_v1, strlen(legacy_v1)), "legacy v1 without Checksum= must pass");
 
 		build_tmp_prefix(dir, sizeof(dir), path, sizeof(path), "forge_prev_root");
-		snprintf(s_harness_root, sizeof(s_harness_root), "%sforge_prev_test\\", dir);
+		snprintf(s_harness_root, sizeof(s_harness_root), "%sforge_prev_test/", dir);
 		harness_mkdir(s_harness_root);
-		snprintf(sub_cm, sizeof(sub_cm), "%scustom_maps\\", s_harness_root);
+		snprintf(sub_cm, sizeof(sub_cm), "%scustom_maps/", s_harness_root);
 		harness_mkdir(sub_cm);
 		snprintf(primary_p, sizeof(primary_p), "%sarena_prev.txt", sub_cm);
 		snprintf(prev_p, sizeof(prev_p), "%sarena_prev.txt.prev", sub_cm);
@@ -254,6 +368,8 @@ int main(int argc, char **argv)
 		remove(primary_p);
 		remove(prev_p);
 	}
+	else CASE("local_round")
+		check_round();
 	else CASE("prespawn_index_and_clear")
 	{
 		static struct forge_default_object_edit defs[8];

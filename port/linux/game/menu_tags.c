@@ -49,7 +49,6 @@ menu gets FRIENDLY FIRE too.
 #include "networking/network_game_manager.h"
 #include "game/game_engine.h"
 #include "game_modes.h"
-#include "forge_sidecar.h"
 #include "menu_switch.h"
 
 #include <stdlib.h>
@@ -2691,8 +2690,6 @@ void menu_tags_loaded(
 	boolean coop = game_map && network_coop_campaign_map();
 	boolean pc_menus = menu_switch_pc_for_map(!game_map);
 
-	forge_sidecar_menu_loaded(map_name);
-
 	/* MCC owns its pause menus and uses these native Settings screens.
 	Do not patch embedded MCC campaign widgets. */
 	if (mcc_cache_tags_loaded())
@@ -2866,7 +2863,6 @@ done:
 void menu_tags_unloaded(
 	void)
 {
-	forge_sidecar_menu_unloaded();
 	mcc_menu_preview_clear();
 	if (menu_tags.loaded || menu_tags.block_count)
 		menu_tags_release();

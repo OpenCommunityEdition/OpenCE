@@ -120,6 +120,7 @@ typedef char verify_campaign_display_indices[
 
 struct custom_edition_map
 {
+	boolean sidecar_only;
 	/* file name without extension, and the folder it was found in */
 	char name[MAXIMUM_MAP_NAME_LENGTH + 1];
 	char folder[32];
@@ -716,6 +717,7 @@ static void custom_edition_map_add(
 		map = &globals->maps[globals->map_count++];
 	}
 	csmemset(map, 0, sizeof(*map));
+	map->sidecar_only = is_sidecar_only;
 	csstrcpy(map->name, name);
 	csstrncpy(map->folder, folder, sizeof(map->folder) - 1);
 	csprintf(map->level_name, "%s%s", CUSTOM_EDITION_LEVEL_NAME_PREFIX, name);
@@ -1156,6 +1158,12 @@ short custom_edition_maps_display_index_of(
 {
 	return index < 0 || index >= custom_edition_maps_count(campaign) ? NONE :
 		(campaign ? FIRST_CUSTOM_CAMPAIGN_DISPLAY_INDEX : FIRST_DISPLAY_INDEX) + index;
+}
+
+boolean custom_edition_maps_sidecar_only(short display_index)
+{
+	struct custom_edition_map *map = custom_edition_map_get(display_index);
+	return map && map->sidecar_only;
 }
 
 char const *custom_edition_maps_level_name(

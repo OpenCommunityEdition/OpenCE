@@ -43,6 +43,14 @@ def generated(fault=None):
     ]
     sidecar_code = "\n".join(function(fs, name) for name in fn_names)
 
+    functions = ("leaf_from_path", "sidecar_read_base_map", "find_mp_level_index", "forge_edit_is_equipment",
+                 "forge_sidecar_local", "forge_sidecar_clear_selection", "forge_sidecar_choose_multiplayer_map",
+                 "apply_scenario_spawns", "apply_scenario_netgame_flags", "forge_sidecar_uses_team_starts",
+                 "forge_sidecar_prepare_map", "forge_sidecar_dispose_map",
+                 "forge_sidecar_should_skip_netgame_equipment_spawn")
+    round_code = "\n".join(function(fs, name) for name in functions)
+    round_code += "\n" + function(read("port/linux/game/menu_functions.c"), "lobby_browser_valid_games")
+
     if fault:
         if fault[0] in code:
             code = mutated(code, *fault)
@@ -50,6 +58,7 @@ def generated(fault=None):
             sidecar_code = mutated(sidecar_code, *fault)
     return (
         ("under_test.inc", code),
+        ("round.inc", round_code),
         ("sidecar_types.inc", types),
         ("sidecar_under_test.inc", sidecar_code),
     )
@@ -57,7 +66,7 @@ def generated(fault=None):
 
 @pytest.mark.parametrize("case", [
     "basic", "modes", "sp_default", "invalid",
-    "leaf_validation", "finite_and_clamp", "checksum_and_prev", "prespawn_index_and_clear",
+    "leaf_validation", "finite_and_clamp", "checksum_and_prev", "prespawn_index_and_clear", "local_round",
 ])
 def test_case(case):
     status, output = run(build("forge_sidecar", generated()), case)
