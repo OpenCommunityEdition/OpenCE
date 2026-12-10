@@ -41,8 +41,8 @@ def test_visibility_readback(tmp_path, negative_control):
     if negative_control == "early_fence":
         statement = "batch->fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);"
         read_code = mutated(read_code, statement, "((void)0);")
-        loop = "for (i = 0; i < batch->count; i++)\n\t\t\tglGetQueryBufferObjectuiv"
-        read_code = mutated(read_code, loop, statement + "\n" + loop)
+        copies = "if (!device.visibility_cpu_queries)\n\t\t{"
+        read_code = mutated(read_code, copies, statement + "\n" + copies)
     if negative_control == "unchecked_copy":
         read_code = mutated(read_code, 'if (!batch->fence || (device.visibility_logging && !visibility_readback_gl_ok("query copies")))', "if (!batch->fence)")
     if negative_control == "unchecked_wait":
@@ -99,6 +99,7 @@ typedef int BOOL, HRESULT, GLsizei, GLint;
 #define GL_QUERY_RESULT 3
 #define GL_NO_ERROR 0
 #define GL_QUERY_BUFFER 4
+#define GL_SHADER_STORAGE_BUFFER 12
 #define GL_QUERY_BUFFER_BINDING 5
 #define GL_VENDOR 6
 #define GL_MAP_WRITE_BIT 8
@@ -124,7 +125,8 @@ static struct {
     unsigned long visibility_batch, frame;
     ULONGLONG visibility_serial, visibility_ended[8], visibility_counted[8];
     BOOL visibility_logging, visibility_unavailable;
-    GLuint visibility_buffer;
+    BOOL visibility_cpu_queries;
+    GLuint visibility_buffer, flare_counter_buffer;
     volatile GLuint *visibility_mapped;
     struct { unsigned long submitted, completed, samples, nonzero, maximum,
                            unavailable, dropped, failures; } visibility_stats;
@@ -135,7 +137,7 @@ static struct {
     GLuint samples;
     BOOL available, object, pending, flushed, checked;
 } gpu[1024];
-static GLuint active, next_samples, next_query = 1, query_buffer;
+static GLuint active, next_samples, next_query = 1, query_buffer, storage_buffer;
 static unsigned reads, polls, flushes;
 static BOOL direct_error, availability_error, binding_error, unbind_error;
 static int zero_at = -1, duplicate_at = -1;
@@ -208,6 +210,7 @@ static void finish_gpu(void) {
     }
 }
 static void glBindBuffer(GLenum target, GLuint buffer) {
+    if (target == GL_SHADER_STORAGE_BUFFER) { storage_buffer = buffer; return; }
     assert(target == GL_QUERY_BUFFER);
     if (!buffer && unbind_error) { gpu_error = 0x502; return; }
     query_buffer = buffer;
@@ -226,10 +229,14 @@ static struct fake_fence fences[128];
 static BOOL map_null, map_error, copy_error, fence_null, wait_error;
 static const char *glGetString(GLenum name) { assert(name == GL_VENDOR); return vendor; }
 static void glGenBuffers(GLsizei n, GLuint *buffer) {
-    assert(n == 1 && strcmp(vendor, "ATI Technologies Inc."));
-    buffer_calls++; *buffer = 123;
+    assert(n == 1);
+    buffer_calls++; *buffer = device.visibility_buffer ? 124 : 123;
 }
 static void glBufferStorage(GLenum target, GLsizeiptr size, void *data, GLbitfield flags) {
+    if (target == GL_SHADER_STORAGE_BUFFER) {
+        assert(storage_buffer == 124 && size == VISIBILITY_TEST_SLOTS * sizeof(GLuint));
+        assert(!data && !flags); return;
+    }
     assert(target == GL_QUERY_BUFFER && query_buffer == 123 && size == sizeof(mapped));
     assert(!data && flags == 15); buffer_calls++;
 }
@@ -379,7 +386,7 @@ int main(void) {
     fail_object = FALSE; fail_create = TRUE; CHECK(!visibility_queries_initialize());
     fail_create = FALSE; fail_all = TRUE; CHECK(!visibility_queries_initialize());
     for (i = 0; i < VISIBILITY_BATCH_COUNT; i++) CHECK(!device.visibility_batches[i].queries[0]);
-    CHECK(!buffer_calls && !copies && !fence_count); /* AMD never uses mapped delivery. */
+    CHECK(!copies && !fence_count); /* Ordinary AMD queries use CPU delivery. */
     return 0;
 }
 """
@@ -387,8 +394,9 @@ int main(void) {
         main = main[:main.index("int main(void)")] + r"""
 int main(void) {
     unsigned i, b, before;
-    /* Only the proprietary AMD driver uses direct CPU delivery. */
-    visibility_results_initialize(); CHECK(!buffer_calls && !device.visibility_mapped);
+    visibility_results_initialize();
+    CHECK(device.visibility_cpu_queries && device.visibility_mapped == mapped && device.flare_counter_buffer);
+    memset(&device, 0, sizeof(device));
     vendor = "NVIDIA Corporation";
     map_null = TRUE; visibility_results_initialize();
     CHECK(!device.visibility_mapped && !device.visibility_buffer);

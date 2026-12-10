@@ -43,7 +43,8 @@ static void audio_start(void) {}
 
 typedef int boolean;
 #define NUMBER_OF_PROGRESS_BAR_SOUNDS 4
-static struct {LPDIRECTSOUNDBUFFER sounds[4];} progress_bar_globals;
+static struct {LPDIRECTSOUNDBUFFER sounds[4]; float initial_progress;} progress_bar_globals;
+static float last_t;
 static struct {int active, capture_frame;} progress_bar_mode;
 static void SetThreadPriority(void *thread, int priority) {(void)thread; (void)priority;}
 static void loading_widescreen_begin(void) { }
@@ -207,7 +208,10 @@ static void lifecycle_test(void)
         assert(IDirectSoundBuffer_SetPitch(voice, pitches[i]) == DS_OK);
     }
     for (i = 0; i < 2; i++) {
+        progress_bar_globals.initial_progress = .25f;
+        last_t = .9f;
         progress_bar_begin(FALSE);
+        assert(progress_bar_globals.initial_progress == 0.f && last_t == 0.f);
         assert(progress_bar_mode.active && energy() > 1e-6);
         progress_bar_end(); /* both success and failure use this boundary */
         assert(!progress_bar_mode.active);

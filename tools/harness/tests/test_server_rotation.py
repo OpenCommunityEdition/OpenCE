@@ -21,6 +21,7 @@ CASES = [
     "resolve-case",
     "riding-rule",
     "riding-coop-entry",
+    "coop-difficulty",
 ]
 
 # a fault in server_rotation.c and the case that must catch it
@@ -56,6 +57,8 @@ NEGATIVE_CONTROLS = {
     "missing-unflagged": (("entry->map_name, entry->map_name, entry->map_name);\n\t\tentry->map_missing = 1;",
                            "entry->map_name, entry->map_name, entry->map_name);"), "resolve"),
     "campaign-listed": (("type != 1 ||", ""), "maps-each"),
+    "coop-difficulty-ignored": (("!strcmp(entry->gametype, \"coop\") && text_equal_case(", "0 && text_equal_case("),
+                                "coop-difficulty"),
     "riding-alias-dropped": (('RULE_BOOLEAN("vehicle_riding", "riding",', 'RULE_BOOLEAN("vehicle_riding", NULL,'),
                              "riding-rule"),
     "custom-maps-case-sensitive": (("posix_find_entry_case_insensitive(folder, file_name, on_disk, sizeof(on_disk))",

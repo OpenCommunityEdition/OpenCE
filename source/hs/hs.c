@@ -12978,7 +12978,11 @@ hs_external_global_settable_by_maps): what changes the player's settings
 (their profile's), other players' games (ending a game for everyone, the
 HUD text every player sees), and the globals that outlive the map (they
 keep their values into the maps played after it, a host's other players'
-among them) */
+among them). rider_ejection is not among them: the host's scripts set it
+too, and a client whose scripts didn't threw itself out of a flipped vehicle
+that the host kept it in (Extinction's), again each round trip. What any
+map's scripts leave of it is put back once the map is gone
+(hs_map_rider_ejection_restore) */
 static char const *const hs_functions_denied_to_downloaded_maps[]=
 {
 	"player0_look_invert_pitch",
@@ -12990,7 +12994,6 @@ static char const *const hs_functions_denied_to_downloaded_maps[]=
 static char const *const hs_globals_denied_to_downloaded_maps[]=
 {
 	"cheat_deathless_player",
-	"rider_ejection",
 	"stun_enable",
 	"rasterizer_near_clip_distance",
 	"rasterizer_far_clip_distance",
@@ -13002,6 +13005,45 @@ static char const *const hs_globals_denied_to_downloaded_maps[]=
 /* port: whether the map whose scripts are checked is a downloaded one
 (hs_scenario_functions_check) */
 static boolean hs_scenario_downloaded = FALSE;
+
+/* port: rider_ejection as it was before a map's scripts could set it, for
+hs_dispose_from_old_map to put back (bipeds.c's). The game kept what a map's
+scripts set into the maps played after it: a host that played Extinction
+(whose script turns it off) kept riders in flipped vehicles on every map
+after, which its clients, starting each map with the stock value
+(cheats_initialize_for_new_map), threw themselves out of, again each round
+trip */
+extern boolean rider_ejection;
+static boolean hs_map_rider_ejection_held = FALSE;
+static boolean hs_map_rider_ejection = TRUE;
+
+/* port: a map's scripts are about to run: rider_ejection as it is now is
+kept for after it */
+static void hs_map_rider_ejection_hold(
+	void)
+{
+	if (!hs_map_rider_ejection_held)
+	{
+		hs_map_rider_ejection = rider_ejection;
+		hs_map_rider_ejection_held = TRUE;
+	}
+
+	return;
+}
+
+/* port: the map is gone: what its scripts left of rider_ejection goes with
+it */
+static void hs_map_rider_ejection_restore(
+	void)
+{
+	if (hs_map_rider_ejection_held)
+	{
+		rider_ejection = hs_map_rider_ejection;
+		hs_map_rider_ejection_held = FALSE;
+	}
+
+	return;
+}
 
 /* port: whether the map whose scripts are checked is a campaign level
 (hs_scenario_functions_check): its scripts may call map_name, which names the
@@ -13341,6 +13383,9 @@ static void hs_scenario_functions_check(
 	/* port: a campaign level's scripts may name its next level
 	(hs_scenario_campaign), an MCC map's too */
 	hs_scenario_campaign = scenario->type == _scenario_type_solo;
+	/* port: what the map's scripts set of rider_ejection stays with the map
+	(hs_map_rider_ejection_restore) */
+	hs_map_rider_ejection_hold();
 	/* port: an MCC map's functions are checked by mcc_syntax.c */
 	if (mcc_syntax_functions_check(scenario, hs_syntax_data, hs_syntax_node_refusal,
 		hs_scenario_disabled_scripts, hs_scenario_disabled_globals))
@@ -13349,7 +13394,9 @@ static void hs_scenario_functions_check(
 	map_share_map_downloaded) */
 	hs_scenario_downloaded = map_share_map_downloaded(cache_file_loaded_map_name());
 	if (hs_scenario_downloaded)
+	{
 		error(_error_silent, "%s is a downloaded map: its scripts may call and set less", cache_file_loaded_map_name());
+	}
 	csmemset(hs_syntax_nodes_marked, 0, sizeof(hs_syntax_nodes_marked));
 	for (script_index = 0; script_index<scenario->hs_scripts.count; script_index++)
 	{
@@ -13860,6 +13907,8 @@ void hs_dispose_from_old_map(
 	them only then) */
 	csmemset(hs_scenario_disabled_scripts, 0, sizeof(hs_scenario_disabled_scripts));
 	csmemset(hs_scenario_disabled_globals, 0, sizeof(hs_scenario_disabled_globals));
+	/* port: what the map's scripts left of rider_ejection stays with it */
+	hs_map_rider_ejection_restore();
 	hs_runtime_dispose_from_old_map();
 	object_lists_dispose_from_old_map();
 	return;

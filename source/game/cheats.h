@@ -52,6 +52,8 @@ void cheats_update(
 	void);
 void cheats_network_client_enforce(
 	void);
+void cheats_network_client_scripts_ran(
+	void);
 void cheats_load(
 	void);
 void cheat_active_camouflage_local_player(

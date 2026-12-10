@@ -11,7 +11,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, function, mutated, read, run, structure
 
-CASES = ['quiet', 'late', 'lost_copy', 'fence_failed', 'logging', 'numbered']
+CASES = ['quiet', 'late', 'lost_copy', 'fence_failed', 'logging', 'numbered',
+         'flare_counts', 'flare_counts_cpu_queries', 'flare_fallback']
 SOURCE = 'port/linux/src/d3d8_gl.c'
 
 # a fault and the case that must catch it
@@ -39,6 +40,8 @@ NEGATIVE_CONTROLS = [
     # a slot's count given as its latest test's as that test ends, its count still to come
     (('batch->tests[batch->count] = test;',
       'batch->tests[batch->count] = test;\n\t\tdevice.visibility_counted[index] = test;'), 'numbered'),
+    (('batch->areas[batch->count++] = target_scale[0] * target_scale[1] * (float)target_samples;',
+      'batch->areas[batch->count++] = 1.0f;'), 'flare_counts'),
 ]
 
 
@@ -50,7 +53,8 @@ def generated(fault=None):
     code = '\n'.join(function(source, name) for name in (
         'visibility_readback_gl_ok', 'visibility_fall_back_to_queries', 'visibility_send_batch',
         'visibility_read_batch', 'D3DDevice_BeginVisibilityTest', 'D3DDevice_EndVisibilityTest',
-        'D3DDevice_GetVisibilityTestResult', 'xgpu_visibility_tests_ended', 'xgpu_visibility_test_counted'))
+        'D3DDevice_GetVisibilityTestResult', 'xgpu_visibility_tests_ended', 'xgpu_visibility_test_counted',
+        'xgpu_begin_flare_visibility', 'xgpu_submit_flare_visibility'))
     if fault:
         code = mutated(code, *fault)
     return (('config.inc', config), ('under_test.inc', code))

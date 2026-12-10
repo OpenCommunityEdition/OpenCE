@@ -1538,6 +1538,7 @@ struct stack_memory_pool *widget_memory_pool = &__medium_widget_memory_pool.pool
 static boolean main_screen_shell_first_load = TRUE;
 /* port: the row of a map's own list that the pointer rests over: its text is drawn as focused, nothing else changes */
 static struct widget_instance *ui_mouse_hover_row = NULL;
+static void ui_mouse_forget_widget(struct widget_instance *widget);
 
 short dashboard_abort_error = NONE;
 
@@ -2417,8 +2418,7 @@ void ui_widget_delete(
 	/* port: release CE-owned rows and settings state at widget destruction. */
 	custom_edition_menu_widget_deleted(widget);
 	ui_widget_port_row_forget(widget);
-	if (widget == ui_mouse_hover_row)
-		ui_mouse_hover_row = NULL;
+	ui_mouse_forget_widget(widget); /* port: mouse targets live from render to the next input update */
 	ui_widget_delete_children_recursive(widget);
 	if (widget->previous)
 		widget->previous->next = widget->next;
@@ -3393,6 +3393,9 @@ static void widget_instance_set_focused_child_by_index(
 	return;
 }
 
+/* port: (ui_widget_port_going_back) */
+static boolean widget_going_back = FALSE;
+
 static void widget_instance_go_back_to_previous(
 	struct widget_instance *widget)
 {
@@ -3412,6 +3415,7 @@ static void widget_instance_go_back_to_previous(
 		previous_widget_tag = NONE;
 	}
 	ui_widget_delete(widget_instance_get_topmost_parent(widget));
+	widget_going_back = TRUE; /* port: (ui_widget_port_going_back) */
 	if (previous_widget_tag != NONE)
 	{
 		struct widget_instance *new_widget = ui_widget_load_by_name_or_tag(
@@ -3431,6 +3435,7 @@ static void widget_instance_go_back_to_previous(
 				data.focused_child_index);
 		}
 	}
+	widget_going_back = FALSE; /* port: (ui_widget_port_going_back) */
 
 	return;
 }
@@ -4142,6 +4147,13 @@ void ui_widget_port_go_back(
 	struct widget_instance *widget)
 {
 	widget_instance_go_back_to_previous(widget);
+}
+
+/* port: whether the screen being made is one gone back to, not one opened */
+boolean ui_widget_port_going_back(
+	void)
+{
+	return widget_going_back;
 }
 
 struct widget_instance *ui_widget_load_by_name_or_tag(
@@ -6071,7 +6083,8 @@ enum ui_mouse_target_kind
 	_ui_mouse_target_list_back,
 	/* the band right of its last slot: a click steps it forward by one */
 	_ui_mouse_target_list_forward,
-	_ui_mouse_target_scroll_to_row /* port: a setup arrow focuses an offscreen option. */
+	_ui_mouse_target_scroll_to_row, /* port: a setup arrow focuses an offscreen option. */
+	_ui_mouse_target_deleted /* port: blocks input through the old bounds until the next render */
 };
 
 /* port: menu_functions.c: pages the gametype list; FALSE if it cannot go that way */
@@ -6101,6 +6114,33 @@ struct ui_mouse_target
 
 static struct ui_mouse_target ui_mouse_targets[UI_MOUSE_MAXIMUM_TARGETS];
 static long ui_mouse_target_count = 0;
+
+/* port: keep a deleted target's place in draw order so a pending click cannot hit the widget behind it. */
+static void ui_mouse_forget_widget(
+	struct widget_instance *widget)
+{
+	long index;
+
+	if (ui_mouse_hover_row == widget)
+		ui_mouse_hover_row = NULL;
+	for (index = 0; index < ui_mouse_target_count; index++)
+	{
+		struct ui_mouse_target *target = &ui_mouse_targets[index];
+
+		if (target->widget == widget)
+		{
+			target->widget = NULL;
+			target->label = NULL;
+			target->kind = _ui_mouse_target_deleted;
+		}
+		else if (target->label == widget)
+		{
+			target->label = NULL;
+			target->bounds = target->icon_bounds;
+		}
+	}
+}
+
 /* port: the bounds of the disabled widgets with handlers noted this frame, and
 how many targets had been noted before each (those after it are drawn on top of
 it): a click on one does nothing, not what is under it */
@@ -6258,7 +6298,8 @@ static void ui_debug_draw_targets(
 			static pixel32 const colors[] = { 0xc000ff00, 0xc04080ff, 0xc0ffff00, 0xc0ff0000, 0xc0ff8000, 0xc0ff8000 };
 			short kind = ui_mouse_targets[index].kind;
 
-			ui_debug_draw_outline(&ui_mouse_targets[index].bounds, colors[PIN(kind, 0, 5)]);
+			if (kind != _ui_mouse_target_deleted)
+				ui_debug_draw_outline(&ui_mouse_targets[index].bounds, colors[PIN(kind, 0, 5)]);
 		}
 	}
 	ui_debug_draw_mark(&ui_debug_down_mark, 0xffff00ff);
@@ -6912,6 +6953,8 @@ static struct ui_mouse_target *ui_mouse_target_at(
 		{
 			long dead;
 
+			if (ui_mouse_targets[index].kind == _ui_mouse_target_deleted)
+				return NULL;
 			for (dead = 0; dead < ui_mouse_dead_count; dead++)
 			{
 				rectangle2d const *dead_bounds = &ui_mouse_dead_bounds[dead];
@@ -9298,6 +9341,9 @@ void process_ui_widgets(
 			struct ui_widget_definition *definition =
 				ui_widget_definition_get(widget->definition_tag_index);
 			struct event_record event = {0};
+			/* port: polling the LAN prompt can replace it with a lobby, so
+			it runs before walking the widget tree, not during a data input */
+			extern boolean pc_menu_lan_direct_update(struct widget_instance *widget);
 
 			/* port: the main menu's switch between the Xbox's menus and the
 			PC version's, which loads ui.map again (port/linux/game/menu_switch.c) */
@@ -9306,6 +9352,11 @@ void process_ui_widgets(
 			{
 				event_manager_flush();
 				return;
+			}
+			if (pc_menu_tag(widget->definition_tag_index) && pc_menu_lan_direct_update(widget))
+			{
+				widgets_processed = TRUE;
+				continue;
 			}
 			if (widget_globals.processing_inhibited ||
 				!get_next_event(&event, widget_event_controller(widget)))

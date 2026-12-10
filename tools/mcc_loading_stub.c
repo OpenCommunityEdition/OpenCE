@@ -7,4 +7,4 @@ void mcc_loading_stage(enum mcc_loading_stage stage) { (void)stage; }
 void mcc_loading_update(enum mcc_loading_stage stage, unsigned long done, unsigned long total)
 { (void)stage; (void)done; (void)total; }
 void mcc_loading_pulse(void) { }
-void mcc_loading_end(int success) { (void)success; }
+void mcc_loading_end(void) { }

@@ -110,9 +110,14 @@ void cheats_dispose(
 	return;
 }
 
+static void cheats_network_client_scripts_release(void);
+
 void cheats_dispose_from_old_map(
 	void)
 {
+	/* port: a client's map's rules go with the map */
+	cheats_network_client_scripts_release();
+
 	return;
 }
 
@@ -124,6 +129,17 @@ extern boolean player_autoaim_flag;
 extern boolean player_magnetism_flag;
 /* game_time.c's */
 boolean game_time_reset_speed(void);
+
+/* port: what the map's scripts left of the game's rules on a client, which
+the host's scripts set too: the host's rules, kept until the next map
+(Extinction's set rider_ejection off each tick) */
+static struct cheat_globals cheats_scripts_cheat = { 0 };
+static boolean cheats_scripts_rider_ejection = TRUE;
+static boolean cheats_scripts_player_autoaim = TRUE;
+static boolean cheats_scripts_player_magnetism = TRUE;
+/* port: whether the live rules are a client's map's, which go with the map
+(cheats_network_client_scripts_release) */
+static boolean cheats_scripts_kept = FALSE;
 
 /* port: what the machine draws of the world put back as it draws it for
 everyone: nothing seen through walls (wireframe, a drawing mode, the
@@ -169,21 +185,23 @@ static boolean cheats_network_client_rasterizer_enforce(
 /* port: a client in another's game plays by the host's rules: none of its
 own cheats, its own game speed or its own changes to how players play, nor
 what its drawing shows it that others' does not, set before it joined too
-(after, hs_compile_and_evaluate refuses them); each frame and each tick */
+(after, hs_compile_and_evaluate refuses them); each frame and each tick.
+What the map's scripts set of them stays (cheats_network_client_scripts_ran) */
 void cheats_network_client_enforce(
 	void)
 {
-	static struct cheat_globals const none = { 0 };
 	boolean changed;
 
 	if (!network_game_distributed_client())
 		return;
-	changed = csmemcmp(&cheat, &none, sizeof(cheat)) != 0 || !rider_ejection || !player_autoaim_flag ||
-		!player_magnetism_flag;
-	csmemset(&cheat, 0, sizeof(cheat));
-	rider_ejection = TRUE;
-	player_autoaim_flag = TRUE;
-	player_magnetism_flag = TRUE;
+	changed = csmemcmp(&cheat, &cheats_scripts_cheat, sizeof(cheat)) != 0 ||
+		rider_ejection != cheats_scripts_rider_ejection ||
+		player_autoaim_flag != cheats_scripts_player_autoaim ||
+		player_magnetism_flag != cheats_scripts_player_magnetism;
+	cheat = cheats_scripts_cheat;
+	rider_ejection = cheats_scripts_rider_ejection;
+	player_autoaim_flag = cheats_scripts_player_autoaim;
+	player_magnetism_flag = cheats_scripts_player_magnetism;
 	changed |= game_time_reset_speed();
 	changed |= cheats_network_client_rasterizer_enforce();
 	if (changed)
@@ -191,6 +209,42 @@ void cheats_network_client_enforce(
 		console_warning("playing in another's game: its host's rules (cheats, game speed and drawing put back)");
 		error(_error_log, "playing in another's game: cheats, game speed and drawing put back to the host's");
 	}
+
+	return;
+}
+
+/* port: after a client's tick ran the map's scripts, what they left of the
+game's rules is the host's (its scripts run the same), for
+cheats_network_client_enforce to keep */
+void cheats_network_client_scripts_ran(
+	void)
+{
+	if (!network_game_distributed_client())
+		return;
+	cheats_scripts_cheat = cheat;
+	cheats_scripts_rider_ejection = rider_ejection;
+	cheats_scripts_player_autoaim = player_autoaim_flag;
+	cheats_scripts_player_magnetism = player_magnetism_flag;
+	cheats_scripts_kept = TRUE;
+
+	return;
+}
+
+/* port: the map whose scripts' rules a client kept is gone: the rules are
+the stock ones again, as the enforcement left them each frame before (it
+puts back none once the machine plays its own game: its next game, hosted
+or alone, would keep the client's map's). A machine that never was a client
+of the map keeps its own, as the game does */
+static void cheats_network_client_scripts_release(
+	void)
+{
+	if (!cheats_scripts_kept)
+		return;
+	csmemset(&cheat, 0, sizeof(cheat));
+	rider_ejection = TRUE;
+	player_autoaim_flag = TRUE;
+	player_magnetism_flag = TRUE;
+	cheats_scripts_kept = FALSE;
 
 	return;
 }
@@ -309,7 +363,14 @@ static long cheat_player_index(
 void cheats_initialize_for_new_map(
 	void)
 {
+	/* port: (in case the old map was not disposed of) */
+	cheats_network_client_scripts_release();
 	cheats_load();
+	/* port: a new map's rules are the stock ones until its scripts set others */
+	csmemset(&cheats_scripts_cheat, 0, sizeof(cheats_scripts_cheat));
+	cheats_scripts_rider_ejection = TRUE;
+	cheats_scripts_player_autoaim = TRUE;
+	cheats_scripts_player_magnetism = TRUE;
 
 	return;
 }

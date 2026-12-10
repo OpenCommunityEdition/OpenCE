@@ -105,6 +105,14 @@ void server_director_apply_settings(void);
 /* a command dropped the machine's players: their leaving is said so
 (player_left's reason: "kicked", "banned"; a static text) */
 void server_director_player_removed(long machine_index, char const *reason);
+/* (network_server_manager.c) the machines' loading of a game, logged with
+each one's seconds: the game's start sent, a machine loaded (still: the
+machines yet to; local: the server's own), every machine loaded, a machine
+left out for its slowness */
+void server_director_loading_started(void);
+void server_director_machine_loaded(long machine_index, boolean local, long still_loading);
+void server_director_machines_loaded(void);
+void server_director_machine_load_timed_out(long machine_index);
 /* the server stops (exit code 0, or 5 to be restarted) now, or once the
 game is over or the server is empty (a drain): until then its listings are
 withdrawn and new players refused. The notice was said already */
