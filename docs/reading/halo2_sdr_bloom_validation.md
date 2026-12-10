@@ -32,7 +32,7 @@ time. The matrix below applies to the earlier preset.
 
 In two-player split-screen, a bright strip touched the last line of the
 upper view. The lower view and HUD matched in all 91 frame pairs with AA
-off and all 91 with 4× MSAA. With HDR tone mapping enabled on an SDR
+off and all 91 with 4× MSAA. Before the separate HDR preset was added, with HDR tone mapping enabled on an SDR
 display the counter recorded zero SDR bloom passes in 1,686 frames.
 Chromium WebGL 2 rendered Boarding Action and retained the menu setting
 across reloads. Android built successfully. Android hardware and native

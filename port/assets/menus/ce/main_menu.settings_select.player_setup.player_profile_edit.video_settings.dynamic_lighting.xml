@@ -144,7 +144,7 @@
 	</strings>
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/dynamic_lighting/help_strings">
 		<string text=""/>
-		<string text="Give bright surfaces and effects a soft glow in SDR."/>
+		<string text="Give bright surfaces and effects a soft glow."/>
 		<string text="Plasma, grenades, rockets and flame streams cast\nsoft light on nearby surfaces and models."/>
 		<string text="Weapon flashes light nearby surfaces, including\nWarthog and Scorpion guns. Stock effects remain."/>
 		<string text="Swords, plasma charge, fuel rods, Needler and AR\nscreens cast light on nearby surfaces."/>

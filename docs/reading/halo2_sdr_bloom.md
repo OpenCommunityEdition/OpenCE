@@ -19,7 +19,11 @@ HDR disabled. Keep the unscaled frames alongside the clip. The mod author's
 | 4. Add the player control | Expose Bloom in the Dynamic Lighting submenu. Keep it off by default and independent of dynamic light emitters. | Toggle it in game, restart, verify persistence and compare the world and HUD with it on and off. | Bloom is off by default under Graphics → Dynamic Lighting. The Windows menu saved the preference with the emitter switches off. |
 | 5. Validate cost and compatibility | Compare bloom off and on at original and native resolutions, in split-screen and across supported platforms. | Check view boundaries, sustained frame rate, time below target and the most demanding minute. Record platform and hardware coverage. | [Windows timings, split-screen checks and WebGL 2 gameplay](halo2_sdr_bloom_validation.md) recorded. Android passed build validation. Android hardware testing remains open. |
 
-## Current SDR preset
+## Locked SDR preset
+
+Revision `961298dd3` is the SDR reference. The HDR renderer has its own
+highlight response and gain. Check SDR changes against the same captured
+source frame from the reference revision.
 
 A light stands out when it is bright relative to the surface around it.
 The renderer measures brightness from 65% Rec. 709 luma and 35% strongest

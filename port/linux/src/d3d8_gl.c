@@ -3249,9 +3249,9 @@ static void hdr_read(void)
 #endif
 	active = wanted && supported && xgpu_post_prepare_hdr();
 	bloom_active = FALSE;
-	if (!active && config_boolean("display.bloom"))
+	if (config_boolean("display.bloom"))
 	{
-		bloom_active = xgpu_post_prepare_bloom();
+		bloom_active = xgpu_post_prepare_bloom(active);
 		xgpu_gl_state_invalidate();
 	}
 	/* (logged as it changes) */
@@ -9012,9 +9012,9 @@ void halo_screen_bloom(short x0, short y0, short x1, short y1)
 	corners[3] = scaled_pixel(y1, target->scale[1]);
 	render_target_resolve(target);
 	destination = target->samples ? multisample_framebuffer(target->multisample, NULL) : framebuffer_get(target->texture, 0);
-	if (!xgpu_post_bloom(target->texture, destination, target->gl_width, target->gl_height, corners))
+	if (!xgpu_post_bloom(target->texture, destination, target->gl_width, target->gl_height, corners, hdr.active))
 		bloom_active = FALSE;
-	else if (target->samples)
+	else if (target->samples && !hdr.active)
 		target->unresolved = TRUE;
 	glBindVertexArray(device.vertex_array);
 	xgpu_gl_state_invalidate();
@@ -9071,7 +9071,7 @@ void halo_screen_tone_map(short x0, short y0, short x1, short y1)
 	source = framebuffer_get(target->target.texture, 0);
 	destination = target->target.samples ? multisample_framebuffer(target->target.multisample, NULL) : source;
 	if (xgpu_post_tone_map(source, target->target.texture, destination, target->target.gl_width,
-		target->target.gl_height, corners, &hdr.tone_mapping) && target->target.samples)
+		target->target.gl_height, corners, &hdr.tone_mapping, bloom_active) && target->target.samples)
 	{
 		target->target.unresolved = TRUE;
 	}

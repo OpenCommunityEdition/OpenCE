@@ -68,6 +68,9 @@ enum
 	_post_program_bloom_extract,
 	_post_program_bloom_blur,
 	_post_program_bloom_composite,
+	_post_program_hdr_bloom_scene,
+	_post_program_hdr_bloom_extract,
+	_post_program_hdr_bloom_tone_map,
 	NUMBER_OF_POST_PROGRAMS
 };
 
@@ -80,6 +83,7 @@ enum
 	_post_set_fill,
 	_post_set_shadow_blur,
 	_post_set_bloom,
+	_post_set_hdr_bloom,
 	NUMBER_OF_POST_SETS
 };
 
@@ -124,7 +128,8 @@ and black past the map's edges, as the game's blur reads */
 	unsigned long shadow_widths[4];
 	GLuint shadow_sampler;
 	GLuint bloom_textures[NUMBER_OF_BLOOM_TARGETS], bloom_framebuffers[NUMBER_OF_BLOOM_TARGETS];
-	GLint bloom_sigma;
+	GLint bloom_sigma, bloom_view, bloom_tone;
+	GLenum bloom_format;
 	GLsizei bloom_width, bloom_height;
 	/* linear and clamped, as FXAA and SMAA sample */
 	GLuint sampler;
@@ -265,6 +270,20 @@ fades out as the colour nears the peak: the brightest light goes to white,
 as film and the eye take it, and as the Xbox's 8 bits clipped it, in place
 of staying saturated. Without an HDR display, as GT7's SDR: 250 nits white,
 1.0 at it. */
+/* HDR bloom is added in linear scene light. Exposure, the display peak and
+the selected tone curve then apply to the lamp and its halo together. */
+static const char hdr_bloom_composite[] =
+	"uniform sampler2D near_texture, wide_texture;\n"
+	"uniform vec4 bloom_view;\n"
+	"vec3 add_bloom(vec3 scene) {\n"
+	"    vec2 p = (gl_FragCoord.xy - bloom_view.xy) * 0.25;\n"
+	"    vec2 near_uv = clamp(p, vec2(0.5), bloom_view.zw - 0.5) / vec2(textureSize(near_texture, 0));\n"
+	"    vec2 wide_uv = clamp(p * 0.25, vec2(0.5), ceil(bloom_view.zw * 0.25) - 0.5) / vec2(textureSize(wide_texture, 0));\n"
+	"    vec3 glow = mix(texture(near_texture, near_uv).rgb, texture(wide_texture, wide_uv).rgb, 0.75);\n"
+	"    float room = 1.0 - smoothstep(0.015, 0.45, brightness(scene));\n"
+	"    return scene + 0.18 * room * glow;\n"
+	"}\n";
+
 static const char tone_map_source[] =
 	"uniform sampler2D color_texture;\n"
 	"/* the curve (xgpu.h), the exposure, the peak, and with an HDR display\n"
@@ -355,7 +374,11 @@ static const char tone_map_source[] =
 
 	"void main()\n"
 	"{\n"
-	"\tvec3 color = pow(max(texelFetch(color_texture, ivec2(gl_FragCoord.xy), 0).rgb, vec3(0.0)), vec3(GAMMA)) * tone.y;\n"
+	"\tvec3 color = pow(max(texelFetch(color_texture, ivec2(gl_FragCoord.xy), 0).rgb, vec3(0.0)), vec3(GAMMA));\n"
+	"#ifdef HDR_BLOOM\n"
+	"    color = add_bloom(color);\n"
+	"#endif\n"
+	"    color *= tone.y;\n"
 	"\tfloat peak = tone.z;\n"
 	"\n"
 	"\tif (tone.x < 0.5)\n"
@@ -524,6 +547,15 @@ static const char *const bloom_brightness =
 	"    return mix(dot(c, vec3(0.2126, 0.7152, 0.0722)), max(c.r, max(c.g, c.b)), 0.35);\n"
 	"}\n";
 
+/* Limit the light a very hot pixel lends to the halo. The original
+floating-point pixel still reaches the tone mapper at full brightness. */
+static const char hdr_bloom_source_light[] =
+	"vec3 source_light(vec3 encoded) {\n"
+	"    vec3 light = pow(max(encoded, vec3(0.0)), vec3(2.2));\n"
+	"    float peak = max(light.r, max(light.g, light.b));\n"
+	"    return light / (1.0 + 0.75 * max(peak - 1.0, 0.0));\n"
+	"}\n";
+
 static const char *const bloom_sources[] =
 {
 	"uniform sampler2D color_texture;\n"
@@ -534,7 +566,11 @@ static const char *const bloom_sources[] =
 	"    vec3 sum = vec3(0.0);\n"
 	"    for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {\n"
 	"        ivec2 p = min(start + ivec2(x,y), ivec2(metrics.zw) - 1);\n"
-	"        sum += texelFetch(color_texture, p, 0).rgb;\n"
+	"        vec3 c = texelFetch(color_texture, p, 0).rgb;\n"
+	"#ifdef HDR_BLOOM\n"
+	"        c = source_light(c);\n"
+	"#endif\n"
+	"        sum += c;\n"
 	"    }\n"
 	"    result = vec4(sum / 16.0, 1.0);\n"
 	"}\n",
@@ -550,8 +586,14 @@ static const char *const bloom_sources[] =
 	"    for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {\n"
 	"        ivec2 pixel = min(start + ivec2(x,y), ivec2(metrics.zw) - 1);\n"
 	"        vec3 c = texelFetch(color_texture, pixel, 0).rgb;\n"
+	"#ifdef HDR_BLOOM\n"
+	"        c = source_light(c);\n"
+	"        float b = brightness(c);\n"
+	"        sum += c * smoothstep(0.07, 0.80, b) * smoothstep(0.015, 0.32, b - surround);\n"
+	"#else\n"
 	"        float b = brightness(c);\n"
 	"        sum += c * smoothstep(0.30, 0.90, b) * smoothstep(0.06, 0.41, b - surround);\n"
+	"#endif\n"
 	"    }\n"
 	"    result = vec4(sum / 16.0, 1.0);\n"
 	"}\n",
@@ -594,7 +636,8 @@ static GLuint program_build(int which)
 	{
 		"FXAA", "SMAA edge detection", "SMAA blending weight", "SMAA neighborhood blending",
 		"HDR tone mapping", "HDR presentation", "HDR calibration", "shadow blur",
-		"bloom downsample", "bloom highlights", "bloom blur", "bloom composite"
+		"bloom downsample", "bloom highlights", "bloom blur", "bloom composite",
+		"HDR bloom scene", "HDR bloom highlights", "HDR bloom tone mapping"
 	};
 	static const struct
 	{
@@ -604,7 +647,7 @@ static GLuint program_build(int which)
 	{
 		{ "color_texture", 0 }, { "edges_texture", 0 }, { "area_texture", 1 },
 		{ "search_texture", 2 }, { "weights_texture", 1 },
-		{ "wide_texture", 1 }, { "scene_texture", 2 },
+		{ "near_texture", 2 }, { "wide_texture", 1 }, { "scene_texture", 2 },
 	};
 	struct xgpu_text text = { 0 };
 	GLuint fragment_shader, program;
@@ -622,8 +665,10 @@ static GLuint program_build(int which)
 	{
 		xgpu_text_append(&text, "%s", fxaa_source);
 	}
-	else if (which == _post_program_tone_map)
+	else if (which == _post_program_tone_map || which == _post_program_hdr_bloom_tone_map)
 	{
+		if (which == _post_program_hdr_bloom_tone_map)
+			xgpu_text_append(&text, "#define HDR_BLOOM\n%s%s", bloom_brightness, hdr_bloom_composite);
 		xgpu_text_append(&text, "%s", tone_map_source);
 	}
 	else if (which == _post_program_present)
@@ -637,6 +682,12 @@ static GLuint program_build(int which)
 	else if (which == _post_program_shadow_blur)
 	{
 		xgpu_text_append(&text, "%s", shadow_blur_source);
+	}
+	else if (which == _post_program_hdr_bloom_scene || which == _post_program_hdr_bloom_extract)
+	{
+		int source = which == _post_program_hdr_bloom_scene ? _post_program_bloom_downsample : _post_program_bloom_extract;
+		xgpu_text_append(&text, "#define HDR_BLOOM\n%s%s%s", bloom_brightness, hdr_bloom_source_light,
+			bloom_sources[source - _post_program_bloom_downsample]);
 	}
 	else if (which >= _post_program_bloom_downsample && which <= _post_program_bloom_composite)
 	{
@@ -682,6 +733,11 @@ static GLuint program_build(int which)
 		post.bounds = glGetUniformLocation(program, "bounds");
 	else if (which == _post_program_tone_map)
 		post.tone = glGetUniformLocation(program, "tone");
+	else if (which == _post_program_hdr_bloom_tone_map)
+	{
+		post.bloom_tone = glGetUniformLocation(program, "tone");
+		post.bloom_view = glGetUniformLocation(program, "bloom_view");
+	}
 	else if (which == _post_program_present)
 	{
 		post.rectangle = glGetUniformLocation(program, "rectangle");
@@ -907,8 +963,12 @@ BOOL xgpu_post_prepare_hdr(void)
 	return programs_prepare(_post_set_hdr, _post_program_tone_map, _post_program_present);
 }
 
-BOOL xgpu_post_prepare_bloom(void)
+BOOL xgpu_post_prepare_bloom(BOOL hdr)
 {
+	if (hdr)
+		return programs_prepare(_post_set_hdr_bloom, _post_program_bloom_downsample, _post_program_bloom_downsample) &&
+			programs_prepare(_post_set_hdr_bloom, _post_program_bloom_blur, _post_program_bloom_blur) &&
+			programs_prepare(_post_set_hdr_bloom, _post_program_hdr_bloom_scene, _post_program_hdr_bloom_tone_map);
 	return programs_prepare(_post_set_bloom, _post_program_bloom_downsample, _post_program_bloom_composite);
 }
 
@@ -931,21 +991,24 @@ static void bloom_blur(int target, int scratch, GLsizei width, GLsizei height, f
 	bloom_draw(_post_program_bloom_blur, post.bloom_textures[scratch], post.bloom_framebuffers[target], 0, 1, width, height);
 }
 
-BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, GLsizei height, const GLint corners[4])
+BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, GLsizei height, const GLint corners[4], BOOL hdr)
 {
 	GLsizei across = (corners[2] - corners[0] + 3) / 4;
 	GLsizei down = (corners[3] - corners[1] + 3) / 4;
 	GLsizei wide_width = (across + 3) / 4, wide_height = (down + 3) / 4;
 	int i;
 
-	if (post.failed[_post_set_bloom])
+	int set = hdr ? _post_set_hdr_bloom : _post_set_bloom;
+	GLenum format = hdr ? GL_RGBA16F : GL_RGBA8;
+
+	if (post.failed[set])
 		return FALSE;
 	if (corners[2] <= corners[0] || corners[3] <= corners[1])
 		return TRUE;
 	/* size the scratch textures to the back buffer once for all the player views */
 	width = (width + 3) / 4;
 	height = (height + 3) / 4;
-	if (width != post.bloom_width || height != post.bloom_height)
+	if (width != post.bloom_width || height != post.bloom_height || format != post.bloom_format)
 	{
 		glDeleteFramebuffers(NUMBER_OF_BLOOM_TARGETS, post.bloom_framebuffers);
 		glDeleteTextures(NUMBER_OF_BLOOM_TARGETS, post.bloom_textures);
@@ -955,24 +1018,28 @@ BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, G
 		{
 			GLsizei w = i >= _bloom_wide ? (width + 3) / 4 : width;
 			GLsizei h = i >= _bloom_wide ? (height + 3) / 4 : height;
-			post.bloom_textures[i] = texture_new(GL_RGBA8, w, h, GL_RGBA, NULL);
+			post.bloom_textures[i] = texture_new(format, w, h, GL_RGBA, NULL);
 			post.bloom_framebuffers[i] = framebuffer_new(post.bloom_textures[i]);
 			if (!post.bloom_framebuffers[i] || glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
 			{
 				platform_log("bloom: cannot allocate %dx%d render target", w, h);
 				glDeleteFramebuffers(NUMBER_OF_BLOOM_TARGETS, post.bloom_framebuffers);
 				glDeleteTextures(NUMBER_OF_BLOOM_TARGETS, post.bloom_textures);
-				post.failed[_post_set_bloom] = TRUE;
+				memset(post.bloom_framebuffers, 0, sizeof(post.bloom_framebuffers));
+				memset(post.bloom_textures, 0, sizeof(post.bloom_textures));
+				post.bloom_format = 0;
+				post.failed[set] = TRUE;
 				return FALSE;
 			}
 		}
+		post.bloom_format = format;
 		post.bloom_width = width;
 		post.bloom_height = height;
 	}
 	pass_state();
 	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
 	glViewport(0, 0, across, down);
-	bloom_draw(_post_program_bloom_downsample, source_texture, post.bloom_framebuffers[_bloom_scene],
+	bloom_draw(hdr ? _post_program_hdr_bloom_scene : _post_program_bloom_downsample, source_texture, post.bloom_framebuffers[_bloom_scene],
 		corners[0], corners[1], corners[2], corners[3]);
 	/* Compare the highlight with its surroundings so pale walls and snow
 	contribute less than an isolated fixture. Both broad blurs use the
@@ -983,7 +1050,7 @@ BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, G
 	bloom_blur(_bloom_wide, _bloom_wide_scratch, wide_width, wide_height, 0.040f * down / 4.0f);
 	glViewport(0, 0, across, down);
 	texture_bind(1, post.bloom_textures[_bloom_wide]);
-	bloom_draw(_post_program_bloom_extract, source_texture, post.bloom_framebuffers[_bloom_highlights],
+	bloom_draw(hdr ? _post_program_hdr_bloom_extract : _post_program_bloom_extract, source_texture, post.bloom_framebuffers[_bloom_highlights],
 		corners[0], corners[1], corners[2], corners[3]);
 	glViewport(0, 0, wide_width, wide_height);
 	bloom_draw(_post_program_bloom_downsample, post.bloom_textures[_bloom_highlights], post.bloom_framebuffers[_bloom_wide],
@@ -991,6 +1058,12 @@ BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, G
 	bloom_blur(_bloom_wide, _bloom_wide_scratch, wide_width, wide_height, 0.030f * down / 4.0f);
 	glViewport(0, 0, across, down);
 	bloom_blur(_bloom_highlights, _bloom_near_scratch, across, down, 0.009f * down);
+	/* HDR combines these two textures with the scene inside tone mapping. */
+	if (hdr)
+	{
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		return TRUE;
+	}
 	/* the light uses each channel's remaining SDR headroom; blending into
 	the original target also preserves the individual samples with MSAA */
 	glViewport(corners[0], corners[1], corners[2] - corners[0], corners[3] - corners[1]);
@@ -1049,8 +1122,9 @@ BOOL xgpu_post_anti_alias(BOOL smaa, GLuint framebuffer, GLenum format, unsigned
 }
 
 BOOL xgpu_post_tone_map(GLuint source, GLuint source_texture, GLuint destination, unsigned long width, unsigned long height,
-	const GLint corners[4], const struct xgpu_tone_mapping *tone_mapping)
+	const GLint corners[4], const struct xgpu_tone_mapping *tone_mapping, BOOL bloom)
 {
+	int program = bloom ? _post_program_hdr_bloom_tone_map : _post_program_tone_map;
 	float tone[4];
 
 	if (!xgpu_post_prepare_hdr())
@@ -1069,9 +1143,17 @@ BOOL xgpu_post_tone_map(GLuint source, GLuint source_texture, GLuint destination
 	tone[2] = tone_mapping->peak;
 	tone[3] = tone_mapping->paper;
 	texture_bind(0, source_texture);
-	glUseProgram(post.programs[_post_program_tone_map]);
-	glUniform4fv(post.tone, 1, tone);
-	pass_draw(_post_program_tone_map, destination, corners, TRUE);
+	glUseProgram(post.programs[program]);
+	if (bloom)
+	{
+		float view[4] = { corners[0], corners[1], (corners[2] - corners[0] + 3) / 4, (corners[3] - corners[1] + 3) / 4 };
+
+		texture_bind(1, post.bloom_textures[_bloom_wide]);
+		texture_bind(2, post.bloom_textures[_bloom_highlights]);
+		glUniform4fv(post.bloom_view, 1, view);
+	}
+	glUniform4fv(bloom ? post.bloom_tone : post.tone, 1, tone);
+	pass_draw(program, destination, corners, TRUE);
 	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 	return TRUE;
 }
