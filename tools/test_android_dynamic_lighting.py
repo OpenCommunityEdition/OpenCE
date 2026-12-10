@@ -146,7 +146,7 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
     spec = port_settings.SCREENS['video_settings/dynamic_lighting']
     category = next(row for row in port_settings.SCREENS['video_settings/graphics']['categories']
                     if row[1] == 'video_settings/dynamic_lighting')
-    assert category[3] == 'desktop web'
+    assert len(category) == 3
     shadow_rows = port_settings.SCREENS['video_settings/shadows']['rows']
     assert shadow_rows[1][1] == 'display.shadow_resolution' and shadow_rows[1][4] is None
     assert shadow_rows[1][2][-1] == ('4096', '4096')
@@ -156,6 +156,10 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
     assert tint[4] == 'desktop'
     assert re.search(r'\{ "display\.sun_colour_tint", _config_boolean, "true", [^\n]*_platform_desktop,', config)
     for _, setting, _, _, platform in [*spec['rows'], shadow_rows[0]]:
+        if setting == 'display.bloom':
+            assert platform is None
+            assert re.search(r'\{ "display\.bloom", _config_boolean, "false", [^\n]*_platform_all,', config)
+            continue
         assert platform == ('desktop' if setting == 'display.modern_shadows' else 'desktop web')
         groups = {
             'lighting.weapon_glow': ['display.weapon_glow', 'display.fuel_rod_lighting',
@@ -176,10 +180,17 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
             visible_on = set()
             for child in widgets.iter('child'):
                 if child.get('widget', '').endswith('/op_dynamic_lighting'):
-                    visible_on.update(child.get('platform', '').split())
+                    visible_on.update(child.get('platform', 'desktop android web').split())
             if name.endswith('graphics.xml'):
-                assert visible_on == {'desktop', 'web'}
+                assert visible_on == {'desktop', 'android', 'web'}
                 assert any(c.get('widget', '').endswith('/op_shadows') for c in widgets.iter('child'))
+            elif name.endswith('dynamic_lighting.xml'):
+                options = next(w for w in widgets.iter('widget') if w.get('name', '').endswith('/options_menu'))
+                android_rows = [c.get('widget').split('/')[-1] for c in options.findall('child')
+                                if 'android' in c.get('platform', 'android').split()]
+                assert android_rows == ['op_bloom', 'button_bar']
+                spinner = next(w for w in widgets.iter('widget') if w.get('setting') == 'display.bloom')
+                assert list(zip(spinner.get('strings').split('|'), spinner.get('values').split('|'))) == port_settings.ON_OFF
             elif name.endswith('video_settings.xml'):
                 assert not any(c.get('widget', '').endswith(('/op_dynamic_lighting', '/op_shadows'))
                                for c in widgets.iter('child'))

@@ -344,7 +344,7 @@ SCREENS["video_settings/graphics"] = {
     "rows": [row for row in _video["rows"] if row[1] in _graphics],
     "categories": [
         ("DYNAMIC LIGHTING:", "video_settings/dynamic_lighting",
-         "Added light from projectiles, weapons and\nenergy shields. Added lights default to off.", "desktop web"),
+         "Bloom and light from weapons, projectiles\nand shields."),
         ("SHADOWS:", "video_settings/shadows", "Choose the shadow system and shadow map size."),
     ],
 }
@@ -411,7 +411,7 @@ SCREENS["video_settings/shadows"] = {
     ],
 }
 SCREENS["video_settings/dynamic_lighting"] = {
-    "screen": "dynamic_lighting_settings_screen", "header": _video["header"], "spacing": 26,
+    "screen": "dynamic_lighting_settings_screen", "header": _video["header"], "spacing": 28,
     "help_top": 370, "help_height": 40,
     "rows": [
         ("PROJECTILE LIGHTS:", "display.plasma_lighting", ON_OFF,
@@ -430,9 +430,11 @@ SCREENS["video_settings/dynamic_lighting"] = {
          "Block projectile and emitter light behind walls.\nMuzzle and vehicle lights always use blocking.", None),
     ] + _shield_rows,
 }
-# Android builds omit this renderer. Keep both the entry and its controls
-# unavailable; existing configuration values cannot activate its inert hooks.
+# Android can apply screen bloom but omits the extra light emitters.
 SCREENS["video_settings/dynamic_lighting"]["rows"] = [
+    ("BLOOM:", "display.bloom", ON_OFF,
+     "Give bright surfaces and effects a soft glow in SDR.", None),
+] + [
     (*row[:4], row[4] or "desktop web") for row in SCREENS["video_settings/dynamic_lighting"]["rows"]
 ]
 SCREENS["video_settings/fov_viewmodels"] = {

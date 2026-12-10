@@ -11,10 +11,10 @@ HDR disabled. Keep the unscaled frames alongside the clip. The mod author's
 
 | Milestone | Work | Completion check | Status |
 | --- | --- | --- | --- |
-| 1. Pin the SDR references | Capture a steady fixture, blue rifle and green pistol fire, and a daylight exterior in Reformation Classic. Record the mod version, brightness, resolution and timestamps. | A reviewer can replay the same shots and step through the projectiles at native resolution. Use original Xbox footage to cross-check the overall look. | Recorded the Midship fixture and rifle, Headlong pistol and Outskirts exterior locally in SDR. Matched side-on plasma remains open. |
+| 1. Pin the SDR references | Capture a steady fixture, blue rifle and green pistol fire, and a daylight exterior in Reformation Classic. Record the mod version, brightness, resolution and timestamps. | A reviewer can replay the same shots and step through the projectiles at native resolution. Use original Xbox footage to cross-check the overall look. | Recorded the Midship fixture and rifle, Headlong pistol and Outskirts exterior locally in SDR. Regret adds an oblique green crossing against stone. The two weapons were recorded at different ranges. |
 | 2. Put the candidate in the renderer | Apply bloom to each SDR world view before the HUD. Capture the same moving bolt immediately before and after the pass. | Compare consecutive frames with anti-aliasing off and with 4× MSAA. Identify any gaps in the halo and whether the candidate predicts them. | Implemented and tested on Windows. The blue rifle bolt kept its fringe. The green pistol bolt usually produced none. |
-| 3. Tune the SDR preset | Match the fixture fringe, projectile colour and falloff against Reformation. Use pale outdoor surfaces to check for lost detail. | One preset reproduces the observed differences between sources, preserves bright surface detail and gives repeatable results in motion. | Four extraction thresholds compared. Keep the current candidate pending a side-on pistol reference. |
-| 4. Add the player control | Expose Bloom in the Dynamic Lighting submenu. Keep it off by default and independent of dynamic light emitters. | Toggle it in game, restart, verify persistence and compare the world and HUD with it on and off. | The renderer has a config switch. Menu work is pending. |
+| 3. Tune the SDR preset | Match the fixture fringe, projectile colour and falloff against Reformation. Use pale outdoor surfaces to check for lost detail. | One preset reproduces the observed differences between sources, preserves bright surface detail and gives repeatable results in motion. | Retain the 0.78–0.98 extraction ramp for SDR. Green fire stayed visible throughout the sampled crossings in both games. |
+| 4. Add the player control | Expose Bloom in the Dynamic Lighting submenu. Keep it off by default and independent of dynamic light emitters. | Toggle it in game, restart, verify persistence and compare the world and HUD with it on and off. | Bloom is off by default under Graphics → Dynamic Lighting. The Windows menu saved the preference with the emitter switches off. |
 | 5. Validate cost and compatibility | Compare bloom off and on at original and native resolutions, in split-screen and across supported platforms. | Check view boundaries, sustained frame rate, time below target and the most demanding minute. Record platform and hardware coverage. | Windows, Android and web builds passed. Windows has the first runtime comparison. |
 
 ## Reformation footage
@@ -56,16 +56,15 @@ also require the same scene with the effect disabled.
 
 Both weapons retain their distinctive colour downrange. These solo
 recordings look along each shot and use different backgrounds and ranges.
-They establish the colour and visibility of the complete effect. A matched
-side-on recording is still needed to judge the airborne pistol fringe
-throughout its flight. Keep the current extraction threshold. Lowering it
-brightened a larger area of the outdoor comparison for a small pistol gain.
+The Regret recording below also shows green plasma crossing the view.
 
 The local evidence directory is `build/bloom-m2/reformation-sdr` in the
 capture checkout. The native recordings preserve RGB losslessly. Each has
 a first-frame PNG and a file of Windows capture timestamps in 100 ns units.
 Use the timestamps to judge motion. The 720p review copies apply those
-timestamps for playback. The gameplay recordings include the HUD. The file `plasma-native-crops.png` shows unscaled excerpts from both weapons alongside a frame before firing.
+timestamps for playback. The gameplay recordings include the HUD.
+`plasma-native-crops.png` shows unscaled excerpts of both weapons
+alongside a frame before firing.
 
 For the OpenCE comparison, the green pistol bolt itself stayed visible
 through all 20 sampled flight frames at 640×480 with anti-aliasing off.
@@ -75,6 +74,25 @@ more than 40 green levels per frame. The blue rifle peaked 169–241 levels
 above the background in blue across its ten frames. This measures the
 whole projectile, including its original effect. The separate bloom pass
 added a detectable outer fringe in only one of the 20 pistol frames.
+
+### Regret solo encounter
+
+At the opening of Regret on Normal, the camera faces the hologram and
+enemy fire crosses the stone ledge to its left. In `regret-solo.mkv`,
+frames 4954–4964 span 63.201–63.323 seconds on the capture clock. The
+green shot moves from approximately (320, 477) to (652, 585) at 2560×1440.
+Every one of the eleven consecutive frames shows a pale core with a green
+fringe. The shot grows as it approaches the camera. The unscaled crops in
+`regret-green-flight.png` follow its centre.
+
+OpenCE's uncharged bolt is visibly dimmer. Its green trail stays visible
+as it moves from shade into daylight on Blood Gulch, in 20/20 frames
+with anti-aliasing off and 20/20 with 4× MSAA. Comparing whole
+projectiles supports a steady appearance in motion. The different
+projected sizes, materials and viewing angles preclude an exact match of
+fringe width. Raising bloom enough to compensate for the difference in
+the base projectile would also brighten other sources. Retain the
+prototype preset for SDR.
 
 ## Original Xbox cross-check
 
@@ -140,7 +158,7 @@ surrounding fringe at 8-bit precision. An independent evaluation of the
 candidate on the captured source frames agreed with the renderer to within
 one channel value across the projectile strip with anti-aliasing off, and
 two with 4× MSAA. The pistol result is consistent with the current filter.
-Compare it with Reformation before changing the threshold.
+The Regret comparison above records the SDR tuning decision.
 
 ## How much does a lower threshold help the pistol?
 
@@ -162,5 +180,4 @@ changes. The outdoor measurement uses the snow and concrete crop above.
 
 Even at 0.50 the pistol's strongest added fringe reached just three
 levels, and more than twice as much of the outdoor crop brightened by four
-levels or more. Keep 0.78 for the next comparison. Judge the complete CE
-projectile against the side-on reference as well as its added bloom.
+levels or more. The Regret crossing and the OpenCE flight captures support retaining 0.78.
