@@ -54,6 +54,70 @@ int main(int argc, char **argv)
 		CHECK(clean(text, "a~!{}", 64) == 5 && !strcmp(text, "a~!{}"), "'%s'", text);
 	}
 
+	/* an OP's line: the tag before its text */
+	CASE("op-line")
+	{
+		long taken = chat_op_line(text, sizeof(text), "hello");
+
+		CHECK(!strcmp(text, "[OP] hello"), "'%s'", text);
+		CHECK(taken == 5, "took %ld", taken);
+	}
+
+	/* a long line goes on in the next, all of it said and none overrun */
+	CASE("op-line-long")
+	{
+		static char const *const lines[] =
+		{
+			"one two three four five six seven eight nine ten eleven twelve",
+			"abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijk",
+		};
+		short index;
+
+		for (index = 0; index < 2; index++)
+		{
+			char const *rest = lines[index];
+			char said[256] = "";
+			short parts = 0;
+
+			while (*rest && parts < 8)
+			{
+				rest += chat_op_line(text, sizeof(text), rest);
+				CHECK(strlen(text) < sizeof(text), "overran");
+				CHECK(!strncmp(text, "[OP] ", 5), "'%s'", text);
+				if (said[0] && index == 0)
+					strcat(said, " ");
+				strcat(said, text + 5);
+				parts++;
+			}
+			CHECK(parts == 2, "%d parts", parts);
+			CHECK(!strcmp(said, lines[index]), "'%s'", said);
+		}
+	}
+
+	/* a line that claims the tag: at its start, after spaces, in either case */
+	CASE("op-text-claim")
+	{
+		CHECK(chat_text_claims_op("[OP] hello"), "the tag");
+		CHECK(chat_text_claims_op("  [op]hello"), "after spaces, in lower case");
+		CHECK(chat_text_claims_op("[Op]"), "alone");
+		CHECK(!chat_text_claims_op("hello [OP]"), "later in the line");
+		CHECK(!chat_text_claims_op("OP hello"), "the word");
+		CHECK(!chat_text_claims_op("[OP"), "half of it");
+		CHECK(!chat_text_claims_op(""), "no line");
+	}
+
+	/* a name that claims the tag, wherever and in either case */
+	CASE("op-name-claim")
+	{
+		CHECK(chat_name_claims_op("[OP] Guven"), "the tag");
+		CHECK(chat_name_claims_op("[op]Guven"), "in lower case");
+		CHECK(chat_name_claims_op("x[Op]"), "at the end");
+		CHECK(!chat_name_claims_op("Guven"), "a name");
+		CHECK(!chat_name_claims_op("OP"), "the word");
+		CHECK(!chat_name_claims_op("[OP"), "half of it");
+		CHECK(!chat_name_claims_op(""), "no name");
+	}
+
 	/* control characters, DEL and bytes past ASCII never reach the screen */
 	CASE("text-control-characters")
 	{

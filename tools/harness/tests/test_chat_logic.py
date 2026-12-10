@@ -15,17 +15,26 @@ CASES = ["text-printable", "text-control-characters", "text-pipe", "text-bounds"
          "rate-refill", "rate-wrap", "hears", "hears-vehicle", "flags", "alpha", "command-mute", "command-unmute",
          "command-not", "command-usage", "name-match", "name-bounds", "mute-time", "mute-wrap", "mute-again",
          "mute-full", "link-found", "link-written-out", "link-spaced", "link-word-domains", "link-not", "join-settings", "refused", "filter", "keyboard-character",
-         "keyboard-move", "keyboard-tap"]
+         "keyboard-move", "keyboard-tap", "op-line", "op-line-long", "op-text-claim", "op-name-claim"]
 FUNCTIONS = ("chat_text_clean", "chat_text_append", "chat_rate_take", "chat_hears", "chat_channel_from_flags",
              "chat_channel_flags", "chat_line_alpha", "chat_lower", "chat_command_word", "chat_command_parse",
              "chat_name_match", "chat_names_equal", "chat_mute_minutes_left", "chat_mute_find", "chat_mute_set", "chat_minutes_plural",
              "chat_alphanumeric", "chat_link_domain", "chat_text_has_link", "chat_refused", "chat_config_flags", "network_chat_handle_config",
              "chat_filter_mode", "chat_filter_level", "chat_filter_star",
              "chat_keyboard_character",
-             "chat_keyboard_move", "chat_keyboard_key_at")
+             "chat_keyboard_move", "chat_keyboard_key_at", "chat_name_claims_op", "chat_text_claims_op", "chat_op_line")
 
 # a fault in network_chat.c, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
+    "op-tag-dropped": (('"[OP] "', '""'), "chat_op_line", "op-line"),
+    "op-long-line-overruns": (("long room = size - 1 - used;", "long room = size - 1;"), "chat_op_line", "op-line-long"),
+    "op-claim-case": (("chat_lower(name[index + matched]) == claim[matched]", "name[index + matched] == claim[matched]"),
+                      "chat_name_claims_op", "op-name-claim"),
+    "op-claim-at-start-only": (("for (index = 0; name[index]; index++)", "for (index = 0; index < 1 && name[index]; index++)"),
+                               "chat_name_claims_op", "op-name-claim"),
+    "op-text-claim-case": (("chat_lower(text[matched]) == claim[matched]", "text[matched] == claim[matched]"),
+                           "chat_text_claims_op", "op-text-claim"),
+    "op-text-claim-spaces": (("\twhile (*text == ' ')\n\t\ttext++;\n", ""), "chat_text_claims_op", "op-text-claim"),
     "control-characters-kept": (("if (character < ' ' || character > '~' || character == '|')",
                                  "if (character < 0 || character == '|')"), "chat_text_clean",
                                 "text-control-characters"),

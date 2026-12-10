@@ -359,6 +359,30 @@ def test_player_actions_check_the_slot_and_name(sim):
     assert (status, body["error"]["code"], body["error"]["field"]) == (400, "schema", "minutes")
 
 
+def test_making_a_player_an_op_is_the_admins(sim):
+    moderator = sim.browser("moderator") if "role" in sim.browser.__code__.co_varnames else None
+    headers = sim.browser()
+    players = sim.request("GET", "/api/players", headers=headers)[2]["players"]
+    first = players[0]
+    assert first["op"] is False
+    if moderator:
+        status, _, body = sim.request("POST", f"/api/players/{first['slot']}/op", {"name": first["name"]}, headers=moderator)
+        assert status == 403
+    status, _, body = sim.request("POST", f"/api/players/{first['slot']}/op", {"name": first["name"]}, headers=headers)
+    assert status == 200 and body["ok"] is True and len(body["lines"]) == 1
+    # (the code once, to the admin: the list keeps its hash)
+    code = re.search(r"their code is ([a-z2-9]{10}) ", body["lines"][0])
+    assert code, body["lines"][0]
+    status, _, body = sim.request("POST", "/api/command", {"line": "sv_ops"}, headers=headers)
+    assert code.group(1) not in json.dumps(body)
+    players = sim.request("GET", "/api/players", headers=headers)[2]["players"]
+    assert next(player for player in players if player["slot"] == first["slot"])["op"] is True
+    status, _, body = sim.request("POST", f"/api/players/{first['slot']}/deop", {"name": first["name"]}, headers=headers)
+    assert status == 200
+    players = sim.request("GET", "/api/players", headers=headers)[2]["players"]
+    assert next(player for player in players if player["slot"] == first["slot"])["op"] is False
+
+
 def test_the_rotation_is_validated_whole(sim):
     headers = sim.browser()
     status, _, rotation = sim.request("GET", "/api/rotation", headers=headers)
@@ -653,7 +677,7 @@ def test_rcon_hello_auth_commands_and_events(sim):
     rcon = opence_rcon.Rcon(sim.url, password="opence-admin", by="tests")
     assert rcon.hello["type"] == "hello" and rcon.hello["protocol"] == 1
     assert rcon.hello["capabilities"] == ["events", "status", "rotation", "settings", "bans", "owner_web", "ban_address",
-                                          "stop", "event_addresses", "identity", "vpn", "link"]
+                                          "stop", "event_addresses", "identity", "vpn", "link", "ops"]
     assert rcon.role == "admin"
     reply = rcon.command("sv_status")
     assert reply["ok"] and reply["id"] == 1 and reply["lines"][0].startswith("OpenCE Server: playing")
