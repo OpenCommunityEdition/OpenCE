@@ -11,7 +11,7 @@ HDR disabled. Keep the unscaled frames alongside the clip. The mod author's
 
 | Milestone | Work | Completion check | Status |
 | --- | --- | --- | --- |
-| 1. Pin the SDR references | Capture a steady fixture, blue rifle and green pistol fire, and a daylight exterior in Reformation Classic. Record the mod version, brightness, resolution and timestamps. | A reviewer can replay the same shots and step through the projectiles at native resolution. Use original Xbox footage to cross-check the overall look. | Reformation and Xbox video timestamps pinned. Controlled local captures pending. |
+| 1. Pin the SDR references | Capture a steady fixture, blue rifle and green pistol fire, and a daylight exterior in Reformation Classic. Record the mod version, brightness, resolution and timestamps. | A reviewer can replay the same shots and step through the projectiles at native resolution. Use original Xbox footage to cross-check the overall look. | Recorded the Midship fixture and rifle, Headlong pistol and Outskirts exterior locally in SDR. Matched side-on plasma remains open. |
 | 2. Put the candidate in the renderer | Apply bloom to each SDR world view before the HUD. Capture the same moving bolt immediately before and after the pass. | Compare consecutive frames with anti-aliasing off and with 4× MSAA. Identify any gaps in the halo and whether the candidate predicts them. | Implemented and tested on Windows. The blue rifle bolt kept its fringe. The green pistol bolt usually produced none. |
 | 3. Tune the SDR preset | Match the fixture fringe, projectile colour and falloff against Reformation. Use pale outdoor surfaces to check for lost detail. | One preset reproduces the observed differences between sources, preserves bright surface detail and gives repeatable results in motion. | Four extraction thresholds compared. Keep the current candidate pending a side-on pistol reference. |
 | 4. Add the player control | Expose Bloom in the Dynamic Lighting submenu. Keep it off by default and independent of dynamic light emitters. | Toggle it in game, restart, verify persistence and compare the world and HUD with it on and off. | The renderer has a config switch. Menu work is pending. |
@@ -29,6 +29,52 @@ The published clips do not record the in-game brightness or the capture
 transfer function. For a calibrated comparison, use a fixed camera with
 both bolts crossing the same dark background, clear of their muzzles and
 impacts. The locally installed Workshop manifest identifies version 1.0.0.
+
+## Local Reformation capture
+
+The local recordings use the installed Reformation 1.0.0 Workshop
+maps in MCC 1.3528.0.0. A local copy of the mod manifest raised the
+maximum supported build from 3385 to 3528 so MCC would list the campaign.
+The Workshop maps were loaded directly. The campaign picker identified
+Halo 2 Reformation. MCC's saved settings reported HDR off, 2560×1440,
+100% render scale and Classic brightness 1.0.
+
+| Local recording | Duration | What to compare |
+| --- | --- | --- |
+| `outskirts-opening.mkv` | 3.995 s, 313 frames | In the opening flyover the violet beam stands out against the sky. The silhouettes of the buildings remain distinct. |
+| `outskirts-courtyard.mkv` | 1.989 s, 150 frames | At the first playable checkpoint the fire on the right borders sunlit rubble. Follow the rocks just above the flames and the concrete in shade on the left. |
+| `midship-fixture.mkv` | 1.989 s, 149 frames | The large blue-white cap above the left ramp has a distinct edge. Use the adjacent dark pillar and the small white ramp lights as controls. |
+| `midship-rifle.mkv` | 55.001 s, 4,358 frames | At 20.4–23.7 s, single shots travel toward the far wall. Frame 1669 shows a compact white core edged with blue near the reticle, separate from the cyan muzzle flash on the right. |
+| `headlong-plasma.mkv` | 54.992 s, 4,370 frames | At 21.7–25.8 s, uncharged pistol shots travel toward a shaded wall. Frames 1895 and 1928 show a pale centre with a green fringe and a much smaller distant light on successive shots. |
+
+At native resolution the blue channel beside the Midship lamp rises from
+50 at x=675 to 98 at x=699 and 244 at x=707. Each value averages four
+columns and rows 104–111 of the first frame. This is an apparent edge in
+the finished scene, including the lighting and texture of the pillar.
+Use it as a visual reference for falloff. Measuring a filter radius would
+also require the same scene with the effect disabled.
+
+Both weapons retain their distinctive colour downrange. These solo
+recordings look along each shot and use different backgrounds and ranges.
+They establish the colour and visibility of the complete effect. A matched
+side-on recording is still needed to judge the airborne pistol fringe
+throughout its flight. Keep the current extraction threshold. Lowering it
+brightened a larger area of the outdoor comparison for a small pistol gain.
+
+The local evidence directory is `build/bloom-m2/reformation-sdr` in the
+capture checkout. The native recordings preserve RGB losslessly. Each has
+a first-frame PNG and a file of Windows capture timestamps in 100 ns units.
+Use the timestamps to judge motion. The 720p review copies apply those
+timestamps for playback. The gameplay recordings include the HUD. The file `plasma-native-crops.png` shows unscaled excerpts from both weapons alongside a frame before firing.
+
+For the OpenCE comparison, the green pistol bolt itself stayed visible
+through all 20 sampled flight frames at 640×480 with anti-aliasing off.
+Compared to the same view before the shot, its brightest green pixel rose
+by 88–91 levels in the bloom-on image. Between 50 and 55 pixels gained
+more than 40 green levels per frame. The blue rifle peaked 169–241 levels
+above the background in blue across its ten frames. This measures the
+whole projectile, including its original effect. The separate bloom pass
+added a detectable outer fringe in only one of the 20 pistol frames.
 
 ## Original Xbox cross-check
 
