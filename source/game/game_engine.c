@@ -3610,6 +3610,7 @@ static boolean game_engine_force_team_spawns(
 
 	if (!game_engine_running() ||
 		!game_engine_has_teams() ||
+		forge_sidecar_uses_team_starts() || /* port: Forge starts already specify their teams and game types */
 		game_engine_get_type() == game_engine_ctf ||
 		!game_variant_options_get()->force_team_spawns ||
 		(player->team_index != _team_red && player->team_index != _team_blue))
@@ -3644,7 +3645,8 @@ static real default_starting_location_rate_function(
 	real rating = 1.0f;
 
 	if (game_engine_running() &&
-		(game_engine_test_flag(0) || game_engine_force_team_spawns(player_index)) &&
+		(game_engine_test_flag(0) || forge_sidecar_uses_team_starts() || /* port: honour authored teams */
+			game_engine_force_team_spawns(player_index)) &&
 		player->team_index != starting_location->team_index)
 	{
 		rating = 0.0f;
@@ -4552,6 +4554,9 @@ static void game_engine_update_teleporter(
 		return;
 
 	unit = unit_get(player->unit_index);
+	/* port: guard against out-of-range teleporter_index in single player or after live edits */
+	if (player->teleporter_index < 0 || player->teleporter_index >= scenario->netgame_flags.count)
+		player->teleporter_index = NONE;
 	if (player->teleporter_index != NONE)
 	{
 		struct scenario_netgame_flag *previous_flag = TAG_BLOCK_GET_ELEMENT(
@@ -5135,6 +5140,19 @@ void game_engine_update(
 			break;
 		}
 	}
+	/* port: single-player teleporters and queued sounds */
+	else if (global_scenario_try_and_get() && !main_menu_is_active())
+	{
+		struct data_iterator player_iterator;
+
+		game_engine_update_multiplayer_sound();
+		data_iterator_new(&player_iterator, player_data);
+		while (data_iterator_next(&player_iterator))
+			game_engine_update_teleporter(player_iterator.datum_index);
+	}
+
+	/* port: read-only Forge sidecar runtime playback */
+	forge_sidecar_tick();
 
 	return;
 }
@@ -9280,6 +9298,9 @@ static void game_engine_update_item_spawn(
 				&scenario->netgame_equipment,
 				equipment_index,
 				struct scenario_netgame_equipment);
+		/* port: a deleted Forge pickup has no item to choose on this or later spawn ticks */
+		if (forge_sidecar_should_skip_netgame_equipment_spawn(equipment_index))
+			continue;
 		if (match_game_type(
 			game_engine_get_type(),
 			NUMBEROF(equipment->game_type),

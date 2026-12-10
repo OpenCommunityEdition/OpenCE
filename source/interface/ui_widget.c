@@ -1963,6 +1963,8 @@ boolean ui_widget_port_mcc_multiplayer_map_choose(char const *level_name)
 
 	if (index == NONE || mcc_maps_campaign(index))
 		return FALSE;
+	/* port: a new selection replaces the previous Forge variant, even on the same base */
+	forge_sidecar_clear_selection();
 	main_set_multiplayer_map_name(level_name);
 	game_engine_override_map_name(level_name);
 	if (server)
