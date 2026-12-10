@@ -3199,12 +3199,16 @@ static void hdr_calibration_draw(const struct render_target_entry *back_buffer, 
 	}
 }
 
-/* display.hdr's settings, if they have changed: the back buffer's entries
+static BOOL bloom_active;
+
+/* update the scene's post-processing settings together. With display.hdr
+the back buffer's entries
 are made again in the format it takes (what they held is lost, and a frame
 clears them before it draws) */
 static void hdr_read(void)
 {
-	const char *curve;
+	const char *curve, *bloom;
+	float bloom_strength;
 	double exposure;
 	BOOL wanted, supported = TRUE, active;
 	struct render_target_entry *entry;
@@ -3245,6 +3249,19 @@ static void hdr_read(void)
 	supported = xgpu_capabilities.color_buffer_half_float;
 #endif
 	active = wanted && supported && xgpu_post_prepare_hdr();
+	bloom_active = FALSE;
+	bloom = config_string("display.bloom");
+	if (!strcmp(bloom, "stronger"))
+		bloom_strength = 1.50f;
+	else if (!strcmp(bloom, "strong"))
+		bloom_strength = 1.25f;
+	else
+		bloom_strength = !strcmp(bloom, "default") ? 1.0f : 0.0f;
+	if (bloom_strength > 0.0f)
+	{
+		bloom_active = xgpu_post_prepare_bloom(active, bloom_strength);
+		xgpu_gl_state_invalidate();
+	}
 	/* (logged as it changes) */
 	if (active != hdr.active || wanted != hdr.wanted ||
 		(active && (value != hdr.tone_mapping.curve || (float)exposure != hdr.tone_mapping.exposure)))
@@ -8982,7 +8999,39 @@ void WINAPI D3DDevice_Clear(DWORD count, CONST D3DRECT *rectangles, DWORD flags,
 	clear_state_forget();
 }
 
-/* ---------- the anti-aliasing passes */
+/* ---------- the scene's post-processing passes */
+
+int halo_screen_bloom_active(void)
+{
+	return bloom_active && device.gl_ready;
+}
+
+void halo_screen_bloom(short x0, short y0, short x1, short y1)
+{
+	struct render_target_entry *entry;
+	struct xgpu_render_target *target;
+	GLuint destination;
+	GLint corners[4];
+
+	if (!bloom_active || !device.gl_ready)
+		return;
+	entry = render_target_get(&device.back_buffer);
+	if (!entry)
+		return;
+	target = &entry->target;
+	corners[0] = scaled_pixel(x0, target->scale[0]);
+	corners[1] = scaled_pixel(y0, target->scale[1]);
+	corners[2] = scaled_pixel(x1, target->scale[0]);
+	corners[3] = scaled_pixel(y1, target->scale[1]);
+	render_target_resolve(target);
+	destination = target->samples ? multisample_framebuffer(target->multisample, NULL) : framebuffer_get(target->texture, 0);
+	if (!xgpu_post_bloom(target->texture, destination, target->gl_width, target->gl_height, corners, hdr.active))
+		bloom_active = FALSE;
+	else if (target->samples && !hdr.active)
+		target->unresolved = TRUE;
+	glBindVertexArray(device.vertex_array);
+	xgpu_gl_state_invalidate();
+}
 
 /* display.anti_aliasing's pass over a window's 3D view, before the HUD and
 menus are drawn over it (source/render/render.c); the window's bounds in the
@@ -9035,7 +9084,7 @@ void halo_screen_tone_map(short x0, short y0, short x1, short y1)
 	source = framebuffer_get(target->target.texture, 0);
 	destination = target->target.samples ? multisample_framebuffer(target->target.multisample, NULL) : source;
 	if (xgpu_post_tone_map(source, target->target.texture, destination, target->target.gl_width,
-		target->target.gl_height, corners, &hdr.tone_mapping) && target->target.samples)
+		target->target.gl_height, corners, &hdr.tone_mapping, bloom_active) && target->target.samples)
 	{
 		target->target.unresolved = TRUE;
 	}
