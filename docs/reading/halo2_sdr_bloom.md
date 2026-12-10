@@ -38,6 +38,12 @@ quarters of the glow. The blend tapers on bright receiving pixels and uses
 each colour channel's remaining SDR headroom. It runs on the finished world
 view before the HUD. See the [in-game checks](halo2_sdr_bloom_validation.md).
 
+## HDR preset
+
+The HDR renderer keeps the SDR blur widths. It decodes the native scene to linear light, softens how much very bright sources contribute to the halo, and adds the two blurs before exposure and tone mapping. Bright surfaces receive less glow. The fixture itself keeps its original highlight. The same Bloom setting selects the preset for the active renderer.
+
+The [matched scene comparisons and frame timings](halo_bloom_benchmarks.md) cover the SDR reference, HDR tone-mapped to SDR, and native HDR output on the XG27ACDNG.
+
 ## Reformation footage
 
 | Shot | What the recording shows | How to use it |
