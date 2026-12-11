@@ -36,11 +36,12 @@ def generated(fault=None):
         function(session, "pc_menu_restart_game_pending"),
         setup,
         function(session, "pc_menu_new_game_apply"),
+        function(read("source/interface/ui_widget.c"), "network_game_reset_to_pregame_ui"),
     ))
     return (("under_test.inc", code),)
 
 
-@pytest.mark.parametrize("case", ["restart", "map-elsewhere", "gametype-elsewhere", "client", "mcc", "over", "same-name", "ordinary-round"])
+@pytest.mark.parametrize("case", ["restart", "map-elsewhere", "gametype-elsewhere", "client", "mcc", "over", "same-name", "ordinary-round", "split-restart", "split-postgame"])
 def test_restart(case):
     status, output = run(build("ce_restart_game", generated()), case)
     assert status == 0, output

@@ -30,7 +30,17 @@ struct network_game_server { struct network_game game; };
 
 static struct network_game_server server;
 static boolean host, custom_edition = TRUE, mcc, running = TRUE;
-static int ended, map_lookups;
+static int ended, map_lookups, started, screens;
+static boolean split;
+#define ui_widgets_close_all() ((void)0)
+#define mcc_ui_network_restart_pregame() FALSE
+#define ui_network_server_hosting_cooperative() FALSE
+#define network_game_is_splitscreen_local() split
+#define network_game_is_quickstart_local() FALSE
+#define network_game_server_pause_countdown(s,paused) ((void)0)
+#define network_game_server_start_now(s) ((void)started++)
+#define ui_widget_load_by_name_or_tag(...) (++screens)
+#define pc_menus_screen(s) (s)
 enum { MAXIMUM_MACHINE_NAME_LENGTH = 32, NETWORK_GAME_NAME_LENGTH = 32, MAXIMUM_NETWORK_PLAYER_COUNT = 16 };
 #define mcc_ui_network_restart_settings(s) FALSE
 #define network_event(...) ((void)0)
@@ -117,6 +127,14 @@ int main(int argc, char **argv)
 		server.game.variant_options.auto_team_balance = TRUE;
 		server.game.variant_options.mode = ctf.game_engine_index;
 	}
+	else CASE("split-restart") { split = TRUE; lobby_choose(&ctf, TRUE); }
+	else CASE("split-postgame")
+	{
+		split = TRUE;
+		network_game_reset_to_pregame_ui();
+		CHECK(!started && screens == 1, "ordinary split-screen postgame lost its picker");
+		return 0;
+	}
 	else CASE("same-name") { lobby_choose(&ctf, TRUE); server.game.map.version = 22; }
 	else CASE("ordinary-round")
 	{
@@ -141,7 +159,9 @@ int main(int argc, char **argv)
 			return 0;
 		host = TRUE;
 		CHECK(network_game_server_setup_game_from_playlist(&server), "restart setup failed");
-		CHECK(pc_menu_new_game_apply(), "the restart is not applied in the pregame");
+		network_game_reset_to_pregame_ui();
+		CHECK(started == 1 && !screens, "restart opened the map picker instead of starting");
+		CHECK(!pc_menu_restart_game_pending(&server), "restart outlived its round");
 		CHECK(server.game.variant.game_engine_index == expected->game_engine_index,
 			"the next round's game engine is %d, not %d", server.game.variant.game_engine_index,
 			expected->game_engine_index);

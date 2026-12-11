@@ -4953,6 +4953,14 @@ void network_game_reset_to_pregame_ui(
 			return;
 		}
 	}
+	/* port: consume the host's confirmed pause-menu choice before either
+	the split-screen or the connected lobby opens its ordinary map picker. */
+	if (global_network_game_server_get() && !ui_network_server_hosting_cooperative() && pc_menu_new_game_apply())
+	{
+		network_game_server_pause_countdown(global_network_game_server_get(), FALSE);
+		network_game_server_start_now(global_network_game_server_get());
+		return;
+	}
 	if (network_game_is_splitscreen_local())
 	{
 		if (network_game_is_quickstart_local())
@@ -4980,24 +4988,13 @@ void network_game_reset_to_pregame_ui(
 		The host gets the same lobby as a client, and its START NOW starts that level. */
 		if (global_network_game_server_get() && !ui_network_server_hosting_cooperative())
 		{
-			extern boolean pc_menu_new_game_apply(void);
-
-			if (pc_menu_new_game_apply())
+			network_game_server_pause_countdown(global_network_game_server_get(), TRUE);
+			/* port: with the PC version's menus, theirs (port/linux/game/menu_tags.c) */
+			if (!ui_widget_load_by_name_or_tag(
+				pc_menus_screen("ui\\shell\\main_menu\\multiplayer_type_select\\connected\\connected_map_select_postgame_wrapper"),
+				NONE, NULL, NONE, NONE, NONE, NONE))
 			{
-				/* port: a game set up from the pause menu starts at once */
-				network_game_server_pause_countdown(global_network_game_server_get(), FALSE);
-				network_game_server_start_now(global_network_game_server_get());
-			}
-			else
-			{
-				network_game_server_pause_countdown(global_network_game_server_get(), TRUE);
-				/* port: with the PC version's menus, theirs (port/linux/game/menu_tags.c) */
-				if (!ui_widget_load_by_name_or_tag(
-					pc_menus_screen("ui\\shell\\main_menu\\multiplayer_type_select\\connected\\connected_map_select_postgame_wrapper"),
-					NONE, NULL, NONE, NONE, NONE, NONE))
-				{
-					error(_error_silent, "failed to load map select postgame screen");
-				}
+				error(_error_silent, "failed to load map select postgame screen");
 			}
 		}
 		else
