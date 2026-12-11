@@ -281,7 +281,6 @@ void mcc_share_game_handle_message(long machine_index, word const *message, word
 /* port: port/linux/game/mcc_cache.c's (a level of an MCC map) and
 port/linux/src/p2p_lobby.c's (the network version advertised) */
 boolean mcc_level_name(char const *name);
-unsigned int network_version_advertised(int mcc);
 #include "mcc_load_network.h" /* port: MCC send-only loading progress */
 #include "mcc_admission.h" /* port: MCC validation before players and precaching */
 #include "mcc_ui_teams.h" /* port: port/linux/game/mcc_ui_teams.c */
@@ -1867,7 +1866,7 @@ static boolean network_game_server_handle_message_client_broadcast_game_search(
 			lockstep netcode older builds had: network_client_manager.c):
 			the version advertised, network.advertise_version's */
 			{
-				unsigned int version = network_version_advertised(mcc_level_name(game->map.name));
+				unsigned int version = network_game_server_advertised_version(server);
 
 				advertisement.reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET] = (byte)(version & 0xFF);
 				advertisement.reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET + 1] = (byte)(version >> 8);

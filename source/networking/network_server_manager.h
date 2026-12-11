@@ -126,6 +126,8 @@ short network_game_server_matching_player_names(
 	char const *text,
 	char (*names)[NETWORK_GAME_SERVER_NAME_TEXT_SIZE],
 	short maximum_count);
+/* port: version to publish for this round */
+unsigned int network_game_server_advertised_version(struct network_game_server *server);
 /* port: optional features of a connected machine */
 void network_game_server_set_features(long index, word features);
 boolean network_game_server_supports(long index, word feature);

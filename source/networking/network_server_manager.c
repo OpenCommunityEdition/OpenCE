@@ -484,13 +484,15 @@ symbols in this file:
 #include "map_share.h" /* port: port/linux/game/map_share.c */
 #include "server_director.h" /* port: port/linux/game/server_director.c */
 #include "bots.h" /* port: port/linux/game/bots.c */
+#include "mcc_cache.h" /* port: identify the map before publishing its title */
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 
 /* port: internet play's Discord presence (port/linux/src/p2p.c), and the
 server browser's listing of a public game (p2p_lobby.c) */
+unsigned int network_version_advertised(int mcc);
 void p2p_set_game_player_counts(int count, int maximum);
 void p2p_set_game_listing(const char *name, const char *map, const char *gametype, int engine_type, int kind,
-	int open, int in_progress, int has_teams);
+	int open, int in_progress, int has_teams, unsigned int version);
 
 /* ---------- constants */
 
@@ -1302,8 +1304,6 @@ char const *network_game_server_machine_hardware_id(
 		network_game_server_hardware_ids[machine_index] : "";
 }
 
-/* port: a joined client machine's IPv4 address (host byte order; 0 if
-none), for the distributed netcode's log of cheaters */
 /* port: optional features of a connected machine */
 void network_game_server_set_features(long index, word features)
 {
@@ -1317,6 +1317,8 @@ boolean network_game_server_supports(long index, word feature)
 		(network_game_server_features[index] & feature) != 0;
 }
 
+/* port: a joined client machine's IPv4 address (host byte order; 0 if
+none), for the distributed netcode's log of cheaters */
 unsigned long network_game_server_machine_address(
 	long machine_index)
 {
@@ -1616,6 +1618,13 @@ static void listing_text(char *text, int size, wchar_t const *wide, int length)
 	text[index] = 0;
 }
 
+/* port: use the level path for both system link and internet discovery. */
+unsigned int network_game_server_advertised_version(
+	struct network_game_server *server)
+{
+	return network_version_advertised(mcc_level_name(server->game.map.name));
+}
+
 /* port: the server browser's listing of the game (shown only if hosted
 for the internet and public: p2p_lobby.c), as its advertisement has it
 (network_server_message_handler.c) */
@@ -1656,7 +1665,7 @@ static void network_game_server_list(
 	/* port: (and its OpenCE gametype's kind: port/linux/game/game_modes.c) */
 	p2p_set_game_listing(name, map_label, gametype, game->variant.game_engine_index,
 		game_modes_kind(&game->variant, &game->variant_options), open, in_progress,
-		game->variant.universal_variant.teams);
+		game->variant.universal_variant.teams, network_game_server_advertised_version(server));
 }
 
 /* port: the bots (port/linux/game/bots.c, the settings' bots.count and
