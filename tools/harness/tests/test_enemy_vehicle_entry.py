@@ -6,12 +6,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, constant, enum_with, function, read, run
 
 
-def test_enemy_vehicle_entry_requires_the_current_network_version():
+def test_enemy_vehicle_entry_keeps_older_versions_when_disabled():
     limits = read("port/linux/include/halo_port_limits.h")
     current = constant(limits, "HALO_PORT_NETWORK_VERSION")
     assert current >= 45
-    assert constant(limits, "HALO_PORT_NETWORK_VERSION_OLDEST") == current
-    assert constant(limits, "HALO_PORT_NETWORK_VERSION_OLDEST_MCC") == current
+    assert constant(limits, "HALO_PORT_NETWORK_VERSION_OLDEST") == 43
+    assert constant(limits, "HALO_PORT_NETWORK_VERSION_OLDEST_MCC") == 44
 
 
 def test_enemy_vehicle_entry():
@@ -25,9 +25,13 @@ def test_enemy_vehicle_entry():
         enum_with(object_types, "_object_mask_unit"),
     ))
     network = read("port/linux/game/network_coop.c")
+    server = read("source/networking/network_server_manager.c")
     code = "\n".join((
+        function(network, "network_game_port_enemy_vehicle_entry_enabled"),
         function(network, "network_game_port_enemy_vehicle_entry_start"),
         function(network, "network_game_port_enemy_vehicle_entry"),
+        function(server, "network_game_server_requires_enemy_entry"),
+        function(server, "network_game_server_check_enemy_entry"),
         function(read("source/units/units.c"), "unit_can_enter_seat"),
     ))
     status, output = run(build("enemy_vehicle_entry", (("enums.inc", enums), ("under_test.inc", code))), "")

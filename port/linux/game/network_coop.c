@@ -2630,9 +2630,8 @@ boolean network_game_port_vehicle_riding(
 	return game && TEST_FLAG(game->cooperative_flags, _network_game_cooperative_vehicle_riding_bit);
 }
 
-/* the host's decision for this round, including for players joining it later */
-void network_game_port_enemy_vehicle_entry_start(
-	struct network_game *game)
+boolean network_game_port_enemy_vehicle_entry_enabled(
+	struct network_game const *game)
 {
 	boolean enabled = FALSE;
 
@@ -2643,6 +2642,15 @@ void network_game_port_enemy_vehicle_entry_start(
 		else
 			enabled = TEST_FLAG(game->variant.universal_variant.flags, _game_variant_enemy_vehicle_entry_bit);
 	}
+	return enabled;
+}
+
+/* The decision is fixed for the round, including for late arrivals. */
+void network_game_port_enemy_vehicle_entry_start(
+	struct network_game *game)
+{
+	boolean enabled = network_game_port_enemy_vehicle_entry_enabled(game);
+
 	SET_FLAG(game->cooperative_flags, _network_game_enemy_vehicle_entry_bit, enabled);
 }
 

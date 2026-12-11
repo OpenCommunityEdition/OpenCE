@@ -1618,10 +1618,43 @@ static void listing_text(char *text, int size, wchar_t const *wide, int length)
 	text[index] = 0;
 }
 
+/* port: use the next gametype in the lobby and the actual round settings
+while loading or playing, even if the server override has since changed. */
+boolean network_game_server_requires_enemy_entry(
+	struct network_game_server *server)
+{
+	if (network_game_server_get_state(server, NULL) == _network_game_server_state_pregame &&
+		!network_game_server_game_is_loading(server))
+		return network_game_port_enemy_vehicle_entry_enabled(&server->game);
+	return TEST_FLAG(server->game.cooperative_flags, _network_game_enemy_vehicle_entry_bit);
+}
+
+/* port: a gametype change can make a previously compatible lobby mixed.
+Remove unsupported connections before building the first settings packet. */
+static void network_game_server_check_enemy_entry(
+	struct network_game_server *server)
+{
+	long index;
+
+	if (!TEST_FLAG(server->game.cooperative_flags, _network_game_enemy_vehicle_entry_bit))
+		return;
+	for (index = 0; index < MAXIMUM_NETWORK_MACHINE_COUNT; index++)
+	{
+		struct network_game_server_client_machine *machine = &server->client_machines[index];
+
+		if (machine->connection && network_game_server_client_machine_is_joined_to_game(server, machine) &&
+			!network_game_server_client_machine_is_local(server, machine) &&
+			!network_game_server_supports(machine->machine_index, HALO_PORT_JOIN_ENEMY_ENTRY))
+			network_game_server_refuse_late_joiner(server, machine, _rejection_code_version_too_old);
+	}
+}
+
 /* port: use the level path for both system link and internet discovery. */
 unsigned int network_game_server_advertised_version(
 	struct network_game_server *server)
 {
+	if (network_game_server_requires_enemy_entry(server))
+		return HALO_PORT_NETWORK_VERSION;
 	return network_version_advertised(mcc_level_name(server->game.map.name));
 }
 
@@ -2061,6 +2094,7 @@ boolean network_game_server_start_network_game(
 		network_game_port_vehicle_riding_start(&server->game);
 		/* port: settle enemy vehicle entry before sending the round's settings */
 		network_game_port_enemy_vehicle_entry_start(&server->game);
+		network_game_server_check_enemy_entry(server);
 		/* the settings record goes out in pieces */
 		/* port: once the settings are out, the start is sent once: a machine
 		that missed it (its connection failed, and is closed) is dropped, and
@@ -3108,7 +3142,7 @@ static void network_game_server_refuse_late_joiner(
 	struct message_server_machine_rejected rejection = { reason };
 	struct network_message *message;
 
-	network_event("refusing machine #%d: no player of it can join the game", machine->machine_index);
+	network_event("refusing machine #%d: reason %d", machine->machine_index, reason);
 	message = create_network_game_message(_message_server_machine_rejected, &rejection, sizeof(rejection));
 	if (message)
 		network_game_server_send_message_to_client_machine(server, machine, message);

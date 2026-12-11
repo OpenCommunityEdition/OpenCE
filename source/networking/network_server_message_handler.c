@@ -2109,15 +2109,22 @@ static boolean network_game_server_handle_message_client_join_game_request(
 					on a PC refused machines. port: a dedicated server's word
 					filter refuses one whose player's name it keeps out,
 					network_chat.c) */
-					boolean name_refused = network_chat_name_blocked(machine_name, MAXIMUM_MACHINE_NAME_LENGTH);
+					boolean refused = network_chat_name_blocked(machine_name, MAXIMUM_MACHINE_NAME_LENGTH);
 
-					if (name_refused)
+					if (refused)
 					{
 						network_event("refusing a machine @%s: its name has words the server's filter keeps out",
 							transport_address_to_string(&source_address));
 						network_game_server_refuse_with(_rejection_code_name_refused);
 					}
-					if (!name_refused && network_game_server_accept_client_machine_into_game(server, server_client_machine))
+					/* port: direct joins and late arrivals bypass the browser. */
+					else if (!(join_game_request.network_version & HALO_PORT_JOIN_ENEMY_ENTRY) &&
+						network_game_server_requires_enemy_entry(server))
+					{
+						network_game_server_refuse_with(_rejection_code_version_too_old);
+						refused = TRUE;
+					}
+					if (!refused && network_game_server_accept_client_machine_into_game(server, server_client_machine))
 					{
 						struct message_server_machine_accepted acceptance;
 						struct network_message *reply;

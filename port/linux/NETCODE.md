@@ -276,6 +276,12 @@ offers neither. A host checks the version before recording the features
 for that connection. Older hosts still receive their advertised version.
 The message sizes and the MCC minimum of 44 stay the same.
 
+Enemy vehicle entry requires bit 15. While enabled, the host advertises
+45 and refuses machines without the bit. Each round starts by applying
+the dedicated server override and removing incompatible machines before
+sending settings. Late joiners are checked against those same settings.
+Disabling the rule restores the configured advertisement for the next game.
+
 A version raised for a change that the version before it still plays with
 (the wire format recorded in `network_format.txt` the same, and nothing
 either side does that the other's game needs to know) keeps
