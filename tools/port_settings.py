@@ -389,8 +389,8 @@ _video["categories"] = [
      "Visual modifiers the stock game does not\nhave, such as the shield glow."),
 ]
 SCREENS["video_settings/shadows"] = {
-    "screen": "shadow_settings_screen", "header": _video["header"], "title": "SHADOWS", "spacing": 30,
-    "inputs": ["port shadow rows"], "help_font": "ui\\small_ui",
+    "screen": "shadow_settings_screen", "header": _video["header"], "title": "SHADOWS", "spacing": 29,
+    "inputs": ["port shadow rows"], "help_font": "ui\\small_ui", "help_top": 368, "help_height": 42,
     "rows": [
         ("SHADOW MODE:", "display.modern_shadows",
          [("CLASSIC", "off"), ("MODERN HARD", "hard"), ("MODERN SOFT", "soft")],
@@ -398,6 +398,8 @@ SCREENS["video_settings/shadows"] = {
         ("SHADOW RESOLUTION:", "display.shadow_resolution",
          [(str(size), str(size)) for size in (128, 256, 512, 1024, 2048, 4096)],
          "Shadow map size. For Modern shadows, use 2048 on\nmid-range or faster GPUs and 1024 on lower-end GPUs.", None),
+        ("SOFT SHADOW FILTER:", "display.soft_shadow_filter", [("FAST", "fast"), ("PCSS", "pcss")],
+         "Fast uses fewer samples. PCSS gives wider, softer\nshadow edges. Applies on next map load.", "desktop"),
         ("SUN SHADOWS:", "display.environment_sun", ON_OFF,
          "Use the outdoor sky light to cast shadows\nwith the selected Modern shadow mode.", "desktop"),
         ("DISTANT SUN SHADOWS:", "display.environment_distant_sun", ON_OFF,

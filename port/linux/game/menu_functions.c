@@ -1981,7 +1981,9 @@ static void shadow_rows_show(struct widget_instance *list)
 	{
 		if (strncmp(row->name, "op_", 3)) continue;
 		if (sun && row == sun->parent) sun_index = index;
-		if (!strcmp(row->name, "op_environment_distant_sun") || !strcmp(row->name, "op_sun_colour_tint") ||
+		if (!strcmp(row->name, "op_soft_shadow_filter"))
+			row->visible = mode_choice && !strcmp(mode_choice, "soft");
+		else if (!strcmp(row->name, "op_environment_distant_sun") || !strcmp(row->name, "op_sun_colour_tint") ||
 			!strcmp(row->name, "op_sun_shadow_detail_range"))
 			row->visible = show_sun_options;
 		else if (row != mode->parent && strcmp(row->name, "op_shadow_resolution"))
@@ -1989,12 +1991,12 @@ static void shadow_rows_show(struct widget_instance *list)
 		if (row->visible)
 		{
 			row->vertical_offset = top;
-			top += 30;
+			top += 29;
 		}
 	}
 	if (list->focused_child && !list->focused_child->visible)
 	{
-		if (modern && sun_index != NONE)
+		if (modern && sun_index != NONE && strcmp(list->focused_child->name, "op_soft_shadow_filter"))
 			focus_row(list, sun_index);
 		else
 			focus_row(list, 0);
