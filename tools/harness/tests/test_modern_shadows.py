@@ -44,7 +44,7 @@ def test_initial_shadow_program_links():
     end = source.index('static void prepare_shadow_models(', start)
     code = structure(source, 'shadow_program_pair') + source[start:end]
     binary = build('shadow_program_loading', (('under_test.inc', code),))
-    for case in ('parallel', 'serial'):
+    for case in ('parallel', 'unlimited', 'serial'):
         status, output = run(binary, case)
         assert status == 0, output
 

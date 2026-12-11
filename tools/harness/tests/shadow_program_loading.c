@@ -6,14 +6,15 @@ typedef int GLint, BOOL;
 typedef void (*PFNGLMAXSHADERCOMPILERTHREADSARBPROC)(GLuint);
 enum { GL_COMPLETION_STATUS_ARB, GL_MAX_SHADER_COMPILER_THREADS_ARB, GL_DRAW_FRAMEBUFFER, GL_TRIANGLES };
 static unsigned prepare_fbo=1, prepare_draw_target=2, prepare_array=3, target=2;
-static unsigned active_links, peak_links, lookups, draws, polls, waits, thread_limit=3;
+static unsigned active_links, peak_links, lookups, draws, polls, waits, thread_limit, thread_requests;
+static struct { BOOL shadow_compiler_requested; } device;
 static int parallel;
 static float progress;
 struct program_entry { GLuint program; int shadow_draw_prepared; };
 struct shadow_program_pair;
 static struct program_entry *program_get(GLuint, GLuint, BOOL, BOOL, struct shadow_program_pair *);
 static struct program_entry entries[20];
-static void compiler_threads(GLuint n) { thread_limit=n; }
+static void compiler_threads(GLuint n) { thread_limit=n; thread_requests++; }
 static int SDL_GL_ExtensionSupported(const char *name) { return parallel; }
 static PFNGLMAXSHADERCOMPILERTHREADSARBPROC SDL_GL_GetProcAddress(const char *name) { return compiler_threads; }
 static void glGetIntegerv(unsigned name, GLint *v) { *v=thread_limit; }
@@ -43,6 +44,7 @@ static void xgpu_gl_end_external_pass(void) {}
 
 static struct program_entry *program_get(GLuint v,GLuint f,BOOL plasma,BOOL modern,struct shadow_program_pair *pair) {
     struct program_entry *entry=&entries[v];
+    if (parallel) CHECK(thread_requests && thread_limit==~0u,"missing compiler request before linking");
     lookups++;
     if (v==1) {entry->program=v;return entry;}
     pair->entry=entry;
@@ -52,12 +54,22 @@ static struct program_entry *program_get(GLuint v,GLuint f,BOOL plasma,BOOL mode
     return NULL;
 }
 int main(int argc,char **argv) {
-    unsigned i;
-    parallel=argc==2 && !strcmp(argv[1],"parallel");
-    for (i=1;i<=19;i++) {queue_shadow_program(i,i,0);queue_shadow_program(i,i,0);}
-    finish_shadow_programs();
-    CHECK(lookups==19 && draws==18 && !active_links,"missing, repeated or failed draw");
-    CHECK(peak_links>1 && peak_links<19 && thread_limit==3,"unbounded links or compiler setting leaked");
-    CHECK((waits!=0)==parallel && !shadow_pairs && !shadow_pair_count,"completion or cleanup");
+    unsigned i, pass, initial, expected_requests=0;
+    int unlimited=argc==2 && !strcmp(argv[1],"unlimited");
+    parallel=unlimited || (argc==2 && !strcmp(argv[1],"parallel"));
+    initial=unlimited ? ~0u : 3;
+    thread_limit=initial;
+    for (pass=0;pass<2;pass++) {
+        memset(entries,0,sizeof(entries));
+        lookups=draws=waits=peak_links=0;
+        progress=0;
+        if (parallel) expected_requests=unlimited ? 1 : expected_requests+2;
+        for (i=1;i<=19;i++) {queue_shadow_program(i,i,0);queue_shadow_program(i,i,0);}
+        finish_shadow_programs();
+        CHECK(lookups==19 && draws==18 && !active_links,"missing, repeated or failed draw");
+        CHECK(peak_links>1 && peak_links<19 && thread_limit==initial,"unbounded links or compiler setting leaked");
+        CHECK(thread_requests==expected_requests,"unexpected compiler reset between maps");
+        CHECK((waits!=0)==parallel && !shadow_pairs && !shadow_pair_count,"completion or cleanup");
+    }
     return 0;
 }
