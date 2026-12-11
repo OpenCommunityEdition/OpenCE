@@ -4938,6 +4938,8 @@ void network_game_server_start_now(struct network_game_server *server);
 void network_game_reset_to_pregame_ui(
 	void)
 {
+	boolean multiplayer_host;
+
 	ui_widgets_close_all();
 	/* port: An MCC restart retains this round's settings and returns directly to
 	 * the ready lobby. The ordinary host map picker pauses its countdown. */
@@ -4955,7 +4957,8 @@ void network_game_reset_to_pregame_ui(
 	}
 	/* port: consume the host's confirmed pause-menu choice before either
 	the split-screen or the connected lobby opens its ordinary map picker. */
-	if (global_network_game_server_get() && !ui_network_server_hosting_cooperative() && pc_menu_new_game_apply())
+	multiplayer_host = global_network_game_server_get() != NULL && !ui_network_server_hosting_cooperative();
+	if (multiplayer_host && pc_menu_new_game_apply())
 	{
 		network_game_server_pause_countdown(global_network_game_server_get(), FALSE);
 		network_game_server_start_now(global_network_game_server_get());
@@ -4986,7 +4989,7 @@ void network_game_reset_to_pregame_ui(
 	{
 		/* port: network_game_server_port_cooperative_won has already set up a co-op host's next level.
 		The host gets the same lobby as a client, and its START NOW starts that level. */
-		if (global_network_game_server_get() && !ui_network_server_hosting_cooperative())
+		if (multiplayer_host)
 		{
 			network_game_server_pause_countdown(global_network_game_server_get(), TRUE);
 			/* port: with the PC version's menus, theirs (port/linux/game/menu_tags.c) */
