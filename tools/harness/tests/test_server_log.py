@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
+from harness import CHECK_FAILED, build_with_mutex, function, mutated, read, run  # noqa: E402
 
 CASES = [
     "numbering", "maximum", "wrap", "behind", "past-latest", "text", "listener", "stdout",
@@ -43,19 +43,20 @@ def generated(fault=None):
     if fault:
         log = mutated(log, *fault)
     json = mutated(read("port/linux/src/server_json.c"), '#include "../../third_party/jsmn/jsmn.h"', '#include "jsmn.h"')
-    text = function(read("port/linux/src/posix_server.c"), "posix_server_utc_text") + "\n" + json + "\n" + log
+    platform = "port/windows/src/win32_server.c" if sys.platform == "win32" else "port/linux/src/posix_server.c"
+    text = function(read(platform), "posix_server_utc_text") + "\n" + json + "\n" + log
     files = tuple((name, read(f"port/linux/src/{name}")) for name in HEADERS)
     return files + (("jsmn.h", read("port/third_party/jsmn/jsmn.h")), ("under_test.inc", text))
 
 
 @pytest.mark.parametrize("case", CASES)
 def test_case(case):
-    status, output = run(build("server_log", generated()), case)
+    status, output = run(build_with_mutex("server_log", generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize("control", NEGATIVE_CONTROLS)
 def test_negative_control(control):
     fault, case = NEGATIVE_CONTROLS[control]
-    status, output = run(build("server_log", generated(fault)), case)
+    status, output = run(build_with_mutex("server_log", generated(fault)), case)
     assert status == CHECK_FAILED, f"server_log.c with a fault ({control}) passed '{case}': the test cannot see it"

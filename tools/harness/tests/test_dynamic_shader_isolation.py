@@ -14,7 +14,7 @@ def executable(android=False, fault=None):
     code += '\n'.join(function(renderer, n) for n in ('vertex_shader_get', 'draw_program_get'))
     # Take the integration blocks verbatim, including their platform and
     # activation guards. The rest of prepare_draw concerns stock GPU state.
-    init = function(renderer, 'program_get')
+    init = function(renderer, 'program_initialize')
     init = init[init.index('#ifndef HALO_ANDROID\n\tentry->plasma_model_slots'):]
     init = init[:init.index('\n\tfor (stage =')]
     draw = function(renderer, 'prepare_draw')

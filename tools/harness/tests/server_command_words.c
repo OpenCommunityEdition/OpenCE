@@ -16,10 +16,14 @@ for (ban_duration_allowed). test_server_command_words.py takes the limits
 
 #include <ctype.h>
 #include <stdarg.h>
-#include <strings.h>
 #include <wchar.h>
 
+#ifdef _WIN32
+#define csstrcasecmp _stricmp
+#else
+#include <strings.h>
 #define csstrcasecmp strcasecmp
+#endif
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define NUMBEROF(array) (sizeof(array) / sizeof(array[0]))
 
