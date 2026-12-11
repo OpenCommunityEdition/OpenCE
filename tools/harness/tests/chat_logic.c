@@ -118,7 +118,7 @@ int main(int argc, char **argv)
 		CHECK(!chat_name_claims_op(""), "no name");
 	}
 
-	/* control characters, DEL and bytes past ASCII never reach the screen */
+	/* controls, DEL and invalid UTF-8 never reach the screen */
 	CASE("text-control-characters")
 	{
 		CHECK(clean(text, "a\tb\x1b" "c\x7f" "d\xe9", 64) == 8, "length %d", (int)strlen(text));
@@ -156,7 +156,7 @@ int main(int argc, char **argv)
 		CHECK(clean(text, "", 64) == 0, "'%s'", text);
 	}
 
-	/* typing and pasting: printable ASCII only, no further than a line holds */
+	/* typing and pasting: controls omitted, no further than a line holds */
 	CASE("append")
 	{
 		char line[CHAT_TEXT_SIZE] = "hi";
@@ -167,6 +167,59 @@ int main(int argc, char **argv)
 		source[200] = 0;
 		chat_text_append(line, source);
 		CHECK(strlen(line) == CHAT_TEXT_SIZE - 1, "length %d", (int)strlen(line));
+	}
+
+	CASE("ascii-fallback")
+	{
+		CHECK(!chat_ascii_line(text, "hello!") && !strcmp(text, "hello!"), "ASCII changed");
+		CHECK(chat_ascii_line(text, "Hi \xe4\xb8\xad\xf0\x9f\x98\x80\xe2\x9d\xa4\xef\xb8\x8f"), "not converted");
+		CHECK(!strcmp(text, "Hi ?:D<3"), "wrong legacy text: %s", text);
+	}
+	CASE("op-utf8")
+	{
+		long taken;
+
+		memset(source, 'a', 57);
+		strcpy(source + 57, "\xf0\x9f\x98\x80" "ab");
+		taken = chat_op_line(text, sizeof(text), source);
+		CHECK(taken == 57 && strlen(text) == 62, "partial character");
+		chat_op_line(text, sizeof(text), source + taken);
+		CHECK(!strcmp(text, "[OP] \xf0\x9f\x98\x80" "ab"), "lost next character");
+	}
+	CASE("text-utf8")
+	{
+		char const mixed[] = "go \xe4\xb8\xad\xe6\x96\x87\xf0\xa0\x80\x80";
+		char line[CHAT_TEXT_SIZE] = "";
+
+		CHECK(clean(text, mixed, sizeof(mixed)) == sizeof(mixed) - 1 && !strcmp(text, mixed), "%s", text);
+		CHECK(clean(text, "\xed\xa0\x80\xc0\xaf\xe4\xb8", 7) == 7 && !strcmp(text, "???????"), "%s", text);
+		chat_text_append(line, mixed);
+		CHECK(!strcmp(line, mixed), "%s", line);
+	}
+
+	CASE("text-utf8-bounds")
+	{
+		char line[CHAT_TEXT_SIZE + 4];
+		char const character[] = "\xe4\xb8\xad";
+
+		memset(source, 'x', CHAT_TEXT_SIZE - 2);
+		memcpy(source + CHAT_TEXT_SIZE - 2, character, sizeof(character));
+		CHECK(clean(line, source, CHAT_TEXT_SIZE + 2) == CHAT_TEXT_SIZE - 2, "%s", line);
+		chat_text_append(line, character);
+		CHECK(strlen(line) == CHAT_TEXT_SIZE - 2, "%s", line);
+		memset(source, 'x', CHAT_TEXT_SIZE - 4);
+		memcpy(source + CHAT_TEXT_SIZE - 4, character, sizeof(character));
+		CHECK(clean(line, source, CHAT_TEXT_SIZE) == CHAT_TEXT_SIZE - 1, "%s", line);
+		CHECK(!strcmp(line + CHAT_TEXT_SIZE - 4, character), "%s", line);
+	}
+
+	CASE("text-utf8-filter")
+	{
+		char line[] = "\xe4\xb8\xad" "a" "\xe6\x96\x87";
+		unsigned char marked[] = { 1, 1, 0 };
+
+		chat_filter_star(line, marked, sizeof(line));
+		CHECK(!strcmp(line, "**\xe6\x96\x87"), "%s", line);
 	}
 
 	/* CHAT_BURST lines at once, then one a period */

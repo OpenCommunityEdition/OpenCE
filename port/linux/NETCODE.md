@@ -521,6 +521,11 @@ Version 44 unifies MCC offers under Map Sharing and lets a receiver satisfy
 omitted base resources with its own validated local files. Message layouts
 are unchanged; the changed sharing agreement requires matching peers.
 
+Chat lines use UTF-8 in their existing 64-byte field starting with version 45.
+The host sets bit 3 in its chat settings when it accepts UTF-8. Until
+then a client sends ASCII. A host sends UTF-8 only to machines that
+offered it on joining. Others receive ASCII for the same channels.
+
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the
 sources' messages, kinds, bits, structs sent whole or the sizes of their
@@ -633,9 +638,9 @@ host (`_distributed_message_chat_up`, reliably), which takes it only from
 the client's own stream and from one of that machine's players, at most 5
 lines at once and one each 1.5 seconds after (more are dropped; a machine
 gone from the game has its count let go, so one new to its slot starts
-afresh), its text cut to 63 characters of printable ASCII but `|` (which
-the game's text drawing takes for the start of a code; it becomes `?`, on
-the host and again on each client). The host alone sends the line on
+afresh), its text checked as UTF-8 and cut to at most 63 bytes at a character
+boundary. Invalid bytes, controls and `|` (which starts a text drawing code)
+become `?`, on the host and again on each client. The host alone sends the line on
 (`_distributed_message_chat_down`, reliably, with the sender's absolute
 index and its channel, the line's flags): to every client, a team's line
 only to the machines with a player of the sender's team (to every one in a

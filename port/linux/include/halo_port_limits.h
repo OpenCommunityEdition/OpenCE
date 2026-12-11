@@ -122,7 +122,7 @@ the menus show it before joining it (hosts built before then never set it) */
 A plain 43, 44 or 45 promises no extensions. */
 #define HALO_PORT_ADVERTISED_CAPABILITIES_FLAG 0x08
 #define HALO_PORT_JOIN_UTF8 0x4000
-#define HALO_PORT_CHAT_CAPABILITIES 0
+#define HALO_PORT_CHAT_CAPABILITIES HALO_PORT_JOIN_UTF8
 
 #define HALO_PORT_JOIN_ENEMY_ENTRY 0x8000
 #define HALO_PORT_VEHICLE_CAPABILITIES 0
