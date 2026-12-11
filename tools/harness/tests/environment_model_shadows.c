@@ -17,7 +17,7 @@ static short prepared_sky = NONE;
 static int sun_enabled;
 static short sun_cluster_sky(int cluster){return cluster;}
 static void modern_environment_sun_model(int enabled){sun_enabled=enabled;}
-static int mode, begins, valid, enabled, collected, mask_seen, soft_seen;
+static int mode, map_soft_filter, begins, valid, enabled, collected, mask_seen, soft_seen;
 static float radius=2, expected_radius=3, direction_seen;
 static int setting(void){return mode;}
 static struct object_datum *object_try_and_get(long i){return i>=0 && i<3?objects+i:NULL;}
@@ -54,7 +54,9 @@ int main(int argc,char **argv){
  p.lighting.distant_lights[1].color.blue=1;p.lighting.distant_lights[1].direction.k=1;
  cached_bsp=&p;rasterizer_debug_options.draw_environment_shadows=1;
  modern_shadows_environment_model(&p,0);CHECK(!begins && !enabled,"Off skips GPU setup");
- mode=2;modern_shadows_environment_model(&p,0);CHECK(begins==1 && collected==1 && mask_seen==3 && soft_seen,"both independent distant sources");
+ mode=2;map_soft_filter=2;
+ modern_shadows_environment_model(&p,0);
+ CHECK(begins==1 && collected==1 && mask_seen==3 && soft_seen==2,"both independent distant sources use PCSS");
  CHECK(direction_seen==1,"direction normalized");
  modern_environment_model_clear();p.unique_identifier=1;
  modern_shadows_environment_model(&p,0);CHECK(begins==1 && enabled,"attached weapon reuses current family maps");

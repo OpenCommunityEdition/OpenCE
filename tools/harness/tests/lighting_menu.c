@@ -63,7 +63,7 @@ static void main_goto_main_menu(void) { CHECK(0,"lighting must not reload the fr
 #include "under_test.inc"
 static void check_shadow_rows(void)
 {
-	static const char *names[] = {"op_modern_shadows", "op_shadow_resolution", "op_environment_sun",
+	static const char *names[] = {"op_modern_shadows", "op_shadow_resolution", "op_soft_shadow_filter", "op_environment_sun",
 		"op_environment_distant_sun", "op_sun_colour_tint", "op_sun_shadow_detail_range",
 		"op_near_shadow_filter", "op_fixture_shadows", "op_flashlight_extra_slot", "button_bar"};
 	struct widget_instance list = {0}, rows[NUMBEROF(names)] = {0}, mode = {0}, sun = {0};
@@ -73,16 +73,16 @@ static void check_shadow_rows(void)
 	{
 		rows[i].name = names[i];
 		rows[i].visible = TRUE;
-		rows[i].vertical_offset = i == 9 ? 414 : 73 + 30*i;
+		rows[i].vertical_offset = i == NUMBEROF(names)-1 ? 414 : 73 + 29*i;
 		if (i+1 < NUMBEROF(names)) rows[i].next = &rows[i+1];
 	}
 	rows[0].child = &mode;
 	mode.name = "modern_shadows_spinner";
 	mode.parent = &rows[0];
 	mode.definition_tag_index = 9;
-	rows[2].child = &sun;
+	rows[3].child = &sun;
 	sun.name = "environment_sun_spinner";
-	sun.parent = &rows[2];
+	sun.parent = &rows[3];
 	sun.definition_tag_index = 10;
 	for (m = 0; m < 3; m++)
 	{
@@ -91,23 +91,27 @@ static void check_shadow_rows(void)
 		{
 			int off = toggle == 1, top = 73;
 			sun.parameters.list.selected_index = off;
-			list.focused_child = &rows[4];
-			list.parameters.list.selected_index = 4;
+			list.focused_child = &rows[5];
+			list.parameters.list.selected_index = 5;
 			shadow_rows_show(&list);
-			for (i = 0; i < 9; i++)
+			for (i = 0; i < NUMBEROF(names)-1; i++)
 			{
-				int visible = i < 2 || (m && (i < 3 || i > 5 || !off));
-				CHECK(rows[i].visible == visible, "only sun-dependent controls follow Sun Shadows");
+				int visible = i == 2 ? m == 2 : i < 2 || (m && (i == 3 || i > 6 || !off));
+				CHECK(rows[i].visible == visible, "rows follow pending shadow mode and sun choices");
 				if (visible)
 				{
 					CHECK(rows[i].vertical_offset == top, "visible rows use their normal spacing");
-					top += 30;
+					top += 29;
 				}
 			}
-			i = !m ? 0 : off ? 2 : 4;
+			i = !m ? 0 : off ? 3 : 5;
 			CHECK(list.focused_child == &rows[i] && list.parameters.list.selected_index == i,
 				"hiding the focused option selects its visible parent setting");
-			CHECK(rows[9].visible && rows[9].vertical_offset == 414, "buttons keep their position");
+			CHECK(rows[10].visible && rows[10].vertical_offset == 414, "buttons keep their position");
+			list.focused_child = &rows[2];
+			list.parameters.list.selected_index = 2;
+			shadow_rows_show(&list);
+			CHECK(list.focused_child == &rows[m == 2 ? 2 : 0], "a hidden filter returns focus to Shadow Mode");
 		}
 	}
 	CHECK(writes == writes_before, "switching visible settings preserves saved values");

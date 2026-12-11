@@ -323,8 +323,9 @@ static int environment_resources_for(int projector)
         "if(any(greaterThan(abs(q.xy),vec2(1)))||q.z< -1||q.z>4) discard;\n"
         "vec2 uv=q.xy*.5+.5; float depth=.5-.5*q.z;\n"
         "vec2 gradient=scene_shadow_gradient(normal,frame[0].xyz,frame[1].xyz,-frame[2].xyz);\n"
-        "float shadow=compare_at(uv,depth,gradient);\n"
-        "if(soft!=0){vec2 size=vec2(textureSize(shadow_depth,0)), f=fract(uv*size-0.5), base=uv-f/size;\n"
+        "float shadow;\n"
+        "if(soft!=0) shadow=shadow_environment(shadow_depth,uv,depth,gradient,soft);\n"
+        "else {vec2 size=vec2(textureSize(shadow_depth,0)), f=fract(uv*size-0.5), base=uv-f/size;\n"
         "shadow=mix(mix(compare_at(base,depth+dot(base-uv,gradient),gradient),compare_at(base+vec2(1,0)/size,depth+dot(base+vec2(1,0)/size-uv,gradient),gradient),f.x),\n"
         "mix(compare_at(base+vec2(0,1)/size,depth+dot(base+vec2(0,1)/size-uv,gradient),gradient),compare_at(base+1/size,depth+dot(base+1/size-uv,gradient),gradient),f.x),f.y);}\n"
         "float fade=clamp(1-q.z/4,0,1)*clamp(1+q.z*2,0,1);\n"
@@ -354,9 +355,10 @@ static int environment_resources_for(int projector)
     if (!environment.receiver)
     {
         const char version[] = "#version 330 core\n";
-        char source[sizeof(receiver_fragment)+sizeof(sun_coverage)+sizeof(scene_receiver)];
+        char source[sizeof(receiver_fragment)+sizeof(shadow_filter)+sizeof(sun_coverage)+sizeof(scene_receiver)];
         strcpy(source,version);
         strcat(source,scene_receiver);
+        strcat(source,shadow_filter);
         strcat(source,sun_coverage);
         strcat(source,receiver_fragment+sizeof(version)-1);
         environment.receiver = environment_program(receiver_vertex,source);
