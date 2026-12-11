@@ -16,7 +16,10 @@ def generated(fault=None):
     player_ui = read("source/interface/player_ui.c")
     server = read("source/networking/network_server_manager.c")
     restart = function(session, "pc_menu_restart_game")
-    if fault:
+    setup = function(server, "network_game_server_setup_game_from_playlist")
+    if fault == "reselect-map":
+        setup = mutated(setup, "if (!pc_menu_restart_game_pending(server))", "")
+    elif fault:
         restart = mutated(restart, fault, "")
     code = "\n".join((
         structure(engine, "game_engine_stage"),
@@ -30,18 +33,21 @@ def generated(fault=None):
             "player_ui_game_variant_specified")),
         function(server, "network_game_server_variant_options"),
         restart,
+        function(session, "pc_menu_restart_game_pending"),
+        setup,
         function(session, "pc_menu_new_game_apply"),
     ))
     return (("under_test.inc", code),)
 
 
-@pytest.mark.parametrize("case", ["restart", "map-elsewhere", "gametype-elsewhere", "client", "mcc", "over"])
+@pytest.mark.parametrize("case", ["restart", "map-elsewhere", "gametype-elsewhere", "client", "mcc", "over", "same-name", "ordinary-round"])
 def test_restart(case):
     status, output = run(build("ce_restart_game", generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize("fault, case", [
+    ("reselect-map", "same-name"),
     ("\tgame_engine_override_game_variant(&game->variant);\n", "restart"),
     ("\tgame_engine_override_map_name(game->map.name);\n", "map-elsewhere"),
     ("\tplayer_ui_set_game_variant_options(&game->variant_options);\n", "gametype-elsewhere"),

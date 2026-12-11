@@ -4992,9 +4992,13 @@ static boolean network_game_server_setup_game_from_playlist(
 		network_game_generate_local_machine_name(machine_name);
 		ustrncpy(server->game.name, machine_name, NETWORK_GAME_NAME_LENGTH - 1);
 		server->game.name[NETWORK_GAME_NAME_LENGTH - 1] = L'\0';
-		/* port: by its own name, and its version (port/linux/game/map_share.c) */
-		map_share_level_name_choose(server->game.map.name, sizeof(server->game.map.name));
-		server->game.map.version = (long)cache_files_map_version(server->game.map.name);
+		/* port: a CE restart already has the selected version. Looking up
+		the advertised name again can select a different file with that name. */
+		if (!pc_menu_restart_game_pending(server))
+		{
+			map_share_level_name_choose(server->game.map.name, sizeof(server->game.map.name));
+			server->game.map.version = (long)cache_files_map_version(server->game.map.name);
+		}
 		server->game.minimum_players = 2;
 		server->game.maximum_players = MAXIMUM_NETWORK_PLAYER_COUNT;
 		network_game_server_port_settings_apply(server);

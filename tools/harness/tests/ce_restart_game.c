@@ -1,4 +1,5 @@
 #include "harness.h"
+#include <wchar.h>
 
 #define csmemcpy memcpy
 #define csmemcmp memcmp
@@ -10,6 +11,7 @@ struct game_variant
 	char name[24];
 	short game_engine_index;
 	long score_limit;
+	struct { boolean teams; } universal_variant;
 };
 struct game_variant_options
 {
@@ -18,7 +20,9 @@ struct game_variant_options
 };
 struct network_game
 {
-	struct { char name[128]; } map;
+	struct { char name[128]; long version; } map;
+	wchar_t name[32];
+	short minimum_players, maximum_players, maximum_teams;
 	struct game_variant variant;
 	struct game_variant_options variant_options;
 };
@@ -26,7 +30,19 @@ struct network_game_server { struct network_game game; };
 
 static struct network_game_server server;
 static boolean host, custom_edition = TRUE, mcc, running = TRUE;
-static int ended;
+static int ended, map_lookups;
+enum { MAXIMUM_MACHINE_NAME_LENGTH = 32, NETWORK_GAME_NAME_LENGTH = 32, MAXIMUM_NETWORK_PLAYER_COUNT = 16 };
+#define mcc_ui_network_restart_settings(s) FALSE
+#define network_event(...) ((void)0)
+#define network_game_generate_local_machine_name(s) ((void)0)
+#define ustrncpy(d,s,n) wcsncpy(d,s,n)
+#define network_game_server_port_settings_apply(s) ((void)0)
+#define network_game_server_open_game(s) ((void)0)
+#define error(...) ((void)0)
+/* The ordinary filename resolves to version 11. The selected second copy
+has a hash suffix on disk and advertises the same name with version 22. */
+static void map_share_level_name_choose(char *name, long size) { map_lookups++; }
+static long cache_files_map_version(char const *name) { return 11; }
 static struct
 {
 	struct game_variant multiplayer_variant;
@@ -74,14 +90,6 @@ static void lobby_choose(struct game_variant const *variant, boolean balance)
 	server.game.variant_options = options;
 }
 
-/* the next round, as network_game_server_setup_game_from_playlist sets it up
-after the postgame: from the stage, the options from the menus' gametype */
-static void next_round(void)
-{
-	game_engine_get_current_stage(&server.game.variant, server.game.map.name);
-	network_game_server_variant_options(&server.game.variant, &server.game.variant_options);
-}
-
 int main(int argc, char **argv)
 {
 	char const *case_name = argc == 2 ? argv[1] : "";
@@ -109,6 +117,16 @@ int main(int argc, char **argv)
 		server.game.variant_options.auto_team_balance = TRUE;
 		server.game.variant_options.mode = ctf.game_engine_index;
 	}
+	else CASE("same-name") { lobby_choose(&ctf, TRUE); server.game.map.version = 22; }
+	else CASE("ordinary-round")
+	{
+		lobby_choose(&ctf, TRUE);
+		game_engine_override_game_variant(&server.game.variant);
+		server.game.map.version = 22;
+		CHECK(network_game_server_setup_game_from_playlist(&server), "regular playlist setup failed");
+		CHECK(map_lookups == 1 && server.game.map.version == 11, "ordinary round skipped map selection");
+		return 0;
+	}
 	else CASE("client") { lobby_choose(&ctf, TRUE); host = FALSE; expect_restart = FALSE; }
 	else CASE("mcc") { lobby_choose(&ctf, TRUE); mcc = TRUE; expect_restart = FALSE; }
 	else CASE("over") { lobby_choose(&ctf, TRUE); running = FALSE; expect_restart = FALSE; }
@@ -122,11 +140,12 @@ int main(int argc, char **argv)
 		if (!expect_restart)
 			return 0;
 		host = TRUE;
-		next_round();
+		CHECK(network_game_server_setup_game_from_playlist(&server), "restart setup failed");
 		CHECK(pc_menu_new_game_apply(), "the restart is not applied in the pregame");
 		CHECK(server.game.variant.game_engine_index == expected->game_engine_index,
 			"the next round's game engine is %d, not %d", server.game.variant.game_engine_index,
 			expected->game_engine_index);
+		CHECK(server.game.map.version == before.map.version && !map_lookups, "restart selected another map version");
 		CHECK(!memcmp(&server.game.variant, &before.variant, sizeof(before.variant)), "the gametype changed");
 		CHECK(!strcmp(server.game.map.name, before.map.name), "the next round's map is %s", server.game.map.name);
 		CHECK(server.game.variant_options.auto_team_balance == before.variant_options.auto_team_balance &&

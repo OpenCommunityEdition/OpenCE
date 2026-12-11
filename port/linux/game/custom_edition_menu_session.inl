@@ -107,6 +107,11 @@ boolean pc_menu_restart_game(boolean *widget_deleted)
 	return TRUE;
 }
 
+boolean pc_menu_restart_game_pending(struct network_game_server const *server)
+{
+	return server && ce_new_game.server == server && ce_new_game.restart;
+}
+
 boolean pc_menu_new_game_apply(void)
 {
 	char const *const *names;
