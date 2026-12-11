@@ -5387,7 +5387,8 @@ void game_engine_player_killed(
 			message,
 			killing_player_index);
 	}
-	else
+	/* port: keep the HUD quit message when chat did not show the departure */
+	else if (!network_chat_shows_player_leave(dead_player))
 	{
 		struct data_iterator iterator;
 

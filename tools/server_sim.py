@@ -76,7 +76,7 @@ COMMAND_LINE = 511
 ROTATION_TEXT = 4096
 ENTRY_TEXT = 255
 NOTICE_SIZE = 128
-NETWORK_VERSION = 38
+NETWORK_VERSION = 45
 # the RCON's hello's capabilities, and the status's (server_http.c's server_http_capabilities)
 CAPABILITIES = ["events", "status", "rotation", "settings", "bans", "owner_web", "ban_address", "stop",
                 "event_addresses", "identity", "vpn", "link", "ops"]

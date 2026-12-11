@@ -268,6 +268,14 @@ A client does not join a host of a version outside it: it shows a message
 box that says which of the two is newer, with both versions ("update the
 game" or "ask the host to update"), and stays in the list of games.
 
+Hosts default to version 45. They set bit 3 of the advertisement flags
+even when advertising 43 or 44 for older browsers. Only to such a host
+does a client send 45 with optional feature bits in the join version word
+(bit 14 for UTF-8 chat, bit 15 for enemy vehicle entry). A plain version
+offers neither. A host checks the version before recording the features
+for that connection. Older hosts still receive their advertised version.
+The message sizes and the MCC minimum of 44 stay the same.
+
 A version raised for a change that the version before it still plays with
 (the wire format recorded in `network_format.txt` the same, and nothing
 either side does that the other's game needs to know) keeps

@@ -1239,6 +1239,32 @@ static void chat_player_name_ascii(
 	name[length] = 0;
 }
 
+/* A protocol-44 host may or may not announce departures. Keep the HUD quit
+message unless the same departure was actually shown in the local chat. */
+boolean network_chat_shows_player_leave(
+	struct player_datum const *player)
+{
+	char name[CHAT_NAME_SIZE];
+	char notice[CHAT_TEXT_SIZE];
+	unsigned long now = system_milliseconds();
+	short index;
+
+	if (!chat_network_game() || !chat_shown())
+		return FALSE;
+	chat_player_name_ascii(player, name);
+	snprintf(notice, sizeof(notice), "%s left the game", name);
+	for (index = 0; index < chat_line_count; index++)
+	{
+		struct chat_line const *line = &chat_lines[(chat_newest_line - index + CHAT_MAXIMUM_LINES) % CHAT_MAXIMUM_LINES];
+
+		if (now - line->time >= CHAT_LINE_MILLISECONDS)
+			break;
+		if (line->color == _chat_color_notice && !csstrcmp(line->text, notice))
+			return TRUE;
+	}
+	return FALSE;
+}
+
 /* the newest line, cleared (the oldest gives way) */
 static struct chat_line *chat_new_line(
 	char const *text)
@@ -1568,6 +1594,27 @@ static void chat_host_send(
 		}
 	}
 	while (op && *rest);
+}
+
+void network_chat_player_notice(
+	char const *text,
+	long excluded_machine)
+{
+	struct chat_message message;
+	long machines[MAXIMUM_CHAT_MACHINES];
+	short count = distributed_client_machines(machines, MAXIMUM_CHAT_MACHINES);
+	short index;
+
+	/* The roster uses the same ASCII names as the HUD quit message. */
+	chat_message_new(&message, NONE, (byte)FLAG(_chat_line_notice_bit), text);
+	for (index = 0; index < count; index++)
+	{
+		if (machines[index] != excluded_machine)
+			distributed_send_to_machine_reliably(machines[index], &message,
+				_distributed_message_chat_down, 1, (word)sizeof(message));
+	}
+	if (excluded_machine == NONE || excluded_machine != network_game_client_get_local_machine_index())
+		chat_add_notice(text);
 }
 
 /* (the host) a notice to a client machine; or (NONE) to every one, and
