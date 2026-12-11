@@ -1728,6 +1728,7 @@ struct gl_device
 	/* a pipeline flush every flush_every draws (draw_flush), 0 never */
 	unsigned long flush_every;
 	unsigned long flush_draws;
+	BOOL shadow_compiler_requested;
 #endif
 
 	unsigned long frame;
@@ -4841,7 +4842,7 @@ static GLuint fragment_source_get(char *source)
 	return shader;
 }
 
-static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
+static GLuint fragment_shader_get(struct nv2a_pixel_shader_key *key)
 {
 	/* consecutive draws mostly use one of a few pixel shaders (an object's
 	parts take turns) */
@@ -4853,6 +4854,11 @@ static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
 	struct fragment_entry *entry;
 	char *source;
 
+#ifndef HALO_GLES
+	/* Map preparation and drawing must select the same filter, including
+	   when a failed shadow program falls back to ordinary lighting. */
+	key->hard_model_shadow = (key->modern_shadow == 3 || key->modern_shadow == 5) && modern_shadows_hard_enabled();
+#endif
 	for (index = 0; index < RECENT_FRAGMENT_COUNT; index++)
 	{
 		if (recent[index] && words_equal(&recent[index]->key, key, sizeof(*key)))
@@ -5161,6 +5167,8 @@ static void finish_shadow_programs(void)
 	unsigned first, i;
 	PFNGLMAXSHADERCOMPILERTHREADSARBPROC threads = NULL;
 	GLint previous_threads = 0;
+	BOOL restore_threads = FALSE;
+	if (!shadow_pair_count) return;
 	if (SDL_GL_ExtensionSupported("GL_ARB_parallel_shader_compile"))
 		threads = (PFNGLMAXSHADERCOMPILERTHREADSARBPROC)SDL_GL_GetProcAddress("glMaxShaderCompilerThreadsARB");
 	else if (SDL_GL_ExtensionSupported("GL_KHR_parallel_shader_compile"))
@@ -5168,7 +5176,11 @@ static void finish_shadow_programs(void)
 	if (threads)
 	{
 		glGetIntegerv(GL_MAX_SHADER_COMPILER_THREADS_ARB, &previous_threads);
-		threads(~0u);
+		/* Some drivers report the maximum before the first request but
+		   compile slowly without it. Repeating it can stall for 200 ms. */
+		restore_threads = (GLuint)previous_threads != ~0u;
+		if (restore_threads || !device.shadow_compiler_requested) threads(~0u);
+		device.shadow_compiler_requested = !restore_threads;
 	}
 	/* Keep the driver busy without submitting the whole map's shaders at once. */
 	for (first = 0; first < shadow_pair_count; first += 8)
@@ -5217,7 +5229,7 @@ static void finish_shadow_programs(void)
 			entry->shadow_draw_prepared = TRUE;
 		}
 	}
-	if (threads) threads((GLuint)previous_threads);
+	if (restore_threads) threads((GLuint)previous_threads);
 	free(shadow_pairs);
 	shadow_pairs = NULL;
 	shadow_pair_count = shadow_pair_capacity = 0;

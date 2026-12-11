@@ -788,6 +788,7 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 	if (key->source_blend)
 		xgpu_text_append(&text, "uniform vec4 blend_constant;\n");
 #ifndef HALO_GLES
+	if (key->hard_model_shadow) xgpu_text_append(&text, "#define HARD_MODEL_SHADOWS\n");
 	if (key->modern_shadow && key->modern_shadow != 4) modern_shadow_emit(&text);
 	if (key->modern_shadow == 4 || key->modern_shadow == 5) modern_spot_emit(&text);
 	if (key->modern_shadow == 4) xgpu_text_append(&text,"in vec3 beamWorldPosition;\n");
