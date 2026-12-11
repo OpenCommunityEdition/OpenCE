@@ -1141,6 +1141,12 @@ game starts with no lines. A line has 63 characters at most, letters,
 numbers and punctuation but `|` only (ASCII; `|` becomes `?`). `debug.txt`
 gets every line.
 
+In a game in progress the host announces when another player finishes
+loading or leaves, including after a disconnect. Players already present
+at the start of a round enter together without join notices. With chat
+hidden, joins are silent and departures use the usual HUD quit message.
+Important host notices, such as the message of the day, still appear in red.
+
 Streamer mode (refer to "Streamer mode") hides offensive words in the
 chat's lines and players' names as it does in all the text the game draws:
 only on your screen, never in what is sent, and never in the line you are

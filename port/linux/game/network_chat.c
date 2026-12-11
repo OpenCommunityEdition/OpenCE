@@ -1022,7 +1022,7 @@ static short chat_config_flags(
 	return chat_config.known ? chat_config.flags : NONE;
 }
 
-static void chat_send_to_clients(void *message, byte type, word size);
+static void chat_send_to_clients(void *message, byte type, word size, long excluded_machine);
 
 static void chat_send_config(
 	long machine_index,
@@ -1043,7 +1043,7 @@ static void chat_send_config(
 		message.config.pad[0] = (byte)host_machine;
 	}
 	if (machine_index == NONE)
-		chat_send_to_clients(&message, _distributed_message_chat_config, (word)sizeof(message));
+		chat_send_to_clients(&message, _distributed_message_chat_config, (word)sizeof(message), NONE);
 	else
 		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_chat_config, 1,
 			(word)sizeof(message));
@@ -1439,18 +1439,22 @@ static void chat_message_new(
 	csstrncpy(message->line.text, text, CHAT_TEXT_SIZE - 1);
 }
 
-/* (the host) a message of one entry sent to every client machine, reliably */
+/* (the host) a reliable message of one entry, optionally skipping its subject */
 static void chat_send_to_clients(
 	void *message,
 	byte type,
-	word size)
+	word size,
+	long excluded_machine)
 {
 	long machine_indices[MAXIMUM_CHAT_MACHINES];
 	short count = distributed_client_machines(machine_indices, MAXIMUM_CHAT_MACHINES);
 	short index;
 
 	for (index = 0; index < count; index++)
-		distributed_send_to_machine_reliably(machine_indices[index], message, type, 1, size);
+	{
+		if (machine_indices[index] != excluded_machine)
+			distributed_send_to_machine_reliably(machine_indices[index], message, type, 1, size);
+	}
 }
 
 /* whether a name claims to be an OP's: "[op]" in it, in either case */
@@ -1596,6 +1600,18 @@ static void chat_host_send(
 	while (op && *rest);
 }
 
+void network_chat_broadcast_notice(
+	char const *text,
+	long excluded_machine)
+{
+	struct chat_message message;
+
+	chat_message_new(&message, NONE, (byte)FLAG(_chat_line_notice_bit), text);
+	chat_send_to_clients(&message, _distributed_message_chat_down, (word)sizeof(message), excluded_machine);
+	if (excluded_machine == NONE || excluded_machine != network_game_client_get_local_machine_index())
+		chat_add_notice(text);
+}
+
 /* (the host) a notice to a client machine; or (NONE) to every one, and
 shown here */
 static void chat_host_notice(
@@ -1604,15 +1620,14 @@ static void chat_host_notice(
 {
 	struct chat_message message;
 
-	chat_message_new(&message, NONE, (byte)FLAG(_chat_line_notice_bit), text);
-	if (machine_index != NONE)
+	if (machine_index == NONE)
 	{
-		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_chat_down, 1,
-			(word)sizeof(message));
+		network_chat_broadcast_notice(text, NONE);
 		return;
 	}
-	chat_send_to_clients(&message, _distributed_message_chat_down, (word)sizeof(message));
-	chat_add_notice(text);
+	chat_message_new(&message, NONE, (byte)FLAG(_chat_line_notice_bit), text);
+	distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_chat_down, 1,
+		(word)sizeof(message));
 }
 
 /* (the host) a player's name muted for everyone, their lines and their

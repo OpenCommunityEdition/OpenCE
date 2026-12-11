@@ -56,11 +56,6 @@ static short distributed_client_machines(long *out, short size)
 	out[1] = 1;
 	return 2;
 }
-static void distributed_send_notice_to_machine(long machine, const char *text)
-{
-	notices[machine == NONE ? 0 : machine]++;
-	snprintf(last_notice, sizeof(last_notice), "%s", text);
-}
 static boolean network_game_add_player(struct network_game *game, struct network_player *p)
 {
 	p->player_list_index = game->player_count++;
@@ -97,6 +92,36 @@ static boolean shown;
 #define chat_shown() shown
 #define chat_player_name_ascii(player,out) strcpy(out, (player)->name)
 #define csstrcmp strcmp
+#define csstrlen strlen
+#define csstrncpy strncpy
+#define csmemset memset
+#define MAXIMUM_CHAT_MACHINES MAXIMUM_NETWORK_MACHINE_COUNT
+struct distributed_message_header { long unused; };
+#include "packet.inc"
+enum { _distributed_message_chat_down, _game_connection_network_client };
+static long viewing_machine, terminal_lines;
+#define game_connection() _game_connection_network_client
+#define distributed_player_to_byte(index) ((byte)(index))
+#define distributed_player_from_byte(index) NONE
+#define chat_add_line(...) abort()
+#define terminal_printf(color,format,text) ((void)(text), terminal_lines++)
+static void chat_add_notice(const char *text)
+{
+	notices[viewing_machine]++;
+	snprintf(last_notice, sizeof(last_notice), "%s", text);
+	chat_lines[0].color = _chat_color_notice;
+	snprintf(chat_lines[0].text, sizeof(chat_lines[0].text), "%s", text);
+	chat_line_count = 1;
+}
+void network_chat_handle_down(const void *entries, boolean from_stream);
+static void distributed_send_to_machine_reliably(long machine, void *data, byte type, short count, unsigned short size)
+{
+	struct chat_message *message = data;
+	CHECK(type == _distributed_message_chat_down && count == 1 && size == sizeof(*message), "wrong notice packet");
+	viewing_machine = machine;
+	network_chat_handle_down(&message->line, TRUE);
+	viewing_machine = 0;
+}
 
 typedef unsigned short word;
 struct transport_address { long address; };
@@ -154,6 +179,19 @@ int main(int argc, char **argv)
 	host.game.machines[1].machine_index = machine->machine_index = 1;
 	machine->flags = FLAG(_network_client_machine_started_late_bit);
 	host.state = _network_game_server_state_ingame;
+	CASE("hidden-notices")
+	{
+		struct player_datum player = {"Alice"};
+		shown = FALSE;
+		network_game_server_add_player_to_game(&host, machine, &alice);
+		network_game_server_late_joiner_loaded(&host, machine);
+		network_game_remove_machine(&host.game, &host.game.machines[1]);
+		CHECK(notices[0] == 2 && notices[2] == 2 && !terminal_lines, "routine notice reached the terminal");
+		CHECK(!network_chat_shows_player_leave(&player), "hidden chat suppressed the HUD quit");
+		network_chat_host_notice("Server restarting");
+		CHECK(terminal_lines == 1, "important host notice lost its fallback");
+		return 0;
+	}
 	CASE("map-change")
 	{
 		host.state = _network_game_server_state_pregame;

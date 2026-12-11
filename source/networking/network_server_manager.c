@@ -475,7 +475,7 @@ symbols in this file:
 #include "mcc_load_network.h" /* port: bounded MCC conversion progress */
 #include "mcc_share.h" /* port: port/linux/game/mcc_share.c */
 #include "network_link.h" /* port: port/linux/game/network_link.c */
-#include "network_distributed.h" /* port: the host's notices */
+#include "network_chat.h" /* port: port/linux/game/network_chat.c */
 #include "saved games/player_profile.h"
 #include "text/unicode.h"
 
@@ -974,8 +974,6 @@ void network_game_server_player_presence(
 	boolean joined)
 {
 	struct network_game_server *server = global_network_game_server_get();
-	long machines[MAXIMUM_NETWORK_MACHINE_COUNT];
-	short count, index;
 	char name[NETWORK_GAME_SERVER_NAME_TEXT_SIZE];
 	char notice[64];
 
@@ -986,14 +984,7 @@ void network_game_server_player_presence(
 
 	network_game_server_player_name_text(player, name, sizeof(name));
 	snprintf(notice, sizeof(notice), "%s %s the game", name, joined ? "joined" : "left");
-	count = distributed_client_machines(machines, NUMBEROF(machines));
-	for (index = 0; index < count; index++)
-	{
-		if (!joined || machines[index] != player->machine_index)
-			distributed_send_notice_to_machine(machines[index], notice);
-	}
-	if (!joined || player->machine_index != network_game_client_get_local_machine_index())
-		distributed_send_notice_to_machine(NONE, notice);
+	network_chat_broadcast_notice(notice, joined ? player->machine_index : NONE);
 }
 
 /* port: whether a player's name (in ASCII) begins with the text, in either

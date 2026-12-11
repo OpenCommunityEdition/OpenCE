@@ -44,6 +44,10 @@ its own too, shown only where the chat is shown (display.text_chat), as the
 host's chat notices are: the game's announcements (Infection's, the
 multi-kills') */
 void network_chat_host_say(char const *text);
+/* a chat line from the host, to everyone except the named machine (NONE for everyone) */
+void network_chat_broadcast_notice(char const *text, long excluded_machine);
+struct player_datum;
+boolean network_chat_shows_player_leave(struct player_datum const *player);
 /* ... sent past this machine's own checks of the host's settings, as a
 changed build could send it, for the host to refuse (network_test.c) */
 void network_chat_say_unchecked(short channel, char const *text);
