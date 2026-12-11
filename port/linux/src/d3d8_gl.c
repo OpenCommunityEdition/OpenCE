@@ -4841,7 +4841,7 @@ static GLuint fragment_source_get(char *source)
 	return shader;
 }
 
-static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
+static GLuint fragment_shader_get(struct nv2a_pixel_shader_key *key)
 {
 	/* consecutive draws mostly use one of a few pixel shaders (an object's
 	parts take turns) */
@@ -4853,6 +4853,11 @@ static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
 	struct fragment_entry *entry;
 	char *source;
 
+#ifndef HALO_GLES
+	/* Map preparation and drawing must select the same filter, including
+	   when a failed shadow program falls back to ordinary lighting. */
+	key->hard_model_shadow = (key->modern_shadow == 3 || key->modern_shadow == 5) && modern_shadows_hard_enabled();
+#endif
 	for (index = 0; index < RECENT_FRAGMENT_COUNT; index++)
 	{
 		if (recent[index] && words_equal(&recent[index]->key, key, sizeof(*key)))

@@ -4,7 +4,12 @@
    call with slot 2 and reject even an unreachable spot_crops[2] access. */
 static const char spot_shader[] =
 "uniform sampler2DArray spot_maps; uniform mat4 spot_frames[3],spot_camera,spot_projection;\n"
-"uniform vec4 spot_colors[3],spot_origins[3],spot_viewport; uniform int spot_mask,spot_soft,spot_flash_slots,spot_reversed;\n"
+"uniform vec4 spot_colors[3],spot_origins[3],spot_viewport; uniform int spot_mask,spot_flash_slots,spot_reversed;\n"
+"#ifdef HARD_MODEL_SHADOWS\n"
+"const int spot_soft=0;\n"
+"#else\n"
+"uniform int spot_soft;\n"
+"#endif\n"
 "uniform vec4 spot_crops[2];\n"
 "float spot_depth(int layer,vec2 uv,float depth,vec2 grad,bool combine,bool baked){\n"
 "ivec3 size=textureSize(spot_maps,0);vec2 pos=uv*vec2(size.xy);ivec2 base=ivec2(floor(pos-float(spot_soft)*.5));vec2 f=fract(pos-.5);float result=0.;\n"

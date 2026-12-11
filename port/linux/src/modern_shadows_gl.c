@@ -625,7 +625,12 @@ void modern_shadow_emit(struct xgpu_text *text)
 		"uniform sampler2D modern_environment_depth0, modern_environment_depth1;\n"
 		"uniform mat4 modern_environment_frames[2];\n"
 		"uniform float modern_environment_radius;\n"
-		"uniform int modern_environment_mask, modern_environment_soft;\n"
+		"uniform int modern_environment_mask;\n"
+		"#ifdef HARD_MODEL_SHADOWS\n"
+		"const int modern_environment_soft=0, modern_soft=0;\n"
+		"#else\n"
+		"uniform int modern_environment_soft, modern_soft;\n"
+		"#endif\n"
 		"float modern_environment_compare(sampler2D map, vec2 uv, float depth, vec2 gradient) {\n"
 		" ivec2 size=textureSize(map,0), coord=ivec2(floor(uv*vec2(size)));\n"
 		" if(any(lessThan(coord,ivec2(0)))||any(greaterThanEqual(coord,size))) return 1.0;\n"
@@ -655,7 +660,7 @@ void modern_shadow_emit(struct xgpu_text *text)
 
 	xgpu_text_append(text,
 		"uniform samplerCube modern_depth, modern_depth_other; uniform vec4 modern_light, modern_light_other;\n"
-		"uniform vec2 modern_slots; uniform int modern_soft; uniform float modern_extent;\n"
+		"uniform vec2 modern_slots; uniform float modern_extent;\n"
 		/* Compare at the sampled texel's ray on the receiver plane. A fixed
 		   depth offset either stripes grazing surfaces or detaches shadows. */
 		"float modern_compare(samplerCube depth, float radius, vec3 sample_direction, vec3 receiver, vec3 normal) {\n"
