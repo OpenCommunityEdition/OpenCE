@@ -320,6 +320,7 @@ static void render_window(
 
 	profile_render_window_start(TRUE);
 	render.scene_index++;
+	render.first_person_legs_unit_index = NONE; /* port: a new view, including mirrors and split screen */
 	memset(&parameters, 0, sizeof(parameters));
 
 	render.local_player_index = local_player_index;

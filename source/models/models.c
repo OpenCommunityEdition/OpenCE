@@ -1266,6 +1266,10 @@ void render_model(
 		SET_FLAG(model_parameters.geometry_flags, _rasterizer_geometry_atmospheric_fog_but_no_planar_fog_bit, TEST_FLAG(flags, _render_model_no_planar_fog_bit));
 		SET_FLAG(model_parameters.geometry_flags, _rasterizer_geometry_first_person_bit, TEST_FLAG(flags, _render_model_first_person_bit));
 
+		/* port: only a depth-writing draw of these legs can hide a casing. */
+		SET_FLAG(model_parameters.geometry_flags, _rasterizer_geometry_first_person_legs_bit,
+			TEST_FLAG(flags, _render_model_first_person_legs_bit));
+
 		if (TEST_FLAG(flags, _render_model_shadow_bit))
 		{
 			rasterizer_environment_shadow_model_begin(&model_parameters);
