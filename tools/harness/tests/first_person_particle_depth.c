@@ -15,6 +15,10 @@ static struct point_physics_definition physics_tag;
 #define particle_definition_get(i) (&particle_tag)
 #define point_physics_definition_get(i) (&physics_tag)
 
+struct vertex_buffer { long count; };
+static struct { unsigned long geometry_flags; long unique_identifier; } parameters, *local_parameters = &parameters;
+static struct { long first_person_legs_unit_index; } render;
+
 struct shader { struct { int type; } base; };
 struct transparent_geometry_group { unsigned long geometry_flags; struct shader *shader; };
 static struct transparent_geometry_group transparent_geometry_groups[3];
@@ -51,6 +55,22 @@ int main(void)
 	byte weapon = FLAG(_build_sprites_first_person_bit);
 	byte casing = weapon | FLAG(_build_sprites_world_depth_bit);
 
+	struct vertex_buffer vertices = {12};
+
+	render.first_person_legs_unit_index = NONE;
+	parameters.unique_identifier = 17;
+	rasterizer_model_record_leg_depth(TRUE, 4, &vertices);
+	CHECK(render.first_person_legs_unit_index == NONE, "another model supplied leg depth");
+	parameters.geometry_flags = FLAG(_rasterizer_geometry_first_person_legs_bit);
+	rasterizer_model_record_leg_depth(FALSE, 4, &vertices);
+	rasterizer_model_record_leg_depth(TRUE, 0, &vertices);
+	rasterizer_model_record_leg_depth(TRUE, 4, NULL);
+	vertices.count = 0;
+	rasterizer_model_record_leg_depth(TRUE, 4, &vertices);
+	CHECK(render.first_person_legs_unit_index == NONE, "empty or non-depth-writing part counted");
+	vertices.count = 12;
+	rasterizer_model_record_leg_depth(TRUE, 4, &vertices);
+	CHECK(render.first_person_legs_unit_index == 17, "solid posed body did not count");
 	physics_tag.flags = FLAG(_point_physics_structure_collisions_bit);
 	CHECK(render_particle_sprite_flags(&p, TRUE, TRUE) == casing, "detached casing");
 	CHECK(render_particle_sprite_flags(&p, TRUE, FALSE) == weapon, "no submitted body");

@@ -441,11 +441,6 @@ static void render_model_parts(
 										part->triangle_buffer.count,
 										&part->vertex_buffer,
 										NONE);
-									/* port: a rejected pose, an empty LOD or a transparent-only
-									body supplies no solid depth for ejected particles. */
-									if (TEST_FLAG(flags, _render_model_first_person_legs_bit) &&
-										part->triangle_buffer.count > 0 && part->vertex_buffer.count > 0)
-										render.first_person_legs_unit_index = object_index;
 									rasterizer_debug_model_vertices(object_index, skinning, part);
 								}
 							}
@@ -1270,6 +1265,10 @@ void render_model(
 		}
 		SET_FLAG(model_parameters.geometry_flags, _rasterizer_geometry_atmospheric_fog_but_no_planar_fog_bit, TEST_FLAG(flags, _render_model_no_planar_fog_bit));
 		SET_FLAG(model_parameters.geometry_flags, _rasterizer_geometry_first_person_bit, TEST_FLAG(flags, _render_model_first_person_bit));
+
+		/* port: only a depth-writing draw of these legs can hide a casing. */
+		SET_FLAG(model_parameters.geometry_flags, _rasterizer_geometry_first_person_legs_bit,
+			TEST_FLAG(flags, _render_model_first_person_legs_bit));
 
 		if (TEST_FLAG(flags, _render_model_shadow_bit))
 		{

@@ -13,7 +13,9 @@ def test_first_person_particle_depth():
     flags = "\n".join((enum_with(read("source/render/render_sprite.h"), "_build_sprites_screen_space_bit"),
                        enum_with(sprites, "_rasterizer_geometry_viewspace_bit"),
                        enum_with(read("source/rasterizer/rasterizer.h"), "_rasterizer_geometry_weapon_projection_bit")))
-    code = "\n".join((function(particles, "render_particle_sprite_flags"),
+    models = read("source/rasterizer/xbox/rasterizer_xbox_models.c")
+    code = "\n".join((function(models, "rasterizer_model_record_leg_depth"),
+                      function(particles, "render_particle_sprite_flags"),
                       function(sprites, "sprite_geometry_flags"),
                       function(queue, "rasterizer_transparent_geometry_draw")))
     status, output = run(build("first_person_particle_depth", (("flags.inc", flags), ("under_test.inc", code))), "")
