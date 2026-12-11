@@ -984,7 +984,7 @@ void network_game_server_player_presence(
 
 	network_game_server_player_name_text(player, name, sizeof(name));
 	snprintf(notice, sizeof(notice), "%s %s the game", name, joined ? "joined" : "left");
-	network_chat_broadcast_notice(notice, joined ? player->machine_index : NONE);
+	network_chat_player_notice(notice, joined ? player->machine_index : NONE);
 }
 
 /* port: whether a player's name (in ASCII) begins with the text, in either

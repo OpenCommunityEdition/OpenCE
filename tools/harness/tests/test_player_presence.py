@@ -13,8 +13,8 @@ def generated():
     game = read("source/networking/network_game_manager.c")
     chat = read("port/linux/game/network_chat.c")
     functions = [
-        (chat, "chat_text_clean"), (chat, "chat_message_new"), (chat, "chat_send_to_clients"),
-        (chat, "network_chat_broadcast_notice"), (chat, "network_chat_handle_down"),
+        (chat, "chat_text_clean"), (chat, "chat_message_new"),
+        (chat, "network_chat_player_notice"), (chat, "network_chat_handle_down"),
         (chat, "network_chat_host_notice"),
         (game, "network_player_is_valid"), (game, "network_game_player_is_valid"),
         (game, "network_game_invalidate_player"),

@@ -1022,7 +1022,7 @@ static short chat_config_flags(
 	return chat_config.known ? chat_config.flags : NONE;
 }
 
-static void chat_send_to_clients(void *message, byte type, word size, long excluded_machine);
+static void chat_send_to_clients(void *message, byte type, word size);
 
 static void chat_send_config(
 	long machine_index,
@@ -1043,7 +1043,7 @@ static void chat_send_config(
 		message.config.pad[0] = (byte)host_machine;
 	}
 	if (machine_index == NONE)
-		chat_send_to_clients(&message, _distributed_message_chat_config, (word)sizeof(message), NONE);
+		chat_send_to_clients(&message, _distributed_message_chat_config, (word)sizeof(message));
 	else
 		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_chat_config, 1,
 			(word)sizeof(message));
@@ -1439,22 +1439,18 @@ static void chat_message_new(
 	csstrncpy(message->line.text, text, CHAT_TEXT_SIZE - 1);
 }
 
-/* (the host) a reliable message of one entry, optionally skipping its subject */
+/* (the host) a message of one entry sent to every client machine, reliably */
 static void chat_send_to_clients(
 	void *message,
 	byte type,
-	word size,
-	long excluded_machine)
+	word size)
 {
 	long machine_indices[MAXIMUM_CHAT_MACHINES];
 	short count = distributed_client_machines(machine_indices, MAXIMUM_CHAT_MACHINES);
 	short index;
 
 	for (index = 0; index < count; index++)
-	{
-		if (machine_indices[index] != excluded_machine)
-			distributed_send_to_machine_reliably(machine_indices[index], message, type, 1, size);
-	}
+		distributed_send_to_machine_reliably(machine_indices[index], message, type, 1, size);
 }
 
 /* whether a name claims to be an OP's: "[op]" in it, in either case */
@@ -1600,14 +1596,23 @@ static void chat_host_send(
 	while (op && *rest);
 }
 
-void network_chat_broadcast_notice(
+void network_chat_player_notice(
 	char const *text,
 	long excluded_machine)
 {
 	struct chat_message message;
+	long machines[MAXIMUM_CHAT_MACHINES];
+	short count = distributed_client_machines(machines, MAXIMUM_CHAT_MACHINES);
+	short index;
 
+	/* The roster uses the same ASCII names as the HUD quit message. */
 	chat_message_new(&message, NONE, (byte)FLAG(_chat_line_notice_bit), text);
-	chat_send_to_clients(&message, _distributed_message_chat_down, (word)sizeof(message), excluded_machine);
+	for (index = 0; index < count; index++)
+	{
+		if (machines[index] != excluded_machine)
+			distributed_send_to_machine_reliably(machines[index], &message,
+				_distributed_message_chat_down, 1, (word)sizeof(message));
+	}
 	if (excluded_machine == NONE || excluded_machine != network_game_client_get_local_machine_index())
 		chat_add_notice(text);
 }
@@ -1620,14 +1625,15 @@ static void chat_host_notice(
 {
 	struct chat_message message;
 
-	if (machine_index == NONE)
+	chat_message_new(&message, NONE, (byte)FLAG(_chat_line_notice_bit), text);
+	if (machine_index != NONE)
 	{
-		network_chat_broadcast_notice(text, NONE);
+		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_chat_down, 1,
+			(word)sizeof(message));
 		return;
 	}
-	chat_message_new(&message, NONE, (byte)FLAG(_chat_line_notice_bit), text);
-	distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_chat_down, 1,
-		(word)sizeof(message));
+	chat_send_to_clients(&message, _distributed_message_chat_down, (word)sizeof(message));
+	chat_add_notice(text);
 }
 
 /* (the host) a player's name muted for everyone, their lines and their
