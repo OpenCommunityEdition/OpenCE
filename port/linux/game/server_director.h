@@ -136,6 +136,25 @@ succeeded */
 char *server_commands_run(char const *line, int role, int origin, boolean *succeeded);
 /* the role of the command being run (the owner's when none runs) */
 int server_commands_role(void);
+/* whether a machine has a player who said an OP's code (ops.txt) since it
+joined, and is still in the game: no vote kicks the machine. FALSE but on a
+dedicated server */
+boolean server_commands_machine_is_op(long machine_index);
+/* whether this controller is signed in as an OP: their commands and the tag on
+their lines, not another's on the machine */
+boolean server_commands_player_is_op(long machine_index, long controller_index);
+/* Forget grants and queued commands when a player leaves or a connection slot changes hands. */
+void server_commands_player_left(long machine_index, long controller_index);
+void server_commands_clear_machine(long machine_index);
+/* (network_chat.c) a line a machine's player said: TRUE if it
+is "!op <code>", the player made that OP if it is right, and not said */
+boolean server_commands_op_login(long machine_index, long controller_index, char const *name, char const *text);
+/* (network_chat.c) a line a machine's player said: TRUE if it is an OP's
+command (!kick, !ban, !mute, !unmute, !next, !map), kept for
+server_commands_op_update and not said */
+boolean server_commands_op_chat(long machine_index, long controller_index, char const *name, char const *text);
+/* each frame of the director: the OPs' commands run */
+void server_commands_op_update(void);
 
 /* ---------- the game's events (server_status.c; nothing but on a dedicated
 server) */

@@ -108,4 +108,24 @@ int halo_chat_system_keyboard_lost(void);
 last call (up positive): they scroll the lines, not the weapons */
 int halo_chat_wheel_steps(void);
 
+#ifdef HALO_WINDOWS
+enum halo_chat_ime_action
+{
+	_chat_ime_text,
+	_chat_ime_cancel,
+	_chat_ime_submit,
+	_chat_ime_channel,
+	_chat_ime_delete,
+	_chat_ime_older,
+	_chat_ime_newer,
+	_chat_ime_paste,
+};
+
+/* SDL text and editing keys share a queue so rapid typing and deletion
+reach the line in the same order. The preview belongs to the input method. */
+int platform_chat_ime_set(int show);
+int platform_chat_ime_next(enum halo_chat_ime_action *action, char *text, int size);
+void platform_chat_ime_preview(char *text, int size);
+#endif
+
 #endif

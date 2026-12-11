@@ -229,6 +229,22 @@ void build_sprites_begin(
 	return;
 }
 
+/* port: the weapon lens positions first-person sprites. A free casing
+can use that lens in the world pass, where solid legs have written depth. */
+static unsigned long sprite_geometry_flags(unsigned long flags)
+{
+	unsigned long geometry = FLAG(_rasterizer_geometry_viewspace_bit);
+
+	if (TEST_FLAG(flags, _build_sprites_first_person_bit))
+	{
+		if (TEST_FLAG(flags, _build_sprites_world_depth_bit))
+			geometry |= FLAG(_rasterizer_geometry_weapon_projection_bit);
+		else
+			geometry |= FLAG(_rasterizer_geometry_first_person_bit);
+	}
+	return geometry;
+}
+
 void build_sprites_end(
 	struct build_sprite_data *data)
 {
@@ -267,12 +283,6 @@ void build_sprites_end(
 			}
 			else
 			{
-				unsigned long geometry_flags = FLAG(_rasterizer_geometry_viewspace_bit);
-
-				SET_FLAG(
-					geometry_flags,
-					_rasterizer_geometry_first_person_bit,
-					TEST_FLAG(data->flags, _build_sprites_first_person_bit));
 				rasterizer_dynamic_unlit_geometry_draw(
 					(struct shader const *)data->shader,
 					group->bitmap,
@@ -281,7 +291,7 @@ void build_sprites_end(
 					group->vertex_buffer_index,
 					2 * group->sprite_count,
 					&data->centroid,
-					geometry_flags);
+					sprite_geometry_flags(data->flags));
 			}
 			rasterizer_dynamic_vertices_delete(group->vertex_buffer_index);
 		}

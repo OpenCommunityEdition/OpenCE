@@ -32,9 +32,11 @@ static GLuint shader_deferred(int kind, const char *source, const char *label)
 { requests++; return fail_compile && source[0]=='1' ? 0 : requests; }
 static BOOL per_pixel_lighting(void) { return pp; }
 static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key);
-static struct program_entry *program_get(GLuint vs, GLuint fs, BOOL optional, BOOL modern)
+struct shadow_program_pair;
+static struct program_entry *program_get(GLuint vs, GLuint fs, BOOL optional, BOOL modern, struct shadow_program_pair *pending)
 {
  static struct program_entry entries[64];
+ CHECK(!pending, "gameplay draw entered loading");
  last_optional = optional;
  if (modern) { shadow_attempts++; if (fail_shadow) return NULL; }
  if (!vs || (fail_link && last_lit && optional)) return NULL;

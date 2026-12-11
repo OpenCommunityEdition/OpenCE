@@ -118,13 +118,13 @@ int main(void)
         muzzle_lighting_projectile_created(17, 42);
         if (muzzle_lighting_shadow_caster(17, 42, &excluded_shooter, &collision_owner) != NONE ||
             excluded_shooter != NONE || collision_owner != NONE) return 6;
-        grenade.grounded = grenade.exclude_emitter = 1;
+        grenade.exclude_emitter = 1;
         grenade.excluded_wielder = grenade.emitter_object = grenade.casing = grenade.stuck_host = 42;
         if (muzzle_lighting_vehicle_occlusion(17) || plasma_lighting_vehicle_occlusion(17, NULL) ||
             object_emitter_lighting_vehicle_occlusion(17) ||
             object_emitter_lighting_occlusion_ignore(17) != NONE ||
             object_emitter_lighting_shadow_owner(17, &grenade) != NONE || grenade.exclude_emitter ||
-            plasma_lighting_shadow_owner(17, &grenade) != NONE || grenade.grounded || grenade.excluded_wielder != NONE || grenade.stuck_host != NONE || grenade.casing != NONE || grenade.emitter_object != NONE ||
+            plasma_lighting_shadow_owner(17, &grenade) != NONE || grenade.excluded_wielder != NONE || grenade.stuck_host != NONE || grenade.casing != NONE || grenade.emitter_object != NONE ||
             object_emitter_lighting_cone(1, axis, origin, &radius) || radius != 2.5f) return 6;
         plasma_lighting_frame_end(); muzzle_lighting_frame_end(); projectile_lighting_frame_end();
         object_emitter_lighting_frame_end(); shield_glow_frame_end();
@@ -146,16 +146,22 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
     spec = port_settings.SCREENS['video_settings/dynamic_lighting']
     category = next(row for row in port_settings.SCREENS['video_settings/graphics']['categories']
                     if row[1] == 'video_settings/dynamic_lighting')
-    assert category[3] == 'desktop web'
+    assert len(category) == 3
     shadow_rows = port_settings.SCREENS['video_settings/shadows']['rows']
     assert shadow_rows[1][1] == 'display.shadow_resolution' and shadow_rows[1][4] is None
     assert shadow_rows[1][2][-1] == ('4096', '4096')
+    assert shadow_rows[2][:3] == ('SOFT SHADOW FILTER:', 'display.soft_shadow_filter', [('FAST', 'fast'), ('PCSS', 'pcss')])
+    assert shadow_rows[2][4] == 'desktop' and shadow_rows[3][1] == 'display.environment_sun'
     sun = next(i for i, row in enumerate(shadow_rows) if row[1] == 'display.environment_distant_sun')
     tint = shadow_rows[sun + 1]
     assert tint[:3] == ('SUN COLOUR TINT:', 'display.sun_colour_tint', port_settings.ON_OFF)
     assert tint[4] == 'desktop'
     assert re.search(r'\{ "display\.sun_colour_tint", _config_boolean, "true", [^\n]*_platform_desktop,', config)
     for _, setting, _, _, platform in [*spec['rows'], shadow_rows[0]]:
+        if setting == 'display.bloom':
+            assert platform is None
+            assert re.search(r'\{ "display\.bloom", _config_string, "\\"off\\"", [^\n]*_platform_all,', config)
+            continue
         assert platform == ('desktop' if setting == 'display.modern_shadows' else 'desktop web')
         groups = {
             'lighting.weapon_glow': ['display.weapon_glow', 'display.fuel_rod_lighting',
@@ -176,10 +182,20 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
             visible_on = set()
             for child in widgets.iter('child'):
                 if child.get('widget', '').endswith('/op_dynamic_lighting'):
-                    visible_on.update(child.get('platform', '').split())
+                    visible_on.update(child.get('platform', 'desktop android web').split())
             if name.endswith('graphics.xml'):
-                assert visible_on == {'desktop', 'web'}
+                assert visible_on == {'desktop', 'android', 'web'}
                 assert any(c.get('widget', '').endswith('/op_shadows') for c in widgets.iter('child'))
+            elif name.endswith('dynamic_lighting.xml'):
+                options = next(w for w in widgets.iter('widget') if w.get('name', '').endswith('/options_menu'))
+                android_rows = [c.get('widget').split('/')[-1] for c in options.findall('child')
+                                if 'android' in c.get('platform', 'android').split()]
+                assert android_rows == ['op_bloom', 'button_bar']
+                assert r'Default is the recommended choice for Bloom\nin SDR and HDR.' in [
+                    item.get('text') for item in widgets.iter('string')]
+                spinner = next(w for w in widgets.iter('widget') if w.get('setting') == 'display.bloom')
+                assert list(zip(spinner.get('strings').split('|'), spinner.get('values').split('|'))) == [
+                    ('OFF', 'off'), ('DEFAULT', 'default'), ('STRONG', 'strong'), ('STRONGER', 'stronger')]
             elif name.endswith('video_settings.xml'):
                 assert not any(c.get('widget', '').endswith(('/op_dynamic_lighting', '/op_shadows'))
                                for c in widgets.iter('child'))

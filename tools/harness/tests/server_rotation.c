@@ -5,18 +5,22 @@ A dedicated server's rotation (port/linux/src/server_rotation.c), taken
 whole: the entries' grammar (map, gametype, +rule=value), the rules' table
 and values, the rotation's separators and limits, its text written back,
 and the maps found on disk, with small cache file headers this test writes
-in a folder beside it. The platform's paths and folders are stubs over that
-folder. test_server_rotation.py takes the code (under_test.inc).
+in its temporary working directory. test_server_rotation.py takes the code
+(under_test.inc).
 */
 
 #include "harness.h"
 
+#ifdef _WIN32
+#include "posix.h"
+#else
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 /* the folder that stands for the data root (d:\), and the settings read */
-static char data_root[512];
+static char data_root[512] = ".";
 static char custom_maps_setting[512];
 static char custom_edition_root[512];
 
@@ -44,6 +48,7 @@ const char *platform_custom_edition_root(void)
 	return custom_edition_root;
 }
 
+#ifndef _WIN32
 void *posix_directory_open(const char *path)
 {
 	return opendir(path);
@@ -89,6 +94,7 @@ int posix_find_entry_case_insensitive(const char *directory, const char *name, c
 	closedir(handle);
 	return matched;
 }
+#endif
 
 #include "under_test.inc"
 
@@ -144,22 +150,16 @@ static char const *repeated(char character, int count)
 
 /* ---------- map files */
 
-/* a folder of the case beside the executable: the data root */
-static void make_root(char const *executable, char const *case_name)
-{
-	char const *slash = strrchr(executable, '/');
-
-	snprintf(data_root, sizeof(data_root), "%.*s/root-%s-%d", slash ? (int)(slash - executable) : 1,
-		slash ? executable : ".", case_name, (int)getpid());
-	mkdir(data_root, 0755);
-}
-
 static void make_folder(char const *relative)
 {
 	char path[1024];
 
 	snprintf(path, sizeof(path), "%s/%s", data_root, relative);
-	mkdir(path, 0755);
+#ifdef _WIN32
+	CHECK(posix_make_directory(path) == 0, "could not create %s", path);
+#else
+	CHECK(mkdir(path, 0755) == 0, "could not create %s", path);
+#endif
 }
 
 /* a cache file's header of size bytes: its signatures, version and
@@ -730,7 +730,6 @@ int main(int argc, char **argv)
 		char path[1024];
 		long version, type;
 
-		make_root(argv[0], case_name);
 		write_map("xbox.map", 5, 1, 0x800, "daeh", "toof");
 		write_map("ce.map", 609, 0, 0x2000, "daeh", "toof");
 		write_map("negative.map", 0x12345678, 0xFFFF, 0x800, "daeh", "toof");
@@ -761,8 +760,8 @@ int main(int argc, char **argv)
 	CASE("resolve")
 	{
 		char path[1024];
+		long version, type;
 
-		make_root(argv[0], case_name);
 		write_maps();
 		CHECK(resolved("bloodgulch:ctf"), "bloodgulch: %s", entry.rejected);
 		CHECK(entry.map_kind == _server_map_name && !strcmp(entry.level, "levels\\test\\bloodgulch\\bloodgulch"),
@@ -807,7 +806,7 @@ int main(int argc, char **argv)
 			entry.level);
 		CHECK(resolved("custom_maps\\ceonly"), "custom_maps\\ceonly: %s", entry.rejected);
 		snprintf(path, sizeof(path), "%s/maps/bloodgulch.map", data_root);
-		CHECK(!access(path, R_OK), "the maps were not written");
+		CHECK(server_map_header(path, &version, &type), "the maps were not written");
 		return 0;
 	}
 	/* a Custom Edition map whose file has capitals (cmt_Snow_Grove.map) is
@@ -817,7 +816,6 @@ int main(int argc, char **argv)
 	{
 		int told = 0;
 
-		make_root(argv[0], case_name);
 		write_maps();
 		write_map("custom_maps/Mixed_Case.map", 609, 1, 0x800, "daeh", "toof");
 		server_maps_each(tell_map, &told);
@@ -845,7 +843,6 @@ int main(int argc, char **argv)
 	Custom Edition's (server_maps_each does not list it) */
 	CASE("resolve-version")
 	{
-		make_root(argv[0], case_name);
 		write_maps();
 		CHECK(!resolved("pcmap"), "a Halo PC map (version 7) in maps was taken");
 		CHECK(!resolved("custom_maps\\xboxmap"), "an Xbox map (version 5) in custom_maps was taken");
@@ -857,7 +854,6 @@ int main(int argc, char **argv)
 	{
 		int count = 0, told = 0;
 
-		make_root(argv[0], case_name);
 		write_maps();
 		count = server_maps_each(tell_map, &told);
 		CHECK(count == 3 && told == 3, "%d maps (%d told): %s", count, told, maps_told);

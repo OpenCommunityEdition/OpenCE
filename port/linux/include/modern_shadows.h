@@ -98,7 +98,7 @@ int modern_shadow_mesh_create(const struct modern_shadow_vertex *vertices, int v
 	const unsigned short *indices, int index_count, int model);
 int modern_shadow_draw(int mesh, const float *matrices, int node_count,
 	const void *alpha_texture, const float uv_transform[8], int views);
-int modern_shadow_begin(int slot, const float position[3], float radius, int soft, int ground_grenade);
+int modern_shadow_begin(int slot, const float position[3], float radius, int soft);
 int modern_shadow_end(void);
 void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, long sun_detail_range, int cheaper_filter);
 void modern_shadow_change_bsp(void);
@@ -118,7 +118,7 @@ struct modern_shadow_uniforms
     int sun_frame, sun_color_radius, sun_untinted_strength, sun_soft, sun_detail, sun_region, sun_eye, sun_close, sun_contact;
     int environment_frames, environment_radius, environment_mask, environment_filter;
 };
-void modern_shadow_emit(struct xgpu_text *text);
+void modern_shadow_emit(struct xgpu_text *text, int beam_only);
 void modern_shadow_uniforms_initialize(unsigned long program, struct modern_shadow_uniforms *uniforms);
 void modern_shadow_bind(struct modern_shadow_uniforms *uniforms);
 

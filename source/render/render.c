@@ -320,6 +320,7 @@ static void render_window(
 
 	profile_render_window_start(TRUE);
 	render.scene_index++;
+	render.first_person_legs_unit_index = NONE; /* port: a new view, including mirrors and split screen */
 	memset(&parameters, 0, sizeof(parameters));
 
 	render.local_player_index = local_player_index;
@@ -426,6 +427,12 @@ static void render_window(
 		(display.anti_aliasing), before the HUD and menus are drawn over it */
 		if (rasterizer_target == _render_target_primary)
 		{
+			/* port: bloom on the world's highlights before drawing the HUD */
+			halo_screen_bloom(
+				rasterizer_camera->viewport_bounds.x0,
+				rasterizer_camera->viewport_bounds.y0,
+				rasterizer_camera->viewport_bounds.x1,
+				rasterizer_camera->viewport_bounds.y1);
 			halo_screen_tone_map(
 				rasterizer_camera->viewport_bounds.x0,
 				rasterizer_camera->viewport_bounds.y0,

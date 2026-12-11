@@ -112,6 +112,8 @@ static struct sun_cutout_list
 } sun_cutouts[3];
 static int part_count;
 static int map_mode, prepare_pending;
+/* Receiver filters: 0 bilinear, 1 short blocker search, 2 PCSS. */
+static int map_soft_filter;
 static struct structure_bsp const *cached_bsp;
 static long identities[SHADOW_LIGHTS];
 static struct shadow_selection
@@ -145,6 +147,9 @@ int modern_shadows_requested_mode(void)
 void modern_shadows_map_loaded(int gameplay)
 {
 	map_mode = gameplay ? modern_shadows_requested_mode() : 0;
+	map_soft_filter = 0;
+	if (map_mode == 2)
+		map_soft_filter = !strcmp(config_string("display.soft_shadow_filter"), "fast") ? 1 : 2;
 	prepare_pending = map_mode != 0;
 	if (!gameplay) modern_shadows_reset();
 }
@@ -1001,7 +1006,7 @@ static void environment_model_family(const struct rasterizer_model_begin_paramet
     previous = root;
     previous_radius = radius;
     memcpy(previous_frames, frames, sizeof(frames));
-    if (modern_environment_model_begin(frames, radius, mode == 2))
+    if (modern_environment_model_begin(frames, radius, map_soft_filter))
         modern_environment_model_end(environmental_casters(root, &remaining), mask);
     return;
 unavailable:
@@ -1029,7 +1034,7 @@ int modern_shadows_environment(long object, const real_matrix4x3 *frame, const f
     handoff = sun_owns(object);
     if (handoff && modern_environment_sun_interior(basis,radius)) return 1;
     matrix_to_gl(&global_window_parameters.frustum.view_to_world, camera);
-    if (!modern_environment_begin(basis, radius, mode == 2)) return 0;
+    if (!modern_environment_begin(basis, radius, map_soft_filter)) return 0;
     complete = environmental_casters(object, &remaining);
     return modern_environment_end(complete, camera, (float const *)global_window_parameters.frustum.projection_matrix, color, handoff);
 }
@@ -1057,7 +1062,7 @@ void modern_shadows_prepare(int primary)
 	check_static_breakables(bsp);
 	extern boolean render_shadows;
 	if (render_shadows) sun_prepare();
-	prepare_spots(mode);
+	prepare_spots(map_soft_filter);
 	select_lights();
 	for (slot = 0; slot < MODERN_SHADOW_LIGHTS; slot++)
 	{
@@ -1089,7 +1094,7 @@ void modern_shadows_prepare(int primary)
 		light = &rasterizer_lights.lights[index];
 		/* Diffuse and specular share the map, including the larger extent. */
 		radius = light->radius * MAX(1.f, plasma_occlusion_specular_scale(index));
-		if (!modern_shadow_begin(slot, (float const *)&light->position, radius, mode == 2, grenade.grounded)) continue;
+		if (!modern_shadow_begin(slot, (float const *)&light->position, radius, map_soft_filter)) continue;
 		/* Caster exclusions leave both the shooter and the weapon as receivers. */
 		if (grenade.stuck_host != NONE) excluded_caster = grenade.stuck_host;
 		complete = viewmodel_casters(owners, excluded_caster, caster_owner, emitter) && world_casters(bsp, &light->position, radius) &&

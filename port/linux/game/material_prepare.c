@@ -224,7 +224,7 @@ void material_prepare_map(void)
                 float fraction=MAX((float)completed_variants/total_variants,
                     (float)prepared_draws/MATERIAL_DRAW_LIMIT);
                 preparing=0;
-                map_loading_shadows(.25f + .75f*fraction);
+                map_loading_shadows(.25f + .10f*fraction);
                 preparing=1;
                 render_material_prepare_set_draw_flags(flags);
             }

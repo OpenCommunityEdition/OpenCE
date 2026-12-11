@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, mutated, read, run  # noqa: E402
+from harness import CHECK_FAILED, ROOT, build, mutated, read, run  # noqa: E402
 
 CASES = [
     "names", "custom-maps", "paths", "gametypes", "rules", "whitespace-comments", "quotes", "long", "ui",
@@ -66,6 +66,8 @@ NEGATIVE_CONTROLS = {
 }
 # (controls a case-insensitive file system cannot see: it finds Mixed_Case.map by any spelling)
 CASE_CONTROLS = {"custom-maps-case-sensitive"}
+WINDOWS = sys.platform == "win32"
+PLATFORM_FILES = (str(ROOT / "port/windows/src/win32_files.c"),) if WINDOWS else ()
 
 
 def generated(fault=None):
@@ -76,7 +78,7 @@ def generated(fault=None):
     # (the platform's headers: the test's stubs stand for what the file calls)
     stub = "/* (the test's stubs) */\n"
     return (("server_rotation.h", read("port/linux/src/server_rotation.h")), ("platform.h", stub),
-            ("port_config.h", stub), ("posix.h", stub),
+            ("port_config.h", stub), ("posix.h", read("port/linux/src/posix.h") if WINDOWS else stub),
             ("mcc_server.h", "/* MCC resolution is exercised by test_mcc_server.py. */\n"
              "static void mcc_server_resolve(struct server_entry *entry) {(void)entry;}\n"
              "static int mcc_server_maps_each(void (*each)(void *, const char *, const char *, const char *),"
@@ -84,8 +86,8 @@ def generated(fault=None):
 
 
 @pytest.mark.parametrize("case", CASES)
-def test_case(case):
-    status, output = run(build("server_rotation", generated()), case)
+def test_case(case, tmp_path):
+    status, output = run(build("server_rotation", generated(), PLATFORM_FILES), case, cwd=tmp_path)
     assert status == 0, output
 
 
@@ -96,9 +98,9 @@ def case_insensitive_files():
 
 
 @pytest.mark.parametrize("control", NEGATIVE_CONTROLS)
-def test_negative_control(control):
+def test_negative_control(control, tmp_path):
     if control in CASE_CONTROLS and case_insensitive_files():
         pytest.skip("this file system finds a file in any case")
     fault, case = NEGATIVE_CONTROLS[control]
-    status, output = run(build("server_rotation", generated(fault)), case)
+    status, output = run(build("server_rotation", generated(fault), PLATFORM_FILES), case, cwd=tmp_path)
     assert status == CHECK_FAILED, f"server_rotation.c with a fault ({control}) passed '{case}': the test cannot see it"

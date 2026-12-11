@@ -53,7 +53,7 @@ NEGATIVE_CONTROLS = {
     "slots-unchecked": (("|| !network_player_is_valid(&game->players[number])", ""), "find_player", "find-player"),
     "names-by-case": (("tolower((unsigned char)name[index]) != tolower((unsigned char)text[index])",
                        "name[index] != text[index]"), "name_begins_with", "find-player"),
-    "matches-any-case": (("return !strcmp(current, name);", "return !strcasecmp(current, name);"),
+    "matches-any-case": (("return !strcmp(current, name);", "return !csstrcasecmp(current, name);"),
                          "server_status_player_matches", "player-matches"),
     "names-uncut": (("&&\n\t\tindex < size - 1; index++)", "; index++)"), "server_status_player_name",
                     "player-matches"),

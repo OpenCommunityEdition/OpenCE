@@ -100,6 +100,8 @@ struct render_globals
 	/* port: a long, as a short would wrap at the raised count */
 	long environment_surface_count;
 	long environment_surface_indices[MAXIMUM_RENDERED_ENVIRONMENT_SURFACES];
+	/* port: the unit whose solid first-person legs were submitted for this window */
+	long first_person_legs_unit_index;
 };
 
 /* ---------- prototypes/RENDER.C */

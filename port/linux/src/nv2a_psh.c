@@ -635,11 +635,18 @@ static void model_lighting(struct xgpu_text *text, BOOL point_lights, BOOL plasm
 		"\tvec3 light = model_lights[11].xyz + max(max(facing, -facing * model_lights[0].z), 0.0) * model_lights[8].xyz%s +\n"
 		"\t\tmax(dot(n, -model_lights[9].xyz), 0.0) * model_lights[10].xyz%s;\n",
 		XGPU_MODEL_LIGHT_COUNT, (point_lights || modern_shadow) ? "in vec3 xWorldPosition;\n" : "",
-		modern_shadow ? "\tvec4 sunlight = sun_light(xWorldPosition,n,false,0.);\n" : "",
-		modern_shadow ? " * modern_environment_visibility(0,xWorldPosition) * (1.-sunlight.a)" : "",
-		modern_shadow ? " * modern_environment_visibility(1,xWorldPosition) * (1.-sunlight.a)" : "");
+		modern_shadow ? "\tvec4 sunlight = sun_light(xWorldPosition,n,false,0.);\n"
+			"\tvec2 distant = vec2(1.);\n"
+			"\tint count = (modern_environment_mask & 2) != 0 ? 2 : 1;\n"
+			"\tfor (int i=0; i<count; i++) distant[i] = modern_environment_visibility(i,xWorldPosition);\n" : "",
+		modern_shadow ? " * distant.x * (1.-sunlight.a)" : "",
+		modern_shadow ? " * distant.y * (1.-sunlight.a)" : "");
 	if (modern_shadow == 5) xgpu_text_append(text,"\tlight *= fixture_visibility(xWorldPosition,n,false);\n");
 	if (modern_shadow) xgpu_text_append(text,"\tlight += sunlight.rgb;\n");
+	if (point_lights && modern_shadow)
+		xgpu_text_append(text, "\tvec2 visibility = modern_model(xWorldPosition);\n");
+	if (point_lights && modern_shadow == 5)
+		xgpu_text_append(text, "\tfloat beam = (spot_flash_slots & 3)!=0 ? beam_visibility(xWorldPosition) : 1.0;\n");
 	/* each point light: its position and 1 / radius squared, its cone's axis
 	and falloff scale, its color and falloff offset */
 	for (light = 0; point_lights && light < 2; light++)
@@ -660,9 +667,9 @@ static void model_lighting(struct xgpu_text *text, BOOL point_lights, BOOL plasm
 #endif
 			xgpu_text_append(text,
 				"\t\tlight += max(1.0 - distance_squared * model_lights[%d].w, 0.0) * clamp(dot(l, n), 0.0, 1.0) *\n", first);
-		if (modern_shadow == 5) xgpu_text_append(text,"\t\t\t((spot_flash_slots & %d)!=0 ? beam_visibility(xWorldPosition) : 1.0) *\n",1<<light);
+		if (modern_shadow == 5) xgpu_text_append(text,"\t\t\t((spot_flash_slots & %d)!=0 ? beam : 1.0) *\n",1<<light);
 		if (modern_shadow)
-			xgpu_text_append(text, "\t\t\tmodern_model(%d,xWorldPosition) *\n", light);
+			xgpu_text_append(text, "\t\t\tvisibility[%d] *\n", light);
 		xgpu_text_append(text,
 			"\t\t\tclamp(dot(l, -model_lights[%d].xyz) * model_lights[%d].w + model_lights[%d].w, 0.0, 1.0) *\n"
 			"\t\t\tmodel_lights[%d].xyz;\n"
@@ -788,7 +795,8 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 	if (key->source_blend)
 		xgpu_text_append(&text, "uniform vec4 blend_constant;\n");
 #ifndef HALO_GLES
-	if (key->modern_shadow && key->modern_shadow != 4) modern_shadow_emit(&text);
+	if (key->hard_model_shadow) xgpu_text_append(&text, "#define HARD_MODEL_SHADOWS\n");
+	if (key->modern_shadow) modern_shadow_emit(&text, key->modern_shadow == 4);
 	if (key->modern_shadow == 4 || key->modern_shadow == 5) modern_spot_emit(&text);
 	if (key->modern_shadow == 4) xgpu_text_append(&text,"in vec3 beamWorldPosition;\n");
 #endif

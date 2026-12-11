@@ -37,12 +37,13 @@ def build_native(generated_files):
     """Only floats and the particle's own fields; macOS hosts lack a 32-bit C runtime."""
     work = Path(tempfile.mkdtemp(prefix="particle-draw-gate-"))
     for name, contents in generated_files:
-        (work / name).write_text(contents)
-    executable = work / "particle_draw_gate"
+        (work / name).write_text(contents, encoding="utf-8")
+    executable = work / ("particle_draw_gate.exe" if os.name == "nt" else "particle_draw_gate")
     root = Path(__file__).resolve().parents[3]
     command = [os.environ.get("CC", "clang"), "-std=gnu99", "-O2", "-Wall", "-Werror", "-ffp-contract=off",
                "-Wno-unused-function", "-Wno-unused-variable", "-I", str(root / "tools/harness/include"),
-               "-I", str(work), str(Path(__file__).with_name("particle_draw_gate.c")), "-o", str(executable), "-lm"]
+               "-I", str(work), str(Path(__file__).with_name("particle_draw_gate.c")), "-o", str(executable)]
+    command.append("-m32" if os.name == "nt" else "-lm")
     result = subprocess.run(command, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     return executable

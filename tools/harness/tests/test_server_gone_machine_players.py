@@ -8,9 +8,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ['gone-while-held', 'index-taken-again', 'held-not-joined', 'held-put-back', 'other-machine-gone',
+CASES = ['join-versions', 'gone-while-held', 'index-taken-again', 'held-not-joined', 'held-put-back', 'other-machine-gone',
          'kick-in-game', 'kick-in-lobby', 'ban-refused', 'kick-joined', 'kick-nobody', 'kick-host', 'split-screen']
-FUNCTIONS = ('network_game_server_client_machine_is_joined_to_game', 'network_game_server_lobby_is_open',
+FUNCTIONS = ('network_game_server_set_features', 'network_game_server_supports',
+             'network_game_server_client_machine_is_joined_to_game', 'network_game_server_lobby_is_open',
              'network_game_server_machine_has_players', 'network_game_server_hold_map_fetcher_players',
              'network_game_server_restore_held_players', 'network_game_server_discard_held_players',
              'network_game_server_remove_client_machine_from_game',
@@ -46,11 +47,7 @@ NEGATIVE_CONTROLS = {
 
 def generated(fault=None, faulty_function=None):
     server = read('source/networking/network_server_manager.c')
-    limits = read('port/linux/include/halo_port_limits.h')
     config = ''
-    for name in ('HALO_PORT_MAXIMUM_NETWORK_MACHINES', 'HALO_PORT_MAXIMUM_NETWORK_PLAYERS',
-                 'HALO_PORT_MAXIMUM_NETWORK_MESSAGE_SIZE'):
-        config += f'#define {name} {constant(limits, name)}\n'
     config += f'#define MILLISECONDS_PER_SECOND {constant(read("source/cseries/cseries.h"), "MILLISECONDS_PER_SECOND")}\n'
     config += f'#define MAXIMUM_LOCAL_PLAYERS {constant(read("source/game/players.h"), "MAXIMUM_LOCAL_PLAYERS")}\n'
     for member in ('_network_client_machine_validated_bit', '_network_game_server_state_pregame'):

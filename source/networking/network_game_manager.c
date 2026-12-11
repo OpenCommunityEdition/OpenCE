@@ -701,8 +701,15 @@ boolean network_game_remove_player(
 					error(2, "tried to remove a player from a game of %d players", game->player_count);
 					break;
 				}
-				network_game_invalidate_player(&game->players[player_index]);
-				game->player_count--;
+				/* port: the removed roster entry has the host's name for this
+				player, even if the request gave a different one */
+				{
+					struct network_player leaving = game->players[player_index];
+
+					network_game_invalidate_player(&game->players[player_index]);
+					game->player_count--;
+					network_game_server_player_presence(game, &leaving, FALSE);
+				}
 				result = TRUE;
 				break;
 			}

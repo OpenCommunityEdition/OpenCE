@@ -15,6 +15,14 @@ header included in hcex build.
 
 /* ---------- constants */
 
+/* port: a view-space sprite in the world's transparent pass, projected at
+the weapon FOV. Bits 0-8 are the original rasterizer geometry flags. */
+enum
+{
+	_rasterizer_geometry_weapon_projection_bit = 9,
+	_rasterizer_geometry_first_person_legs_bit,
+};
+
 enum
 {
 	MAXIMUM_WINDOWS = 4,
@@ -928,6 +936,17 @@ void rasterizer_draw_unicode_string(
 /* port: visible ink metrics and a scoped fractional offset for aligned adornments. */
 void rasterizer_unicode_string_ink_bounds(rectangle2d const *bounds,
     wchar_t const *text, real_rectangle2d *ink);
+/* port: Windows chat's system-font glyphs share the regular text atlas */
+#ifdef HALO_WINDOWS
+struct rasterizer_chat_character
+{
+	word code;
+	short x;
+};
+short rasterizer_chat_character_width(long font_index, word character);
+void rasterizer_draw_chat_characters(long font_index, rectangle2d const *bounds,
+	struct rasterizer_chat_character const *characters, short count, real_argb_color const *color);
+#endif
 void rasterizer_draw_unicode_string_offset(rectangle2d const *bounds,
     wchar_t const *text, real offset_x, real offset_y);
 /* port: scoped local text scaling for compact keyboard keycaps. */

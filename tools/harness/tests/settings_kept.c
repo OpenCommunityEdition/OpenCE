@@ -10,7 +10,10 @@ struct widget_instance {
  struct widget_instance *parent,*child,*next;
  union { struct { short selected_index,number_of_items; } list; } parameters;
 };
-static int _stricmp(char const *a,char const *b){return strcasecmp(a,b);}
+#ifndef _WIN32
+#include <strings.h>
+#define _stricmp strcasecmp
+#endif
 #define platform_log(...) ((void)0)
 static boolean going_back;
 #define ui_widget_port_going_back() going_back

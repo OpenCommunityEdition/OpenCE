@@ -53,8 +53,8 @@ static void IDirect3DDevice8_SetPixelShaderProgram(int d,D3DPIXELSHADERDEF *shad
     (void)d;assert(shader==(trace.shaders ? &regular_shader : &blur_shader));trace.shaders++;
 }
 static D3DSurface surface;
-static void IDirect3DDevice8_GetBackBuffer(int d,int index,int type,D3DSurface **out) {
-    (void)d;(void)type;assert(index==-1);*out=&surface;
+static int IDirect3DDevice8_GetBackBuffer(int d,int index,int type,D3DSurface **out) {
+    (void)d;(void)type;assert(index==-1 || index==0);*out=&surface;return 0;
 }
 static void this_is_awful(D3DBaseTexture *texture,D3DSurface *s) {(void)texture;assert(s==&surface);}
 static void IDirect3DSurface8_Release(D3DSurface *s) {assert(s==&surface);}
@@ -64,6 +64,26 @@ static void IDirect3DDevice8_BlockUntilVerticalBlank(int d) {(void)d;trace.vblan
 static void rasterizer_forget_hardware_state(void) {trace.invalidated++;}
 /* UNUSED DEVICE CALLS */
 /* RENDERER */
+typedef struct {unsigned Width,Height;float MaxZ;} D3DVIEWPORT8, D3DSURFACE_DESC;
+typedef D3DSurface IDirect3DSurface8;
+enum { D3DRS_ALPHATESTENABLE, D3DRS_COLORWRITEENABLE, D3DRS_BLENDOP, D3DRS_FOGENABLE };
+enum { D3DCOLORWRITEENABLE_ALL=15, D3DBLENDOP_ADD=1 };
+static int render_states[4], presented;
+#undef IDirect3DDevice8_SetRenderState
+#define IDirect3DDevice8_SetRenderState(d,s,v) (render_states[s]=(v))
+static int IDirect3DSurface8_GetDesc(D3DSurface *s,D3DSURFACE_DESC *desc) {
+    assert(s==&surface);desc->Width=1280;desc->Height=720;return 0;
+}
+#define IDirect3DDevice8_SetRenderTarget(d,s,z) ((void)0)
+#define IDirect3DDevice8_SetViewport(d,v) ((void)0)
+#define IDirect3DDevice8_BeginScene(d) ((void)0)
+#define IDirect3DDevice8_EndScene(d) ((void)0)
+#define IDirect3DDevice8_Present(d,a,b,c,e) (++presented)
+static void progress_bar_display(float value) {
+    assert(value==.8f && !render_states[D3DRS_ALPHATESTENABLE] && !render_states[D3DRS_FOGENABLE]);
+    assert(render_states[D3DRS_COLORWRITEENABLE]==D3DCOLORWRITEENABLE_ALL && render_states[D3DRS_BLENDOP]==D3DBLENDOP_ADD);
+}
+/* STANDALONE */
 struct render_target_entry {
     struct {GLuint texture;float scale[2];unsigned long gl_width,gl_height,written;} target;
     unsigned long last_rendered;
@@ -102,6 +122,9 @@ int main(void) {
     device.gl_ready=1;device.front_buffer.Data=1;device.frame=4;device.front_buffer_asked=5;
     back.target.scale[0]=2.f;back.target.scale[1]=2.f;back.target.gl_height=960;
     front.target.gl_width=640;front.target.gl_height=480;
+    global_d3d_device=1;
+    memset(render_states,-1,sizeof(render_states));
+    assert(progress_bar_present_standalone(.8f) && presented==1);
     assert(!loading_widescreen_active());
     for(i=0;i<3;i++)for(j=0;j<3;j++) {
         screen_width=widths[i];back.target.gl_width=screen_width*2;

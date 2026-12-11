@@ -76,10 +76,10 @@ COMMAND_LINE = 511
 ROTATION_TEXT = 4096
 ENTRY_TEXT = 255
 NOTICE_SIZE = 128
-NETWORK_VERSION = 38
+NETWORK_VERSION = 45
 # the RCON's hello's capabilities, and the status's (server_http.c's server_http_capabilities)
 CAPABILITIES = ["events", "status", "rotation", "settings", "bans", "owner_web", "ban_address", "stop",
-                "event_addresses", "identity", "vpn", "link"]
+                "event_addresses", "identity", "vpn", "link", "ops"]
 # the VPN policy's netlist (server_netlist.c): a master's list the simulator holds, and the addresses it lists
 VPN_LISTED = ("198.51.100.0", "198.51.100.255")
 VPN_REASONS = ("vpn_link_required", "vpn_blocked", "vpn_link_invalid", "vpn_link_too_new", "vpn_link_in_use")
@@ -230,6 +230,7 @@ SCHEMA = [
     _field("universal", "invisible", "boolean", "Players are always camouflaged"),
     _field("universal", "generic_equipment", "boolean", "Every map starts players with the same weapons"),
     _field("universal", "vehicle_riding", "boolean", "Players standing on a vehicle are carried by it", alias="riding"),
+    _field("universal", "enemy_vehicle_entry", "boolean", "Enter empty seats in vehicles occupied by opponents"),
     _field("universal", "weapon_set", "choice", "The weapons on the map", alias="weapons",
            choices=["normal", "pistols", "rifles", "plasma", "sniper", "no_sniping", "rocket_launchers", "shotguns",
                     "short_range", "human", "no_grenades", "covenant", "classic", "heavy"]),
@@ -454,6 +455,12 @@ def default_settings():
                  "turns the gametype's riding override off, so multiplayer uses network.vehicle_riding. A map's own "
                  "choice still wins. Changes count from the next map.",
                  "HALO_SERVER_VEHICLE_RIDING_OVERRIDE_GAMETYPE"),
+        _setting("server.enemy_vehicle_entry", "boolean", False, "Allow players to enter empty seats in vehicles "
+                 "occupied by opponents when server.enemy_vehicle_entry_override_gametype is true.",
+                 "HALO_SERVER_ENEMY_VEHICLE_ENTRY"),
+        _setting("server.enemy_vehicle_entry_override_gametype", "boolean", False, "Use server.enemy_vehicle_entry "
+                 "in place of the gametype's ENEMY VEHICLE ENTRY rule in multiplayer. Changes count from the next map.",
+                 "HALO_SERVER_ENEMY_VEHICLE_ENTRY_OVERRIDE_GAMETYPE"),
         _setting("server.map_vote", "boolean", False, "The players vote for the next game in the lobby.",
                  "HALO_SERVER_MAP_VOTE"),
         _setting("server.map_vote_choices", "integer", 4, "The entries a map vote offers.",
@@ -732,6 +739,7 @@ class Player:
         self.joined = int(time.time())
         self.muted_until = None
         self.muted = False
+        self.op = False
         self.address = f"203.0.113.{10 + machine}"
         self.hwid = hashlib.sha256(name.encode()).hexdigest()[:32]
         # (its Discord account: a verified one's, a pass that checked, for every other machine; else what it says)
@@ -749,7 +757,8 @@ class Player:
         hardware id for the owner (or with server.log_addresses)"""
         value = {"slot": self.slot, "name": self.name, "team": self.team, "score": self.score, "kills": self.kills,
                  "deaths": self.deaths, "assists": self.assists, "ping": self.ping if playing else None,
-                 "machine": self.machine, "joined": self.joined, "muted": self.muted, "client": self.client}
+                 "machine": self.machine, "joined": self.joined, "muted": self.muted, "op": self.op,
+                 "client": self.client}
         if addresses:
             value.update(address=self.address, hwid=self.hwid, discord_id=self.discord_id,
                          discord_name=self.discord_name, discord_verified=self.discord_verified)
@@ -803,6 +812,10 @@ COMMANDS = [
     ("sv_vpn_fetch", None, "admin", "", "fetches the master servers' netlists now"),
     ("mute", None, "moderator", "<player> [minutes]", "mutes a player's chat and voice for everyone"),
     ("unmute", None, "moderator", "<player>", "unmutes a player"),
+    ("sv_op", "op", "admin", "<player>",
+     "makes a player an OP, with a code of their own (said back): no vote kicks them, and they have the chat's commands"),
+    ("sv_deop", "deop", "admin", "<player|#number|name>", "makes an OP a player again"),
+    ("sv_ops", None, "admin", "", "ops.txt's OPs"),
     ("sv_map", None, "moderator", "<map> [gametype]", "plays that game now (the rotation goes on after)"),
     ("sv_map_next", "sv_next", "moderator", "", "ends the game, no scores, and plays the next"),
     ("sv_end_game", None, "moderator", "", "ends the game: its scores, then the next"),
@@ -863,6 +876,7 @@ class Sim:
         self.log_lines = deque(maxlen=LOG_RING)
         self.connections = []
         self.players = {}
+        self.ops = []
         self.next_machine = 1
         self.names = deque(PLAYER_NAMES)
         self.gametype_files = dict(GAMETYPE_FILES)
@@ -1583,6 +1597,55 @@ class Sim:
             raise Failed("tell: give a player and the text")
         self.find_player("tell", words[1])
         return self.notice(printable_text(rest_after_words(line, 2), NOTICE_SIZE))
+
+    def c_sv_op(self, line, words, role):
+        if len(words) < 2:
+            raise Failed("sv_op: give a player's slot (sv_players) or name")
+        player = self.find_player("sv_op", words[1])
+        again = player.op
+        # (a code of the server's letters; the list keeps its hash, the
+        # player's machine the hash it signed in with)
+        code = "".join(secrets.choice("abcdefghjkmnpqrstuvwxyz23456789") for _ in range(10))
+        digest = hashlib.sha256(code.encode()).hexdigest()
+        self.ops = [op for op in self.ops if op["name"].lower() != player.name.lower()]
+        self.ops.append({"hash": digest, "name": player.name})
+        player.op = True
+        if again:
+            self.log("info", "moderation", f"{player.name} has a new OP code ({role})")
+        else:
+            self.log("info", "moderation", f"{player.name} is an OP now ({role})")
+            self.moderation_event("op", player.name, role)
+        said = "has a new code, the old one no more" if again else "is an OP"
+        return [f"sv_op: {player.name} {said}; their code is {code} (they say !op {code} in the chat after joining)"]
+
+    def c_sv_deop(self, line, words, role):
+        if len(words) < 2:
+            raise Failed("sv_deop: give a player, or an OP's #number or name (sv_ops)")
+        target = words[1]
+        found = None
+        if target.startswith("#"):
+            if target[1:].isdigit() and int(target[1:]) < len(self.ops):
+                found = self.ops[int(target[1:])]
+        else:
+            if not target[0].isdigit():
+                found = next((op for op in self.ops if op["name"].lower() == target.lower()), None)
+            if not found:
+                player = self.find_player("sv_deop", target)
+                found = next((op for op in self.ops if player.op and op["name"].lower() == player.name.lower()), None)
+        if not found:
+            raise Failed(f"sv_deop: {target} is not an OP (sv_ops lists them)")
+        self.ops.remove(found)
+        for player in self.players.values():
+            if player.name.lower() == found["name"].lower():
+                player.op = False
+        self.log("info", "moderation", f"{found['name']} is no OP now ({role})")
+        self.moderation_event("deop", found["name"], role)
+        return []
+
+    def c_sv_ops(self, line, words, role):
+        if not self.ops:
+            return ["no OPs (sv_op <player> makes one)"]
+        return [f"#{index} {op['name']}" for index, op in enumerate(self.ops)]
 
     def c_kick(self, line, words, role):
         if len(words) < 2:
@@ -2422,6 +2485,7 @@ def h_players(api, request, session, body):
     return Response(200, {"ok": True, "players": api.sim.players_json(session.role)})
 
 
+@route("POST", r"/api/players/(\d{1,3})/(op|deop)", "admin")
 @route("POST", r"/api/players/(\d{1,3})/(kick|ban|mute|unmute|tell)", "moderator")
 def h_player_action(api, request, session, body, slot, action):
     sim = api.sim

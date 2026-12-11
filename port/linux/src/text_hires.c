@@ -33,7 +33,14 @@ scale (a window made fullscreen) or a full atlas starts it over.
 
 /* (the Xbox maps' tags and a Custom Edition loc.map's, which share names,
 each at its oversamples) */
-#define MAXIMUM_FONTS 16
+#define MAXIMUM_TAG_FONTS 16
+#ifdef HALO_WINDOWS
+#define CHAT_FONT_INDEX MAXIMUM_TAG_FONTS
+#define MAXIMUM_FONTS (MAXIMUM_TAG_FONTS + 1)
+unsigned char *win32_chat_font_load(void);
+#else
+#define MAXIMUM_FONTS MAXIMUM_TAG_FONTS
+#endif
 #define ATLAS_SIZE 2048
 /* clear texels around each glyph, so that filtering never reaches the next */
 #define ATLAS_PADDING 2
@@ -146,7 +153,7 @@ long text_hires_font(char const *tag_name, float cap_height, short const *letter
 			return fonts[font].scale > 0.0f ? font : -1;
 		}
 	}
-	if (font_count >= MAXIMUM_FONTS)
+	if (font_count >= MAXIMUM_TAG_FONTS)
 		return -1;
 	font = font_count++;
 	snprintf(fonts[font].tag, sizeof(fonts[font].tag), "%s", tag_name);
@@ -196,11 +203,54 @@ long text_hires_font(char const *tag_name, float cap_height, short const *letter
 
 int text_hires_covers(long font, unsigned long code)
 {
-	if (font < 0 || font >= font_count || fonts[font].scale <= 0.0f)
+	if (font < 0 || font >= MAXIMUM_FONTS || fonts[font].scale <= 0.0f)
 		return 0;
 	/* (control characters are never drawn) */
 	return code < 32 || code == ' ' || stbtt_FindGlyphIndex(&fonts[font].info, (int)code) != 0;
 }
+
+#ifdef HALO_WINDOWS
+/* the separately sized system font shares the atlas with map text, without
+needing a tag or the high-res setting */
+long text_hires_chat_font(short line_height)
+{
+	static int attempted;
+	static int available;
+	float scale;
+
+	if (line_height <= 0)
+		return -1;
+	if (!attempted)
+	{
+		unsigned char *data = win32_chat_font_load();
+		int offset = data ? stbtt_GetFontOffsetForIndex(data, 0) : -1;
+
+		attempted = 1;
+		available = offset >= 0 && stbtt_InitFont(&fonts[CHAT_FONT_INDEX].info, data, offset);
+		if (!available)
+			platform_log("chat: Windows SimSun font unavailable");
+	}
+	if (!available)
+		return -1;
+	scale = stbtt_ScaleForPixelHeight(&fonts[CHAT_FONT_INDEX].info, (float)line_height);
+	if (fonts[CHAT_FONT_INDEX].scale > 0.0f && fonts[CHAT_FONT_INDEX].scale != scale && atlas)
+		atlas_reset(atlas_scale);
+	fonts[CHAT_FONT_INDEX].scale = scale;
+	fonts[CHAT_FONT_INDEX].narrowing = 1.0f;
+	fonts[CHAT_FONT_INDEX].oversample = 1.0f;
+	return CHAT_FONT_INDEX;
+}
+
+short text_hires_chat_advance(long font, unsigned long code)
+{
+	int advance, bearing;
+
+	if (!text_hires_covers(font, code))
+		return 0;
+	stbtt_GetCodepointHMetrics(&fonts[font].info, (int)code, &advance, &bearing);
+	return (short)(advance * fonts[font].scale + 0.5f);
+}
+#endif
 
 int text_hires_glyph(long font, unsigned long code, struct text_hires_glyph *glyph)
 {
@@ -209,7 +259,7 @@ int text_hires_glyph(long font, unsigned long code, struct text_hires_glyph *gly
 	unsigned long slot;
 	long probe;
 
-	if (font < 0 || font >= font_count || fonts[font].scale <= 0.0f || !placeholder_data || scale <= 0.0f)
+	if (font < 0 || font >= MAXIMUM_FONTS || fonts[font].scale <= 0.0f || !placeholder_data || scale <= 0.0f)
 		return 0;
 	if (!atlas || scale != atlas_scale)
 		atlas_reset(scale);

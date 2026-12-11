@@ -286,6 +286,18 @@ static void key_of(const char *hex, unsigned char *key)
 	CHECK(hex_decode(hex, key, 32) == 32, "a vector's key is not 32 bytes: %s", hex);
 }
 
+static void set_publisher_key(const char *key)
+{
+#ifdef _WIN32
+	CHECK(_putenv_s("HALO_SERVER_PUBLISHER_KEY", key ? key : "") == 0, "could not set the publisher key");
+#else
+	if (key)
+		setenv("HALO_SERVER_PUBLISHER_KEY", key, 1);
+	else
+		unsetenv("HALO_SERVER_PUBLISHER_KEY");
+#endif
+}
+
 /* the publisher started as the vectors have it: its key, instance "main",
 the vectors' master in masters.txt */
 static void start_publisher(void)
@@ -295,7 +307,7 @@ static void start_publisher(void)
 	snprintf(masters, sizeof(masters), "# the vectors' master\nhttps://master.example.org %s\n",
 		VECTOR_MASTER_PUBLIC_KEY_TEXT);
 	file_masters = masters;
-	setenv("HALO_SERVER_PUBLISHER_KEY", VECTOR_PUBLISHER_SEED, 1);
+	set_publisher_key(VECTOR_PUBLISHER_SEED);
 	setting_instance = VECTOR_INSTANCE;
 	memset(&master, 0, sizeof(master));
 	server_master_start();
@@ -534,7 +546,7 @@ int main(int argc, char **argv)
 	{
 		unsigned char signature[64];
 
-		setenv("HALO_SERVER_PUBLISHER_KEY", VECTOR_PUBLISHER_SEED, 1);
+		set_publisher_key(VECTOR_PUBLISHER_SEED);
 		CHECK(publisher_sign(VECTOR_PROOF_NONCE, (int)strlen(VECTOR_PROOF_NONCE), signature), "no publisher key");
 		CHECK(!strcmp(hex_of(signature, 64), VECTOR_PROOF_SIGNATURE), "the proof is %s", hex_of(signature, 64));
 		return 0;
@@ -562,7 +574,7 @@ int main(int argc, char **argv)
 		char key_id[17], text[256], upper[65];
 		int index;
 
-		unsetenv("HALO_SERVER_PUBLISHER_KEY");
+		set_publisher_key(NULL);
 		file_key = NULL;
 		CHECK(!server_master_publisher(public_key, key_id), "a key without a file");
 		snprintf(text, sizeof(text), "# the operator's key\n\n   %s  # mine\n", VECTOR_PUBLISHER_SEED);
@@ -588,10 +600,10 @@ int main(int argc, char **argv)
 		CHECK(!server_master_publisher(public_key, key_id), "a commented key was taken");
 		/* (the environment's over the file's) */
 		snprintf(text, sizeof(text), "%s\n", VECTOR_MASTER_SEED);
-		setenv("HALO_SERVER_PUBLISHER_KEY", VECTOR_PUBLISHER_SEED, 1);
+		set_publisher_key(VECTOR_PUBLISHER_SEED);
 		CHECK(server_master_publisher(public_key, key_id) && !strcmp(key_id, VECTOR_PUBLISHER_KEY_ID),
 			"the file's key was taken over the environment's");
-		setenv("HALO_SERVER_PUBLISHER_KEY", "not a key", 1);
+		set_publisher_key("not a key");
 		CHECK(!server_master_publisher(public_key, key_id), "a bad HALO_SERVER_PUBLISHER_KEY was taken");
 		return 0;
 	}

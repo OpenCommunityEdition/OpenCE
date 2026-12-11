@@ -42,8 +42,6 @@ static GLint opaque_light, opaque_face, opaque_bones;
 static int drawing;
 static int environment_drawing;
 static int shadow_size;
-static float ground_slope;
-static int correct_ground_depth;
 extern long halo_shadow_resolution_scale(void);
 
 /* A blend of two transformed vertices stays in the union's bounding box.
@@ -227,7 +225,6 @@ static int create_resources(void)
 		" if(alpha_test!=0 && texture(alpha_map,texcoord).a <= (127.0/255.0)) discard;\n"
 		"}\n";
 	GLuint vs, fs;
-	GLint subpixel_bits = 0;
 	GLenum none = GL_NONE;
 	if (program) return 1;
 	vs = xgpu_compile_shader(GL_VERTEX_SHADER, vertex, "modern shadow caster");
@@ -252,10 +249,6 @@ static int create_resources(void)
 	if (vs) glDeleteShader(vs);
 	if (fs) glDeleteShader(fs);
 	if (!program) return 0;
-	/* Half a raster subpixel of slope compensates for steep depth gradients
-	   under a settled grenade. Negative moves casters away in reversed Z. */
-	glGetIntegerv(GL_SUBPIXEL_BITS, &subpixel_bits);
-	ground_slope = subpixel_bits > 0 && subpixel_bits < 21 ? -0.5f / (1u << subpixel_bits) : 0.f;
 	glGenVertexArrays(1, &vao);
 	glGenSamplers(1, &alpha_sampler);
 	glSamplerParameteri(alpha_sampler, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -293,7 +286,7 @@ static int prepare_depth_cube(GLuint *cube)
 	return 0;
 }
 
-int modern_shadow_begin(int slot, const float position[3], float radius, int soft, int ground_grenade)
+int modern_shadow_begin(int slot, const float position[3], float radius, int soft)
 {
 	if (slot < 0 || slot >= MODERN_SHADOW_LIGHTS || drawing) return 0;
 	if (!xgpu_gl_ready() || radius <= 0.01f) return 0;
@@ -307,7 +300,6 @@ int modern_shadow_begin(int slot, const float position[3], float radius, int sof
 	memcpy(map->light, position, 3 * sizeof(float));
 	map->light[3] = radius;
 	soft_filter = soft;
-	correct_ground_depth = ground_grenade && !soft && shadow_size == 1024 && ground_slope != 0.f;
 	/* A failed allocation still hands state back through end(). */
 	if (failed)
 	{
@@ -437,12 +429,7 @@ int modern_shadow_end(void)
 		glDisable(GL_STENCIL_TEST);
 		glDisable(GL_BLEND);
 		glDisable(GL_CULL_FACE);
-		if (correct_ground_depth)
-		{
-			glEnable(GL_POLYGON_OFFSET_FILL);
-			glPolygonOffset(ground_slope, 0.f);
-		}
-		else glDisable(GL_POLYGON_OFFSET_FILL);
+		glDisable(GL_POLYGON_OFFSET_FILL);
 		glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 		glUseProgram(program);
 		glUniform4fv(light_uniform, 1, map->light);
@@ -503,7 +490,6 @@ int modern_shadow_end(void)
 				}
 			}
 		}
-		if (correct_ground_depth) glDisable(GL_POLYGON_OFFSET_FILL);
 		map->clear_faces = 63 & ~(common_faces | unique_faces[0]);
 		if (map->view_map) map->view_clear_faces = 63 & ~(common_faces | unique_faces[1]);
 		map->valid = 1;
@@ -616,16 +602,24 @@ void modern_shadow_dispose(void)
 	framebuffer = program = opaque_program = vao = alpha_sampler = 0;
 }
 
-void modern_shadow_emit(struct xgpu_text *text)
+void modern_shadow_emit(struct xgpu_text *text, int beam_only)
 {
-	xgpu_text_append(text,shadow_filter);
+	xgpu_text_append(text,"%s",shadow_filter);
+	if (beam_only) return;
 	xgpu_text_append(text,sun_coverage);
 	xgpu_text_append(text,sun_lighting);
 	xgpu_text_append(text,
-		"uniform sampler2D modern_environment_depth0, modern_environment_depth1;\n"
+		"uniform sampler2D modern_environment_depth[2];\n"
 		"uniform mat4 modern_environment_frames[2];\n"
 		"uniform float modern_environment_radius;\n"
-		"uniform int modern_environment_mask, modern_environment_soft;\n"
+		"uniform int modern_environment_mask;\n"
+		"#ifdef HARD_MODEL_SHADOWS\n"
+		"const int modern_environment_soft=0, modern_soft=0;\n"
+		"#else\n"
+		"uniform int modern_environment_soft, modern_soft;\n"
+		"#endif\n"
+		/* Hard keeps the former Soft filter's weighted visibility sum.
+		   Subtracting weighted occlusion from one rounds differently. */
 		"float modern_environment_compare(sampler2D map, vec2 uv, float depth, vec2 gradient) {\n"
 		" ivec2 size=textureSize(map,0), coord=ivec2(floor(uv*vec2(size)));\n"
 		" if(any(lessThan(coord,ivec2(0)))||any(greaterThanEqual(coord,size))) return 1.0;\n"
@@ -640,13 +634,14 @@ void modern_shadow_emit(struct xgpu_text *text)
 		" vec2 uv=q.xy*0.5+0.5; float depth=0.5-0.5*q.z;\n"
 		" vec3 dx=dFdx(vec3(uv,depth)),dy=dFdy(vec3(uv,depth)); float det=dx.x*dy.y-dx.y*dy.x;\n"
 		" vec2 gradient=abs(det)>1.e-12?vec2(dx.z*dy.y-dy.z*dx.y,dx.x*dy.z-dy.x*dx.z)/det:vec2(0);\n"
-		" vec2 size=vec2(textureSize(modern_environment_depth0,0)), f=vec2(0), base=uv;\n"
-		" if(modern_environment_soft!=0) { f=fract(uv*size-0.5); base-=f/size; }\n"
+		" if(modern_environment_soft!=0)\n"
+		"    return 1.-shadow_environment(modern_environment_depth[slot],uv,depth,gradient,modern_environment_soft);\n"
+		" vec2 size=vec2(textureSize(modern_environment_depth[0],0)), f=fract(uv*size-0.5), base=uv-f/size;\n"
 		" float result=0.0;\n"
-		" for(int tap=0;tap<=3*modern_environment_soft;tap++) {\n"
+		" for(int tap=0;tap<4;tap++) {\n"
 		"  int x=tap&1, y=tap>>1; vec2 sample_uv=base+vec2(x,y)/size;\n"
 		"  float z=depth+dot(sample_uv-uv,gradient);\n"
-		"  float v=slot==0?modern_environment_compare(modern_environment_depth0,sample_uv,z,gradient):modern_environment_compare(modern_environment_depth1,sample_uv,z,gradient);\n"
+		"  float v=modern_environment_compare(modern_environment_depth[slot],sample_uv,z,gradient);\n"
 		"  result+=v*(x==0?1-f.x:f.x)*(y==0?1-f.y:f.y);\n"
 		" }\n"
 		" return result;\n"
@@ -654,11 +649,11 @@ void modern_shadow_emit(struct xgpu_text *text)
 	);
 
 	xgpu_text_append(text,
-		"uniform samplerCube modern_depth, modern_depth_other; uniform vec4 modern_light, modern_light_other;\n"
-		"uniform vec2 modern_slots; uniform int modern_soft; uniform float modern_extent;\n"
+		"uniform samplerCube modern_depth[2]; uniform vec4 modern_light, modern_light_other;\n"
+		"uniform vec2 modern_slots; uniform float modern_extent;\n"
 		/* Compare at the sampled texel's ray on the receiver plane. A fixed
 		   depth offset either stripes grazing surfaces or detaches shadows. */
-		"float modern_compare(samplerCube depth, float radius, vec3 sample_direction, vec3 receiver, vec3 normal) {\n"
+		"vec2 modern_compare(samplerCube depth, float radius, vec3 sample_direction, vec3 receiver, vec3 normal) {\n"
 		" vec3 a=abs(sample_direction); float major=max(a.x,max(a.y,a.z));\n"
 		" vec3 d=sample_direction/major;\n"
 		" float size=float(textureSize(depth,0).x);\n"
@@ -669,7 +664,7 @@ void modern_shadow_emit(struct xgpu_text *text)
 		/* Neighbouring rays at grazing incidence can meet the plane far
 		   beyond the receiver. Clamping that intersection creates acne.
 		   A ray facing away from the plane has no receiver to occlude. */
-		" if(dot(normal,normal)>0.5 && numerator*denominator<=0.0) return 1.0;\n"
+		" if(dot(normal,normal)>0.5 && numerator*denominator<=0.0) return vec2(1,0);\n"
 		" float plane=abs(denominator)>0.000001?numerator/denominator*length(q):distance;\n"
 		/* An empty texel decodes to 1 even when the plane intersection is
 		   beyond the light's range; it must not become an artificial blocker. */
@@ -677,39 +672,66 @@ void modern_shadow_emit(struct xgpu_text *text)
 		/* Recover radial distance / radius from hardware perspective depth.
 		   Clear depth zero remains an empty ray (distance at least radius). */
 		" float stored=min(0.00001*length(q)/(0.00001+textureLod(depth,q,0.0).r*(radius-0.00001)),1.0);\n"
-		" return shadow_visible(z,stored);\n}\n"
-		"float modern_visibility_map(samplerCube depth, vec4 light, vec3 d, bool contributes, bool model) {\n"
+		" return vec2(shadow_visible(z,stored),stored*radius);\n}\n"
+		"float modern_visibility_map(samplerCube depth, vec4 light, vec3 d, bool contributes) {\n"
 		/* Viewmodels and high-resolution receivers have very small screen
 		   derivatives. Test only degeneracy, not world-space triangle size.
 		   Evaluate them before skipping a zero-attenuation world fragment. */
 		" vec3 n=cross(dFdx(d),dFdy(d)); float nl=length(n); n=nl>1.0e-20?n/nl:vec3(0);\n"
 		" float distance=length(d); if(!contributes || distance<0.00001 || distance>=light.w) return 1.0;\n"
-		/* One comparison for Hard, four bilinear comparisons for Soft. Keep
-		   the tap count uniform so model programs share the receiver math. */
-		" if(!model && modern_soft==0) return modern_compare(depth,light.w,d,d,n);\n"
-		" vec3 direction=d, u=vec3(0), v=vec3(0); vec2 f=vec2(0);\n"
+		/* Cube texels hold perspective depth. Average radial blocker distances
+		   before projecting the emitter radius onto the receiver. */
+		" vec3 a=abs(d);\n"
+		" float major=max(a.x,max(a.y,a.z));\n"
+		" vec3 direction=d/major, u=vec3(0), v=vec3(0);\n"
+		" vec2 coord;\n"
+		" if(a.x>=a.y && a.x>=a.z) { u.y=1; v.z=1; coord=direction.yz; }\n"
+		" else if(a.y>=a.z) { u.x=1; v.z=1; coord=direction.xz; }\n"
+		" else { u.x=1; v.y=1; coord=direction.xy; }\n"
+		" float half_size=float(textureSize(depth,0).x)*.5;\n"
+		" u/=half_size; v/=half_size;\n"
+		" float radius=0.;\n"
 		" if(modern_soft!=0) {\n"
-		"  vec3 a=abs(d); direction=d/max(a.x,max(a.y,a.z));\n"
-		"  if(a.x>=a.y && a.x>=a.z) { u.y=1; v.z=1; f=direction.yz; }\n"
-		"  else if(a.y>=a.z) { u.x=1; v.z=1; f=direction.xz; }\n"
-		"  else { u.x=1; v.y=1; f=direction.xy; }\n"
-		"  float half_size=float(textureSize(depth,0).x)*0.5;\n"
-		"  f=fract(f*half_size+half_size-0.5); u/=half_size; v/=half_size; direction-=u*f.x+v*f.y;\n"
+		"    float limit=shadow_limit(modern_soft), blockers=0., sum=0.;\n"
+		"    for(int i=0;i<shadow_taps(modern_soft);i++) {\n"
+		"        vec2 offset=limit*shadow_disk(i,modern_soft);\n"
+		"        vec2 hit=modern_compare(depth,light.w,direction+u*offset.x+v*offset.y,d,n);\n"
+		"        if(hit.x==0.) { sum+=hit.y; blockers+=1.; }\n"
+		"    }\n"
+		"    if(blockers>0.) {\n"
+		"        float mean=sum/blockers;\n"
+		"        float source_radius=clamp(light.w*.018,.004,.04);\n"
+		"        radius=clamp(half_size/major*source_radius*(distance-mean)/max(mean,.00001),0.,limit);\n"
+		"    }\n"
 		" }\n"
-		/* World lighting covers the screen once per light. Keep its four
-		   samples independent so the GPU can issue their lookups together. */
-		" if(!model) return shadow_filter4(vec4(modern_compare(depth,light.w,direction,d,n),modern_compare(depth,light.w,direction+u,d,n),\n"
-		"  modern_compare(depth,light.w,direction+v,d,n),modern_compare(depth,light.w,direction+u+v,d,n)),f);\n"
-		" vec4 samples=vec4(0);\n"
-		" for(int tap=0;tap<=3*modern_soft;tap++) {\n"
-		"  vec3 ray=direction; if((tap&1)!=0) ray+=u; if(tap>=2) ray+=v;\n"
-		"  samples[tap]=modern_compare(depth,light.w,ray,d,n);\n"
+		" int taps=radius>0. ? shadow_taps(modern_soft) : 1;\n"
+		" float lit=0.;\n"
+		" for(int i=0;i<taps;i++) {\n"
+		"    vec2 offset=radius*shadow_disk(i,modern_soft);\n"
+		"    vec2 f=fract(coord*half_size+half_size-.5+offset);\n"
+		"    vec3 base=(direction+u*offset.x+v*offset.y)-(u*f.x+v*f.y);\n"
+		"    vec4 samples;\n"
+		"    for(int j=0;j<4;j++) {\n"
+		"        vec3 ray=base; if((j&1)!=0) ray+=u; if(j>=2) ray+=v;\n"
+		"        samples[j]=modern_compare(depth,light.w,ray,d,n).x;\n"
+		"    }\n"
+		"    lit+=shadow_filter4(samples,f);\n"
 		" }\n"
-		" return shadow_filter4(samples,f);\n}\n"
-		"float modern_visibility(vec3 d) { return modern_visibility_map(modern_depth,modern_light,d,true,true); }\n"
-		"float modern_world(vec3 d,vec4 attenuation) { return modern_visibility_map(modern_depth,modern_light,d,any(notEqual(attenuation,vec4(0))),false); }\n"
-		"float modern_model(int slot,vec3 p) { if(modern_slots[slot]<0.5) return 1.0;\n"
-		" return slot==0?modern_visibility(p-modern_light.xyz):modern_visibility_map(modern_depth_other,modern_light_other,p-modern_light_other.xyz,true,true); }\n");
+		" return lit/float(taps);\n"
+		"}\n"
+		"float modern_world(vec3 d,vec4 attenuation) { return modern_visibility_map(modern_depth[0],modern_light,d,any(notEqual(attenuation,vec4(0)))); }\n"
+		/* The slot masks are uniforms. Keep sampler indices uniform across
+		   the draw and compile one copy of each filter for both lights. */
+		"vec2 modern_model(vec3 p) {\n"
+		" vec2 visibility=vec2(1.);\n"
+		" int count=modern_slots.y>=.5?2:1;\n"
+		" for(int i=0;i<count;i++) {\n"
+		"    if(modern_slots[i]<.5) continue;\n"
+		"    vec4 light=i==0?modern_light:modern_light_other;\n"
+		"    visibility[i]=modern_visibility_map(modern_depth[i],light,p-light.xyz,true);\n"
+		" }\n"
+		" return visibility;\n"
+		"}\n");
 }
 
 void modern_shadow_uniforms_initialize(unsigned long linked, struct modern_shadow_uniforms *uniforms)
@@ -735,15 +757,15 @@ void modern_shadow_uniforms_initialize(unsigned long linked, struct modern_shado
     uniforms->environment_radius = glGetUniformLocation(linked, "modern_environment_radius");
     uniforms->environment_mask = glGetUniformLocation(linked, "modern_environment_mask");
     uniforms->environment_filter = glGetUniformLocation(linked, "modern_environment_soft");
-    glUniform1i(glGetUniformLocation(linked, "modern_environment_depth0"), 11);
-    glUniform1i(glGetUniformLocation(linked, "modern_environment_depth1"), 12);
+    glUniform1i(glGetUniformLocation(linked, "modern_environment_depth[0]"), 11);
+    glUniform1i(glGetUniformLocation(linked, "modern_environment_depth[1]"), 12);
 	uniforms->light = glGetUniformLocation(linked, "modern_light");
 	uniforms->other_light = glGetUniformLocation(linked, "modern_light_other");
 	uniforms->slots = glGetUniformLocation(linked, "modern_slots");
 	uniforms->filter = glGetUniformLocation(linked, "modern_soft");
 	uniforms->extent = glGetUniformLocation(linked, "modern_extent");
-	if (uniforms->light >= 0) glUniform1i(glGetUniformLocation(linked, "modern_depth"), 8);
-	if (uniforms->other_light >= 0) glUniform1i(glGetUniformLocation(linked, "modern_depth_other"), 10);
+	if (uniforms->light >= 0) glUniform1i(glGetUniformLocation(linked, "modern_depth[0]"), 8);
+	if (uniforms->other_light >= 0) glUniform1i(glGetUniformLocation(linked, "modern_depth[1]"), 10);
 }
 
 void modern_shadow_bind(struct modern_shadow_uniforms *uniforms)
@@ -825,13 +847,13 @@ int modern_environment_begin(const float f[16], float r, int s) { return 0; }
 int modern_environment_end(int c, const float v[16], const float p[16], const float rgb[3], int handoff) { return 0; }
 int modern_shadow_mesh_create(const struct modern_shadow_vertex *v, int nv, const unsigned short *i, int ni, int model) { return 0; }
 int modern_shadow_draw(int mesh, const float *m, int n, const void *a, const float uv[8], int views) { return 0; }
-int modern_shadow_begin(int slot, const float p[3], float r, int soft, int ground_grenade) { return 0; }
+int modern_shadow_begin(int slot, const float p[3], float r, int soft) { return 0; }
 int modern_shadow_end(void) { return 0; }
 void modern_shadow_clear_draws(void) {}
 void modern_shadow_change_bsp(void) {}
 void modern_environment_invalidate_static(void) {}
 void modern_shadow_dispose(void) {}
-void modern_shadow_emit(struct xgpu_text *text) {}
+void modern_shadow_emit(struct xgpu_text *text, int beam_only) { (void)text; (void)beam_only; }
 void modern_shadow_uniforms_initialize(unsigned long p, struct modern_shadow_uniforms *u) { u->light = -1; }
 void modern_shadow_bind(struct modern_shadow_uniforms *u) {}
 #endif

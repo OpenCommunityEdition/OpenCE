@@ -21,6 +21,7 @@ static int rebound_stage, failed_slot = -1;
 static long rebound_light;
 static float captured_radius;
 static const char *mode = "off";
+static const char *soft_filter = "pcss";
 static struct { struct { real_point3d position; int mirrored; } camera; short local_player_index; } render;
 static struct { float game_time_sec; } global_frame_parameters;
 struct rasterizer_light_submit_parameters {
@@ -41,7 +42,9 @@ static int authored_emitter_lighting_category_enabled(int category) { return (al
 static struct { long rasterizer_index; int category; } plasma_lighting_attachments[2] = {{5,5},{6,6}};
 static int plasma_lighting_count=2;
 static int unshadowed_object(long owner,long object) { return owner!=NONE && (owner==object || (owner==0x10002 && object==0x10003)); }
-static const char *config_string(const char *s) { return mode; }
+static const char *config_string(const char *s) {
+ return !strcmp(s,"display.soft_shadow_filter") ? soft_filter : mode;
+}
 static struct structure_bsp *global_structure_bsp_get(void) { return map; }
 static float distance_squared3d(const real_point3d *a,const real_point3d *b) {
  float x=a->x-b->x,y=a->y-b->y,z=a->z-b->z; return x*x+y*y+z*z;
@@ -50,7 +53,7 @@ static float plasma_occlusion_specular_scale(long i) { return 2; }
 static int collecting_slot;
 static long skipped_view_emitter[MODERN_SHADOW_LIGHTS];
 static long skipped_world[MODERN_SHADOW_LIGHTS], skipped_view[MODERN_SHADOW_LIGHTS], skipped_emitter[MODERN_SHADOW_LIGHTS];
-static int modern_shadow_begin(int slot,const float p[3],float radius,int soft, int ground_grenade) {
+static int modern_shadow_begin(int slot,const float p[3],float radius,int soft) {
  collecting_slot=slot; begins++; captured_radius=radius; mode_soft=soft; return !failed && slot!=failed_slot;
 }
 static void check_static_breakables(struct structure_bsp const *bsp) { (void)bsp; }
@@ -80,7 +83,6 @@ static long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source
  source->casing=light==stuck_light ? 27 : NONE;
  source->emitter_object=light==needle_light ? 42 : NONE;
  source->excluded_wielder=light==needle_light ? 0x10001 : NONE;
- source->grounded=0;
  source->exclude_emitter=light==counter_light;
  if(source->exclude_emitter) {
   source->excluded_wielder=counter_holder;
@@ -212,6 +214,7 @@ int main(int argc,char **argv)
  modern_shadows_prepare(1);
  CHECK(!begins && !active, "pending setting cannot change a running map");
  modern_shadows_map_loaded(1);
+ CHECK(!map_soft_filter, "Hard keeps the bilinear filter");
  for(i=0;i<7;i++) {
   allowed=1U<<i;
   modern_shadows_prepare(1);
@@ -313,7 +316,11 @@ int main(int argc,char **argv)
  CHECK(map_for(0)==0 && map_for(1)==1, "near-equal scores do not reshuffle maps");
  modern_shadows_submitted(200,0); rasterizer_lights.lights[1].color.red=2;
  mode="soft"; modern_shadows_map_loaded(1); modern_shadows_prepare(1);
- CHECK(modern_shadows_selected(1) && mode_soft, "new identity and stronger light are reconsidered");
+ CHECK(modern_shadows_selected(1) && mode_soft==2, "new identity and stronger light use PCSS");
+ soft_filter="fast"; modern_shadows_prepare(1);
+ CHECK(mode_soft==2, "a running map keeps its shadow filter");
+ modern_shadows_map_loaded(1); modern_shadows_prepare(1);
+ CHECK(mode_soft==1, "the next map uses the short blocker search");
  modern_shadows_receiver(1, NONE);
  CHECK(modern_shadows_view_receiver(), "first-person receiver selects its depth map");
  modern_shadows_world_begin(1,1);

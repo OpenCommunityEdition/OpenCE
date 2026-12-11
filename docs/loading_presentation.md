@@ -31,8 +31,12 @@ preparation. Restarting the mission, reverting a checkpoint or crossing into
 another BSP does not open the screen.
 
 [map_loading.c](../port/linux/game/map_loading.c) presents the stock effect
-on the backbuffer during synchronous work. Each material variant finishes
-before the renderer can present another loading frame. MCC keeps its
+on the backbuffer during synchronous work. The sweep sets its own alpha test
+and colour writes so a cutout material cannot clip the glow. The renderer
+collects distinct shadow programs during material selection, then links them
+in groups of eight. On drivers with parallel shader compilation, it draws
+the loading screen while waiting for the links. Other drivers can present
+between programs. MCC keeps its
 conversion stages and network progress pulses in
 [mcc_loading.c](../port/linux/game/mcc_loading.c). Its network reporting
 ends when conversion finishes, before local shadow preparation.

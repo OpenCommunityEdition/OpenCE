@@ -3,6 +3,15 @@ import pytest
 from tools.harness import CHECK_FAILED, build, function, mutated, read, run, structure
 
 
+def test_shadow_filter_across_map_loads():
+    renderer = read('port/linux/src/d3d8_gl.c')
+    types = structure(read('port/linux/src/xgpu.h'), 'nv2a_pixel_shader_key') + structure(renderer, 'fragment_entry')
+    code = '\n'.join(function(renderer, name) for name in ('hash_words', 'words_equal', 'fragment_shader_get'))
+    shader = build('shadow_filter_key', (('types.inc', types), ('under_test.inc', code)))
+    status, output = run(shader, 'filters')
+    assert status == 0, output
+
+
 def executable(android=False, fault=None):
     renderer = read('port/linux/src/d3d8_gl.c')
     header = read('port/linux/src/xgpu.h')
@@ -14,7 +23,7 @@ def executable(android=False, fault=None):
     code += '\n'.join(function(renderer, n) for n in ('vertex_shader_get', 'draw_program_get'))
     # Take the integration blocks verbatim, including their platform and
     # activation guards. The rest of prepare_draw concerns stock GPU state.
-    init = function(renderer, 'program_get')
+    init = function(renderer, 'program_initialize')
     init = init[init.index('#ifndef HALO_ANDROID\n\tentry->plasma_model_slots'):]
     init = init[:init.index('\n\tfor (stage =')]
     draw = function(renderer, 'prepare_draw')

@@ -26,6 +26,11 @@ boolean network_game_server_playing(
 
 struct network_game_server;
 struct game_variant;
+struct network_game;
+struct network_player;
+
+/* port: announce a change to the playing host's roster */
+void network_game_server_player_presence(struct network_game *game, struct network_player const *player, boolean joined);
 
 struct network_game_server *network_game_server_create(
 	void);
@@ -126,6 +131,12 @@ short network_game_server_matching_player_names(
 	char const *text,
 	char (*names)[NETWORK_GAME_SERVER_NAME_TEXT_SIZE],
 	short maximum_count);
+/* port: version to publish for this round */
+unsigned int network_game_server_advertised_version(struct network_game_server *server);
+/* port: optional features of a connected machine */
+boolean network_game_server_requires_enemy_entry(struct network_game_server *server);
+void network_game_server_set_features(long index, word features);
+boolean network_game_server_supports(long index, word feature);
 unsigned long network_game_server_machine_address(
 	long machine_index);
 char const *network_game_server_machine_hardware_id(
