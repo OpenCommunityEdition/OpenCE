@@ -2153,15 +2153,29 @@ boolean network_game_client_initiate_join_game(
 		&client->join_parameters,
 		join_parameters,
 		sizeof(*join_parameters));
-	/* port: the version to say (a game not of the list, as a direct
-	join's, this build's) */
+	/* port: a Discord retry uses a temporary game and the version chosen
+	for the original join. A new direct join uses this build's version. */
+	if (!network_game_client_joining_with_link)
 	{
-		long game_index = game - client->available_games;
-		word advertised = game_index >= 0 && game_index < MAXIMUM_NETWORK_ADVERTISED_GAMES ?
-			network_game_client_advertised_versions[game_index].version : 0;
+		long game_index;
+		word advertised = 0;
+		boolean extensions = FALSE;
+
+		for (game_index = 0; game_index < MAXIMUM_NETWORK_ADVERTISED_GAMES; game_index++)
+		{
+			if (game == &client->available_games[game_index])
+			{
+				advertised = network_game_client_advertised_versions[game_index].version;
+				extensions = (network_game_client_advertised_versions[game_index].flags &
+					HALO_PORT_ADVERTISED_CAPABILITIES_FLAG) != 0;
+				break;
+			}
+		}
 
 		network_game_client_join_version = advertised && advertised < HALO_PORT_NETWORK_VERSION &&
 			HALO_PORT_NETWORK_VERSION_PLAYS(advertised, FALSE) ? advertised : HALO_PORT_NETWORK_VERSION;
+		if (extensions)
+			network_game_client_join_version = HALO_PORT_NETWORK_VERSION | HALO_PORT_JOIN_FEATURES;
 	}
 
 	success = network_connection_connect(client->connection, address, 0);

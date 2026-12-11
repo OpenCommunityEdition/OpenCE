@@ -333,7 +333,7 @@ unsigned int network_version_advertised(int mcc)
 	if (chosen > 0 && chosen <= 0xFFFF && HALO_PORT_NETWORK_VERSION_PLAYS(chosen, 0))
 		version = (unsigned int)chosen;
 	if (mcc && !HALO_PORT_NETWORK_VERSION_PLAYS(version, 1))
-		version = HALO_PORT_NETWORK_VERSION;
+		version = HALO_PORT_NETWORK_VERSION_OLDEST_MCC;
 	return version;
 }
 

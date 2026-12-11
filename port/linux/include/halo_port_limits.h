@@ -76,8 +76,9 @@ MCC conversion holds a round's start out of an allowance; a player standing
 on a vehicle rides it (a unit's state carries the deck it stands on, the map's
 riding choice has its own message: port/linux/NETCODE.md).
 Version 44: MCC package offers are automatic under Map Sharing, and a joiner
-may satisfy omitted base resources with its own validated local files. */
-#define HALO_PORT_NETWORK_VERSION 44
+may satisfy omitted base resources with its own validated local files.
+Version 45: hosts announce support for optional features in the join. */
+#define HALO_PORT_NETWORK_VERSION 45
 /* The oldest network version this build plays with. A version raised for a
 change that machines of the version before it still play with (what they
 send each other laid out as before, and nothing either side does that the
@@ -117,6 +118,18 @@ the menus show it before joining it (hosts built before then never set it) */
 /* ... the host is a dedicated server, with no player of its own (halo
 --server: port/linux/src/server_mode.c): the menus say so (from version 39) */
 #define HALO_PORT_ADVERTISED_DEDICATED_FLAG 0x04
+/* Only hosts setting this flag understand the high bits of the join word.
+A plain 43, 44 or 45 promises no extensions. */
+#define HALO_PORT_ADVERTISED_CAPABILITIES_FLAG 0x08
+#define HALO_PORT_JOIN_UTF8 0x4000
+#define HALO_PORT_CHAT_CAPABILITIES 0
+
+#define HALO_PORT_JOIN_ENEMY_ENTRY 0x8000
+#define HALO_PORT_VEHICLE_CAPABILITIES 0
+
+#define HALO_PORT_JOIN_FEATURES (HALO_PORT_CHAT_CAPABILITIES | HALO_PORT_VEHICLE_CAPABILITIES)
+#define HALO_PORT_JOIN_MASK (HALO_PORT_JOIN_UTF8 | HALO_PORT_JOIN_ENEMY_ENTRY)
+#define HALO_PORT_JOIN_VERSION(value) (((value) & ~HALO_PORT_JOIN_MASK) == 45 ? 45 : (value))
 
 /* a message header's 12-bit length allows messages of up to 0xFFF bytes,
 header included; the per-tick update of 128 players is 3,857 */

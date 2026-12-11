@@ -1873,7 +1873,7 @@ static boolean network_game_server_handle_message_client_broadcast_game_search(
 				advertisement.reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET + 1] = (byte)(version >> 8);
 			}
 			advertisement.reserved[HALO_PORT_ADVERTISED_FLAGS_OFFSET] =
-				HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG;
+				HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG | HALO_PORT_ADVERTISED_CAPABILITIES_FLAG;
 			if (network_game_server_get_state(server, NULL) != _network_game_server_state_pregame ||
 				network_game_server_game_is_loading(server))
 			{
@@ -2058,7 +2058,7 @@ static boolean network_game_server_handle_message_client_join_game_request(
 				struct network_game const *joined = network_game_server_get_game(server);
 				boolean mcc = joined && mcc_level_name(joined->map.name);
 
-				if (!HALO_PORT_NETWORK_VERSION_PLAYS(join_game_request.network_version, mcc))
+				if (!HALO_PORT_NETWORK_VERSION_PLAYS(HALO_PORT_JOIN_VERSION(join_game_request.network_version), mcc))
 				{
 					network_event("join requires OpenCE network version %u to %u (client %u)",
 						mcc ? HALO_PORT_NETWORK_VERSION_OLDEST_MCC : HALO_PORT_NETWORK_VERSION_OLDEST,
@@ -2129,6 +2129,8 @@ static boolean network_game_server_handle_message_client_join_game_request(
 							server,
 							server_client_machine,
 							&machine_index);
+						/* port: retain only this admission's negotiated features */
+						network_game_server_set_features(machine_index, join_game_request.network_version);
 						network_game_server_get_game(server);
 
 						match_assert(
