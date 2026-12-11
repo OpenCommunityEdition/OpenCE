@@ -12,12 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure  # noqa: E402
 
 CASES = ["text-printable", "text-control-characters", "text-pipe", "text-bounds", "text-empty", "append",
-         "text-utf8", "text-utf8-bounds", "text-utf8-filter", "rate-burst",
+         "text-utf8", "ascii-fallback", "op-utf8", "text-utf8-bounds", "text-utf8-filter", "rate-burst",
          "rate-refill", "rate-wrap", "hears", "hears-vehicle", "flags", "alpha", "command-mute", "command-unmute",
          "command-not", "command-usage", "name-match", "name-bounds", "mute-time", "mute-wrap", "mute-again",
          "mute-full", "link-found", "link-written-out", "link-spaced", "link-word-domains", "link-not", "join-settings", "refused", "filter", "keyboard-character",
          "keyboard-move", "keyboard-tap", "op-line", "op-line-long", "op-text-claim", "op-name-claim"]
-FUNCTIONS = ("chat_utf8_character", "chat_text_character_allowed", "chat_text_clean", "chat_text_append",
+FUNCTIONS = ("chat_utf8_character", "chat_ascii_line", "chat_text_character_allowed", "chat_text_clean", "chat_text_append",
              "chat_rate_take", "chat_hears", "chat_channel_from_flags",
              "chat_channel_flags", "chat_line_alpha", "chat_lower", "chat_command_word", "chat_command_parse",
              "chat_name_match", "chat_names_equal", "chat_mute_minutes_left", "chat_mute_find", "chat_mute_set", "chat_minutes_plural",

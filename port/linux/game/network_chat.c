@@ -98,6 +98,7 @@ or whose line starts with it.
 #include "text/font_group.h"
 #include "text/text_group.h"
 #include "text/unicode.h"
+#include "networking/network_server_manager.h"
 #include "network_distributed.h"
 #include "network_votekick.h"
 #include "network_voice.h"
@@ -232,6 +233,8 @@ enum
 	/* pad[0] is the machine running the game. a build that does not set
 	this leaves that byte 0, which is that machine when it joined first */
 	_chat_config_host_machine_bit,
+	/* this host accepts UTF-8 even when advertising a legacy version */
+	_chat_config_utf8_bit,
 };
 
 /* who a line is to (network_chat.h's _chat_channel_*) */
@@ -508,6 +511,48 @@ static short chat_text_clean(
 		length--;
 	destination[length] = 0;
 	return length;
+}
+
+/* A legacy line never grows. Use one replacement per character, not one
+per byte. The common smileys fit in fewer bytes than their UTF-8 forms. */
+static boolean chat_ascii_line(char *destination, char const *source)
+{
+	long remaining = (long)csstrlen(source);
+	long length = 0;
+	boolean changed = FALSE;
+
+	while (remaining && length < CHAT_TEXT_SIZE - 1)
+	{
+		unsigned long code;
+		short size = chat_utf8_character(source, remaining, &code);
+		char const *replacement = "?";
+
+		if (!size)
+		{
+			size = 1;
+			code = 0xFFFD;
+		}
+		if (code < 0x80)
+			destination[length++] = (char)code;
+		else
+		{
+			changed = TRUE;
+			switch (code)
+			{
+			case 0x1F600: case 0x1F603: case 0x1F604: replacement = ":D"; break;
+			case 0x1F642: case 0x1F60A: replacement = ":)"; break;
+			case 0x1F44D: replacement = "+1"; break;
+			case 0x2764: replacement = "<3"; break;
+			case 0xFE0F: replacement = ""; break;
+			}
+			while (*replacement && length < CHAT_TEXT_SIZE - 1)
+				destination[length++] = *replacement++;
+		}
+		source += size;
+		remaining -= size;
+	}
+	destination[length] = 0;
+	return changed;
 }
 
 /* typed or pasted text, with disallowed characters left out */
@@ -1078,7 +1123,7 @@ static byte chat_host_config_flags(
 	/* (in either case: HALO_NET_TEXT_CHAT=OFF is off) */
 	if (setting && !chat_names_equal(setting, "off"))
 	{
-		flags |= (byte)FLAG(_chat_config_allowed_bit);
+		flags |= (byte)(FLAG(_chat_config_allowed_bit) | FLAG(_chat_config_utf8_bit));
 		if (chat_names_equal(setting, "links"))
 			flags |= (byte)FLAG(_chat_config_links_bit);
 	}
@@ -1569,12 +1614,33 @@ static long chat_op_line(
 		{
 		}
 		if (taken == 0)
+		{
 			taken = room;
+			while (taken > 0 && ((unsigned char)text[taken] & 0xC0) == 0x80)
+				taken--;
+		}
 	}
 	snprintf(line + used, (size_t)(room + 1), "%.*s", (int)taken, text);
 	while (text[taken] == ' ')
 		taken++;
 	return taken;
+}
+
+/* The same channel, sender and flags, with text chosen per connection.
+Clear unused bytes so a shorter fallback cannot leak the original suffix. */
+static void chat_send_line(long machine, struct chat_message *message)
+{
+	struct chat_message legacy;
+
+	if (!network_game_server_supports(machine, HALO_PORT_JOIN_UTF8))
+	{
+		legacy = *message;
+		csmemset(legacy.line.text, 0, sizeof(legacy.line.text));
+		chat_ascii_line(legacy.line.text, message->line.text);
+		message = &legacy;
+	}
+	distributed_send_to_machine_reliably(machine, message, _distributed_message_chat_down, 1,
+		(word)sizeof(*message));
 }
 
 /* (the host) a player's line, sent on to every machine that hears it (and
@@ -1637,10 +1703,7 @@ static void chat_host_send(
 						chat_player_vehicle(player));
 			}
 			if (hears)
-			{
-				distributed_send_to_machine_reliably(machine_indices[index], &message, _distributed_message_chat_down, 1,
-					(word)sizeof(message));
-			}
+				chat_send_line(machine_indices[index], &message);
 		}
 		for (local_player_index = local_player_get_next(NONE); local_player_index != NONE;
 			local_player_index = local_player_get_next(local_player_index))
@@ -1671,11 +1734,17 @@ static void chat_host_notice(
 	chat_message_new(&message, NONE, (byte)FLAG(_chat_line_notice_bit), text);
 	if (machine_index != NONE)
 	{
-		distributed_send_to_machine_reliably(machine_index, &message, _distributed_message_chat_down, 1,
-			(word)sizeof(message));
+		chat_send_line(machine_index, &message);
 		return;
 	}
-	chat_send_to_clients(&message, _distributed_message_chat_down, (word)sizeof(message));
+	{
+		long machines[MAXIMUM_CHAT_MACHINES];
+		short count = distributed_client_machines(machines, MAXIMUM_CHAT_MACHINES);
+		short index;
+
+		for (index = 0; index < count; index++)
+			chat_send_line(machines[index], &message);
+	}
 	chat_add_notice(text);
 }
 
@@ -2026,7 +2095,23 @@ static void chat_send(
 	{
 		struct chat_message message;
 
-		chat_message_new(&message, player_index, chat_channel_flags(channel), text);
+		char ascii[CHAT_TEXT_SIZE];
+		short flags = chat_config_flags();
+		char const *outgoing = text;
+
+		if ((flags == NONE || !TEST_FLAG(flags, _chat_config_utf8_bit)) && chat_ascii_line(ascii, text))
+		{
+			if (text[0] == '!')
+			{
+				chat_add_notice("This host only accepts ASCII commands");
+				return;
+			}
+			chat_add_notice("This host only supports ASCII chat");
+			if (!ascii[0])
+				return;
+			outgoing = ascii;
+		}
+		chat_message_new(&message, player_index, chat_channel_flags(channel), outgoing);
 		distributed_send(&message, _distributed_message_chat_up, 1, (word)sizeof(message),
 			_distributed_to_host_reliably);
 	}

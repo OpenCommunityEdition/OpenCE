@@ -522,7 +522,9 @@ omitted base resources with its own validated local files. Message layouts
 are unchanged; the changed sharing agreement requires matching peers.
 
 Chat lines use UTF-8 in their existing 64-byte field starting with version 45.
-Version 44 and earlier replace non-ASCII bytes, so peers must use version 45.
+The host sets bit 3 in its chat settings when it accepts UTF-8. Until
+then a client sends ASCII. A host sends UTF-8 only to machines that
+offered it on joining. Others receive ASCII for the same channels.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the

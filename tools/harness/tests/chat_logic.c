@@ -169,6 +169,23 @@ int main(int argc, char **argv)
 		CHECK(strlen(line) == CHAT_TEXT_SIZE - 1, "length %d", (int)strlen(line));
 	}
 
+	CASE("ascii-fallback")
+	{
+		CHECK(!chat_ascii_line(text, "hello!") && !strcmp(text, "hello!"), "ASCII changed");
+		CHECK(chat_ascii_line(text, "Hi \xe4\xb8\xad\xf0\x9f\x98\x80\xe2\x9d\xa4\xef\xb8\x8f"), "not converted");
+		CHECK(!strcmp(text, "Hi ?:D<3"), "wrong legacy text: %s", text);
+	}
+	CASE("op-utf8")
+	{
+		long taken;
+
+		memset(source, 'a', 57);
+		strcpy(source + 57, "\xf0\x9f\x98\x80" "ab");
+		taken = chat_op_line(text, sizeof(text), source);
+		CHECK(taken == 57 && strlen(text) == 62, "partial character");
+		chat_op_line(text, sizeof(text), source + taken);
+		CHECK(!strcmp(text, "[OP] \xf0\x9f\x98\x80" "ab"), "lost next character");
+	}
 	CASE("text-utf8")
 	{
 		char const mixed[] = "go \xe4\xb8\xad\xe6\x96\x87\xf0\xa0\x80\x80";

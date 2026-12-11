@@ -1139,7 +1139,11 @@ of its players types. The touch controls hide in a cinematic, so their D-pad Up 
 nothing then; a keyboard's or a controller's does. A new
 game starts with no lines. A line holds up to 63 bytes of UTF-8, or 21
 three-byte Chinese characters. The game leaves `|` and control characters
-out of typed text. `debug.txt` gets every line.
+out of typed text. `debug.txt` gets every line. Hosts send older players
+ASCII, using short emoticons for common emoji and a question mark for
+other non-ASCII characters. When the host only supports ASCII, the sender
+sees a notice and everyone gets the ASCII version. Commands starting with
+`!` must use ASCII on these hosts.
 
 Streamer mode (refer to "Streamer mode") hides offensive words in the
 chat's lines and players' names as it does in all the text the game draws:
