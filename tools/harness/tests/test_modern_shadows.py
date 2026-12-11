@@ -38,6 +38,17 @@ def test_initial_loading_screen_lifetime():
     assert status == 0, output
 
 
+def test_initial_shadow_program_links():
+    source = read('port/linux/src/d3d8_gl.c')
+    start = source.index('static struct shadow_program_pair *shadow_pairs;')
+    end = source.index('static void prepare_shadow_models(', start)
+    code = structure(source, 'shadow_program_pair') + source[start:end]
+    binary = build('shadow_program_loading', (('under_test.inc', code),))
+    for case in ('parallel', 'serial'):
+        status, output = run(binary, case)
+        assert status == 0, output
+
+
 def check_selection(budget, fault=False):
     source = read('port/linux/game/modern_shadows.c')
     code = source[source.index('static int part_count;'):source.index('static int setting(void)')]

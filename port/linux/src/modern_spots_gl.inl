@@ -11,7 +11,7 @@ static const char spot_shader[] =
 "float v=texelFetch(spot_maps,ivec3(cell,layer),0).r>z?1.:0.;\n"
 "if(combine && texelFetch(spot_maps,ivec3(cell,layer+2),0).r>z)v=baked?0.:1.;\n"
 "vec2 a=mix(1.-f,f,vec2(off));result+=v*(spot_soft!=0?a.x*a.y:1.); }return result;}\n"
-"float spot_blocked(int i,vec3 p,vec3 normal,bool baked,out float weight){vec4 clip=spot_frames[i]*vec4(p,1);\n"
+"float spot_blocked(int i,vec4 crop,vec3 p,vec3 normal,bool baked,out float weight){vec4 clip=spot_frames[i]*vec4(p,1);\n"
 "vec3 q=clip.xyz/max(clip.w,.00001);vec2 uv=q.xy*.5+.5;\n"
 "#ifdef SCENE_RECEIVER\n"
 "mat4 rows=transpose(spot_frames[i]);vec3 w=rows[3].xyz;\n"
@@ -23,18 +23,18 @@ static const char spot_shader[] =
 "weight=0.;if(clip.w<=0.||q.z<=0.||q.z>=1.||dot(q.xy,q.xy)>=1.)return 0.;\n"
 "weight=(1.-smoothstep(.3,1.,length(q.xy)))*(1.-smoothstep(.25,1.,distance(p,spot_origins[i].xyz)/spot_colors[i].w));\n"
 "if(i==2)return spot_depth(textureSize(spot_maps,0).z-1,uv,q.z,grad,false,false);\n"
-"vec4 crop=spot_crops[i];if(all(equal(crop.zw,vec2(1))))return spot_depth(i,uv,q.z,grad,true,baked);\n"
+"if(all(equal(crop.zw,vec2(1))))return spot_depth(i,uv,q.z,grad,true,baked);\n"
 "vec2 object_uv=uv*crop.zw-crop.xy;float moving=0.;\n"
 "if(all(greaterThanEqual(object_uv,vec2(0))) && all(lessThan(object_uv,vec2(1))))\n"
 "    moving=spot_depth(i,object_uv,q.z,grad/crop.zw,false,false);\n"
 "float world=spot_depth(i+2,uv,q.z,grad,false,false);return baked?moving*(1.-world):max(moving,world);}\n"
 "vec3 fixture_visibility(vec3 p,vec3 n,bool baked){vec3 removed=vec3(0);for(int i=0;i<2;i++){if((spot_mask&(1<<i))==0)continue;\n"
-"float weight;float blocked=spot_blocked(i,p,n,baked,weight);vec3 l=spot_origins[i].xyz-p;float d2=max(dot(l,l),1.e-12);\n"
+"float weight;float blocked=spot_blocked(i,spot_crops[i],p,n,baked,weight);vec3 l=spot_origins[i].xyz-p;float d2=max(dot(l,l),1.e-12);\n"
 "float facing=max(0.,dot(n,l)*inversesqrt(d2));float area=spot_origins[i].w;\n"
 "if(area>0.)weight*=area/(area+3.141593*d2);\n"
 "removed+=spot_colors[i].rgb*(weight*blocked*facing);}\n"
 "return sqrt(max(vec3(.30),1.-removed));}\n"
-"float beam_visibility(vec3 p){float w;return 1.-spot_blocked(2,p,vec3(0),false,w);}\n";
+"float beam_visibility(vec3 p){float w;return 1.-spot_blocked(2,vec4(0),p,vec3(0),false,w);}\n";
 
 void modern_spot_emit(struct xgpu_text *text) { xgpu_text_append(text,"%s",spot_shader); }
 int modern_spot_mask(void) { return spots.mask; }

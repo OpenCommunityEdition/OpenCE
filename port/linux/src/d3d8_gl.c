@@ -25,6 +25,7 @@ Conventions carried over from the Xbox:
 #include "flare_visibility.h"
 #include "shader_prepare.h"
 #include "../game/material_prepare.h"
+#include "../game/map_loading.h"
 #include "plasma_model_shader.h"
 #include "modern_shadows.h"
 #ifdef HALO_WINDOWS
@@ -1743,6 +1744,7 @@ static int material_preparing;
 static GLuint prepare_fbo, prepare_color, prepare_array;
 static BOOL prepare_spot_models;
 static GLint prepare_draw_target;
+static void finish_shadow_programs(void);
 #endif
 
 int render_prepare_texture(void const *header)
@@ -1801,6 +1803,11 @@ int render_material_prepare_mode(int enabled)
 	}
 	if (!enabled)
 	{
+		if (prepare_array)
+		{
+			render_material_prepare_set_draw_flags(0);
+			finish_shadow_programs();
+		}
 		if (prepare_array) glDeleteVertexArrays(1, &prepare_array);
 		if (prepare_fbo)
 		{
@@ -4867,19 +4874,55 @@ static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
 	return entry->shader;
 }
 
-static struct program_entry *program_get(GLuint vertex_shader, GLuint fragment_shader, BOOL plasma_model, BOOL modern_shadow)
+struct shadow_program_pair
+{
+	GLuint vertex, fragment;
+	BOOL plasma;
+	GLuint link;
+	struct program_entry *entry;
+};
+
+#ifndef HALO_GLES
+static BOOL program_finish_link(struct program_entry *entry)
+{
+	GLint status = 0;
+	glGetProgramiv(entry->program, GL_LINK_STATUS, &status);
+	if (!status)
+	{
+		char log[4096];
+		glGetProgramInfoLog(entry->program, sizeof(log), NULL, log);
+		platform_log("cannot link the shader program: %s", log);
+		glDeleteProgram(entry->program);
+		entry->program = 0;
+		return FALSE;
+	}
+	program_cache.linked++;
+	program_cache_store(entry->program, shader_hash(entry->vertex_shader), shader_hash(entry->fragment_shader));
+	return TRUE;
+}
+#endif
+
+static struct program_entry **program_hash_bucket(unsigned long long vertex_hash, unsigned long long fragment_hash)
+{
+	unsigned long bucket = (unsigned long)((vertex_hash * 0x9e3779b97f4a7c15ULL ^ fragment_hash) >> 32);
+	return &program_hash_buckets[bucket % PROGRAM_BUCKETS];
+}
+
+static void program_initialize(struct program_entry *entry, BOOL plasma_model, BOOL modern_shadow);
+
+static struct program_entry *program_get(GLuint vertex_shader, GLuint fragment_shader, BOOL plasma_model, BOOL modern_shadow,
+	struct shadow_program_pair *pending)
 {
 	static struct program_entry *last;
 	static GLuint last_vertex_shader, last_fragment_shader;
 	unsigned long hash = (vertex_shader * 2654435761UL) ^ fragment_shader;
 	struct program_entry **bucket = &program_buckets[hash % PROGRAM_BUCKETS];
 	struct program_entry *entry;
-	int stage;
 	unsigned long long vertex_hash, fragment_hash;
 	struct program_entry **hash_bucket;
 
 #ifndef HALO_GLES
-	if (!material_preparing && shader_prepare_needs_pair(shader_hash(vertex_shader), shader_hash(fragment_shader)))
+	if (!pending && !material_preparing && shader_prepare_needs_pair(shader_hash(vertex_shader), shader_hash(fragment_shader)))
 		shader_prepare_record(shader_compiled(vertex_shader), shader_compiled(fragment_shader), shader_hash(vertex_shader), shader_hash(fragment_shader));
 #endif
 	if (last && last_vertex_shader == vertex_shader && last_fragment_shader == fragment_shader)
@@ -4919,7 +4962,7 @@ static struct program_entry *program_get(GLuint vertex_shader, GLuint fragment_s
 	fourteen times, each a stall the first time its pair was drawn */
 	vertex_hash = shader_hash(vertex_shader);
 	fragment_hash = shader_hash(fragment_shader);
-	hash_bucket = &program_hash_buckets[(unsigned long)((vertex_hash * 0x9e3779b97f4a7c15ULL ^ fragment_hash) >> 32) % PROGRAM_BUCKETS];
+	hash_bucket = program_hash_bucket(vertex_hash, fragment_hash);
 	if (vertex_hash && fragment_hash)
 	{
 		struct program_entry *other;
@@ -4945,7 +4988,6 @@ static struct program_entry *program_get(GLuint vertex_shader, GLuint fragment_s
 	if (!entry->program)
 	{
 		/* (linked as xgpu_link_program does, keeping its binary) */
-		GLint status = 0;
 		GLuint compiled_vertex = shader_compiled(vertex_shader);
 		GLuint compiled_fragment = shader_compiled(fragment_shader);
 
@@ -4957,19 +4999,14 @@ static struct program_entry *program_get(GLuint vertex_shader, GLuint fragment_s
 		if (program_cache.enabled)
 			glProgramParameteri(entry->program, GL_PROGRAM_BINARY_RETRIEVABLE_HINT, GL_TRUE);
 		glLinkProgram(entry->program);
-		glGetProgramiv(entry->program, GL_LINK_STATUS, &status);
-		if (!status)
+		if (pending)
 		{
-			char log[4096];
-
-			glGetProgramInfoLog(entry->program, sizeof(log), NULL, log);
-			platform_log("cannot link the shader program: %s", log);
-			glDeleteProgram(entry->program);
+			pending->link = entry->program;
+			pending->entry = entry;
 			entry->program = 0;
 			return NULL;
 		}
-		program_cache.linked++;
-		program_cache_store(entry->program, shader_hash(vertex_shader), shader_hash(fragment_shader));
+		if (!program_finish_link(entry)) return NULL;
 	}
 #else
 	if (!shader_compiled(vertex_shader) || !shader_compiled(fragment_shader))
@@ -4978,6 +5015,19 @@ static struct program_entry *program_get(GLuint vertex_shader, GLuint fragment_s
 	if (!entry->program)
 		return NULL;
 #endif
+	program_initialize(entry, plasma_model, modern_shadow);
+	last = entry;
+	last_vertex_shader = vertex_shader;
+	last_fragment_shader = fragment_shader;
+	return entry;
+}
+
+static void program_initialize(struct program_entry *entry, BOOL plasma_model, BOOL modern_shadow)
+{
+	int stage;
+	unsigned long long vertex_hash = shader_hash(entry->vertex_shader);
+	unsigned long long fragment_hash = shader_hash(entry->fragment_shader);
+
 	state_program(entry->program);
 	entry->constants = glGetUniformLocation(entry->program, "c");
 	entry->constant_count = XGPU_VERTEX_CONSTANT_COUNT;
@@ -5052,20 +5102,110 @@ static struct program_entry *program_get(GLuint vertex_shader, GLuint fragment_s
 	}
 	if (vertex_hash && fragment_hash)
 	{
+		struct program_entry **hash_bucket = program_hash_bucket(vertex_hash, fragment_hash);
 		entry->vertex_hash = vertex_hash;
 		entry->fragment_hash = fragment_hash;
 		entry->next_by_hash = *hash_bucket;
 		*hash_bucket = entry;
 	}
-	last = entry;
-	last_vertex_shader = vertex_shader;
-	last_fragment_shader = fragment_shader;
-	return entry;
 }
 
-/* Select both stages together. Only actual selected feature lights need the
-   optional variant; the mask already respects local settings and host policy. */
 #ifndef HALO_GLES
+static struct shadow_program_pair *shadow_pairs;
+static unsigned shadow_pair_count, shadow_pair_capacity;
+
+/* A material can select the same program hundreds of times. Count the
+distinct pairs so that loading advances with the driver's actual work. */
+static void queue_shadow_program(GLuint vertex, GLuint fragment, BOOL plasma)
+{
+	unsigned i;
+	struct shadow_program_pair *pair;
+	if (!vertex || !fragment) return;
+	for (i = 0; i < shadow_pair_count; i++)
+		if (shadow_pairs[i].vertex == vertex && shadow_pairs[i].fragment == fragment) return;
+	if (shadow_pair_count == shadow_pair_capacity)
+	{
+		unsigned capacity = shadow_pair_capacity ? shadow_pair_capacity * 2 : 64;
+		pair = realloc(shadow_pairs, capacity * sizeof(*pair));
+		if (!pair) return;
+		shadow_pairs = pair;
+		shadow_pair_capacity = capacity;
+	}
+	pair = &shadow_pairs[shadow_pair_count++];
+	pair->vertex = vertex;
+	pair->fragment = fragment;
+	pair->plasma = plasma;
+	pair->entry = NULL;
+	pair->link = 0;
+}
+
+static void finish_shadow_programs(void)
+{
+	unsigned first, i;
+	PFNGLMAXSHADERCOMPILERTHREADSARBPROC threads = NULL;
+	GLint previous_threads = 0;
+	if (SDL_GL_ExtensionSupported("GL_ARB_parallel_shader_compile"))
+		threads = (PFNGLMAXSHADERCOMPILERTHREADSARBPROC)SDL_GL_GetProcAddress("glMaxShaderCompilerThreadsARB");
+	else if (SDL_GL_ExtensionSupported("GL_KHR_parallel_shader_compile"))
+		threads = (PFNGLMAXSHADERCOMPILERTHREADSARBPROC)SDL_GL_GetProcAddress("glMaxShaderCompilerThreadsKHR");
+	if (threads)
+	{
+		glGetIntegerv(GL_MAX_SHADER_COMPILER_THREADS_ARB, &previous_threads);
+		threads(~0u);
+	}
+	/* Keep the driver busy without submitting the whole map's shaders at once. */
+	for (first = 0; first < shadow_pair_count; first += 8)
+	{
+		unsigned end = first + 8 < shadow_pair_count ? first + 8 : shadow_pair_count;
+		for (i = first; i < end; i++)
+		{
+			struct shadow_program_pair *pair = &shadow_pairs[i];
+			struct program_entry *cached = program_get(pair->vertex, pair->fragment, pair->plasma, TRUE, pair);
+			if (cached) pair->entry = cached;
+			map_loading_shadows(.35f + .65f * (float)first / shadow_pair_count);
+		}
+		for (i = first; i < end; i++)
+		{
+			struct shadow_program_pair *pair = &shadow_pairs[i];
+			struct program_entry *entry = pair->entry;
+			float progress = .35f + .65f * (float)i / shadow_pair_count;
+			map_loading_shadows(progress);
+			if (!entry) continue;
+			if (pair->link)
+			{
+				if (threads)
+				{
+					GLint complete = 0;
+					while (!complete)
+					{
+						glGetProgramiv(pair->link, GL_COMPLETION_STATUS_ARB, &complete);
+						if (!complete)
+						{
+							map_loading_shadows(progress);
+							SDL_Delay(1);
+						}
+					}
+				}
+				entry->program = pair->link;
+				if (!program_finish_link(entry)) continue;
+				program_initialize(entry, pair->plasma, TRUE);
+			}
+			if (entry->shadow_draw_prepared) continue;
+			state_program(entry->program);
+			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, prepare_fbo);
+			glBindVertexArray(prepare_array);
+			glDrawArrays(GL_TRIANGLES, 0, 3);
+			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, prepare_draw_target);
+			xgpu_gl_end_external_pass();
+			entry->shadow_draw_prepared = TRUE;
+		}
+	}
+	if (threads) threads((GLuint)previous_threads);
+	free(shadow_pairs);
+	shadow_pairs = NULL;
+	shadow_pair_count = shadow_pair_capacity = 0;
+}
+
 static void prepare_shadow_models(struct vertex_shader_object *program,
 	struct nv2a_pixel_shader_key key)
 {
@@ -5077,17 +5217,8 @@ static void prepare_shadow_models(struct vertex_shader_object *program,
 		key.modern_shadow = (unsigned char)variant;
 		for (plasma = 0; plasma <= (program->plasma_model != 0); plasma++)
 		{
-			struct program_entry *entry;
 			key.plasma_model = (unsigned char)plasma;
-			entry = program_get(vertex_shader_get(program, FALSE, TRUE, plasma),
-				fragment_shader_get(&key), plasma, TRUE);
-			if (!entry || entry->shadow_draw_prepared) continue;
-			state_program(entry->program);
-			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, prepare_fbo);
-			glBindVertexArray(prepare_array);
-			glDrawArrays(GL_TRIANGLES, 0, 3);
-			xgpu_gl_end_external_pass();
-			entry->shadow_draw_prepared = TRUE;
+			queue_shadow_program(vertex_shader_get(program, FALSE, TRUE, plasma), fragment_shader_get(&key), plasma);
 		}
 	}
 }
@@ -5126,7 +5257,7 @@ try_shadow_program:
 		BOOL lit = lights && !*failed && (per_pixel_lighting() || model_shadow);
 		key->per_pixel_lighting = lit ? (unsigned char)lights : 0;
 		key->plasma_model = lit ? (unsigned char)plasma_model : 0;
-		entry = program_get(vertex_shader_get(program, immediate, lit, plasma_model), fragment_shader_get(key), plasma_model, TRUE);
+		entry = program_get(vertex_shader_get(program, immediate, lit, plasma_model), fragment_shader_get(key), plasma_model, TRUE, NULL);
 		if (entry) return entry;
 		/* A failed shadow variant must not disable established lighting or
 		   drop the draw. Retry it only when this shader object is recreated. */
@@ -5148,7 +5279,7 @@ try_shadow_program:
 	{
 		key->per_pixel_lighting = (unsigned char)program->lighting.lights;
 		key->plasma_model = (unsigned char)plasma_model;
-		entry = program_get(vertex_shader_get(program, immediate, TRUE, plasma_model), fragment_shader_get(key), plasma_model, key->modern_shadow != 0);
+		entry = program_get(vertex_shader_get(program, immediate, TRUE, plasma_model), fragment_shader_get(key), plasma_model, key->modern_shadow != 0, NULL);
 		if (!entry)
 		{
 			/* Keep each variant's fallback independent of the other. */
@@ -5160,7 +5291,7 @@ try_shadow_program:
 		}
 	}
 	if (!entry)
-		entry = program_get(vertex_shader_get(program, immediate, FALSE, plasma_model), fragment_shader_get(key), plasma_model, key->modern_shadow != 0);
+		entry = program_get(vertex_shader_get(program, immediate, FALSE, plasma_model), fragment_shader_get(key), plasma_model, key->modern_shadow != 0, NULL);
 	return entry;
 }
 

@@ -23,6 +23,7 @@ def test_stock_loading_framing(tmp_path):
     capture = function((ROOT / "port/linux/src/d3d8_gl.c").read_text(), "front_buffer_take")
     source = (ROOT / "tools/harness/tests/loading_widescreen.c").read_text()
     source = source.replace("/* FEATURE */", feature).replace("/* RENDERER */", renderer)
+    source = source.replace("/* STANDALONE */", function(game, "progress_bar_present_standalone"))
     source = source.replace("/* CAPTURE */", capture)
     # Unobserved device calls still execute through harmless test stubs.
     ignored = ["SetRenderState", "SetTextureStageState", "SetTexture", "Clear", "SetVertexShader"]
