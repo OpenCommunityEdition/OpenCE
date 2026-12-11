@@ -26,6 +26,8 @@ def generated():
         (chat, "network_chat_shows_player_leave"),
         (read("source/networking/network_client_manager.c"), "network_game_client_initiate_join_game"),
     ]
+    if "static short chat_utf8_character(" in chat:
+        functions[:0] = [(chat, "chat_utf8_character"), (chat, "chat_text_character_allowed")]
     packet = "\n".join([structure(chat, "distributed_chat_line"), structure(chat, "chat_message"),
                         enum_with(chat, "_chat_line_notice_bit,")])
     return (("packet.inc", packet), ("under_test.inc", "\n".join(function(source, name) for source, name in functions)))

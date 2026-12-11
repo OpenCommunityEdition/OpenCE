@@ -134,7 +134,7 @@ struct network_game_client {
 	long connect_process, connection_attempt_time, state;
 	void *connection;
 };
-static struct { word version; } network_game_client_advertised_versions[2];
+static struct { word version; byte flags; } network_game_client_advertised_versions[2];
 static boolean network_game_client_joining_with_link;
 static word network_game_client_join_version;
 #define MAXIMUM_NETWORK_ADVERTISED_GAMES 2
@@ -145,6 +145,8 @@ static word network_game_client_join_version;
 #define network_connection_keep_alive(connection) ((void)0)
 #define _network_game_client_state_joining 1
 #define display_error_when_main_menu_loaded(code) ((void)0)
+static int halo_server_mode(void) { return 0; }
+static void server_director_machines_loaded(void) {}
 #include "under_test.inc"
 
 int main(int argc, char **argv)
@@ -159,7 +161,7 @@ int main(int argc, char **argv)
 		struct network_advertised_game direct = {0};
 		struct network_join_parameters parameters = {0};
 		struct transport_address address = {0};
-		word versions[] = {43, 44};
+		word versions[] = {43, 44, 45};
 		for (i = 0; i < (long)NUMBEROF(versions); i++)
 		{
 			network_game_client_advertised_versions[0].version = versions[i];
@@ -168,6 +170,13 @@ int main(int argc, char **argv)
 			network_game_client_joining_with_link = TRUE;
 			network_game_client_initiate_join_game(&client, &direct, &parameters, &address);
 			CHECK(network_game_client_join_version == versions[i], "retry lost advertised version");
+			network_game_client_advertised_versions[0].flags = HALO_PORT_ADVERTISED_CAPABILITIES_FLAG;
+			network_game_client_joining_with_link = FALSE;
+			network_game_client_initiate_join_game(&client, &client.available_games[0], &parameters, &address);
+			network_game_client_advertised_versions[0].flags = 0;
+			network_game_client_joining_with_link = TRUE;
+			network_game_client_initiate_join_game(&client, &direct, &parameters, &address);
+			CHECK(network_game_client_join_version == (45 | HALO_PORT_JOIN_FEATURES), "retry lost features");
 		}
 		return 0;
 	}
