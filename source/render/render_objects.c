@@ -879,7 +879,9 @@ static void render_object_list(
 						&model_effect,
 						object_index,
 						object->object.forced_shader_permutation_index,
-						data->no_planar_fog ? FLAG(_render_model_no_planar_fog_bit) : 0);
+						/* port: record the legs only if the model submits a solid part */
+						(data->no_planar_fog ? FLAG(_render_model_no_planar_fog_bit) : 0) |
+						(legs ? FLAG(_render_model_first_person_legs_bit) : 0));
 
 					if (debug_objects)
 					{

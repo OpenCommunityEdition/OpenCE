@@ -15,6 +15,10 @@ header included in hcex build.
 
 /* ---------- constants */
 
+/* port: a view-space sprite in the world's transparent pass, projected at
+the weapon FOV. Bits 0-8 are the original rasterizer geometry flags. */
+enum { _rasterizer_geometry_weapon_projection_bit = 9 };
+
 enum
 {
 	MAXIMUM_WINDOWS = 4,
