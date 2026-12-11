@@ -20,7 +20,7 @@ float plasma_lighting_radius(long light, long object, float radius) { return rad
 int plasma_lighting_vehicle_occlusion(long light, long *ignore) { return FALSE; }
 long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source *grenade)
 {
-	grenade->grounded = grenade->exclude_emitter = FALSE;
+	grenade->exclude_emitter = FALSE;
 	grenade->excluded_wielder = grenade->emitter_object = grenade->casing = grenade->stuck_host = NONE;
 	return NONE;
 }

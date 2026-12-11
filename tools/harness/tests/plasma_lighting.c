@@ -72,14 +72,6 @@ void modern_shadows_model_slot(long i, int s) {}
 void modern_shadows_window(void) {}
 static int environmental_on;
 int modern_shadows_enabled(void) { return environmental_on; }
-static int hard_mode;
-int modern_shadows_hard_enabled(void) { return hard_mode; }
-static real_point3d render_origin = { 3, 1, 2 };
-static const real_point3d *object_get_node_matrix(long object, short node) { return &render_origin; }
-static void matrix4x3_transform_point(const real_point3d *origin, const real_point3d *local, real_point3d *out)
-{
-	out->x = origin->x + local->x; out->y = origin->y + local->y; out->z = origin->z + local->z;
-}
 void modern_shadows_submitted(long i, long r) {}
 static int visibility_resets;
 void plasma_occlusion_reset(void) { visibility_resets++; }
@@ -130,31 +122,26 @@ int main(int argc, char **argv)
 	{
 		authored_on = 3;
 		for (int attached = 0; attached <= 1; ++attached)
-			for (hard_mode = 0; hard_mode <= 1; ++hard_mode)
-			{
-				grenade.base.object.parent_object_index = attached ? 0x10007 : NONE;
-				grenade.base.object.flags = 1UL << _object_at_rest_bit;
-				grenade.projectile.flags = 0;
-				plasma_lighting_prepare(1,1,NONE);
-				plasma_lighting_shadow_owner(1, &source);
-				CHECK(source.stuck_host == NONE, "holding a grenade never exempts the thrower");
-				grenade.projectile.flags = 1UL << _projectile_attached_bit;
-				CHECK(plasma_lighting_shadow_owner(1, &source) == NONE &&
-					source.casing == 1 && source.stuck_host == grenade.base.object.parent_object_index, "only the impact parent is a caster exception; it remains a receiver");
-				CHECK(source.grounded == !attached, "only unparented resting grenade qualifies");
-				grenade.base.object.flags = 0;
-				plasma_lighting_shadow_owner(1, &source);
-				CHECK(!source.grounded, "flying grenade excluded");
-				if (attached && hard_mode)
-				{
-					CHECK(fabs(light_get(1)->position.z - (render_origin.z+.02301373f)) < .00001f, "attached hard light follows exposed casing");
-				}
-				else CHECK(light_get(1)->position.z==0, "ordinary marker retained");
-				plasma_lighting_shadow_owner(2, &source);
-				CHECK(!source.grounded && source.casing == NONE && source.stuck_host == NONE, "another light keeps the body as a caster");
-				plasma_lighting_frame_end();
-				CHECK(light_get(1)->position.z==0, "stock simulation marker restored");
-			}
+		{
+			grenade.base.object.parent_object_index = attached ? 0x10007 : NONE;
+			grenade.base.object.flags = 1UL << _object_at_rest_bit;
+			grenade.projectile.flags = 0;
+			plasma_lighting_prepare(1,1,NONE);
+			plasma_lighting_shadow_owner(1, &source);
+			CHECK(source.stuck_host == NONE, "holding a grenade never exempts the thrower");
+			grenade.projectile.flags = 1UL << _projectile_attached_bit;
+			CHECK(plasma_lighting_shadow_owner(1, &source) == NONE &&
+				source.casing == 1 && source.stuck_host == grenade.base.object.parent_object_index, "only the impact parent is a caster exception; it remains a receiver");
+			CHECK(light_get(1)->position.z==0, "attached and resting lights retain the authored marker");
+			grenade.base.object.flags = 0;
+			plasma_lighting_shadow_owner(1, &source);
+			CHECK(source.casing == 1 && source.stuck_host == grenade.base.object.parent_object_index,
+				"motion preserves the caster exclusions");
+			plasma_lighting_shadow_owner(2, &source);
+			CHECK(source.casing == NONE && source.stuck_host == NONE, "another light keeps the body as a caster");
+			plasma_lighting_frame_end();
+			CHECK(light_get(1)->position.z==0, "stock simulation marker restored");
+		}
 		return 0;
 	}
 	if (!strcmp(test, "placement"))
