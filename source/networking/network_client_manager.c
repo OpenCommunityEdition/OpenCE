@@ -2159,7 +2159,8 @@ boolean network_game_client_initiate_join_game(
 	{
 		long game_index;
 		word advertised = 0;
-		boolean extensions = FALSE;
+		/* port: our own local host has no advertisement. */
+		boolean extensions = global_network_game_server_get() != NULL;
 
 		for (game_index = 0; game_index < MAXIMUM_NETWORK_ADVERTISED_GAMES; game_index++)
 		{
