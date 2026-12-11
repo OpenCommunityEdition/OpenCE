@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure  # noqa: E402
+from harness import CHECK_FAILED, build_with_mutex, constant, enum_with, function, mutated, read, run, structure  # noqa: E402
 
 CASES = ["long-string", "all-escaped", "too-long", "answer-only"]
 NAMES = ["config_setting_index", "config_text_is_false", "config_set_from_text", "config_append", "config_copy",
@@ -42,12 +42,12 @@ def generated(fault=None, faulty_function=None):
 
 @pytest.mark.parametrize("case", CASES)
 def test_case(case):
-    status, output = run(build("config_write", generated()), case)
+    status, output = run(build_with_mutex("config_write", generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize("control", NEGATIVE_CONTROLS)
 def test_negative_control(control):
     fault, faulty_function, case = NEGATIVE_CONTROLS[control]
-    status, output = run(build("config_write", generated(fault, faulty_function)), case)
+    status, output = run(build_with_mutex("config_write", generated(fault, faulty_function)), case)
     assert status == CHECK_FAILED, f"the code with a fault ({control}) passed '{case}': the test cannot see it"

@@ -38,13 +38,13 @@ def generated(fault=None):
 
 
 @pytest.mark.parametrize("case", CASES)
-def test_case(case):
-    status, output = run(build("console_lines", generated()), case)
+def test_case(case, tmp_path):
+    status, output = run(build("console_lines", generated()), case, cwd=tmp_path)
     assert status == 0, output
 
 
 @pytest.mark.parametrize("control", NEGATIVE_CONTROLS)
-def test_negative_control(control):
+def test_negative_control(control, tmp_path):
     fault, case = NEGATIVE_CONTROLS[control]
-    status, output = run(build("console_lines", generated(fault)), case)
+    status, output = run(build("console_lines", generated(fault)), case, cwd=tmp_path)
     assert status == CHECK_FAILED, f"server_console.c with a fault ({control}) passed '{case}': the test cannot see it"

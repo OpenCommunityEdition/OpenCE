@@ -80,7 +80,12 @@ static boolean fake_slack_intact(void const *pointer)
 #define csmemmove(destination, source, size) memmove(destination, source, size)
 #define csmemcmp(first, second, size) memcmp(first, second, size)
 #define csstrcmp(first, second) strcmp(first, second)
-#define csstrcasecmp(first, second) strcasecmp(first, second)
+#ifdef _WIN32
+#define csstrcasecmp _stricmp
+#else
+#include <strings.h>
+#define csstrcasecmp strcasecmp
+#endif
 #define csstrncpy(destination, source, count) strncpy(destination, source, count)
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define _error_silent 0
