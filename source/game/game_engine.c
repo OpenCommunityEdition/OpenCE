@@ -3771,7 +3771,7 @@ static void game_engine_update_purge(
 
 	/* (a client of the distributed netcode removes items when the host does,
 	port/linux/game/network_distributed.c) */
-	if (!network_game_distributed_client())
+	if (!network_game_distributed_client() && !g_forge_session_enabled) /* port: keep Forge-placed weapons & equipment from despawning after 30s */
 	{
 		struct object_iterator item_iterator;
 
@@ -4439,7 +4439,8 @@ void game_engine_handle_server_message(
 	return;
 }
 
-void game_engine_post_rasterize_objects(
+/* port: wrapped by game_engine_post_rasterize_objects in forge_hooks.c */
+void orig_game_engine_post_rasterize_objects(
 	void)
 {
 	if (game_engine && game_engine->post_rasterize_objects)
@@ -4550,7 +4551,7 @@ static void game_engine_update_teleporter(
 	long source_flag_index;
 	long destination_flag_index;
 
-	if (player->unit_index == NONE)
+	if (!scenario || scenario->netgame_flags.count <= 0 || player->unit_index == NONE)
 		return;
 
 	unit = unit_get(player->unit_index);
@@ -4870,7 +4871,7 @@ static void game_engine_update_vehicle_respawn(
 	long now = game_time_get();
 	short index;
 
-	if (respawn_ticks <= 0 || network_game_distributed_client() || now % TICKS_PER_SECOND)
+	if (respawn_ticks <= 0 || network_game_distributed_client() || g_forge_session_enabled || now % TICKS_PER_SECOND) /* port: disable automatic vehicle home reset in Forge */
 		return;
 	/* (where the map put them: the vehicles there at the first look) */
 	if (game_engine_vehicle_home_count == NONE)
@@ -5911,6 +5912,8 @@ static boolean game_engine_any_player_alive(
 	return FALSE;
 }
 
+/* port: wrapped by game_engine_should_end_game in forge_hooks.c */
+#define game_engine_should_end_game orig_game_engine_should_end_game
 boolean game_engine_should_end_game(
 	void)
 {
@@ -5939,6 +5942,7 @@ boolean game_engine_should_end_game(
 
 	return should_end_game;
 }
+#undef game_engine_should_end_game
 
 void game_engine_clear_goal_position(
 	short goal_index)
@@ -7282,6 +7286,8 @@ long game_engine_did_player_win(
 	return result;
 }
 
+/* port: wrapped by multiple_teams_alive in forge_hooks.c */
+#define multiple_teams_alive orig_multiple_teams_alive
 boolean multiple_teams_alive(
 	void)
 {
@@ -7328,6 +7334,7 @@ boolean multiple_teams_alive(
 
 	return result;
 }
+#undef multiple_teams_alive
 
 boolean team_has_players(
 	long team_index)
@@ -8380,7 +8387,8 @@ long game_engine_remap_weapon(
 	return list_index_to_weapon_definition_index(weapon_list_index);
 }
 
-long game_engine_remap_object_definition(
+/* port: wrapped by game_engine_remap_object_definition in forge_hooks.c */
+long orig_game_engine_remap_object_definition(
 	long definition_index)
 {
 	short object_type;
@@ -9341,6 +9349,9 @@ static void game_engine_update_item_spawn(
 				{
 					continue;
 				}
+				/* port: do not stack duplicate netgame_equipment items on top of existing or Forge-managed items */
+				if (forge_should_skip_netgame_equipment_spawn(equipment_index, definition_index, &equipment->position))
+					continue;
 				object_placement_data_new(
 					&placement_data,
 					definition_index,

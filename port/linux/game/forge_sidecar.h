@@ -14,6 +14,8 @@ int forge_sidecar_uses_team_starts(void);
 void forge_sidecar_prepare_map(char const *map_name);
 void forge_sidecar_dispose_map(void);
 void forge_sidecar_clear_selection(void);
+void forge_sidecar_set_selected_leaf(char const *leaf, char const *base_map);
+char const *forge_sidecar_get_selected_leaf(void);
 
 boolean forge_sidecar_choose_multiplayer_map(
 	short level_index);

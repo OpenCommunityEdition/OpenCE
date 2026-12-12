@@ -55,6 +55,14 @@ extern void *cache_files_tag_instances(long *count);
 extern short ui_widget_port_multiplayer_maps(char const *const **names, short *last_used);
 extern boolean ui_widget_port_multiplayer_map_choose(short level_index);
 extern boolean main_menu_is_active(void);
+extern int forge_runtime_owns_sidecar(void);
+extern int forge_runtime_uses_team_starts(void);
+extern void forge_prespawn_load_for_map(char const *map_name);
+extern int forge_should_skip_scenario_object(
+	struct scenario_object_datum const *scenario_object,
+	struct tag_block const *palette);
+extern int forge_prespawn_should_skip_netgame_equipment_index(
+	long equipment_block_index);
 
 /* ---------- constants */
 
@@ -378,12 +386,20 @@ static void euler_to_forward_up(
 	real_vector3d *forward,
 	real_vector3d *up)
 {
-	real_euler_angles3d angles;
+	real cy = cosine(yaw);
+	real sy = sine(yaw);
+	real cp = cosine(pitch);
+	real sp = sine(pitch);
+	real cr = cosine(roll);
+	real sr = sine(roll);
 
-	angles.yaw = yaw;
-	angles.pitch = pitch;
-	angles.roll = roll;
-	vectors3d_from_euler_angles3d(forward, up, &angles);
+	forward->i = cy * cp;
+	forward->j = sy * cp;
+	forward->k = sp;
+
+	up->i = -cy * sp * cr + sy * sr;
+	up->j = -sy * sp * cr - cy * sr;
+	up->k = cp * cr;
 }
 
 static char *read_entire_text_file(char const *path, size_t *out_size)
@@ -791,6 +807,8 @@ static void apply_scenario_spawns(struct scenario *scen)
 
 int forge_sidecar_uses_team_starts(void)
 {
+	if (forge_runtime_owns_sidecar())
+		return forge_runtime_uses_team_starts();
 	return s_spawn_count > 0 && game_engine_has_teams();
 }
 
@@ -1400,6 +1418,25 @@ void forge_sidecar_clear_selection(void)
 	s_selected_base[0] = 0;
 }
 
+void forge_sidecar_set_selected_leaf(char const *leaf, char const *base_map)
+{
+	if (!leaf || !leaf[0] || !forge_validate_map_leaf(leaf))
+	{
+		forge_sidecar_clear_selection();
+		return;
+	}
+	snprintf(s_selected_sidecar_leaf, sizeof(s_selected_sidecar_leaf), "%s", leaf);
+	if (base_map && base_map[0])
+		snprintf(s_selected_base, sizeof(s_selected_base), "%s", base_map);
+	else
+		s_selected_base[0] = 0;
+}
+
+char const *forge_sidecar_get_selected_leaf(void)
+{
+	return s_selected_sidecar_leaf;
+}
+
 void forge_sidecar_prepare_map(char const *map_name)
 {
 	struct scenario *scen = global_scenario_try_and_get();
@@ -1409,6 +1446,11 @@ void forge_sidecar_prepare_map(char const *map_name)
 	int i;
 
 	reset_sidecar_runtime();
+	if (forge_runtime_owns_sidecar())
+	{
+		forge_prespawn_load_for_map(map_name);
+		return;
+	}
 	if (!scen || !forge_sidecar_local() || !_stricmp(leaf, "ui"))
 	{
 		forge_sidecar_clear_selection();
@@ -1474,6 +1516,12 @@ void forge_sidecar_prepare_map(char const *map_name)
 void forge_sidecar_dispose_map(void)
 {
 	struct scenario *scen = global_scenario_try_and_get();
+
+	if (forge_runtime_owns_sidecar())
+	{
+		reset_sidecar_runtime();
+		return;
+	}
 
 	if (scen && s_spawn_count)
 		scen->players = s_original_spawns;
@@ -1552,6 +1600,8 @@ boolean forge_sidecar_choose_multiplayer_map(short level_index)
 
 void forge_sidecar_tick(void)
 {
+	if (forge_runtime_owns_sidecar())
+		return;
 	if (!s_prespawn_active)
 		return;
 	if (s_round_text)
@@ -1588,6 +1638,8 @@ int forge_sidecar_should_skip_scenario_object(
 	int m_i;
 	int i;
 
+	if (forge_runtime_owns_sidecar())
+		return forge_should_skip_scenario_object(scenario_object, palette);
 	if (!s_prespawn_active || !scenario_object || !palette)
 		return 0;
 	scen = global_scenario_try_and_get();
@@ -1656,6 +1708,8 @@ int forge_sidecar_should_skip_netgame_equipment_spawn(long equipment_block_index
 {
 	int i;
 
+	if (forge_runtime_owns_sidecar())
+		return forge_prespawn_should_skip_netgame_equipment_index(equipment_block_index);
 	if (s_prespawn_clear_stock)
 		return TRUE;
 	for (i = 0; i < s_parsed_def_count; i++)

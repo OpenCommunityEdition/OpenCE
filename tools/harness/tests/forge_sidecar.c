@@ -158,6 +158,11 @@ struct particle_system_datum { int flags; long object_index; };
 static struct particle_system_datum particles;
 #define particle_system_get(index) (&particles)
 #define SET_FLAG(flags, bit, value) ((flags) = ((flags) & ~(1 << (bit))) | ((!!(value)) << (bit)))
+static int forge_runtime_owns_sidecar(void) { return 0; }
+static int forge_runtime_uses_team_starts(void) { return 0; }
+static void forge_prespawn_load_for_map(char const *map_name) { (void)map_name; }
+static int forge_should_skip_scenario_object(void const *so, void const *pal) { (void)so; (void)pal; return 0; }
+static int forge_prespawn_should_skip_netgame_equipment_index(long idx) { (void)idx; return 0; }
 #include "round.inc"
 
 static void check_round(void)
