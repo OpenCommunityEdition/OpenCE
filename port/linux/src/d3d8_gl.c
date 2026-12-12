@@ -45,6 +45,7 @@ Conventions carried over from the Xbox:
 
 #include <SDL3/SDL.h>
 
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1469,6 +1470,12 @@ struct render_target_entry
 	struct render_target_entry *next_in_bucket;
 	struct xgpu_render_target target;
 	unsigned long last_rendered;
+	/* mip levels allocated on target.texture, the currently clamped
+	GL_TEXTURE_MAX_LEVEL, and the levels drawn by the game or filled by generation */
+	unsigned long levels;
+	unsigned long max_level;
+	unsigned long mip_rendered_mask;
+	unsigned long mip_valid_mask;
 	/* the back buffer or its depth buffer, which the 3D view is drawn into:
 	multisampled with multisampling (render_target_multisample) */
 	BOOL screen_buffer;
@@ -1513,6 +1520,7 @@ struct framebuffer_entry
 {
 	struct framebuffer_entry *next;
 	GLuint color;
+	unsigned long color_level;
 	GLuint depth;
 	/* color and depth are multisampled renderbuffers, not textures */
 	BOOL renderbuffers;
@@ -2538,34 +2546,80 @@ static BOOL surface_is_shadow_map(const D3DSurface *surface)
 /* the targets render_target_get found last, by what it found them from:
 each draw asks again for the same two (bind_targets) */
 #define RECENT_RENDER_TARGET_COUNT 4
+#define RENDER_TARGET_MAX_MIP_LEVELS ((D3DFORMAT_MIPMAP_MASK >> D3DFORMAT_MIPMAP_SHIFT) + 1)
 
 static struct
 {
 	DWORD data, format, size;
+	const void *parent;
+	DWORD parent_data, parent_format;
 	long screen_width;
 	float scale[2];
 	struct render_target_entry *entry;
+	unsigned long level;
 } recent_render_targets[RECENT_RENDER_TARGET_COUNT];
 static unsigned long recent_render_target_next;
 
 static struct render_target_entry *render_target_remember(const D3DSurface *surface, long screen,
-	struct render_target_entry *entry)
+	struct render_target_entry *entry, unsigned long level)
 {
+	const D3DBaseTexture *parent = (const D3DBaseTexture *)surface->Parent;
 	unsigned long slot = recent_render_target_next++ % RECENT_RENDER_TARGET_COUNT;
 
 	recent_render_targets[slot].data = surface->Data;
 	recent_render_targets[slot].format = surface->Format;
 	recent_render_targets[slot].size = surface->Size;
+	recent_render_targets[slot].parent = parent;
+	recent_render_targets[slot].parent_data = parent ? parent->Data : 0;
+	recent_render_targets[slot].parent_format = parent ? parent->Format : 0;
 	recent_render_targets[slot].screen_width = screen;
 	recent_render_targets[slot].scale[0] = screen_scale[0];
 	recent_render_targets[slot].scale[1] = screen_scale[1];
 	recent_render_targets[slot].entry = entry;
+	recent_render_targets[slot].level = level;
 	return entry;
 }
 
-/* the bound texture's storage, of the target's size and format */
-static void render_target_storage(const struct xgpu_render_target *target)
+/* if surface is a mip level of a swizzled 2D texture (the water's ripple map),
+return its parent's base address, level-0 size, full mip count and mip level */
+static BOOL surface_mip_parent(const D3DSurface *surface, unsigned long surface_width,
+	unsigned long surface_height, unsigned long *base_data, unsigned long *base_width,
+	unsigned long *base_height, unsigned long *parent_levels, unsigned long *mip_level)
 {
+	const D3DBaseTexture *parent = (const D3DBaseTexture *)surface->Parent;
+	struct xgpu_texture_description description;
+	unsigned long level = 0, full_levels = 1, side;
+
+	if (!parent || !parent->Data)
+		return FALSE;
+	xgpu_texture_describe(parent->Format, parent->Size, &description);
+	if (description.linear || description.cube_map || description.depth > 1 ||
+		(description.levels <= 1 && surface->Data == parent->Data))
+		return FALSE;
+	while (level + 1 < RENDER_TARGET_MAX_MIP_LEVELS &&
+		((description.width >> level) > surface_width || (description.height >> level) > surface_height))
+		level++;
+	/* (rasterizer_set_target_as_texture rewrites parent->Format's mip count) */
+	description.levels = RENDER_TARGET_MAX_MIP_LEVELS;
+	if (parent->Data + xgpu_texture_level_offset(&description, level) != surface->Data)
+		return FALSE;
+	side = description.width > description.height ? description.width : description.height;
+	while (side >>= 1)
+		full_levels++;
+	*base_data = parent->Data;
+	*base_width = description.width;
+	*base_height = description.height;
+	*parent_levels = full_levels;
+	*mip_level = level;
+	return TRUE;
+}
+
+/* the bound texture's storage for mip levels [first_level, levels) */
+static void render_target_storage(const struct xgpu_render_target *target,
+	unsigned long first_level, unsigned long levels)
+{
+	unsigned long level;
+
 	if (target->format == GL_DEPTH24_STENCIL8)
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH24_STENCIL8, (GLsizei)target->gl_width, (GLsizei)target->gl_height, 0,
 			GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, NULL);
@@ -2576,47 +2630,77 @@ static void render_target_storage(const struct xgpu_render_target *target)
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, (GLsizei)target->gl_width, (GLsizei)target->gl_height, 0,
 			GL_RGBA, GL_HALF_FLOAT, NULL);
 	else
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)target->gl_width, (GLsizei)target->gl_height, 0,
-			GL_BGRA, GL_UNSIGNED_BYTE, NULL);
+		for (level = first_level; level < levels; level++)
+			glTexImage2D(GL_TEXTURE_2D, (GLint)level, GL_RGBA8,
+				(GLsizei)(target->gl_width >> level ? target->gl_width >> level : 1),
+				(GLsizei)(target->gl_height >> level ? target->gl_height >> level : 1),
+				0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
 }
 
-static struct render_target_entry *render_target_get(const D3DSurface *surface)
+static void render_target_set_max_level(struct render_target_entry *entry, unsigned long max_level)
+{
+	GLint previous_texture;
+
+	glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_texture);
+	glBindTexture(GL_TEXTURE_2D, entry->target.texture);
+	entry->max_level = max_level;
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)max_level);
+	glBindTexture(GL_TEXTURE_2D, (GLuint)previous_texture);
+}
+
+static struct render_target_entry *render_target_get_level(const D3DSurface *surface, unsigned long *mip_level)
 {
 	struct render_target_entry *entry;
-	unsigned long width, height, slot;
+	unsigned long data, width, height, levels = 1, level = 0, slot;
 	long screen;
 	BOOL depth;
 	GLint previous_texture;
 	struct render_target_entry **table_link = NULL;
-
-	if (!surface || !surface->Data)
-		return NULL;
 	float scale[2] = { 1.0f, 1.0f };
 	enum render_target_kind kind = _render_target_plain;
 	long shadow_slot = 0;
 
+	if (mip_level)
+		*mip_level = 0;
+	if (!surface || !surface->Data)
+		return NULL;
 	/* (an entry lives until its scale no longer fits: render_targets_evict) */
 	screen = halo_screen_width();
-	for (slot = 0; slot < RECENT_RENDER_TARGET_COUNT; slot++)
 	{
-		if (recent_render_targets[slot].entry && recent_render_targets[slot].data == surface->Data &&
-			recent_render_targets[slot].format == surface->Format && recent_render_targets[slot].size == surface->Size &&
-			recent_render_targets[slot].screen_width == screen && recent_render_targets[slot].scale[0] == screen_scale[0] &&
-			recent_render_targets[slot].scale[1] == screen_scale[1] &&
-			(recent_render_targets[slot].entry->kind != _render_target_shadow_map ||
-				(recent_render_targets[slot].entry->target.scale[0] == (float)shadow_scale_of(surface->Data) &&
-					recent_render_targets[slot].entry->slot == shadow_slot_of(surface->Data))))
+		const D3DBaseTexture *parent = (const D3DBaseTexture *)surface->Parent;
+		DWORD parent_data = parent ? parent->Data : 0;
+		DWORD parent_format = parent ? parent->Format : 0;
+
+		for (slot = 0; slot < RECENT_RENDER_TARGET_COUNT; slot++)
 		{
-			return recent_render_targets[slot].entry;
+			if (recent_render_targets[slot].entry && recent_render_targets[slot].data == surface->Data &&
+				recent_render_targets[slot].format == surface->Format && recent_render_targets[slot].size == surface->Size &&
+				recent_render_targets[slot].parent == parent && recent_render_targets[slot].parent_data == parent_data &&
+				recent_render_targets[slot].parent_format == parent_format &&
+				recent_render_targets[slot].screen_width == screen && recent_render_targets[slot].scale[0] == screen_scale[0] &&
+				recent_render_targets[slot].scale[1] == screen_scale[1] &&
+				(recent_render_targets[slot].entry->kind != _render_target_shadow_map ||
+					(recent_render_targets[slot].entry->target.scale[0] == (float)shadow_scale_of(surface->Data) &&
+						recent_render_targets[slot].entry->slot == shadow_slot_of(surface->Data))))
+			{
+				if (mip_level)
+					*mip_level = recent_render_targets[slot].level;
+				return recent_render_targets[slot].entry;
+			}
 		}
 	}
 	surface_dimensions(surface, &width, &height, &depth);
+	data = surface->Data;
+	if (!depth && surface_mip_parent(surface, width, height, &data, &width, &height, &levels, &level))
+	{
+		/* (multi-mip targets (water bumpmap) stay at 1:1 scale) */
+	}
 	/* the screen's targets are drawn at the screen's scale, and so is the
 	secondary target (the reflections' and active camouflage's: its size is
 	rasterizer_xbox.c's), which keeps the game's 320x240 units, that its
 	shaders' constants are in, and gets the screen's pixels a unit; the
 	shadow maps at display.shadow_resolution's (halo_shadow_map_scale) */
-	if ((width == (unsigned long)halo_screen_width() && height == SCREEN_HEIGHT) ||
+	else if ((width == (unsigned long)halo_screen_width() && height == SCREEN_HEIGHT) ||
 		(!depth && width == SECONDARY_TARGET_WIDTH && height == SECONDARY_TARGET_HEIGHT))
 	{
 		scale[0] = screen_scale[0];
@@ -2630,28 +2714,40 @@ static struct render_target_entry *render_target_get(const D3DSurface *surface)
 		kind = _render_target_shadow_map;
 		shadow_slot = shadow_slot_of(surface->Data);
 	}
+	if (mip_level)
+		*mip_level = level;
 	if (kind == _render_target_shadow_map && (table_link = shadow_slot_table_link(scale[0], shadow_slot)) != NULL)
 	{
 		entry = *table_link;
-		if (entry && entry->target.data == surface->Data && entry->target.width == width &&
+		if (entry && entry->target.data == data && entry->target.width == width &&
 			entry->target.height == height && entry->target.depth == depth &&
 			entry->target.scale[0] == scale[0] && entry->target.scale[1] == scale[1])
 		{
-			return render_target_remember(surface, screen, entry);
+			return render_target_remember(surface, screen, entry, level);
 		}
 	}
-	for (entry = table_link ? NULL : *render_target_bucket(surface->Data); entry; entry = entry->next_in_bucket)
+	for (entry = table_link ? NULL : *render_target_bucket(data); entry; entry = entry->next_in_bucket)
 	{
-		if (entry->target.data == surface->Data && entry->target.width == width &&
+		if (entry->target.data == data && entry->target.width == width &&
 			entry->target.height == height && entry->target.depth == depth &&
 			entry->target.scale[0] == scale[0] && entry->target.scale[1] == scale[1] &&
 			entry->slot == shadow_slot)
 		{
-			return render_target_remember(surface, screen, entry);
+			if (levels > entry->levels)
+			{
+				glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_texture);
+				glBindTexture(GL_TEXTURE_2D, entry->target.texture);
+				render_target_storage(&entry->target, entry->levels, levels);
+				entry->levels = levels;
+				entry->max_level = levels - 1;
+				glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)entry->max_level);
+				glBindTexture(GL_TEXTURE_2D, (GLuint)previous_texture);
+			}
+			return render_target_remember(surface, screen, entry, level);
 		}
 	}
 	entry = device_record_new(sizeof(*entry));
-	entry->target.data = surface->Data;
+	entry->target.data = data;
 	entry->target.width = width;
 	entry->target.height = height;
 	entry->target.depth = depth;
@@ -2659,9 +2755,11 @@ static struct render_target_entry *render_target_get(const D3DSurface *surface)
 	entry->target.scale[1] = scale[1];
 	entry->kind = kind;
 	entry->slot = shadow_slot;
+	entry->levels = levels;
+	entry->max_level = levels - 1;
 	entry->target.gl_width = (unsigned long)(width * scale[0] + 0.5f);
 	entry->target.gl_height = (unsigned long)(height * scale[1] + 0.5f);
-	entry->screen_buffer = surface->Data == (depth ? device.depth_buffer.Data : device.back_buffer.Data);
+	entry->screen_buffer = data == (depth ? device.depth_buffer.Data : device.back_buffer.Data);
 	entry->target.format = depth ? (xgpu_reversed_depth ? GL_DEPTH32F_STENCIL8 : GL_DEPTH24_STENCIL8) :
 		entry->screen_buffer && hdr.active ? GL_RGBA16F : GL_RGBA8;
 	/* Textures may already be selected for this draw. Allocating its target
@@ -2669,8 +2767,8 @@ static struct render_target_entry *render_target_get(const D3DSurface *surface)
 	glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous_texture);
 	glGenTextures(1, &entry->target.texture);
 	glBindTexture(GL_TEXTURE_2D, entry->target.texture);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
-	render_target_storage(&entry->target);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)entry->max_level);
+	render_target_storage(&entry->target, 0, entry->levels);
 	glBindTexture(GL_TEXTURE_2D, (GLuint)previous_texture);
 	xgpu_gl_state_invalidate();
 	entry->next = render_targets;
@@ -2693,7 +2791,12 @@ static struct render_target_entry *render_target_get(const D3DSurface *surface)
 	return entry;
 }
 
-struct xgpu_render_target *xgpu_render_target_find(unsigned long data)
+static struct render_target_entry *render_target_get(const D3DSurface *surface)
+{
+	return render_target_get_level(surface, NULL);
+}
+
+static struct render_target_entry *render_target_find(unsigned long data)
 {
 	struct render_target_entry *entry, *best = NULL;
 	struct render_target_entry **table_link;
@@ -2703,7 +2806,7 @@ struct xgpu_render_target *xgpu_render_target_find(unsigned long data)
 	{
 		table_link = shadow_slot_table_link((float)shadow_scale_of(data), shadow_slot_current);
 		if (table_link && *table_link && (*table_link)->target.data == data)
-			return &(*table_link)->target;
+			return *table_link;
 	}
 
 	for (entry = *render_target_bucket(data); entry; entry = entry->next_in_bucket)
@@ -2714,17 +2817,17 @@ struct xgpu_render_target *xgpu_render_target_find(unsigned long data)
 		if (entry->target.data == data && !entry->target.depth && entry->kind == _render_target_shadow_map &&
 			entry->target.scale[0] == (float)shadow_scale_of(data) && entry->slot == shadow_slot_of(data))
 		{
-			return &entry->target;
+			return entry;
 		}
 		if (entry->target.data == data && !entry->target.depth && (!best || entry->last_rendered > best->last_rendered))
 			best = entry;
 	}
-	return best ? &best->target : NULL;
+	return best;
 }
 
-/* the framebuffer of these textures, or with renderbuffers, of these
-multisampled renderbuffers (render_target_multisample) */
-static GLuint framebuffer_find(GLuint color, GLuint depth, BOOL renderbuffers, GLuint sample_depth)
+/* the framebuffer of these textures (attaching color at color_level), or with
+renderbuffers, of these multisampled renderbuffers (render_target_multisample) */
+static GLuint framebuffer_find(GLuint color, unsigned long color_level, GLuint depth, BOOL renderbuffers, GLuint sample_depth)
 {
 	struct framebuffer_entry *entry, **link;
 	GLenum draw_buffer = color ? GL_COLOR_ATTACHMENT0 : GL_NONE;
@@ -2733,7 +2836,8 @@ static GLuint framebuffer_find(GLuint color, GLuint depth, BOOL renderbuffers, G
 	the draw before it did) */
 	for (link = &framebuffers; (entry = *link) != NULL; link = &entry->next)
 	{
-		if (entry->color == color && entry->depth == depth && entry->renderbuffers == renderbuffers)
+		if (entry->color == color && entry->color_level == color_level &&
+			entry->depth == depth && entry->renderbuffers == renderbuffers)
 		{
 			*link = entry->next;
 			entry->next = framebuffers;
@@ -2743,6 +2847,7 @@ static GLuint framebuffer_find(GLuint color, GLuint depth, BOOL renderbuffers, G
 	}
 	entry = device_record_new(sizeof(*entry));
 	entry->color = color;
+	entry->color_level = color_level;
 	entry->depth = depth;
 	entry->renderbuffers = renderbuffers;
 	glGenFramebuffers(1, &entry->framebuffer);
@@ -2762,13 +2867,14 @@ static GLuint framebuffer_find(GLuint color, GLuint depth, BOOL renderbuffers, G
 	else
 	{
 		if (color)
-			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, 0);
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, color, (GLint)color_level);
 		if (depth)
 			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, depth, 0);
 	}
 	glDrawBuffers(1, &draw_buffer);
 	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
-		platform_log("framebuffer %u/%u%s is incomplete", color, depth, renderbuffers ? " (multisampled)" : "");
+		platform_log("framebuffer %u[%lu]/%u%s is incomplete", color, color_level, depth,
+			renderbuffers ? " (multisampled)" : "");
 	xgpu_gl_state_invalidate();
 	entry->next = framebuffers;
 	framebuffers = entry;
@@ -2777,7 +2883,7 @@ static GLuint framebuffer_find(GLuint color, GLuint depth, BOOL renderbuffers, G
 
 static GLuint framebuffer_get(GLuint color, GLuint depth)
 {
-	return framebuffer_find(color, depth, FALSE, 0);
+	return framebuffer_find(color, 0, depth, FALSE, 0);
 }
 
 static GLuint multisample_framebuffer(GLuint color, struct xgpu_render_target *depth)
@@ -2786,7 +2892,7 @@ static GLuint multisample_framebuffer(GLuint color, struct xgpu_render_target *d
 #ifndef HALO_GLES
 	if (depth) sample_depth = depth->sample_depth;
 #endif
-	return framebuffer_find(color, depth ? depth->multisample : 0, TRUE, sample_depth);
+	return framebuffer_find(color, 0, depth ? depth->multisample : 0, TRUE, sample_depth);
 }
 
 #ifndef HALO_GLES
@@ -2924,7 +3030,8 @@ static GLint target_pixel(float coordinate, int axis)
 nothing to draw into */
 static BOOL bind_targets(BOOL *has_depth)
 {
-	struct render_target_entry *color = render_target_get(device.render_target);
+	unsigned long color_level = 0;
+	struct render_target_entry *color = render_target_get_level(device.render_target, &color_level);
 	struct render_target_entry *depth = render_target_get(device.depth_stencil);
 	int samples;
 
@@ -2936,6 +3043,17 @@ static BOOL bind_targets(BOOL *has_depth)
 	{
 		color->last_rendered = device.frame + 1;
 		color->target.written = ++render_target_write_serial;
+		if (color_level < sizeof(color->mip_rendered_mask) * CHAR_BIT)
+		{
+			unsigned long bit = 1UL << color_level;
+
+			color->mip_rendered_mask |= bit;
+			/* (smaller generated levels depend on this draw; keep levels the game drew) */
+			color->mip_valid_mask &= (bit - 1) | color->mip_rendered_mask;
+			color->mip_valid_mask |= bit;
+		}
+		if (color->levels > 1 && color_level > color->max_level)
+			render_target_set_max_level(color, color->levels - 1);
 	}
 	/* viewports and clears are in the targets' units (render_target_get) */
 	target_scale[0] = color ? color->target.scale[0] : depth->target.scale[0];
@@ -2964,7 +3082,8 @@ static BOOL bind_targets(BOOL *has_depth)
 	}
 	else
 	{
-		state_framebuffer(framebuffer_get(color ? color->target.texture : 0, depth ? depth->target.texture : 0));
+		state_framebuffer(framebuffer_find(color ? color->target.texture : 0, color_level,
+			depth ? depth->target.texture : 0, FALSE, 0));
 		target_samples = 1;
 	}
 	*has_depth = depth != NULL;
@@ -3299,7 +3418,7 @@ static void hdr_read(void)
 		render_target_multisample(&entry->target, 0);
 		entry->target.format = active ? GL_RGBA16F : GL_RGBA8;
 		glBindTexture(GL_TEXTURE_2D, entry->target.texture);
-		render_target_storage(&entry->target);
+		render_target_storage(&entry->target, 0, entry->levels);
 	}
 	xgpu_gl_state_invalidate();
 	/* (multisampling's samples, which may be fewer for half floats) */
@@ -3335,8 +3454,6 @@ static void gl_initialize(void)
 		const char *base_vertex_source = es32 ? "core" : "none";
 
 		/* clip control is emulated in the vertex shader (nv2a_vsh.c) */
-		xgpu_capabilities.copy_image = es32 || host_gl_has_extension("GL_EXT_copy_image") ||
-			host_gl_has_extension("GL_OES_copy_image");
 		xgpu_capabilities.border_clamp = es32 || host_gl_has_extension("GL_EXT_texture_border_clamp") ||
 			host_gl_has_extension("GL_OES_texture_border_clamp");
 		xgpu_capabilities.anisotropy = host_gl_has_extension("GL_EXT_texture_filter_anisotropic");
@@ -3376,9 +3493,9 @@ static void gl_initialize(void)
 			host_gl_has_extension("GL_ANGLE_texture_compression_dxt3") &&
 			host_gl_has_extension("GL_ANGLE_texture_compression_dxt5"));
 		xgpu_capabilities.astc = host_gl_has_extension("GL_KHR_texture_compression_astc_ldr");
-		platform_log("OpenGL ES %d.%d: copy image %d, border clamp %d, anisotropy %d, S3TC %d, ASTC %d, "
+		platform_log("OpenGL ES %d.%d: border clamp %d, anisotropy %d, S3TC %d, ASTC %d, "
 			"sample counting %d, base vertex %d (%s), half float targets %d",
-			(int)major, (int)minor, xgpu_capabilities.copy_image, xgpu_capabilities.border_clamp,
+			(int)major, (int)minor, xgpu_capabilities.border_clamp,
 			xgpu_capabilities.anisotropy, xgpu_capabilities.s3tc, xgpu_capabilities.astc, xgpu_capabilities.atomic_counters,
 			xgpu_capabilities.base_vertex, base_vertex_source, xgpu_capabilities.color_buffer_half_float);
 	}
@@ -5520,31 +5637,7 @@ static GLuint configure_sampler(int stage, BOOL mipmapped, BOOL hires, BOOL rend
 }
 
 
-/* ---------- render targets sampled with their mip chain
-
-The game renders some textures one mip level at a time, each level being a
-surface of its own (the water's ripple map). Sampling such a texture needs
-every level in one GL texture, so the levels' render targets are copied into
-a mipmapped composite. Each draw of the water binds it, some maps (a30) more
-than once a frame, so the copy (and the mipmaps of the levels the game did not
-render) is redone only once a level's target has been drawn into since the
-last one. */
-
-#define MIP_COMPOSITE_LEVELS 16
-
-struct mip_composite
-{
-	struct mip_composite *next;
-	unsigned long data, width, height, levels;
-	GLuint texture;
-	/* the levels last copied, and each one's target's texture and written
-	serial then */
-	unsigned long rendered_levels;
-	GLuint level_sources[MIP_COMPOSITE_LEVELS];
-	unsigned long level_written[MIP_COMPOSITE_LEVELS];
-};
-
-static struct mip_composite *mip_composites;
+/* ---------- render target eviction and mipmap preparation */
 
 /* an entry render_target_get no longer finds: the screen's targets at
 another scale or screen width than now, the shadow maps at a scale above
@@ -5590,7 +5683,6 @@ framebuffers made of them, and what remembered them */
 static void render_target_delete(struct render_target_entry *entry)
 {
 	struct render_target_entry **link;
-	struct mip_composite *composite;
 
 	if (entry->in_slot_table)
 	{
@@ -5612,21 +5704,6 @@ static void render_target_delete(struct render_target_entry *entry)
 		sample_views_dispose(&entry->target);
 #endif
 		glDeleteRenderbuffers(1, &entry->target.multisample);
-	}
-	/* (a composite that copied from the texture copies again, rather than
-	take a new texture with the same name for it) */
-	for (composite = mip_composites; composite; composite = composite->next)
-	{
-		unsigned long level;
-
-		for (level = 0; level < composite->rendered_levels; level++)
-		{
-			if (composite->level_sources[level] == entry->target.texture)
-			{
-				composite->rendered_levels = 0;
-				break;
-			}
-		}
 	}
 	xgpu_gl_texture_deleted(entry->target.texture);
 	glDeleteTextures(1, &entry->target.texture);
@@ -5661,114 +5738,41 @@ static void render_targets_evict(void)
 	}
 }
 
-#ifdef HALO_GLES
-static GLuint framebuffer_get(GLuint color, GLuint depth);
-
-/* glCopyImageSubData for ES 3.0/3.1 contexts without the extension */
-static void copy_level_by_blit(GLuint source, GLuint destination, GLint level, GLsizei width, GLsizei height)
+/* ensures a mipmapped render target (the water's ripple map) has its
+GL_TEXTURE_MAX_LEVEL matched to the sampled level count and fills any tail
+levels the game did not render directly */
+static void render_target_prepare_mips(struct render_target_entry *entry, unsigned long levels)
 {
-	static GLuint draw_framebuffer;
+	unsigned long wanted = levels <= entry->levels ? levels : entry->levels;
+	unsigned long level, first, mask;
 
-	if (!draw_framebuffer)
-		glGenFramebuffers(1, &draw_framebuffer);
-	glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer_get(source, 0));
-	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw_framebuffer);
-	glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, destination, level);
-	glDisable(GL_SCISSOR_TEST);
-	glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-	glBindFramebuffer(GL_FRAMEBUFFER, 0);
-	/* the blit bypasses the cached state, so the next draw must re-apply it */
-	xgpu_gl_state_invalidate();
-}
-#endif
-
-static GLuint mip_composite_get(const struct xgpu_texture_description *description, unsigned long data)
-{
-	struct mip_composite *composite;
-	struct xgpu_render_target *targets[MIP_COMPOSITE_LEVELS];
-	unsigned long level, rendered_levels = 0;
-	BOOL changed;
-
-	for (composite = mip_composites; composite; composite = composite->next)
+	if (!wanted)
+		return;
+	mask = ~0UL >> (sizeof(mask) * CHAR_BIT - wanted);
+	if ((entry->mip_valid_mask & mask) == mask && entry->max_level == wanted - 1)
+		return;
+	glBindTexture(GL_TEXTURE_2D, entry->target.texture);
+	/* (each gap is generated only as far as the next drawn level; level zero
+	is the source even when the game samples before drawing into it) */
+	for (level = 1; level < wanted;)
 	{
-		if (composite->data == data && composite->width == description->width &&
-			composite->height == description->height && composite->levels == description->levels)
+		if (entry->mip_valid_mask & (1UL << level))
 		{
-			break;
+			level++;
+			continue;
 		}
-	}
-	if (!composite)
-	{
-		composite = device_record_new(sizeof(*composite));
-		composite->data = data;
-		composite->width = description->width;
-		composite->height = description->height;
-		composite->levels = description->levels;
-		glGenTextures(1, &composite->texture);
-		glBindTexture(GL_TEXTURE_2D, composite->texture);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)description->levels - 1);
-		for (level = 0; level < description->levels; level++)
-		{
-			GLsizei width = (GLsizei)(description->width >> level ? description->width >> level : 1);
-			GLsizei height = (GLsizei)(description->height >> level ? description->height >> level : 1);
-
-			glTexImage2D(GL_TEXTURE_2D, (GLint)level, GL_RGBA8, width, height, 0, GL_BGRA, GL_UNSIGNED_BYTE, NULL);
-		}
-		composite->rendered_levels = ~0UL;
-		composite->next = mip_composites;
-		mip_composites = composite;
-	}
-	for (level = 0; level < description->levels && level < MIP_COMPOSITE_LEVELS; level++)
-	{
-		unsigned long width = description->width >> level ? description->width >> level : 1;
-		unsigned long height = description->height >> level ? description->height >> level : 1;
-		struct xgpu_render_target *target =
-			xgpu_render_target_find(data + xgpu_texture_level_offset(description, level));
-
-		if (!target || target->width != width || target->height != height ||
-			target->gl_width != width || target->gl_height != height)
-			break;
-		targets[level] = target;
-		rendered_levels++;
-	}
-	changed = rendered_levels != composite->rendered_levels;
-	for (level = 0; level < rendered_levels && !changed; level++)
-	{
-		changed = targets[level]->texture != composite->level_sources[level] ||
-			targets[level]->written != composite->level_written[level];
-	}
-	if (!changed)
-		return composite->texture;
-	composite->rendered_levels = rendered_levels;
-	for (level = 0; level < rendered_levels; level++)
-	{
-		struct xgpu_render_target *target = targets[level];
-		GLsizei width = (GLsizei)target->width, height = (GLsizei)target->height;
-
-		composite->level_sources[level] = target->texture;
-		composite->level_written[level] = target->written;
-		render_target_resolve(target);
-#ifdef HALO_GLES
-		if (!xgpu_capabilities.copy_image)
-		{
-			copy_level_by_blit(target->texture, composite->texture, (GLint)level, width, height);
-		}
-		else
-#endif
-		glCopyImageSubData(target->texture, GL_TEXTURE_2D, 0, 0, 0, 0,
-			composite->texture, GL_TEXTURE_2D, (GLint)level, 0, 0, 0, width, height, 1);
-	}
-	glBindTexture(GL_TEXTURE_2D, composite->texture);
-	/* levels the game did not render come from the ones it did */
-	if (rendered_levels < description->levels)
-	{
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, rendered_levels ? (GLint)rendered_levels - 1 : 0);
+		first = level;
+		while (level < wanted && !(entry->mip_valid_mask & (1UL << level)))
+			level++;
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, (GLint)first - 1);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)level - 1);
 		glGenerateMipmap(GL_TEXTURE_2D);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
 	}
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+	entry->max_level = wanted - 1;
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)entry->max_level);
+	entry->mip_valid_mask |= mask;
 	xgpu_gl_state_invalidate();
-	return composite->texture;
 }
 
 #ifdef HALO_WEB
@@ -5778,7 +5782,7 @@ pixels as they were: a copy of the target is sampled instead, made again
 only once the target has been drawn into since */
 static GLuint feedback_copy(struct xgpu_render_target *target)
 {
-	static GLuint copy;
+	static GLuint copy, draw_framebuffer;
 	static GLsizei copy_width, copy_height;
 	static unsigned long copied_texture, copied_written;
 
@@ -5798,7 +5802,16 @@ static GLuint feedback_copy(struct xgpu_render_target *target)
 	}
 	if (copied_texture != target->texture || copied_written != target->written)
 	{
-		copy_level_by_blit(target->texture, copy, 0, copy_width, copy_height);
+		if (!draw_framebuffer)
+			glGenFramebuffers(1, &draw_framebuffer);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer_get(target->texture, 0));
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw_framebuffer);
+		glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, copy, 0);
+		glDisable(GL_SCISSOR_TEST);
+		glBlitFramebuffer(0, 0, copy_width, copy_height, 0, 0, copy_width, copy_height,
+			GL_COLOR_BUFFER_BIT, GL_NEAREST);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		xgpu_gl_state_invalidate();
 		copied_texture = target->texture;
 		copied_written = target->written;
 	}
@@ -5930,7 +5943,8 @@ static void bind_textures(struct nv2a_pixel_shader_key *key, float texture_scale
 			continue;
 		}
 		{
-			struct xgpu_render_target *target = xgpu_render_target_find(texture->Data);
+			struct render_target_entry *target_entry = render_target_find(texture->Data);
+			struct xgpu_render_target *target = target_entry ? &target_entry->target : NULL;
 			struct xgpu_texture_description description;
 			GLenum gl_target;
 			GLuint gl_texture;
@@ -5962,8 +5976,9 @@ static void bind_textures(struct nv2a_pixel_shader_key *key, float texture_scale
 					texture_scale[stage][1] = 1.0f / (float)target->height;
 				}
 				if (!description.linear && !description.cube_map && description.levels > 1 &&
+					target_entry->levels > 1 &&
 					target->width == description.width && target->height == description.height)
-					gl_texture = mip_composite_get(&description, texture->Data);
+					render_target_prepare_mips(target_entry, description.levels);
 				else
 					description.levels = 1;
 #ifdef HALO_WEB
@@ -6804,7 +6819,7 @@ static void trace_draw(const char *kind, D3DPRIMITIVETYPE type, unsigned long co
 			platform_log("    t%d: data %08lx format %08lx size %08lx -> fmt %02lx %lux%lux%lu levels %lu linear %d cube %d rt %d min %lu mip %lu bias %g maxmip %lu",
 				stage, texture->Data, texture->Format, texture->Size, description.format, description.width,
 				description.height, description.depth, description.levels, description.linear, description.cube_map,
-				xgpu_render_target_find(texture->Data) != NULL, D3D__TextureState[stage][D3DTSS_MINFILTER],
+				render_target_find(texture->Data) != NULL, D3D__TextureState[stage][D3DTSS_MINFILTER],
 				D3D__TextureState[stage][D3DTSS_MIPFILTER], dword_to_float(D3D__TextureState[stage][D3DTSS_MIPMAPLODBIAS]),
 				D3D__TextureState[stage][D3DTSS_MAXMIPLEVEL]);
 		}

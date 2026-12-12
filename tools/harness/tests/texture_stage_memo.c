@@ -44,6 +44,7 @@ struct xgpu_texture_description
 	BOOL cube_map, linear, hires, hires_coverage, hires_point_threshold, ce_meter_channels, direct;
 };
 struct xgpu_render_target { GLuint texture; unsigned long width, height; };
+struct render_target_entry { struct xgpu_render_target target; unsigned long levels; };
 
 /* what the lookups and the bindings saw */
 static unsigned long watch_serial = 1, lookup_serial = 1, config_serial = 1;
@@ -52,16 +53,16 @@ static unsigned long lookups, sampler_choices;
 static BOOL material_preparing;
 static BOOL xgpu_mcc_texture_describe(const DWORD *texture, struct xgpu_texture_description *description) { return FALSE; }
 static BOOL texture_direct = TRUE;
-static struct xgpu_render_target *render_target;
+static struct render_target_entry *render_target;
 static GLuint bound_samplers[D3DTSS_MAXSTAGES];
 static struct { GLuint textures[D3DTSS_MAXSTAGES][3]; } gl_state;
 
 static unsigned long memory_watch_serial(void) { return watch_serial; }
 static unsigned long xgpu_texture_lookup_serial(void) { return lookup_serial; }
 static unsigned long config_changes(void) { return config_serial; }
-static struct xgpu_render_target *xgpu_render_target_find(unsigned long data) { return render_target; }
+static struct render_target_entry *render_target_find(unsigned long data) { return render_target; }
 static void render_target_resolve(struct xgpu_render_target *target) { }
-static GLuint mip_composite_get(const struct xgpu_texture_description *description, DWORD data) { return 0; }
+static void render_target_prepare_mips(struct render_target_entry *entry, unsigned long levels) { }
 static int texture_slot(GLenum target)
 {
 	return target == GL_TEXTURE_CUBE_MAP ? 1 : target == GL_TEXTURE_3D ? 2 : 0;
@@ -254,7 +255,7 @@ int main(int argc, char **argv)
 	}
 	else if (!strcmp(test, "render-target"))
 	{
-		static struct xgpu_render_target target = { 77, 64, 32 };
+		static struct render_target_entry target = { { 77, 64, 32 }, 1 };
 		unsigned long before = sampler_choices;
 
 		render_target = &target;

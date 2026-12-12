@@ -355,11 +355,10 @@ multiply-adds). `tools/web_build.py` writes the graph.
     meters, as the ammo counters on the weapons): the source's factor is
     applied by the pixel shader instead (`nv2a_pixel_shader_key`'s
     `source_blend`).
-  - No `glCopyImageSubData`, `glDrawElementsBaseVertex` or
-    `glMemoryBarrier`: the ES renderer's blits and rebased indices. An
-    index array drawn twice the same is kept rebased in a buffer of its own
-    and drawn from there, not uploaded at each draw (`d3d8_gl.c`'s index
-    cache).
+  - No `glDrawElementsBaseVertex` or `glMemoryBarrier`: the ES renderer's
+    rebased indices. An index array drawn twice the same is kept rebased in a
+    buffer of its own and drawn from there, not uploaded at each draw
+    (`d3d8_gl.c`'s index cache).
   - Each call into WebGL costs a crossing from WebAssembly into the
     browser, so draws whose streams all come from the mirror bind a vertex
     array made for those places once (`d3d8_gl.c`'s vertex array cache),

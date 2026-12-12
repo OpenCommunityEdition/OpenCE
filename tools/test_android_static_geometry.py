@@ -67,3 +67,13 @@ def test_static_geometry(programs, case):
 def test_pooled_uploads(programs, variant, case):
     result = subprocess.run([str(programs[variant]), case], capture_output=True, text=True, timeout=15, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_render_target_mip_gaps(tmp_path):
+    from harness import function
+
+    renderer = (ROOT / "port/linux/src/d3d8_gl.c").read_text()
+    production = function(renderer, "render_target_prepare_mips")
+    executable = compile_test(tmp_path, "port/android/tests/render_target_mip_gaps_test.c",
+                              ("render_target_mip_gaps.inc", production), "render_target_mip_gaps")
+    subprocess.run([str(executable)], check=True)
