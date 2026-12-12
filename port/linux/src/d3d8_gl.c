@@ -1471,10 +1471,11 @@ struct render_target_entry
 	struct xgpu_render_target target;
 	unsigned long last_rendered;
 	/* mip levels allocated on target.texture, the currently clamped
-	GL_TEXTURE_MAX_LEVEL, and the mask of levels drawn since level 0 */
+	GL_TEXTURE_MAX_LEVEL, and the levels drawn by the game or filled by generation */
 	unsigned long levels;
 	unsigned long max_level;
 	unsigned long mip_rendered_mask;
+	unsigned long mip_valid_mask;
 	/* the back buffer or its depth buffer, which the 3D view is drawn into:
 	multisampled with multisampling (render_target_multisample) */
 	BOOL screen_buffer;
@@ -3042,9 +3043,15 @@ static BOOL bind_targets(BOOL *has_depth)
 	{
 		color->last_rendered = device.frame + 1;
 		color->target.written = ++render_target_write_serial;
-		color->mip_rendered_mask = color_level == 0 ? 1UL :
-			(color->mip_rendered_mask |
-				(color_level < sizeof(color->mip_rendered_mask) * CHAR_BIT ? (1UL << color_level) : 0));
+		if (color_level < sizeof(color->mip_rendered_mask) * CHAR_BIT)
+		{
+			unsigned long bit = 1UL << color_level;
+
+			color->mip_rendered_mask |= bit;
+			/* (smaller generated levels depend on this draw; keep levels the game drew) */
+			color->mip_valid_mask &= (bit - 1) | color->mip_rendered_mask;
+			color->mip_valid_mask |= bit;
+		}
 		if (color->levels > 1 && color_level > color->max_level)
 			render_target_set_max_level(color, color->levels - 1);
 	}
@@ -5737,27 +5744,34 @@ levels the game did not render directly */
 static void render_target_prepare_mips(struct render_target_entry *entry, unsigned long levels)
 {
 	unsigned long wanted = levels <= entry->levels ? levels : entry->levels;
-	unsigned long rendered = 0;
+	unsigned long level, first, mask;
 
 	if (!wanted)
 		return;
-	while (rendered < wanted && (entry->mip_rendered_mask & (1UL << rendered)))
-		rendered++;
-	if (rendered >= wanted && entry->max_level == wanted - 1)
+	mask = ~0UL >> (sizeof(mask) * CHAR_BIT - wanted);
+	if ((entry->mip_valid_mask & mask) == mask && entry->max_level == wanted - 1)
 		return;
 	glBindTexture(GL_TEXTURE_2D, entry->target.texture);
-	if (entry->max_level != wanted - 1)
+	/* (each gap is generated only as far as the next drawn level; level zero
+	is the source even when the game samples before drawing into it) */
+	for (level = 1; level < wanted;)
 	{
-		entry->max_level = wanted - 1;
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)entry->max_level);
-	}
-	if (rendered < wanted)
-	{
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, rendered ? (GLint)rendered - 1 : 0);
+		if (entry->mip_valid_mask & (1UL << level))
+		{
+			level++;
+			continue;
+		}
+		first = level;
+		while (level < wanted && !(entry->mip_valid_mask & (1UL << level)))
+			level++;
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, (GLint)first - 1);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)level - 1);
 		glGenerateMipmap(GL_TEXTURE_2D);
-		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-		entry->mip_rendered_mask |= ~0UL >> (sizeof(entry->mip_rendered_mask) * CHAR_BIT - wanted);
 	}
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+	entry->max_level = wanted - 1;
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, (GLint)entry->max_level);
+	entry->mip_valid_mask |= mask;
 	xgpu_gl_state_invalidate();
 }
 
