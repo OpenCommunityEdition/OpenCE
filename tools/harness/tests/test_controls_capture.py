@@ -7,7 +7,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
-CASES = ['cancel', 'leave', 'escape', 'earlier-kept']
+CASES = ['cancel', 'leave', 'escape', 'earlier-kept', 'quick-chat']
 
 
 def generated(fault=None):

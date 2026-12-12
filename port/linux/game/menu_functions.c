@@ -2816,7 +2816,6 @@ static boolean coop_player2_choose(short controller)
 bindings each */
 
 #define CONTROL_BINDINGS 2
-#define CONTROL_ROWS 7
 #define CONTROL_NAME_LENGTH 32
 
 static struct
@@ -2849,6 +2848,9 @@ static struct
 	{ "controls.team_chat", L"TEAM CHAT", 3 },
 	{ "controls.vote_yes", L"VOTE YES", 3 },
 	{ "controls.vote_no", L"VOTE NO", 3 },
+	{ "controls.quick_chat_1", L"QUICK CHAT 1", 3 },
+	{ "controls.quick_chat_2", L"QUICK CHAT 2", 3 },
+	{ "controls.quick_chat_3", L"QUICK CHAT 3", 3 },
 };
 
 static struct
@@ -3047,7 +3049,8 @@ static boolean controls_back(struct widget_instance *widget, boolean *widget_del
 tag) for each of controls[], in order; NONE where it has none */
 static short const control_label_strings[] =
 {
-	1, 2, 3, 4, 16, 17, 9, 10, 14, 13, 19, 12, 11, 20, 18, 26, 0x7000, 27, 23, 23, 24, 0x7001, 0x7002
+	1, 2, 3, 4, 16, 17, 9, 10, 14, 13, 19, 12, 11, 20, 18, 26, 0x7000, 27, 23, 23, 24, 0x7001, 0x7002,
+	0x7003, 0x7004, 0x7005
 };
 
 /* "controls update menu": the group's rows, their bindings (the one left

@@ -264,6 +264,7 @@ grenades switched with the left bumper (the flashlight moves to X).
 | talk in voice chat (hold) | V |
 | type a chat line to everyone | T |
 | type a chat line to your team | Y |
+| send Quick Chat 1, 2 or 3 to everyone | F5, F6 or F7 |
 | vote yes in the vote running (to kick a player, to end the game) | F1 (a controller: the D-pad's left, while the vote runs) |
 | vote no in the vote running | F2 (a controller: the D-pad's right, while the vote runs) |
 | while typing a chat line: to everyone, the team or the vehicle, in turn | Tab |
@@ -606,7 +607,10 @@ the setting for one start of the game. It has priority over the file.
 | `input.lightbar` | `"off"` | `HALO_LIGHTBAR` | Gamepads > Button Appearance, with a DualSense connected. `"player_color"`: a DualSense's lightbar is your color (your team's in a team game, your armor's otherwise) and its player lights show your split-screen player number. `"off"`: they are left alone; turned off or leaving a player context, the hidraw backend restores blue and clears player lights; SDL restores the original player index and its default lightbar color. SDL cannot recover another application's custom color. |
 | `input.invert_mouse` | `false` | `HALO_MOUSE_INVERT=1` sets `true` | `true`: the vertical mouse aim is inverted. |
 | `input.mouse_aim_assist` | `false` | `HALO_MOUSE_AIM_ASSIST` | `true`: the magnetism of the controller also operates for the mouse. `false`: when the mouse moved after the right stick, the view is not slowed or dragged by a target. The autoaim of the bullets operates in both cases. |
-| `controls.<action>` | (the table in "Controls") | `HALO_KEY_<ACTION>` | The keys and mouse buttons of an action, up to two, separated by a comma: `move_forward`, `move_backward`, `strafe_left`, `strafe_right`, `jump`, `crouch`, `fire`, `throw_grenade`, `melee`, `reload`, `zoom`, `switch_weapon`, `switch_grenade`, `action`, `flashlight`, `scoreboard`, `pause`, `screenshot`, `push_to_talk`, `chat`, `team_chat`, `vote_yes`, `vote_no`. Keys by their names on a US keyboard (`"W"`, `"Space"`, `"Left Ctrl"`, `"F1"`): a key is the one in that place on any keyboard, which Controls Setup shows by its own label (the US name on Android). Buttons: `"Mouse Left"`, `"Mouse Right"`, `"Mouse Middle"`, `"Mouse 4"`, `"Mouse 5"`, `"Wheel"` (either way), `"Wheel Up"`, `"Wheel Down"`. |
+| `controls.<action>` | (the table in "Controls") | `HALO_KEY_<ACTION>` | The keys and mouse buttons of an action, up to two, separated by a comma: `move_forward`, `move_backward`, `strafe_left`, `strafe_right`, `jump`, `crouch`, `fire`, `throw_grenade`, `melee`, `reload`, `zoom`, `switch_weapon`, `switch_grenade`, `action`, `flashlight`, `scoreboard`, `pause`, `screenshot`, `push_to_talk`, `chat`, `team_chat`, `vote_yes`, `vote_no`, `quick_chat_1`, `quick_chat_2`, `quick_chat_3`. Keys by their names on a US keyboard (`"W"`, `"Space"`, `"Left Ctrl"`, `"F1"`): a key is the one in that place on any keyboard, which Controls Setup shows by its own label (the US name on Android). Buttons: `"Mouse Left"`, `"Mouse Right"`, `"Mouse Middle"`, `"Mouse 4"`, `"Mouse 5"`, `"Wheel"` (either way), `"Wheel Up"`, `"Wheel Down"`. |
+| `quick_chat.message_1` | `"jajaja"` | `HALO_QUICK_CHAT_1` | Message for Quick Chat 1 (F5). |
+| `quick_chat.message_2` | `"wort wort wort"` | `HALO_QUICK_CHAT_2` | Message for Quick Chat 2 (F6). |
+| `quick_chat.message_3` | `"Ah! Woboba!"` | `HALO_QUICK_CHAT_3` | Message for Quick Chat 3 (F7). |
 | `game.downloaded_maps` | `""` | `HALO_DOWNLOADED_MAPS` | Maps to play as downloaded maps, besides the maps that map sharing downloaded (it names them in `downloaded_maps.txt` in `custom_maps`): their names (`bloodgulch`, `hugeass`), separated by commas, or `"*"` for all the maps. The scripts of a downloaded map cannot change the settings of the player or the games of other players. `debug.txt` names what the game refused. |
 | `game.console_log` | `"none"` | `HALO_CONSOLE_LOG` | What the console shows on the screen. `"none"`: only the asserts that stop the game. `"important"`: bans, players that the host drops for cheating, the reasons that the game refuses a command, and the asserts that stop the game. `"all"`: all the lines. The output of a command always shows. `debug.txt` gets all the lines. |
 | `game.language` | `""` | `HALO_LANGUAGE` | The language of the menus: `ja`, `de`, `fr`, `es` or `it`. Empty: English. |
@@ -1102,6 +1106,12 @@ turn: all the players, your team, or your vehicle (the players riding in
 the vehicle you ride in, whatever the map's vehicles are, Custom Edition
 maps' too; on foot, only you see it). Enter sends the line, Escape cancels
 it. While you type, your player does not move.
+
+Press F5, F6 or F7 to send a preset message to everyone. Change the keys
+in Controls Setup > Communication and the messages in `config.toml` under
+`[quick_chat]`. Each message holds up to 63 UTF-8 bytes. Leave a message
+empty to disable its key. The three keys share a limit of three messages
+in any 10 seconds on your machine. The host's chat rules also apply.
 
 With a controller, D-pad Up opens an on-screen keyboard at the bottom right
 (on Android, at the bottom in the middle) for a line to all the players:

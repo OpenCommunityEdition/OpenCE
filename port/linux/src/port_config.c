@@ -568,6 +568,20 @@ static const struct config_setting config_settings[] =
 		"the vote running, whose box shows at the left." },
 	{ "controls.vote_no", _config_string, "\"F2\"", "HALO_KEY_VOTE_NO", _environment_value, _platform_all,
 		"Network games' votes: vote no in the vote running." },
+	{ "controls.quick_chat_1", _config_string, "\"F5\"", "HALO_KEY_QUICK_CHAT_1", _environment_value, _platform_all,
+		"Send quick_chat.message_1 to everyone." },
+	{ "controls.quick_chat_2", _config_string, "\"F6\"", "HALO_KEY_QUICK_CHAT_2", _environment_value, _platform_all,
+		"Send quick_chat.message_2 to everyone." },
+	{ "controls.quick_chat_3", _config_string, "\"F7\"", "HALO_KEY_QUICK_CHAT_3", _environment_value, _platform_all,
+		"Send quick_chat.message_3 to everyone." },
+
+	{ "quick_chat.message_1", _config_string, "\"jajaja\"", "HALO_QUICK_CHAT_1", _environment_value, _platform_all,
+		"Quick Chat 1. All three keys share a limit of three messages per 10 seconds.\n"
+		"Each message fits 63 UTF-8 bytes. An empty message disables its key." },
+	{ "quick_chat.message_2", _config_string, "\"wort wort wort\"", "HALO_QUICK_CHAT_2", _environment_value, _platform_all,
+		"Quick Chat 2." },
+	{ "quick_chat.message_3", _config_string, "\"Ah! Woboba!\"", "HALO_QUICK_CHAT_3", _environment_value, _platform_all,
+		"Quick Chat 3." },
 
 	{ "game.console_log", _config_string, "\"none\"", "HALO_CONSOLE_LOG", _environment_value, _platform_all,
 		"What the game's console shows on screen of what it logs: \"important\"\n"

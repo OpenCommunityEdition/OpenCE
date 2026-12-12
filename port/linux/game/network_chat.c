@@ -156,6 +156,8 @@ enum
 	another in */
 	CHAT_BURST = 5,
 	CHAT_REFILL_MILLISECONDS = 1500,
+	QUICK_CHAT_LIMIT = 3,
+	QUICK_CHAT_WINDOW_MILLISECONDS = 10000,
 	MAXIMUM_CHAT_MACHINES = HALO_PORT_MAXIMUM_NETWORK_MACHINES,
 	/* the caret's half period while typing */
 	CHAT_CARET_MILLISECONDS = 500,
@@ -348,6 +350,15 @@ static struct
 
 /* the keyboard's chat actions held last frame (a press starts a line) */
 static unsigned long chat_actions_held;
+
+/* the last few quick messages on this machine, across all three bindings */
+static struct
+{
+	unsigned long sent[QUICK_CHAT_LIMIT];
+	short next;
+	boolean full;
+	boolean notified;
+} quick_chat;
 
 /* the on-screen keyboard, for a controller (D-pad Up opens it) and the
 touchscreen (its keys tapped) */
@@ -2164,6 +2175,48 @@ static void chat_send(
 	}
 }
 
+static void chat_quick_send(unsigned long pressed, unsigned long now)
+{
+	static char const *const settings[] =
+	{
+		"quick_chat.message_1", "quick_chat.message_2", "quick_chat.message_3"
+	};
+	char text[CHAT_TEXT_SIZE] = "";
+	char const *message;
+	short index;
+
+	for (index = 0; index < NUMBEROF(settings); index++)
+	{
+		if (TEST_FLAG(pressed, HALO_KEYBOARD_QUICK_CHAT_1 + index))
+			break;
+	}
+	if (index == NUMBEROF(settings))
+		return;
+	chat_text_append(text, config_string(settings[index]));
+	message = text;
+	while (*message == ' ')
+		message++;
+	if (!*message)
+		return;
+
+	/* (once full, the next slot holds the oldest send in the window) */
+	if (quick_chat.full && now - quick_chat.sent[quick_chat.next] < QUICK_CHAT_WINDOW_MILLISECONDS)
+	{
+		if (!quick_chat.notified)
+			chat_add_notice("Quick chat limit reached (3 messages in 10 seconds)");
+		quick_chat.notified = TRUE;
+		return;
+	}
+	quick_chat.notified = FALSE;
+	quick_chat.sent[quick_chat.next++] = now;
+	if (quick_chat.next == QUICK_CHAT_LIMIT)
+	{
+		quick_chat.next = 0;
+		quick_chat.full = TRUE;
+	}
+	chat_send(_chat_channel_everyone, message, TRUE, FALSE);
+}
+
 void network_chat_host_notice(
 	char const *text)
 {
@@ -2610,6 +2663,7 @@ void network_chat_update(
 			chat_scroll = 0;
 			csmemset(chat_motion_sensors, 0, sizeof(chat_motion_sensors));
 			chat_off_noticed = FALSE;
+			csmemset(&quick_chat, 0, sizeof(quick_chat));
 			csmemset(chat_rates, 0, sizeof(chat_rates));
 		}
 		if (chat_host())
@@ -2651,7 +2705,8 @@ void network_chat_update(
 	if (!chat_input.active)
 	{
 		held = halo_keyboard_actions(0) &
-			(FLAG(HALO_KEYBOARD_CHAT) | FLAG(HALO_KEYBOARD_TEAM_CHAT));
+			(FLAG(HALO_KEYBOARD_CHAT) | FLAG(HALO_KEYBOARD_TEAM_CHAT) |
+			FLAG(HALO_KEYBOARD_QUICK_CHAT_1) | FLAG(HALO_KEYBOARD_QUICK_CHAT_2) | FLAG(HALO_KEYBOARD_QUICK_CHAT_3));
 		pressed = held & ~chat_actions_held;
 		chat_actions_held = held;
 		/* (or the controller's D-pad Up, the touch controls' too, which opens
@@ -2669,7 +2724,7 @@ void network_chat_update(
 					chat_add_notice(refused);
 				}
 			}
-			else if (pressed)
+			else if (pressed & (FLAG(HALO_KEYBOARD_CHAT) | FLAG(HALO_KEYBOARD_TEAM_CHAT)))
 			{
 				chat_input_begin(TEST_FLAG(pressed, HALO_KEYBOARD_CHAT) ? _chat_channel_everyone : _chat_channel_team, NONE, FALSE);
 #ifdef HALO_WINDOWS
@@ -2677,6 +2732,8 @@ void network_chat_update(
 					platform_chat_ime_set(TRUE);
 #endif
 			}
+			else if (pressed)
+				chat_quick_send(pressed, now);
 			else
 			{
 				chat_input_begin(requested_channel, requested_port, requested_port != NONE);

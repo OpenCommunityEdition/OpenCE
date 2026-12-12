@@ -29,6 +29,25 @@ static short game_connection(void) { return connection; }
 static boolean chat_host(void) { return connection == _game_connection_network_server; }
 static byte chat_host_config_flags(void) { return FLAG(_chat_config_allowed_bit); }
 
+static int sent, notices;
+static char const *last_message;
+static char const *first_message = "";
+static char const *config_string(char const *name)
+{
+	if (!strcmp(name, "quick_chat.message_1")) return first_message;
+	if (!strcmp(name, "quick_chat.message_2")) return "two";
+	if (!strcmp(name, "quick_chat.message_3")) return "three";
+	abort();
+}
+
+static void chat_add_notice(char const *text) { notices++; }
+static void chat_send(short channel, char const *text, boolean checked, boolean from_editor)
+{
+	CHECK(channel == _chat_channel_everyone && checked && !from_editor, "wrong chat route");
+	CHECK(!strcmp(text, last_message), "sent '%s', expected '%s'", text, last_message);
+	sent++;
+}
+
 #include "under_test.inc"
 
 /* the text cleaned from a source of size bytes */
@@ -220,6 +239,27 @@ int main(int argc, char **argv)
 
 		chat_filter_star(line, marked, sizeof(line));
 		CHECK(!strcmp(line, "**\xe6\x96\x87"), "%s", line);
+	}
+
+	CASE("quick-chat")
+	{
+		unsigned long start = UNSIGNED_LONG_MAX - 5000;
+
+		chat_quick_send(FLAG(HALO_KEYBOARD_QUICK_CHAT_1), start);
+		CHECK(!sent, "empty message sent");
+		first_message = last_message = "one";
+		chat_quick_send(FLAG(HALO_KEYBOARD_QUICK_CHAT_1), start);
+		last_message = "two";
+		chat_quick_send(FLAG(HALO_KEYBOARD_QUICK_CHAT_2), start + 1000);
+		last_message = "three";
+		chat_quick_send(FLAG(HALO_KEYBOARD_QUICK_CHAT_3), start + 2000);
+		CHECK(sent == 3, "sent %d of three", sent);
+		chat_quick_send(FLAG(HALO_KEYBOARD_QUICK_CHAT_3), start + 9999);
+		chat_quick_send(FLAG(HALO_KEYBOARD_QUICK_CHAT_2), start + 9999);
+		CHECK(sent == 3 && notices == 1, "keys did not share the limit and notice");
+		chat_quick_send(FLAG(HALO_KEYBOARD_QUICK_CHAT_3), start + 10000);
+		chat_quick_send(FLAG(HALO_KEYBOARD_QUICK_CHAT_3), start + 10999);
+		CHECK(sent == 4, "expected one free slot after 10 seconds");
 	}
 
 	/* CHAT_BURST lines at once, then one a period */

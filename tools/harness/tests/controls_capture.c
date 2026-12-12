@@ -71,6 +71,16 @@ int main(int argc,char **argv)
   CHECK(controls_screen.capturing_control==NONE,"Escape left the capture pending");
   CHECK(!strcmp(controls_screen.bindings[fire][0],"W"),"Escape changed FIRE");
   CHECK(b()&&went_back==1,"B after Escape did not leave");
+ } else CASE("quick-chat") {
+  spinner.parameters.list.selected_index=3;
+  row.name="op_command_8";
+  row.parent=&screen;
+  CHECK(control_capture_begin(&row),"no eighth Communication row");
+  key_down(12,1);
+  control_capture_poll();
+  CHECK(controls_save(),"OK failed");
+  CHECK(writes==1&&!strcmp(written[0],"controls.quick_chat_3=Key 12, Up"),"OK wrote %d: %s",writes,written[0]);
+  CHECK(b(),"B did not leave");
  } else CASE("earlier-kept") {
   begin(0);key_down(7,1);control_capture_poll();
   CHECK(!strcmp(controls_screen.bindings[forward][0],"Key 7"),"MOVE FORWARD not set: %s",controls_screen.bindings[forward][0]);

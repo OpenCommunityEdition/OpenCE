@@ -46,6 +46,9 @@ enum halo_keyboard_action
 	network_votekick.c, read with the chat's keys) */
 	HALO_KEYBOARD_VOTE_YES,
 	HALO_KEYBOARD_VOTE_NO,
+	HALO_KEYBOARD_QUICK_CHAT_1,
+	HALO_KEYBOARD_QUICK_CHAT_2,
+	HALO_KEYBOARD_QUICK_CHAT_3,
 	NUMBER_OF_HALO_KEYBOARD_ACTIONS
 };
 

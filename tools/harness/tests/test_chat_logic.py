@@ -13,12 +13,12 @@ from harness import CHECK_FAILED, build, constant, enum_with, function, mutated,
 
 CASES = ["text-printable", "text-control-characters", "text-pipe", "text-bounds", "text-empty", "append",
          "text-utf8", "ascii-fallback", "op-utf8", "text-utf8-bounds", "text-utf8-filter", "rate-burst",
-         "rate-refill", "rate-wrap", "hears", "hears-vehicle", "flags", "alpha", "command-mute", "command-unmute",
+         "rate-refill", "rate-wrap", "quick-chat", "hears", "hears-vehicle", "flags", "alpha", "command-mute", "command-unmute",
          "command-not", "command-usage", "name-match", "name-bounds", "mute-time", "mute-wrap", "mute-again",
          "mute-full", "link-found", "link-written-out", "link-spaced", "link-word-domains", "link-not", "join-settings", "refused", "filter", "keyboard-character",
          "keyboard-move", "keyboard-tap", "op-line", "op-line-long", "op-text-claim", "op-name-claim"]
 FUNCTIONS = ("chat_utf8_character", "chat_ascii_line", "chat_text_character_allowed", "chat_text_clean", "chat_text_append",
-             "chat_rate_take", "chat_hears", "chat_channel_from_flags",
+             "chat_rate_take", "chat_quick_send", "chat_hears", "chat_channel_from_flags",
              "chat_channel_flags", "chat_line_alpha", "chat_lower", "chat_command_word", "chat_command_parse",
              "chat_name_match", "chat_names_equal", "chat_mute_minutes_left", "chat_mute_find", "chat_mute_set", "chat_minutes_plural",
              "chat_alphanumeric", "chat_link_domain", "chat_text_has_link", "chat_refused", "chat_config_flags", "network_chat_handle_config",
@@ -131,11 +131,13 @@ def generated(fault=None, faulty_function=None):
     for name in ("CHAT_TEXT_SIZE", "CHAT_BURST", "CHAT_REFILL_MILLISECONDS", "CHAT_LINE_MILLISECONDS",
                  "CHAT_FADE_MILLISECONDS", "CHAT_NAME_SIZE", "CHAT_MUTE_DEFAULT_MINUTES", "CHAT_MUTE_MAXIMUM_MINUTES",
                  "CHAT_MILLISECONDS_PER_MINUTE", "CHAT_KEYBOARD_COLUMNS", "CHAT_KEYBOARD_ROWS",
-                 "CHAT_KEYBOARD_WIDE_COLUMNS"):
+                 "CHAT_KEYBOARD_WIDE_COLUMNS", "QUICK_CHAT_LIMIT", "QUICK_CHAT_WINDOW_MILLISECONDS"):
         config += f"#define {name} {constant(source, name)}\n"
     config += f"#define CHAT_NAME_AMBIGUOUS ({re.search(r'CHAT_NAME_AMBIGUOUS = (-?[0-9]+)', source).group(1)})\n"
     config += structure(source, "distributed_chat_config") + "\n"
     config += re.search(r"^static struct\n\{[^{}]*\} chat_config;", source, re.M).group(0) + "\n"
+    config += re.search(r"^static struct\n\{[^{}]*\} quick_chat;", source, re.M).group(0) + "\n"
+    config += enum_with(read("port/linux/include/halo_keyboard.h"), "HALO_KEYBOARD_QUICK_CHAT_1,") + "\n"
     config += structure(source, "chat_rate") + "\n"
     config += structure(source, "chat_mute") + "\n"
     config += enum_with(source, "_chat_line_team_bit,") + "\n"
