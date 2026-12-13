@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .embed_assets import hud_assets_build, hud_configure_inputs, server_ui_build
 from .ninja_syntax import Writer
+from .release import version_key
 from . import talking_timer_pack
 
 PORT_DIR = Path("port/linux")
@@ -190,8 +191,12 @@ def updater_defines(release: bool) -> str:
     number = os.environ.get("HALO_BUILD_NUMBER", "0")
     if not number.isdigit():
         number = "0"
+    version = os.environ.get("HALO_BUILD_VERSION", "")
+    if version:
+        version_key(version)
     flavor = "release" if release else "debug"
     return (f'-DHALO_BUILD_NUMBER={number} -DHALO_BUILD_FLAVOR=\\"{flavor}\\" '
+            f'-DHALO_BUILD_VERSION=\\"{version}\\" '
             f'-DHALO_BUILD_REPOSITORY=\\"{build_repository()}\\"')
 
 def configuration_defines(sln: Any) -> List[str]:
@@ -475,7 +480,7 @@ def linux_configure_inputs() -> List[Path]:
     # re-runs it)
     game_folders = sorted({source.parent for source in game_sources(_load_port_config())})
     return [PORT_CONFIG, Path(__file__), PORT_DIR / "src", PORT_DIR / "game", XDK_INCLUDE, *game_folders,
-            *hud_configure_inputs()]
+            Path("tools/release.py"), *hud_configure_inputs()]
 
 
 def generate_linux_build(n: Writer, sln: Any) -> None:

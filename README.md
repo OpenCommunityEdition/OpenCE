@@ -4,7 +4,7 @@
 
 
 <p align="center">
-  <a href="https://github.com/OpenCommunityEdition/OpenCE/releases/latest"><img src="https://img.shields.io/github/v/release/OpenCommunityEdition/OpenCE?label=Download&style=for-the-badge" alt="Download"></a>
+  <a href="https://github.com/OpenCommunityEdition/OpenCE/releases/latest"><img src="https://img.shields.io/github/v/release/OpenCommunityEdition/OpenCE?display_name=release&label=Download&style=for-the-badge" alt="Download"></a>
   <a href="https://halocombatevolved.com/"><img src="https://img.shields.io/badge/Play-in_browser-blue?style=for-the-badge" alt="Play in browser"></a>
   <a href="https://discord.gg/9gqcHyr5km"><img src="https://img.shields.io/badge/Discord-join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
   <a href="https://zenith.hosting/host/opence"><img src="https://cdn.zenith.hosting/buttons/deploy-with-zenith.svg" alt="Deploy with Zenith" height="28"></a>
@@ -237,6 +237,21 @@ Use `ninja linux`, `ninja android_apk` or `ninja web` for the other platforms. A
 Start with the [code reader's guide](docs/reading/README.md), [repository requirements](AGENTS.md) and [coding standards](CODINGSTANDARDS.md). Platform guides cover build options; the repository requirements list the regression checks.
 
 Release downloads include `SHA256SUMS` for verification. Where signing is configured, verify `SHA256SUMS.sig` with `tools/release_sign.sh verify SHA256SUMS` using OpenSSL 3 and the [release key](deploy/release-key.pub).
+
+### Publishing a release
+
+Title the pull request into `main` with the version, for example `OpenCE 1.0.9` or `OpenCE 1.0.9a`.
+An optional `release` or `hotfix` after the version stays out of the release title.
+Versions increase in order from `1.0.9` to `1.0.9a`, `1.0.9b`, then `1.0.10`.
+
+Write the changelog in the PR description. To keep instructions for reviewers out of the
+release notes, put them above a `# Changelog` or `# OpenCE 1.0.9 Changelog` heading.
+Everything below that heading is published. Without one, the whole description is published.
+
+After the merge, the Build workflow reads the PR once and publishes when all four platforms pass.
+The `build-<number>` tag keeps older installations and dedicated servers updating.
+If a push to `main` has no matching release PR, publication stops. For an emergency release,
+run Build on `main` with both the version and changelog inputs.
 
 ## Credits
 
