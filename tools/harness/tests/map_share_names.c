@@ -12,14 +12,16 @@ test_map_share_names.py takes the constants (config.inc) and the code
 #include "harness.h"
 #include "config.inc"
 
+#ifndef _WIN32
 #include <strings.h>
+#define _strnicmp strncasecmp
+#endif
 #include <wchar.h>
 
 #define csstrlen(string) strlen(string)
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define NUMBEROF(array) ((short)(sizeof(array) / sizeof((array)[0])))
 #define ustrcpy(destination, source) wcscpy(destination, source)
-#define _strnicmp(first, second, count) strncasecmp(first, second, count)
 #define csprintf sprintf
 
 /* a map listed (custom_edition_maps.c's, its names alone) */

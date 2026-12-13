@@ -105,8 +105,9 @@ enum
 enum
 {
 	MAXIMUM_GLOW_MARKERS = 5,
-	MAXIMUM_GLOWS = 8,
-	MAXIMUM_GLOW_PARTICLES = 512
+	/* port: the native builds' larger pools (halo_port_capacity.h) */
+	MAXIMUM_GLOWS = HALO_PORT_MAXIMUM_GLOWS,
+	MAXIMUM_GLOW_PARTICLES = HALO_PORT_MAXIMUM_GLOW_PARTICLES
 };
 
 enum glow_definition_flags

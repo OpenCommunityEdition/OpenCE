@@ -505,7 +505,6 @@ button.danger:hover:not(:disabled) { border-color: #ffb46e; box-shadow: 0 0 12px
   border-radius: 14px;
   background: rgba(0, 14, 35, 0.95);
   box-shadow: 0 0 24px rgba(54, 175, 255, 0.25);
-  text-transform: uppercase;
   letter-spacing: 0.05em;
   font-size: 15px;
   z-index: 5;

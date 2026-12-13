@@ -26,6 +26,12 @@ on:
       - "**.md"
   workflow_dispatch:
     inputs:
+      version:
+        description: "Emergency release from main only, e.g. 1.0.9a (leave blank to use the merged PR)"
+        type: string
+      changelog:
+        description: "Release notes for an emergency version override"
+        type: string
       profile:
         description: "Also build the profiling flavour (configure.py --profile) on Linux"
         type: boolean
@@ -45,7 +51,40 @@ env:
   CCACHE_MAXSIZE: 1G
 
 jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/release.py
+            port/linux/include/halo_port_limits.h
+          sparse-checkout-cone-mode: false
+      - name: Read the release PR once for every platform
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-changelog
+          path: notes.md
+          if-no-files-found: error
+          retention-days: 3
+
+  # Other branches skip version and still build. A failed version check on
+  # main stops all four builds before any release is stamped.
   linux:
+    needs: version
+    if: ${{ !cancelled() && !failure() }}
+    env:
+      HALO_BUILD_VERSION: ${{ needs.version.outputs.version }}
     # Arch Linux has what the build needs as packages: clang 22 (for the
     # profile-guided optimisation in pgo/), and CMake, pkg-config and
     # wayland-scanner for the SDL 3 that the portable build brings. The build
@@ -97,7 +136,7 @@ jobs:
           # the dedicated server: --version, and --server without maps refused (exit code 2); its cases with
           # clients need the retail maps, and are skipped
           python -m pytest -q tools/test_dedicated_server.py
-          python -m pytest -q tools/test_release_build.py
+          python -m pytest -q tools/test_release_build.py tools/test_release.py
           python tools/test_light_storage.py
           python -m pytest -q \
             tools/test_mcc_local_package.py tools/test_mcc_server.py tools/test_mcc_share_menu.py tools/test_mcc_resource_selection.py tools/test_mcc_identity_candidates.py \
@@ -127,6 +166,10 @@ jobs:
           retention-days: 3
 
   android:
+    needs: version
+    if: ${{ !cancelled() && !failure() }}
+    env:
+      HALO_BUILD_VERSION: ${{ needs.version.outputs.version }}
     # The runner image has the Android SDK and NDK, a JDK and CMake.
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -214,10 +257,14 @@ jobs:
           retention-days: 3
 
   windows:
+    needs: version
+    if: ${{ !cancelled() && !failure() }}
+    env:
+      HALO_BUILD_VERSION: ${{ needs.version.outputs.version }}
     # The runner image has LLVM, Python and Visual Studio's x86 libraries and
     # Windows SDK.
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -263,6 +310,11 @@ jobs:
           python -m pytest -q tools/test_mcc_diagnostics.py tools/test_mcc_cache_format.py tools/test_mcc_tag_validation.py tools/test_mcc_geometry.py tools/test_mcc_projectiles.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Test the engine harness and initial loading
+        run: |
+          python -m pytest -q tools/harness tools/test_loading_widescreen.py tools/test_loading_chant.py \
+            tools/test_shader_prepare.py tools/test_material_prepare.py tools/test_mcc_load_network.py
+
       - name: Test light storage
         run: python tools/test_light_storage.py
 
@@ -295,6 +347,8 @@ jobs:
           retention-days: 3
 
   web:
+    needs: version
+    if: ${{ !cancelled() && !failure() }}
     # Emscripten (emsdk, the version below, cached) builds the web port's
     # site (port/web/README.md); the tests check its graph, the page's
     # importer and service worker, its sockets, that it starts in a
@@ -303,6 +357,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
+      HALO_BUILD_VERSION: ${{ needs.version.outputs.version }}
       EMSDK_VERSION: 6.0.10
     steps:
       - uses: actions/checkout@v4
@@ -386,7 +441,7 @@ jobs:
     # key (SHA256SUMS.sig; the public key is deploy/release-key.pub); then all
     # but the newest five build-* releases go, tags and all. Only for main,
     # and only when every platform built.
-    needs: [linux, android, windows, web]
+    needs: [version, linux, android, windows, web]
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -398,21 +453,22 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      # (tools/ci_build.py and tools/release_sign.sh, the public key, and
-      # halo_port_limits.h, whose network version the release's notes give)
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
             tools/ci_build.py
             tools/release_sign.sh
             deploy/release-key.pub
-            port/linux/include/halo_port_limits.h
           sparse-checkout-cone-mode: false
 
       - uses: actions/download-artifact@v4
         with:
           pattern: halo-*
           path: artifacts
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-changelog
 
       - name: Package
         run: |
@@ -442,19 +498,12 @@ jobs:
       - name: Publish
         id: publish
         env:
-          MESSAGE: ${{ github.event.head_commit.message }}
-          COMMIT_URL: ${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           tag="build-$GITHUB_RUN_NUMBER"
-          subject="$(printf '%s' "${MESSAGE:-manual run}" | head -n 1)"
-          # (the network version, which a dedicated server's server.auto_update
-          # reads: a new one is started once the game being played is over)
-          network_version="$(sed -n 's/^#define HALO_PORT_NETWORK_VERSION \([0-9]*\).*/\1/p' port/linux/include/halo_port_limits.h)"
-          printf '%s\n\nCommit: %s\nBuild: %s\nNetwork version: %s\n\nThe release builds are for playing; the debug builds stop at the first failed assertion and log it.\n' \
-            "$subject" "$COMMIT_URL" "$RUN_URL" "$network_version" > notes.md
+          test -n "$VERSION" && test -s notes.md || exit 1
           gh release create "$tag" release/* --target "$GITHUB_SHA" --latest \
-            --title "Build $GITHUB_RUN_NUMBER (${GITHUB_SHA:0:7})" --notes-file notes.md
+            --title "OpenCE $VERSION" --notes-file notes.md
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       # The Windows builds' executables and PDBs to Sentry, which turns the
@@ -574,7 +623,7 @@ jobs:
     # without it): green when every platform built, red when one did not,
     # with each platform's result, this run's release (main only), and links
     # to the latest release's builds and the site.
-    needs: [linux, android, windows, web, release, pages]
+    needs: [version, linux, android, windows, web, release, pages]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -589,6 +638,7 @@ jobs:
           PAGES: ${{ needs.pages.result }}
           SITE_URL: https://halocombatevolved.com/
           RELEASE_TAG: ${{ needs.release.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
           SERVER: ${{ github.server_url }}
           REPOSITORY: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
@@ -618,7 +668,7 @@ jobs:
           latest="$SERVER/$REPOSITORY/releases/latest"
           downloads="[Linux]($latest/download/halo-linux-release.zip) · [Windows]($latest/download/halo-windows-release.zip) · [Android]($latest/download/halo-android-release.zip) · [Web]($SITE_URL) ([all builds]($latest))"
           if [ -n "$RELEASE_TAG" ]; then
-            release="[$RELEASE_TAG]($SERVER/$REPOSITORY/releases/tag/$RELEASE_TAG)"
+            release="[OpenCE $VERSION]($SERVER/$REPOSITORY/releases/tag/$RELEASE_TAG)"
             if [ "$PAGES" = success ]; then
               release="$release, on [the site]($SITE_URL)"
             fi

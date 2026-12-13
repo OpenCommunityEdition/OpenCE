@@ -100,6 +100,7 @@ their handlers open opens.
 #include "mcc_ui.h"
 #include "mcc_pause.h"
 #include "custom_edition_maps.h"
+#include "forge_sidecar.h"
 #include "mcc_maps.h"
 #include "mcc_progress.h"
 #include "mcc_menu_text.h"
@@ -294,6 +295,18 @@ boolean pc_menu_custom_reticle_size(char *value, char *label, unsigned int capac
 		return FALSE;
 	snprintf(label, capacity, "%.15g%%", multiple * 100.0);
 	return TRUE;
+}
+
+/* Both Draw Distance spinners offer 1024, 2048 and 4096. Keep a distance from
+config.toml that is none of them selectable as a choice of its own, shown by its
+number (shown as one of them, Defaults then OK could leave it in place). */
+boolean pc_menu_custom_draw_distance(char *value, unsigned int capacity)
+{
+	double distance;
+
+	if (!config_text("display.draw_distance", value, capacity) || !text_is_number(value, &distance))
+		return FALSE;
+	return distance != 1024.0 && distance != 2048.0 && distance != 4096.0;
 }
 
 /* whether the widget is one of a spinner's items, which the game makes of
@@ -1968,7 +1981,9 @@ static void shadow_rows_show(struct widget_instance *list)
 	{
 		if (strncmp(row->name, "op_", 3)) continue;
 		if (sun && row == sun->parent) sun_index = index;
-		if (!strcmp(row->name, "op_environment_distant_sun") || !strcmp(row->name, "op_sun_colour_tint") ||
+		if (!strcmp(row->name, "op_soft_shadow_filter"))
+			row->visible = mode_choice && !strcmp(mode_choice, "soft");
+		else if (!strcmp(row->name, "op_environment_distant_sun") || !strcmp(row->name, "op_sun_colour_tint") ||
 			!strcmp(row->name, "op_sun_shadow_detail_range"))
 			row->visible = show_sun_options;
 		else if (row != mode->parent && strcmp(row->name, "op_shadow_resolution"))
@@ -1976,12 +1991,12 @@ static void shadow_rows_show(struct widget_instance *list)
 		if (row->visible)
 		{
 			row->vertical_offset = top;
-			top += 30;
+			top += 29;
 		}
 	}
 	if (list->focused_child && !list->focused_child->visible)
 	{
-		if (modern && sun_index != NONE)
+		if (modern && sun_index != NONE && strcmp(list->focused_child->name, "op_soft_shadow_filter"))
 			focus_row(list, sun_index);
 		else
 			focus_row(list, 0);
@@ -3689,6 +3704,8 @@ boolean playlist_profile_get_options(long index, struct game_variant_options *op
 boolean input_get_key(struct key_stroke *key);
 boolean game_engine_running(void);
 void game_engine_end_game(void);
+void game_engine_override_map_name(char const *map_name);
+void game_engine_override_game_variant(struct game_variant const *variant);
 /* the platform layer's */
 int p2p_join_invite(char const *text);
 int p2p_join_listing(struct p2p_listing const *listing);
@@ -4254,9 +4271,9 @@ static boolean map_list_choose(struct widget_instance *list, boolean *widget_del
 	/* (a multiplayer map: the Xbox's, then the Custom Edition ones, in the
 	multiplayer maps) */
 	if (map_list.kind == MAP_KIND_MULTIPLAYER)
-		return ui_widget_port_multiplayer_map_choose(chosen);
+		return forge_sidecar_choose_multiplayer_map(chosen);
 	if (map_list.kind == MAP_KIND_CUSTOM_MULTIPLAYER)
-		return ui_widget_port_multiplayer_map_choose((short)(xbox_multiplayer_map_count(map_list.map_count) + chosen));
+		return forge_sidecar_choose_multiplayer_map((short)(xbox_multiplayer_map_count(map_list.map_count) + chosen));
 	ui_play_audio_feedback_sound(SOUND_FORWARD);
 	map_list.level = chosen;
 	map_step_open(list, MAP_STEP_DIFFICULTIES, (short)PIN(main_get_difficulty(), 0, NUMBER_OF_GAME_DIFFICULTY_LEVELS - 1));
@@ -5128,7 +5145,9 @@ static void browser_games_read(void)
 			struct advertised_game *game = &games[index];
 
 			if (network_game_client_advertised_game_is_valid(game) && !advertised_in_progress(game) == (pass == 0) &&
-				game_from_peer(game) == (multiplayer.mode == _multiplayer_mode_direct_link))
+				game_from_peer(game) == (multiplayer.mode == _multiplayer_mode_direct_link) &&
+				(multiplayer.mode != _multiplayer_mode_lan ||
+				 (network_game_client_advertised_game_kind(client, game) & ~0x80) != 0x46))
 			{
 				multiplayer.games[multiplayer.game_count++] = game;
 			}
@@ -5775,6 +5794,12 @@ static short lobby_browser_valid_games(struct p2p_listing *games, short count)
 		wchar_t name[P2P_LISTING_NAME_SIZE + 1];
 		short index;
 
+		if (games[read].network_version == 0x4635 ||
+			games[read].network_version == 0x4636 ||
+			(games[read].kind & ~0x80) == 0x46)
+		{
+			continue;
+		}
 		text_to_wide(games[read].name, name, NUMBEROF(name));
 		if (!player_name_clean(name, NUMBEROF(name)))
 			continue;
@@ -8908,6 +8933,7 @@ static struct gametype_option const gametype_options[] =
 		{ "256", "512", "1024", "2048", "4096", "8192", "16384", "20480", "51200", "102400", "256000" } },
 	/* the vehicle options' VEHICLE RIDING, the gametype's (vehicle_riding.c) */
 	{ "vehicle_riding_spinner", _option_flag, 0, FLAG(_game_variant_vehicle_riding_bit), 2, { 1, 0 } },
+	{ "enemy_vehicle_entry_spinner", _option_flag, 0, FLAG(_game_variant_enemy_vehicle_entry_bit), 2, { 1, 0 } },
 	/* vehicle options (the side's set and counts: vehicles_update) */
 	{ "vehicles_respawn_spinner", _option_short, OPTIONS_FIELD(vehicle_respawn_time), 0, 7,
 		{ 0, 30, 60, 90, 120, 180, 300 } },

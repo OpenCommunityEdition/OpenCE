@@ -54,8 +54,12 @@ def stamp(output: Path, inputs: list, flavor: str) -> dict:
         digest.update(site_name(output, Path(path)).encode())
         digest.update(Path(path).read_bytes())
     number = os.environ.get("HALO_BUILD_NUMBER", "0")
+    release = os.environ.get("HALO_BUILD_VERSION", "")
+    if release:
+        digest.update(release.encode("ascii"))
     version = {
         "version": digest.hexdigest()[:16],
+        "release": release,
         "build": int(number) if number.isdigit() else 0,
         "flavor": flavor,
         "commit": commit(),

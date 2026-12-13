@@ -107,6 +107,7 @@ def test_custom_edition_reticle_load_save_and_defaults():
     functions = ["video_choice_add", "video_reticle_choices", "video_values_read", "video_save"]
     includes = (("choice.inc", structure(menu, "video_choice")),
                 ("menu.inc", function(settings, "text_is_number") + function(settings, "pc_menu_custom_reticle_size")
+                 + function(settings, "pc_menu_custom_draw_distance")
                  + function(tags, "split") + function(tags, "spinner_split")
                  + "\n".join(function(menu, name) for name in functions)),
                 ("spinner.inc", spinner))

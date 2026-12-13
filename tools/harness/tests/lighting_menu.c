@@ -55,7 +55,19 @@ static struct pc_menu_setting group_setting={7,"lighting.weapon_glow",2,{"false"
 static struct pc_menu_setting vehicle_setting={8,"display.vehicle_lighting",2,{"false","true"},NONE};
 static struct pc_menu_setting shadow_setting={9,"display.modern_shadows",3,{"off","hard","soft"},NONE};
 static struct pc_menu_setting sun_setting={10,"display.environment_sun",2,{"true","false"},NONE};
-static struct pc_menu_setting *pc_menu_setting_get(long i) { return i==7?&group_setting:i==8?&vehicle_setting:i==9?&shadow_setting:i==10?&sun_setting:NULL; }
+static struct pc_menu_setting resolution_setting={11,"display.shadow_resolution",5,{"128","256","512","1024","2048"},NONE};
+static struct pc_menu_setting *pc_menu_setting_get(long i)
+{
+	switch (i)
+	{
+	case 7: return &group_setting;
+	case 8: return &vehicle_setting;
+	case 9: return &shadow_setting;
+	case 10: return &sun_setting;
+	case 11: return &resolution_setting;
+	default: return NULL;
+	}
+}
 static boolean main_menu_is_active(void) { return FALSE; }
 #define ui_widget_port_going_back() FALSE
 static boolean network_game_is_active(void) { return FALSE; }
@@ -63,7 +75,7 @@ static void main_goto_main_menu(void) { CHECK(0,"lighting must not reload the fr
 #include "under_test.inc"
 static void check_shadow_rows(void)
 {
-	static const char *names[] = {"op_modern_shadows", "op_shadow_resolution", "op_environment_sun",
+	static const char *names[] = {"op_modern_shadows", "op_shadow_resolution", "op_soft_shadow_filter", "op_environment_sun",
 		"op_environment_distant_sun", "op_sun_colour_tint", "op_sun_shadow_detail_range",
 		"op_near_shadow_filter", "op_fixture_shadows", "op_flashlight_extra_slot", "button_bar"};
 	struct widget_instance list = {0}, rows[NUMBEROF(names)] = {0}, mode = {0}, sun = {0};
@@ -73,16 +85,16 @@ static void check_shadow_rows(void)
 	{
 		rows[i].name = names[i];
 		rows[i].visible = TRUE;
-		rows[i].vertical_offset = i == 9 ? 414 : 73 + 30*i;
+		rows[i].vertical_offset = i == NUMBEROF(names)-1 ? 414 : 73 + 29*i;
 		if (i+1 < NUMBEROF(names)) rows[i].next = &rows[i+1];
 	}
 	rows[0].child = &mode;
 	mode.name = "modern_shadows_spinner";
 	mode.parent = &rows[0];
 	mode.definition_tag_index = 9;
-	rows[2].child = &sun;
+	rows[3].child = &sun;
 	sun.name = "environment_sun_spinner";
-	sun.parent = &rows[2];
+	sun.parent = &rows[3];
 	sun.definition_tag_index = 10;
 	for (m = 0; m < 3; m++)
 	{
@@ -91,23 +103,27 @@ static void check_shadow_rows(void)
 		{
 			int off = toggle == 1, top = 73;
 			sun.parameters.list.selected_index = off;
-			list.focused_child = &rows[4];
-			list.parameters.list.selected_index = 4;
+			list.focused_child = &rows[5];
+			list.parameters.list.selected_index = 5;
 			shadow_rows_show(&list);
-			for (i = 0; i < 9; i++)
+			for (i = 0; i < NUMBEROF(names)-1; i++)
 			{
-				int visible = i < 2 || (m && (i < 3 || i > 5 || !off));
-				CHECK(rows[i].visible == visible, "only sun-dependent controls follow Sun Shadows");
+				int visible = i == 2 ? m == 2 : i < 2 || (m && (i == 3 || i > 6 || !off));
+				CHECK(rows[i].visible == visible, "rows follow pending shadow mode and sun choices");
 				if (visible)
 				{
 					CHECK(rows[i].vertical_offset == top, "visible rows use their normal spacing");
-					top += 30;
+					top += 29;
 				}
 			}
-			i = !m ? 0 : off ? 2 : 4;
+			i = !m ? 0 : off ? 3 : 5;
 			CHECK(list.focused_child == &rows[i] && list.parameters.list.selected_index == i,
 				"hiding the focused option selects its visible parent setting");
-			CHECK(rows[9].visible && rows[9].vertical_offset == 414, "buttons keep their position");
+			CHECK(rows[10].visible && rows[10].vertical_offset == 414, "buttons keep their position");
+			list.focused_child = &rows[2];
+			list.parameters.list.selected_index = 2;
+			shadow_rows_show(&list);
+			CHECK(list.focused_child == &rows[m == 2 ? 2 : 0], "a hidden filter returns focus to Shadow Mode");
 		}
 	}
 	CHECK(writes == writes_before, "switching visible settings preserves saved values");
@@ -128,7 +144,15 @@ int main(int argc, char **argv)
 	CHECK(lighting_menu_write("lighting.fixture_shadows","true") && values[7] && values[8],"On enables fixtures and beam");
 	writes=0;
 	CHECK(setting_text("display.shadow_resolution", text, sizeof(text), FALSE) && !strcmp(text, "4096"),
-		"menu shows the effective resolution for an oversized saved setting");
+		"an oversized config value reads back as the supported maximum");
+	memset(&spinner, 0, sizeof(spinner));
+	spinner.definition_tag_index = 11;
+	spinner.type = 2;
+	spinner.parameters.list.number_of_items = resolution_setting.value_count;
+	CHECK(setting_load(&spinner) && spinner.parameters.list.selected_index == 4,
+		"the last available shadow resolution is 2048");
+	CHECK(setting_changed_save(&spinner, &resolution_setting) && !writes,
+		"OK without changing the resolution preserves a higher configured value");
 	CHECK(lighting_menu_text("display.unknown", text, sizeof(text), 0) == -1,
 		"unrelated controls keep their normal route");
 	values[2] = 1;

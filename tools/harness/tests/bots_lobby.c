@@ -55,6 +55,8 @@ static long sends;
 static short next_color;
 
 static boolean network_game_is_splitscreen_local(void) { return local_game; }
+static void network_game_server_player_presence(struct network_game *game, struct network_player const *player,
+	boolean joined) { (void)game; (void)player; (void)joined; }
 static long bots_wanted_count(void) { return wanted; }
 static short bots_teams(void) { return teams_setting; }
 static boolean network_game_player_slot_held(long player_index) { (void)player_index; return FALSE; }

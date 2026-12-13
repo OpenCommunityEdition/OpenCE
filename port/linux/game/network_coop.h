@@ -93,6 +93,10 @@ boolean network_game_port_vehicle_riding(void);
 void network_game_port_vehicle_riding_start(struct network_game *game);
 /* a dedicated server: the riding rule (NONE, FALSE or TRUE) of the co-op entry it applied last */
 void network_game_port_vehicle_riding_entry(short rule);
+/* the round's enemy vehicle entry rule, from the host in a network game */
+boolean network_game_port_enemy_vehicle_entry(void);
+boolean network_game_port_enemy_vehicle_entry_enabled(struct network_game const *game);
+void network_game_port_enemy_vehicle_entry_start(struct network_game *game);
 /* whether this machine is a co-op client, whose devices only the host moves */
 boolean network_coop_devices_remote(void);
 /* devices.c: a group's devices were set straight to its value */

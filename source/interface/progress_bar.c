@@ -1916,6 +1916,12 @@ int progress_bar_present_standalone(real progress)
     viewport.Height = description.Height;
     viewport.MaxZ = 1.f;
     IDirect3DDevice8_SetViewport(global_d3d_device, &viewport);
+    /* port: cutout materials discard the dim pixels of the loading sweep.
+       Each standalone frame can follow a different material. */
+    IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_ALPHATESTENABLE, FALSE);
+    IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_COLORWRITEENABLE, D3DCOLORWRITEENABLE_ALL);
+    IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_BLENDOP, D3DBLENDOP_ADD);
+    IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_FOGENABLE, FALSE);
     IDirect3DDevice8_BeginScene(global_d3d_device);
     progress_bar_display(progress);
     IDirect3DDevice8_EndScene(global_d3d_device);

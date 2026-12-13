@@ -200,6 +200,8 @@ struct nv2a_pixel_shader_key
 	unsigned char plasma_model;
 	/* Desktop prototype: 1 specular / 2 diffuse world attenuation, 3 model. */
 	unsigned char modern_shadow;
+	/* World and model receivers compile the map's shadow search pattern. */
+	unsigned char shadow_filter;
 	/* a z-sprite draw whose only observable output is additive RGB */
 	unsigned char additive_zsprite;
 };
@@ -252,7 +254,7 @@ struct xgpu_texture_description
 	/* (xgpu_texture_get) the texture's own pixels, as they are: no palette,
 	replacement or channel change, and the cache in use */
 	BOOL direct;
-	BOOL base_opaque; /* uploaded 2D base level has full alpha at every texel */
+	BOOL base_opaque; /* every texel of the 2D base level passes the shadow caster's alpha test */
 };
 
 void xgpu_texture_describe(DWORD format_word, DWORD size_word, struct xgpu_texture_description *description);
@@ -282,6 +284,11 @@ BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target,
 	struct xgpu_texture_description *description, void const *pixels,
 	unsigned long bytes, D3DCOLOR const *palette);
 void xgpu_mcc_texture_unbind(DWORD const *resource);
+#ifndef HALO_GLES
+GLuint xgpu_mcc_shadow_mask(DWORD const *resource, GLuint texture);
+GLuint xgpu_upload_shadow_mask(struct xgpu_texture_description const *description,
+	void const *pixels, unsigned long bytes);
+#endif
 
 /* ---------- render targets */
 
@@ -372,13 +379,15 @@ struct xgpu_tone_mapping
 /* the tone mapping and presentation programs made now; FALSE if they
 cannot be (once FALSE, it stays so) */
 BOOL xgpu_post_prepare_hdr(void);
+BOOL xgpu_post_prepare_bloom(BOOL hdr, float strength);
+BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, GLsizei height, const GLint corners[4], BOOL hdr);
 
 /* tone maps the corners (as xgpu_post_anti_alias's) of a GL_RGBA16F target:
 reads its pixels from source_texture (source is its framebuffer), writes the
 colour (not alpha) into destination (the same, or its multisampled
 renderbuffer's) */
 BOOL xgpu_post_tone_map(GLuint source, GLuint source_texture, GLuint destination, unsigned long width, unsigned long height,
-	const GLint corners[4], const struct xgpu_tone_mapping *tone_mapping);
+	const GLint corners[4], const struct xgpu_tone_mapping *tone_mapping, BOOL bloom);
 
 /* draws a GL_RGBA16F target's texture into the bound draw framebuffer's x,
 y, width, height (the window's, row 0 at the bottom), turned the right way

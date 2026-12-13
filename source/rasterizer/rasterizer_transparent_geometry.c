@@ -604,7 +604,13 @@ void rasterizer_transparent_geometry_draw(
 					!first_person_flag);
 			}
 
+			/* port: a detached weapon sprite shares world depth and sorting.
+			Only its lens changes for the draw, as it did when building it. */
+			if (TEST_FLAG(group->geometry_flags, _rasterizer_geometry_weapon_projection_bit))
+				viewmodel_projection_begin();
 			rasterizer_transparent_geometry_group_draw(group, FALSE);
+			if (TEST_FLAG(group->geometry_flags, _rasterizer_geometry_weapon_projection_bit))
+				viewmodel_projection_end();
 			transparent_geometry_group_index++;
 		}
 

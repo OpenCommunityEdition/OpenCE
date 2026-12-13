@@ -133,15 +133,23 @@ static int game_modes_kind(struct variant *v,int *o){(void)v;(void)o;return 0;}
 static char player_name_character_ascii(wchar_t c){return c>=32&&c<127?(char)c:'?';}
 static char const *tag_name_strip_path(char const *p){char const *s=strrchr(p,'\\');return s?s+1:p;}
 static wchar_t const *mcc_server_map_title(char const *p){return !strncmp(p,"mcc_maps\\",9)?title:NULL;}
-static void p2p_set_game_listing(char const *n,char const *m,char const *g,int e,int k,int o,int p,int t){
+static int mcc_level_name(char const *p){return !strncmp(p,"mcc_maps\\",9);}
+static unsigned int network_version_advertised(int mcc){return mcc?44:43;}
+#define HALO_PORT_NETWORK_VERSION 45
+static int enemy_entry;
+static int network_game_server_requires_enemy_entry(struct network_game_server *s){(void)s;return enemy_entry;}
+static unsigned int published_version;
+static void p2p_set_game_listing(char const *n,char const *m,char const *g,int e,int k,int o,int p,int t,unsigned int version){
+    published_version=version;
     (void)n;(void)g;(void)e;(void)k;(void)o;(void)p;(void)t;
     assert(strlen(m)<=32);strcpy(published,m);
 }
-''' + function(server, "listing_text") + '\n' + function(server, "network_game_server_list") + r'''
+''' + function(server, "listing_text") + '\n' + function(server, "network_game_server_advertised_version") + '\n' + function(server, "network_game_server_list") + r'''
 static void check(char const *level,char const *expected){
     struct network_game_server s;
     memset(&s,0,sizeof(s));s.game.variant.game_engine_index=1;
     strcpy(s.game.map.name,level);network_game_server_list(&s);
+    assert(published_version==(enemy_entry?45:mcc_level_name(level)?44:43));
     assert(!strcmp(published,expected));assert(!strcmp(s.game.map.name,level));
 }
 int main(void){
@@ -152,6 +160,7 @@ int main(void){
     title=NULL;check("mcc_maps\\missing\\2","2");
     check("custom_maps\\arena","arena");
     check("levels\\a10\\a10","a10");
+    enemy_entry=1;check("custom_maps\\arena","arena");
     return 0;
 }
 '''

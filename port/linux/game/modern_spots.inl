@@ -577,7 +577,7 @@ static int flashlight_object_casters(real_point3d const *origin, real radius, lo
     return object_casters(origin, radius, owners, NONE, wearer, held_emitter);
 }
 
-static void prepare_spots(int mode)
+static void prepare_spots(int filter)
 {
     float frame[16];
     if (!lighting_fixture_shadows_enabled() || !game_engine_allow_dynamic_lighting() ||
@@ -607,7 +607,7 @@ static void prepare_spots(int mode)
                 ok=environmental_casters(families[j],&remaining);
             }
             if (ok && s->emitting_area>0.f) modern_spot_fit_objects(crop);
-            if (modern_spot_end(ok)) modern_spot_publish(i,frame,s->origin.n,s->emitting_area,s->color,crop,mode==2);
+            if (modern_spot_end(ok)) modern_spot_publish(i,frame,s->origin.n,s->emitting_area,s->color,crop,filter);
         }
     }
     float nearest=REAL_MAX;
@@ -642,7 +642,7 @@ static void prepare_spots(int mode)
                 if (modern_spot_end(complete))
                 {
                     flashlight_index=best;
-                    modern_spot_publish(2,frame,s.origin.n,0.f,s.color,NULL,mode==2);
+                    modern_spot_publish(2,frame,s.origin.n,0.f,s.color,NULL,filter);
                 }
             }
         }

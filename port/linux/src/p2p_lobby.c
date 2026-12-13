@@ -210,6 +210,7 @@ static struct
 	int engine_type;
 	int kind;
 	int flags;
+	unsigned int version;
 	int player_count, maximum_player_count;
 	/* the counts the last publish was made with (a change publishes again) */
 	int published_player_count, published_maximum_player_count;
@@ -333,23 +334,8 @@ unsigned int network_version_advertised(int mcc)
 	if (chosen > 0 && chosen <= 0xFFFF && HALO_PORT_NETWORK_VERSION_PLAYS(chosen, 0))
 		version = (unsigned int)chosen;
 	if (mcc && !HALO_PORT_NETWORK_VERSION_PLAYS(version, 1))
-		version = HALO_PORT_NETWORK_VERSION;
+		version = HALO_PORT_NETWORK_VERSION_OLDEST_MCC;
 	return version;
-}
-
-/* whether a map is an MCC map's level: "mcc_maps", then a separator, in
-either case (as port/linux/game/mcc_cache.c's mcc_level_name has it) */
-static int listing_mcc_map(const char *map)
-{
-	static const char prefix[] = "mcc_maps";
-	size_t index;
-
-	for (index = 0; index < sizeof(prefix) - 1; index++)
-	{
-		if ((map[index] >= 'A' && map[index] <= 'Z' ? map[index] + 'a' - 'A' : map[index]) != prefix[index])
-			return 0;
-	}
-	return map[index] == '\\' || map[index] == '/';
 }
 
 /* the listing of the game hosted, signed: flags (_listing_closed for a
@@ -358,8 +344,8 @@ static int listing_make_token(unsigned char *bytes, int flags, const unsigned ch
 {
 	unsigned char *signed_part = bytes;
 	unsigned char data[sizeof(signature_label) - 1 + MAXIMUM_LISTING_SIZE];
-	/* (the version advertised: network.advertise_version's) */
-	unsigned int version = network_version_advertised(listing_mcc_map(lobby.map));
+	/* The label can be a map title. The host still knows the level path. */
+	unsigned int version = lobby.version ? lobby.version : HALO_PORT_NETWORK_VERSION_ADVERTISED;
 	int size = 0;
 
 	if (lobby.has_password && !(flags & _listing_closed))
@@ -882,8 +868,12 @@ static int listing_wanted(const unsigned char *payload, int size, int retained, 
 		return 0;
 	if (!HALO_PORT_NETWORK_VERSION_PLAYS(listing.version, 0))
 	{
-		if (listing.version > HALO_PORT_NETWORK_VERSION && !(listing.flags & _listing_closed))
+		if (listing.version > HALO_PORT_NETWORK_VERSION &&
+			listing.version != 0x4635 && listing.version != 0x4636 &&
+			!(listing.flags & _listing_closed))
+		{
 			newer_heard(key_hash);
+		}
 		return 0;
 	}
 	return listing_current(&listing, retained);
@@ -1161,7 +1151,7 @@ void p2p_set_hosting_password(const char *password)
 }
 
 void p2p_set_game_listing(const char *name, const char *map, const char *gametype, int engine_type, int kind,
-	int open, int in_progress, int has_teams)
+	int open, int in_progress, int has_teams, unsigned int version)
 {
 	char new_name[P2P_LISTING_NAME_SIZE + 1];
 	char new_map[P2P_LISTING_MAP_SIZE + 1];
@@ -1176,7 +1166,8 @@ void p2p_set_game_listing(const char *name, const char *map, const char *gametyp
 	/* (only the game's server writes these: unchanged, it need not wait for
 	the lock) */
 	if (!strcmp(new_name, lobby.name) && !strcmp(new_map, lobby.map) && !strcmp(new_gametype, lobby.gametype) &&
-		engine_type == lobby.engine_type && (kind & 0xFF) == lobby.kind && flags == lobby.flags)
+		engine_type == lobby.engine_type && (kind & 0xFF) == lobby.kind && flags == lobby.flags &&
+		version == lobby.version)
 	{
 		return;
 	}
@@ -1187,6 +1178,7 @@ void p2p_set_game_listing(const char *name, const char *map, const char *gametyp
 	lobby.engine_type = engine_type;
 	lobby.kind = kind & 0xFF;
 	lobby.flags = flags;
+	lobby.version = version;
 	if (lobby.listed)
 		republish_soon(0);
 	pthread_mutex_unlock(&p2p_lock);

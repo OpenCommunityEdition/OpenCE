@@ -2188,6 +2188,9 @@ static int route_role(const char *method, const char *path)
 
 	if (!strcmp(path, "/api/stop"))
 		return _server_role_owner;
+	/* (a player's: making one an OP is the admin's) */
+	if (!strncmp(path, "/api/players/", 13) && (strstr(path + 13, "/op") || strstr(path + 13, "/deop")))
+		return _server_role_admin;
 	if (!strncmp(path, "/api/players/", 13) || !strcmp(path, "/api/say") || !strcmp(path, "/api/rotation/next") ||
 		!strcmp(path, "/api/rotation/play") || !strcmp(path, "/api/vpn/check"))
 	{
@@ -2370,7 +2373,7 @@ void server_http_capabilities(struct server_json *json, const char *key)
 		address, a drain and stop, addresses in the events, the server's
 		identity in the status; the VPN policy's /api/vpn and join_refused,
 		and verified Discord accounts in the players and the bans) */
-		"owner_web", "ban_address", "stop", "event_addresses", "identity", "vpn", "link" };
+		"owner_web", "ban_address", "stop", "event_addresses", "identity", "vpn", "link", "ops" };
 	int index;
 
 	server_json_array_begin(json, key);
@@ -3327,7 +3330,8 @@ static void ticket_api(struct server_ticket *ticket)
 			ticket_error(ticket, 404, "not_found", "nothing is there");
 		}
 		else if (snprintf(action, sizeof(action), "%s", after + 1), strcmp(action, "kick") && strcmp(action, "ban") &&
-			strcmp(action, "mute") && strcmp(action, "unmute") && strcmp(action, "tell"))
+			strcmp(action, "mute") && strcmp(action, "unmute") && strcmp(action, "tell") && strcmp(action, "op") &&
+			strcmp(action, "deop"))
 		{
 			ticket_error(ticket, 404, "not_found", "nothing is there");
 		}

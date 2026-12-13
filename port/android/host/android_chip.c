@@ -64,7 +64,7 @@ static int chip_identity(const char *s)
 		chip_word(s, "samsung") || chip_word(s, "exynos") ||
 		chip_word(s, "hisilicon") || chip_word(s, "kirin") ||
 		chip_word(s, "unisoc") || chip_word(s, "spreadtrum") ||
-		chip_word(s, "nvidia") || chip_word(s, "rockchip") ||
+		chip_word(s, "nvidia") || chip_word(s, "tegra") || chip_word(s, "rockchip") ||
 		chip_word(s, "allwinner") || chip_word(s, "amlogic") ||
 		chip_word(s, "intel") || chip_word(s, "broadcom") ||
 		chip_number(s, "exynos", 4) || chip_number(s, "samsungexynos", 4) ||

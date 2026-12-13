@@ -19,6 +19,7 @@ enum build_sprites_flags
 {
 	_build_sprites_screen_space_bit = 0,
 	_build_sprites_first_person_bit,
+	_build_sprites_world_depth_bit, /* port: keep the weapon projection but test against the scene */
 	NUMBER_OF_BUILD_SPRITES_FLAGS,
 };
 

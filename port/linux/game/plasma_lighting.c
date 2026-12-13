@@ -26,7 +26,7 @@ static struct
 	long light_index;
 	long object_index;
 	long rasterizer_index;
-	int was_dynamic, category, owner_unshadowed, exposed_grenade;
+	int was_dynamic, category, owner_unshadowed;
 	float radius_scale, saved_radius, forward_offset;
 } plasma_lighting_attachments[PLASMA_LIGHTING_MAXIMUM];
 static int plasma_lighting_count;
@@ -108,9 +108,6 @@ void plasma_lighting_prepare(long light_index, long object_index, long definitio
 	plasma_lighting_attachments[plasma_lighting_count].category = category;
 	plasma_lighting_attachments[plasma_lighting_count].owner_unshadowed = owner_unshadowed;
 	plasma_lighting_attachments[plasma_lighting_count].forward_offset = forward_offset;
-	plasma_lighting_attachments[plasma_lighting_count].exposed_grenade =
-		category == AUTHORED_EMITTER_PLASMA_GRENADE && object->object.parent_object_index != NONE &&
-		modern_shadows_hard_enabled();
 	plasma_lighting_count++;
 	if (!light_port_refresh_attachment(light_index, object_index))
 	{
@@ -136,14 +133,6 @@ void plasma_lighting_attachment_position(long light_index, long object_index,
 			float offset = plasma_lighting_attachments[index].forward_offset * scale;
 			if (plasma_lighting_attachments[index].category == AUTHORED_EMITTER_BANSHEE_WING)
 				authored_emitter_wing_position(light_index, object_index, position);
-			if (plasma_lighting_attachments[index].exposed_grenade)
-			{
-				/* Model-space point just beyond the luminous inset and casing.
-				   The render pose moves the light with the attached projectile. */
-				static const real_point3d exposed = { -0.00602118f, -0.00510639f, 0.02301373f };
-				matrix4x3_transform_point(object_get_node_matrix(object_index, 0), &exposed, position);
-				return;
-			}
 			if (offset && authored_emitter_lighting_category_enabled(plasma_lighting_attachments[index].category))
 			{
 				position->x += offset * forward->i;
@@ -173,7 +162,6 @@ long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source *grena
 {
 	int i;
 	long owner = object_emitter_lighting_shadow_owner(light, grenade);
-	grenade->grounded = FALSE;
 	grenade->casing = grenade->stuck_host = NONE;
 	if (grenade->emitter_object != NONE || light == NONE) return owner;
 	for (i = 0; i < plasma_lighting_count; i++)
@@ -187,7 +175,6 @@ long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source *grena
 		if (plasma_lighting_attachments[i].category == AUTHORED_EMITTER_PLASMA_GRENADE)
 		{
 			grenade->casing = plasma_lighting_attachments[i].object_index;
-			grenade->grounded = object->object.parent_object_index == NONE && TEST_FLAG(object->object.flags, _object_at_rest_bit);
 			/* A grenade also has a parent while held before release. */
 			if (object->object.type == _object_type_projectile &&
 				projectile_is_attached((struct projectile_datum const *)object))
@@ -215,7 +202,6 @@ void plasma_lighting_frame_end(void)
 		plasma_lighting_attachments[index].category = 0;
 		plasma_lighting_attachments[index].radius_scale = 1.0f;
 		plasma_lighting_attachments[index].forward_offset = 0.f;
-		plasma_lighting_attachments[index].exposed_grenade = FALSE;
 		light_port_attachment_radius(plasma_lighting_attachments[index].light_index,
 			plasma_lighting_attachments[index].object_index,
 			&plasma_lighting_attachments[index].saved_radius, TRUE);

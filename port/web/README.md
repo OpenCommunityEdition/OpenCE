@@ -3,8 +3,8 @@
 The web build runs the game in a web browser, as WebAssembly. It is the
 same game and platform layer as the Linux build, with the OpenGL ES renderer
 of the Android build drawing through WebGL 2. Play it at
-<https://halocombatevolved.com/>: every build of `main` that passes on all
-platforms is published there (and as `halo-web-release.zip` in the release,
+<https://halocombatevolved.com/>: each [release](../../README.md#publishing-a-release)
+is published there (and as `halo-web-release.zip` in the release,
 for your own server).
 
 The site serves no game data. The page copies the `maps/` folder out of your

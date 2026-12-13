@@ -16,7 +16,6 @@ struct plasma_shadow_source
 	long stuck_host;
 	long emitter_object;
 	long excluded_wielder;
-	int grounded;
 	int exclude_emitter;
 };
 

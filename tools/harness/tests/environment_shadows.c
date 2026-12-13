@@ -17,7 +17,7 @@ static real_matrix4x3 poses[4];
 static struct { int rasterizer_target; struct { real_matrix4x3 view_to_world; float projection_matrix[4][4]; } frustum; } global_window_parameters;
 static struct { int draw_environment_shadows; } rasterizer_debug_options;
 static const void *cached_bsp;
-static int mode, begins, ends, gpu_ok=1, begin_ok=1, caster_ok=1, submitted[4], soft_mode;
+static int mode, map_soft_filter, begins, ends, gpu_ok=1, begin_ok=1, caster_ok=1, submitted[4], soft_mode;
 static int setting(void) { return mode; }
 static struct object_datum *object_try_and_get(long i) { return i>=0 && i<4 ? &objects[i] : NULL; }
 static struct object_datum *object_get(long i) { CHECK(i>=0 && i<4,"validated datum"); return &objects[i]; }
@@ -73,7 +73,9 @@ int main(int argc,char **argv) {
  objects[2].object.first_child_object_index=0;remaining=4;
  CHECK(!environmental_casters(0,&remaining) && remaining==0,"cycles terminate at bounded traversal");
  objects[2].object.first_child_object_index=NONE;mode=2;
- CHECK(modern_shadows_environment(0,&frame,color,1) && soft_mode,"Soft chooses filter without changing ownership");
+ for(map_soft_filter=1;map_soft_filter<=2;map_soft_filter++)
+     CHECK(modern_shadows_environment(0,&frame,color,1) && soft_mode==map_soft_filter,"Soft chooses filter without changing ownership");
+ map_soft_filter=0;
  cached_bsp=NULL;i=begins;
  CHECK(!modern_shadows_environment(0,&frame,color,1) && begins==i,"map disposal rejects stale geometry");
  return 0;

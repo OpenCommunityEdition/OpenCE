@@ -85,17 +85,31 @@ boolean pc_menu_new_game_begin(struct widget_instance *list, boolean *widget_del
 	return TRUE;
 }
 
+/* Restart: the next round is set up from the stage (game_engine_get_current_stage),
+which the lobby's gametype never reaches: left as it is, the map restarts with no
+gametype, as co-op. It is given this game's map, gametype and options. */
 boolean pc_menu_restart_game(boolean *widget_deleted)
 {
 	struct network_game_server *server = global_network_game_server_get();
+	struct network_game *game;
 
 	if (!custom_edition_cache_tags_loaded() || mcc_cache_tags_loaded() || !server || !game_engine_running())
 		return FALSE;
+	game = network_game_server_get_game(server);
+	game_engine_override_map_name(game->map.name);
+	game_engine_override_game_variant(&game->variant);
+	player_ui_set_game_variant(&game->variant);
+	player_ui_set_game_variant_options(&game->variant_options);
 	memset(&ce_new_game, 0, sizeof(ce_new_game));
 	ce_new_game.server = server;
 	ce_new_game.restart = TRUE;
 	game_engine_end_game();
 	return TRUE;
+}
+
+boolean pc_menu_restart_game_pending(struct network_game_server const *server)
+{
+	return server && ce_new_game.server == server && ce_new_game.restart;
 }
 
 boolean pc_menu_new_game_apply(void)

@@ -280,7 +280,7 @@ static int translate_workshop(const char *cursor, char *resolved, unsigned long 
 server's maps mounted so. The rest of the path after them in rest */
 static int translate_elsewhere(const char *cursor, char *resolved, unsigned long size, const char **rest)
 {
-	static const char *const logs[] = { "debug.txt", "bans.txt", "cheaters.txt" };
+	static const char *const logs[] = { "debug.txt", "bans.txt", "cheaters.txt", "ops.txt" };
 	const char *logs_folder = config_string("paths.logs");
 	const char *custom_maps = config_string("paths.custom_maps");
 	unsigned long index;

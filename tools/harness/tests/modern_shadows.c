@@ -21,6 +21,7 @@ static int rebound_stage, failed_slot = -1;
 static long rebound_light;
 static float captured_radius;
 static const char *mode = "off";
+static const char *soft_filter = "pcss";
 static struct { struct { real_point3d position; int mirrored; } camera; short local_player_index; } render;
 static struct { float game_time_sec; } global_frame_parameters;
 struct rasterizer_light_submit_parameters {
@@ -41,7 +42,9 @@ static int authored_emitter_lighting_category_enabled(int category) { return (al
 static struct { long rasterizer_index; int category; } plasma_lighting_attachments[2] = {{5,5},{6,6}};
 static int plasma_lighting_count=2;
 static int unshadowed_object(long owner,long object) { return owner!=NONE && (owner==object || (owner==0x10002 && object==0x10003)); }
-static const char *config_string(const char *s) { return mode; }
+static const char *config_string(const char *s) {
+ return !strcmp(s,"display.soft_shadow_filter") ? soft_filter : mode;
+}
 static struct structure_bsp *global_structure_bsp_get(void) { return map; }
 static float distance_squared3d(const real_point3d *a,const real_point3d *b) {
  float x=a->x-b->x,y=a->y-b->y,z=a->z-b->z; return x*x+y*y+z*z;
@@ -50,7 +53,7 @@ static float plasma_occlusion_specular_scale(long i) { return 2; }
 static int collecting_slot;
 static long skipped_view_emitter[MODERN_SHADOW_LIGHTS];
 static long skipped_world[MODERN_SHADOW_LIGHTS], skipped_view[MODERN_SHADOW_LIGHTS], skipped_emitter[MODERN_SHADOW_LIGHTS];
-static int modern_shadow_begin(int slot,const float p[3],float radius,int soft, int ground_grenade) {
+static int modern_shadow_begin(int slot,const float p[3],float radius,int soft) {
  collecting_slot=slot; begins++; captured_radius=radius; mode_soft=soft; return !failed && slot!=failed_slot;
 }
 static void check_static_breakables(struct structure_bsp const *bsp) { (void)bsp; }
@@ -60,10 +63,21 @@ static void modern_shadow_dispose(void) { disposals++; }
 static void modern_shadow_clear_draws(void) {}
 static void plasma_falloff_begin(long light) { rebound_stage=2; rebound_light=light; }
 static void plasma_falloff_specular_begin(long light) { rebound_stage=1; rebound_light=light; }
-static int modern_shadow_end(void) { return !failed; }
+static unsigned int view_maps;
+static long hands_owner=0x10001;
+static int light_queries;
+enum { MAXIMUM_RENDERED_POINT_LIGHTS=2, _unit_active_camouflaged_bit=0 };
+struct render_lighting { short point_light_count; long point_light_indices[2]; };
+static struct render_lighting lighting;
+static struct unit_datum { struct { unsigned flags; float active_camouflage; } unit; } local_unit;
+static struct unit_datum *unit_try_and_get(long unit) { return unit==0x10001 ? &local_unit : NULL; }
+static void lights_prepare_for_object_dynamic(long unit,struct render_lighting *result) {
+ light_queries++; *result=lighting;
+}
+static int modern_shadow_end(int view_receiver) { if (view_receiver) view_maps|=1U<<collecting_slot; return !failed; }
 static int world_casters(const struct structure_bsp *b,const real_point3d *p,float r) { return complete; }
 static long view_owner[MODERN_SHADOW_LIGHTS], world_owner[MODERN_SHADOW_LIGHTS];
-static int viewmodel_casters(long owners[2],long stuck_host,long unshadowed_owner,long emitter) { skipped_view_emitter[collecting_slot]=emitter; view_owner[collecting_slot]=unshadowed_owner; skipped_view[collecting_slot]=stuck_host; owners[0]=NONE; owners[1]=0x10001; return complete; }
+static int viewmodel_casters(long owners[2],long stuck_host,long unshadowed_owner,long emitter) { skipped_view_emitter[collecting_slot]=emitter; view_owner[collecting_slot]=unshadowed_owner; skipped_view[collecting_slot]=stuck_host; owners[0]=NONE; owners[1]=hands_owner; return complete; }
 static int object_casters(const real_point3d *p,float r,const long owners[2],long unshadowed_owner, long excluded_caster, long emitter) { world_owner[collecting_slot]=unshadowed_owner; skipped_emitter[collecting_slot]=emitter; skipped_world[collecting_slot]=excluded_caster; return complete; }
 static long chassis_light=NONE, chassis_owner=NONE;
 static long muzzle_light=NONE, firing_weapon=NONE;
@@ -80,7 +94,6 @@ static long plasma_lighting_shadow_owner(long light, struct plasma_shadow_source
  source->casing=light==stuck_light ? 27 : NONE;
  source->emitter_object=light==needle_light ? 42 : NONE;
  source->excluded_wielder=light==needle_light ? 0x10001 : NONE;
- source->grounded=0;
  source->exclude_emitter=light==counter_light;
  if(source->exclude_emitter) {
   source->excluded_wielder=counter_holder;
@@ -166,8 +179,30 @@ static int full_budget(void)
   rasterizer_lights.lights[i].color.red=i<8?2.f:1.f;
   modern_shadows_submitted(100+i,i);
  }
+ view_maps=light_queries=0; lighting.point_light_count=2;
+ lighting.point_light_indices[0]=7; lighting.point_light_indices[1]=3;
  modern_shadows_prepare(1);
  CHECK(active==255,"eight eligible lights receive complete maps");
+ CHECK(view_maps==((1U<<map_for(7))|(1U<<map_for(3))) && light_queries==1,"only the viewmodel's two lights need copies");
+ view_maps=0; lighting.point_light_count=1; lighting.point_light_indices[0]=2;
+ modern_shadows_prepare(1);
+ CHECK(view_maps==(1U<<map_for(2)) && light_queries==2,"refresh the unit lights for each view and ignore the old second slot");
+ view_maps=0; lighting.point_light_count=0;
+ modern_shadows_prepare(1);
+ CHECK(!view_maps && active==255,"an unlit viewmodel still casts onto the world");
+ local_unit.unit.active_camouflage=.5f; modern_shadows_prepare(1);
+ CHECK(view_maps==255,"keep both cubes for deferred camouflage");
+ local_unit.unit.active_camouflage=0; local_unit.unit.flags=1U<<_unit_active_camouflaged_bit;
+ view_maps=0; modern_shadows_prepare(1);
+ CHECK(view_maps==255 && light_queries==3,"camouflage transitions skip prediction");
+ local_unit.unit.flags=0; hands_owner=0x20001; view_maps=0; modern_shadows_prepare(1);
+ CHECK(view_maps==255 && light_queries==3,"an unavailable unit keeps all view maps");
+ hands_owner=0x10001; lighting.point_light_count=3; view_maps=0; modern_shadows_prepare(1);
+ CHECK(view_maps==255,"unexpected light counts cannot discard a receiver");
+ lighting.point_light_count=1;
+ lighting.point_light_indices[0]=10; view_maps=0; modern_shadows_prepare(1);
+ CHECK(view_maps==255,"unknown lighting keeps the full set");
+ lighting.point_light_indices[0]=8;
  spot_mask=7;modern_shadows_prepare(1);
  CHECK(__builtin_popcount(active)==7,"one published flashlight shares a slot even with two fixtures");
  extra_flashlight=1;modern_shadows_prepare(1);
@@ -185,8 +220,9 @@ static int full_budget(void)
  failed_slot=original[7];modern_shadows_prepare(1);
  CHECK(!modern_shadows_selected(7) && modern_shadows_selected(6),"failure in the eighth map does not invalidate seven others");
  failed_slot=-1;modern_shadows_prepare(1);
- allowed&=~(1U<<3);modern_shadows_prepare(1);
+ view_maps=0; allowed&=~(1U<<3);modern_shadows_prepare(1);
  CHECK(!modern_shadows_selected(3) && modern_shadows_selected(8),"policy rejection releases its slot immediately");
+ CHECK(view_maps==(1U<<original[3]),"the selected light follows reassignment of a shadow slot");
  CHECK(map_for(8)==original[3],"vacancy reused without reshuffling surviving maps");
  for(i=0;i<8;i++) if(i!=3) CHECK(map_for(i)==original[i],"surviving maps remain stable");
  rasterizer_lights.lights[9].color.red=20;modern_shadows_prepare(1);
@@ -212,6 +248,7 @@ int main(int argc,char **argv)
  modern_shadows_prepare(1);
  CHECK(!begins && !active, "pending setting cannot change a running map");
  modern_shadows_map_loaded(1);
+ CHECK(!modern_shadows_filter(), "Hard keeps the bilinear filter");
  for(i=0;i<7;i++) {
   allowed=1U<<i;
   modern_shadows_prepare(1);
@@ -313,7 +350,11 @@ int main(int argc,char **argv)
  CHECK(map_for(0)==0 && map_for(1)==1, "near-equal scores do not reshuffle maps");
  modern_shadows_submitted(200,0); rasterizer_lights.lights[1].color.red=2;
  mode="soft"; modern_shadows_map_loaded(1); modern_shadows_prepare(1);
- CHECK(modern_shadows_selected(1) && mode_soft, "new identity and stronger light are reconsidered");
+ CHECK(modern_shadows_selected(1) && mode_soft==2, "new identity and stronger light use PCSS");
+ soft_filter="fast"; modern_shadows_prepare(1);
+ CHECK(mode_soft==2 && modern_shadows_filter()==mode_soft, "a running map keeps its shadow filter");
+ modern_shadows_map_loaded(1); modern_shadows_prepare(1);
+ CHECK(mode_soft==1 && modern_shadows_filter()==mode_soft, "the next map uses the short blocker search");
  modern_shadows_receiver(1, NONE);
  CHECK(modern_shadows_view_receiver(), "first-person receiver selects its depth map");
  modern_shadows_world_begin(1,1);

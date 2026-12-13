@@ -192,6 +192,8 @@ struct widget_instance { long definition_tag_index; };
 struct network_game_server { int unused; } servers[2];
 struct game_variant { int value; };
 struct game_variant_options { int value; };
+struct network_game { struct { char name[64]; } map; struct game_variant variant;
+    struct game_variant_options variant_options; } games[2] = {{{"custom_maps\\alpha"}, {5}, {3}}};
 static struct network_game_server *server = &servers[0];
 static int ce = 1, mcc, running = 1, map_allowed = 1, profile_allowed = 1;
 static int map_changes, variant_changes, ended, selected, variant_value;
@@ -218,6 +220,14 @@ static int cache_files_map_plays_multiplayer(const char *map, char *build) { ret
 static void cache_files_show_multiplayer_unavailable(const char *map, char *build) {}
 static int saved_game_file_get_path_to_enclosing_directory(long profile, char *path) { return 0; }
 static void saved_game_file_remember_last_used_multiplayer_variant_directory(const char *path) {}
+static struct network_game *network_game_server_get_game(struct network_game_server *s)
+{ return &games[s - servers]; }
+static char stage_map[64];
+static int stage_variant, ui_variant, ui_options;
+static void game_engine_override_map_name(const char *name) { strcpy(stage_map, name); }
+static void game_engine_override_game_variant(const struct game_variant *v) { stage_variant = v->value; }
+static void player_ui_set_game_variant(struct game_variant *v) { ui_variant = v->value; }
+static void player_ui_set_game_variant_options(const struct game_variant_options *o) { ui_options = o->value; }
 static int ui_widget_port_multiplayer_map_choose(short index)
 { if (!map_allowed) return 0; map_changes++; selected = index; return 1; }
 static int ui_widget_port_game_variant_set(struct game_variant *v, struct game_variant_options *o)
@@ -262,6 +272,8 @@ int main(void)
     assert(pc_menu_restart_game(&deleted));
     assert(pc_menu_new_game_apply());
     assert(map_changes == 1 && variant_changes == 1); /* Restart discards draft. */
+    /* Restart sets the next round up with this game's map, gametype and options. */
+    assert(!strcmp(stage_map, "custom_maps\\alpha") && stage_variant == 5 && ui_variant == 5 && ui_options == 3);
     profile_allowed = 1;
     assert(pc_menu_map_stash(&list));
     assert(pc_menu_new_game_begin(&list, &deleted));

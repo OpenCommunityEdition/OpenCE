@@ -263,7 +263,7 @@ static void sun_prepare(void)
     reusable = sun_static_unchanged(&sun_cutouts[0]) ? SUN_TILE_NEAR : 0;
     if (sun_static_unchanged(&sun_cutouts[1])) reusable |= SUN_TILE_FAR;
     if (sun_static_unchanged(&sun_cutouts[2])) reusable |= SUN_TILE_DETAIL;
-    reuse = modern_environment_sun_begin(frame,far_origin.n,radius,region,detail,&detail_radius,detail_focus.n,close,contact,reusable,sky,mode == 2);
+    reuse = modern_environment_sun_begin(frame,far_origin.n,radius,region,detail,&detail_radius,detail_focus.n,close,contact,reusable,sky,map_soft_filter);
     if (!reuse) return;
     reach = modern_environment_sun_outer_radius(radius);
     if (reuse != SUN_TILES_CACHED)

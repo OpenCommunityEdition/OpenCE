@@ -80,20 +80,21 @@ CHECK_FAILED = 1  # a case's exit status when a CHECK fails (harness.h)
 
 
 @functools.lru_cache(maxsize=None)
-def build(test, generated):
+def build(test, generated, sources=()):
     """tests/<test>.c compiled with the generated includes ((name, text), ...) for the game's 32-bit ABI."""
-    work = Path(_directory.name) / f"{test}-{abs(hash(generated)):x}"
+    work = Path(_directory.name) / f"{test}-{abs(hash((generated, sources))):x}"
     work.mkdir(parents=True, exist_ok=True)
     for name, text in generated:
-        (work / name).write_text(text)
+        (work / name).write_text(text, encoding="utf-8")
     # Windows asks to elevate a program whose name contains "update", "setup" or "install".
     executable = work / ("case.exe" if os.name == "nt" else "case")
     command = [os.environ.get("CC", "clang"), "-m32", "-std=gnu99", "-O2", "-Wall", "-Werror", "-Wno-unused-function",
                "-Wno-unused-variable", "-I", str(HARNESS / "include"), "-I", str(work),
-               str(HARNESS / "tests" / f"{test}.c"), "-o", str(executable)]
+               str(HARNESS / "tests" / f"{test}.c"), *(str(work / source) for source in sources), "-o", str(executable)]
     # MSVC's runtime includes maths; there is no separate m.lib on Windows.
     if os.name == "nt":
-        command.extend(["-D_CRT_SECURE_NO_WARNINGS=", "-I", str(ROOT / "port/windows/include/posix")])
+        command.extend(["-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_WARNINGS",
+                        "-I", str(ROOT / "port/windows/include/posix")])
     else:
         command.append("-lm")
     result = subprocess.run(command, capture_output=True, text=True)
@@ -102,7 +103,17 @@ def build(test, generated):
     return executable
 
 
-def run(executable, case):
+def build_with_mutex(test, generated):
+    """Use the platform's real mutex while running the fixture without game startup."""
+    if os.name != "nt":
+        return build(test, generated)
+    threads = read("port/windows/src/win32_posix.c")
+    names = ("mutex_section", "pthread_mutex_lock", "pthread_mutex_unlock")
+    code = '#include <windows.h>\n#include <pthread.h>\n' + "\n".join(function(threads, name) for name in names)
+    return build(test, generated + (("mutex.c", code),), ("mutex.c",))
+
+
+def run(executable, case, cwd=None):
     """Run one case: (exit status, output)."""
-    result = subprocess.run([str(executable), case], capture_output=True, text=True, errors="replace", timeout=60)
+    result = subprocess.run([str(executable), case], cwd=cwd, capture_output=True, text=True, errors="replace", timeout=60)
     return result.returncode, (result.stdout + result.stderr).strip()

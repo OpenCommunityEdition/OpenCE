@@ -4,6 +4,10 @@ This branch ports GulchCE's Modern Dynamic Shadows v1.1 to OpenCE. It uses the e
 
 Open Video Setup, choose Graphics, then Dynamic Lighting to enable emitters. Under Shadows, choose Hard or Soft and load a map. Classic is the default. During play, a plasma bolt passing a biped can project its silhouette onto a wall. Shadows follow the bolt until the light expires or leaves the selection. Desktop shadow maps range from 128 to 4096 pixels per side.
 
+Hard uses the four depth comparisons previously used by Soft. Soft keeps that edge at contact. As the gap between the caster and the surface grows, the shadow edge widens. Sunlight uses a fixed angular spread. Fixtures use their emitting area, the flashlight has a small fixed source and local lights use a fraction of their range.
+
+On desktop, `display.soft_shadow_filter` selects the filter on map load. The default `"pcss"` uses [percentage-closer soft shadows](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf). It searches for blockers at 13 positions, estimates the penumbra from their depth and filters up to eight shadow texels from the centre. The `"fast"` approximation uses five positions and a four-texel limit. Both patterns stay fixed in light space. At higher resolutions the limits cover less of the scene.
+
 - [Light collection and preferences](../../port/linux/game/lighting_config.c) and [projectile lighting](../../port/linux/game/plasma_lighting.c) supply the render-time preferences and light poses.
 - [Shadow selection](../../port/linux/game/modern_shadows.c) handles map lifetime, per-view selection, owner exclusions and caster submission. Eight local lights can cast simultaneously per view. The active flashlight shares that budget unless the extra flashlight slot is enabled.
 - [Spotlights and fixtures](../../port/linux/game/modern_spots.inl) handle the flashlight and up to two independent nearby fixtures. [Sun shadows](../../port/linux/game/modern_sun.inl) use separate resources for environmental coverage. Distant Sun Shadows extends that coverage and accounts for scoped views.

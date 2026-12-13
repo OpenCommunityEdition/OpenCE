@@ -713,6 +713,8 @@ void game_initialize_for_new_map(
 	game_sound_initialize_for_new_map();
 	weather_particle_systems_initialize_for_new_map();
 	point_physics_initialize_for_new_map();
+	/* port: install local Forge placements before the gametype takes its flag and spawn locations */
+	forge_sidecar_prepare_map(game_globals->options.map_name);
 	game_engine_initialize_for_new_map();
 	game_statistics_start();
 	update_server_new();
@@ -976,6 +978,8 @@ void game_dispose_from_old_map(
 	game_allegiance_dispose_from_old_map();
 	update_server_delete();
 	game_engine_dispose_from_old_map();
+	/* port: release the local variant after the gametype has finished with its placements */
+	forge_sidecar_dispose_map();
 	scenario_dispose_from_old_map();
 	game_time_dispose_from_old_map();
 	ui_widgets_close_all();

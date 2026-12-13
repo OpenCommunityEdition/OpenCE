@@ -5,6 +5,7 @@
 
 typedef uint32_t DWORD;
 static DWORD now;
+static DWORD draw_time;
 static int global_d3d_device = 1, headless, server, bar, begins, ends, frames;
 static float shown;
 static DWORD GetTickCount(void) { return now; }
@@ -17,7 +18,7 @@ static void progress_bar_end(void) { CHECK(bar, "unowned bar"); bar=0; ends++; }
 static int progress_bar_present_standalone(float value)
 {
     CHECK(bar && value >= shown && value <= 1.f, "progress outside this load");
-    shown=value; frames++; return 1;
+    shown=value; frames++; now+=draw_time; return 1;
 }
 #include "loading.inc"
 
@@ -49,6 +50,16 @@ int main(void)
     now+=60;
     map_loading_shadows(.8f);
     CHECK(shown>.8f && shown<1.f && begins==1, "continuous shadow progress");
+    previous=frames;
+    draw_time=10;
+    now+=16;
+    map_loading_shadows(.85f);
+    map_loading_shadows(.87f);
+    CHECK(frames==previous+1, "a slow swap consumed the next work interval");
+    now+=8;
+    map_loading_shadows(.9f);
+    CHECK(frames==previous+2, "shadow work missed a refresh");
+    draw_time=0;
     map_loading_end(1);
     CHECK(shown==1.f && begins==ends, "finished");
     previous=frames;

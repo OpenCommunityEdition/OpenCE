@@ -112,7 +112,7 @@ NEGATIVE_CONTROLS = {
     "listing-unlabelled": (("memcpy(data, signature_label, sizeof(signature_label) - 1);\n\tmemcpy(data + sizeof",
                             "memset(data, 0, sizeof(signature_label) - 1);\n\tmemcpy(data + sizeof"), "listing_signed",
                            "listing-read"),
-    "listing-signs-less": (("bytes, (size_t)listing->signed_size);", "bytes, (size_t)listing->signed_size - 1);"),
+    "listing-signs-less": ((" + listing->signed_size,", " + listing->signed_size - 1,"),
                            "listing_signed", "listing-read"),
     "listing-any-format": (("bytes[2] != LISTING_FORMAT)", "0)"), "listing_read", "listing-bounds"),
     "listing-names-long": (("if (length > maximum || *offset + length > size)", "if (*offset + length > size)"),

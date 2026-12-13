@@ -10,7 +10,6 @@ its headers; the settings, the standard input and the log are the test's.
 
 #include "harness.h"
 
-#include <unistd.h>
 
 #include "server_log.h"
 
@@ -161,10 +160,9 @@ int main(int argc, char **argv)
 	/* the init file's lines: as standard input's */
 	CASE("init-limits")
 	{
-		char path[] = "/tmp/halo-harness-init-XXXXXX";
+		char const *path = "init.txt";
 		char longest[SERVER_COMMAND_LINE_SIZE + 128];
-		int descriptor = mkstemp(path);
-		FILE *file = descriptor >= 0 ? fdopen(descriptor, "w") : NULL;
+		FILE *file = fopen(path, "wb");
 
 		CHECK(file != NULL, "no init file could be written");
 		fprintf(file, "%s\n", long_line(longest, 'a', SERVER_COMMAND_LINE_SIZE - 1));
@@ -175,7 +173,6 @@ int main(int argc, char **argv)
 		fclose(file);
 		init_file = path;
 		server_console_start();
-		unlink(path);
 		taken = next_line();
 		CHECK(taken && taken[0] == 'a' && strlen(taken) == SERVER_COMMAND_LINE_SIZE - 1, "the longest line came as %.20s",
 			taken ? taken : "none");

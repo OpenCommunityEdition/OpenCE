@@ -1,0 +1,22 @@
+name: Release PR
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/release.py
+          sparse-checkout-cone-mode: false
+      - name: Check the version and changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release.py

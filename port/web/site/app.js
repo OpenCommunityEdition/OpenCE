@@ -104,7 +104,8 @@ async function loadStamp() {
   } catch {
     stamp = {};
   }
-  $('about-build').textContent = stamp.build ? `${stamp.build} (${stamp.flavor})` : `local (${stamp.flavor || 'unknown'})`;
+  const name = stamp.release ? `OpenCE ${stamp.release}` : stamp.build ? `Build ${stamp.build}` : 'local';
+  $('about-build').textContent = `${name} (${stamp.flavor || 'unknown'})`;
   $('about-commit').textContent = stamp.commit ? stamp.commit.slice(0, 12) : '–';
   $('about-network').textContent = stamp.network_version != null ? String(stamp.network_version) : '–';
 }
@@ -114,7 +115,7 @@ async function checkForUpdate() {
   try {
     const latest = await (await fetch('version.json?latest', { cache: 'no-store' })).json();
     if (latest.version && latest.version !== stamp.version) {
-      $('update-text').textContent = latest.build ? `Build ${latest.build} is out.` : 'A new build is out.';
+      $('update-text').textContent = latest.release ? `OpenCE ${latest.release} is available.` : 'An OpenCE update is available.';
       $('update').hidden = false;
     }
   } catch {

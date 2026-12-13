@@ -5,13 +5,17 @@ The real log of a dedicated server (port/linux/src/server_log.c): its ring
 of the last SERVER_LOG_RING_SIZE lines, numbered, read after a cursor, and
 its lines on standard output as text or JSON. test_server_log.py takes the
 whole file with its headers and the JSON writer (server_json.c), and
-posix_server.c's UTC text; the clock is the test's.
+the platform's UTC text; the clock is the test's.
 */
 
 #include "harness.h"
 
 #include <limits.h>
 #include <unistd.h>
+#ifdef _WIN32
+#include <fcntl.h>
+#define pipe(ends) _pipe(ends, 4096, _O_BINARY)
+#endif
 
 #include "posix_server.h"
 

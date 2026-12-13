@@ -57,6 +57,7 @@ short custom_edition_menu_event(struct widget_instance *widget, struct event_rec
 void custom_edition_menu_cancel_draft(void);
 void custom_edition_menu_widget_deleted(struct widget_instance *widget);
 void custom_edition_menu_server_dispose(struct network_game_server *server);
+boolean pc_menu_restart_game_pending(struct network_game_server const *server);
 boolean pc_menu_new_game_apply(void);
 
 #endif

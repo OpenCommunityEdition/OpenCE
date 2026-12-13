@@ -1070,6 +1070,18 @@ static void set_environment_shader_pixel_shader(
 	return;
 }
 
+/* port: record the posed local body only on its depth-writing path.
+Camouflage queues transparent geometry and alpha-blended decals leave depth alone. */
+static void rasterizer_model_record_leg_depth(
+	boolean depth_write,
+	long triangle_count,
+	struct vertex_buffer const *vertex_buffer)
+{
+	if (depth_write && TEST_FLAG(local_parameters->geometry_flags, _rasterizer_geometry_first_person_legs_bit) &&
+		triangle_count > 0 && vertex_buffer && vertex_buffer->count > 0)
+		render.first_person_legs_unit_index = local_parameters->unique_identifier;
+}
+
 void rasterizer_model_draw_environment_shader(
 	struct shader *shader,
 	short shader_permutation_index,
@@ -1138,6 +1150,7 @@ void rasterizer_model_draw_environment_shader(
 				global_d3d_device,
 				D3DRS_ZWRITEENABLE,
 				TRUE);
+			rasterizer_model_record_leg_depth(TRUE, triangle_count, vertex_buffer);
 			IDirect3DDevice8_SetRenderState(
 				global_d3d_device,
 				D3DRS_ZFUNC,
@@ -1791,6 +1804,7 @@ void _rasterizer_model_draw(
 						global_d3d_device,
 						D3DRS_ZWRITEENABLE,
 						!alpha_blended_decal);
+					rasterizer_model_record_leg_depth(!alpha_blended_decal, triangle_count, vertex_buffer);
 					IDirect3DDevice8_SetRenderState(
 						global_d3d_device,
 						D3DRS_ZFUNC,

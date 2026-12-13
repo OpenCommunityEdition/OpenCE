@@ -108,6 +108,7 @@ static void unit_scripting_exit_vehicle(long unit)
 {
 	calls[player_index_from_unit_index(unit)]++;
 }
+#ifndef _WIN32
 static char *strlwr(char *p)
 {
 	char *s = p;
@@ -118,6 +119,7 @@ static char *strlwr(char *p)
 	}
 	return p;
 }
+#endif
 static void vehicle_scripting_load_magic(long vehicle, char const *seat, long list)
 {
 	struct data_reference *r = datum_get(object_list_data, ref_head);

@@ -98,8 +98,14 @@ int main(int argc, char **argv)
 #ifndef HALO_GLES
 	CHECK(distant_receivers > 0, "stock distant-only model shadow receivers exercised");
 	model_lighting(&pixel, 0, 0, 3);
-	CHECK(strstr(pixel.buffer, "in vec3 xWorldPosition") && strstr(pixel.buffer, "modern_environment_visibility(0,xWorldPosition)") &&
+	CHECK(strstr(pixel.buffer, "in vec3 xWorldPosition") && strstr(pixel.buffer, "modern_environment_visibility(i,xWorldPosition)") &&
+		strstr(pixel.buffer, "distant.x") && strstr(pixel.buffer, "distant.y") &&
 		!strstr(pixel.buffer, "vec3 to_light"), "distant-only models receive environmental shadows independently of point lights");
+	free(pixel.buffer);memset(&pixel, 0, sizeof(pixel));
+	model_lighting(&pixel, 1, 1, 5);
+	CHECK(strstr(pixel.buffer, "visibility[0]") && strstr(pixel.buffer, "visibility[1]") &&
+		strstr(pixel.buffer, "spot_flash_slots & 1") && strstr(pixel.buffer, "spot_flash_slots & 2") &&
+		strstr(pixel.buffer, "plasma_model_slots[1]"), "shared filters retain both light slots");
 	free(pixel.buffer);memset(&pixel, 0, sizeof(pixel));
 #endif
 	CHECK(recognized >= 2, "real two-point-light programs tested");

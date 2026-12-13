@@ -3067,7 +3067,9 @@ boolean unit_can_enter_seat(
 			else if (unit->unit.player_index!=NONE &&
 				game_team_is_enemy(
 					unit->object.owner_team_index,
-					child_object->object.owner_team_index))
+					child_object->object.owner_team_index) &&
+				/* port: a vehicle rule must leave enterable bipeds under the map's usual rules */
+				(target_unit->object.type != _object_type_vehicle || !network_game_port_enemy_vehicle_entry()))
 			{
 				result = FALSE;
 			}

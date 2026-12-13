@@ -95,6 +95,12 @@ int text_hires_covers(long font, unsigned long code);
 int text_hires_glyph(long font, unsigned long code, struct text_hires_glyph *glyph);
 void text_hires_register_atlas(unsigned long const *texture, unsigned long width, unsigned long height);
 
+/* port: Windows chat's system font (port/linux/src/text_hires.c) */
+#ifdef HALO_WINDOWS
+long text_hires_chat_font(short line_height);
+short text_hires_chat_advance(long font, unsigned long code);
+#endif
+
 /* ---------- constants */
 
 enum
@@ -1015,6 +1021,69 @@ static void rasterizer_draw_hires_glyph(
 
 	return;
 }
+
+/* port: draw a system-font character on the HUD font's baseline, without
+asking the map's font tag for a bitmap it may not have */
+#ifdef HALO_WINDOWS
+short rasterizer_chat_character_width(long font_index, word character)
+{
+	struct font_header *font = font_definition_get(font_index);
+	long system_font;
+
+	if (!hires_text_atlas || !font)
+		return 0;
+	system_font = text_hires_chat_font((short)(font->ascending_height + font->descending_height));
+	return text_hires_chat_advance(system_font, character);
+}
+
+void rasterizer_draw_chat_characters(long font_index, rectangle2d const *bounds,
+	struct rasterizer_chat_character const *characters, short count, real_argb_color const *color)
+{
+	struct font_header *font = font_definition_get(font_index);
+	struct rasterizer_dynamic_screen_geometry_parameters parameters;
+	long system_font;
+	short index;
+	pixel32 ink;
+
+	if (!count || !hires_text_atlas || !font || !rasterizer_debug_options.draw_dynamic_screen_geometry ||
+		global_window_parameters.rasterizer_target != _rasterizer_target_render_primary)
+		return;
+	system_font = text_hires_chat_font((short)(font->ascending_height + font->descending_height));
+	if (system_font == NONE)
+		return;
+	ink = real_argb_color_to_pixel32(color);
+
+	memset(&parameters, 0, sizeof(parameters));
+	parameters.map_texture_scale[0].i = 1.0f / (real)hires_text_atlas->width;
+	parameters.map_texture_scale[0].j = 1.0f / (real)hires_text_atlas->height;
+	parameters.map_scale[0].i = parameters.map_scale[0].j = 1.0f;
+	parameters.framebuffer_blend_function = _shader_framebuffer_blend_function_alpha_blend;
+	parameters.map[0] = hires_text_atlas;
+	rasterizer_text_begin(&parameters);
+	for (index = 0; index < count; index++)
+	{
+		struct dynamic_screen_vertex vertices[NUMBER_OF_VERTICES_PER_QUADRILATERAL];
+		struct text_hires_glyph glyph;
+		real baseline = bounds->y0 + font->ascending_height;
+		short x = characters[index].x;
+
+		if (!text_hires_glyph(system_font, characters[index].code, &glyph) ||
+			x + (short)(glyph.advance + 0.5f) > bounds->x1)
+			continue;
+		vertices[0].color = vertices[1].color = vertices[2].color = vertices[3].color = ink;
+		vertices[0].position.x = vertices[3].position.x = x + glyph.left;
+		vertices[1].position.x = vertices[2].position.x = x + glyph.right;
+		vertices[0].position.y = vertices[1].position.y = baseline + glyph.top;
+		vertices[2].position.y = vertices[3].position.y = baseline + glyph.bottom;
+		vertices[0].texture_coordinates.x = vertices[3].texture_coordinates.x = glyph.u0;
+		vertices[1].texture_coordinates.x = vertices[2].texture_coordinates.x = glyph.u1;
+		vertices[0].texture_coordinates.y = vertices[1].texture_coordinates.y = glyph.v0;
+		vertices[2].texture_coordinates.y = vertices[3].texture_coordinates.y = glyph.v1;
+		rasterizer_text_draw_scaled_character(vertices);
+	}
+	rasterizer_text_end();
+}
+#endif
 
 static void rasterizer_draw_hires_character(
 	struct parse_string_state *state,

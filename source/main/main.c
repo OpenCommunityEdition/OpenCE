@@ -410,6 +410,7 @@ symbols in this file:
 #include "mcc_main.h" /* port: port/linux/game/mcc_main.h */
 #include "custom_edition_maps.h" /* port: main_script_map_name, a Custom Edition campaign's maps */
 #include "view_fov.h" /* port: display.fov, before the projection and culling */
+#include "draw_distance.h" /* port: port/linux/game/draw_distance.c */
 
 #if defined(HALO_WINDOWS) || defined(HALO_ANDROID) || defined(__linux__)
 #define HALO_NATIVE_BUILD_INFO 1
@@ -1293,6 +1294,7 @@ void set_window_camera_values(
 
 	window->rasterizer_camera.mirrored = FALSE;
 	window->rasterizer_camera.z_near = rasterizer_globals.near_clip_distance;
+	draw_distance_update(); /* port: display.draw_distance, when it has changed */
 	window->rasterizer_camera.z_far = rasterizer_globals.far_clip_distance;
 	if (!debug_render_freeze)
 		window->render_camera = window->rasterizer_camera;
