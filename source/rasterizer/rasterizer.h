@@ -47,9 +47,9 @@ enum
 	contrails (a request that would fill the buffer is refused) */
 	RASTERIZER_MAXIMUM_DYNAMIC_TRIANGLES = 49152,
 	RASTERIZER_MAXIMUM_DYNAMIC_TRIANGLE_BUFFERS = 1024,
-	/* four per particle (build_sprites_begin), for the native builds' larger
-	particle pool (halo_port_capacity.h) */
-	RASTERIZER_MAXIMUM_DYNAMIC_UNLIT_VERTICES = 4 * HALO_PORT_MAXIMUM_PARTICLES,
+	/* port: both particle pools share this buffer. A request that would
+	fill it exactly is refused by _rasterizer_dynamic_vertices_new. */
+	RASTERIZER_MAXIMUM_DYNAMIC_UNLIT_VERTICES = 4 * (HALO_PORT_MAXIMUM_PARTICLES + HALO_PORT_MAXIMUM_GLOW_PARTICLES) + 1,
 	RASTERIZER_MAXIMUM_DYNAMIC_LIT_VERTICES = 2,
 	RASTERIZER_MAXIMUM_DYNAMIC_SCREEN_VERTICES = 16384,
 	RASTERIZER_MAXIMUM_DYNAMIC_MODEL_VERTICES = 2048,
