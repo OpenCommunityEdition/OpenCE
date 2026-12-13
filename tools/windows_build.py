@@ -30,6 +30,7 @@ from .linux_build import (EXPAT_SOURCES as LINUX_EXPAT_SOURCES, GAME_BASE_FLAGS,
                           xdk_headers)
 from .embed_assets import hud_assets_build, hud_configure_inputs, server_ui_build
 from .ninja_syntax import Writer
+from .release import version_key
 from . import talking_timer_pack
 from .windows_cross_build import cross_toolchain_prefix
 
@@ -163,15 +164,20 @@ PROFILE_RUNTIME_HEADERS = [
 
 
 def windows_resources() -> Path:
-    """port/windows/halo.rc with the build's number (HALO_BUILD_NUMBER, as
-    updater_defines takes it) in place of @BUILD_NUMBER@, written to
+    """port/windows/halo.rc with the public version and build number, written to
     build/windows (only when it changes, so that nothing is rebuilt for
     nothing): the resource compiler runs with /no-preprocess, which leaves it
     no #define to take the number from"""
     number = os.environ.get("HALO_BUILD_NUMBER", "0")
     if not number.isdigit():
         number = "0"
-    text = (PORT_DIR / "halo.rc").read_text(encoding="utf-8").replace("@BUILD_NUMBER@", number)
+    version = os.environ.get("HALO_BUILD_VERSION", "")
+    numeric = f"1,0,{number},0"
+    if version:
+        major, minor, patch, _ = version_key(version)
+        numeric = f"{major},{minor},{patch},{number}"
+    text = (PORT_DIR / "halo.rc").read_text(encoding="utf-8").replace("@NUMERIC_VERSION@", numeric)
+    text = text.replace("@VERSION@", version or f"build-{number}")
     path = BUILD / "halo.rc"
     if not path.is_file() or path.read_text(encoding="utf-8") != text:
         path.parent.mkdir(parents=True, exist_ok=True)

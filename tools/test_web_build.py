@@ -161,15 +161,22 @@ def test_version_json_names_the_build_and_its_files(tmp_path, monkeypatch):
     (site / "icons" / "icon.png").write_bytes(b"png")
     (site / ".nojekyll").write_text("")
     monkeypatch.setenv("HALO_BUILD_NUMBER", "321")
+    monkeypatch.setenv("HALO_BUILD_VERSION", "1.0.9")
     monkeypatch.setenv("GITHUB_SHA", "0123abc")
     version = stamp_version.stamp(site / "version.json", [site / "halo.js", site / "icons" / "icon.png",
                                                           site / ".nojekyll"], "release")
     written = json.loads((site / "version.json").read_text())
     assert written == version
+    assert written["release"] == "1.0.9"
     assert written["build"] == 321 and written["commit"] == "0123abc" and written["flavor"] == "release"
     assert written["files"] == ["halo.js", "icons/icon.png"]
     limits = (ROOT / "port/linux/include/halo_port_limits.h").read_text()
     assert written["network_version"] == int(re.search(r"HALO_PORT_NETWORK_VERSION (\d+)", limits).group(1))
+    monkeypatch.setenv("HALO_BUILD_VERSION", "1.0.9a")
+    hotfix = stamp_version.stamp(site / "version.json", [site / "halo.js", site / "icons" / "icon.png",
+                                                         site / ".nojekyll"], "release")
+    assert hotfix["version"] != written["version"]
+    monkeypatch.setenv("HALO_BUILD_VERSION", "1.0.9")
     (site / "halo.js").write_text("js changed")
     again = stamp_version.stamp(site / "version.json", [site / "halo.js", site / "icons" / "icon.png"], "release")
     assert again["version"] != written["version"]
