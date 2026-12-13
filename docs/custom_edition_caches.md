@@ -240,6 +240,18 @@ changed:
   tag handles of whatever map they were built with.
 - **Sounds this build cannot decode** (Custom Edition's Ogg Vorbis) are made
   unplayable, by emptying their pitch ranges, which the game skips.
+- **Effects' flags.** Halo PC's editing kit added *required for gameplay
+  (cannot optimize out)* as an effect's second flag, so its *must be
+  deterministic*, which its tools set on an effect that makes objects,
+  lights or damage, is the third, where this build's is the second. The
+  third becomes this build's second; the second stays as this build has
+  always read it (*must be deterministic*); *deleted when attachment
+  deactivates*, the first of both, is kept, and later flags are cleared. Read as they stood, such
+  effects were made only where the machine's own players could see them
+  (`effect_update`), and a dedicated server, which has none, deleted them
+  before they made anything: Bigass's tripmines, which an effect makes as
+  a weapon, never came to be on the server, and its clients deleted their
+  own as the netcode does an object the host has not told them of.
 - **Animation overlays naming animations that do not exist** are made to
   name none, which the game skips. Maps built with the editing kit can have
   them; Custom Edition reads past the graph's animations there, and this
@@ -557,6 +569,7 @@ checked against the sample maps.
 | Tag index (0x28 bytes, instances at 0x28, model data as file offsets) and tag instance (0x20 bytes, resource-map flag at 0x18) | same file (`s_cache_tag_header`, `s_cache_tag_instance`) |
 | OpenSauce's header at 0x70 begins with the `yelo` signature, where Custom Edition's header has padding, and has its flags (memory upgrades, mod data files, protected, game state upgrades, compression parameters) at 0x76 | OpenSauce `YeloLib/Halo1/cache/cache_files_structures_yelo.hpp` (`s_cache_header_yelo`) |
 | Tag cache at `0x40440000`, 23 MB; file size limits | OpenSauce `cache_constants.hpp`, `saved_game_constants.hpp` |
+| An effect's flags: deleted when attachment deactivates (first), required for gameplay (second), must be deterministic (third, set by the tools) | Invader `effect.json`; every Custom Edition frag grenade and rocket explosion effect has `0x4`, where the Xbox maps' same effects have `0x2` (`bloodgulch.map`: 8 effects of `0x2`, the rest `0x0`); in the Custom Edition maps of one server, 18752 effects have `0x0`, 931 `0x4`, 32 `0x6`, 10 `0x5`, 7 `0x1` and 1 `0x2` |
 | Resource map header and entries | OpenSauce `data_file_structures.hpp` |
 | Groups held by resource maps: bitmaps, sounds, fonts, unicode string lists, HUD message text | OpenSauce `blamlib/Halo1/cache/cache_files.cpp` (`cache_file_data_load`) |
 | Structure BSP reference (0x20), header (0x18), structure, lightmap and material layouts | OpenSauce `scenario_definitions.hpp`, `structure_bsp_definitions.hpp`; this build's `structure_bsp_definitions.h` agrees |
