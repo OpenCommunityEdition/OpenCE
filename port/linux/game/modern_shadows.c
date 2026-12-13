@@ -155,7 +155,7 @@ void modern_shadows_map_loaded(int gameplay)
 }
 
 int modern_shadows_enabled(void) { return setting() != 0; }
-int modern_shadows_hard_enabled(void) { return setting() == 1; }
+int modern_shadows_filter(void) { return map_soft_filter; }
 void modern_shadows_environment_receivers(int primary)
 {
     modern_environment_receivers(primary && setting() != 0 && cached_bsp != NULL);
@@ -371,6 +371,29 @@ static unsigned mesh_bucket(struct vertex_buffer const *vertices, void const *tr
 	return bucket;
 }
 
+/* A repeated index joins strips without covering any samples. Leave these
+   triangles out of every shadow pass. World indices must stay in surface order. */
+static int shadow_model_indices(word *list, word const *indices, int triangles, int strip, int vertex_count)
+{
+	int i, count = 0;
+	for (i = 0; i < triangles; i++)
+	{
+		word const *t = indices + (strip ? i : i * 3);
+		if (t[0] >= vertex_count || t[1] >= vertex_count || t[2] >= vertex_count) return 0;
+		if (t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) continue;
+		list[count++] = t[0];
+		list[count++] = t[1];
+		list[count++] = t[2];
+	}
+	/* The mesh cache needs a nonempty buffer even for an entirely empty part. */
+	if (!count && triangles)
+	{
+		memcpy(list, indices, 3 * sizeof(word));
+		count = 3;
+	}
+	return count;
+}
+
 static int mesh_get(struct vertex_buffer const *vertices, void const *key,
 	struct triangle_buffer const *triangles, word const *world_indices, int world_count, int node_count)
 {
@@ -455,11 +478,9 @@ static int mesh_get(struct vertex_buffer const *vertices, void const *key,
 		int input_count = triangles->type == _triangle_buffer_type_triangles ? count : triangles->count + 2;
 		IDirect3DIndexBuffer8_Lock(triangles->hardware_format, 0, input_count * sizeof(word), (BYTE **)&indices, D3DLOCK_READONLY);
 		if (!indices) goto done;
-		for (i = 0; i < triangles->count; i++)
-		{
-			int first = triangles->type == _triangle_buffer_type_triangles ? i * 3 : i;
-			for (j = 0; j < 3; j++) list[i * 3 + j] = indices[first + j];
-		}
+		count = shadow_model_indices(list, indices, triangles->count,
+			triangles->type == _triangle_buffer_type_precompiled_strip, vertices->count);
+		if (!count) goto done;
 	}
 	else memcpy(list, indices, count * sizeof(word));
 	mesh = modern_shadow_mesh_create(converted, vertices->count, list, count, triangles != NULL);
@@ -1039,11 +1060,36 @@ int modern_shadows_environment(long object, const real_matrix4x3 *frame, const f
     return modern_environment_end(complete, camera, (float const *)global_window_parameters.frustum.projection_matrix, color, handoff);
 }
 
+/* The weapon and hands both use the unit's two point lights. Run the
+   same selection after scene light submission without refreshing the
+   object's cached static lighting. Deferred camouflage retains both maps. */
+static unsigned int viewmodel_light_mask(long unit_index)
+{
+	struct unit_datum const *unit = unit_try_and_get(unit_index);
+	struct render_lighting lighting;
+	unsigned int mask = 0;
+	int i, slot;
+
+	if (!unit || TEST_FLAG(unit->unit.flags, _unit_active_camouflaged_bit) ||
+		unit->unit.active_camouflage > 0.f) return ~0U;
+	lights_prepare_for_object_dynamic(unit_index, &lighting);
+	if (lighting.point_light_count < 0 || lighting.point_light_count > MAXIMUM_RENDERED_POINT_LIGHTS) return ~0U;
+	for (i = 0; i < lighting.point_light_count; i++)
+	{
+		long index = lighting.point_light_indices[i];
+		if (index < 0 || index >= rasterizer_lights.light_count) return ~0U;
+		for (slot = 0; slot < MODERN_SHADOW_LIGHTS; slot++)
+			if (selections[slot].rasterizer == index) mask |= 1U << slot;
+	}
+	return mask;
+}
+
 void modern_shadows_prepare(int primary)
 {
 	struct structure_bsp const *bsp;
 	int mode = setting(), complete, slot;
-	long owners[2];
+	long owners[2], lighting_unit = NONE;
+	unsigned int view_lights = ~0U;
 	active = world_stage = 0;
 	prepared_sky = NONE;
 	sun_count = flash_world = 0;
@@ -1099,7 +1145,12 @@ void modern_shadows_prepare(int primary)
 		if (grenade.stuck_host != NONE) excluded_caster = grenade.stuck_host;
 		complete = viewmodel_casters(owners, excluded_caster, caster_owner, emitter) && world_casters(bsp, &light->position, radius) &&
 			object_casters(&light->position, radius, owners, caster_owner, excluded_caster, emitter);
-		if (modern_shadow_end() && complete)
+		if (complete && owners[1] != lighting_unit)
+		{
+			lighting_unit = owners[1];
+			view_lights = lighting_unit == NONE ? ~0U : viewmodel_light_mask(lighting_unit);
+		}
+		if (modern_shadow_end((view_lights & (1U << slot)) != 0) && complete)
 		{
 			view_unit = owners[1];
 			active |= 1 << slot;
@@ -1109,7 +1160,7 @@ void modern_shadows_prepare(int primary)
 
 #else
 int modern_shadows_enabled(void) { return 0; }
-int modern_shadows_hard_enabled(void) { return 0; }
+int modern_shadows_filter(void) { return 0; }
 void modern_shadows_sun_project(void) {}
 void modern_spots_project(void) {}
 void modern_flashlight_mount(long wearer, struct rasterizer_light_submit_parameters *light) {}

@@ -8,7 +8,8 @@ int modern_shadows_requested_mode(void);
 int modern_shadows_prepare_loaded_map(void);
 void modern_shadows_prepare(int primary);
 int modern_shadows_enabled(void);
-int modern_shadows_hard_enabled(void);
+/* The loaded map's point-light filter. Hard 0, Fast 1, PCSS 2. */
+int modern_shadows_filter(void);
 void modern_shadows_environment_receivers(int primary);
 void modern_shadows_sun_project(void);
 void modern_spots_project(void);
@@ -99,7 +100,7 @@ int modern_shadow_mesh_create(const struct modern_shadow_vertex *vertices, int v
 int modern_shadow_draw(int mesh, const float *matrices, int node_count,
 	const void *alpha_texture, const float uv_transform[8], int views);
 int modern_shadow_begin(int slot, const float position[3], float radius, int soft);
-int modern_shadow_end(void);
+int modern_shadow_end(int view_receiver);
 void modern_shadow_preload(int sunlight, int distant_sun, int fixtures, long sun_detail_range, int cheaper_filter);
 void modern_shadow_change_bsp(void);
 void modern_environment_invalidate_static(void);

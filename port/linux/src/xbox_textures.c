@@ -1005,9 +1005,9 @@ void halo_custom_edition_texels_forget(void)
 
 
 #ifndef HALO_GLES
-/* The shadow sampler uses linear filtering at level zero. Full alpha at every
-   texel also proves full alpha between texels. Padding in partial DXT blocks
-   may conservatively keep a texture on the sampled path. */
+/* The shadow caster discards alpha <= 127/255. Linear filtering at level
+   zero cannot go below the smallest texel. Include the padding in partial
+   DXT blocks so that the test can only err on the side of sampling. */
 static BOOL base_level_opaque(unsigned char kind, const unsigned char *source,
 	const unsigned long *converted, unsigned long width, unsigned long height)
 {
@@ -1016,7 +1016,7 @@ static BOOL base_level_opaque(unsigned char kind, const unsigned char *source,
 	{
 		count = width * height;
 		for (i = 0; i < count; i++)
-			if ((converted[i] >> 24) != 255) return FALSE;
+			if ((converted[i] >> 24) <= 127) return FALSE;
 		return count != 0;
 	}
 	count = ((width + 3) / 4) * ((height + 3) / 4);
@@ -1035,27 +1035,67 @@ static BOOL base_level_opaque(unsigned char kind, const unsigned char *source,
 		else if (kind == _texel_dxt3)
 		{
 			for (j = 0; j < 8; j++)
-				if (source[j] != 255) return FALSE;
+				if ((source[j] & 0x88) != 0x88) return FALSE;
 			source += 16;
 		}
 		else if (kind == _texel_dxt5)
 		{
-			/* With equal white endpoints the interpolants are white too.
-			   In six-alpha mode index 6 is black and index 7 is white. */
-			unsigned int white = (source[0] == 255) | ((source[1] == 255) << 1);
-			if (white == 3) white |= 0x3c;
-			if (source[0] <= source[1]) white |= 0x80;
+			/* Both endpoints must pass to accept all interpolants. In
+			   six-alpha mode indices 6 and 7 are fixed at zero and one. */
+			unsigned int solid = (source[0] > 127) | ((source[1] > 127) << 1);
+			if (solid == 3) solid |= source[0] > source[1] ? 0xfc : 0x3c;
+			if (source[0] <= source[1]) solid |= 0x80;
 			for (j = 2; j < 8; j += 3)
 			{
 				unsigned int k, bits = source[j] | (source[j+1] << 8) | (source[j+2] << 16);
 				for (k = 0; k < 8; k++, bits >>= 3)
-					if (!(white & (1u << (bits & 7)))) return FALSE;
+					if (!(solid & (1u << (bits & 7)))) return FALSE;
 			}
 			source += 16;
 		}
 		else return FALSE;
 	}
 	return count != 0;
+}
+
+/* Preserve the source's eight alpha bits and the ordinary caster sampler.
+   Reuse the base level decoder, then pack alpha into its own buffer in place. */
+GLuint xgpu_upload_shadow_mask(struct xgpu_texture_description const *description,
+	void const *pixels, unsigned long bytes)
+{
+	unsigned long width = description->width, height = description->height;
+	unsigned long i, count = width * height;
+	unsigned long *converted;
+	unsigned char *alpha;
+	GLuint mask = 0;
+	if (!pixels || description->format != D3DFMT_A8R8G8B8 || description->linear ||
+		description->depth != 1 || description->cube_map || !width || !height ||
+		width > 8192 || height > 8192 || (width & (width - 1)) || (height & (height - 1)) ||
+		count > 4 * 1024 * 1024 || count > bytes / 4) return 0;
+	converted = malloc(count * sizeof(*converted));
+	if (!converted) return 0;
+	if (decode_level(description, 0, pixels, NULL, converted))
+	{
+		alpha = (unsigned char *)converted;
+		for (i = 0; i < count; i++) alpha[i] = (unsigned char)(converted[i] >> 24);
+		glGenTextures(1, &mask);
+		if (mask)
+		{
+			glBindTexture(GL_TEXTURE_2D, mask);
+			xgpu_gl_state_invalidate();
+			glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_RED);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, alpha);
+			if (glGetError() != GL_NO_ERROR)
+			{
+				glDeleteTextures(1, &mask);
+				mask = 0;
+			}
+		}
+	}
+	free(converted);
+	return mask;
 }
 
 #endif
