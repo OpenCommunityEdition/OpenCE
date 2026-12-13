@@ -19,7 +19,7 @@ client's own objects take the upper half of the object array).
 
 The Xbox game state is 0x345000 bytes at 0x80061000 and ends where the tag
 cache begins (0x803A6000). Cache files are linked to that tag cache address,
-so the game state cannot grow in place. The native builds put a 16 MB game
+so the game state cannot grow in place. The native builds put a 22 MB game
 state above the tag cache (which ends at 0x819A6000), inside the Xbox memory
 window (0x80000000-0xA0000000, Android's to 0x88000000:
 port/linux/src/platform.h) and below everything the window hands out
@@ -140,8 +140,8 @@ without its widget */
 #define HALO_PORT_MAXIMUM_LIGHT_VOLUMES 2048 /* (256) */
 /* glows: on the stock maps only the energy sword's blade, two a sword, each
 with 64 particles made when it is first drawn and kept with it. The Xbox's 8
-glows and 512 particles held 4 swords' and the rest were drawn without; these
-hold a 128-player game's */
+glows and 512 particles held four blades. Allow one blade per player in a
+128-player game. Other objects with glows share both pools. */
 #define HALO_PORT_MAXIMUM_GLOWS 256 /* (8) */
 #define HALO_PORT_MAXIMUM_GLOW_PARTICLES 16384 /* (512) */
 

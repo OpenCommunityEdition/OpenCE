@@ -416,7 +416,8 @@ void build_sprite(
 
 				if (group->sprite_count<data->maximum_sprite_count)
 				{
-					short vertex_index = NUMBER_OF_VERTICES_PER_QUADRILATERAL*group->sprite_count;
+					/* port: a glow can have more than 8192 sprites in one group */
+					long vertex_index = NUMBER_OF_VERTICES_PER_QUADRILATERAL*group->sprite_count;
 					real rotation_sine = 0.f;
 					real rotation_cosine = 1.f;
 					real_rectangle3d bounding_rectangle = *global_null_rectangle3d;
