@@ -75,14 +75,17 @@ def test_environmental_model_gpu_resource_lifecycle():
     code = enum_with(read('port/linux/include/modern_shadows.h'), 'SUN_TILE_NEAR') + '\n'
     code += function(read('port/linux/include/modern_shadows.h'), 'modern_sun_detail_extent')
     code += source[source.index('struct environment_receiver_uniforms'):source.index('static GLuint environment_program')]
+    code += enum_with(source, 'POSED_WIDE') + '\n'
+    code += function(read('port/linux/src/modern_shadows_gl.c'), 'shadow_draw_order')
+    code += source[source.index('struct sun_caster_pose'):source.index('static unsigned int sun_unchanged_object_tiles')]
     code += '\n'.join(function(source, n) for n in (
         'modern_environment_window', 'sun_release_far', 'modern_environment_dispose',
         'environment_resize_texture', 'sun_prepare_static_detail', 'sun_prepare_detail_range', 'sun_depth_resources', 'sun_prepare_far', 'modern_environment_sun_outer_radius', 'modern_environment_sun_detail_radius', 'modern_environment_sun_interior',
         'modern_environment_model_clear', 'modern_environment_model_active',
         'modern_environment_model_reuse', 'environment_model_resources', 'modern_environment_model_begin',
         'modern_environment_model_end', 'sun_fit_tile', 'sun_prepare_contact', 'modern_environment_sun_contact_extent', 'modern_environment_sun_begin',
-        'sun_draw_batch', 'modern_environment_sun_static',
-        'modern_environment_sun_finish', 'modern_environment_sun_model'))
+        'sun_detail_covers_near', 'sun_draw_batch', 'modern_environment_sun_static',
+        'sun_unchanged_object_tiles', 'modern_environment_sun_finish', 'modern_environment_sun_model'))
     spots = read('port/linux/src/modern_spots_gl.inl')
     code += function(spots, 'flush_spot_batch') + function(spots, 'modern_spot_end')
     status, output = run(build('environment_model_maps', (('under_test.inc', code),)), 'all')

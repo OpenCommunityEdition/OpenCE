@@ -644,7 +644,7 @@ static void model_lighting(struct xgpu_text *text, BOOL point_lights, BOOL plasm
 	if (modern_shadow == 5) xgpu_text_append(text,"\tlight *= fixture_visibility(xWorldPosition,n,false);\n");
 	if (modern_shadow) xgpu_text_append(text,"\tlight += sunlight.rgb;\n");
 	if (point_lights && modern_shadow)
-		xgpu_text_append(text, "\tvec2 visibility = modern_model(xWorldPosition);\n");
+		xgpu_text_append(text, "\tvec2 visibility = modern_model(xWorldPosition,n,model_lights[1].xyz,model_lights[4].xyz);\n");
 	if (point_lights && modern_shadow == 5)
 		xgpu_text_append(text, "\tfloat beam = (spot_flash_slots & 3)!=0 ? beam_visibility(xWorldPosition) : 1.0;\n");
 	/* each point light: its position and 1 / radius squared, its cone's axis
@@ -726,12 +726,52 @@ static void discard_dead_r0_alpha(DWORD *state)
 		}
 	}
 }
+
+/* A combiner can name t1 in a product it throws away. Only a product
+   written out or used in the sum or mux consumes the attenuation. */
+static BOOL combiner_uses_t1(DWORD inputs, DWORD outputs)
+{
+	int i;
+	for (i = 0; i < 3; i++)
+		if (((outputs >> (4 * i)) & 15) == _register_t1) return TRUE;
+	for (i = 0; i < 4; i++, inputs >>= 8)
+		if ((inputs & 15) == _register_t1 && (outputs & (i < 2 ? 0xf0f : 0xff0))) return TRUE;
+	return FALSE;
+}
+
+/* The world specular pass computes the highlight before it needs t1.
+   Stage 4 squares r1.a and writes the scaled dot of r0.a and t1 to
+   r1.rgb. Stage 5 dots that clamped colour with the squared highlight.
+   The alpha test uses the blue channel of this dot, even when further
+   stages raise the highlight to a higher power for the output colour. */
+static BOOL can_defer_specular_shadow(const struct nv2a_pixel_shader_key *key)
+{
+	const DWORD *state = key->combiner_state;
+	unsigned count = state[D3DRS_PSCOMBINERCOUNT] & 0xff;
+	unsigned i;
+	if (key->modern_shadow != 1 || key->alpha_test_function != D3DCMP_GREATER ||
+		key->alpha_test_samples || key->coverage_alpha || key->mcc_bump_attenuation ||
+		count < 6 || count > 8 || (state[D3DRS_PSFINALCOMBINERINPUTSEFG] & 0xff00) != 0x0d00)
+		return FALSE;
+	if ((state[D3DRS_PSALPHAINPUTS0 + 4] >> 16) != 0x1d1d || state[D3DRS_PSALPHAOUTPUTS0 + 4] != 0xd5 ||
+		(state[D3DRS_PSRGBINPUTS0 + 4] & 0xffff) != 0x1c09 ||
+		(state[D3DRS_PSRGBOUTPUTS0 + 4] != 0x110cd && state[D3DRS_PSRGBOUTPUTS0 + 4] != 0x210cd) ||
+		(state[D3DRS_PSRGBINPUTS0 + 5] & 0xffff) != 0x0d1d || state[D3DRS_PSRGBOUTPUTS0 + 5] != 0x10cd)
+		return FALSE;
+	for (i = 0; i < 4; i++)
+		if (combiner_uses_t1(state[D3DRS_PSRGBINPUTS0 + i], state[D3DRS_PSRGBOUTPUTS0 + i]) ||
+			combiner_uses_t1(state[D3DRS_PSALPHAINPUTS0 + i], state[D3DRS_PSALPHAOUTPUTS0 + i])) return FALSE;
+	for (i = 6; i < count; i++)
+		if (state[D3DRS_PSRGBOUTPUTS0 + i]) return FALSE;
+	return TRUE;
+}
 #endif
 
 char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 {
 #ifndef HALO_GLES
 	struct nv2a_pixel_shader_key normalized;
+	BOOL defer_specular_shadow = FALSE;
 #endif
 	const DWORD *state = key->combiner_state;
 	struct xgpu_text text = { 0 };
@@ -758,7 +798,10 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 	normalized = *key;
 	/* A diagnostic expression may explicitly inspect an otherwise dead register. */
 	if (!*config_string("debug.gpu_debug_expression"))
+	{
 		discard_dead_r0_alpha(normalized.combiner_state);
+		defer_specular_shadow = can_defer_specular_shadow(&normalized);
+	}
 	key = &normalized;
 	state = key->combiner_state;
 #endif
@@ -795,7 +838,13 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 	if (key->source_blend)
 		xgpu_text_append(&text, "uniform vec4 blend_constant;\n");
 #ifndef HALO_GLES
-	if (key->hard_model_shadow) xgpu_text_append(&text, "#define HARD_MODEL_SHADOWS\n");
+	if (key->modern_shadow == 1 || key->modern_shadow == 2)
+		xgpu_text_append(&text, "#define WORLD_SHADOW_FILTER %d\n", key->shadow_filter);
+	else if (key->modern_shadow == 3 || key->modern_shadow == 5)
+	{
+		xgpu_text_append(&text, "#define SUN_FILTER %d\n", key->shadow_filter);
+		if (!key->shadow_filter) xgpu_text_append(&text, "#define HARD_MODEL_SHADOWS\n");
+	}
 	if (key->modern_shadow) modern_shadow_emit(&text, key->modern_shadow == 4);
 	if (key->modern_shadow == 4 || key->modern_shadow == 5) modern_spot_emit(&text);
 	if (key->modern_shadow == 4) xgpu_text_append(&text,"in vec3 beamWorldPosition;\n");
@@ -827,7 +876,7 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 		texture_stage(&text, key, stage);
 	/* Only this light's attenuation is shadowed, preserving baked light. */
 #ifndef HALO_GLES
-	if (key->modern_shadow == 1 || key->modern_shadow == 2)
+	if (!defer_specular_shadow && (key->modern_shadow == 1 || key->modern_shadow == 2))
 		xgpu_text_append(&text, "\tt%d *= modern_world((xT%d.xyz-vec3(0.5))*modern_extent,t%d);\n",
 			key->modern_shadow, key->modern_shadow, key->modern_shadow);
 #endif
@@ -861,7 +910,23 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 		"\tvec4 r1 = vec4(0.0);\n");
 
 	for (stage = 0; stage < (int)combiner_count; stage++)
+	{
+#ifndef HALO_GLES
+		if (defer_specular_shadow && stage == 4)
+		{
+			/* Bound stage 4 with the unshadowed attenuation. Stage 5 sums
+			   three copies of this product, so four leaves rounding room.
+			   Keep derivatives unconditional and the original alpha test. */
+			xgpu_text_append(&text,
+				"\tfloat highlight = max(r1.a, 0.0);\n"
+				"\tfloat unshadowed = min(1.0, dot(vec3(max(r0.a, 0.0)), max(t1.rgb, vec3(0.0))) * %d.0);\n"
+				"\tbool skip_shadow = 4.0 * unshadowed * highlight * highlight * 255.0 < alpha_reference + 0.5;\n"
+				"\tt1 *= modern_world((xT1.xyz-vec3(0.5))*modern_extent, skip_shadow ? vec4(0.0) : t1);\n",
+				state[D3DRS_PSRGBOUTPUTS0 + 4] == 0x210cd ? 4 : 2);
+		}
+#endif
 		combiner_stage(&text, state, stage, key->mcc_bump_attenuation);
+	}
 
 	if (final_abcd == 0 && final_efg == 0)
 	{

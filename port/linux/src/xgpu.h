@@ -200,8 +200,8 @@ struct nv2a_pixel_shader_key
 	unsigned char plasma_model;
 	/* Desktop prototype: 1 specular / 2 diffuse world attenuation, 3 model. */
 	unsigned char modern_shadow;
-	/* The model receiver's filter is fixed for the loaded map. */
-	unsigned char hard_model_shadow;
+	/* World and model receivers compile the map's shadow search pattern. */
+	unsigned char shadow_filter;
 	/* a z-sprite draw whose only observable output is additive RGB */
 	unsigned char additive_zsprite;
 };
@@ -254,7 +254,7 @@ struct xgpu_texture_description
 	/* (xgpu_texture_get) the texture's own pixels, as they are: no palette,
 	replacement or channel change, and the cache in use */
 	BOOL direct;
-	BOOL base_opaque; /* uploaded 2D base level has full alpha at every texel */
+	BOOL base_opaque; /* every texel of the 2D base level passes the shadow caster's alpha test */
 };
 
 void xgpu_texture_describe(DWORD format_word, DWORD size_word, struct xgpu_texture_description *description);
@@ -284,6 +284,11 @@ BOOL xgpu_mcc_texture_upload(GLuint texture, GLenum target,
 	struct xgpu_texture_description *description, void const *pixels,
 	unsigned long bytes, D3DCOLOR const *palette);
 void xgpu_mcc_texture_unbind(DWORD const *resource);
+#ifndef HALO_GLES
+GLuint xgpu_mcc_shadow_mask(DWORD const *resource, GLuint texture);
+GLuint xgpu_upload_shadow_mask(struct xgpu_texture_description const *description,
+	void const *pixels, unsigned long bytes);
+#endif
 
 /* ---------- render targets */
 

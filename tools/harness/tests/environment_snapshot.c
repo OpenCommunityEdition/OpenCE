@@ -37,7 +37,8 @@ static void glGenTextures(int n,GLuint *out) { *out=next_name++; }
 #define glFramebufferTexture2D(...) ((void)0)
 #define glDrawBuffers(...) ((void)0)
 #define glReadBuffer(...) ((void)0)
-#define glCheckFramebufferStatus(...) GL_FRAMEBUFFER_COMPLETE
+static int status_checks, refuse_status;
+static int glCheckFramebufferStatus(int target) { status_checks++; return refuse_status ? 0 : GL_FRAMEBUFFER_COMPLETE; }
 #define glDisable(...) ((void)0)
 #define glBlitFramebuffer(...) (++blits)
 static int world_resolves, refuse_resolve;
@@ -94,7 +95,10 @@ int main(void)
     CHECK(environment_snapshot() && world_resolves==2 && blits==2,"rejected multisample resolve blits this frame");
     environment.copied=0;
     CHECK(environment_snapshot() && world_resolves==2 && blits==3,"keep the working fallback on the same target");
-    width/=2; refuse_resolve=0;
-    CHECK(environment_snapshot() && world_resolves==3 && blits==3,"retry multisample resolve after resize");
+    CHECK(status_checks==2,"stable multisample and blit fallback share a validated destination");
+    width/=2; refuse_resolve=0; refuse_status=1;
+    CHECK(!environment_snapshot() && status_checks==3,"resize rejects an incomplete framebuffer");
+    refuse_status=0;
+    CHECK(environment_snapshot() && world_resolves==3 && blits==3 && status_checks==4,"retry multisample resolve after resize");
     return 0;
 }
