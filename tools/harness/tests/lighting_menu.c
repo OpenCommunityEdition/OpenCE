@@ -55,7 +55,19 @@ static struct pc_menu_setting group_setting={7,"lighting.weapon_glow",2,{"false"
 static struct pc_menu_setting vehicle_setting={8,"display.vehicle_lighting",2,{"false","true"},NONE};
 static struct pc_menu_setting shadow_setting={9,"display.modern_shadows",3,{"off","hard","soft"},NONE};
 static struct pc_menu_setting sun_setting={10,"display.environment_sun",2,{"true","false"},NONE};
-static struct pc_menu_setting *pc_menu_setting_get(long i) { return i==7?&group_setting:i==8?&vehicle_setting:i==9?&shadow_setting:i==10?&sun_setting:NULL; }
+static struct pc_menu_setting resolution_setting={11,"display.shadow_resolution",5,{"128","256","512","1024","2048"},NONE};
+static struct pc_menu_setting *pc_menu_setting_get(long i)
+{
+	switch (i)
+	{
+	case 7: return &group_setting;
+	case 8: return &vehicle_setting;
+	case 9: return &shadow_setting;
+	case 10: return &sun_setting;
+	case 11: return &resolution_setting;
+	default: return NULL;
+	}
+}
 static boolean main_menu_is_active(void) { return FALSE; }
 #define ui_widget_port_going_back() FALSE
 static boolean network_game_is_active(void) { return FALSE; }
@@ -132,7 +144,15 @@ int main(int argc, char **argv)
 	CHECK(lighting_menu_write("lighting.fixture_shadows","true") && values[7] && values[8],"On enables fixtures and beam");
 	writes=0;
 	CHECK(setting_text("display.shadow_resolution", text, sizeof(text), FALSE) && !strcmp(text, "4096"),
-		"menu shows the effective resolution for an oversized saved setting");
+		"an oversized config value reads back as the supported maximum");
+	memset(&spinner, 0, sizeof(spinner));
+	spinner.definition_tag_index = 11;
+	spinner.type = 2;
+	spinner.parameters.list.number_of_items = resolution_setting.value_count;
+	CHECK(setting_load(&spinner) && spinner.parameters.list.selected_index == 4,
+		"the last available shadow resolution is 2048");
+	CHECK(setting_changed_save(&spinner, &resolution_setting) && !writes,
+		"OK without changing the resolution preserves a higher configured value");
 	CHECK(lighting_menu_text("display.unknown", text, sizeof(text), 0) == -1,
 		"unrelated controls keep their normal route");
 	values[2] = 1;

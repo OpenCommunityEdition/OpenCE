@@ -396,7 +396,7 @@ SCREENS["video_settings/shadows"] = {
          [("CLASSIC", "off"), ("MODERN HARD", "hard"), ("MODERN SOFT", "soft")],
          "Choose Classic, Hard or Soft shadows.\nApplies on next map load.", "desktop"),
         ("SHADOW RESOLUTION:", "display.shadow_resolution",
-         [(str(size), str(size)) for size in (128, 256, 512, 1024, 2048, 4096)],
+         [(str(size), str(size)) for size in (128, 256, 512, 1024, 2048)],
          "Shadow map size. For Modern shadows, use 2048 on\nmid-range or faster GPUs and 1024 on lower-end GPUs.", None),
         ("SOFT SHADOW FILTER:", "display.soft_shadow_filter", [("FAST", "fast"), ("PCSS", "pcss")],
          "Fast uses fewer samples. PCSS gives wider, softer\nshadow edges. Applies on next map load.", "desktop"),
