@@ -388,7 +388,7 @@ static char const *const port_function_names[] =
 	"port steam init", "port steam close", "port steam choose", "port steam back",
 	"port pause end game", "port coop friendly fire",
 	"port coop begin", "port coop player 2 list initialize", "port coop player 2",
-	"port lobby open", "port lobby add player", "port lobby join", "port lobby leave",
+	"port lobby open", "port lobby page", "port lobby setup", "port lobby add player", "port lobby join", "port lobby leave",
 	"port join4 open", "port join4 back", "port join4 done", "port join4 playing", "port join4 opener",
 	"port join4 select", "port join4 join", "port join4 choosing", "port join4 leave", "port join4 ready",
 	"port join4 unready",
@@ -420,7 +420,7 @@ static char const *const port_function_names[] =
 	"port mods save",
 	"port controller init", "port controller close", "port controller defaults", "port controller save", "port controller bind", "port controller left", "port controller right",
 	/* (a dedicated server's map vote: menu_functions.c) */
-	"port map vote open", "port map vote choose",
+	"port map vote open", "port map vote choose", "port map vote move",
 	"port controller clear", "port controller cancel",
 	"port team red", "port team blue",
 	"port lan direct init", "port lan direct submit", "port lan direct dispose",
@@ -3029,4 +3029,17 @@ void pc_menu_widget_text_bounds(long tag, rectangle2d *bounds, short *text_offse
     struct ui_widget_definition const *definition = tag_get(UI_WIDGET_DEFINITION_TAG, tag);
     *bounds = definition->bounds;
     *text_offset = definition->horizontal_offset;
+}
+
+/* The ballot owns a distinct definition for each choice. Its hit area
+and drawing use the same bounds even as the number of choices changes. */
+void pc_menu_widget_set_size(long tag, short width, short height)
+{
+	struct ui_widget_definition *definition;
+
+	if (!pc_menu_tag(tag))
+		return;
+	definition = tag_get(UI_WIDGET_DEFINITION_TAG, tag);
+	definition->bounds.x1 = definition->bounds.x0 + width;
+	definition->bounds.y1 = definition->bounds.y0 + height;
 }

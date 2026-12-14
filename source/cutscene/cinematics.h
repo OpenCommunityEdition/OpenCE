@@ -81,6 +81,8 @@ void cinematic_render(
 void draw_quad(
 	rectangle2d *rectangle,
 	pixel32 color);
+/* port: the lobby's horizontal and vertical fades */
+void draw_gradient_quad(rectangle2d const *rectangle, pixel32 start, pixel32 end, boolean vertical);
 void cinematic_set_title(
 	unsigned short title_index);
 

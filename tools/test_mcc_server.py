@@ -134,8 +134,9 @@ static char player_name_character_ascii(wchar_t c){return c>=32&&c<127?(char)c:'
 static char const *tag_name_strip_path(char const *p){char const *s=strrchr(p,'\\');return s?s+1:p;}
 static wchar_t const *mcc_server_map_title(char const *p){return !strncmp(p,"mcc_maps\\",9)?title:NULL;}
 static int mcc_level_name(char const *p){return !strncmp(p,"mcc_maps\\",9);}
-static unsigned int network_version_advertised(int mcc){return mcc?44:43;}
-#define HALO_PORT_NETWORK_VERSION 45
+static unsigned int advertised;
+static unsigned int network_version_advertised(int mcc){return advertised?advertised:mcc?44:43;}
+#define HALO_PORT_NETWORK_VERSION 46
 static int enemy_entry;
 static int network_game_server_requires_enemy_entry(struct network_game_server *s){(void)s;return enemy_entry;}
 static unsigned int published_version;
@@ -149,7 +150,7 @@ static void check(char const *level,char const *expected){
     struct network_game_server s;
     memset(&s,0,sizeof(s));s.game.variant.game_engine_index=1;
     strcpy(s.game.map.name,level);network_game_server_list(&s);
-    assert(published_version==(enemy_entry?45:mcc_level_name(level)?44:43));
+    assert(published_version==(advertised?advertised:enemy_entry?45:mcc_level_name(level)?44:43));
     assert(!strcmp(published,expected));assert(!strcmp(s.game.map.name,level));
 }
 int main(void){
@@ -161,6 +162,8 @@ int main(void){
     check("custom_maps\\arena","arena");
     check("levels\\a10\\a10","a10");
     enemy_entry=1;check("custom_maps\\arena","arena");
+    advertised=45;check("custom_maps\\arena","arena");
+    advertised=46;check("custom_maps\\arena","arena");
     return 0;
 }
 '''

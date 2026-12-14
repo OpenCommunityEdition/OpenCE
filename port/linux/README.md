@@ -630,7 +630,7 @@ the setting for one start of the game. It has priority over the file.
 | `network.tunnel_port` | `0` | `HALO_NET_TUNNEL_PORT` | The UDP port for internet play. `0`: the game selects a port. Refer to "Internet play". |
 | `network.ipv6` | `true` | `HALO_NET_IPV6` | `true`: internet play also connects over IPv6 when the computer has a global IPv6 address. `false`: IPv4 only. Refer to "Internet play", "Connection". |
 | `network.allow_upnp` | `true` | `HALO_NET_ALLOW_UPNP` | `true`: internet play can ask the router to forward its port (UPnP). `false`: the game does not ask. Refer to "Internet play". |
-| `network.advertise_version` | `0` | `HALO_NET_ADVERTISE_VERSION` | Advertise this build's version (`0` defaults to `45`). Choose `43` or `44` for older browsers that require a matching version. Version 45 players can join either. MCC maps require at least `44`. |
+| `network.advertise_version` | `0` | `HALO_NET_ADVERTISE_VERSION` | Advertise this build's version (`0` defaults to `46`). Choose `43`, `44` or `45` for older browsers. MCC maps require at least `44`. Lobby pings and the host’s extra enemy setting require `46`. |
 | `network.public_lobby` | `true` | `HALO_NET_PUBLIC_LOBBY` | `true`: the server browser. Public games are listed, and Join Game > Server Browser shows them. `false`: no games are listed or shown. Refer to "Server browser". |
 | `network.host_public` | `true` | `HALO_NET_HOST_PUBLIC` | `true`: a new game of Create Game > Internet starts as PUBLIC. `false`: it starts as PRIVATE. LISTING in Server Setup changes it for each game. Refer to "Server browser". |
 | `network.coop_friendly_fire` | `"on"` | `HALO_NET_COOP_FRIENDLY_FIRE` | Whether the players of an online co-op game hurt each other: `"off"`, `"on"`, `"shields_only"` or `"explosives_only"`. FRIENDLY FIRE in co-op's Server Setup > Co-op Options writes its choice here. Their AI allies they hurt as `network.coop_ally_friendly_fire` says. |
@@ -738,7 +738,7 @@ the setting for one start of the game. It has priority over the file.
 | `server.enemy_vehicle_entry` | `false` | `HALO_SERVER_ENEMY_VEHICLE_ENTRY` | Allow players to enter empty seats in vehicles occupied by opponents when the dedicated server overrides the gametype. |
 | `server.enemy_vehicle_entry_override_gametype` | `false` | `HALO_SERVER_ENEMY_VEHICLE_ENTRY_OVERRIDE_GAMETYPE` | Use `server.enemy_vehicle_entry` in place of the gametype's ENEMY VEHICLE ENTRY rule in multiplayer. From the next map, enabling it disconnects players without support and requires version 45 with this rule. |
 | `server.map_vote` | `false` | `HALO_SERVER_MAP_VOTE` | `true`: as the lobby opens after a game, the players vote for the next game among `server.map_vote_choices` entries of the rotation at random, on a screen of their lobby; the rotation goes on after the winner. |
-| `server.map_vote_choices` | `4` | `HALO_SERVER_MAP_VOTE_CHOICES` | The entries a map vote offers (`2` to `8`). |
+| `server.map_vote_choices` | `4` | `HALO_SERVER_MAP_VOTE_CHOICES` | How many distinct playable entries to offer (`2` to `6`). Skip the last game when enough other entries are available. |
 | `server.map_vote_seconds` | `20` | `HALO_SERVER_MAP_VOTE_SECONDS` | How long a map vote runs (`5` to `120`); it ends sooner once every player has voted. |
 | `server.master_publish_address` | `false` | `HALO_SERVER_MASTER_PUBLISH_ADDRESS` | `true`: the master servers can give this server's address to players. `false`: only their probe uses it. |
 | `discord.application_id` | the application of the project | `HALO_DISCORD_APPLICATION` | The Discord application for invites and what Discord shows you play. Empty: no Discord. |
@@ -801,8 +801,8 @@ Steam is asked once a run, without signing in, so the name shows a moment
 after the map is shown, and not at all offline or in the web build (Steam
 does not answer a web page's requests).
 
-All map families use network version 45 (camera mode 32745). Version 43
-(Build 344) and 44 can join compatible games. MCC maps require at least 44: refer to "Versions" in `NETCODE.md` and `network.advertise_version`. MCC content identity, sharing
+All map families use network version 46 (camera mode 32745). Versions 43
+through 45 can join compatible games advertised to them. MCC maps require at least 44: refer to "Versions" in `NETCODE.md` and `network.advertise_version`. MCC content identity, sharing
 consent and load-progress checks remain separate from the existing Xbox/CE paths;
 see [the network agreement](NETCODE.md#opence-network-agreement).
 
@@ -1158,9 +1158,13 @@ Important host notices, such as the message of the day, still appear in red.
 Between rounds the players talk too: at the carnage report, and in the
 game's lobby until the next round starts (the dedicated server's map vote
 and the host's SELECT MAP among its screens). The lines show at the bottom
-left of the screen, below the menus' line and left of their buttons, four
-rows at a time. T and Y type a line there, but not while you type in a
-menu's text box; Tab changes it between all the players and your team, as
+left of the screen, below the menus' line and left of their buttons. On
+the player list and map vote, four rows stay visible. Page Up and Page
+Down scroll back and forward through chat. You can also turn the wheel
+over the messages or drag them on a touchscreen. New messages leave your
+place alone until you scroll back to the bottom. Typing takes one row and
+sending or cancelling gives it back. T and Y type a line there, except while
+you type in a menu's text box. Tab changes it between all players and your team, as
 no one rides a vehicle there. At the carnage report a controller's D-pad
 Up opens the on-screen keyboard, and on Android the report's CHAT button
 brings up Android's keyboard (the lines go at the top left while you type);
@@ -1376,10 +1380,15 @@ master servers, or only the brokers.
   shows the games from the brokers. An error panel covers the list in two
   cases: internet play is off, or nothing answers (no master server and no
   broker) after 15 seconds. OK, Enter or B closes the panel.
-- In the lobby of a dedicated server, the panel at the right shows the
-  name of the server and "dedicated" on its first line. It shows "Waiting
-  for players" while the server waits for enough players
-  (`server.min_players`) to start its countdown.
+- The game lobby shows the server name and player count above the map.
+  Scroll the roster or use its page arrows to see more players. A speaker
+  appears next to players who are talking. Team games have a Switch Team
+  button. Campaign games show the difficulty, friendly fire and extra
+  enemies. Workshop maps also credit their publisher.
+- A dedicated server with map voting enabled opens the ballot after the
+  postgame scores. Select a map to vote. You can change your vote until
+  voting ends. Lobby returns to the roster, where Map Vote reopens the
+  ballot while it is running.
 
 How it operates (`src/p2p_lobby.c`):
 

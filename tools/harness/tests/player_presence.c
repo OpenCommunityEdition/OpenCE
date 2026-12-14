@@ -161,7 +161,7 @@ int main(int argc, char **argv)
 		struct network_advertised_game direct = {0};
 		struct network_join_parameters parameters = {0};
 		struct transport_address address = {0};
-		word versions[] = {43, 44, 45};
+		word versions[] = {43, 44, 45, 46};
 		for (i = 0; i < (long)NUMBEROF(versions); i++)
 		{
 			network_game_client_advertised_versions[0].version = versions[i];
@@ -176,7 +176,9 @@ int main(int argc, char **argv)
 			network_game_client_advertised_versions[0].flags = 0;
 			network_game_client_joining_with_link = TRUE;
 			network_game_client_initiate_join_game(&client, &direct, &parameters, &address);
-			CHECK(network_game_client_join_version == (45 | HALO_PORT_JOIN_FEATURES), "retry lost features");
+			CHECK(network_game_client_join_version == (versions[i] == 46 ?
+				(46 | HALO_PORT_JOIN_FEATURES | HALO_PORT_JOIN_LOBBY) : (45 | HALO_PORT_JOIN_FEATURES)),
+				"retry lost features");
 		}
 		return 0;
 	}

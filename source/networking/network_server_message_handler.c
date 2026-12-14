@@ -284,6 +284,7 @@ boolean mcc_level_name(char const *name);
 #include "mcc_load_network.h" /* port: MCC send-only loading progress */
 #include "mcc_admission.h" /* port: MCC validation before players and precaching */
 #include "mcc_ui_teams.h" /* port: port/linux/game/mcc_ui_teams.c */
+#include "network_lobby.h" /* port: port/linux/game/network_lobby.c */
 boolean network_map_vote_handles_message(word const *message, word size);
 void network_map_vote_handle_message(long machine_index, word const *message, word size, boolean from_stream);
 void map_share_handle_message(long machine_index, word const *message, word size, boolean from_stream);
@@ -1185,8 +1186,8 @@ boolean network_game_server_send_game_data_pregame(
 	return network_game_server_flush_game_data_pregame(server);
 }
 
-/* port: the remaining data on a client's reliable stream. Only a chat
-line may come through here before a round or at its carnage report. */
+/* port: before a round accept chat and lobby replies from a joined
+machine's reliable stream. At the carnage report accept only chat. */
 static void network_game_server_handle_distributed_stream(
 	struct network_game_server *server,
 	struct network_game_server_client_machine *machine,
@@ -1199,7 +1200,13 @@ static void network_game_server_handle_distributed_stream(
 	if (!network_game_server_client_machine_is_joined_to_game(server, machine))
 		return;
 	state = network_game_server_get_state(server, NULL);
-	if (state == _network_game_server_state_pregame)
+	if (network_lobby_handles_message(message, size))
+	{
+		/* port: drop a reply arriving after the lobby closes */
+		if (state != _network_game_server_state_pregame)
+			return;
+	}
+	else if (state == _network_game_server_state_pregame)
 	{
 		if (!network_chat_is_client_line(message, size, TRUE))
 			return;

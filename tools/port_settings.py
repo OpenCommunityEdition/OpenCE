@@ -1911,7 +1911,8 @@ def _server_settings() -> list:
         "Listed for everyone through the brokers, and on\\nthe master servers with your publisher key.",
     ])
     lines = _screen(base, spec, rows, ["server settings update"],
-                    ['<on event="created" run="server settings init"/>'], extra, screen_children=[
+                    ['<on event="created" run="net server defer start"/>',
+                     '<on event="created" run="server settings init"/>'], extra, screen_children=[
                         '<child widget="main_menu/new_select/scroll_up_arrow" x="572" y="79"/>',
                         '<child widget="main_menu/new_select/scroll_down_arrow" x="572" y="321"/>',
                     ])
@@ -2112,32 +2113,46 @@ def _lobby() -> list:
                      # it runs: menu_functions.c's map_vote_lobby_check. Y is
                      # the 4-way join screen's)
                      f'<on event="x" run="port map vote open" open="{base}/map_vote/map_vote_screen" branch="true"/>',
-                     '<child widget="main_menu/new_select/sel_list_desc_bkd"/>',
+                     f'<child widget="{base}/lobby_surface"/>',
                      f'<child widget="{base}/lobby_list"/>',
-                     f'<child widget="{base}/header_lobby"/>',
-                     f'<child widget="{base}/lobby_join_help"/>'])
+                     f'<child widget="{base}/header_lobby"/>'])
     lines += _header(f"{base}/header_lobby", f"{base}/header_lobby")
+    lines += _widget(f"{base}/lobby_surface", [("type", "text"), ("controller", 1), ("width", 640),
+                                               ("height", 480), ("font", "ui\\small_ui"),
+                                               ("text_flags", "no_focus_test")],
+                     ['<data input="port lobby update"/>'])
+    # (preview_screen still has the original join help and description)
     lines += _widget(f"{base}/lobby_join_help", [("type", "text"), ("controller", 1), ("left", 355), ("top", 446),
                                                  ("width", 275), ("height", 24), ("font", "ui\\small_ui"),
                                                  ("color", "#FF2896FF"), ("align", "right"), ("text_y", 5),
                                                  ("text_flags", "no_focus_test")], [])
-    # (its rows: any controller's left and right switch its own player's team,
-    # on the rows only, so that they move along the buttons)
-    rows = [f'<child widget="{base}/list_item_{index}" x="20" y="{73 + 30 * index}"/>' for index in range(11)]
+    rows = [f'<child widget="{base}/list_item_{index}" x="22" y="{118 + (61 * index + 1) // 2}"/>' for index in range(8)]
     lines += _widget(f"{base}/lobby_list", [("type", "column_list"), ("width", 640), ("height", 480),
-                                            ("flags", "pass_unhandled_to_focused_child up_down_tabs_children"),
-                                            ("description", f"{base}/lobby_desc")],
-                     ['<data input="net splitscreen prejoin players"/>', '<data input="port lobby update"/>',
-                      *rows,
-                      f'<child widget="{base}/lobby_button_bar" y="414"/>'])
-    for index in range(11):
-        lines += _widget(f"{base}/list_item_{index}",
-                         [("width", 390), ("height", 28),
-                          ("bitmap", "bitmaps/sel_list_item_bkd_top" if index == 0 else "bitmaps/sel_list_item_bkd"),
-                          ("font", "ui\\large_ui"), ("color", "#FF2896FF"), ("align", "center"), ("text_y", 3)],
-                         ['<on event="left right" run="swap player team"/>',
-                          '<child widget="main_menu/new_select/list_item_text" x="25"/>',
-                          '<child widget="main_menu/new_select/list_item_arrows"/>'])
+                                            ("flags", "pass_unhandled_to_focused_child up_down_tabs_children")],
+                     ['<data input="net splitscreen prejoin players"/>', *rows,
+                      f'<child widget="{base}/lobby_pages" x="99" y="363"/>',
+                      f'<child widget="{base}/lobby_button_team" x="410" y="335"/>',
+                      f'<child widget="{base}/lobby_button_vote" x="410" y="335"/>',
+                      f'<child widget="{base}/lobby_button_bar" x="376" y="414"/>',
+                      f'<child widget="{base}/lobby_host_bar" x="376" y="445"/>'])
+    for index in range(8):
+        lines += _widget(f"{base}/list_item_{index}", [("width", 363), ("height", 31 - index % 2)],
+                         ['<on event="left right" run="swap player team"/>'])
+    def lobby_bar(width, height):
+        return [("type", "column_list"), ("width", width), ("height", height),
+                ("flags", "pass_unhandled_to_focused_child left_right_tabs_items")]
+
+    lines += _widget(f"{base}/lobby_pages", lobby_bar(213, 32),
+                     [f'<child widget="{base}/lobby_previous"/>',
+                      f'<child widget="{base}/lobby_next" x="165"/>'])
+    for direction in ("previous", "next"):
+        lines += _widget(f"{base}/lobby_{direction}", [("width", 48), ("height", 32)],
+                         ['<on event="a" run="port lobby page"/>',
+                          '<on event="left_mouse" run="mouse emit accept event"/>'])
+    for key, run in (("team", "swap player team"), ("vote", "mouse emit x event")):
+        lines += _widget(f"{base}/lobby_button_{key}", [("width", 200), ("height", 34)],
+                         [f'<on event="a" run="{run}"/>', f'<on event="start" run="{run}"/>',
+                          '<on event="left_mouse" run="mouse emit accept event"/>'])
     lines += _widget(f"{base}/lobby_desc", [("width", 640), ("height", 480)],
                      ['<child widget="main_menu/current_profile_name"/>',
                       f'<child widget="{base}/lobby_right_item" x="22" y="2"/>'])
@@ -2158,22 +2173,17 @@ def _lobby() -> list:
     lines += _widget(f"{base}/lobby_game_data", [("type", "text"), ("controller", 1), ("left", 417), ("top", 250),
                                                  ("width", 146), ("height", 144), ("font", "ui\\small_ui"),
                                                  ("color", "#FF2896FF")], [])
-    # (its words: menu_functions.c's lobby_update. "<name> - dedicated": the
-    # game's host is a dedicated server)
-    lines += _strings(f"{base}/lobby_words", ["dedicated"])
-    lines += _widget(f"{base}/lobby_button_bar", [("type", "column_list"), ("width", 640), ("height", 28),
-                                                  ("flags", "pass_unhandled_to_focused_child left_right_tabs_items")],
-                     # (SWITCH TEAM first: hidden in a game without teams, which
-                     # moves the focus to the first shown, START NOW; at the end
-                     # it traps none)
-                     [f'<child widget="{base}/lobby_button_team" x="120" y="1"/>',
-                      f'<child widget="{base}/lobby_button_start" x="250" y="1"/>',
-                      f'<child widget="{base}/lobby_button_add" x="380" y="1"/>',
-                      f'<child widget="{base}/lobby_button_leave" x="510" y="1"/>'])
+    lines += _widget(f"{base}/lobby_button_bar", lobby_bar(262, 26),
+                     [f'<child widget="{base}/lobby_button_add" x="0" y="1"/>',
+                      f'<child widget="{base}/lobby_button_leave" x="134" y="1"/>'])
+    lines += _widget(f"{base}/lobby_host_bar", lobby_bar(262, 26),
+                     [f'<child widget="{base}/lobby_button_setup" x="0" y="1"/>',
+                      f'<child widget="{base}/lobby_button_start" x="134" y="1"/>'])
     for key, caption, handlers in (
         ("add", "ADD PLAYER", [f'<on event="a" run="port lobby add player" open="{base}/join4_screen"/>',
                                f'<on event="start" run="port lobby add player" open="{base}/join4_screen"/>']),
-        ("team", "SWITCH TEAM", ['<on event="a" run="swap player team"/>', '<on event="start" run="swap player team"/>']),
+        ("setup", "GAME SETUP", ['<on event="a" run="port lobby setup"/>',
+                                 '<on event="start" run="port lobby setup"/>']),
         ("start", "START NOW", ['<on event="a" run="net game speed start"/>',
                                 '<on event="start" run="net game speed start"/>']),
         ("leave", "LEAVE", ['<on event="a" run="mouse emit back event"/>',
@@ -2183,43 +2193,36 @@ def _lobby() -> list:
                                                        ("text", caption), ("font", "ui\\small_ui"),
                                                        ("color", "#FFFFFFFF"), ("align", "center"), ("text_y", 2)],
                          handlers + ['<on event="left_mouse" run="mouse emit accept event"/>'])
-    # a dedicated server's map vote (network_map_vote.c), as the lobby: its
-    # choices a row each (A votes), the focused one's map at the right with the
-    # time left; B (or the vote's end) goes back to the lobby
+    # Each ballot choice has its own bounds, set by the vote's data input
+    # for a two-to-five choice list or a six-choice grid.
     vote = f"{base}/map_vote"
     lines += _widget(f"{vote}/map_vote_screen", [("width", 640), ("height", 480),
                                                  ("flags", "pass_unhandled_to_focused_child"),
                                                  ("bitmap", "bitmaps/gradient")],
                      ['<on event="b" back="true"/>', '<on event="back" back="true"/>',
-                      '<child widget="main_menu/new_select/sel_list_desc_bkd"/>',
                       f'<child widget="{vote}/map_vote_list"/>',
+                      f'<child widget="{vote}/map_vote_right_item"/>',
                       f'<child widget="{vote}/map_vote_title"/>'])
     lines += _widget(f"{vote}/map_vote_title", [("type", "text"), ("controller", 1), ("left", 30), ("top", 30),
                                                 ("width", 580), ("height", 36), ("text", "VOTE FOR THE NEXT GAME"),
                                                 ("font", "ui\\large_ui"), ("color", "#FFFFFFFF"),
                                                 ("text_flags", "no_focus_test")], [])
-    vote_rows = [f'<child widget="{vote}/list_item_{index}" x="20" y="{73 + 30 * index}"/>' for index in range(8)]
+    vote_rows = [f'<child widget="{vote}/list_item_{index}"/>' for index in range(6)]
+    moves = [f'<on event="{stick}{direction}" run="port map vote move"/>'
+             for stick in ("", "stick_") for direction in ("up", "down", "left", "right")]
     lines += _widget(f"{vote}/map_vote_list", [("type", "column_list"), ("width", 640), ("height", 480),
-                                               ("flags", "pass_unhandled_to_focused_child up_down_tabs_children"),
-                                               ("description", f"{vote}/map_vote_desc")],
-                     ['<data input="port map vote update"/>', *vote_rows,
-                      f'<child widget="{vote}/map_vote_button_bar" y="414"/>'])
-    for index in range(8):
+                                               ("flags", "pass_unhandled_to_focused_child")],
+                     ['<data input="port map vote update"/>', *moves, *vote_rows,
+                      f'<child widget="{vote}/map_vote_button_lobby" x="510" y="415"/>'])
+    for index in range(6):
         lines += _widget(f"{vote}/list_item_{index}",
-                         [("width", 390), ("height", 28),
-                          ("bitmap", "bitmaps/sel_list_item_bkd_top" if index == 0 else "bitmaps/sel_list_item_bkd"),
-                          ("font", "ui\\large_ui"), ("color", "#FF2896FF"), ("align", "center"), ("text_y", 3)],
+                         [("type", "text"), ("width", 367), ("height", 70), ("font", "ui\\large_ui")],
                          ['<on event="a" run="port map vote choose"/>',
                           '<on event="start" run="port map vote choose"/>',
-                          '<on event="left_mouse" run="mouse emit accept event"/>',
-                          '<child widget="main_menu/new_select/list_item_text" x="25"/>',
-                          '<child widget="main_menu/new_select/list_item_arrows"/>'])
-    lines += _widget(f"{vote}/map_vote_desc", [("width", 640), ("height", 480)],
-                     ['<child widget="main_menu/current_profile_name"/>',
-                      f'<child widget="{base}/lobby_right_item" x="22" y="2"/>'])
-    lines += _widget(f"{vote}/map_vote_button_bar", [("type", "column_list"), ("width", 640), ("height", 28),
-                                                     ("flags", "pass_unhandled_to_focused_child left_right_tabs_items")],
-                     [f'<child widget="{vote}/map_vote_button_lobby" x="510" y="1"/>'])
+                          '<on event="left_mouse" run="mouse emit accept event"/>'])
+    lines += _widget(f"{vote}/map_vote_right_item", [("type", "text"), ("left", 400), ("top", 83),
+                                                     ("width", 220), ("height", 313), ("font", "ui\\small_ui"),
+                                                     ("text_flags", "no_focus_test")], [])
     lines += _widget(f"{vote}/map_vote_button_lobby", [("type", "text"), ("width", 128), ("height", 24),
                                                        ("bitmap", "bitmaps/text_button_background"),
                                                        ("text", "LOBBY"), ("font", "ui\\small_ui"),

@@ -1,0 +1,427 @@
+/*
+MENU_MAP_VOTE.C
+
+The dedicated server ballot. The list owns focus and click targets
+(menu_functions.c), the server owns the order, counts and result.
+*/
+
+#include "cseries.h"
+#include "menu_map_vote.h"
+#include "cutscene/cinematics.h"
+#include "menu_button_glyphs.h"
+#include "network_map_vote.h"
+#include "custom_edition_maps.h"
+#include "mcc_menu_preview.h"
+#include "bitmaps/bitmap_group.h"
+#include "bitmaps/bitmaps.h"
+#include "interface/ui_widget.h"
+#include "rasterizer/rasterizer.h"
+#include "tag_files/tag_groups.h"
+#include "text/draw_string.h"
+#include "text/unicode.h"
+
+#include <string.h>
+
+void menus_map_display_name(char const *map_name, wchar_t *text, short size);
+
+#define MENU_BLUE 0xFF2896FFUL
+
+/* ---------- shared lobby panels */
+
+struct bitmap_data *menu_panel_bitmap(char const *name, short frame)
+{
+	long tag = tag_loaded(BITMAP_GROUP_TAG, name);
+
+	return tag != NONE ? bitmap_group_get_bitmap_from_sequence(tag, 0, frame) : NULL;
+}
+
+/* The chat and button strip begins below the menu's lower blue line.
+The middle two stops follow the edge of the background bitmap. */
+void menu_panel_footer(short left, short top)
+{
+	static short const stops[] = { 410, 444, 445, 480 };
+	static pixel32 const colors[] = { 0xA6000A18, 0xB8010918, 0x9C010917, 0x6600091A };
+	short extra = (short)halo_screen_ui_offset_current();
+	short i;
+
+	for (i = 0; i < NUMBEROF(stops) - 1; i++)
+	{
+		rectangle2d strip;
+
+		set_rectangle2d(&strip, left - extra, top + stops[i], left + 640 + extra, top + stops[i + 1]);
+		draw_gradient_quad(&strip, colors[i], colors[i + 1], TRUE);
+	}
+}
+
+void menu_panel_draw(rectangle2d const *bounds)
+{
+	/* (the menu picture occupies the first 220 by 335 texels of its
+	256 by 512 frame. Stretch its middle, leaving the corners intact) */
+	static short const u[] = { 0, 12, 208, 220 };
+	static short const v[] = { 0, 12, 323, 335 };
+	short x[] = { bounds->x0, bounds->x0 + 12, bounds->x1 - 12, bounds->x1 };
+	short y[] = { bounds->y0, bounds->y0 + 12, bounds->y1 - 12, bounds->y1 };
+	struct bitmap_data *bitmap = menu_panel_bitmap("pc\\bitmaps\\sel_list_desc_bkd", 0);
+	short i, j;
+
+	if (!bitmap || x[2] < x[1] || y[2] < y[1])
+		return;
+	for (j = 0; j < 3; j++)
+	{
+		for (i = 0; i < 3; i++)
+		{
+			rectangle2d box, source;
+
+			set_rectangle2d(&box, x[i], y[j], x[i + 1], y[j + 1]);
+			set_rectangle2d(&source, u[i], v[j], u[i + 1], v[j + 1]);
+			/* (shrinking the long edges picks a lower mip and blurs
+			the two-pixel outline. Keep the straight sections 1:1) */
+			if (i == 1)
+				source.x1 = source.x0 + MIN(source.x1 - source.x0, box.x1 - box.x0);
+			if (j == 1)
+				source.y1 = source.y0 + MIN(source.y1 - source.y0, box.y1 - box.y0);
+			ui_widget_port_draw_panel_section(bitmap, &box, &source);
+		}
+	}
+}
+
+struct panel_text_state
+{
+	long font;
+	short style, justification, initial, paragraph;
+	unsigned long flags;
+	real_argb_color color;
+};
+
+static boolean panel_text_begin(struct panel_text_state *saved, boolean large, pixel32 color)
+{
+	long font = tag_loaded('font', large ? "ui\\large_ui" : "ui\\small_ui");
+	real_argb_color ink;
+
+	if (font == NONE)
+		return FALSE;
+	saved->font = draw_string_get_font();
+	draw_string_get_color(&saved->color);
+	draw_string_get_format(&saved->style, &saved->justification, &saved->flags);
+	draw_string_get_indents(&saved->initial, &saved->paragraph);
+	pixel32_to_real_argb_color(color, &ink);
+	draw_string_set_draw_mode(font, NONE, 0, 0, &ink);
+	draw_string_set_indents(0, 0);
+	return TRUE;
+}
+
+static void panel_text_end(struct panel_text_state const *saved)
+{
+	if (saved->font != NONE)
+		draw_string_set_font(saved->font);
+	draw_string_set_color(&saved->color);
+	draw_string_set_format(saved->style, saved->justification, saved->flags);
+	draw_string_set_indents(saved->initial, saved->paragraph);
+}
+
+short menu_panel_width(wchar_t const *text, boolean large, real scale)
+{
+	struct panel_text_state saved;
+	rectangle2d measure;
+	real_rectangle2d ink;
+
+	if (!text || !*text || !panel_text_begin(&saved, large, MENU_BLUE))
+		return 0;
+	set_rectangle2d(&measure, 0, 0, 4096, 1024);
+	rasterizer_unicode_string_ink_bounds(&measure, text, &ink);
+	panel_text_end(&saved);
+	return (short)((ink.x1 - ink.x0) * scale + 0.5f);
+}
+
+short menu_panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, boolean centered,
+	real scale, pixel32 color)
+{
+	struct panel_text_state saved;
+	rectangle2d measure;
+	real_rectangle2d ink;
+	real width = bounds->x1 - bounds->x0;
+	real height = bounds->y1 - bounds->y0;
+	real x, y;
+	short length, drawn = 0;
+	wchar_t line[128];
+
+	if (!text || !*text || width <= 0 || height <= 0 || !panel_text_begin(&saved, large, color))
+		return 0;
+	/* (a published map title can be longer than even a reduced line
+	will hold. Keep labels on one line and leave room for an ellipsis) */
+	for (length = 0; length < (short)NUMBEROF(line) - 4 && text[length]; length++)
+		line[length] = text[length] < L' ' ? L' ' : text[length];
+	line[length] = 0;
+	set_rectangle2d(&measure, 0, 0, 4096, 1024);
+	rasterizer_unicode_string_ink_bounds(&measure, line, &ink);
+	while (length && (ink.x1 - ink.x0) * scale * 0.72f > width)
+	{
+		length--;
+		line[length] = line[length + 1] = line[length + 2] = L'.';
+		line[length + 3] = 0;
+		rasterizer_unicode_string_ink_bounds(&measure, line, &ink);
+	}
+	if (ink.x1 > ink.x0 && ink.y1 > ink.y0)
+	{
+		scale = MIN(scale, width / (ink.x1 - ink.x0));
+		scale = MIN(scale, height / (ink.y1 - ink.y0));
+		x = bounds->x0 - ink.x0 * scale;
+		if (centered)
+			x += (width - (ink.x1 - ink.x0) * scale) * 0.5f;
+		y = (bounds->y0 + bounds->y1 - (ink.y0 + ink.y1) * scale) * 0.5f;
+		rasterizer_draw_unicode_string_scaled_offset(&measure, line, scale, x, y);
+		drawn = (short)((ink.x1 - ink.x0) * scale + 0.5f);
+	}
+	panel_text_end(&saved);
+	return drawn;
+}
+
+void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before, wchar_t const *after)
+{
+	struct panel_text_state saved;
+	real_rectangle2d prefix, suffix, capitals;
+	rectangle2d measure, icon;
+	short width, middle;
+	real gap, x, y, scale, words;
+
+	if (!panel_text_begin(&saved, FALSE, MENU_BLUE))
+		return;
+	set_rectangle2d(&measure, 0, 0, 2048, 512);
+	rasterizer_unicode_string_ink_bounds(&measure, before, &prefix);
+	rasterizer_unicode_string_ink_bounds(&measure, after, &suffix);
+	rasterizer_unicode_string_ink_bounds(&measure, L"H", &capitals);
+	words = prefix.x1 - prefix.x0 + suffix.x1 - suffix.x0;
+	width = menu_button_glyph_keyboard_active(port) ? menu_button_glyph_key_width(button) : 26;
+	middle = (short)((bounds->y0 + bounds->y1) / 2);
+	gap = *before ? 12.0f : 6.0f;
+	scale = MIN(1.0f, (bounds->x1 - bounds->x0 - width - gap) / MAX(1.0f, words));
+	x = (bounds->x0 + bounds->x1 - words * scale - width - gap) * 0.5f;
+	y = middle - (capitals.y0 + capitals.y1) * 0.5f * scale;
+	if (*before)
+	{
+		rasterizer_draw_unicode_string_scaled_offset(&measure, before, scale, x - prefix.x0 * scale, y);
+		x += (prefix.x1 - prefix.x0) * scale + 6;
+	}
+	set_rectangle2d(&icon, (short)(x + 0.5f), middle - 13, (short)(x + 0.5f) + width, middle + 13);
+	if (!menu_button_glyph_legend(button, port, &icon))
+		menu_panel_text(&icon, button == 0 ? L"A" : L"X", TRUE, TRUE, 1.0f, 0xFFFFFFFFUL);
+	rasterizer_draw_unicode_string_scaled_offset(&measure, after, scale, x + width + 6 - suffix.x0 * scale, y);
+	panel_text_end(&saved);
+}
+
+/* ---------- the ballot */
+
+void menu_map_vote_bounds(short count, short choice, rectangle2d *bounds)
+{
+	short left = 20, top, width = 367, height = 70;
+
+	if (count == 6)
+	{
+		left += (choice % 3) * 126;
+		top = 83 + (choice / 3) * 162;
+		width = 115;
+		height = 151;
+	}
+	else if (count == 5)
+	{
+		/* (the middle row takes the odd pixel to keep both margins equal) */
+		top = 83 + choice * 65 - (choice > 2);
+		height = choice == 2 ? 53 : 54;
+	}
+	else
+		top = 83 + ((4 - count) * 81 + 1) / 2 + choice * 81;
+	set_rectangle2d(bounds, left, top, left + width, top + height);
+}
+
+/* NONE is LOBBY. Up or down from there returns to the same column. */
+short menu_map_vote_move(short count, short row, short column, short dx, short dy)
+{
+	short columns = count == 6 ? 3 : 1;
+
+	if (dx)
+		return row == NONE ? NONE : (short)(row - column + (column + columns + dx) % columns);
+	if (row == NONE)
+		return dy > 0 ? column : (short)(count - columns + column);
+	row += dy * columns;
+	return row < 0 || row >= count ? NONE : row;
+}
+
+static void vote_gametype(char const *name, boolean compact, wchar_t *text)
+{
+	short i;
+
+	if (!strcmp(name, "ctf"))
+		name = compact ? "CTF" : "CAPTURE THE FLAG";
+	else if (!strcmp(name, "king") || !strcmp(name, "koth"))
+		name = compact ? "KOTH" : "KING OF THE HILL";
+	else if (!strcmp(name, "team_oddball") || !strcmp(name, "teamoddball"))
+		name = compact ? "TEAM BALL" : "TEAM ODDBALL";
+	else if (!strcmp(name, "tslayer") || !strcmp(name, "teamslayer"))
+		name = "TEAM SLAYER";
+	for (i = 0; i < NETWORK_MAP_VOTE_GAMETYPE_SIZE - 1 && name[i]; i++)
+	{
+		unsigned char c = (unsigned char)name[i];
+
+		text[i] = c == '_' ? ' ' : c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c;
+	}
+	text[i] = 0;
+}
+
+/* Use the menu's own level-picture providers. The Xbox map and campaign
+frames occupy 140 by 114 texels. A CE map supplies the entire bitmap. */
+static void menu_map_picture(char const *map_name, rectangle2d *bounds)
+{
+	long tag = tag_loaded(BITMAP_GROUP_TAG, "ui\\shell\\bitmaps\\mp_map_grafix");
+	short frame = menu_map_display_index(map_name);
+	short mcc = mcc_menu_preview_index(tag, frame);
+	boolean stretch = FALSE;
+	struct bitmap_data *bitmap = NULL;
+	rectangle2d source;
+
+	if (tag == NONE)
+		return;
+	if (mcc != NONE)
+	{
+		if (mcc_menu_preview_draw(mcc, bounds, NULL, 0xFFFFFFFFUL, NULL))
+			return;
+	}
+	else if (frame != NONE)
+	{
+		short level = custom_edition_maps_campaign_level(frame);
+
+		bitmap = custom_edition_maps_picture(tag, &frame);
+		stretch = bitmap && level == NONE;
+		if (!bitmap)
+			bitmap = bitmap_group_get_bitmap_from_sequence(tag, 0, frame);
+	}
+	if (!bitmap)
+		bitmap = bitmap_group_get_bitmap_from_sequence(tag, 0, 13);
+	set_rectangle2d(&source, 0, 0, 140, 114);
+	draw_bitmap_in_rect(bitmap, bounds, stretch ? NULL : &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
+}
+
+void menu_map_thumbnail(char const *map_name, rectangle2d const *box)
+{
+	short x = box->x0, y = box->y0, width = box->x1 - x, height = box->y1 - y;
+	rectangle2d bounds = *box;
+	pixel32 outline = 0x8556AFF3UL;
+
+	menu_map_picture(map_name, &bounds);
+	/* (the border in the map bitmap disappears on the smaller cards) */
+	set_rectangle2d(&bounds, x - 1, y - 1, x + width + 1, y);
+	draw_quad(&bounds, outline);
+	offset_rectangle2d(&bounds, 0, height + 1);
+	draw_quad(&bounds, outline);
+	set_rectangle2d(&bounds, x - 1, y, x, y + height);
+	draw_quad(&bounds, outline);
+	offset_rectangle2d(&bounds, width + 1, 0);
+	draw_quad(&bounds, outline);
+}
+
+static void vote_arrows(rectangle2d const *bounds, short middle)
+{
+	struct bitmap_data *right = menu_panel_bitmap("pc\\bitmaps\\arrow_sm_right", 0);
+	struct bitmap_data *left = menu_panel_bitmap("pc\\bitmaps\\arrow_sm_left", 0);
+	rectangle2d box, source;
+	short i;
+
+	/* Centre the visible chevron, excluding the frame's empty rows. */
+	set_rectangle2d(&source, 0, 0, 6, 11);
+	for (i = 0; i < 3; i++)
+	{
+		short inset = 7 + i * 6;
+
+		set_rectangle2d(&box, bounds->x0 + inset, middle - 6, bounds->x0 + inset + 6, middle + 6);
+		draw_bitmap_in_rect(right, &box, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
+		set_rectangle2d(&box, bounds->x1 - inset - 6, middle - 6, bounds->x1 - inset, middle + 6);
+		draw_bitmap_in_rect(left, &box, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
+	}
+}
+
+void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_status const *status,
+	short choice, boolean focused)
+{
+	wchar_t name[64], gametype[NETWORK_MAP_VOTE_GAMETYPE_SIZE], tally[16];
+	rectangle2d title, type, score, picture;
+	short x = bounds->x0, y = bounds->y0;
+	short middle = (bounds->y0 + bounds->y1) / 2;
+	boolean grid = status->count == 6;
+	boolean compact = status->count == 5;
+
+	if (!choice)
+	{
+		rectangle2d first;
+
+		menu_map_vote_bounds(status->count, 0, &first);
+		menu_panel_footer(x - first.x0, y - first.y0);
+	}
+	menu_panel_draw(bounds);
+	menus_map_display_name(status->map_names[choice], name, NUMBEROF(name));
+	vote_gametype(status->gametypes[choice], grid, gametype);
+	usnprintf(tally, NUMBEROF(tally) - 1, L"%s(%d)", status->chosen == choice ? L"*" : L"", status->votes[choice]);
+	if (grid)
+	{
+		set_rectangle2d(&picture, x + 16, y + 9, x + 99, y + 76);
+		set_rectangle2d(&title, x + 7, y + 80, x + 108, y + 100);
+		set_rectangle2d(&type, x + 7, y + 101, x + 108, y + 119);
+		set_rectangle2d(&score, x + 27, y + 121, x + 88, y + 143);
+		middle = y + 132;
+	}
+	else
+	{
+		if (compact)
+			set_rectangle2d(&picture, x + 39, y + 7, x + 88, y + 47);
+		else
+			set_rectangle2d(&picture, x + 31, y + 8, x + 98, y + 62);
+		set_rectangle2d(&title, x + 115, middle - (compact ? 22 : 25), x + 276, middle);
+		set_rectangle2d(&type, x + 115, middle + 1, x + 276, middle + 21);
+		set_rectangle2d(&score, x + 278, middle - 12, x + 340, middle + 12);
+	}
+	menu_map_thumbnail(status->map_names[choice], &picture);
+	if (focused)
+		vote_arrows(bounds, middle);
+	menu_panel_text(&title, name, TRUE, grid, grid ? 0.9f : 1.0f, MENU_BLUE);
+	menu_panel_text(&type, gametype, FALSE, grid, grid ? 0.95f : 1.0f, MENU_BLUE);
+	menu_panel_text(&score, tally, TRUE, TRUE, grid ? 0.9f : 1.0f, MENU_BLUE);
+}
+
+static void vote_line(rectangle2d const *panel, short top, wchar_t const *text, boolean large)
+{
+	rectangle2d line;
+
+	set_rectangle2d(&line, panel->x0 + 10, panel->y0 + top, panel->x1 - 10, panel->y0 + top + (large ? 26 : 20));
+	menu_panel_text(&line, text, large, TRUE, 1.0f, MENU_BLUE);
+}
+
+void menu_map_vote_details(rectangle2d const *bounds, struct network_map_vote_status const *status,
+	short choice, short port)
+{
+	wchar_t name[64], gametype[NETWORK_MAP_VOTE_GAMETYPE_SIZE], tally[48], timer[32];
+	short votes = status->votes[choice];
+	rectangle2d prompt, picture;
+	boolean change = status->chosen != NONE && status->chosen != choice;
+
+	menu_panel_draw(bounds);
+	set_rectangle2d(&picture, bounds->x0 + 40, bounds->y0 + 13, bounds->x0 + 179, bounds->y0 + 126);
+	menu_map_thumbnail(status->map_names[choice], &picture);
+	menus_map_display_name(status->map_names[choice], name, NUMBEROF(name));
+	vote_gametype(status->gametypes[choice], FALSE, gametype);
+	vote_line(bounds, 130, name, TRUE);
+	vote_line(bounds, 155, gametype, FALSE);
+	usnprintf(tally, NUMBEROF(tally) - 1, L"%d vote%s%s", votes, votes == 1 ? L"" : L"s",
+		status->winner == NONE && status->chosen == choice ? L" \x00B7 Your vote" : L"");
+	if (status->winner == NONE)
+	{
+		usnprintf(timer, NUMBEROF(timer) - 1, L"%d s left", status->seconds_left);
+		vote_line(bounds, 184, tally, FALSE);
+		vote_line(bounds, 207, timer, FALSE);
+		set_rectangle2d(&prompt, bounds->x0 + 10, bounds->y0 + 253, bounds->x1 - 10, bounds->y0 + 279);
+		menu_panel_prompt(&prompt, 0, port, L"Press", change ? L"to change vote" : L"to vote");
+	}
+	else
+	{
+		vote_line(bounds, 184, L"Next game:", FALSE);
+		vote_line(bounds, 207, name, FALSE);
+		vote_line(bounds, 256, tally, FALSE);
+	}
+}

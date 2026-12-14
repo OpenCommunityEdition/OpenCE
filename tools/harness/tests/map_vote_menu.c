@@ -1,0 +1,196 @@
+/*
+MAP_VOTE_MENU.C
+
+Run the menu against a client's successive ballot snapshots.
+*/
+
+#include "harness.h"
+#include <wchar.h>
+
+#define MAXIMUM_ROWS 16
+#define BUTTON_B 1
+#define BUTTON_X 2
+
+typedef struct { short x0, y0, x1, y1; } rectangle2d;
+
+#include "vote.h"
+
+struct widget_instance
+{
+	char const *name;
+	struct widget_instance *child, *next, *focused_child;
+	boolean visible;
+	short horizontal_offset, vertical_offset;
+	long definition_tag_index;
+	struct { struct { short selected_index; } list; } parameters;
+};
+
+static struct network_map_vote_status heard;
+static unsigned long now;
+static int opens, closes;
+static rectangle2d targets[6];
+
+static unsigned long system_milliseconds(void) { return now; }
+static boolean network_map_vote_status_get(struct network_map_vote_status *out)
+{
+	*out = heard;
+	return heard.count > 0;
+}
+static void ui_widget_port_post_button(short controller, short button)
+{
+	CHECK(!controller, "wrong controller");
+	if (button == BUTTON_X) opens++;
+	if (button == BUTTON_B) closes++;
+}
+void pc_menu_widget_set_size(long tag, short width, short height)
+{
+	CHECK(tag >= 0 && tag < 6, "overwrote the lobby button");
+	set_rectangle2d(&targets[tag], 0, 0, width, height);
+}
+
+/* Returning from the carnage report loads a new, local menu scene. */
+struct network_game { struct { boolean game_objects_loaded; } local_data; };
+static boolean menu, dedicated;
+static int stops;
+#define csmemset memset
+static void main_load_ui_scenario(boolean precache) { menu = TRUE; }
+static boolean global_network_game_client_get(void) { return TRUE; }
+static boolean global_network_game_server_get(void) { return dedicated; }
+static void game_connection_set(int type) {}
+static boolean game_time_menu_scene(void) { return menu; }
+static boolean halo_server_mode(void) { return dedicated; }
+static void game_time_end(void) { stops++; }
+
+/* A missing custom map must not borrow a stock map's thumbnail. */
+static char const *const maps[] = { "levels\\test\\one\\one", "levels\\test\\two\\two" };
+#define ui_widget_port_multiplayer_maps(out, ignored) (*(out) = maps, 2)
+#define xbox_multiplayer_map_count(count) (count)
+#define mcc_level_name(path) (!strncmp(path, "mcc_maps\\", 9))
+#define mcc_maps_find(path) (!strcmp(path, "mcc_maps\\one") ? 7 : NONE)
+#define custom_edition_level_name(path) (!strncmp(path, "custom_maps\\", 12))
+#define custom_edition_maps_display_index(path) (!strcmp(path, "custom_maps\\one") ? 0x4001 : \
+	!strcmp(path, "campaign") ? 0x3002 : NONE)
+#ifndef _WIN32
+#define _stricmp strcmp
+#endif
+
+#include "handlers.h"
+
+int main(int argc, char **argv)
+{
+	struct widget_instance list = {0}, rows[7] = {0};
+	short row, count;
+	wchar_t type[NETWORK_MAP_VOTE_GAMETYPE_SIZE];
+
+	CHECK(argc == 2, "case");
+	heard.winner = heard.chosen = NONE;
+	heard.count = NETWORK_MAP_VOTE_BALLOT_CHOICES;
+	list.child = list.focused_child = rows;
+	for (row = 0; row < 6; row++)
+	{
+		rows[row].name = "list_item_";
+		rows[row].next = &rows[row + 1];
+		rows[row].definition_tag_index = row;
+	}
+	rows[6].name = "map_vote_button_lobby";
+	rows[6].visible = TRUE;
+	if (!strcmp(argv[1], "bounds"))
+	{
+		for (count = 6; count >= 2; count--)
+		{
+			heard.count = count;
+			map_vote_update(&list);
+			for (row = 0; row < 6; row++)
+			{
+				short left = rows[row].horizontal_offset;
+				short top = rows[row].vertical_offset;
+				short columns = count == 6 ? 3 : 1;
+
+				CHECK(rows[row].visible == (row < count), "hidden choice took focus");
+				if (row >= count) continue;
+				CHECK(left >= 20 && left + targets[row].x1 <= 387, "horizontal overflow");
+				CHECK(top >= 83 && top + targets[row].y1 <= 396, "vertical overflow");
+				if (row >= columns)
+					CHECK(top - rows[row - columns].vertical_offset - targets[row - columns].y1 == 11, "vertical gap");
+				if (row % columns)
+					CHECK(left - rows[row - 1].horizontal_offset - targets[row - 1].x1 == 11, "grid gap");
+			}
+			CHECK(rows[0].vertical_offset == 479 - rows[count - 1].vertical_offset - targets[count - 1].y1 +
+				(count == 3), "list not centred");
+			CHECK(rows[6].visible, "missing lobby button");
+		}
+	}
+	else if (!strcmp(argv[1], "focus"))
+	{
+		for (count = 2; count <= 5; count++)
+		{
+			CHECK(menu_map_vote_move(count, count - 1, 0, 0, 1) == NONE, "last row to lobby");
+			CHECK(menu_map_vote_move(count, NONE, 0, 0, -1) == count - 1, "lobby to last row");
+			CHECK(menu_map_vote_move(count, 0, 0, 0, -1) == NONE, "first row to lobby");
+		}
+		for (row = 0; row < 3; row++)
+		{
+			CHECK(menu_map_vote_move(6, row, row, 0, 1) == row + 3, "wrong column");
+			CHECK(menu_map_vote_move(6, row + 3, row, 0, 1) == NONE, "lobby unreachable");
+			CHECK(menu_map_vote_move(6, NONE, row, 0, -1) == row + 3, "lost column");
+		}
+		CHECK(menu_map_vote_move(6, 3, 0, -1, 0) == 5, "left wrap");
+		CHECK(menu_map_vote_move(6, 5, 2, 1, 0) == 3, "right wrap");
+	}
+	else if (!strcmp(argv[1], "session"))
+	{
+		map_vote_lobby_check();
+		map_vote_lobby_check();
+		CHECK(opens == 1 && map_vote_open(), "same ballot opened twice");
+		heard.session++;
+		map_vote_lobby_check();
+		CHECK(opens == 2, "rejoining another server with an identical round");
+	}
+	else if (!strcmp(argv[1], "winner"))
+	{
+		heard.winner = 4;
+		map_vote_lobby_check();
+		CHECK(!opens && !map_vote_open(), "offered voting after lock");
+		map_vote_update(&list);
+		CHECK(focused_row(&list) == 4 && !closes, "winner skipped");
+		now += 3000;
+		map_vote_update(&list);
+		heard.count = 0;
+		map_vote_update(&list);
+		CHECK(closes == 1, "must return exactly once");
+	}
+	else if (!strcmp(argv[1], "gametypes"))
+	{
+		vote_gametype("ctf", FALSE, type);
+		CHECK(!wcscmp(type, L"CAPTURE THE FLAG"), "detail panel abbreviation");
+		vote_gametype("king", TRUE, type);
+		CHECK(!wcscmp(type, L"KOTH"), "grid abbreviation");
+		vote_gametype("team_slayer", FALSE, type);
+		CHECK(!wcscmp(type, L"TEAM SLAYER"), "identifier in place of name");
+	}
+	else if (!strcmp(argv[1], "pictures"))
+	{
+		CHECK(menu_map_display_index("two") == 1, "stock ballot name");
+		CHECK(menu_map_display_index("levels\\test\\one\\one") == 0, "full stock path");
+		CHECK(menu_map_display_index("campaign") == 0x3002, "campaign picture");
+		CHECK(menu_map_display_index("custom_maps\\one") == 0x4001, "custom picture");
+		CHECK(menu_map_display_index("custom_maps\\two") == NONE, "missing custom picture");
+		CHECK(menu_map_display_index("mcc_maps\\one") == MCC_MAPS_FIRST_DISPLAY_INDEX + 7, "MCC picture");
+		CHECK(menu_map_display_index("mcc_maps\\two") == NONE, "missing MCC picture");
+	}
+	else if (!strcmp(argv[1], "menu-clock"))
+	{
+		struct network_game game = {0};
+
+		network_game_reset_for_next_round(&game, FALSE);
+		CHECK(stops == 1, "left a gameplay clock running");
+		game.local_data.game_objects_loaded = TRUE;
+		network_game_reset_for_next_round(&game, TRUE);
+		CHECK(menu && stops == 1, "stopped the menu scene after loading it");
+		dedicated = TRUE;
+		network_game_reset_for_next_round(&game, FALSE);
+		CHECK(stops == 2, "changed the dedicated server's reset");
+	}
+	else CHECK(FALSE, "unknown case");
+	return 0;
+}

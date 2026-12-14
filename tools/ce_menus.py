@@ -675,6 +675,15 @@ def engine_names(source: Path, start: str, count: int) -> list:
     return re.findall(r'"([^"\\]*)"', text[:text.index("}")])[:count]
 
 
+def lobby_flag(art):
+    """The CTF redraw's flag on its own, white so each side can tint it."""
+    drawing = (MENUS / "svg/shell/bitmaps/game_type_grafix__0.svg").read_text()
+    flag = next(line for line in drawing.splitlines() if line.startswith("<path ") and 'fill="#000000"' in line)
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="22" viewBox="23 7 118 107">\n'
+           + flag.replace("#000000", "#ffffff") + "\n</svg>\n")
+    return art.port_picture("lobby/flag", [(svg, 24, 22)])
+
+
 def pause_art(art):
     lines = []
     for piece in ("left", "center", "right"):
@@ -798,6 +807,7 @@ def main() -> None:
     lines.append(art.port_picture("mods/status", port_settings.mod_status_frames(ROOT / "port/assets/icons/lucide")))
     lines.append(art.port_picture("mods/status_small",
                                   port_settings.mod_status_frames(ROOT / "port/assets/icons/lucide", 16)))
+    lines.append(lobby_flag(art))
     # (nothing: what a game map draws for a frame of ui.map's it has not,
     # menu_tags.c)
     lines.append(art.port_picture("blank", [

@@ -447,6 +447,7 @@ symbols in this file:
 #include "custom_edition_menu.h" /* port: CE-owned widget and session boundaries */
 #include "cseries.h"
 #include "game_modes.h" /* port: port/linux/game/game_modes.c */
+#include "network_lobby.h" /* port: port/linux/game/network_lobby.c */
 #include "bungie_net/common/message_header.h"
 #include "bungie_net/network/transport.h"
 #include "bungie_net/network/transport_address_constants.h"
@@ -1675,9 +1676,12 @@ static void network_game_server_check_enemy_entry(
 unsigned int network_game_server_advertised_version(
 	struct network_game_server *server)
 {
-	if (network_game_server_requires_enemy_entry(server))
-		return HALO_PORT_NETWORK_VERSION;
-	return network_version_advertised(mcc_level_name(server->game.map.name));
+	unsigned int version = network_version_advertised(mcc_level_name(server->game.map.name));
+
+	/* port: version 45 already negotiates this rule */
+	if (version < 45 && network_game_server_requires_enemy_entry(server))
+		return 45;
+	return version;
 }
 
 /* port: the server browser's listing of the game (shown only if hosted
@@ -5552,6 +5556,8 @@ static boolean network_game_server_idle_pregame_tasks(
 
 		/* send the lobby changes collected since the last settings update */
 		network_game_server_flush_game_data_pregame(server);
+		/* port: measure round trips only until the start is sent */
+		network_lobby_host_update(server->game.variant.game_engine_index == game_engine_none);
 
 		for (itr = 0; itr < MAXIMUM_NETWORK_MACHINE_COUNT; itr++)
 		{

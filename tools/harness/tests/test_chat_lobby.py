@@ -16,7 +16,8 @@ from harness import CHECK_FAILED, build, constant, enum_with, function, mutated,
 CASES = ["stream", "hears", "hears-team", "up", "switch", "down", "config"]
 CHAT = ("chat_hears", "chat_channel_from_flags", "chat_lobby_player", "chat_lobby_machine_hears", "chat_lobby_handle_up",
         "chat_lobby_handle_down", "chat_lobby_handle_config", "network_chat_handles_lobby_message",
-        "network_chat_handle_lobby_message", "network_chat_is_client_line")
+        "network_chat_handle_lobby_message", "network_chat_is_client_line", "chat_host_machine",
+        "network_chat_lobby_host_machine")
 
 # a fault in the code, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
@@ -77,6 +78,7 @@ def generated(fault=None, faulty_function=None):
         if fault and name == faulty_function:
             code = mutated(code, *fault)
         text += code + "\n"
+    text += function(read("port/linux/game/network_lobby.c"), "network_lobby_handles_message") + "\n"
     text += function(server, "network_game_server_handle_distributed_stream") + "\n"
     return (("config.inc", config), ("under_test.inc", text.replace("\r\n", "\n")))
 
@@ -106,9 +108,10 @@ def test_the_netcode_and_the_screen_use_them():
     render = read("source/render/render.c")
     assert function(render, "render_nonplayer_frame").count("network_chat_draw_screen();") == 1
     assert function(render, "render_frame_pregame").count("network_chat_draw_screen();") == 1
-    # the lobby's kinds come after every other, so a build without them drops them as kinds it does not know
+    # new lobby messages follow the lobby chat kinds, leaving their numbers unchanged
     kinds = {name: int(value) for name, value in
              re.findall(r"(_distributed_message_\w+) = (\d+)", read("port/linux/game/network_distributed.h"))}
     lobby = [kinds[name] for name in ("_distributed_message_lobby_chat_up", "_distributed_message_lobby_chat_down",
                                       "_distributed_message_lobby_chat_config")]
-    assert min(lobby) > max(value for name, value in kinds.items() if "lobby_chat" not in name)
+    assert lobby == [108, 109, 110]
+    assert min(lobby) > max(value for name, value in kinds.items() if "lobby_" not in name)

@@ -93,6 +93,7 @@ machine (their datum identifiers need not be).
 #include "mcc_load_network.h"
 #include "network_afk.h"
 #include "network_map_vote.h"
+#include "network_lobby.h"
 #include "latency_meter.h"
 #include "profile_sections.h"
 #include "server_director.h"
@@ -5054,6 +5055,7 @@ void network_distributed_new_game(
 	network_votekick_new_game();
 	network_afk_new_game();
 	network_map_vote_reset();
+	network_lobby_reset();
 }
 
 /* after each tick (game_time.c) */
@@ -6155,6 +6157,13 @@ void network_distributed_handle_message(
 	{
 		map_share_handle_message(machine_index, message, size, machine_index != NONE ?
 			distributed_handling_stream_message : !network_connection_last_read_was_unreliable());
+		return;
+	}
+	if (network_lobby_handles_message(message, size))
+	{
+		if (!distributed_handling_batch && (machine_index != NONE ?
+			distributed_handling_stream_message : !network_connection_last_read_was_unreliable()))
+			network_lobby_handle_message(machine_index, message, size);
 		return;
 	}
 	/* (a dedicated server's map vote's, in the lobby too, over the host's

@@ -782,9 +782,9 @@ static const struct config_setting config_settings[] =
 		"game of this machine's and shows none." },
 	{ "network.advertise_version", _config_integer, "0", "HALO_NET_ADVERTISE_VERSION", _environment_value,
 		_platform_all,
-		"Advertise this build's network version (0), or choose 43 or 44 for\n"
-		"older browsers that require a matching version. Version 45 players\n"
-		"can join either. MCC maps require at least 44." },
+		"Advertise this build's network version (0), or choose 43, 44 or 45\n"
+		"for older browsers. MCC maps require at least 44. Lobby pings and\n"
+		"the host's extra enemy setting require 46." },
 	{ "network.host_public", _config_boolean, "true", "HALO_NET_HOST_PUBLIC", _environment_value, _platform_all,
 		"Whether a new game of Create Game > Internet starts as PUBLIC (listed\n"
 		"in everyone's server browser: anyone can see and join it) or, false,\n"
@@ -1284,11 +1284,11 @@ static const struct config_setting config_settings[] =
 		"VEHICLE ENTRY rule in multiplayer. Changes count from the next map." },
 	{ "server.map_vote", _config_boolean, "false", "HALO_SERVER_MAP_VOTE", _environment_value, _platform_server,
 		"As the lobby opens after a game, the players vote for the next among\n"
-		"server.map_vote_choices entries of the rotation picked at random (not\n"
-		"the one just played); the rotation goes on after the winner." },
+		"server.map_vote_choices distinct entries of the rotation picked at\n"
+		"random. Skip the last game when enough other entries are available." },
 	{ "server.map_vote_choices", _config_integer, "4", "HALO_SERVER_MAP_VOTE_CHOICES", _environment_value,
 		_platform_server,
-		"The entries a map vote offers (2 to 8)." },
+		"The entries a map vote offers (2 to 6)." },
 	{ "server.map_vote_seconds", _config_integer, "20", "HALO_SERVER_MAP_VOTE_SECONDS", _environment_value,
 		_platform_server,
 		"How long a map vote runs (5 to 120 seconds); it ends sooner once every\n"

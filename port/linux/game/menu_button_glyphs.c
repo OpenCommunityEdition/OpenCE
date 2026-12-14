@@ -86,8 +86,8 @@ short menu_button_glyph_compact_key_width(short button)
     return (short)(menu_button_key_layout(button, NULL, 0, TRUE) + .999f);
 }
 
-boolean menu_button_glyph_draw(short button, short port, rectangle2d const *bounds,
-    rectangle2d const *clip, pixel32 color)
+static boolean menu_button_draw(short button, short port, rectangle2d const *bounds,
+    rectangle2d const *clip, pixel32 color, boolean styled)
 {
     struct bitmap_data *bitmap;
     struct rasterizer_dynamic_screen_geometry_parameters parameters;
@@ -97,13 +97,12 @@ boolean menu_button_glyph_draw(short button, short port, rectangle2d const *boun
     short style, i;
     boolean compact;
     real width, height, fit, x, y, art_width, art_height;
-    if (!menu_button_glyph_enabled(button, port)) return FALSE;
     width = bounds->x1 - bounds->x0; height = bounds->y1 - bounds->y0;
     if (width <= 0.0f || height <= 0.0f) return FALSE;
     /* A partially clipped slot keeps the native renderer's clipping contract. */
     if (clip && (bounds->x0 < clip->x0 || bounds->y0 < clip->y0 ||
         bounds->x1 > clip->x1 || bounds->y1 > clip->y1)) return FALSE;
-    if (keyboard_prompt_enabled(port))
+    if (styled && keyboard_prompt_enabled(port))
     {
         /* Keep the label-facing edge fixed. The original controller picture is
          * tall and narrow; key names need a wider cap with a horizontal baseline. */
@@ -114,7 +113,7 @@ boolean menu_button_glyph_draw(short button, short port, rectangle2d const *boun
         if (key_box.x0 < 0) return FALSE;
         return menu_button_key_layout(button, &key_box, color, compact) > 0.0f;
     }
-    style = (short)controller_menu_button_style(port);
+    style = styled ? (short)controller_menu_button_style(port) : 2;
     if (style < 3)
     {
         bitmap = hud_hires_button_bitmap(style, button);
@@ -147,6 +146,21 @@ boolean menu_button_glyph_draw(short button, short port, rectangle2d const *boun
     }
     rasterizer_psuedo_dynamic_screen_quad_draw(&parameters, vertices);
     return TRUE;
+}
+
+boolean menu_button_glyph_draw(short button, short port, rectangle2d const *bounds,
+    rectangle2d const *clip, pixel32 color)
+{
+    return menu_button_glyph_enabled(button, port) &&
+        menu_button_draw(button, port, bounds, clip, color, TRUE);
+}
+
+/* The lobby's inline actions have no underlying widget bitmap. Keep the
+   Xbox menu gems when the optional menu glyphs are off. */
+boolean menu_button_glyph_legend(short button, short port, rectangle2d const *bounds)
+{
+    return button >= 0 && button < 4 &&
+        menu_button_draw(button, port, bounds, NULL, 0xFFFFFFFFUL, menu_button_glyph_enabled(button, port));
 }
 
 boolean menu_button_glyph_inline(short icon, short port, rectangle2d *cursor)

@@ -320,7 +320,7 @@ in either case, and is kept as the table spells it:
 | `server.afk_kick_full_minutes` | 2 to 60 |
 | `server.coop_bsp_switch` | `majority`, `anyone` |
 | `server.coop_bsp_switch_cooldown_seconds` | 0 to 300 |
-| `server.map_vote_choices` | 2 to 8 |
+| `server.map_vote_choices` | 2 to 6 |
 | `server.map_vote_seconds` | 5 to 120 |
 | `server.chat_filter_slurs`, `server.chat_filter_swearing`, `server.chat_filter_insults` | `off`, `severe`, `strong`, `mild` |
 | `network.voice_mode` | `off`, `team_proximity`, `team_enemy_proximity`, `team_global`, `team_global_enemy_proximity` |
@@ -412,13 +412,17 @@ that cannot be saved leaves the old as it was. It
 is the host's alone: no machine needs a new build, and the network version
 does not change.
 
-`server.map_vote` (off by default) lets the players choose the next game:
-as the lobby opens after a game with players in it, the server offers
-`server.map_vote_choices` (4) entries of the rotation picked at random (not
-the one just played, nor one twice), every player's lobby opens its vote
-screen, and after `server.map_vote_seconds` (20), or once every machine has
-voted, the entry with the most votes is played next (a tie, or no vote, at
-random among them); the rotation goes on after it. `sv_map` (an entry
+`server.map_vote` (off by default) opens a ballot after the scores.
+The server picks up to `server.map_vote_choices` distinct playable entries
+at random (4 by default, 6 at most). It skips the game just played when
+there are enough other entries to fill the ballot. With fewer than two
+distinct entries the server continues without a vote. The rotation itself
+can be longer than six entries.
+
+Each machine can change its vote until every machine has voted or
+`server.map_vote_seconds` (20 by default) elapses. The entry with the
+most votes wins. The server breaks ties at random, including when nobody
+votes. The rotation goes on after the winner. `sv_map` (an entry
 interposed) and a changed rotation set the vote aside. `map_vote_started`
 and `map_vote_ended` events say each.
 

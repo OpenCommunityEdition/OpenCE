@@ -110,7 +110,10 @@ their handlers open opens.
 #include "mcc_workshop.h"
 #include "game_modes.h"
 #include "network_voice.h"
+#include "network_chat.h"
+#include "menu_lobby.h"
 #include "network_map_vote.h"
+#include "menu_map_vote.h"
 #include "text/draw_string.h"
 /* (internet play's server browser: the platform layer's) */
 #include "../src/p2p.h"
@@ -3598,7 +3601,6 @@ Xbox's networking, run by the engine's port entry points
 /* the server browser's source tab's words and arrows while another item
 has the focus (lobby_browser_source) */
 #define TAB_UNFOCUSED_ALPHA 0.45f
-#define LOBBY_ROWS 11
 #define TEXT_FIELD_LENGTH 128
 #define PLAYLIST_READ_ONLY_BIT 0x40000000UL
 /* (a key stroke's modifier, as input_xbox.c has them: shift, control) */
@@ -7274,60 +7276,40 @@ static void lobby_join_help(struct widget_instance *list)
 	text_set(help, text);
 }
 
-static void lobby_row_text(short row, wchar_t *text)
+/* The same display indices as the level list. A ballot has the scenario
+name, without the path for the game's own maps. Keep custom and MCC names
+in their own catalogues, even when the local map is missing. */
+short menu_map_display_index(char const *map_name)
 {
-	struct network_player *player = lobby_players[multiplayer.lobby_first + row];
-	struct network_game *game = network_game_client_get_game(global_network_game_client_get());
-	wchar_t name[NUMBEROF(player->name) + 1];
+	char const *const *names;
+	short count, index;
 
-	ustrncpy(name, player->name, NUMBEROF(player->name));
-	name[NUMBEROF(player->name)] = 0;
-	if (game && game->variant.universal_variant.teams)
-		usnprintf(text, ROW_TEXT_LENGTH - 1, L"%s  (%s)", name, player->team_index ? L"BLUE" : L"RED");
-	else
-		usnprintf(text, ROW_TEXT_LENGTH - 1, L"%s", name);
-	/* (this machine's players, when it has more than one: their controllers) */
-	if (lobby_local_player_count() >= 2 && (short)player->machine_index == network_game_client_get_local_machine_index())
+	if (mcc_level_name(map_name))
 	{
-		size_t length = ustrlen(text);
-
-		usnprintf(text + length, ROW_TEXT_LENGTH - 1 - length, L"  [P%d]", player->controller_index + 1);
+		index = mcc_maps_find(map_name);
+		return index == NONE ? NONE : MCC_MAPS_FIRST_DISPLAY_INDEX + index;
 	}
-	text[ROW_TEXT_LENGTH - 1] = 0;
+	index = custom_edition_maps_display_index(map_name);
+	if (index != NONE || custom_edition_level_name(map_name))
+		return index;
+	count = xbox_multiplayer_map_count(ui_widget_port_multiplayer_maps(&names, NULL));
+	for (index = 0; index < count; index++)
+	{
+		if (!_stricmp(scenario_name(names[index]), scenario_name(map_name)))
+			return index;
+	}
+	return NONE;
 }
 
 /* the lobby's panel's map: its picture and name */
 static void lobby_map_show(struct widget_instance *description, char const *map_name)
 {
-	char const *const *names;
-	short count = xbox_multiplayer_map_count(ui_widget_port_multiplayer_maps(&names, NULL)), map = 19, index;
-	short level = campaign_level_of(map_name);
+	short map = menu_map_display_index(map_name);
+	short level = custom_edition_maps_campaign_level(map);
 	struct widget_instance *widget;
-	short mcc_index = mcc_maps_find(map_name);
 
-	if (mcc_index != NONE)
-	{
-		visible_set(named(description, "lobby_map_pic", 0), TRUE);
-		visible_set(named(description, "lobby_map_name", 0), TRUE);
-		visible_set(named(description, "replay_level_right_pic", 0), FALSE);
-		visible_set(named(description, "replay_level_right_name", 0), FALSE);
-		if ((widget = named(description, "lobby_map_pic", 0)) != NULL)
-			widget->animation.current_frame_index = MCC_MAPS_FIRST_DISPLAY_INDEX + mcc_index;
-		if ((widget = named(description, "lobby_map_name", 0)) != NULL)
-			widget->parameters.text_box.string_list_index = MCC_MAPS_FIRST_DISPLAY_INDEX + mcc_index;
-		return;
-	}
-
-	/* (by the scenario's own name: a map vote's choices name only that) */
-	for (index = 0; index < count; index++)
-	{
-		if (!_stricmp(scenario_name(names[index]), scenario_name(map_name)))
-			map = index;
-	}
-	/* (a Custom Edition map's picture and name, multiplayer or campaign, by
-	its display index, if this machine has it: custom_edition_maps.c) */
-	if (custom_edition_level_name(map_name) && custom_edition_maps_display_index(map_name) != NONE)
-		map = custom_edition_maps_display_index(map_name);
+	if (map == NONE)
+		map = 19;
 	/* (a network co-op game's level: its picture and name, sp_levels' and
 	map_list's, in the place of the map's) */
 	visible_set(named(description, "lobby_map_pic", 0), level == NONE);
@@ -7346,18 +7328,7 @@ static void lobby_map_show(struct widget_instance *description, char const *map_
 		widget->parameters.text_box.string_list_index = level;
 }
 
-/* the lobby's rows' texts as last updated, and their players' machines,
-for their speaker icons (menu_functions_text_box_drawn); and when */
-static struct
-{
-	struct widget_instance *texts[LOBBY_ROWS];
-	long machines[LOBBY_ROWS];
-	short count;
-	unsigned long updated_at;
-} lobby_icons;
-
-/* the lobby's game data box as last drawn (menu_functions_text_box_drawn): the font and width a line of it is
-measured in (lobby_line_fits); NONE before it is drawn, when a line is counted against LOBBY_LINE_CHARACTERS */
+/* the publisher line in the lobby's small font */
 static struct
 {
 	long font;
@@ -7872,9 +7843,20 @@ boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d co
     return menu_button_glyph_join_draw(widget->parameters.text_box.text, controller_of(widget), &panel);
 }
 
+static boolean map_vote_draw(struct widget_instance *widget, rectangle2d const *bounds);
+static void lobby_draw(struct widget_instance *surface, rectangle2d const *bounds);
+
 void menu_functions_text_box_drawn(struct widget_instance *widget, rectangle2d const *bounds)
 {
 	short row;
+
+	if (widget->name && !strcmp(widget->name, "lobby_surface"))
+	{
+		lobby_draw(widget, bounds);
+		return;
+	}
+	if (map_vote_draw(widget, bounds))
+		return;
 
 	/* (the Steam Workshop's picture) */
 	if (widget->name && !strcmp(widget->name, "steam_picture"))
@@ -7893,57 +7875,10 @@ void menu_functions_text_box_drawn(struct widget_instance *widget, rectangle2d c
 			return;
 		}
 	}
-
-	/* (the lobby's game data: the font and width its author's line is measured in, lobby_line_fits) */
-	if (widget->name && !strcmp(widget->name, "lobby_game_data"))
-	{
-		lobby_data_box.font = draw_string_get_font();
-		lobby_data_box.width = (short)(bounds->x1 - bounds->x0);
-		return;
-	}
-	/* (as the lobby last updated them: the rows' widgets go with it) */
-	if (!lobby_icons.count || system_milliseconds() - lobby_icons.updated_at > 250)
-		return;
-	for (row = 0; row < lobby_icons.count; row++)
-	{
-		long machine_index = lobby_icons.machines[row];
-		rectangle2d icon;
-		short size;
-
-		if (lobby_icons.texts[row] != widget)
-			continue;
-		if (!network_voice_machine_speaking(machine_index) && !network_voice_machine_muted(machine_index))
-			return;
-		size = (short)MIN(14, bounds->y1 - bounds->y0);
-		icon.x1 = (short)(bounds->x1 - 4);
-		icon.y0 = (short)((bounds->y0 + bounds->y1 - size) / 2);
-		/* (the name's ink: the icon just left of it, centred on its
-		capitals) */
-		if (widget->parameters.text_box.text && widget->parameters.text_box.text[0])
-		{
-			rectangle2d text;
-			rectangle2d cursor;
-
-			draw_unicode_string_compute_bounds(bounds, widget->parameters.text_box.text, &text, &cursor);
-			if (text.x0 - size - 6 >= bounds->x0)
-				icon.x1 = (short)(text.x0 - 6);
-			icon.y0 = (short)(draw_unicode_string_capital_middle(bounds, widget->parameters.text_box.text) - size / 2);
-		}
-		icon.x0 = (short)(icon.x1 - size);
-		icon.y1 = (short)(icon.y0 + size);
-		network_voice_draw_icon(&icon, network_voice_machine_muted(machine_index), 1.0f);
-		return;
-	}
 }
 
-/* the lobby's words (tools/port_settings.py's lobby_words) */
-#define LOBBY_WORDS "pc\\main_menu\\multiplayer_type_select\\lobby\\lobby_words"
-enum
-{
-	_lobby_word_dedicated,
-};
-
 static void map_vote_lobby_check(void);
+static boolean map_vote_open(void);
 
 /* whether a line fits across the lobby's game data box, measured in its font as mods_text_fits measures (counted
 before the box is first drawn) */
@@ -7965,10 +7900,8 @@ static boolean lobby_line_fits(wchar_t const *line)
 	return MAX(text_bounds.x1, cursor.x0) - bounds.x0 <= lobby_data_box.width - MOD_TEXT_MARGIN;
 }
 
-/* the lobby panel's first line for an MCC map from the Steam Workshop, under the map's name: its author's name,
-once Steam has said (workshop_authors.c), cut short with "..." to stay one line (the box holds 7 lines, which a
-dedicated server's game already fills). The item is the one the host's game names (mcc_workshop.h), which a joiner
-still downloading the map has too; or this machine's copy's. FALSE for none */
+/* the publisher of the Workshop item named by the host, even if this
+machine is still downloading it, or of the local MCC package */
 static boolean lobby_author_line(char const map_name[128], wchar_t *line, short size)
 {
 	struct mcc_workshop_item item;
@@ -8004,139 +7937,223 @@ static boolean lobby_author_line(char const map_name[128], wchar_t *line, short 
 	}
 }
 
-/* "port lobby update" */
-static void lobby_update(struct widget_instance *list)
+static struct network_game *lobby_game(void)
 {
-	struct widget_instance *description = list->parameters.list.extended_description;
 	void *client = global_network_game_client_get();
-	struct network_game *game = client ? network_game_client_get_game(client) : NULL;
-	short state_data, state = client ? network_game_client_get_state(client, &state_data) : NONE;
-	wchar_t text[LOBBY_TEXT_LENGTH];
-	short index;
+	short state_data;
 
-	lobby_player_count = 0;
-	for (index = 0; game && state >= _client_state_pregame && index < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; index++)
-	{
-		if (network_player_is_valid(&game->players[index]))
-			lobby_players[lobby_player_count++] = &game->players[index];
-	}
-	list_scroll(list, &multiplayer.lobby_first, lobby_player_count, LOBBY_ROWS);
-	if (multiplayer.lobby_first > MAX(0, lobby_player_count - LOBBY_ROWS))
-		multiplayer.lobby_first = (short)MAX(0, lobby_player_count - LOBBY_ROWS);
-	rows_update(list, (short)MIN(lobby_player_count, LOBBY_ROWS), lobby_row_text);
-	/* (the rows' players, for their speaker icons) */
-	{
-		struct widget_instance *row = list->child;
-
-		lobby_icons.count = 0;
-		for (index = 0; row && index < MIN(lobby_player_count, LOBBY_ROWS); row = row->next, index++)
-		{
-			if (strncmp(row->name, "list_item_", 10))
-				break;
-			lobby_icons.texts[index] = named(row, "list_item_text", 0);
-			lobby_icons.machines[index] = lobby_players[multiplayer.lobby_first + index]->machine_index;
-			lobby_icons.count = (short)(index + 1);
-		}
-		lobby_icons.updated_at = system_milliseconds();
-	}
-	lobby_join_help(list);
-	map_vote_lobby_check();
-	visible_set(named(list, "lobby_button_team", 0), game && game->variant.universal_variant.teams);
-	/* (the buttons' focus, off Switch Team when it is hidden) */
-	focus_off_hidden(named(list, "lobby_button_bar", 0));
-	visible_set(named(description, "lobby_right_item", 0), game != NULL && state >= _client_state_pregame);
-	if (!game || state < _client_state_pregame)
-	{
-		profile_name_show(description);
-		return;
-	}
-	lobby_map_show(description, game->map.name);
-	{
-		short seconds = network_game_client_get_seconds_to_game_start(client);
-		char link[TEXT_FIELD_LENGTH];
-		wchar_t gametype[NUMBEROF(game->variant.human_readable_game_description) + 1];
-		/* (an OpenCE gametype's kind: game_modes.c) */
-		wchar_t const *kind = game_modes_variant_kind_name(&game->variant, &game->variant_options);
-		/* (a dedicated server's game: its name first, and it waits for
-		players while its director holds the countdown) */
-		boolean dedicated = lobby_joined_dedicated && !global_network_game_server_get();
-		wchar_t name[NUMBEROF(game->name) + ROW_TEXT_LENGTH];
-		/* (a Workshop map's author first, under the map's name, in the place of the empty line above the
-		countdown) */
-		wchar_t author[ROW_TEXT_LENGTH * 2];
-		boolean authored = lobby_author_line(game->map.name, author, NUMBEROF(author));
-
-		name[0] = 0;
-		if (dedicated)
-		{
-			wchar_t word[ROW_TEXT_LENGTH];
-
-			ustrncpy(name, game->name, NUMBEROF(game->name));
-			name[NUMBEROF(game->name)] = 0;
-			words_get(LOBBY_WORDS, _lobby_word_dedicated, word, NUMBEROF(word));
-			text_append(name, NUMBEROF(name), TICKER_SEPARATOR);
-			text_append(name, NUMBEROF(name), word);
-			text_append(name, NUMBEROF(name), L"\r\n");
-		}
-		ustrncpy(gametype, game->variant.human_readable_game_description, NUMBEROF(gametype) - 1);
-		gametype[NUMBEROF(gametype) - 1] = 0;
-		usnprintf(text, NUMBEROF(text) - 1, L"%s%s%s%s\r\n%s\r\n%d of %d players\r\n%s%s", authored ? author : L"",
-			authored ? L"\r\n" : L"", name, gametype,
-			kind ? kind : engine_names[PIN(game->variant.game_engine_index, 0, 5)], lobby_player_count,
-			game->maximum_players, authored ? L"" : L"\r\n",
-			seconds > 0 ? L"Starting in:" : game->machine_count < 2 || dedicated ? L"Waiting for players" : L"");
-		text[NUMBEROF(text) - 1] = 0;
-		if (seconds > 0)
-		{
-			size_t length = ustrlen(text);
-
-			usnprintf(text + length, NUMBEROF(text) - 1 - length, L" %d", seconds);
-		}
-		if (global_network_game_server_get() && p2p_invite_link(link, sizeof(link)))
-		{
-			size_t length = ustrlen(text);
-
-			usnprintf(text + length, NUMBEROF(text) - 1 - length, L"\r\n\r\nInvite link copied:\r\npaste it to friends");
-		}
-		text_set_length(named(description, "lobby_game_data", 0), text, LOBBY_TEXT_LENGTH);
-	}
-	profile_name_show(description);
+	return client && network_game_client_get_state(client, &state_data) >= _client_state_pregame ?
+		network_game_client_get_game(client) : NULL;
 }
 
-/* ---- a dedicated server's map vote (network_map_vote.c): the lobby opens
-its screen as a vote begins (a posted X: the lobby's X opens it again, while
-the vote runs; Y is the 4-way join screen's), the choices a row each with their votes, the focused one's
-map and the time left at the right; A votes (again, for another). Once the
-vote is over it shows the winner a moment, and goes back to the lobby */
+static void lobby_scroll(short rows)
+{
+	short last = (short)MAX(0, lobby_player_count - LOBBY_ROWS);
 
-#define MAP_VOTE_ROWS NETWORK_MAP_VOTE_MAXIMUM_CHOICES
-/* the winner shown this long before the screen goes back */
+	multiplayer.lobby_first = (short)PIN(multiplayer.lobby_first + rows, 0, last);
+}
+
+static boolean lobby_page(struct widget_instance *button)
+{
+	lobby_scroll(!strcmp(button->name, "lobby_previous") ? -LOBBY_ROWS : LOBBY_ROWS);
+	return TRUE;
+}
+
+/* The normal wheel steps the focus and stops at the bar after the last
+visible player. Move the roster itself, even when a button has the focus. */
+boolean pc_menu_lobby_scroll(struct widget_instance *screen, short x, short y, short steps)
+{
+	if (!screen || !screen->name || strcmp(screen->name, "lobby_screen") ||
+		!pc_menu_tag(screen->definition_tag_index) || lobby_player_count <= LOBBY_ROWS ||
+		x < 20 || x >= 387 || y < 83 || y >= 396)
+	{
+		return FALSE;
+	}
+	lobby_scroll((short)-steps);
+	return TRUE;
+}
+
+/* Only the roster changes order. Keep the network's slot order within
+each team and track the selected slot when a player changes sides. */
+static void lobby_refresh_players(struct widget_instance *list, struct network_game *game, boolean teams)
+{
+	static short slots[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
+	short row = focused_row(list);
+	short old = multiplayer.lobby_first + row;
+	short selected = row != NONE && old < lobby_player_count ? slots[old] : NONE;
+	short team, index;
+
+	lobby_player_count = 0;
+	if (!game)
+		return;
+	for (team = 0; team < (teams ? 2 : 1); team++)
+	{
+		for (index = 0; index < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; index++)
+		{
+			struct network_player *player = &game->players[index];
+
+			if (!network_player_is_valid(player) || (teams && (player->team_index != 0) != team))
+				continue;
+			slots[lobby_player_count] = index;
+			lobby_players[lobby_player_count++] = player;
+		}
+	}
+	if (teams && selected != NONE)
+	{
+		for (index = 0; index < lobby_player_count; index++)
+		{
+			if (slots[index] != selected || index == old)
+				continue;
+			if (index < multiplayer.lobby_first || index >= multiplayer.lobby_first + LOBBY_ROWS)
+				multiplayer.lobby_first = (short)PIN(index - row, 0, MAX(0, lobby_player_count - LOBBY_ROWS));
+			focus_row(list, index - multiplayer.lobby_first);
+			break;
+		}
+	}
+}
+
+/* "port lobby update": match each visible row to its player before the
+screen is drawn and the mouse targets collected */
+static void lobby_update(struct widget_instance *surface)
+{
+	struct network_game *game = lobby_game();
+	struct widget_instance *screen = screen_of(surface);
+	struct widget_instance *list = named(screen, "lobby_list", 0);
+	struct widget_instance *pages = named(list, "lobby_pages", 0);
+	struct widget_instance *team_button = named(list, "lobby_button_team", 0);
+	struct widget_instance *vote_button = named(list, "lobby_button_vote", 0);
+	boolean empty = !lobby_player_count;
+	struct widget_instance *row;
+	boolean campaign = game_cooperative(game);
+	boolean vote = map_vote_open();
+	short index;
+
+	if (!list)
+		return;
+	lobby_refresh_players(list, game, game && !campaign && game->variant.universal_variant.teams);
+	list_scroll(list, &multiplayer.lobby_first, lobby_player_count, LOBBY_ROWS);
+	multiplayer.lobby_first = (short)PIN(multiplayer.lobby_first, 0, MAX(0, lobby_player_count - LOBBY_ROWS));
+	for (index = 0, row = list->child; row && index < LOBBY_ROWS; index++, row = row->next)
+		row->visible = multiplayer.lobby_first + index < lobby_player_count;
+	visible_set(pages, lobby_player_count > LOBBY_ROWS);
+	if (pages && pages->visible && list->focused_child == pages && !pages->focused_child)
+		focus_row(pages, multiplayer.lobby_first ? 0 : 1);
+	visible_set(team_button, game && !campaign && !vote && game->variant.universal_variant.teams);
+	if (game && team_button && vote_button)
+	{
+		short top = menu_lobby_action_y(mcc_level_name(game->map.name), campaign) - 17;
+
+		team_button->vertical_offset = vote_button->vertical_offset = top;
+	}
+	visible_set(vote_button, vote);
+	visible_set(named(list, "lobby_host_bar", 0), global_network_game_server_get() != NULL);
+	if (empty && lobby_player_count)
+		focus_row(list, 0);
+	focus_off_hidden(list);
+	map_vote_lobby_check();
+}
+
+static void lobby_draw(struct widget_instance *surface, rectangle2d const *bounds)
+{
+	struct widget_instance *list = named(screen_of(surface), "lobby_list", 0);
+	struct widget_instance *focus;
+	struct network_game *game = lobby_game();
+	struct lobby_view view = { 0 };
+	wchar_t map[ROW_TEXT_LENGTH], difficulty[ROW_TEXT_LENGTH], publisher[ROW_TEXT_LENGTH * 2];
+
+	if (!list)
+		return;
+	view.game = game;
+	if (game)
+	{
+		view.host = global_network_game_server_get() != NULL;
+		view.players = lobby_players;
+		view.count = lobby_player_count;
+		view.first = multiplayer.lobby_first;
+		view.focused = focused_row(list);
+		view.local_machine = network_game_client_get_local_machine_index();
+		view.host_machine = view.host ? view.local_machine :
+			lobby_joined_dedicated ? NONE : network_chat_lobby_host_machine();
+		view.local_players = lobby_local_player_count();
+		view.seconds = network_game_client_get_seconds_to_game_start(global_network_game_client_get());
+		view.cooperative = game_cooperative(game);
+		view.mcc = mcc_level_name(game->map.name);
+		focus = focused_leaf(list);
+		view.voting = map_vote_open();
+		view.action_focused = focus == named(list, view.voting ? "lobby_button_vote" : "lobby_button_team", 0);
+		view.previous_focused = focus == named(list, "lobby_previous", 0);
+		view.next_focused = focus == named(list, "lobby_next", 0);
+		map_display_name(game->map.name, map);
+		view.map_name = map;
+		if (view.cooperative)
+		{
+			map_difficulty_text((short)PIN(game->difficulty, 0, 3), difficulty);
+			view.difficulty = difficulty;
+		}
+		if (view.mcc)
+		{
+			short i;
+
+			lobby_data_box.font = draw_string_get_font();
+			lobby_data_box.width = 212;
+			for (i = 0; map[i]; i++)
+				if (map[i] >= L'a' && map[i] <= L'z')
+					map[i] -= L'a' - L'A';
+			if (lobby_author_line(game->map.name, publisher, NUMBEROF(publisher)))
+			{
+				for (i = 0; publisher[i] && publisher[i] != L':'; i++)
+					if (publisher[i] >= L'a' && publisher[i] <= L'z')
+						publisher[i] -= L'a' - L'A';
+				view.publisher = publisher;
+			}
+		}
+	}
+	menu_lobby_draw(bounds, &view);
+}
+
+/* ---- a dedicated server's map vote (network_map_vote.c). B returns to
+the lobby, X re-opens an active vote, and A votes for the focused choice. */
+
 #define MAP_VOTE_WINNER_MILLISECONDS 3000
 
 static struct
 {
-	/* the vote whose screen the lobby opened, and the one it closed for */
 	short opened_round;
-	short closed_round;
-	/* when the winner was first shown (0: not yet) */
+	unsigned long session;
 	unsigned long winner_at;
-	short winner_round;
+	boolean showing_winner;
+	boolean closing;
+	short column;
+	short preview;
 	struct network_map_vote_status status;
-} map_vote_screen = { -1, -1 };
+} map_vote_screen = { NONE };
 
-/* (the lobby's update) a vote begun since: its screen opened */
+static void map_vote_begin(struct network_map_vote_status const *status)
+{
+	map_vote_screen.opened_round = status->round;
+	map_vote_screen.session = status->session;
+	map_vote_screen.showing_winner = FALSE;
+	map_vote_screen.closing = FALSE;
+	map_vote_screen.column = 0;
+}
+
+/* (the round on the wire is a byte, local to one server) */
+static boolean map_vote_new(struct network_map_vote_status const *status)
+{
+	return status->session != map_vote_screen.session || status->round != map_vote_screen.opened_round;
+}
+
 static void map_vote_lobby_check(void)
 {
 	struct network_map_vote_status status;
 
-	if (network_map_vote_status_get(&status) && status.winner == NONE && status.round != map_vote_screen.opened_round)
+	if (network_map_vote_status_get(&status) && status.winner == NONE && map_vote_new(&status))
 	{
-		map_vote_screen.opened_round = status.round;
+		map_vote_begin(&status);
 		ui_widget_port_post_button(0, BUTTON_X);
 	}
 }
 
-/* "port map vote open" (the lobby's X): only while a vote runs */
 static boolean map_vote_open(void)
 {
 	struct network_map_vote_status status;
@@ -8144,99 +8161,141 @@ static boolean map_vote_open(void)
 	return network_map_vote_status_get(&status) && status.winner == NONE;
 }
 
-/* "port map vote choose" (a row's A) */
 static boolean map_vote_choose(struct widget_instance *widget)
 {
-	if (!network_map_vote_choose(sibling_index(widget)))
+	struct network_map_vote_status status;
+
+	if (!network_map_vote_status_get(&status) || map_vote_new(&status) ||
+		!network_map_vote_choose(sibling_index(widget)))
 		return campaign_fail();
+	ui_play_audio_feedback_sound(SOUND_FORWARD);
 	return TRUE;
 }
 
-static void map_vote_row_text(short row, wchar_t *text)
+static void map_vote_focus(struct widget_instance *list, short choice)
 {
-	struct network_map_vote_status const *status = &map_vote_screen.status;
-	wchar_t map[ROW_TEXT_LENGTH];
-	wchar_t gametype[NETWORK_MAP_VOTE_GAMETYPE_SIZE];
-	short index;
-
-	map_display_name(status->map_names[row], map);
-	for (index = 0; status->gametypes[row][index] && index < NETWORK_MAP_VOTE_GAMETYPE_SIZE - 1; index++)
+	if (choice != focused_row(list))
 	{
-		char character = status->gametypes[row][index];
-
-		gametype[index] = (wchar_t)(unsigned char)(character >= 'a' && character <= 'z' ? character - 'a' + 'A' : character);
+		focus_row(list, choice);
+		ui_play_audio_feedback_sound(SOUND_CURSOR);
 	}
-	gametype[index] = 0;
-	usnprintf(text, ROW_TEXT_LENGTH - 1, L"%s%s  %s  (%d)", row == status->chosen ? L"* " : L"", map, gametype,
-		status->votes[row]);
-	text[ROW_TEXT_LENGTH - 1] = 0;
 }
 
-/* "port map vote update" */
-static void map_vote_update(struct widget_instance *list)
+static boolean map_vote_move(struct widget_instance *list, struct event_record *event)
 {
-	struct widget_instance *description = list->parameters.list.extended_description;
-	struct network_map_vote_status *status = &map_vote_screen.status;
-	wchar_t text[LOBBY_TEXT_LENGTH];
-	wchar_t name[ROW_TEXT_LENGTH];
-	short row;
-	boolean heard = network_map_vote_status_get(status);
-	unsigned long now = system_milliseconds();
+	struct network_map_vote_status const *status = &map_vote_screen.status;
+	short row = focused_row(list);
+	short dx = 0, dy = 0;
 
-	/* (no vote, or its winner shown long enough: back to the lobby, once) */
-	if (heard && status->winner != NONE && map_vote_screen.winner_round != status->round)
+	if (status->winner != NONE || !status->count)
+		return TRUE;
+	/* (event_manager.c's first event after null is left stick) */
+	if (event->type == 1)
 	{
-		map_vote_screen.winner_round = status->round;
-		map_vote_screen.winner_at = now;
-	}
-	if (!heard || (status->winner != NONE && now - map_vote_screen.winner_at >= MAP_VOTE_WINNER_MILLISECONDS))
-	{
-		if (map_vote_screen.closed_round != (heard ? status->round : map_vote_screen.opened_round))
-		{
-			map_vote_screen.closed_round = heard ? status->round : map_vote_screen.opened_round;
-			ui_widget_port_post_button(0, BUTTON_B);
-		}
-		if (!heard)
-		{
-			rows_update(list, 0, map_vote_row_text);
-			visible_set(named(description, "lobby_right_item", 0), FALSE);
-			return;
-		}
-	}
-	rows_update(list, status->count, map_vote_row_text);
-	row = focused_row(list);
-	if (status->winner != NONE)
-		row = status->winner;
-	else if (row == NONE || row >= status->count)
-		row = status->chosen != NONE ? status->chosen : 0;
-	visible_set(named(description, "lobby_right_item", 0), TRUE);
-	lobby_map_show(description, status->map_names[row]);
-	if (status->winner != NONE)
-	{
-		map_display_name(status->map_names[status->winner], name);
-		usnprintf(text, NUMBEROF(text) - 1, L"Next game:\r\n%s\r\n%d vote%s", name, status->votes[status->winner],
-			status->votes[status->winner] == 1 ? L"" : L"s");
+		if (event->data.stick.y == SHORT_MIN || event->data.stick.y == SHORT_MAX)
+			dy = event->data.stick.y < 0 ? 1 : -1;
+		else
+			dx = event->data.stick.x < 0 ? -1 : 1;
 	}
 	else
 	{
-		wchar_t gametype[NETWORK_MAP_VOTE_GAMETYPE_SIZE];
-		short index;
-
-		for (index = 0; status->gametypes[row][index] && index < NETWORK_MAP_VOTE_GAMETYPE_SIZE - 1; index++)
+		switch (event->data.button.index)
 		{
-			char character = status->gametypes[row][index];
-
-			gametype[index] = (wchar_t)(unsigned char)(character >= 'a' && character <= 'z' ? character - 'a' + 'A' :
-				character);
+		case _gamepad_binary_button_dpad_up: dy = -1; break;
+		case _gamepad_binary_button_dpad_down: dy = 1; break;
+		case _gamepad_binary_button_dpad_left: dx = -1; break;
+		case _gamepad_binary_button_dpad_right: dx = 1; break;
+		default: return FALSE;
 		}
-		gametype[index] = 0;
-		usnprintf(text, NUMBEROF(text) - 1, L"%s\r\n%d vote%s\r\n\r\n%d s left\r\n\r\n%s", gametype,
-			status->votes[row], status->votes[row] == 1 ? L"" : L"s", status->seconds_left,
-			status->chosen == NONE ? L"A: vote" : row == status->chosen ? L"Your vote" : L"A: change vote");
 	}
-	text[NUMBEROF(text) - 1] = 0;
-	text_set_length(named(description, "lobby_game_data", 0), text, LOBBY_TEXT_LENGTH);
-	profile_name_show(description);
+	if (row != NONE)
+		map_vote_screen.column = status->count == 6 ? row % 3 : 0;
+	map_vote_focus(list, menu_map_vote_move(status->count, row, map_vote_screen.column, dx, dy));
+	return TRUE;
+}
+
+/* (the wheel follows server order even in the grid, stopping at the ends) */
+boolean pc_menu_map_vote_scroll(struct widget_instance *widget, long steps)
+{
+	struct widget_instance *list;
+	struct network_map_vote_status const *status = &map_vote_screen.status;
+	short row;
+
+	if (!widget->name || strcmp(widget->name, "map_vote_screen"))
+		return FALSE;
+	list = named(widget, "map_vote_list", 0);
+	if (list && status->count && status->winner == NONE)
+	{
+		row = focused_row(list);
+		if (row != NONE)
+			map_vote_focus(list, (short)PIN(row - PIN(steps, -4, 4), 0, status->count - 1));
+	}
+	return TRUE;
+}
+
+void pc_menu_widget_set_size(long tag, short width, short height);
+
+static void map_vote_update(struct widget_instance *list)
+{
+	struct network_map_vote_status *status = &map_vote_screen.status;
+	struct widget_instance *item = list->child;
+	boolean heard = network_map_vote_status_get(status);
+	unsigned long now = system_milliseconds();
+	short row;
+
+	if (heard && map_vote_new(status))
+		map_vote_begin(status);
+	if (heard && status->winner != NONE && !map_vote_screen.showing_winner)
+	{
+		map_vote_screen.showing_winner = TRUE;
+		map_vote_screen.winner_at = now;
+	}
+	if ((!heard || (status->winner != NONE && now - map_vote_screen.winner_at >= MAP_VOTE_WINNER_MILLISECONDS)) &&
+		!map_vote_screen.closing)
+	{
+		map_vote_screen.closing = TRUE;
+		ui_widget_port_post_button(0, BUTTON_B);
+	}
+	for (row = 0; item && row < NETWORK_MAP_VOTE_BALLOT_CHOICES; row++, item = item->next)
+	{
+		rectangle2d bounds;
+
+		item->visible = row < status->count;
+		if (!item->visible)
+			continue;
+		menu_map_vote_bounds(status->count, row, &bounds);
+		item->horizontal_offset = bounds.x0;
+		item->vertical_offset = bounds.y0;
+		pc_menu_widget_set_size(item->definition_tag_index, bounds.x1 - bounds.x0, bounds.y1 - bounds.y0);
+	}
+	row = focused_row(list);
+	if (heard && (row >= status->count || status->winner != NONE))
+	{
+		row = status->winner != NONE ? status->winner : 0;
+		focus_row(list, row);
+	}
+	map_vote_screen.preview = row != NONE ? row : status->chosen != NONE ? status->chosen : 0;
+}
+
+static boolean map_vote_draw(struct widget_instance *widget, rectangle2d const *bounds)
+{
+	struct network_map_vote_status const *status = &map_vote_screen.status;
+
+	if (widget->name && !strcmp(widget->name, "map_vote_right_item"))
+	{
+		if (map_vote_screen.preview < status->count)
+			menu_map_vote_details(bounds, status, map_vote_screen.preview, controller_of(widget));
+		return TRUE;
+	}
+	if (widget->parent && widget->parent->name && !strcmp(widget->parent->name, "map_vote_list"))
+	{
+		short row = sibling_index(widget);
+
+		if (row < status->count)
+			menu_map_vote_choice(bounds, status, row, widget == widget->parent->focused_child);
+		return TRUE;
+	}
+	return FALSE;
 }
 
 /* ---- an in-progress game's lobby, before joining it: what its
@@ -9920,7 +9979,16 @@ boolean pc_menu_event_function_invoke(
 		}
 		else if (!strcmp(name, "ss start game"))
 		{
-			return server_start();
+			if (!server_start())
+				return FALSE;
+			/* (Game Setup opened from a lobby returns to it, without
+			pushing another lobby on the same stack) */
+			if (ui_widget_port_previous_screen(widget, tag_loaded('DeLa', LOBBY_NAME)))
+			{
+				ui_widget_port_go_back(widget);
+				*widget_deleted = TRUE;
+			}
+			return TRUE;
 		}
 		else if (!strcmp(name, "single prev cl item activated"))
 		{
@@ -10002,13 +10070,36 @@ boolean pc_menu_event_function_invoke(
 		{
 			return lobby_join_reset();
 		}
+		else if (!strcmp(name, "port lobby page"))
+			return lobby_page(widget);
+		else if (!strcmp(name, "port lobby setup"))
+		{
+			struct network_game *game = lobby_game();
+
+			if (!game || !global_network_game_server_get() || controller > 0)
+				return FALSE;
+			ustrncpy(multiplayer.game_name, game->name, NUMBEROF(multiplayer.game_name) - 1);
+			multiplayer.game_name[NUMBEROF(multiplayer.game_name) - 1] = 0;
+			gametype_setup_end();
+			return ui_widget_port_open(widget, SERVER_SETUP_NAME, widget_deleted);
+		}
 		else if (!strcmp(name, "port map vote open"))
 		{
-			return map_vote_open();
+			struct widget_instance *team = named(widget, "lobby_button_team", 0);
+
+			if (map_vote_open())
+				return TRUE;
+			if (team && team->visible)
+				ui_widget_port_dispatch_event(team, BUTTON_A, controller, widget_deleted);
+			return FALSE;
 		}
 		else if (!strcmp(name, "port map vote choose"))
 		{
 			return map_vote_choose(widget);
+		}
+		else if (!strcmp(name, "port map vote move"))
+		{
+			return map_vote_move(widget, event);
 		}
 		else if (!strcmp(name, "port lobby add player"))
 		{

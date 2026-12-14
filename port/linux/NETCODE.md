@@ -268,16 +268,19 @@ A client does not join a host of a version outside it: it shows a message
 box that says which of the two is newer, with both versions ("update the
 game" or "ask the host to update"), and stays in the list of games.
 
-Hosts default to version 45. They set bit 3 of the advertisement flags
-even when advertising 43 or 44 for older browsers. Only to such a host
-does a client send 45 with optional feature bits in the join version word
-(bit 14 for UTF-8 chat, bit 15 for enemy vehicle entry). A plain version
-offers neither. A host checks the version before recording the features
-for that connection. Older hosts still receive their advertised version.
-The message sizes and the MCC minimum of 44 stay the same.
+Hosts default to version 46. They set bit 3 of the advertisement flags
+even when advertising 43, 44 or 45 for older browsers. Clients send
+optional feature bits in the join version word only to hosts setting
+this flag. A host advertising 43 through 45 with the flag gets a 45
+join with bit 14 for UTF-8 chat and bit 15 for enemy vehicle entry. A
+host advertising 46 with the flag can also accept bit 13 for lobby
+status on a 46 join. A plain version offers no features. A host checks
+the version before recording the features for that connection. Older
+hosts without the flag still receive their advertised version. The MCC
+minimum remains 44.
 
 Enemy vehicle entry requires bit 15. While enabled, the host advertises
-45 and refuses machines without the bit. Each round starts by applying
+at least 45 and refuses machines without the bit. Each round starts by applying
 the dedicated server override and removing incompatible machines before
 sending settings. Late joiners are checked against those same settings.
 Disabling the rule restores the configured advertisement for the next game.
@@ -531,6 +534,20 @@ Chat lines use UTF-8 in their existing 64-byte field starting with version 45.
 The host sets bit 3 in its chat settings when it accepts UTF-8. Until
 then a client sends ASCII. A host sends UTF-8 only to machines that
 offered it on joining. Others receive ASCII for the same channels.
+
+Version 46 adds two messages on reliable streams during pregame. Once
+a second the host sends `_distributed_message_lobby_status` (111) to
+machines that asked for it. It carries the host's clock sample, round
+trips in milliseconds indexed by machine (including NONE for unknown),
+and the co-op extra enemies setting for display. The client echoes the
+sample in `_distributed_message_lobby_reply` (112). The host accepts
+one reply to the current sample on the joined machine's connection.
+Clients discard stale readings after three seconds. Earlier versions
+can still play, without this exchange.
+
+Map voting retains its eight-slot status packet. The server offers at
+most six choices. Clients stay in the lobby if an older server offers
+seven or eight, so that no choice is displayed under the wrong index.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the

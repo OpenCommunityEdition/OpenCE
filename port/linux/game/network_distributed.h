@@ -190,6 +190,9 @@ enum
 	_distributed_message_lobby_chat_up = 108,
 	_distributed_message_lobby_chat_down = 109,
 	_distributed_message_lobby_chat_config = 110,
+	/* lobby roster latency and the host's co-op settings (network_lobby.c) */
+	_distributed_message_lobby_status = 111,
+	_distributed_message_lobby_reply = 112,
 
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };

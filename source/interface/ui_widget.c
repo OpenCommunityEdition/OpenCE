@@ -670,6 +670,7 @@ struct widget_instance;
 #include "networking/network_server_manager.h"
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 #include "touch_postgame.h" /* port: port/linux/game/touch_postgame.c */
+#include "network_chat.h" /* port: port/linux/game/network_chat.c */
 #include "rasterizer/rasterizer.h"
 #include "saved games/player_profile.h"
 #include "saved games/playlist_profile.h"
@@ -1705,13 +1706,15 @@ static __inline real compute_offset_coordinate(
 		1.0);
 }
 
-void draw_bitmap_in_rect(
+/* port: the PC lobby panels use nine sections of one bitmap. The game's
+ordinary bitmap rectangles specify only the size, always from (0,0). */
+static void draw_bitmap_rectangle(
 	struct bitmap_data *bitmap,
 	rectangle2d *rect,
 	rectangle2d *bitmap_rect,
 	rectangle2d *clip_rect,
 	pixel32 argb,
-	struct rasterizer_dynamic_screen_geometry_parameters *multitexture_params,
+	boolean use_source_origin,
 	boolean no_plasma)
 {
 	if (bitmap && rect)
@@ -1799,6 +1802,12 @@ void draw_bitmap_in_rect(
 				(vertex_index % 3) ? texture_width : 0.0f;
 			vertices[vertex_index].texture_coordinates.y =
 				(vertex_index > 1) ? texture_height : 0.0f;
+			/* port: keep the border widths and corner radii when a panel resizes */
+			if (use_source_origin)
+			{
+				vertices[vertex_index].texture_coordinates.x += bitmap_rect->x0 / bitmap_width;
+				vertices[vertex_index].texture_coordinates.y += bitmap_rect->y0 / bitmap_height;
+			}
 			vertices[vertex_index].position = points[vertex_index];
 		}
 
@@ -1872,6 +1881,33 @@ void draw_bitmap_in_rect(
 	}
 
 	return;
+}
+
+/* port: keep the original drawing contract for the game's callers */
+void draw_bitmap_in_rect(
+	struct bitmap_data *bitmap,
+	rectangle2d *rect,
+	rectangle2d *bitmap_rect,
+	rectangle2d *clip_rect,
+	pixel32 argb,
+	struct rasterizer_dynamic_screen_geometry_parameters *multitexture_params,
+	boolean no_plasma)
+{
+	draw_bitmap_rectangle(bitmap, rect, bitmap_rect, clip_rect, argb, FALSE, no_plasma);
+}
+
+/* port: a section of the lobby's plasma panel */
+void ui_widget_port_draw_panel_section(
+	struct bitmap_data *bitmap,
+	rectangle2d *bounds,
+	rectangle2d *source)
+{
+	real_argb_color saved = ui_plasma_effect_color;
+
+	/* (the same nifty effect as the original description widget) */
+	set_ui_plasma_effect_color(0.0f, 0.05f, 0.05f, 0.05f);
+	draw_bitmap_rectangle(bitmap, bounds, source, NULL, 0xFFFFFFFFUL, TRUE, FALSE);
+	ui_plasma_effect_color = saved;
 }
 
 void ui_widgets_set_fade_value(
@@ -4145,6 +4181,16 @@ short ui_widget_port_list_index(
 }
 
 /* port: back to the screen before, for the menus' functions */
+/* port: Server Setup may have opened from Create Game or from the
+running lobby, whose stack entry it should return to after applying */
+boolean ui_widget_port_previous_screen(struct widget_instance *widget, long tag)
+{
+	short index = widget->local_player_index == NONE ? 0 : widget->local_player_index;
+	struct widget_stack_node *top = widget_globals.widget_stack[index];
+
+	return top && tag != NONE && top->data.previous_widget_tag == tag;
+}
+
 void ui_widget_port_go_back(
 	struct widget_instance *widget)
 {
@@ -6091,6 +6137,10 @@ enum ui_mouse_target_kind
 
 /* port: menu_functions.c: pages the gametype list; FALSE if it cannot go that way */
 boolean pc_menu_gametype_scroll(short direction);
+/* port: menu_functions.c scrolls the roster without tabbing onto a button */
+boolean pc_menu_lobby_scroll(struct widget_instance *screen, short x, short y, short steps);
+/* port: menu_functions.c walks the ballot in order, including its grid */
+boolean pc_menu_map_vote_scroll(struct widget_instance *widget, long steps);
 /* port: port/linux/game/menu_functions.c */
 struct widget_instance *pc_menu_setup_scroll_target(struct widget_instance *arrow);
 
@@ -6402,6 +6452,14 @@ static short ui_mouse_key_button(
 	return NONE;
 }
 
+/* port: nested lists group the lobby buttons and the roster's page arrows */
+static boolean widget_instance_is_lobby_bar(
+	struct widget_instance *widget)
+{
+	return widget->type == _ui_widget_type_column_list && widget->parent && widget->parent->name &&
+		!strcmp(widget->parent->name, "lobby_list") && pc_menu_tag(widget->definition_tag_index);
+}
+
 /* whether the d-pad moves the focus to a widget: an item of a column list,
 or a child its parent tabs through */
 static boolean ui_mouse_widget_is_item(
@@ -6412,6 +6470,9 @@ static boolean ui_mouse_widget_is_item(
 	long index;
 
 	if (!parent || parent->type == _ui_widget_type_spinner_list)
+		return FALSE;
+	/* port: a click between the buttons must not press the last one focused */
+	if (widget_instance_is_lobby_bar(widget))
 		return FALSE;
 	index = ui_mouse_child_index(widget);
 	if (index == NONE || !widget_instance_can_receive_events(widget))
@@ -7213,6 +7274,23 @@ static struct widget_instance *ui_mouse_menu(
 	return NULL;
 }
 
+/* port: the map vote has only one button to the right of the chat */
+short ui_widget_lobby_chat_right(void)
+{
+	struct widget_instance *screen;
+
+	if (!widget_globals.initialized || widget_globals.initialization_thread)
+		return 0;
+	screen = ui_mouse_menu();
+	if (!screen || !screen->name || !pc_menu_tag(screen->definition_tag_index))
+		return 0;
+	if (!strcmp(screen->name, "lobby_screen"))
+		return 365;
+	if (!strcmp(screen->name, "map_vote_screen"))
+		return 472;
+	return 0;
+}
+
 static boolean ui_mouse_menus_active(
 	void)
 {
@@ -7398,6 +7476,25 @@ static void ui_widgets_process_mouse(
 	/* the virtual keyboard takes the pointer's clicks itself; a click that
 	closes it (Done) is not also a click on the menu behind */
 	keyboard_active = virtual_keyboard_active();
+	/* port: a drag scrolls the list it began in, even after the finger
+	has left the chat or lifted (touch_menu.c retains the down point) */
+	if (pointer_active && !keyboard_active && pointer.wheel_steps)
+	{
+		short x = pointer.touch ? pointer.down_x : pointer.x;
+		short y = pointer.touch ? pointer.down_y : pointer.y;
+		struct widget_instance *screen = ui_mouse_menu();
+
+		if (network_chat_lobby_scroll(x, y, pointer.wheel_steps))
+			pointer.wheel_steps = 0;
+		else if (pc_menu_lobby_scroll(screen, x, y, pointer.wheel_steps))
+		{
+			/* port: keep the focused row still at either end (list_scroll) */
+			ui_mouse_focused_last = TRUE;
+			pointer.wheel_steps = 0;
+		}
+		else if (screen && pc_menu_map_vote_scroll(screen, pointer.wheel_steps))
+			pointer.wheel_steps = 0;
+	}
 	if (pointer_active && keyboard_active && pointer.left_clicks)
 	{
 		long hit;
@@ -7685,6 +7782,14 @@ static void widget_instance_render_recursive(
 	the unknown level's frame for a map without one
 	(port/linux/game/custom_edition_maps.c) */
 	frame_index = widget->animation.current_frame_index;
+	/* port: only the active lobby row receives list updates. Draw the
+	remembered button of an inactive row with its unselected frame. */
+	if (widget->parent && widget_instance_is_lobby_bar(widget->parent) &&
+		widget->parent->parent->focused_child != widget->parent)
+	{
+		frame_index = 0;
+		use_nifty_plasma_fx = FALSE;
+	}
 	/* port: MCC display indices never enter the CE provider. A failed MCC
 	 * preview retains the existing unknown frame in every menu style. */
 	mcc_picture_index = mcc_menu_preview_index(definition->background_bitmap.index, frame_index);

@@ -15,7 +15,9 @@ vote screen (menu_functions.c) and the netcode's lobby messages
 
 enum
 {
+	/* keep the packet's eight slots for clients of earlier versions */
 	NETWORK_MAP_VOTE_MAXIMUM_CHOICES = 8,
+	NETWORK_MAP_VOTE_BALLOT_CHOICES = 6,
 	/* a choice's map (its own name: bloodgulch) and gametype, ASCII, with
 	their ends */
 	NETWORK_MAP_VOTE_MAP_SIZE = 32,
@@ -27,6 +29,8 @@ enum
 /* the vote, as this machine last heard it (the host: as it counts it) */
 struct network_map_vote_status
 {
+	/* local only: two servers can start with the same round */
+	unsigned long session;
 	/* which vote (each new one's is one more) */
 	short round;
 	short count;

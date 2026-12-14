@@ -383,6 +383,8 @@ symbols in this file:
 #include "main/main.h"
 #include "memory/data.h"
 #include "networking/network_client_manager.h"
+#include "network_lobby.h" /* port: port/linux/game/network_lobby.c */
+#include "network_map_vote.h" /* port: port/linux/game/network_map_vote.c */
 #include "mcc_load_network.h" /* port: bounded MCC conversion wait */
 #include "networking/network_client_message_handler.h"
 #include "networking/network_connection.h"
@@ -941,6 +943,9 @@ void network_game_client_dispose(
 	if (client)
 	{
 		network_game_client_reset_settings_staging(); /* port: discard partial old-host settings */
+		/* port: another host may start at the same vote round */
+		network_map_vote_reset();
+		network_lobby_reset();
 		mcc_identity_disconnect(); /* port: discard the MCC session's local binding */
 		if (client->connection)
 			network_connection_delete(client->connection);
@@ -977,6 +982,15 @@ long unstrip_player_index(
 	}
 
 	return result;
+}
+
+/* port: only answer lobby probes on a connection that requested them */
+boolean network_game_client_lobby_status_enabled(void)
+{
+	struct network_game_client *client = global_network_game_client_get();
+
+	return client && client->state == _network_game_client_state_pregame &&
+		(network_game_client_join_version & HALO_PORT_JOIN_LOBBY) != 0;
 }
 
 short network_game_client_get_state(
@@ -2175,8 +2189,12 @@ boolean network_game_client_initiate_join_game(
 
 		network_game_client_join_version = advertised && advertised < HALO_PORT_NETWORK_VERSION &&
 			HALO_PORT_NETWORK_VERSION_PLAYS(advertised, FALSE) ? advertised : HALO_PORT_NETWORK_VERSION;
-		if (extensions)
-			network_game_client_join_version = HALO_PORT_NETWORK_VERSION | HALO_PORT_JOIN_FEATURES;
+		/* port: a version 45 host can advertise 43 or 44. It expects
+		extensions on 45 and rejects any newer join word. */
+		if (extensions && network_game_client_join_version >= 46)
+			network_game_client_join_version = HALO_PORT_NETWORK_VERSION | HALO_PORT_JOIN_FEATURES | HALO_PORT_JOIN_LOBBY;
+		else if (extensions)
+			network_game_client_join_version = 45 | HALO_PORT_JOIN_FEATURES;
 	}
 
 	success = network_connection_connect(client->connection, address, 0);

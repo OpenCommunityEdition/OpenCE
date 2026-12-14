@@ -1,4 +1,4 @@
-/* MCC owns its decoded pictures and a bounded four-entry texture cache.
+/* MCC owns its decoded pictures and a texture cache sized for a full ballot.
  * Failed reads are cached too; rescanning and menu unload discard both. */
 #include "cseries.h"
 #include "bitmaps/bitmap_group.h"
@@ -7,6 +7,7 @@
 #include "tag_files/tag_groups.h"
 #include "mcc_maps.h"
 #include "mcc_menu_preview.h"
+#include "network_map_vote.h"
 #include "../src/mcc_preview_image.h"
 #include <stdlib.h>
 #include <string.h>
@@ -15,7 +16,7 @@ static struct preview_entry {
     char level[64];
     struct bitmap_data *bitmap;
     short width, height;
-} previews[4];
+} previews[NETWORK_MAP_VOTE_BALLOT_CHOICES];
 static unsigned next_preview;
 
 void mcc_menu_preview_clear(void)
