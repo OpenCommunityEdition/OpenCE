@@ -7285,7 +7285,8 @@ short ui_widget_lobby_chat_right(void)
 	if (!screen || !screen->name || !pc_menu_tag(screen->definition_tag_index))
 		return 0;
 	if (!strcmp(screen->name, "lobby_screen"))
-		return 365;
+		/* port: clear the client's three buttons or the host's two columns */
+		return global_network_game_server_get() ? 365 : 231;
 	if (!strcmp(screen->name, "map_vote_screen"))
 		return 472;
 	return 0;

@@ -15,7 +15,7 @@ def generated(fault=None):
     config = enum_with(read("port/linux/game/network_chat.h"), "_chat_channel_everyone,") + "\n"
     config += enum_with(chat, "_chat_color_red,") + "\n"
     for name in ("CHAT_MAXIMUM_LINES", "CHAT_LINE_ROWS", "CHAT_NAME_SIZE", "CHAT_TEXT_SIZE", "CHAT_LOBBY_LEFT",
-                 "CHAT_LOBBY_TOP", "CHAT_SCREEN_HEIGHT", "CHAT_CARET_MILLISECONDS", "CHAT_LINE_MILLISECONDS",
+                 "CHAT_LOBBY_TOP", "CHAT_LOBBY_BOTTOM", "CHAT_SCREEN_HEIGHT", "CHAT_CARET_MILLISECONDS", "CHAT_LINE_MILLISECONDS",
                  "CHAT_FADE_MILLISECONDS", "CHAT_LINES_SHOWN_SCREEN", "CHAT_LOBBY_ROW_HEIGHT", "CHAT_SCREEN_BOTTOM"):
         config += f"#define {name} {constant(chat, name)}\n"
     for name in ("chat_line", "chat_layout"):

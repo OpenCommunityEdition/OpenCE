@@ -136,6 +136,7 @@ struct network_game_client {
 };
 static struct { word version; byte flags; } network_game_client_advertised_versions[2];
 static boolean network_game_client_joining_with_link;
+static boolean network_game_client_join_dedicated;
 static word network_game_client_join_version;
 #define MAXIMUM_NETWORK_ADVERTISED_GAMES 2
 #include "../../../port/linux/include/halo_port_limits.h"
@@ -165,14 +166,17 @@ int main(int argc, char **argv)
 		for (i = 0; i < (long)NUMBEROF(versions); i++)
 		{
 			network_game_client_advertised_versions[0].version = versions[i];
+			network_game_client_advertised_versions[0].flags = HALO_PORT_ADVERTISED_DEDICATED_FLAG;
 			network_game_client_joining_with_link = FALSE;
 			network_game_client_initiate_join_game(&client, &client.available_games[0], &parameters, &address);
 			network_game_client_joining_with_link = TRUE;
 			network_game_client_initiate_join_game(&client, &direct, &parameters, &address);
 			CHECK(network_game_client_join_version == versions[i], "retry lost advertised version");
+			CHECK(network_game_client_joined_dedicated(), "retry lost server type");
 			network_game_client_advertised_versions[0].flags = HALO_PORT_ADVERTISED_CAPABILITIES_FLAG;
 			network_game_client_joining_with_link = FALSE;
 			network_game_client_initiate_join_game(&client, &client.available_games[0], &parameters, &address);
+			CHECK(!network_game_client_joined_dedicated(), "carried dedicated flag to another game");
 			network_game_client_advertised_versions[0].flags = 0;
 			network_game_client_joining_with_link = TRUE;
 			network_game_client_initiate_join_game(&client, &direct, &parameters, &address);

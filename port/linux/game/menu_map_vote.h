@@ -20,6 +20,7 @@ void menu_map_thumbnail(char const *map_name, rectangle2d const *bounds);
 short menu_panel_width(wchar_t const *text, boolean large, real scale);
 short menu_panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, boolean centered,
 	real scale, pixel32 color);
+void menu_panel_server_text(rectangle2d const *bounds, wchar_t const *text, boolean large, real scale, pixel32 color);
 void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before, wchar_t const *after);
 
 void menu_map_vote_bounds(short count, short choice, rectangle2d *bounds);

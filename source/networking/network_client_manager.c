@@ -837,6 +837,9 @@ when it is older and this build plays with it (a host of a build before
 the range takes only its own), else this build's
 (network_game_client_initiate_join_game) */
 static word network_game_client_join_version = HALO_PORT_NETWORK_VERSION;
+/* port: keep the advertisement's dedicated flag for the lobby, including
+joins made without opening the browser. A link retry keeps the same game. */
+static boolean network_game_client_join_dedicated;
 
 /* each advertised game's host's network version and netcode, and the game's
 kind (game_modes_kind), by its place in the client's available_games
@@ -982,6 +985,12 @@ long unstrip_player_index(
 	}
 
 	return result;
+}
+
+/* port: the joined game's lobby has no player acting as the host */
+boolean network_game_client_joined_dedicated(void)
+{
+	return network_game_client_join_dedicated;
 }
 
 /* port: only answer lobby probes on a connection that requested them */
@@ -2176,11 +2185,15 @@ boolean network_game_client_initiate_join_game(
 		/* port: our own local host has no advertisement. */
 		boolean extensions = global_network_game_server_get() != NULL;
 
+		/* port: a local game has no advertisement */
+		network_game_client_join_dedicated = FALSE;
 		for (game_index = 0; game_index < MAXIMUM_NETWORK_ADVERTISED_GAMES; game_index++)
 		{
 			if (game == &client->available_games[game_index])
 			{
 				advertised = network_game_client_advertised_versions[game_index].version;
+				/* port: remember this before the search results expire */
+				network_game_client_join_dedicated = network_game_client_advertised_game_dedicated(client, game);
 				extensions = (network_game_client_advertised_versions[game_index].flags &
 					HALO_PORT_ADVERTISED_CAPABILITIES_FLAG) != 0;
 				break;

@@ -28,12 +28,13 @@ def layout(fault=None):
             function(read("port/linux/game/menu_functions.c"), "lobby_refresh_players"),
             lobby[lobby.index("#define LOBBY_BLUE "):lobby.index("static rectangle2d lobby_box")]]
     code += [function(lobby, name) for name in ("lobby_box", "lobby_row_bounds", "lobby_cell",
-                                               "lobby_ping", "lobby_row", "lobby_campaign_title", "lobby_map")]
+                                               "lobby_ping", "lobby_row", "lobby_setting", "lobby_campaign_title",
+                                               "lobby_map", "lobby_start_status")]
     source = "\n".join(code)
     return build("lobby_layout", (("layout.h", mutated(source, *fault) if fault else source),))
 
 
-@pytest.mark.parametrize("case", ["roster", "team", "campaign", "ffa", "order"])
+@pytest.mark.parametrize("case", ["roster", "team", "campaign", "ffa", "order", "status"])
 def test_lobby_layout(case):
     status, output = run(layout(), case)
     assert status == 0, output
@@ -42,8 +43,23 @@ def test_lobby_layout(case):
 @pytest.mark.parametrize(("case", "fault"), [
     ("roster", ("height - 10", "height - 12")),
     ("order", ("(player->team_index != 0) != team", "(player->team_index == 0) != team")),
-    ("team", ("title = 210;", "title = 190;")),
+    ("team", ("title = 208;", "title = 190;")),
+    ("status", ("view->seconds > 0", "view->seconds > 10")),
 ])
 def test_lobby_layout_negative_control(case, fault):
     status, output = run(layout(fault), case)
     assert status == CHECK_FAILED, output
+
+
+def test_lobby_client_controls():
+    xml = ET.fromstring(read("port/assets/menus/ce/main_menu.multiplayer_type_select.lobby.xml"))
+    widgets = {widget.get("name").split("/")[-1]: widget for widget in xml.findall("widget")}
+    names = ["lobby_button_add", "lobby_button_start", "lobby_button_leave"]
+    bar = widgets["lobby_client_bar"]
+    children = bar.findall("child")
+    assert [item.get("widget").split("/")[-1] for item in children] == names
+    assert [int(item.get("x")) for item in children] == [0, 134, 268]
+    assert all(int(widgets[name].get("width")) == 128 for name in names)
+    start = widgets["lobby_button_start"]
+    for event in ("a", "start"):
+        assert start.find(f"on[@event='{event}']").get("run") == "net game speed start"

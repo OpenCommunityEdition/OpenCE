@@ -3673,6 +3673,7 @@ boolean ui_widget_port_open(struct widget_instance *widget, char const *name, bo
 boolean network_game_client_advertised_game_in_progress(void *client, struct advertised_game *game);
 byte network_game_client_advertised_game_kind(void *client, struct advertised_game *game);
 boolean network_game_client_advertised_game_dedicated(void *client, struct advertised_game *game);
+boolean network_game_client_joined_dedicated(void);
 void network_game_client_tell_version(unsigned int theirs, boolean distributed);
 boolean ui_widget_port_join(struct widget_instance *widget, void *advertised_game, char const *lobby_name,
 	unsigned long direct_address, boolean *widget_deleted);
@@ -8023,6 +8024,7 @@ static void lobby_update(struct widget_instance *surface)
 	struct widget_instance *team_button = named(list, "lobby_button_team", 0);
 	struct widget_instance *vote_button = named(list, "lobby_button_vote", 0);
 	boolean empty = !lobby_player_count;
+	boolean host = global_network_game_server_get() != NULL;
 	struct widget_instance *row;
 	boolean campaign = game_cooperative(game);
 	boolean vote = map_vote_open();
@@ -8046,7 +8048,9 @@ static void lobby_update(struct widget_instance *surface)
 		team_button->vertical_offset = vote_button->vertical_offset = top;
 	}
 	visible_set(vote_button, vote);
-	visible_set(named(list, "lobby_host_bar", 0), global_network_game_server_get() != NULL);
+	visible_set(named(list, "lobby_client_bar", 0), !host);
+	visible_set(named(list, "lobby_button_bar", 0), host);
+	visible_set(named(list, "lobby_host_bar", 0), host);
 	if (empty && lobby_player_count)
 		focus_row(list, 0);
 	focus_off_hidden(list);
@@ -8067,13 +8071,14 @@ static void lobby_draw(struct widget_instance *surface, rectangle2d const *bound
 	if (game)
 	{
 		view.host = global_network_game_server_get() != NULL;
+		view.dedicated = !view.host && (lobby_joined_dedicated || network_game_client_joined_dedicated());
 		view.players = lobby_players;
 		view.count = lobby_player_count;
 		view.first = multiplayer.lobby_first;
 		view.focused = focused_row(list);
 		view.local_machine = network_game_client_get_local_machine_index();
 		view.host_machine = view.host ? view.local_machine :
-			lobby_joined_dedicated ? NONE : network_chat_lobby_host_machine();
+			view.dedicated ? NONE : network_chat_lobby_host_machine();
 		view.local_players = lobby_local_player_count();
 		view.seconds = network_game_client_get_seconds_to_game_start(global_network_game_client_get());
 		view.cooperative = game_cooperative(game);
@@ -8100,12 +8105,7 @@ static void lobby_draw(struct widget_instance *surface, rectangle2d const *bound
 				if (map[i] >= L'a' && map[i] <= L'z')
 					map[i] -= L'a' - L'A';
 			if (lobby_author_line(game->map.name, publisher, NUMBEROF(publisher)))
-			{
-				for (i = 0; publisher[i] && publisher[i] != L':'; i++)
-					if (publisher[i] >= L'a' && publisher[i] <= L'z')
-						publisher[i] -= L'a' - L'A';
-				view.publisher = publisher;
-			}
+				view.publisher = publisher + ustrlen(L"Publisher: ");
 		}
 	}
 	menu_lobby_draw(bounds, &view);

@@ -244,6 +244,7 @@ enum
 	CHAT_LINES_SHOWN_SCREEN = 4,
 	CHAT_LOBBY_LEFT = 20,
 	CHAT_LOBBY_TOP = 410,
+	CHAT_LOBBY_BOTTOM = 474,
 	CHAT_LOBBY_ROW_HEIGHT = 15,
 };
 
@@ -4062,7 +4063,7 @@ static void chat_history_draw_scrollbar(short right)
 
 		thumb.x0 = right + 2;
 		thumb.x1 = right + 4;
-		thumb.y1 = CHAT_SCREEN_BOTTOM - offset - (CHAT_LINES_SHOWN_SCREEN - chat_history.shown) * CHAT_LOBBY_ROW_HEIGHT;
+		thumb.y1 = CHAT_LOBBY_BOTTOM - offset - (CHAT_LINES_SHOWN_SCREEN - chat_history.shown) * CHAT_LOBBY_ROW_HEIGHT;
 		thumb.y0 = thumb.y1 - size;
 		draw_quad(&thumb, 0xFF398ED6);
 	}
@@ -4454,10 +4455,15 @@ void network_chat_draw_screen(
 	window.y1 = CHAT_SCREEN_HEIGHT;
 	if (lobby_right)
 	{
-		real scale = (real)CHAT_LOBBY_ROW_HEIGHT / line_height;
+		real scale;
+
+		/* Keep the four baselines fifteen units apart. The small menu
+		font has two units of leading that the lobby's rows don't need. */
+		line_height = MAX(1, line_height - 2);
+		scale = (real)CHAT_LOBBY_ROW_HEIGHT / line_height;
 
 		chat_draw_lines(font_index, window, CHAT_SCREEN_HEIGHT, NONE, typing, TRUE, FALSE,
-			CHAT_LOBBY_LEFT, lobby_right, CHAT_SCREEN_BOTTOM, CHAT_LINES_SHOWN_SCREEN, scale, line_height);
+			CHAT_LOBBY_LEFT, lobby_right, CHAT_LOBBY_BOTTOM, CHAT_LINES_SHOWN_SCREEN, scale, line_height);
 		chat_history_draw_scrollbar(lobby_right);
 		return;
 	}

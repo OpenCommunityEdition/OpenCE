@@ -133,8 +133,29 @@ short menu_panel_width(wchar_t const *text, boolean large, real scale)
 	return (short)((ink.x1 - ink.x0) * scale + 0.5f);
 }
 
-short menu_panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, boolean centered,
-	real scale, pixel32 color)
+/* The server and population sit directly over the moving sky. Spread the
+shadow around the letters and give it a darker edge one unit below. */
+static void server_text_shadow(rectangle2d const *measure, wchar_t const *text, real scale, real x, real y)
+{
+	static short const offsets[][2] = {
+		{ -2, 0 }, { 2, 0 }, { 0, -2 }, { 0, 2 },
+		{ -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }
+	};
+	real_argb_color shadow = { 0.24f, 0.0f, 0.0f, 0.0f };
+	short i;
+
+	rasterizer_text_set_shadow_color(0x00000001);
+	draw_string_set_color(&shadow);
+	for (i = 0; i < NUMBEROF(offsets); i++)
+		rasterizer_draw_unicode_string_scaled_offset(measure, text, scale, x + offsets[i][0], y + offsets[i][1]);
+	shadow.alpha = 0.85f;
+	draw_string_set_color(&shadow);
+	rasterizer_draw_unicode_string_scaled_offset(measure, text, scale, x, y + 1.0f);
+	rasterizer_text_set_shadow_color(0);
+}
+
+static short panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, boolean centered,
+	real scale, pixel32 color, boolean server)
 {
 	struct panel_text_state saved;
 	rectangle2d measure;
@@ -169,11 +190,31 @@ short menu_panel_text(rectangle2d const *bounds, wchar_t const *text, boolean la
 		if (centered)
 			x += (width - (ink.x1 - ink.x0) * scale) * 0.5f;
 		y = (bounds->y0 + bounds->y1 - (ink.y0 + ink.y1) * scale) * 0.5f;
+		if (server)
+		{
+			real_argb_color ink_color;
+
+			x = bounds->x1 - ink.x1 * scale;
+			draw_string_get_color(&ink_color);
+			server_text_shadow(&measure, line, scale, x, y);
+			draw_string_set_color(&ink_color);
+		}
 		rasterizer_draw_unicode_string_scaled_offset(&measure, line, scale, x, y);
 		drawn = (short)((ink.x1 - ink.x0) * scale + 0.5f);
 	}
 	panel_text_end(&saved);
 	return drawn;
+}
+
+short menu_panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, boolean centered,
+	real scale, pixel32 color)
+{
+	return panel_text(bounds, text, large, centered, scale, color, FALSE);
+}
+
+void menu_panel_server_text(rectangle2d const *bounds, wchar_t const *text, boolean large, real scale, pixel32 color)
+{
+	panel_text(bounds, text, large, FALSE, scale, color, TRUE);
 }
 
 void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before, wchar_t const *after)
@@ -193,19 +234,19 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 	words = prefix.x1 - prefix.x0 + suffix.x1 - suffix.x0;
 	width = menu_button_glyph_keyboard_active(port) ? menu_button_glyph_key_width(button) : 26;
 	middle = (short)((bounds->y0 + bounds->y1) / 2);
-	gap = *before ? 12.0f : 6.0f;
+	gap = *before ? 10.0f : 5.0f;
 	scale = MIN(1.0f, (bounds->x1 - bounds->x0 - width - gap) / MAX(1.0f, words));
 	x = (bounds->x0 + bounds->x1 - words * scale - width - gap) * 0.5f;
-	y = middle - (capitals.y0 + capitals.y1) * 0.5f * scale;
+	y = middle - 1.0f - (capitals.y0 + capitals.y1) * 0.5f * scale;
 	if (*before)
 	{
 		rasterizer_draw_unicode_string_scaled_offset(&measure, before, scale, x - prefix.x0 * scale, y);
-		x += (prefix.x1 - prefix.x0) * scale + 6;
+		x += (prefix.x1 - prefix.x0) * scale + 5;
 	}
 	set_rectangle2d(&icon, (short)(x + 0.5f), middle - 13, (short)(x + 0.5f) + width, middle + 13);
 	if (!menu_button_glyph_legend(button, port, &icon))
 		menu_panel_text(&icon, button == 0 ? L"A" : L"X", TRUE, TRUE, 1.0f, 0xFFFFFFFFUL);
-	rasterizer_draw_unicode_string_scaled_offset(&measure, after, scale, x + width + 6 - suffix.x0 * scale, y);
+	rasterizer_draw_unicode_string_scaled_offset(&measure, after, scale, x + width + 5 - suffix.x0 * scale, y);
 	panel_text_end(&saved);
 }
 
@@ -329,7 +370,7 @@ static void vote_arrows(rectangle2d const *bounds, short middle)
 	set_rectangle2d(&source, 0, 0, 6, 11);
 	for (i = 0; i < 3; i++)
 	{
-		short inset = 7 + i * 6;
+		short inset = (bounds->x1 - bounds->x0 == 115 ? 7 : 8) + i * 6;
 
 		set_rectangle2d(&box, bounds->x0 + inset, middle - 6, bounds->x0 + inset + 6, middle + 6);
 		draw_bitmap_in_rect(right, &box, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
@@ -362,10 +403,10 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 	if (grid)
 	{
 		set_rectangle2d(&picture, x + 16, y + 9, x + 99, y + 76);
-		set_rectangle2d(&title, x + 7, y + 80, x + 108, y + 100);
-		set_rectangle2d(&type, x + 7, y + 101, x + 108, y + 119);
-		set_rectangle2d(&score, x + 27, y + 121, x + 88, y + 143);
-		middle = y + 132;
+		set_rectangle2d(&title, x + 7, y + 79, x + 108, y + 99);
+		set_rectangle2d(&type, x + 7, y + 100, x + 108, y + 118);
+		set_rectangle2d(&score, x + 27, y + 120, x + 88, y + 142);
+		middle = y + 131;
 	}
 	else
 	{
@@ -373,16 +414,16 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 			set_rectangle2d(&picture, x + 39, y + 7, x + 88, y + 47);
 		else
 			set_rectangle2d(&picture, x + 31, y + 8, x + 98, y + 62);
-		set_rectangle2d(&title, x + 115, middle - (compact ? 22 : 25), x + 276, middle);
-		set_rectangle2d(&type, x + 115, middle + 1, x + 276, middle + 21);
+		set_rectangle2d(&title, x + 116, middle - (compact ? 22 : 27), x + 276, middle);
+		set_rectangle2d(&type, x + 115, middle, x + 276, middle + (compact ? 20 : 22));
 		set_rectangle2d(&score, x + 278, middle - 12, x + 340, middle + 12);
 	}
 	menu_map_thumbnail(status->map_names[choice], &picture);
 	if (focused)
 		vote_arrows(bounds, middle);
-	menu_panel_text(&title, name, TRUE, grid, grid ? 0.9f : 1.0f, MENU_BLUE);
+	menu_panel_text(&title, name, TRUE, grid, grid ? 0.86f : 1.0f, MENU_BLUE);
 	menu_panel_text(&type, gametype, FALSE, grid, grid ? 0.95f : 1.0f, MENU_BLUE);
-	menu_panel_text(&score, tally, TRUE, TRUE, grid ? 0.9f : 1.0f, MENU_BLUE);
+	menu_panel_text(&score, tally, TRUE, TRUE, 1.0f, MENU_BLUE);
 }
 
 static void vote_line(rectangle2d const *panel, short top, wchar_t const *text, boolean large)
@@ -390,7 +431,7 @@ static void vote_line(rectangle2d const *panel, short top, wchar_t const *text, 
 	rectangle2d line;
 
 	set_rectangle2d(&line, panel->x0 + 10, panel->y0 + top, panel->x1 - 10, panel->y0 + top + (large ? 26 : 20));
-	menu_panel_text(&line, text, large, TRUE, 1.0f, MENU_BLUE);
+	menu_panel_text(&line, text, large, TRUE, large ? 0.98f : 1.0f, MENU_BLUE);
 }
 
 void menu_map_vote_details(rectangle2d const *bounds, struct network_map_vote_status const *status,
@@ -406,7 +447,7 @@ void menu_map_vote_details(rectangle2d const *bounds, struct network_map_vote_st
 	menu_map_thumbnail(status->map_names[choice], &picture);
 	menus_map_display_name(status->map_names[choice], name, NUMBEROF(name));
 	vote_gametype(status->gametypes[choice], FALSE, gametype);
-	vote_line(bounds, 130, name, TRUE);
+	vote_line(bounds, 128, name, TRUE);
 	vote_line(bounds, 155, gametype, FALSE);
 	usnprintf(tally, NUMBEROF(tally) - 1, L"%d vote%s%s", votes, votes == 1 ? L"" : L"s",
 		status->winner == NONE && status->chosen == choice ? L" \x00B7 Your vote" : L"");

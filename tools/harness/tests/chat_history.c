@@ -66,6 +66,8 @@ static unsigned long now;
 static unsigned long system_milliseconds(void) { return now; }
 static char page[5];
 static boolean indicator;
+static boolean hosting = TRUE;
+#define global_network_game_server_get() (hosting ? &screen : NULL)
 
 static void draw_quad(rectangle2d const *thumb, unsigned long color)
 {
@@ -157,12 +159,16 @@ int main(int argc, char **argv)
 		CHECK(!network_chat_lobby_scroll(20, 409, 1), "wheel over player list");
 		CHECK(!network_chat_lobby_scroll(390, 425, 1), "wheel over Add Player");
 		CHECK(network_chat_lobby_scroll(20, 410, 1), "lobby");
+		hosting = FALSE;
+		CHECK(network_chat_lobby_scroll(234, 445, 1), "client scrollbar");
+		CHECK(!network_chat_lobby_scroll(242, 425, 1), "client Add Player");
+		CHECK(!network_chat_lobby_scroll(376, 425, 1), "client Start Now");
 		screen.name = "map_vote_screen";
 		CHECK(network_chat_lobby_scroll(390, 425, 1), "wider ballot chat");
 		CHECK(!network_chat_lobby_scroll(510, 425, 1), "wheel over Lobby");
 		screen.name = "join4_screen";
 		CHECK(!network_chat_lobby_scroll(20, 410, 1), "other screen");
-		CHECK(chat_history.steps == 2, "wheel routed to both chat and list");
+		CHECK(chat_history.steps == 3, "expected one step each over host, client and ballot chat");
 	}
 	else CASE("roster")
 	{

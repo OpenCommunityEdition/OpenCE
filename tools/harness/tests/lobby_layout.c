@@ -19,6 +19,7 @@ typedef struct { short x0, y0, x1, y1; } rectangle2d;
 struct network_player { short machine_index, controller_index, team_index; wchar_t name[16]; };
 #define HALO_PORT_MAXIMUM_NETWORK_PLAYERS 128
 #define LOBBY_ROWS 8
+#define MIN(a,b) ((a) < (b) ? (a) : (b))
 #define MAX(a,b) ((a) > (b) ? (a) : (b))
 #define PIN(x,a,b) ((x) < (a) ? (a) : (x) > (b) ? (b) : (x))
 struct network_game { struct { char name[128]; } map; struct network_player players[128]; };
@@ -32,6 +33,8 @@ static boolean network_player_is_valid(struct network_player *player) { return p
 struct bitmap_data { int unused; };
 
 static rectangle2d expected, preview;
+static int credit_left, credit_right;
+static wchar_t status[64];
 static int arrows, speaker, flag, texts, publisher, title, last;
 
 static void set_rectangle2d(rectangle2d *r, short x, short y, short right, short bottom)
@@ -102,13 +105,33 @@ static short menu_panel_width(wchar_t const *s, boolean big, real scale) { retur
 static void lobby_text(rectangle2d const *s, short left, short right, short middle, wchar_t const *line,
 	boolean big, boolean centered, real scale, pixel32 color)
 {
-	CHECK(centered && left + right == 1020, "off-centre match details");
+	if (middle == 458 || middle == 52)
+	{
+		CHECK(!status[0] && centered, "duplicate or uncentred status");
+		CHECK(middle != 458 || left + right == 880, "off-centre client footer");
+		wcsncpy(status, line, NUMBEROF(status) - 1);
+		return;
+	}
+	if (!wcscmp(line, L"Sage"))
+	{
+		CHECK(!centered && left > credit_right, "publisher overlaps caption");
+		CHECK(ABS(credit_left + right - 1020) <= 1, "off-centre publisher");
+		CHECK(last == middle + 7, "value on different line");
+		publisher++;
+		return;
+	}
 	CHECK(middle - 7 > last, "title, preview or publisher overlap");
 	last = middle + 7;
-	if (!wcscmp(line, L"PUBLISHER: Sage"))
-		publisher++;
+	if (!wcscmp(line, L"PUBLISHER:"))
+	{
+		credit_left = left;
+		credit_right = right;
+	}
 	else
+	{
+		CHECK(centered && left + right == 1020, "off-centre match details");
 		title++;
+	}
 }
 
 #include "layout.h"
@@ -149,6 +172,26 @@ int main(int argc, char **argv)
 	short i;
 
 	view.game = &game;
+	if (!strcmp(argv[1], "status"))
+	{
+		view.seconds = NONE;
+		lobby_start_status(&screen, &view);
+		CHECK(!wcscmp(status, L"Waiting for host"), "player-hosted lobby");
+		status[0] = 0;
+		view.dedicated = TRUE;
+		lobby_start_status(&screen, &view);
+		CHECK(!wcscmp(status, L"Waiting for players"), "dedicated lobby");
+		status[0] = 0;
+		view.seconds = 6;
+		lobby_start_status(&screen, &view);
+		CHECK(!wcscmp(status, L"STARTING IN 6"), "server countdown");
+		status[0] = 0;
+		view.seconds = NONE;
+		view.voting = TRUE;
+		lobby_start_status(&screen, &view);
+		CHECK(!status[0], "waiting while voting");
+		return 0;
+	}
 	if (!strcmp(argv[1], "order"))
 	{
 		player_order(&game);
@@ -171,7 +214,7 @@ int main(int argc, char **argv)
 	}
 	view.cooperative = !strcmp(argv[1], "campaign");
 	view.map_name = L"THE SILENT CARTOGRAPHER: EVOLVED";
-	view.publisher = L"PUBLISHER: Sage";
+	view.publisher = L"Sage";
 	for (i = 0; i < 2; i++)
 	{
 		publisher = title = 0;

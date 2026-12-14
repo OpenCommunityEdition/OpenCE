@@ -2133,6 +2133,7 @@ def _lobby() -> list:
                       f'<child widget="{base}/lobby_pages" x="99" y="363"/>',
                       f'<child widget="{base}/lobby_button_team" x="410" y="335"/>',
                       f'<child widget="{base}/lobby_button_vote" x="410" y="335"/>',
+                      f'<child widget="{base}/lobby_client_bar" x="242" y="414"/>',
                       f'<child widget="{base}/lobby_button_bar" x="376" y="414"/>',
                       f'<child widget="{base}/lobby_host_bar" x="376" y="445"/>'])
     for index in range(8):
@@ -2173,6 +2174,10 @@ def _lobby() -> list:
     lines += _widget(f"{base}/lobby_game_data", [("type", "text"), ("controller", 1), ("left", 417), ("top", 250),
                                                  ("width", 146), ("height", 144), ("font", "ui\\small_ui"),
                                                  ("color", "#FF2896FF")], [])
+    lines += _widget(f"{base}/lobby_client_bar", lobby_bar(396, 26),
+                     [f'<child widget="{base}/lobby_button_add" x="0" y="1"/>',
+                      f'<child widget="{base}/lobby_button_start" x="134" y="1"/>',
+                      f'<child widget="{base}/lobby_button_leave" x="268" y="1"/>'])
     lines += _widget(f"{base}/lobby_button_bar", lobby_bar(262, 26),
                      [f'<child widget="{base}/lobby_button_add" x="0" y="1"/>',
                       f'<child widget="{base}/lobby_button_leave" x="134" y="1"/>'])

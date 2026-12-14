@@ -21,7 +21,7 @@ struct lobby_view
 	short count, first, focused;
 	short local_machine, host_machine, local_players;
 	short seconds;
-	boolean host, cooperative, mcc, voting, action_focused;
+	boolean host, dedicated, cooperative, mcc, voting, action_focused;
 	boolean previous_focused, next_focused;
 	wchar_t const *map_name;
 	wchar_t const *publisher;

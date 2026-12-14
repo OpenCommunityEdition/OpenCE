@@ -51,6 +51,8 @@ void network_game_client_keep_alive(
 	struct network_game_client *client);
 /* port: the lobby's status messages on this connection */
 boolean network_game_client_lobby_status_enabled(void);
+/* port: whether the joined game advertised a dedicated server */
+boolean network_game_client_joined_dedicated(void);
 short network_game_client_get_state(
 	struct network_game_client *client,
 	short *state_data);
