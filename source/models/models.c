@@ -978,7 +978,8 @@ unsigned long model_flag_team_flags(long definition_index, struct _object_datum 
 	return 0;
 }
 
-void render_model(
+/* port: wrapped by render_model in forge_hooks.c */
+void orig_render_model(
 	long model_index,
 	real level_of_detail_pixels,
 	real_matrix4x3 const *node_matrices,

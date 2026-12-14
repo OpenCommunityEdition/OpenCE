@@ -169,6 +169,9 @@ char player_name_character_ascii(wchar_t character);
 boolean player_name_clean(wchar_t *name, long count);
 short players_port_local_player_count(void);
 
+#define pc_menu_event_function_invoke orig_pc_menu_event_function_invoke
+#define pc_menu_game_data_function_invoke orig_pc_menu_game_data_function_invoke
+
 boolean pc_menu_tag(long tag_index);
 boolean pc_menu_event_function_invoke(struct widget_instance *widget, struct event_record *event,
 	long function_index, boolean *widget_deleted);
@@ -784,6 +787,114 @@ static void text_set_length(struct widget_instance *text_box, wchar_t const *tex
 static void text_set(struct widget_instance *text_box, wchar_t const *text)
 {
 	text_set_length(text_box, text, ROW_TEXT_LENGTH);
+}
+
+/* ---------- GAMEMODE selection screen (Standard, Forge) */
+
+static void profile_name_show(struct widget_instance *description);
+static int s_selected_gamemode = 0; /* 0 = Standard, 1 = Forge */
+static short s_focused_gamemode = 0;
+
+static void gamemode_menu_init(struct widget_instance *list)
+{
+	if (!list)
+		return;
+
+	if (list->name && !strcmp(list->name, "forge_menu_select_list"))
+	{
+		list->focused_child = named(list, "forge_item_single_player", 0);
+		return;
+	}
+
+	s_focused_gamemode = (short)(s_selected_gamemode == 1 ? 1 : 0);
+	list->focused_child = (s_selected_gamemode == 1 && named(list, "gm_forge_item", 0)) ?
+		named(list, "gm_forge_item", 0) :
+		named(list, "gm_standard_item", 0);
+}
+
+static void gamemode_menu_update(struct widget_instance *list)
+{
+	struct widget_instance *desc = list ? list->parameters.list.extended_description : NULL;
+
+	if (!list)
+		return;
+
+	if (list->name && !strcmp(list->name, "forge_menu_select_list"))
+	{
+		if (desc)
+		{
+			struct widget_instance *pic = named(desc, "gamemode_options_pic", 0);
+			struct widget_instance *txt = named(desc, "gamemode_options_txt", 0);
+			char const *fc = (list->focused_child && list->focused_child->name) ? list->focused_child->name : "";
+
+			if (pic)
+				pic->animation.current_frame_index = 1;
+			if (txt)
+			{
+				text_set_length(
+					txt,
+					!strcmp(fc, "forge_item_edit_maps") ?
+						L"SAVED FORGE MAPS\r\nBROWSE & LOAD SAVED\r\nFORGE & CUSTOM MAPS" :
+						L"SINGLE PLAYER FORGE\r\nEDIT STOCK, CUSTOM OR\r\nFORGE MAPS SOLO",
+					160);
+			}
+			profile_name_show(desc);
+		}
+		return;
+	}
+
+	if (list->focused_child && list->focused_child->name)
+	{
+		if (!strcmp(list->focused_child->name, "gm_standard_item"))
+			s_focused_gamemode = 0;
+		else if (!strcmp(list->focused_child->name, "gm_forge_item"))
+			s_focused_gamemode = 1;
+	}
+
+	if (desc)
+	{
+		struct widget_instance *pic = named(desc, "gamemode_options_pic", 0);
+		struct widget_instance *txt = named(desc, "gamemode_options_txt", 0);
+
+		if (pic)
+			pic->animation.current_frame_index = s_focused_gamemode;
+		if (txt)
+		{
+			text_set_length(
+				txt,
+				s_focused_gamemode == 1 ?
+					L"MAP & SANDBOX EDITOR\r\nEDIT STOCK, CUSTOM OR\r\nSAVED FORGE MAPS" :
+					L"STANDARD MULTIPLAYER\r\nSLAYER, CTF, KING,\r\nODDBALL & RACE",
+				160);
+		}
+		profile_name_show(desc);
+	}
+}
+
+static void mp_type_screen_update(struct widget_instance *list)
+{
+	struct widget_instance *screen;
+	struct widget_instance *h_mp;
+	struct widget_instance *h_std;
+	struct widget_instance *h_frg;
+	struct widget_instance *desc;
+
+	if (!list || !list->parent)
+		return;
+	screen = list->parent;
+	h_mp = named(screen, "header_multiplayer", 0);
+	h_std = named(screen, "header_standard", 0);
+	h_frg = named(screen, "header_forge", 0);
+	if (h_mp)
+		h_mp->visible = FALSE;
+	if (h_std)
+		h_std->visible = (s_selected_gamemode == 0);
+	if (h_frg)
+		h_frg->visible = (s_selected_gamemode == 1);
+
+	desc = list->parameters.list.extended_description;
+	if (desc)
+		profile_name_show(desc);
 }
 
 /* one of our string lists' strings, on one line (its line breaks spaces),
@@ -10987,6 +11098,18 @@ boolean pc_menu_event_function_invoke(
 			ui_widget_port_go_back(widget);
 			*widget_deleted = TRUE;
 		}
+		else if (!strcmp(name, "gamemode menu init"))
+		{
+			gamemode_menu_init(widget);
+		}
+		else if (!strcmp(name, "gamemode select standard"))
+		{
+			s_selected_gamemode = 0;
+		}
+		else if (!strcmp(name, "gamemode select forge"))
+		{
+			s_selected_gamemode = 1;
+		}
 		return TRUE;
 	}
 }
@@ -11002,7 +11125,11 @@ void pc_menu_game_data_function_invoke(
 	/* (a text field whose screen has gone: let go of) */
 	if (text_field.row && system_milliseconds() - text_field_shown_time > 500)
 		text_field_end(FALSE);
-	if (!strcmp(name, "solo map list update"))
+	if (!strcmp(name, "gamemode menu update"))
+		gamemode_menu_update(widget);
+	else if (!strcmp(name, "mp type screen update"))
+		mp_type_screen_update(widget);
+	else if (!strcmp(name, "solo map list update"))
 		level_list_update(widget);
 	else if (!strcmp(name, "mp map list update"))
 		map_list_update(widget);

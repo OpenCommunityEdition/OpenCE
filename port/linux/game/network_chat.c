@@ -3295,6 +3295,8 @@ static void chat_vote_input(
 		network_vote_choose(TEST_FLAG(pad_pressed, HALO_CHAT_PAD_LEFT));
 }
 
+/* port: wrapped by network_chat_update in forge_hooks.c */
+#define network_chat_update orig_network_chat_update
 void network_chat_update(
 	void)
 {
@@ -3513,17 +3515,21 @@ void network_chat_update(
 	}
 	chat_scroll = (short)PIN(chat_scroll, 0, MAX(chat_line_count - 1, 0));
 }
+#undef network_chat_update
 
 short network_chat_controller(void)
 {
 	return chat_input.active && (chat_keyboard.open || chat_input.system_keyboard) ? chat_input.controller : NONE;
 }
 
+/* port: wrapped by network_chat_typing in forge_hooks.c */
+#define network_chat_typing orig_network_chat_typing
 boolean network_chat_typing(
 	void)
 {
 	return chat_input.active;
 }
+#undef network_chat_typing
 
 boolean network_chat_touch_offered(
 	void)
@@ -4406,6 +4412,8 @@ static void chat_clear_of_hud_messages(
 	column->y0 = messages->y1;
 }
 
+/* port: wrapped by network_chat_draw in forge_hooks.c */
+#define network_chat_draw orig_network_chat_draw
 void network_chat_draw(
 	short local_player_index)
 {
@@ -4482,6 +4490,7 @@ void network_chat_draw(
 	chat_draw_lines(font_index, window, view_height, local_player_index, typing, FALSE, touch, left, right, edge, rows, scale,
 		line_height);
 }
+#undef network_chat_draw
 
 /* (render.c) between a network game's rounds, where no view nor HUD is
 drawn (its carnage report, and its lobby's menus): the lines over the screen,
