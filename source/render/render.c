@@ -90,6 +90,7 @@ symbols in this file:
 /* port: static transparent part links for the newly loaded model tags. */
 #include "models/models.h"
 #include "structure_culling.h" /* port: port/linux/game/structure_culling.c */
+#include "network_chat.h" /* port: port/linux/game/network_chat.c */
 
 /* ---------- constants */
 
@@ -224,6 +225,8 @@ static void render_nonplayer_frame(
 	case 1:
 		halo_screen_ui_offset(TRUE);
 		game_engine_nonplayer_post_rasterize();
+		/* port: a network game's text chat over its carnage report */
+		network_chat_draw_screen();
 		halo_screen_ui_offset(FALSE);
 		break;
 
@@ -264,6 +267,8 @@ void render_frame_pregame(
 
 	halo_screen_ui_offset(TRUE);
 	render_ui_widgets(0, &window->rasterizer_camera.viewport_bounds);
+	/* port: a network game's text chat over its lobby's menus */
+	network_chat_draw_screen();
 	halo_screen_ui_offset(FALSE);
 	bink_playback_render();
 
@@ -449,6 +454,8 @@ static void render_window(
 		/* port: the view's menus centred in it (a quarter's are 320 wide) */
 		halo_screen_ui_offset_view(rasterizer_camera->viewport_bounds.x1 - rasterizer_camera->viewport_bounds.x0);
 		render_ui_widgets(local_player_index, &rasterizer_camera->viewport_bounds);
+		/* port: a network game's text chat over its lobby's menus */
+		network_chat_draw_screen();
 		halo_screen_ui_offset(FALSE);
 	}
 

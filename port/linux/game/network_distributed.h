@@ -179,6 +179,18 @@ enum
 	ids from _distributed_message_mcc_grenades up outside MCC games */
 	_distributed_message_vehicle_riding_map = 107,
 
+	/* the text chat between a network game's rounds (network_chat.c), in its
+	lobby, where no round's player is: a line of a player of the network
+	game's list (their place in it) to the host, reliably, which takes it only
+	from that player's machine's stream; the line the host sends on to each
+	machine that hears it, reliably; and the host's chat settings, to every
+	client, reliably. Dispatched before the MCC-only id filter, as the riding
+	choice's; a build without them drops them, its players neither seeing nor
+	sending lines in the lobby */
+	_distributed_message_lobby_chat_up = 108,
+	_distributed_message_lobby_chat_down = 109,
+	_distributed_message_lobby_chat_config = 110,
+
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };
 

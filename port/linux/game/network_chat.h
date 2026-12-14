@@ -64,6 +64,23 @@ player hears, above the motion sensor (with the touch controls, under the
 weapon's panel at the top left), and in the first local player's the one
 being typed */
 void network_chat_draw(short local_player_index);
+/* (render.c, over the carnage report and the lobby's menus, with the menus'
+offset) between a network game's rounds, where no view nor HUD is drawn: the
+lines, and the one being typed, over the screen at its bottom left (with
+the touch controls, while a line is typed, at its top left) */
+void network_chat_draw_screen(void);
+/* (network_server_message_handler.c) a single line up from a client,
+in the lobby or on the round's stream at the carnage report */
+boolean network_chat_is_client_line(word const *message, word size, boolean lobby);
+/* (network_distributed.c) the text chat's messages in the lobby
+(_distributed_message_lobby_chat_*): whether a message is one, and handled,
+from a client's machine (the host) or the host (NONE: a client), over its
+connection's stream or not */
+/* (touch_postgame.c) whether the carnage report's CHAT is offered: a
+network game's, its chat shown and no line typed */
+boolean network_chat_touch_offered(void);
+boolean network_chat_handles_lobby_message(word const *message, word size);
+void network_chat_handle_lobby_message(long machine_index, word const *message, word size, boolean from_stream);
 /* (the host) the minutes a player (absolute index) is muted for everyone;
 0 for none */
 short network_chat_host_mute_minutes(short player_index);

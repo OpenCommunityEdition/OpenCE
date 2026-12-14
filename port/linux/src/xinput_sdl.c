@@ -702,6 +702,9 @@ static const struct
 static int bindings[NUMBER_OF_HALO_KEYBOARD_ACTIONS][MAXIMUM_BINDINGS];
 static unsigned long bindings_read_at = (unsigned long)-1;
 static unsigned long keyboard_actions_held;
+/* (the menus) the text chat's keys held, which the menus do not read
+(halo_keyboard_menu_chat_actions) */
+static unsigned long keyboard_menu_chat_held;
 
 /* (the C library's case: SDL's string functions are not the Android
 guest's) */
@@ -903,6 +906,16 @@ static void keyboard_controls(unsigned long held, XINPUT_GAMEPAD *pad)
 unsigned long halo_keyboard_actions(short controller_index)
 {
 	return controller_index == 0 ? keyboard_actions_held : 0;
+}
+
+unsigned long halo_keyboard_menu_chat_actions(void)
+{
+	return keyboard_menu_chat_held;
+}
+
+int halo_menu_text_typing(void)
+{
+	return text_typing != FALSE;
 }
 
 int halo_push_to_talk_held(void)
@@ -1760,6 +1773,10 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 			pthread_mutex_unlock(&mouse_lock);
 		}
 		keyboard_screenshot(held);
+		/* (the text chat's keys in the menus: a network game's lobby and its
+		carnage report, network_chat.c; not while a text field types) */
+		keyboard_menu_chat_held = input.menus && !text_typing ?
+			held & ((1UL << HALO_KEYBOARD_CHAT) | (1UL << HALO_KEYBOARD_TEAM_CHAT)) : 0;
 		if (!console_active)
 		{
 			if (input.menus)

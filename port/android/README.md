@@ -244,7 +244,10 @@ on-screen keyboard instead, which the controller drives
 After a multiplayer game, the carnage report shows buttons in place of its
 prompt at the bottom: the host's CONTINUE goes on to the next game (PICK
 GAME), as A does, and LEAVE leaves the game, as B does (the host's LEAVE
-ends it for everyone). A client has LEAVE only. The buttons follow the touch
+ends it for everyone). A client has LEAVE only. In a network game whose
+text chat shows, CHAT, left of them, brings up Android's keyboard for a
+chat line to all the players (a tap above the keyboard or back cancels
+it, and no button is pressed while you type). The buttons follow the touch
 controls (`input.touch_controls`): while a controller is connected, or with
 `off`, the report shows the prompt as on the Xbox, and A and B act as before
 (`port/linux/game/touch_postgame.c`).

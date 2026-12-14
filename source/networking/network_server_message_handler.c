@@ -1185,6 +1185,37 @@ boolean network_game_server_send_game_data_pregame(
 	return network_game_server_flush_game_data_pregame(server);
 }
 
+/* port: the remaining data on a client's reliable stream. Only a chat
+line may come through here before a round or at its carnage report. */
+static void network_game_server_handle_distributed_stream(
+	struct network_game_server *server,
+	struct network_game_server_client_machine *machine,
+	word const *message,
+	word size)
+{
+	long machine_index;
+	word state;
+
+	if (!network_game_server_client_machine_is_joined_to_game(server, machine))
+		return;
+	state = network_game_server_get_state(server, NULL);
+	if (state == _network_game_server_state_pregame)
+	{
+		if (!network_chat_is_client_line(message, size, TRUE))
+			return;
+	}
+	else
+	{
+		if (!network_game_server_client_machine_is_loaded(server, machine))
+			return;
+		if (state != _network_game_server_state_ingame &&
+			(state != _network_game_server_state_postgame || !network_chat_is_client_line(message, size, FALSE)))
+			return;
+	}
+	if (network_game_server_get_client_machine(server, machine, &machine_index))
+		network_distributed_handle_stream_message(machine_index, message, size);
+}
+
 boolean network_game_server_handle_client_message(
 	struct network_game_server *server,
 	struct network_game_server_client_machine *machine,
@@ -1491,18 +1522,8 @@ boolean network_game_server_handle_client_message(
 					}
 					break;
 				}
-				/* (in game, from a machine that has loaded it, as a datagram
-				is: else dropped) */
-				if (network_game_server_client_machine_is_joined_to_game(server, machine) &&
-					network_game_server_get_state(server, NULL) == _network_game_server_state_ingame &&
-					network_game_server_client_machine_is_loaded(server, machine))
-				{
-					long machine_index;
-
-					network_game_server_get_client_machine(server, machine, &machine_index);
-					/* (port: from its stream, which only it can send on) */
-					network_distributed_handle_stream_message(machine_index, message, message_buffer_size);
-				}
+				/* port: the round's messages and chat between rounds */
+				network_game_server_handle_distributed_stream(server, machine, message, message_buffer_size);
 				break;
 
 			case _message_type_error:
