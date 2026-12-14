@@ -1046,6 +1046,14 @@ Stock gametypes and older saved ones have it off. In rotation entries its
 short name is `riding` (`bloodgulch:ctf+riding=true`). The dedicated
 override and a map's own choice take precedence ("Vehicle riding", above).
 
+`frag_grenades` and `plasma_grenades` under `[options]` are the grenades
+of each kind every player spawns with, 0 to 4 (Item Options' FRAG
+GRENADES and PLASMA GRENADES). They replace the game's usual count: up to
+four frags with four players or fewer, two with five to eight, one with
+nine or more, changed by the weapon set and the map. No rule keeps the
+usual count. With `infinite_grenades` the count never goes down. In a
+rotation entry: `bloodgulch:slayer+frag_grenades=2+plasma_grenades=0`.
+
 ## The listing
 
 A public server (`server.public`, with `network.online` and

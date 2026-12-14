@@ -82,6 +82,8 @@ int main(int argc,char **argv)
   CHECK(options.infection_countdown==10&&options.infection_zombie_shields&&options.gun_game_melee_demotes,
    "a countdown, zombies' shields, melee demotes");
   CHECK(options.time_limit==(short)0xAAAA,"the game type's own options left alone");
+  CHECK(options.starting_fragmentation_grenades==_starting_grenades_game&&
+   options.starting_plasma_grenades==_starting_grenades_game,"the game's own starting grenades");
   game_modes_options_sanitize(&options);
   CHECK(options.infection_countdown==10&&options.infection_zombie_speed==150,"the defaults are in range");
  } else CASE("hardcore_restore") {
@@ -120,13 +122,18 @@ int main(int argc,char **argv)
   CHECK(options.infection_initial_zombies==1&&options.infection_zombie_speed==150&&options.infection_skull_damage==200&&
    options.infection_respawn_time==5&&options.infection_countdown==10,"out of range: the defaults");
   CHECK(options.gun_game_order==_gun_game_order_strongest_first,"an unknown order");
+  CHECK(options.starting_fragmentation_grenades==_starting_grenades_game&&
+   options.starting_plasma_grenades==_starting_grenades_game,"unknown starting grenades: the game's own");
   for(int index=0;index<(int)sizeof(options.reserved);index++) CHECK(options.reserved[index]==0,"reserved cleared");
  } else CASE("sanitize_keeps") {
   memset(&options,0,sizeof(options));
   options.mode=_game_mode_infection;options.infection_initial_zombies=16;options.infection_zombie_speed=200;
   options.infection_skull_damage=100;options.infection_respawn_time=30;options.infection_countdown=30;
   options.gun_game_order=_gun_game_order_random;
+  options.starting_fragmentation_grenades=MAXIMUM_STARTING_GRENADES+1;options.starting_plasma_grenades=1;
   game_modes_options_sanitize(&options);
+  CHECK(options.starting_fragmentation_grenades==MAXIMUM_STARTING_GRENADES+1&&options.starting_plasma_grenades==1,
+   "four frags and no plasma grenades kept");
   CHECK(options.mode==_game_mode_infection&&options.infection_initial_zombies==16&&options.infection_zombie_speed==200&&
    options.infection_skull_damage==100&&options.infection_respawn_time==30&&options.infection_countdown==30&&
    options.gun_game_order==_gun_game_order_random,"values in range are kept");
