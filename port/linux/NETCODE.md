@@ -700,6 +700,30 @@ domain after it (`chat_link_domain`).
 Builds without the chat drop the three kinds as unknown, so the network
 version is unchanged.
 
+Between rounds the chat goes on (`chat_in_lobby`, `chat_at_carnage_report`).
+The carnage report is still the round's: its players and the kinds above
+serve it, and its lines are drawn over the report (`network_chat_draw_screen`,
+from `render.c`) instead of the HUD. The lobby has no round's players, no
+epochs and no game time: the general path drops every distributed message
+there, so its chat has three kinds of its own, dispatched before that check
+as the map vote's are: `_distributed_message_lobby_chat_up` (108),
+`_down` (109) and `_config` (110), each one entry, sent reliably over the
+sender's connection with a header of no tick or checkpoint (as
+`network_map_vote.c` sends). A line names its sender by their place in the
+network game's list (`struct network_game`'s `players`, the lobby's list),
+which the host checks is one of the sending machine's players, and the host
+sends it on by the same rules as a round's, with the list's teams (a
+vehicle's line reaches the sender's machine alone). The checks of a round's
+line apply (stream, rate, text, OP, mute, settings, word filter); a
+dedicated server's `!switch` gets a notice instead (teams change in a
+round). The host sends its settings to every client in the lobby every 3
+seconds and to a machine as it comes; until they arrive a client refuses
+its own line with "Waiting for host chat settings", so a client never sends
+a line up to a host without the lobby's chat. Builds without the three kinds
+drop them as unknown (they come after every other kind, above
+`NUMBER_OF_DISTRIBUTED_MESSAGES` of those builds): their players neither see
+nor send lines in the lobby, so the network version is unchanged.
+
 Voice chat (`network_voice.c`, the sound in `port/linux/src/voice_audio.c`)
 travels as distributed messages too, but in the lobby as well as in a game:
 `network_voice_handles_message` takes them before the netcode's checks that
@@ -1434,7 +1458,9 @@ each says a line with a link (a client's sent past its own check, for the
 host to refuse), the host turns the text chat off (and on again) as each
 says one more, the host mutes the last player for everyone (as its
 scoreboard does) around a line each, and the last player's machine mutes
-the host's for itself (as a client's scoreboard does) before another,
+the host's for itself (as a client's scoreboard does) before another; then
+each says a line at the carnage report and another two seconds into the
+lobby after it, all of
 which every machine's `debug.txt` records as
 it shows them (the notices as `chat notice:`), and `debug.network_test_score`
 shortens the game, to test the next (`host:<map>:<variant>,<variant>...`

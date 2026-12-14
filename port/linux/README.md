@@ -1139,8 +1139,9 @@ network co-op only a menu hides the chat: the players can talk through the
 cinematics (above the letterbox's bars) and while a level's scripts hide
 the HUD; in split screen, the one view a cinematic shows has the line any
 of its players types. The touch controls hide in a cinematic, so their D-pad Up opens
-nothing then; a keyboard's or a controller's does. A new
-game starts with no lines. A line holds up to 63 bytes of UTF-8, or 21
+nothing then; a keyboard's or a controller's does. Joining a network game
+starts with no lines; they stay from a round to its carnage report, the
+lobby and the next round. A line holds up to 63 bytes of UTF-8, or 21
 three-byte Chinese characters. The game leaves `|` and control characters
 out of typed text. `debug.txt` gets every line. Hosts send older players
 ASCII, using short emoticons for common emoji and a question mark for
@@ -1153,6 +1154,21 @@ loading or leaves, including after a disconnect. Players already present
 at the start of a round enter together without join notices. With chat
 hidden, joins are silent and departures use the usual HUD quit message.
 Important host notices, such as the message of the day, still appear in red.
+
+Between rounds the players talk too: at the carnage report, and in the
+game's lobby until the next round starts (the dedicated server's map vote
+and the host's SELECT MAP among its screens). The lines show at the bottom
+left of the screen, below the menus' line and left of their buttons, four
+rows at a time. T and Y type a line there, but not while you type in a
+menu's text box; Tab changes it between all the players and your team, as
+no one rides a vehicle there. At the carnage report a controller's D-pad
+Up opens the on-screen keyboard, and on Android the report's CHAT button
+brings up Android's keyboard (the lines go at the top left while you type);
+in the lobby the D-pad moves through the menus, so it opens nothing.
+`!endgame`, `!yes` and `!no` wait for the next round, and so does a
+dedicated server's `!switch`. A player on an older build sees no lines in
+the lobby, and with an older host pressing T there says "Waiting for host
+chat settings".
 
 Streamer mode (refer to "Streamer mode") hides offensive words in the
 chat's lines and players' names as it does in all the text the game draws:

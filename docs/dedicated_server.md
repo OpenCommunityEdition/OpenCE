@@ -467,7 +467,8 @@ For example (a co-op entry's own rule and a map's choice still win):
 ### Changing teams
 
 In a team game a player changes their own team by saying `!switch` (or
-`!team`) in the chat, the whole line, in either case. The line goes to no
+`!team`) in the chat, the whole line, in either case (in the lobby, between
+rounds, the server answers "Say !switch once the game has started"). The line goes to no
 one, not even when the player is muted: the server moves them, and everyone
 sees "Guven switched to the Blue team", or tells them alone why not. The
 server decides, and moves a player only
@@ -896,7 +897,7 @@ Every event has `seq` (rising, never reused while the server runs; a
 | `coop_bsp_switch` | `from, to` (the level's parts), `players[]` (the names of those who crossed) |
 | `map_vote_started` | `seconds`, `choices[]` (`{"map","gametype","index"}`: the rotation's entries) |
 | `map_vote_ended` | `map, gametype, index, votes` (the winner) |
-| `chat` | `channel` (`everyone`, `team`, `vehicle`), `slot, name, text` (admins only; the lines the host sends on) |
+| `chat` | `channel` (`everyone`, `team`, `vehicle`), `slot, name, text` (admins only; the lines the host sends on, in the lobby and at the carnage report too) |
 | `kill` | `killer, victim` (slots; -1 for none), `weapon` (the killer's weapon's or the killing object's tag name, or null), `friendly_fire` |
 | `score` | `map, gametype, variant, teams, team_scores[]` (team games), `players[]` (once a second at most, on a change) |
 | `kick`, `ban`, `unban`, `mute`, `unmute`, `op`, `deop` | `name, by, reason?, until?` |

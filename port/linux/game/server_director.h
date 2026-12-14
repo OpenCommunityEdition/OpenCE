@@ -165,6 +165,9 @@ void server_event_player_killed(long killing_player_index, long killing_object_i
 /* a line of chat the host sends on (network_chat.c), by its sender's
 absolute player index */
 void server_event_chat(short player_index, short channel, char const *text);
+/* ... one said in the lobby, between rounds, by its sender's slot (their
+place in the network game's list) */
+void server_event_lobby_chat(short slot, short channel, char const *text);
 /* a machine found running its game faster than the host's (action "kicked"
 or "unverified") */
 void server_event_speed_hack(long machine_index, char const *names, real rate, long ahead_ticks,
