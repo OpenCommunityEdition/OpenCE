@@ -134,6 +134,9 @@ static real game_time_get_tick_fraction(void) { return 1.0f; }
 static boolean cinematic_in_progress(void) { return in_cinematic; }
 
 static void plasma_lighting_frame_end(void) {}
+/* (no Forge Monitor: the player's camera, port/linux/game/forge_hooks.c) */
+static struct observer_result const *forge_monitor_camera(short local_player_index,
+	struct observer_result const *observer) { (void)local_player_index; return observer; }
 #include "under_test.inc"
 
 static void place(long index, short type, real x, real z)

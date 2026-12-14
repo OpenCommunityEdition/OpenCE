@@ -171,6 +171,11 @@ char player_name_character_ascii(wchar_t character);
 boolean player_name_clean(wchar_t *name, long count);
 short players_port_local_player_count(void);
 
+/* the Forge menus' events, and the stock ones they extend (forge_hooks.c) */
+boolean forge_menu_event(struct widget_instance *widget, struct event_record *event, long function_index,
+	boolean *widget_deleted, boolean *result);
+boolean forge_menu_game_data(struct widget_instance *widget, long function);
+
 boolean pc_menu_tag(long tag_index);
 boolean pc_menu_event_function_invoke(struct widget_instance *widget, struct event_record *event,
 	long function_index, boolean *widget_deleted);
@@ -790,6 +795,114 @@ static void text_set_length(struct widget_instance *text_box, wchar_t const *tex
 static void text_set(struct widget_instance *text_box, wchar_t const *text)
 {
 	text_set_length(text_box, text, ROW_TEXT_LENGTH);
+}
+
+/* ---------- GAMEMODE selection screen (Standard, Forge) */
+
+static void profile_name_show(struct widget_instance *description);
+static int s_selected_gamemode = 0; /* 0 = Standard, 1 = Forge */
+static short s_focused_gamemode = 0;
+
+static void gamemode_menu_init(struct widget_instance *list)
+{
+	if (!list)
+		return;
+
+	if (list->name && !strcmp(list->name, "forge_menu_select_list"))
+	{
+		list->focused_child = named(list, "forge_item_single_player", 0);
+		return;
+	}
+
+	s_focused_gamemode = (short)(s_selected_gamemode == 1 ? 1 : 0);
+	list->focused_child = (s_selected_gamemode == 1 && named(list, "gm_forge_item", 0)) ?
+		named(list, "gm_forge_item", 0) :
+		named(list, "gm_standard_item", 0);
+}
+
+static void gamemode_menu_update(struct widget_instance *list)
+{
+	struct widget_instance *desc = list ? list->parameters.list.extended_description : NULL;
+
+	if (!list)
+		return;
+
+	if (list->name && !strcmp(list->name, "forge_menu_select_list"))
+	{
+		if (desc)
+		{
+			struct widget_instance *pic = named(desc, "gamemode_options_pic", 0);
+			struct widget_instance *txt = named(desc, "gamemode_options_txt", 0);
+			char const *fc = (list->focused_child && list->focused_child->name) ? list->focused_child->name : "";
+
+			if (pic)
+				pic->animation.current_frame_index = 1;
+			if (txt)
+			{
+				text_set_length(
+					txt,
+					!strcmp(fc, "forge_item_edit_maps") ?
+						L"SAVED FORGE MAPS\r\nBROWSE & LOAD SAVED\r\nFORGE & CUSTOM MAPS" :
+						L"SINGLE PLAYER FORGE\r\nEDIT STOCK, CUSTOM OR\r\nFORGE MAPS SOLO",
+					160);
+			}
+			profile_name_show(desc);
+		}
+		return;
+	}
+
+	if (list->focused_child && list->focused_child->name)
+	{
+		if (!strcmp(list->focused_child->name, "gm_standard_item"))
+			s_focused_gamemode = 0;
+		else if (!strcmp(list->focused_child->name, "gm_forge_item"))
+			s_focused_gamemode = 1;
+	}
+
+	if (desc)
+	{
+		struct widget_instance *pic = named(desc, "gamemode_options_pic", 0);
+		struct widget_instance *txt = named(desc, "gamemode_options_txt", 0);
+
+		if (pic)
+			pic->animation.current_frame_index = s_focused_gamemode;
+		if (txt)
+		{
+			text_set_length(
+				txt,
+				s_focused_gamemode == 1 ?
+					L"MAP & SANDBOX EDITOR\r\nEDIT STOCK, CUSTOM OR\r\nSAVED FORGE MAPS" :
+					L"STANDARD MULTIPLAYER\r\nSLAYER, CTF, KING,\r\nODDBALL & RACE",
+				160);
+		}
+		profile_name_show(desc);
+	}
+}
+
+static void mp_type_screen_update(struct widget_instance *list)
+{
+	struct widget_instance *screen;
+	struct widget_instance *h_mp;
+	struct widget_instance *h_std;
+	struct widget_instance *h_frg;
+	struct widget_instance *desc;
+
+	if (!list || !list->parent)
+		return;
+	screen = list->parent;
+	h_mp = named(screen, "header_multiplayer", 0);
+	h_std = named(screen, "header_standard", 0);
+	h_frg = named(screen, "header_forge", 0);
+	if (h_mp)
+		h_mp->visible = FALSE;
+	if (h_std)
+		h_std->visible = (s_selected_gamemode == 0);
+	if (h_frg)
+		h_frg->visible = (s_selected_gamemode == 1);
+
+	desc = list->parameters.list.extended_description;
+	if (desc)
+		profile_name_show(desc);
 }
 
 /* one of our string lists' strings, on one line (its line breaks spaces),
@@ -4146,7 +4259,8 @@ boolean pc_menu_map_selection_active(struct widget_instance *screen)
 {
 	return screen && screen->name &&
 		(!strcmp(screen->name, "solo_level_select_screen") || !strcmp(screen->name, "mp_map_select_screen") ||
-		!strcmp(screen->name, "connected_map_select_wrapper") || gametype_selection_screen(screen)) &&
+		!strcmp(screen->name, "connected_map_select_wrapper") || !strcmp(screen->name, "forge_edit_maps_screen") ||
+		gametype_selection_screen(screen)) &&
 		pc_menu_tag(screen->definition_tag_index);
 }
 
@@ -4186,7 +4300,7 @@ static short xbox_selection_prompt_bounds(struct widget_instance *widget, rectan
 	if (strcmp(name, "profile_manager_button_bar") && strcmp(name, "playlist_button_bar") &&
 		strcmp(name, "player_2_button_bar") && strcmp(name, "color_select_button_bar") &&
 		strcmp(name, "gametype_select_button_bar") && strcmp(name, "solo_level_select_button_bar") &&
-		strcmp(name, "mp_map_select_button_bar"))
+		strcmp(name, "mp_map_select_button_bar") && strcmp(name, "forge_browser_button_bar"))
 		return NONE;
 	if (strstr(widget->name, "button_new"))
 		button = BUTTON_Y;
@@ -4229,6 +4343,8 @@ void pc_menu_map_selection_hit_bounds(struct widget_instance *widget, rectangle2
 
 static struct widget_instance *map_selection_list(struct widget_instance *screen, boolean solo)
 {
+	if (!strcmp(screen->name, "forge_edit_maps_screen"))
+		return named(screen, "forge_edit_maps_list", 0);
 	if (gametype_selection_screen(screen))
 		return gametype_profile_list(screen);
 	return named(screen, solo ? "solo_level_select_list" : "mp_map_select_list_2", 0);
@@ -4240,6 +4356,8 @@ static boolean map_selection_change(struct widget_instance *screen, boolean cate
 	struct widget_instance *list = map_selection_list(screen, solo);
 	short previous, kind;
 
+	if (!strcmp(screen->name, "forge_edit_maps_screen"))
+		return list && !category && forge_edit_maps_change_tab(list, tab);
 	if (gametype_selection_screen(screen))
 		return list && !category && gametype_selection_change(list, tab);
 	if (!list || map_selection_difficulty(solo) || (category && (solo || !map_list.hosting)))
@@ -4304,6 +4422,18 @@ boolean pc_menu_map_selection_click(struct widget_instance *screen, short x, sho
 
 	if (!pc_menu_map_selection_active(screen))
 		return FALSE;
+	if (!strcmp(screen->name, "forge_edit_maps_screen"))
+	{
+		for (tab = -1; tab <= 2; tab++)
+		{
+			rectangle2d bounds;
+
+			menu_forge_edit_tab(tab, &bounds);
+			if (x >= bounds.x0 && x < bounds.x1 && y >= bounds.y0 && y < bounds.y1)
+				return map_selection_change(screen, FALSE, tab);
+		}
+		return FALSE;
+	}
 	gametype = gametype_selection_screen(screen);
 	categories = !gametype && strcmp(screen->name, "solo_level_select_screen");
 	for (category = 0; category <= categories; category++)
@@ -4324,15 +4454,21 @@ boolean pc_menu_map_selection_click(struct widget_instance *screen, short x, sho
 static boolean map_selection_move(struct widget_instance *screen, short delta, boolean wheel)
 {
 	boolean solo = !strcmp(screen->name, "solo_level_select_screen");
+	boolean forge_edit = !strcmp(screen->name, "forge_edit_maps_screen");
 	struct widget_instance *list = map_selection_list(screen, solo);
-	short *first, count, chosen, row;
+	short *first, count, chosen, row, *forge_chosen = NULL;
 
 	if (!list)
 		return FALSE;
 	row = focused_row(list);
 	if (row < 1 && !wheel)
 		return FALSE;
-	if (gametype_selection_screen(screen))
+	if (forge_edit)
+	{
+		forge_edit_maps_select_state(&first, &forge_chosen, &count);
+		chosen = *forge_chosen;
+	}
+	else if (gametype_selection_screen(screen))
 	{
 		first = &multiplayer.gametype_first;
 		chosen = multiplayer.gametype_chosen;
@@ -4366,8 +4502,13 @@ static boolean map_selection_move(struct widget_instance *screen, short delta, b
 	if (!wheel && (chosen + delta < 0 || chosen + delta >= count))
 		return FALSE;
 	chosen = (short)PIN(chosen + delta, 0, count - 1);
-	*first = !gametype_selection_screen(screen) && map_selection_difficulty(solo) ? 0 :
+	*first = !gametype_selection_screen(screen) && !forge_edit && map_selection_difficulty(solo) ? 0 :
 		map_kind_scroll(*first, chosen, count);
+	if (forge_edit)
+	{
+		*forge_chosen = chosen;
+		forge_edit_maps_on_selection_changed();
+	}
 	map_kind_focus(list, *first, chosen);
 	ui_play_audio_feedback_sound(SOUND_CURSOR);
 	return TRUE;
@@ -4561,6 +4702,43 @@ static void map_selection_draw_list(struct widget_instance *list, point2d offset
 	}
 }
 
+/* port: draws Forge Edit Maps through OpenCE's shared map selection renderer */
+static void forge_edit_maps_draw_list(struct widget_instance *list, point2d offset)
+{
+	struct widget_instance *description = list->parameters.list.extended_description;
+	struct map_selection_view view = { 0 };
+	short *first = NULL, *chosen = NULL, count = 0, row;
+	boolean cards = menu_xbox_selection();
+
+	visible_set(named(description, "replay_level_right_item", 0), FALSE);
+	if (cards)
+		visible_set(named(description, "current_profile_name", 0), FALSE);
+	forge_edit_maps_select_state(&first, &chosen, &count);
+	view.forge_edit = TRUE;
+	view.bank = forge_edit_maps_tab();
+	view.first = *first;
+	selection_rows(list, &view, *chosen);
+	for (row = 0; row < view.count; row++)
+		forge_edit_maps_entry_visual((short)(view.first + row), &view.pictures[row], &view.formats[row]);
+	if (!cards || !view.count)
+	{
+		forge_edit_maps_entry_description(
+			view.selected == NONE ? NONE : (short)(view.first + view.selected),
+			view.description,
+			NUMBEROF(view.description));
+	}
+	menu_map_selection_draw(&view, offset);
+	if (cards)
+	{
+		for (row = 0; row < view.count; row++)
+		{
+			view.description[0] = 0;
+			forge_edit_maps_entry_description((short)(view.first + row), view.description, NUMBEROF(view.description));
+			menu_map_card_draw(&view, row, offset);
+		}
+	}
+}
+
 static void player_selection_draw(struct widget_instance *list, point2d offset, boolean profiles)
 {
 	struct player_selection_view view = { 0 };
@@ -4638,6 +4816,8 @@ boolean pc_menu_map_selection_draw(struct widget_instance *widget, point2d offse
 		gametype_selection_draw(widget, offset);
 	else if (!strcmp(widget->name, "solo_level_select_list") || !strcmp(widget->name, "mp_map_select_list_2"))
 		map_selection_draw_list(widget, offset, !strcmp(widget->name, "solo_level_select_list"));
+	else if (!strcmp(widget->name, "forge_edit_maps_list"))
+		forge_edit_maps_draw_list(widget, offset);
 	return FALSE;
 }
 
@@ -10597,7 +10777,10 @@ boolean pc_menu_event_function_invoke(
 	boolean *widget_deleted)
 {
 	short controller = event_controller(widget, event);
+	boolean forge_result;
 
+	if (forge_menu_event(widget, event, function_index, widget_deleted, &forge_result))
+		return forge_result;
 	switch (function_index)
 	{
 	case _pc_menu_function_quit_game:
@@ -11175,6 +11358,18 @@ boolean pc_menu_event_function_invoke(
 			ui_widget_port_go_back(widget);
 			*widget_deleted = TRUE;
 		}
+		else if (!strcmp(name, "gamemode menu init"))
+		{
+			gamemode_menu_init(widget);
+		}
+		else if (!strcmp(name, "gamemode select standard"))
+		{
+			s_selected_gamemode = 0;
+		}
+		else if (!strcmp(name, "gamemode select forge"))
+		{
+			s_selected_gamemode = 1;
+		}
 		return TRUE;
 	}
 }
@@ -11185,12 +11380,18 @@ void pc_menu_game_data_function_invoke(
 {
 	char const *name = pc_menu_game_data_input_name(function);
 
+	if (forge_menu_game_data(widget, function))
+		return;
 	if (!name)
 		return;
 	/* (a text field whose screen has gone: let go of) */
 	if (text_field.row && system_milliseconds() - text_field_shown_time > 500)
 		text_field_end(FALSE);
-	if (!strcmp(name, "solo map list update"))
+	if (!strcmp(name, "gamemode menu update"))
+		gamemode_menu_update(widget);
+	else if (!strcmp(name, "mp type screen update"))
+		mp_type_screen_update(widget);
+	else if (!strcmp(name, "solo map list update"))
 		level_list_update(widget);
 	else if (!strcmp(name, "mp map list update"))
 		map_list_update(widget);
@@ -11568,6 +11769,10 @@ static short controller_prompt_button(char const *bar, char const *name, wchar_t
 	if (!strcmp(name, "profile_manager_button_new") || !strcmp(name, "playlist_button_new") ||
 		!strcmp(name, "button_down") || (!strcmp(name, "button_ok") && !wcscmp(caption, L"START GAME")))
 		return BUTTON_X;
+	if (!strcmp(name, "forge_button_delete"))
+		return BUTTON_X;
+	if (!strcmp(name, "forge_button_open"))
+		return BUTTON_A;
 	if (!strcmp(name, "profile_manager_button_delete") || !strcmp(name, "playlist_button_delete") ||
 		!strcmp(name, "button_up"))
 		return BUTTON_Y;
@@ -11668,7 +11873,16 @@ boolean pc_menu_controller_prompt(struct widget_instance *widget, rectangle2d bo
 	{
 		boolean color = !strcmp(widget->parent->name, "color_select_button_bar");
 
-		if (button == BUTTON_A)
+		if (!strcmp(widget->parent->name, "forge_browser_button_bar"))
+		{
+			if (button == BUTTON_A)
+				caption = L"OPEN MAP";
+			else if (button == BUTTON_X)
+				caption = forge_edit_maps_confirming_delete() ? L"CONFIRM DEL" : L"DELETE";
+			else
+				caption = forge_edit_maps_confirming_delete() ? L"CANCEL" : L"BACK";
+		}
+		else if (button == BUTTON_A)
 			caption = color ? L"ACCEPT" : L"SELECT";
 		else if (button == BUTTON_B)
 			caption = color ? L"CANCEL" : L"BACK";

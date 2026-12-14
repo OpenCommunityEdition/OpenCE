@@ -139,6 +139,9 @@ or whose line starts with it.
 #include "server_director.h"
 #include "server_team_switch.h"
 
+/* whether an open Forge panel is taking the keyboard (forge_hooks.c) */
+int forge_editor_owns_keyboard(void);
+
 #include <stdio.h>
 
 /* the platform layer's */
@@ -3522,7 +3525,8 @@ short network_chat_controller(void)
 boolean network_chat_typing(
 	void)
 {
-	return chat_input.active;
+	/* (an open Forge panel takes the keyboard as the chat does: forge_hooks.c) */
+	return chat_input.active || forge_editor_owns_keyboard();
 }
 
 boolean network_chat_touch_offered(

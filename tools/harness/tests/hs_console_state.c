@@ -32,6 +32,8 @@ static void assertion(char const *file,int line,char const *text) {
 #define match_hs_assert(f,l,i,c,t) match_vassert(f,l,c,t)
 #include "types.inc"
 static void platform_log(char const *format,...) {(void)format;abort();}
+/* (no Forge session: port/linux/game/forge_hooks.c) */
+static int forge_suppresses_scripts(void) { return 0; }
 #include "data.inc"
 static byte image[4*1024*1024],saved[sizeof(image)];
 static byte syntax_memory[sizeof(struct data_array)+32767*sizeof(struct hs_syntax_node)+16];

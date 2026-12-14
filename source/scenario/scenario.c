@@ -1074,6 +1074,9 @@ boolean scenario_trigger_volume_test_object(
 {
 	boolean result = FALSE;
 
+	/* port: a Forge session's trigger volumes never fire (port/linux/game/forge_hooks.c) */
+	if (forge_suppresses_scripts())
+		return FALSE;
 	if (object_index != NONE)
 		result = scenario_trigger_volume_test_point(trigger_volume_index, &object_get(object_index)->object.bounding_sphere_center);
 

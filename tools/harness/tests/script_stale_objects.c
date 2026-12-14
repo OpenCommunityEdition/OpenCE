@@ -194,6 +194,8 @@ long mcc_script_cast(short actual_type, short desired_type, long value)
     return value;
 }
 
+/* (no Forge session: port/linux/game/forge_hooks.c) */
+static int forge_suppresses_scripts(void) { return 0; }
 #include "under_test.inc"
 
 /* ---------- the fake world's objects, arrays and script nodes */

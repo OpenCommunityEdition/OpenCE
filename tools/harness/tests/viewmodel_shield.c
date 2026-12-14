@@ -67,6 +67,8 @@ static void shield_look_apply(long unit, long model, real_matrix4x3 const *nodes
 		"shield look needs the posed hands and their completed modifier");
 	look_calls++;
 }
+/* (no Forge Monitor: port/linux/game/forge_hooks.c) */
+static int forge_monitor_hides_player_view(void) { return 0; }
 #include "under_test.inc"
 
 static struct model_node hand_nodes[3] = {{NONE}, {0}, {1}};

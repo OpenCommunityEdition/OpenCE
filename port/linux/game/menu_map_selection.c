@@ -126,13 +126,30 @@ void menu_map_selection_tab(boolean gametype, boolean category, short tab, recta
 	set_rectangle2d(bounds, middle + edges[tab + 1], y, middle + edges[tab + 2], y + 23);
 }
 
+/* port: two-tab bar (USER CREATED / DOWNLOADED) for Forge Edit Maps */
+void menu_forge_edit_tab(short tab, rectangle2d *bounds)
+{
+	static short const xbox_edges[] = { 300, 330, 446, 560, 590 };
+	static short const edges[] = { -175, -144, 0, 144, 175 };
+	short middle;
+
+	if (menu_xbox_selection())
+	{
+		set_rectangle2d(bounds, xbox_edges[tab + 1], 43, xbox_edges[tab + 2], 66);
+		return;
+	}
+	middle = menu_map_selection_rows() == FILMSTRIP_ROWS ? 205 : 210;
+	set_rectangle2d(bounds, middle + edges[tab + 1], 75, middle + edges[tab + 2], 98);
+}
+
 static void selection_tabs(struct map_selection_view const *view, point2d offset, boolean category)
 {
 	static wchar_t const *const formats[] = { L"XBOX", L"CUSTOM EDITION", L"MCC" };
 	static wchar_t const *const banks[] = { L"STANDARD", L"OPENCE", L"CUSTOM" };
 	static wchar_t const *const categories[] = { L"CAMPAIGN", L"MULTIPLAYER" };
-	short count = category ? NUMBEROF(categories) : NUMBEROF(formats);
-	short selected = view->gametype ? view->bank : category ? !view->campaign : view->format - P2P_MAP_XBOX;
+	static wchar_t const *const forge_tabs[] = { L"USER CREATED", L"DOWNLOADED" };
+	short count = view->forge_edit ? NUMBEROF(forge_tabs) : category ? NUMBEROF(categories) : NUMBEROF(formats);
+	short selected = (view->gametype || view->forge_edit) ? view->bank : category ? !view->campaign : view->format - P2P_MAP_XBOX;
 	short tab;
 
 	for (tab = -1; tab <= count; tab++)
@@ -141,7 +158,10 @@ static void selection_tabs(struct map_selection_view const *view, point2d offset
 		wchar_t const *label;
 		pixel32 color = 0xFF7EBCF0;
 
-		menu_map_selection_tab(view->gametype, category, tab, &box);
+		if (view->forge_edit)
+			menu_forge_edit_tab(tab, &box);
+		else
+			menu_map_selection_tab(view->gametype, category, tab, &box);
 		offset_rectangle2d(&box, offset.x, offset.y);
 		if (tab == -1 || tab == count)
 		{
@@ -151,7 +171,7 @@ static void selection_tabs(struct map_selection_view const *view, point2d offset
 			menu_button_glyph_tab(category, tab == count, view->port, &box);
 			continue;
 		}
-		label = view->gametype ? banks[tab] : category ? categories[tab] : formats[tab];
+		label = view->forge_edit ? forge_tabs[tab] : view->gametype ? banks[tab] : category ? categories[tab] : formats[tab];
 		if (menu_xbox_selection())
 		{
 			if (category && !view->hosting && tab != selected)
@@ -203,7 +223,7 @@ static void selection_picture(struct map_selection_view const *view, short index
 	else
 		menu_map_thumbnail(NULL, &box, style, join_top, join_bottom);
 	if (!view->solo && !view->gametype)
-		menu_panel_map_glyph(box, view->format, SELECTION_BLUE, TRUE);
+		menu_panel_map_glyph(box, view->forge_edit ? view->formats[index] : view->format, SELECTION_BLUE, TRUE);
 }
 
 /* the stock strings wrap mid-word. Only the player count and vehicle support start paragraphs */
@@ -809,7 +829,7 @@ void menu_map_selection_draw(struct map_selection_view const *view, point2d offs
 
 	if (!view->editor)
 		selection_tabs(view, offset, FALSE);
-	if (!view->solo && !view->gametype)
+	if (!view->solo && !view->gametype && !view->forge_edit)
 		selection_tabs(view, offset, TRUE);
 	if (rows == XBOX_SELECTION_CARDS)
 	{
@@ -843,7 +863,7 @@ void menu_map_selection_draw(struct map_selection_view const *view, point2d offs
 				PREVIEW_TOP + (row + 1) * pitch / rows - gap);
 		}
 		else
-			menu_map_selection_bounds(view->solo || view->gametype, FALSE, row, &box);
+			menu_map_selection_bounds(view->solo || view->gametype || view->forge_edit, FALSE, row, &box);
 		offset_rectangle2d(&box, offset.x, offset.y);
 		text = box;
 		if (strip || selected)

@@ -3150,6 +3150,9 @@ static void screen_keyboard_update(void)
 }
 
 #endif
+/* clears a held Escape a Forge panel or the held object took (forge_hooks.c) */
+void forge_filter_escape_key(unsigned char *escape_key);
+
 void platform_input_read(struct platform_input_state *state, BOOL consume_motion)
 {
 	pthread_mutex_lock(&input_lock);
@@ -3207,4 +3210,56 @@ void platform_input_read(struct platform_input_state *state, BOOL consume_motion
 		input_state.mouse_wheel = 0;
 	}
 	pthread_mutex_unlock(&input_lock);
+	/* (Escape that closes a Forge panel or drops the held object does not
+	also open the pause menu: forge_hooks.c) */
+	forge_filter_escape_key(&state->keys[SDL_SCANCODE_ESCAPE]);
+}
+
+int platform_window_is_focused(void)
+{
+	int is_focused;
+
+	pthread_mutex_lock(&input_lock);
+	is_focused = input_state.focused != 0;
+	pthread_mutex_unlock(&input_lock);
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	if (!is_focused && platform_window)
+		is_focused = (SDL_GetWindowFlags(platform_window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+#endif
+	return is_focused;
+}
+
+short platform_vk_key_down(int vk)
+{
+	short down = 0;
+	int scancode;
+
+	if (vk <= 0 || vk >= 256 || !platform_window_is_focused())
+		return 0;
+	pthread_mutex_lock(&input_lock);
+	if (vk == 0x01)
+		down = (input_state.mouse_buttons[SDL_BUTTON_LEFT] || (mouse_buttons_down & (1u << SDL_BUTTON_LEFT))) ? (short)0x8000 : 0;
+	else if (vk == 0x02)
+		down = (input_state.mouse_buttons[SDL_BUTTON_RIGHT] || (mouse_buttons_down & (1u << SDL_BUTTON_RIGHT))) ? (short)0x8000 : 0;
+	else if (vk == 0x04)
+		down = (input_state.mouse_buttons[SDL_BUTTON_MIDDLE] || (mouse_buttons_down & (1u << SDL_BUTTON_MIDDLE))) ? (short)0x8000 : 0;
+	else if (vk == 0x10)
+		down = (input_state.keys[SDL_SCANCODE_LSHIFT] || input_state.keys[SDL_SCANCODE_RSHIFT]) ? (short)0x8000 : 0;
+	else if (vk == 0x11)
+		down = (input_state.keys[SDL_SCANCODE_LCTRL] || input_state.keys[SDL_SCANCODE_RCTRL]) ? (short)0x8000 : 0;
+	else if (vk == 0x12)
+		down = (input_state.keys[SDL_SCANCODE_LALT] || input_state.keys[SDL_SCANCODE_RALT]) ? (short)0x8000 : 0;
+	else
+	{
+		for (scancode = 0; scancode < SDL_SCANCODE_COUNT; scancode++)
+		{
+			if (input_state.keys[scancode] && virtual_key_from_scancode((SDL_Scancode)scancode) == (BYTE)vk)
+			{
+				down = (short)0x8000;
+				break;
+			}
+		}
+	}
+	pthread_mutex_unlock(&input_lock);
+	return down;
 }

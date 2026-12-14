@@ -995,6 +995,10 @@ void render_model(
 {
 	struct model *model = model_definition_get(model_index);
 
+	/* port: Monitor-mode players and the object held on the Forge beam
+	(port/linux/game/forge_hooks.c) */
+	if (forge_render_model(unique_identifier, lighting, flags, &node_matrices))
+		return;
 	profile_enter(render_model_section);
 
 	match_assert("c:\\halo\\SOURCE\\models\\models.c", 82, lighting);
