@@ -125,6 +125,16 @@ static void chat_lobby_add_line(short player_index, short channel, char const *t
 	shown_player = player_index;
 }
 
+/* Observe the server's decision before the distributed handlers run. */
+struct network_game_server { word state; };
+struct network_game_server_client_machine { boolean joined, loaded; long index; };
+static long forwarded;
+#define network_game_server_client_machine_is_joined_to_game(s, m) ((m)->joined)
+#define network_game_server_client_machine_is_loaded(s, m) ((m)->loaded)
+#define network_game_server_get_state(s, substate) ((s)->state)
+#define network_game_server_get_client_machine(s, m, i) ((*(i) = (m)->index) != NONE)
+#define network_distributed_handle_stream_message(i, data, size) (forwarded = (i))
+
 #include "under_test.inc"
 
 /* a player of the list, by place, on a machine and a team */
@@ -166,6 +176,18 @@ static void handle(long machine_index, word size, boolean from_stream)
 	network_chat_handle_lobby_message(machine_index, (word const *)&message, size, from_stream);
 }
 
+static long stream(word state, boolean joined, boolean loaded, byte type, byte count, short size_change)
+{
+	struct network_game_server server = {state};
+	struct network_game_server_client_machine machine = {joined, loaded, 1};
+	word size = line_message(type, 1, 0, "gg");
+
+	message.header.count = count;
+	forwarded = NONE;
+	network_game_server_handle_distributed_stream(&server, &machine, (word const *)&message, size + size_change);
+	return forwarded;
+}
+
 int main(int argc, char **argv)
 {
 	const char *name = argc > 1 ? argv[1] : "";
@@ -176,7 +198,28 @@ int main(int argc, char **argv)
 	player(1, 1, 0);
 	player(2, 1, 1);
 	player(3, 2, 1);
-	if (!strcmp(name, "hears"))
+	if (!strcmp(name, "stream"))
+	{
+		word pre = _network_game_server_state_pregame;
+		word post = _network_game_server_state_postgame;
+		word playing = _network_game_server_state_ingame;
+		byte lobby_line = _distributed_message_lobby_chat_up;
+		byte line = _distributed_message_chat_up;
+
+		CHECK(stream(pre, TRUE, FALSE, lobby_line, 1, 0) == 1, "lost a remote lobby line");
+		CHECK(stream(post, TRUE, TRUE, line, 1, 0) == 1, "lost a remote carnage report line");
+		CHECK(stream(pre, FALSE, FALSE, lobby_line, 1, 0) == NONE, "unjoined machine spoke");
+		CHECK(stream(post, TRUE, FALSE, line, 1, 0) == NONE, "unloaded machine spoke");
+		CHECK(stream(pre, TRUE, TRUE, line, 1, 0) == NONE, "round line reached the lobby");
+		CHECK(stream(post, TRUE, TRUE, lobby_line, 1, 0) == NONE, "lobby line reached the report");
+		CHECK(stream(pre, TRUE, FALSE, _distributed_message_lobby_chat_down, 1, 0) == NONE, "wrong direction");
+		CHECK(stream(pre, TRUE, FALSE, lobby_line, 1, -1) == NONE, "short line");
+		CHECK(stream(post, TRUE, TRUE, line, 2, 0) == NONE, "wrong count");
+		CHECK(stream(post, TRUE, TRUE, _distributed_message_batch, 1, 0) == NONE, "postgame batch");
+		CHECK(stream(playing, TRUE, TRUE, _distributed_message_batch, 1, 0) == 1, "lost an in-game batch");
+		CHECK(stream(playing, TRUE, FALSE, line, 1, 0) == NONE, "unloaded in-game machine spoke");
+	}
+	else if (!strcmp(name, "hears"))
 	{
 		/* without teams: everyone hears everyone's and a team's line, a
 		vehicle's only the sender's machine (no one rides one in the lobby) */

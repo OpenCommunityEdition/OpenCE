@@ -2561,6 +2561,21 @@ static void chat_lobby_handle_down(
 		TEST_FLAG(line.flags, _chat_line_host_bit));
 }
 
+/* The server admits only these lines between rounds. The usual handlers
+still check the sender and the contents of the line. */
+boolean network_chat_is_client_line(
+	word const *message,
+	word size,
+	boolean lobby)
+{
+	struct distributed_message_header header;
+
+	if (size != sizeof(struct chat_message))
+		return FALSE;
+	csmemcpy(&header, message, sizeof(header));
+	return header.count == 1 && header.type == (lobby ? _distributed_message_lobby_chat_up : _distributed_message_chat_up);
+}
+
 boolean network_chat_handles_lobby_message(
 	word const *message,
 	word size)
@@ -4228,11 +4243,11 @@ void network_chat_draw_screen(
 	void)
 {
 	static long drawn_frame = NONE;
-	long font_index = tag_loaded(FONT_GROUP_TAG, "ui\\small_ui");
+	long font_index;
 	boolean typing = chat_input.active && !console_is_active();
 	/* (with the touch controls, while a line is typed, at the top left, going
 	down: the keyboard is at the bottom) */
-	boolean down = chat_touch_layout() && chat_input.active;
+	boolean down;
 	rectangle2d window;
 	struct font_header *font;
 	short line_height;
@@ -4244,6 +4259,8 @@ void network_chat_draw_screen(
 		return;
 	}
 	drawn_frame = render.frame_index;
+	down = chat_input.active && chat_touch_layout();
+	font_index = tag_loaded(FONT_GROUP_TAG, "ui\\small_ui");
 	if (font_index == NONE)
 		font_index = hud_get_font_index();
 	if (font_index == NONE)

@@ -13,13 +13,17 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["hears", "hears-team", "up", "switch", "down", "config"]
+CASES = ["stream", "hears", "hears-team", "up", "switch", "down", "config"]
 CHAT = ("chat_hears", "chat_channel_from_flags", "chat_lobby_player", "chat_lobby_machine_hears", "chat_lobby_handle_up",
         "chat_lobby_handle_down", "chat_lobby_handle_config", "network_chat_handles_lobby_message",
-        "network_chat_handle_lobby_message")
+        "network_chat_handle_lobby_message", "network_chat_is_client_line")
 
 # a fault in the code, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
+    "no-lobby-stream": (("_distributed_message_lobby_chat_up :", "_distributed_message_chat_up :"),
+                        "network_chat_is_client_line", "stream"),
+    "no-report-stream": ((": _distributed_message_chat_up);", ": _distributed_message_lobby_chat_up);"),
+                         "network_chat_is_client_line", "stream"),
     "any-machines-player": (("|| sender->machine_index != machine_index ||", "||"), "chat_lobby_handle_up", "up"),
     "up-off-the-stream": (("|| !from_stream)\n\t\treturn;\n\tcsmemcpy(&line, entries, sizeof(line));\n\tif ((sender",
                            ")\n\t\treturn;\n\tcsmemcpy(&line, entries, sizeof(line));\n\tif ((sender"),
@@ -61,7 +65,10 @@ def generated(fault=None, faulty_function=None):
         config += f"#define {name} {constant(chat, name)}\n"
     config += "typedef word message_header;\n"
     config += structure(distributed, "distributed_message_header") + "\n"
+    server = read("source/networking/network_server_message_handler.c")
+    config += enum_with(server, "_network_game_server_state_pregame = 0") + "\n"
     config += structure(chat, "distributed_chat_line") + "\n"
+    config += structure(chat, "chat_message") + "\n"
     config += structure(chat, "distributed_chat_config") + "\n"
     config += re.search(r"^static struct\n\{[^{}]*\} chat_config;", chat, re.M).group(0) + "\n"
     text = ""
@@ -70,6 +77,7 @@ def generated(fault=None, faulty_function=None):
         if fault and name == faulty_function:
             code = mutated(code, *fault)
         text += code + "\n"
+    text += function(server, "network_game_server_handle_distributed_stream") + "\n"
     return (("config.inc", config), ("under_test.inc", text.replace("\r\n", "\n")))
 
 
@@ -92,6 +100,9 @@ def test_the_netcode_and_the_screen_use_them():
     distributed = function(read("port/linux/game/network_distributed.c"), "network_distributed_handle_message")
     assert distributed.index("network_chat_handles_lobby_message(message, size)") < \
         distributed.index("if (size < sizeof(header) || !game_in_progress())")
+    server = function(read("source/networking/network_server_message_handler.c"), "network_game_server_handle_client_message")
+    assert "network_game_server_handle_distributed_stream(" in server.split("case _message_type_data:")[1].split(
+        "case _message_type_error:")[0]
     render = read("source/render/render.c")
     assert function(render, "render_nonplayer_frame").count("network_chat_draw_screen();") == 1
     assert function(render, "render_frame_pregame").count("network_chat_draw_screen();") == 1

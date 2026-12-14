@@ -69,6 +69,9 @@ offset) between a network game's rounds, where no view nor HUD is drawn: the
 lines, and the one being typed, over the screen at its bottom left (with
 the touch controls, while a line is typed, at its top left) */
 void network_chat_draw_screen(void);
+/* (network_server_message_handler.c) a single line up from a client,
+in the lobby or on the round's stream at the carnage report */
+boolean network_chat_is_client_line(word const *message, word size, boolean lobby);
 /* (network_distributed.c) the text chat's messages in the lobby
 (_distributed_message_lobby_chat_*): whether a message is one, and handled,
 from a client's machine (the host) or the host (NONE: a client), over its
