@@ -74,6 +74,17 @@ static char const *const maps[] = { "levels\\test\\one\\one", "levels\\test\\two
 #define _stricmp strcmp
 #endif
 
+static struct bitmap_data { int unused; } panel_bitmap;
+static struct bitmap_data *menu_panel_bitmap(char const *name, short frame) { return &panel_bitmap; }
+static rectangle2d connection;
+static void ui_widget_port_draw_panel_section(struct bitmap_data *bitmap, rectangle2d *box, rectangle2d *source)
+{
+	CHECK(box->x0 < 387 && box->x1 > 400, "gap in connection");
+	CHECK(box->x1 - box->x0 == source->x1 - source->x0, "stretched border");
+	if (box->y0 < connection.y0) connection.y0 = box->y0;
+	if (box->y1 > connection.y1) connection.y1 = box->y1;
+}
+
 #include "handlers.h"
 
 int main(int argc, char **argv)
@@ -118,6 +129,29 @@ int main(int argc, char **argv)
 			CHECK(rows[0].vertical_offset == 479 - rows[count - 1].vertical_offset - targets[count - 1].y1 +
 				(count == 3), "list not centred");
 			CHECK(rows[6].visible, "missing lobby button");
+		}
+	}
+	else if (!strcmp(argv[1], "connection"))
+	{
+		rectangle2d preview = {400, 83, 620, 396};
+
+		heard.chosen = 0;
+		for (count = 2; count <= 6; count++)
+		{
+			heard.count = count;
+			for (row = 0; row <= count; row++)
+			{
+				list.focused_child = &rows[row == count ? 6 : row];
+				map_vote_update(&list);
+				connection.y0 = 480;
+				connection.y1 = 0;
+				vote_join_panels(&preview, count, map_vote_screen.focused);
+				if (count == 6 || row == count)
+					CHECK(!connection.y1, "joined the grid or the lobby button");
+				else
+					CHECK(connection.y0 == rows[row].vertical_offset &&
+						connection.y1 == connection.y0 + targets[row].y1, "connection left on another row");
+			}
 		}
 	}
 	else if (!strcmp(argv[1], "focus"))

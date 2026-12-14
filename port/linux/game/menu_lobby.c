@@ -412,6 +412,9 @@ void menu_lobby_draw(rectangle2d const *screen, struct lobby_view const *view)
 	draw_gradient_quad(&backdrop, 0x88000B22, 0x99000B22, FALSE);
 	if (extra)
 		lobby_fill(screen, 640, 0, 640 + extra, 70, 0x99000B22);
+	/* The menu's gradient bitmap ends its dark strip after one row. */
+	if (view->host)
+		lobby_fill(screen, -extra, 444, 640 + extra, 480, 0xB1000000);
 	menu_panel_footer(screen->x0, screen->y0);
 	menu_panel_draw(&box);
 	box = lobby_box(screen, 400, 83, 620, 396);
@@ -436,9 +439,7 @@ void menu_lobby_draw(rectangle2d const *screen, struct lobby_view const *view)
 		short y = menu_lobby_action_y(view->mcc, view->cooperative);
 
 		box = lobby_box(screen, 410, y - 17, 610, y + 17);
-		if (view->action_focused)
-			draw_quad(&box, 0x604187CF);
-		menu_panel_prompt(&box, 2, 0, L"", view->voting ? L"MAP VOTE" : L"SWITCH TEAM");
+		menu_panel_prompt(&box, 2, 0, L"", view->voting ? L"MAP VOTE" : L"SWITCH TEAM", view->action_focused);
 	}
 	lobby_start_status(screen, view);
 }

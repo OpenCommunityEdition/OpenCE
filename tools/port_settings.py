@@ -2194,7 +2194,7 @@ def _lobby() -> list:
         ("leave", "LEAVE", ['<on event="a" run="mouse emit back event"/>',
                             '<on event="start" run="mouse emit back event"/>'])):
         lines += _widget(f"{base}/lobby_button_{key}", [("type", "text"), ("width", 128), ("height", 24),
-                                                       ("bitmap", "bitmaps/text_button_background"),
+                                                       ("flags", "nifty_fx"), ("bitmap", "bitmaps/text_button_background"),
                                                        ("text", caption), ("font", "ui\\small_ui"),
                                                        ("color", "#FFFFFFFF"), ("align", "center"), ("text_y", 2)],
                          handlers + ['<on event="left_mouse" run="mouse emit accept event"/>'])
@@ -2229,7 +2229,7 @@ def _lobby() -> list:
                                                      ("width", 220), ("height", 313), ("font", "ui\\small_ui"),
                                                      ("text_flags", "no_focus_test")], [])
     lines += _widget(f"{vote}/map_vote_button_lobby", [("type", "text"), ("width", 128), ("height", 24),
-                                                       ("bitmap", "bitmaps/text_button_background"),
+                                                       ("flags", "nifty_fx"), ("bitmap", "bitmaps/text_button_background"),
                                                        ("text", "LOBBY"), ("font", "ui\\small_ui"),
                                                        ("color", "#FFFFFFFF"), ("align", "center"), ("text_y", 2)],
                      ['<on event="a" run="mouse emit back event"/>', '<on event="start" run="mouse emit back event"/>',
@@ -2294,7 +2294,7 @@ def _lobby() -> list:
                               ("back", "BACK", "mouse emit back event")):
         opened = f' open="{base}/join4_screen"' if key == "add" else ""
         lines += _widget(f"{base}/preview_button_{key}", [("type", "text"), ("width", 128), ("height", 24),
-                                                         ("bitmap", "bitmaps/text_button_background"),
+                                                         ("flags", "nifty_fx"), ("bitmap", "bitmaps/text_button_background"),
                                                          ("text", caption), ("font", "ui\\small_ui"),
                                                          ("color", "#FFFFFFFF"), ("align", "center"), ("text_y", 2)],
                          [f'<on event="a" run="{run}"{opened}/>', f'<on event="start" run="{run}"{opened}/>',

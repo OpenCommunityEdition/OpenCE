@@ -54,12 +54,16 @@ def test_lobby_layout_negative_control(case, fault):
 def test_lobby_client_controls():
     xml = ET.fromstring(read("port/assets/menus/ce/main_menu.multiplayer_type_select.lobby.xml"))
     widgets = {widget.get("name").split("/")[-1]: widget for widget in xml.findall("widget")}
+    for name in ("lobby_button_add", "lobby_button_setup", "lobby_button_start", "lobby_button_leave",
+                 "map_vote_button_lobby"):
+        button = widgets[name]
+        assert (button.get("width"), button.get("height")) == ("128", "24")
+        assert "nifty_fx" in button.get("flags", "").split()
     names = ["lobby_button_add", "lobby_button_start", "lobby_button_leave"]
     bar = widgets["lobby_client_bar"]
     children = bar.findall("child")
     assert [item.get("widget").split("/")[-1] for item in children] == names
     assert [int(item.get("x")) for item in children] == [0, 134, 268]
-    assert all(int(widgets[name].get("width")) == 128 for name in names)
     start = widgets["lobby_button_start"]
     for event in ("a", "start"):
         assert start.find(f"on[@event='{event}']").get("run") == "net game speed start"

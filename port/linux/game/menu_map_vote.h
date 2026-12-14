@@ -21,13 +21,14 @@ short menu_panel_width(wchar_t const *text, boolean large, real scale);
 short menu_panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, boolean centered,
 	real scale, pixel32 color);
 void menu_panel_server_text(rectangle2d const *bounds, wchar_t const *text, boolean large, real scale, pixel32 color);
-void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before, wchar_t const *after);
+void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before,
+	wchar_t const *after, boolean highlighted);
 
 void menu_map_vote_bounds(short count, short choice, rectangle2d *bounds);
 short menu_map_vote_move(short count, short row, short column, short dx, short dy);
 void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_status const *status,
 	short choice, boolean focused);
 void menu_map_vote_details(rectangle2d const *bounds, struct network_map_vote_status const *status,
-	short choice, short port);
+	short focused, short port);
 
 #endif

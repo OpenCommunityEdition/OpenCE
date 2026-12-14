@@ -7787,10 +7787,7 @@ static void widget_instance_render_recursive(
 	remembered button of an inactive row with its unselected frame. */
 	if (widget->parent && widget_instance_is_lobby_bar(widget->parent) &&
 		widget->parent->parent->focused_child != widget->parent)
-	{
 		frame_index = 0;
-		use_nifty_plasma_fx = FALSE;
-	}
 	/* port: MCC display indices never enter the CE provider. A failed MCC
 	 * preview retains the existing unknown frame in every menu style. */
 	mcc_picture_index = mcc_menu_preview_index(definition->background_bitmap.index, frame_index);

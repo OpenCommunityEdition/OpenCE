@@ -411,6 +411,9 @@
 	<bitmap name="lobby/flag">
 		<frame png="ce/port/lobby/flag__0.png" width="24" height="22"/>
 	</bitmap>
+	<bitmap name="lobby/highlight">
+		<frame png="ce/port/lobby/highlight__0.png" width="152" height="34"/>
+	</bitmap>
 	<bitmap name="blank">
 		<frame png="ce/port/blank__0.png" width="4" height="4"/>
 	</bitmap>

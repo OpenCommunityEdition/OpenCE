@@ -133,27 +133,6 @@ short menu_panel_width(wchar_t const *text, boolean large, real scale)
 	return (short)((ink.x1 - ink.x0) * scale + 0.5f);
 }
 
-/* The server and population sit directly over the moving sky. Spread the
-shadow around the letters and give it a darker edge one unit below. */
-static void server_text_shadow(rectangle2d const *measure, wchar_t const *text, real scale, real x, real y)
-{
-	static short const offsets[][2] = {
-		{ -2, 0 }, { 2, 0 }, { 0, -2 }, { 0, 2 },
-		{ -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 }
-	};
-	real_argb_color shadow = { 0.24f, 0.0f, 0.0f, 0.0f };
-	short i;
-
-	rasterizer_text_set_shadow_color(0x00000001);
-	draw_string_set_color(&shadow);
-	for (i = 0; i < NUMBEROF(offsets); i++)
-		rasterizer_draw_unicode_string_scaled_offset(measure, text, scale, x + offsets[i][0], y + offsets[i][1]);
-	shadow.alpha = 0.85f;
-	draw_string_set_color(&shadow);
-	rasterizer_draw_unicode_string_scaled_offset(measure, text, scale, x, y + 1.0f);
-	rasterizer_text_set_shadow_color(0);
-}
-
 static short panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, boolean centered,
 	real scale, pixel32 color, boolean server)
 {
@@ -191,14 +170,7 @@ static short panel_text(rectangle2d const *bounds, wchar_t const *text, boolean 
 			x += (width - (ink.x1 - ink.x0) * scale) * 0.5f;
 		y = (bounds->y0 + bounds->y1 - (ink.y0 + ink.y1) * scale) * 0.5f;
 		if (server)
-		{
-			real_argb_color ink_color;
-
 			x = bounds->x1 - ink.x1 * scale;
-			draw_string_get_color(&ink_color);
-			server_text_shadow(&measure, line, scale, x, y);
-			draw_string_set_color(&ink_color);
-		}
 		rasterizer_draw_unicode_string_scaled_offset(&measure, line, scale, x, y);
 		drawn = (short)((ink.x1 - ink.x0) * scale + 0.5f);
 	}
@@ -217,7 +189,8 @@ void menu_panel_server_text(rectangle2d const *bounds, wchar_t const *text, bool
 	panel_text(bounds, text, large, FALSE, scale, color, TRUE);
 }
 
-void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before, wchar_t const *after)
+void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before,
+	wchar_t const *after, boolean highlighted)
 {
 	struct panel_text_state saved;
 	real_rectangle2d prefix, suffix, capitals;
@@ -238,6 +211,17 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 	scale = MIN(1.0f, (bounds->x1 - bounds->x0 - width - gap) / MAX(1.0f, words));
 	x = (bounds->x0 + bounds->x1 - words * scale - width - gap) * 0.5f;
 	y = middle - 1.0f - (capitals.y0 + capitals.y1) * 0.5f * scale;
+	if (highlighted)
+	{
+		struct bitmap_data *highlight = menu_panel_bitmap("pc\\lobby\\highlight", 0);
+		rectangle2d box = *bounds;
+		short inset = MAX(0, (short)(x + 0.5f) - bounds->x0 - 12);
+
+		box.x0 += inset;
+		box.x1 -= inset;
+		if (highlight)
+			draw_bitmap_in_rect(highlight, &box, NULL, NULL, 0x604187CF, NULL, TRUE);
+	}
 	if (*before)
 	{
 		rasterizer_draw_unicode_string_scaled_offset(&measure, before, scale, x - prefix.x0 * scale, y);
@@ -426,6 +410,33 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 	menu_panel_text(&score, tally, TRUE, TRUE, 1.0f, MENU_BLUE);
 }
 
+/* The level list's focused row is open on the right. Continue the
+straight parts of the outline and its plasma across the gap, leaving
+the chevrons and both widgets' mouse targets where they are. */
+static void vote_join_panels(rectangle2d const *panel, short count, short focused)
+{
+	struct bitmap_data *bitmap;
+	rectangle2d card, box, source;
+
+	if (focused == NONE || count == 6)
+		return;
+	bitmap = menu_panel_bitmap("pc\\bitmaps\\sel_list_desc_bkd", 0);
+	if (!bitmap)
+		return;
+	menu_map_vote_bounds(count, focused, &card);
+	offset_rectangle2d(&card, panel->x0 - 400, panel->y0 - 83);
+	/* Only a flush first or last row replaces a corner of the preview. */
+	set_rectangle2d(&box, card.x1 - 12, card.y0, panel->x0 + (card.y0 == panel->y0 ? 12 : 2), card.y0 + 12);
+	set_rectangle2d(&source, 12, 0, 12 + box.x1 - box.x0, 12);
+	ui_widget_port_draw_panel_section(bitmap, &box, &source);
+	set_rectangle2d(&box, card.x1 - 12, card.y1 - 12, panel->x0 + (card.y1 == panel->y1 ? 12 : 2), card.y1);
+	set_rectangle2d(&source, 12, 323, 12 + box.x1 - box.x0, 335);
+	ui_widget_port_draw_panel_section(bitmap, &box, &source);
+	set_rectangle2d(&box, card.x1 - 4, card.y0 + 12, panel->x0 + 2, card.y1 - 12);
+	set_rectangle2d(&source, 12, 12, 12 + box.x1 - box.x0, 12 + box.y1 - box.y0);
+	ui_widget_port_draw_panel_section(bitmap, &box, &source);
+}
+
 static void vote_line(rectangle2d const *panel, short top, wchar_t const *text, boolean large)
 {
 	rectangle2d line;
@@ -435,14 +446,16 @@ static void vote_line(rectangle2d const *panel, short top, wchar_t const *text, 
 }
 
 void menu_map_vote_details(rectangle2d const *bounds, struct network_map_vote_status const *status,
-	short choice, short port)
+	short focused, short port)
 {
 	wchar_t name[64], gametype[NETWORK_MAP_VOTE_GAMETYPE_SIZE], tally[48], timer[32];
+	short choice = focused != NONE ? focused : status->chosen != NONE ? status->chosen : 0;
 	short votes = status->votes[choice];
 	rectangle2d prompt, picture;
 	boolean change = status->chosen != NONE && status->chosen != choice;
 
 	menu_panel_draw(bounds);
+	vote_join_panels(bounds, status->count, focused);
 	set_rectangle2d(&picture, bounds->x0 + 40, bounds->y0 + 13, bounds->x0 + 179, bounds->y0 + 126);
 	menu_map_thumbnail(status->map_names[choice], &picture);
 	menus_map_display_name(status->map_names[choice], name, NUMBEROF(name));
@@ -457,7 +470,7 @@ void menu_map_vote_details(rectangle2d const *bounds, struct network_map_vote_st
 		vote_line(bounds, 184, tally, FALSE);
 		vote_line(bounds, 207, timer, FALSE);
 		set_rectangle2d(&prompt, bounds->x0 + 10, bounds->y0 + 253, bounds->x1 - 10, bounds->y0 + 279);
-		menu_panel_prompt(&prompt, 0, port, L"Press", change ? L"to change vote" : L"to vote");
+		menu_panel_prompt(&prompt, 0, port, L"Press", change ? L"to change vote" : L"to vote", FALSE);
 	}
 	else
 	{

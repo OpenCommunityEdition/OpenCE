@@ -19,6 +19,7 @@ def ballot(fault=None):
         enum_with(network, "NETWORK_MAP_VOTE_MAXIMUM_CHOICES"),
         structure(network, "network_map_vote_status"),
         function(read("source/math/integer_math.c"), "set_rectangle2d"),
+        function(read("source/math/integer_math.c"), "offset_rectangle2d"),
         function(vote, "menu_map_vote_bounds"), function(vote, "menu_map_vote_move"),
         function(vote, "vote_gametype"),
         menu[menu.index("#define MAP_VOTE_WINNER_MILLISECONDS"):menu.index("static void map_vote_begin(")],
@@ -27,6 +28,7 @@ def ballot(fault=None):
                 "map_vote_begin", "map_vote_new", "map_vote_lobby_check",
                 "map_vote_open", "map_vote_update"]
     code = [function(menu, name) for name in handlers]
+    code.append(function(vote, "vote_join_panels"))
     code.append(function(read("source/networking/network_game_manager.c"), "network_game_reset_for_next_round"))
     code = "\n".join(code)
     if fault:
@@ -34,7 +36,7 @@ def ballot(fault=None):
     return build("map_vote_menu", (("vote.h", "\n".join(parts)), ("handlers.h", code)))
 
 
-@pytest.mark.parametrize("case", ["bounds", "focus", "session", "winner", "gametypes", "menu-clock", "pictures"])
+@pytest.mark.parametrize("case", ["bounds", "focus", "connection", "session", "winner", "gametypes", "menu-clock", "pictures"])
 def test_map_vote_menu(case):
     status, output = run(ballot(), case)
     assert status == 0, output

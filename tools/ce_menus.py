@@ -684,6 +684,12 @@ def lobby_flag(art):
     return art.port_picture("lobby/flag", [(svg, 24, 22)])
 
 
+def lobby_highlight(art):
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="152" height="34">\n'
+           '  <rect width="152" height="34" rx="16" fill="#ffffff"/>\n</svg>\n')
+    return art.port_picture("lobby/highlight", [(svg, 152, 34)])
+
+
 def pause_art(art):
     lines = []
     for piece in ("left", "center", "right"):
@@ -808,6 +814,7 @@ def main() -> None:
     lines.append(art.port_picture("mods/status_small",
                                   port_settings.mod_status_frames(ROOT / "port/assets/icons/lucide", 16)))
     lines.append(lobby_flag(art))
+    lines.append(lobby_highlight(art))
     # (nothing: what a game map draws for a frame of ui.map's it has not,
     # menu_tags.c)
     lines.append(art.port_picture("blank", [

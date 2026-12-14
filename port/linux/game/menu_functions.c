@@ -8124,7 +8124,7 @@ static struct
 	boolean showing_winner;
 	boolean closing;
 	short column;
-	short preview;
+	short focused;
 	struct network_map_vote_status status;
 } map_vote_screen = { NONE };
 
@@ -8274,7 +8274,7 @@ static void map_vote_update(struct widget_instance *list)
 		row = status->winner != NONE ? status->winner : 0;
 		focus_row(list, row);
 	}
-	map_vote_screen.preview = row != NONE ? row : status->chosen != NONE ? status->chosen : 0;
+	map_vote_screen.focused = row;
 }
 
 static boolean map_vote_draw(struct widget_instance *widget, rectangle2d const *bounds)
@@ -8283,8 +8283,8 @@ static boolean map_vote_draw(struct widget_instance *widget, rectangle2d const *
 
 	if (widget->name && !strcmp(widget->name, "map_vote_right_item"))
 	{
-		if (map_vote_screen.preview < status->count)
-			menu_map_vote_details(bounds, status, map_vote_screen.preview, controller_of(widget));
+		if (status->count && map_vote_screen.focused < status->count)
+			menu_map_vote_details(bounds, status, map_vote_screen.focused, controller_of(widget));
 		return TRUE;
 	}
 	if (widget->parent && widget->parent->name && !strcmp(widget->parent->name, "map_vote_list"))
