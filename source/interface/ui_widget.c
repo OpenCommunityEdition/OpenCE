@@ -2065,6 +2065,18 @@ boolean filesystem_check_thread_is_active(
 	return widget_globals.initialization_thread != NULL;
 }
 
+/* port: debug.menu_open can edit a profile and enumerate gametypes before
+the first frame. Let the startup scan finish first. process_ui_widgets
+still disposes the thread and reports any filesystem error. */
+boolean ui_widget_port_wait_for_profiles(
+	void)
+{
+	while (widget_globals.initialization_thread && !thread_has_exited(widget_globals.initialization_thread))
+		Sleep(1);
+
+	return widget_globals.filesystem_check_result == 0;
+}
+
 void display_error_when_main_menu_loaded(
 	short error_code)
 {

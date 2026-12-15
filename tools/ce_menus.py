@@ -82,6 +82,9 @@ LEFT_OUT = {
 # below Co-op, keeping its 32-unit highlight inside the description panel's
 # bottom curve (port_settings.WIDGET_PATCHES)
 CHILD_OFFSETS = {
+    # King's time limit follows the number of hills.
+    ((f"ui\\shell\\{port_settings.KOTH_EDIT}\\koth_options_menu").replace("/", "\\"),
+     (f"ui\\shell\\{port_settings.PLAYLIST_EDIT}\\ctf_edit\\op_time_limit").replace("/", "\\")): (54, 193),
     # the server browser's source tab (ALL GAMES, DEDICATED, P2P GAMES), 20
     # units wider than CE's for its words (port_settings.WIDGET_PATCHES): 9
     # units left, so that its words and arrows are centred in the tab the

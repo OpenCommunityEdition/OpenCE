@@ -46,6 +46,9 @@ static real hud_player_name_scale(void){return 1;}
 static void rasterizer_text_set_scale(real a,real b,real c){(void)a;(void)b;(void)c;}
 static void rasterizer_draw_unicode_string(rectangle2d *b,void *p,void *q,int n,wchar_t *s){(void)p;(void)q;(void)n;assert(!wcscmp(s,L"Enemy"));drawn_bounds=*b;draws++;}
 static int network_voice_machine_speaking(int n){(void)n;return 0;}
+/* (Headhunter's skulls carried after a name: none here) */
+#define headhunter_player_skulls(index) 0
+#define headhunter_name_with_skulls(skulls, name, size) ((void)(skulls), (void)(name), (void)(size))
 static void draw_unicode_string_compute_bounds(rectangle2d *b,wchar_t *s,rectangle2d *t,rectangle2d *c){(void)s;*t=*b;*c=*b;}
 static real draw_unicode_string_capital_middle(rectangle2d *b,wchar_t *s){(void)s;return b->y0;}
 static void network_voice_draw_icon(rectangle2d *i,int n,real a){(void)i;(void)n;(void)a;}

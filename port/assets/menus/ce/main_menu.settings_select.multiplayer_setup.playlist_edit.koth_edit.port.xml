@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The port's multiplayer screens, in the PC version's style (tools/port_settings.py) -->
+<menus>
+	<widget name="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/op_skulls_to_win" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/skulls_to_win_label"/>
+		<child widget="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/skulls_to_win_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/skulls_to_win_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/king_labels" string_index="0" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/skulls_to_win_spinner" type="spinner" left="4" top="2" width="146" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/var_skulls_to_win" font="ui\large_ui" color="#FF2896FF" align="center" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="left_mouse" run="mouse spinner 1wide click"/>
+	</widget>
+	<strings name="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/var_skulls_to_win">
+		<string text="NO LIMIT"/>
+		<string text="1"/>
+		<string text="2"/>
+		<string text="5"/>
+		<string text="10"/>
+		<string text="15"/>
+		<string text="20"/>
+		<string text="25"/>
+		<string text="30"/>
+		<string text="40"/>
+		<string text="50"/>
+		<string text="75"/>
+		<string text="100"/>
+		<string text="UNCHANGED"/>
+	</strings>
+	<widget name="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/op_koth_multi_hill" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/koth_multi_hill_label"/>
+		<child widget="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/koth_multi_hill_spinner" x="320" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/koth_multi_hill_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/king_labels" string_index="1" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/koth_multi_hill_spinner" type="spinner" left="4" top="2" width="146" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/var_koth_multi_hill" font="ui\large_ui" color="#FF2896FF" align="center" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+		<on event="left_mouse" run="mouse spinner 1wide click"/>
+	</widget>
+	<strings name="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/var_koth_multi_hill">
+		<string text="OFF"/>
+		<string text="2"/>
+		<string text="3"/>
+		<string text="4"/>
+		<string text="5"/>
+	</strings>
+	<strings name="main_menu/settings_select/multiplayer_setup/playlist_edit/koth_edit/king_labels">
+		<string text="SKULLS TO WIN:"/>
+		<string text="MULTI-HILL:"/>
+	</strings>
+</menus>

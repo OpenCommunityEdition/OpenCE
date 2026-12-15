@@ -303,8 +303,12 @@ signature as `listing_signed` does.
 | | 1 + up to 32 | The game's name: a length byte, then that many bytes |
 | | 1 + up to 32 | The map's name |
 | | 1 + up to 24 | The gametype's name |
-| | 8 | The stamp holds the game's kind (`game_modes_kind`, with 0x80 for Hardcore), the population format, the bot count, the map format and four reserved zero bytes |
+| | 8 | The stamp holds the game's kind (`game_modes_kind`), the population format, the bot count, the map format and four reserved zero bytes |
 | | 64 | The Ed25519 signature, by the listing's key, of the 12 ASCII bytes `hceu-lobby-1` followed by every byte before the signature |
+
+The first stamp byte identifies the OpenCE mode. Zero means no mode,
+1 means SWAT, 2 Infection, 3 Gun Game and 4 Headhunter. Hardcore sets
+bit 7 (0x80) in the same byte.
 
 Version 46 hosts can report human players and bots separately in the signed
 stamp. With population format 1, the players byte counts humans, and the

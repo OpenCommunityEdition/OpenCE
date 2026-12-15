@@ -70,6 +70,13 @@ void render_dynamic_quad(
 	real u_scale,
 	real v_scale);
 
+/* port: Headhunter's (port/linux/game/headhunter.c) */
+boolean game_engine_king_player_on_hill(
+	long player_index);
+long game_engine_king_add_score(
+	long player_index,
+	long score);
+
 /* ---------- globals */
 
 extern struct game_engine king_engine;

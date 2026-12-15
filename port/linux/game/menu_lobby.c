@@ -416,6 +416,21 @@ static void lobby_rules(rectangle2d const *screen, struct lobby_view const *view
 	case _game_mode_gun_game:
 		kind = L"A KILL WITH EACH WEAPON";
 		break;
+	case _game_mode_headhunter:
+	{
+		long target = variant->universal_variant.score_to_win;
+
+		if (target <= 0)
+			kind = view->mcc ? L"NO SKULL LIMIT" : L"No skull limit";
+		else if (target == 1)
+			kind = view->mcc ? L"1 SKULL TO WIN" : L"1 skull to win";
+		else
+		{
+			usnprintf(text, NUMBEROF(text), view->mcc ? L"%ld SKULLS TO WIN" : L"%ld skulls to win", target);
+			kind = text;
+		}
+		break;
+	}
 	default:
 		usnprintf(text, NUMBEROF(text), view->mcc ? L"%ld %s TO WIN" : L"%ld %s to win",
 			variant->universal_variant.score_to_win, view->mcc ? units[engine] : stock_units[engine]);
