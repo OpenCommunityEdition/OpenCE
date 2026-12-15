@@ -56,23 +56,26 @@ def generated(fault=None):
         code = mutated(code, '&&\n\t\t!watching_body(local_player_index);', ';')
     if fault == 'line-over-body':
         code = mutated(code, '\tif (watching_body(local_player_index))\n\t\treturn;\n', '')
+    if fault == 'old-target':
+        director = mutated(director, '(coop && ((struct dead_camera *)',
+                           '(watched_unit_index != NONE && ((struct dead_camera *)')
     if fault == 'camera-goes-round':
-        director = mutated(director, 'if (coop_spectating())\n', 'if (FALSE)\n')
+        director = mutated(director, 'if (coop)\n', 'if (FALSE)\n')
     if fault == 'campaign-held':
-        director = mutated(director, 'if (coop_spectating())\n', 'if (TRUE)\n')
+        director = mutated(director, 'if (coop)\n', 'if (TRUE)\n')
     return (('constants.inc', constants), ('dead_camera.inc', camera),
             ('dead_camera_new.inc', function(camera_source, 'dead_camera_new')),
             ('coop_spectate.inc', globals_ + '\n' + code), ('director.inc', director))
 
 
-@pytest.mark.parametrize('case', ['timing', 'body', 'next-death', 'no-body', 'alone', 'checkpoint', 'revert', 'campaign'])
+@pytest.mark.parametrize('case', ['timing', 'body', 'next-death', 'no-body', 'alone', 'checkpoint', 'between-frames', 'revert', 'campaign'])
 def test_death_camera(case):
     status, output = run(build('coop_death_camera', generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize('fault,case', [
-    ('stale-body', 'checkpoint'),
+    ('stale-body', 'checkpoint'), ('old-target', 'between-frames'),
     ('no-body-first', 'body'), ('same-body', 'next-death'), ('no-revert', 'revert'), ('host-view', 'alone'),
     ('line-over-body', 'next-death'), ('camera-goes-round', 'body'), ('campaign-held', 'campaign')])
 def test_negative(fault, case):

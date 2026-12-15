@@ -782,11 +782,15 @@ static void director_choose_camera_game(
 				/* port: a dead network co-op player watches its own body for a few
 				seconds, then a living teammate (port/linux/game/coop_spectate.c), or
 				the body still if nobody is alive */
-				long watched_unit_index = coop_spectating() ? coop_spectate_unit(local_player_index) : NONE;
+				boolean coop = coop_spectating();
+				long watched_unit_index = coop ? coop_spectate_unit(local_player_index) : NONE;
+				/* port: NONE asks dead_camera_new for the body. A respawn and
+				another death can fall between frames, leaving the camera on
+				the last teammate. Compare the actual target in either case. */
+				long target_unit_index = watched_unit_index != NONE ? watched_unit_index : player->dead_unit_index;
 
 				if (director->camera_proc != (director_camera_update_proc)dead_camera_update ||
-					(watched_unit_index != NONE &&
-						((struct dead_camera *)director->camera_data)->unit_index != watched_unit_index))
+					(coop && ((struct dead_camera *)director->camera_data)->unit_index != target_unit_index))
 				{
 					dead_camera_new(
 						(struct dead_camera *)director->camera_data,
@@ -795,7 +799,7 @@ static void director_choose_camera_game(
 					/* port: and in network co-op the camera stays on the body until
 					coop_spectate_unit moves it to a teammate, rather than going round
 					the living itself */
-					if (coop_spectating())
+					if (coop)
 						((struct dead_camera *)director->camera_data)->switch_timer = FLT_MAX;
 					director_set_camera(
 						local_player_index,

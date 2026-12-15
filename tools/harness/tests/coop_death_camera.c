@@ -245,7 +245,7 @@ int main(int argc, char **argv)
 		}
 		CHECK(coop_spectate_nothing_to_watch(0), "nothing to watch after the body, yet no host's view");
 	}
-	else if (!strcmp(name, "checkpoint"))
+	else if (!strcmp(name, "checkpoint") || !strcmp(name, "between-frames"))
 	{
 		struct player_datum saved;
 
@@ -260,7 +260,8 @@ int main(int argc, char **argv)
 		players[0] = saved;
 		coop_spectate_reset();
 		CHECK(coop_spectate_watched[0] == NONE, "still watching the old teammate");
-		frame();
+		if (!strcmp(name, "checkpoint"))
+			frame();
 		die(0);
 		body_then_teammate(10);
 	}
