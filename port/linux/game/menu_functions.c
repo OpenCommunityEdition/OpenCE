@@ -4466,9 +4466,16 @@ static void gametype_rules_text(long profile_index, wchar_t *text, short size)
 		usnprintf(text, size - 1, L"%s\r\nFree for all\r\nA kill with each weapon", kind);
 		break;
 	case _game_mode_headhunter:
-		usnprintf(text, size - 1, L"%s\r\n%s\r\nSkulls to win: %ld", kind,
-			variant.universal_variant.teams ? L"Teams" : L"Free for all", variant.universal_variant.score_to_win);
+	{
+		wchar_t const *players = variant.universal_variant.teams ? L"Teams" : L"Free for all";
+
+		if (variant.universal_variant.score_to_win > 0)
+			usnprintf(text, size - 1, L"%s\r\n%s\r\nSkulls to win: %ld", kind, players,
+				variant.universal_variant.score_to_win);
+		else
+			usnprintf(text, size - 1, L"%s\r\n%s\r\nNo skull limit", kind, players);
 		break;
+	}
 	default:
 		usnprintf(text, size - 1, L"%s\r\n%s\r\nScore to win: %ld", kind ? kind : engine_names[engine],
 			variant.universal_variant.teams ? L"Teams" : L"Free for all", variant.universal_variant.score_to_win);
