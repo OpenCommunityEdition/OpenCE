@@ -392,6 +392,8 @@ static void cached_map_file_set_modification_date(
 	short map_file_index);
 static void cached_map_file_read_header(
 	short map_file_index);
+static boolean cached_map_file_write_blank_header(
+	short map_file_index);
 static void cached_map_files_delete(
 	short map_file_index);
 static void cache_files_verify_language(
@@ -664,6 +666,23 @@ boolean cache_files_precache_map_begin(
 			{
 				error(_error_silent, "no cache file can hold map '%s' (%08x bytes, type %d)",
 					cache_map_name, header.file_length, header.scenario_type);
+				if (copy_map)
+				{
+					display_error_damaged_media();
+				}
+
+				return FALSE;
+			}
+			/* port: and the file names no map until the copy is done. The
+			copy writes the map's header last, once the rest is in the file:
+			one stopped before that (cache_files_precache_map_end, when
+			another map is asked for or loaded) left the header of the map
+			the file held before, over that map's data overwritten in part,
+			and the file was taken for that map again
+			(cached_map_file_read_header), whose tags then read as damaged */
+			if (!cached_map_file_write_blank_header(map_file_index))
+			{
+				error(_error_silent, "couldn't clear cache file %d for map '%s'", map_file_index, cache_map_name);
 				if (copy_map)
 				{
 					display_error_damaged_media();
@@ -1634,6 +1653,39 @@ static void cached_map_file_read_header(
 	}
 
 	return;
+}
+
+/* port: a cache file's header blanked on the disc, as a new cache file's
+is (cache_files_open_cache_files), and in memory: the file then holds no
+map. One that cannot be written is closed, used no more */
+static boolean cached_map_file_write_blank_header(
+	short map_file_index)
+{
+	struct cached_map_file *map_file = cached_map_file_get(map_file_index);
+	struct cache_file_header blank_header;
+	OVERLAPPED overlapped;
+	volatile boolean completion_flag;
+
+	memset(&blank_header, 0, sizeof(blank_header));
+	memset(&map_file->header, 0, sizeof(struct cache_file_header));
+	if (map_file->file == INVALID_HANDLE_VALUE)
+		return FALSE;
+	completion_flag = FALSE;
+	cached_map_issue_async_write(
+		map_file->file,
+		&overlapped,
+		&blank_header,
+		sizeof(blank_header),
+		0,
+		&completion_flag,
+		cache_file_blocking_io_completion_routine);
+	if (!cached_map_block_on_async_request(&completion_flag))
+	{
+		cached_map_file_invalidate(map_file_index);
+		return FALSE;
+	}
+
+	return TRUE;
 }
 
 static struct cache_file_request *cache_request_get(
