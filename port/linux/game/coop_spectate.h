@@ -15,12 +15,14 @@ boolean coop_spectating(
 	void);
 
 /* the unit a dead local player watches (A switches teammate), or NONE if
-the player is alive or nobody else is */
+the player is alive, has just died (the dead camera watches the body for a
+few seconds) or nobody else is */
 long coop_spectate_unit(
 	short local_player_index);
 
-/* whether a local player has nothing to look at: no unit of its own and
-no living teammate to watch (network_coop.c shows it the host's view) */
+/* whether a local player has nothing to look at: no unit of its own, no
+body it has just left and no living teammate to watch (network_coop.c
+shows it the host's view) */
 boolean coop_spectate_nothing_to_watch(
 	short local_player_index);
 
