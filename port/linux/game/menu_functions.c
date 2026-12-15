@@ -8265,7 +8265,7 @@ static boolean map_vote_move(struct widget_instance *list, struct event_record *
 		}
 	}
 	if (row != NONE)
-		map_vote_screen.column = status->count == 6 ? row % 3 : 0;
+		map_vote_screen.column = menu_map_vote_column(status->count, row);
 	map_vote_focus(list, menu_map_vote_move(status->count, row, map_vote_screen.column, dx, dy));
 	return TRUE;
 }
@@ -8312,7 +8312,7 @@ static void map_vote_update(struct widget_instance *list)
 		map_vote_screen.closing = TRUE;
 		ui_widget_port_post_button(0, BUTTON_B);
 	}
-	for (row = 0; item && row < NETWORK_MAP_VOTE_BALLOT_CHOICES; row++, item = item->next)
+	for (row = 0; item && row < NETWORK_MAP_VOTE_MAXIMUM_CHOICES; row++, item = item->next)
 	{
 		rectangle2d bounds;
 
@@ -8354,11 +8354,9 @@ static boolean map_vote_draw(struct widget_instance *widget, rectangle2d const *
 	return FALSE;
 }
 
-/* ---- an in-progress game's lobby, before joining it: what its
-advertisement tells (no players' names: they come with joining), and
-JOIN GAME. Split screen players join here
-as in the lobby (lobby_join), for the game starts at once for a machine
-that joins it: player 1 as it opens, the others with START */
+/* ---- before joining a game in progress. Older hosts have only
+the advertisement. Split screen players join here as in the lobby
+(lobby_join), for the game starts at once on joining */
 
 /* (without broadcast replies, the entry expires unless we keep probing
 while the preview and ADD PLAYER are open) */

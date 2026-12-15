@@ -2180,7 +2180,7 @@ def _lobby() -> list:
                                                        ("color", "#FFFFFFFF"), ("align", "center"), ("text_y", 2)],
                          handlers + ['<on event="left_mouse" run="mouse emit accept event"/>'])
     # Each ballot choice has its own bounds, set by the vote's data input
-    # for a two-to-five choice list or a six-choice grid.
+    # for a list or grid. Older servers can still offer all eight choices.
     vote = f"{base}/map_vote"
     lines += _widget(f"{vote}/map_vote_screen", [("width", 640), ("height", 480),
                                                  ("flags", "pass_unhandled_to_focused_child"),
@@ -2193,14 +2193,14 @@ def _lobby() -> list:
                                                 ("width", 580), ("height", 36), ("text", "VOTE FOR THE NEXT GAME"),
                                                 ("font", "ui\\large_ui"), ("color", "#FFFFFFFF"),
                                                 ("text_flags", "no_focus_test")], [])
-    vote_rows = [f'<child widget="{vote}/list_item_{index}"/>' for index in range(6)]
+    vote_rows = [f'<child widget="{vote}/list_item_{index}"/>' for index in range(8)]
     moves = [f'<on event="{stick}{direction}" run="port map vote move"/>'
              for stick in ("", "stick_") for direction in ("up", "down", "left", "right")]
     lines += _widget(f"{vote}/map_vote_list", [("type", "column_list"), ("width", 640), ("height", 480),
                                                ("flags", "pass_unhandled_to_focused_child")],
                      ['<data input="port map vote update"/>', *moves, *vote_rows,
                       f'<child widget="{vote}/map_vote_button_lobby" x="510" y="415"/>'])
-    for index in range(6):
+    for index in range(8):
         lines += _widget(f"{vote}/list_item_{index}",
                          [("type", "text"), ("width", 367), ("height", 70), ("font", "ui\\large_ui")],
                          ['<on event="a" run="port map vote choose"/>',

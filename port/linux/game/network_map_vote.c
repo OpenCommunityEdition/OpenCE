@@ -381,7 +381,7 @@ boolean network_map_vote_status_get(
 	if (global_network_game_server_get())
 		return FALSE;
 	if (!map_vote_heard_at || system_milliseconds() - map_vote_heard_at > STATUS_TIMEOUT_MILLISECONDS ||
-		map_vote_heard.count < 2 || map_vote_heard.count > NETWORK_MAP_VOTE_BALLOT_CHOICES ||
+		map_vote_heard.count < 2 || map_vote_heard.count > NETWORK_MAP_VOTE_MAXIMUM_CHOICES ||
 		(TEST_FLAG(map_vote_heard.flags, _map_vote_over_bit) && map_vote_heard.winner >= map_vote_heard.count))
 	{
 		return FALSE;
@@ -391,7 +391,7 @@ boolean network_map_vote_status_get(
 	status->count = map_vote_heard.count;
 	for (index = 0; index < status->count; index++)
 	{
-		if (map_vote_levels.names[index][0])
+		if (index < NETWORK_MAP_VOTE_BALLOT_CHOICES && map_vote_levels.names[index][0])
 			map_vote_copy(status->map_names[index], map_vote_levels.names[index], NETWORK_MAP_VOTE_LEVEL_SIZE);
 		else
 			map_vote_copy(status->map_names[index], map_vote_heard.choices[index].map_name, NETWORK_MAP_VOTE_MAP_SIZE);
@@ -499,6 +499,12 @@ void network_map_vote_handle_message(
 	else
 		return;
 	csmemcpy(&map_vote_heard, entries, sizeof(map_vote_heard));
+	/* (the negotiated lobby data is available only during pregame) */
+	if (map_vote_heard.count > NETWORK_MAP_VOTE_BALLOT_CHOICES && network_game_client_lobby_status_enabled())
+	{
+		map_vote_heard_at = 0;
+		return;
+	}
 	map_vote_heard_at = system_milliseconds();
 	if (!map_vote_heard_at)
 		map_vote_heard_at = 1;

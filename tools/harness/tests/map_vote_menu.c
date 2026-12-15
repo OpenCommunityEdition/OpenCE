@@ -28,7 +28,7 @@ struct widget_instance
 static struct network_map_vote_status heard;
 static unsigned long now;
 static int opens, closes;
-static rectangle2d targets[6];
+static rectangle2d targets[8];
 
 static unsigned long system_milliseconds(void) { return now; }
 static boolean network_map_vote_status_get(struct network_map_vote_status *out)
@@ -44,7 +44,7 @@ static void ui_widget_port_post_button(short controller, short button)
 }
 void pc_menu_widget_set_size(long tag, short width, short height)
 {
-	CHECK(tag >= 0 && tag < 6, "overwrote the lobby button");
+	CHECK(tag >= 0 && tag < 8, "overwrote the lobby button");
 	set_rectangle2d(&targets[tag], 0, 0, width, height);
 }
 
@@ -116,7 +116,7 @@ static void ui_widget_port_draw_panel_section(struct bitmap_data *bitmap, rectan
 
 int main(int argc, char **argv)
 {
-	struct widget_instance list = {0}, rows[7] = {0};
+	struct widget_instance list = {0}, rows[9] = {0};
 	short row, count;
 	wchar_t type[NETWORK_MAP_VOTE_GAMETYPE_SIZE];
 
@@ -124,25 +124,25 @@ int main(int argc, char **argv)
 	heard.winner = heard.chosen = NONE;
 	heard.count = NETWORK_MAP_VOTE_BALLOT_CHOICES;
 	list.child = list.focused_child = rows;
-	for (row = 0; row < 6; row++)
+	for (row = 0; row < 8; row++)
 	{
 		rows[row].name = "list_item_";
 		rows[row].next = &rows[row + 1];
 		rows[row].definition_tag_index = row;
 	}
-	rows[6].name = "map_vote_button_lobby";
-	rows[6].visible = TRUE;
+	rows[8].name = "map_vote_button_lobby";
+	rows[8].visible = TRUE;
 	if (!strcmp(argv[1], "bounds"))
 	{
-		for (count = 6; count >= 2; count--)
+		for (count = 8; count >= 2; count--)
 		{
 			heard.count = count;
 			map_vote_update(&list);
-			for (row = 0; row < 6; row++)
+			for (row = 0; row < 8; row++)
 			{
 				short left = rows[row].horizontal_offset;
 				short top = rows[row].vertical_offset;
-				short columns = count == 6 ? 3 : 1;
+				short columns = count == 8 ? 4 : count >= 6 ? 3 : 1;
 
 				CHECK(rows[row].visible == (row < count), "hidden choice took focus");
 				if (row >= count) continue;
@@ -155,7 +155,9 @@ int main(int argc, char **argv)
 			}
 			CHECK(rows[0].vertical_offset == 479 - rows[count - 1].vertical_offset - targets[count - 1].y1 +
 				(count == 3), "list not centred");
-			CHECK(rows[6].visible, "missing lobby button");
+			if (count == 7)
+				CHECK(rows[6].horizontal_offset == rows[4].horizontal_offset, "last choice not centred");
+			CHECK(rows[8].visible, "missing lobby button");
 		}
 	}
 	else if (!strcmp(argv[1], "arrows"))
@@ -178,19 +180,25 @@ int main(int argc, char **argv)
 			CHECK(arrows[0].y0 + arrows[0].y1 == picture.y0 + picture.y1, "arrows above or below thumbnail centre");
 			CHECK(arrows[0].x0 - (card.x0 + 2) == picture.x0 - 1 - arrows[2].x1, "unequal thumbnail gaps");
 		}
-		menu_map_vote_bounds(6, 5, &card);
-		set_rectangle2d(&score, card.x0 + 24, card.y0 + 120, card.x1 - 24, card.y0 + 142);
-		for (width = 32; width <= score.x1 - score.x0; width++)
+		for (count = 6; count <= 8; count++)
 		{
-			short edge = card.x0 + (card.x1 - card.x0 - width) / 2;
+			short inset = count == 8 ? 17 : 24;
+			short middle = count == 7 ? 84 : count == 8 ? 125 : 131;
 
-			arrow_count = 0;
-			vote_arrows(&card, NULL, &score, width, TRUE);
-			CHECK(arrow_count == 6, "missing grid chevrons");
-			CHECK(arrows[0].y0 + arrows[1].y1 == score.y0 + score.y1, "grid arrows off the tally row");
-			CHECK(arrows[0].x0 - card.x0 == card.x1 - arrows[1].x1, "unequal grid insets");
-			CHECK(arrows[4].x1 < edge && abs((arrows[0].x0 - card.x0 - 2) - (edge - arrows[4].x1)) <= 1,
-				"chevrons off centre or touching tally");
+			menu_map_vote_bounds(count, count - 1, &card);
+			set_rectangle2d(&score, card.x0 + inset, card.y0 + middle - 8, card.x1 - inset, card.y0 + middle + 8);
+			for (width = 32; width <= score.x1 - score.x0; width++)
+			{
+				short edge = card.x0 + (card.x1 - card.x0 - width) / 2;
+
+				arrow_count = 0;
+				vote_arrows(&card, NULL, &score, width, TRUE);
+				CHECK(arrow_count == 6, "missing grid chevrons");
+				CHECK(arrows[0].y0 + arrows[1].y1 == score.y0 + score.y1, "grid arrows off the tally row");
+				CHECK(arrows[0].x0 - card.x0 == card.x1 - arrows[1].x1, "unequal grid insets");
+				CHECK(arrows[4].x1 < edge && abs((arrows[0].x0 - card.x0 - 2) - (edge - arrows[4].x1)) <= 1,
+					"chevrons off centre or touching tally");
+			}
 		}
 	}
 	else if (!strcmp(argv[1], "connection"))
@@ -198,17 +206,17 @@ int main(int argc, char **argv)
 		rectangle2d preview = {400, 83, 620, 396};
 
 		heard.chosen = 0;
-		for (count = 2; count <= 6; count++)
+		for (count = 2; count <= 8; count++)
 		{
 			heard.count = count;
 			for (row = 0; row <= count; row++)
 			{
-				list.focused_child = &rows[row == count ? 6 : row];
+				list.focused_child = &rows[row == count ? 8 : row];
 				map_vote_update(&list);
 				connection.y0 = 480;
 				connection.y1 = 0;
 				vote_join_panels(&preview, count, map_vote_screen.focused);
-				if (count == 6 || row == count)
+				if (count >= 6 || row == count)
 					CHECK(!connection.y1, "joined the grid or the lobby button");
 				else
 					CHECK(connection.y0 == rows[row].vertical_offset &&
@@ -232,6 +240,15 @@ int main(int argc, char **argv)
 		}
 		CHECK(menu_map_vote_move(6, 3, 0, -1, 0) == 5, "left wrap");
 		CHECK(menu_map_vote_move(6, 5, 2, 1, 0) == 3, "right wrap");
+		for (row = 0; row < 3; row++)
+			CHECK(menu_map_vote_move(7, row + 3, row, 0, 1) == 6, "seventh choice unreachable");
+		CHECK(menu_map_vote_move(7, 6, 1, 1, 0) == 6, "moved onto an empty card");
+		CHECK(menu_map_vote_move(7, 6, 1, 0, -1) == 4, "lost centre column");
+		CHECK(menu_map_vote_move(7, 6, 1, 0, 1) == NONE, "lobby below seventh");
+		CHECK(menu_map_vote_move(7, NONE, 0, 0, -1) == 6, "lobby to seventh");
+		CHECK(menu_map_vote_move(8, 3, 3, 0, 1) == 7, "eighth choice unreachable");
+		CHECK(menu_map_vote_move(8, 7, 3, 1, 0) == 4, "fourth column wrap");
+		CHECK(menu_map_vote_move(8, NONE, 3, 0, -1) == 7, "lost fourth column");
 	}
 	else if (!strcmp(argv[1], "session"))
 	{
@@ -244,11 +261,12 @@ int main(int argc, char **argv)
 	}
 	else if (!strcmp(argv[1], "winner"))
 	{
-		heard.winner = 4;
+		heard.count = 8;
+		heard.winner = 7;
 		map_vote_lobby_check();
 		CHECK(!opens && !map_vote_open(), "offered voting after lock");
 		map_vote_update(&list);
-		CHECK(focused_row(&list) == 4 && !closes, "winner skipped");
+		CHECK(focused_row(&list) == 7 && !closes, "winner skipped");
 		now += 3000;
 		map_vote_update(&list);
 		heard.count = 0;

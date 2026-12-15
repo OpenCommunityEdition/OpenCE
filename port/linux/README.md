@@ -1391,9 +1391,8 @@ master servers, or only the brokers.
 - A dedicated server with map voting enabled opens the ballot after the
   postgame scores. Select a map to vote. You can change your vote until
   voting ends. Lobby returns to the roster, where Map Vote reopens the
-  ballot while it is running. The ballot shows up to six choices. If an
-  older server offers seven or eight, you stay in the lobby and can play
-  the next game once voting ends.
+  ballot while it is running. Dedicated servers offer up to six choices.
+  You can also vote on all seven or eight choices offered by older servers.
 
 How it operates (`src/p2p_lobby.c`):
 

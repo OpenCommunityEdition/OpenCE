@@ -565,8 +565,9 @@ level names only for machines that requested version 46 lobby data.
 The paths let the menu find the right local thumbnail when maps share
 a scenario name. Older clients still receive only the original status.
 
-A version 46 client stays in the lobby without voting if an older server
-offers seven or eight choices. It can still play the winning map.
+A version 46 client can vote on all seven or eight choices from an older
+server. It sends back the original choice index. These ballots carry
+only short scenario names.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the

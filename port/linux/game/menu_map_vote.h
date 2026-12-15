@@ -24,6 +24,7 @@ void menu_panel_server_text(rectangle2d const *bounds, wchar_t const *text, bool
 void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before,
 	wchar_t const *after, boolean highlighted);
 
+short menu_map_vote_column(short count, short choice);
 void menu_map_vote_bounds(short count, short choice, rectangle2d *bounds);
 short menu_map_vote_move(short count, short row, short column, short dx, short dy);
 void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_status const *status,

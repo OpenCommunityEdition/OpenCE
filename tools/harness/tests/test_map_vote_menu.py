@@ -20,6 +20,7 @@ def ballot(fault=None):
         structure(network, "network_map_vote_status"),
         function(read("source/math/integer_math.c"), "set_rectangle2d"),
         function(read("source/math/integer_math.c"), "offset_rectangle2d"),
+        function(vote, "vote_columns"), function(vote, "menu_map_vote_column"),
         function(vote, "menu_map_vote_bounds"), function(vote, "menu_map_vote_move"),
         function(vote, "vote_gametype"),
         menu[menu.index("#define MAP_VOTE_WINNER_MILLISECONDS"):menu.index("static void map_vote_begin(")],

@@ -161,13 +161,50 @@ int main(int argc, char **argv)
 		ballot.count = 8;
 		memcpy((byte *)down + sizeof(struct distributed_message_header), &ballot, sizeof(ballot));
 		network_map_vote_handle_message(NONE, down, down_size, TRUE);
-		CHECK(!network_map_vote_status_get(&status) && !network_map_vote_choose(1), "partial legacy ballot");
+		CHECK(!network_map_vote_status_get(&status) && !network_map_vote_choose(1), "oversized extended ballot");
+		enabled = FALSE;
+		CHECK(!network_map_vote_status_get(&status), "oversized ballot survived leaving pregame");
+		enabled = TRUE;
 		ballot.count = 4;
 		ballot.flags = FLAG(_map_vote_over_bit);
 		ballot.winner = 4;
 		memcpy((byte *)down + sizeof(struct distributed_message_header), &ballot, sizeof(ballot));
 		network_map_vote_handle_message(NONE, down, down_size, TRUE);
 		CHECK(!network_map_vote_status_get(&status) && !network_map_vote_choose(1), "reopened a closed ballot");
+	}
+	CASE("older-host")
+	{
+		struct distributed_map_vote_status ballot;
+		struct distributed_map_vote_choice choice;
+		byte *payload = (byte *)legacy + sizeof(struct distributed_message_header);
+
+		start(6);
+		memcpy(&ballot, payload, sizeof(ballot));
+		for (count = 7; count <= 8; count++)
+		{
+			short last = count - 1;
+
+			ballot.count = count;
+			strcpy(ballot.choices[last].map_name, count == 7 ? "seventh" : "eighth");
+			strcpy(ballot.choices[last].gametype, "ctf");
+			ballot.choices[last].votes = 128;
+			memcpy(payload, &ballot, sizeof(ballot));
+			enabled = TRUE;
+			network_map_vote_handle_message(NONE, legacy, legacy_size, TRUE);
+			CHECK(!network_map_vote_status_get(&status), "oversized version 46 ballot");
+			enabled = FALSE;
+			network_map_vote_handle_message(NONE, legacy, legacy_size, TRUE);
+			CHECK(network_map_vote_status_get(&status) && status.count == count, "missing older ballot");
+			CHECK(!strcmp(status.map_names[last], ballot.choices[last].map_name) &&
+				!strcmp(status.gametypes[last], "ctf") && status.votes[last] == 128, "missing final card");
+			CHECK(network_map_vote_choose(last) && !network_map_vote_choose(count), "last choice");
+			memcpy(&choice, (byte *)up + sizeof(struct distributed_message_header), sizeof(choice));
+			CHECK(choice.choice == last && choice.round == ballot.round, "changed the host's choice index");
+		}
+		ballot.count = 9;
+		memcpy(payload, &ballot, sizeof(ballot));
+		network_map_vote_handle_message(NONE, legacy, legacy_size, TRUE);
+		CHECK(!network_map_vote_status_get(&status), "more choices than packet slots");
 	}
 	CASE("latency")
 	{

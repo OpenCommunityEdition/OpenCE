@@ -237,16 +237,33 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 
 /* ---------- the ballot */
 
+static short vote_columns(short count)
+{
+	if (count == 8)
+		return 4;
+	return count >= 6 ? 3 : 1;
+}
+
+short menu_map_vote_column(short count, short choice)
+{
+	if (count == 7 && choice == 6)
+		return 1;
+	return choice % vote_columns(count);
+}
+
 void menu_map_vote_bounds(short count, short choice, rectangle2d *bounds)
 {
 	short left = 20, top, width = 367, height = 70;
 
-	if (count == 6)
+	if (count >= 6)
 	{
-		left += (choice % 3) * 126;
-		top = 83 + (choice / 3) * 162;
-		width = 115;
-		height = 151;
+		short columns = vote_columns(count);
+		short column = menu_map_vote_column(count, choice);
+
+		width = columns == 4 ? 83 : 115;
+		height = count == 7 ? 97 : 151;
+		left += (367 - columns * width - (columns - 1) * 11) / 2 + column * (width + 11);
+		top = 83 + (choice / columns) * (height + 11);
 	}
 	else if (count == 5)
 	{
@@ -262,7 +279,20 @@ void menu_map_vote_bounds(short count, short choice, rectangle2d *bounds)
 /* up or down from LOBBY (NONE) returns to the same column */
 short menu_map_vote_move(short count, short row, short column, short dx, short dy)
 {
-	short columns = count == 6 ? 3 : 1;
+	short columns = vote_columns(count);
+
+	/* (the seventh card sits alone below the middle column) */
+	if (count == 7)
+	{
+		if (row == 6)
+		{
+			if (dx)
+				return row;
+			return dy < 0 ? 4 : NONE;
+		}
+		if ((row == NONE && dy < 0) || (row >= 3 && dy > 0))
+			return 6;
+	}
 
 	if (dx)
 		return row == NONE ? NONE : (short)(row - column + (column + columns + dx) % columns);
@@ -362,7 +392,8 @@ static void vote_arrows(rectangle2d const *bounds, rectangle2d const *picture, r
 	/* (the card border takes two units, the picture outline one.
 	The grid's centred tally leaves equal space on each side) */
 	short end = grid ? (bounds->x1 - bounds->x0 - tally_width) / 2 : picture->x0 - 1 - bounds->x0;
-	short start = 2 + (end - 2 - 3 * 6) / 2;
+	short size = bounds->x1 - bounds->x0 < 100 ? 4 : 6;
+	short start = 2 + (end - 2 - 3 * size) / 2;
 	short middle = grid ? (score->y0 + score->y1) / 2 : (picture->y0 + picture->y1) / 2;
 	short i;
 
@@ -370,13 +401,13 @@ static void vote_arrows(rectangle2d const *bounds, rectangle2d const *picture, r
 	set_rectangle2d(&source, 0, 0, 6, 11);
 	for (i = 0; i < 3; i++)
 	{
-		short inset = start + i * 6;
+		short inset = start + i * size;
 
-		set_rectangle2d(&box, bounds->x0 + inset, middle - 6, bounds->x0 + inset + 6, middle + 6);
+		set_rectangle2d(&box, bounds->x0 + inset, middle - size, bounds->x0 + inset + size, middle + size);
 		draw_bitmap_in_rect(right, &box, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
 		if (left)
 		{
-			set_rectangle2d(&box, bounds->x1 - inset - 6, middle - 6, bounds->x1 - inset, middle + 6);
+			set_rectangle2d(&box, bounds->x1 - inset - size, middle - size, bounds->x1 - inset, middle + size);
 			draw_bitmap_in_rect(left, &box, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
 		}
 	}
@@ -390,7 +421,8 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 	short x = bounds->x0, y = bounds->y0;
 	short middle = (bounds->y0 + bounds->y1) / 2;
 	short votes = status->votes[choice], tally_width;
-	boolean grid = status->count == 6;
+	boolean grid = status->count >= 6;
+	real title_scale = 1.0f, type_scale = 1.0f, score_scale = 1.0f;
 	boolean compact = status->count == 5;
 
 	if (!choice)
@@ -404,8 +436,29 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 	menus_map_display_name(status->map_names[choice], name, NUMBEROF(name));
 	vote_gametype(status->gametypes[choice], grid, gametype);
 	usnprintf(tally, NUMBEROF(tally) - 1, L"%s%d %s", status->chosen == choice ? L"*" : L"", votes, vote_label(votes));
-	if (grid)
+	if (status->count == 8)
 	{
+		set_rectangle2d(&picture, x + 9, y + 12, x + 74, y + 65);
+		set_rectangle2d(&title, x + 6, y + 71, x + 77, y + 90);
+		set_rectangle2d(&type, x + 5, y + 92, x + 78, y + 110);
+		set_rectangle2d(&score, x + 17, y + 114, x + 66, y + 136);
+		title_scale = 0.68f;
+		type_scale = score_scale = 0.78f;
+	}
+	else if (status->count == 7)
+	{
+		set_rectangle2d(&picture, x + 34, y + 6, x + 81, y + 44);
+		set_rectangle2d(&title, x + 7, y + 45, x + 108, y + 62);
+		set_rectangle2d(&type, x + 7, y + 62, x + 108, y + 76);
+		set_rectangle2d(&score, x + 24, y + 76, x + 91, y + 92);
+		title_scale = 0.80f;
+		type_scale = score_scale = 0.86f;
+	}
+	else if (grid)
+	{
+		title_scale = 0.86f;
+		type_scale = 0.95f;
+		score_scale = 0.94f;
 		set_rectangle2d(&picture, x + 16, y + 9, x + 99, y + 76);
 		set_rectangle2d(&title, x + 7, y + 79, x + 108, y + 99);
 		set_rectangle2d(&type, x + 7, y + 100, x + 108, y + 118);
@@ -422,9 +475,9 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 		set_rectangle2d(&score, x + 278, middle - 12, x + 357, middle + 12);
 	}
 	menu_map_thumbnail(status->map_names[choice], &picture);
-	menu_panel_text(&title, name, TRUE, grid, grid ? 0.86f : 1.0f, MENU_BLUE);
-	menu_panel_text(&type, gametype, FALSE, grid, grid ? 0.95f : 1.0f, MENU_BLUE);
-	tally_width = menu_panel_text(&score, tally, FALSE, TRUE, grid ? 0.94f : 1.0f, MENU_BLUE);
+	menu_panel_text(&title, name, TRUE, grid, title_scale, MENU_BLUE);
+	menu_panel_text(&type, gametype, FALSE, grid, type_scale, MENU_BLUE);
+	tally_width = menu_panel_text(&score, tally, FALSE, TRUE, score_scale, MENU_BLUE);
 	if (focused)
 		vote_arrows(bounds, &picture, &score, tally_width, grid);
 }
@@ -436,7 +489,7 @@ static void vote_join_panels(rectangle2d const *panel, short count, short focuse
 	struct bitmap_data *bitmap;
 	rectangle2d card, box, source;
 
-	if (focused == NONE || count == 6)
+	if (focused == NONE || count >= 6)
 		return;
 	bitmap = menu_panel_bitmap("pc\\bitmaps\\sel_list_desc_bkd", 0);
 	if (!bitmap)
