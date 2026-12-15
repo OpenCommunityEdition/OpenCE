@@ -222,6 +222,8 @@ static void hud_update_nav_point_local_player(
 /* ---------- globals */
 
 static struct hud_nav_point_player_datum *nav_point_data;
+/* port: custom_render_nav_point_in_view's: no arrow at the screen's edge */
+static boolean nav_point_in_view_only = FALSE;
 
 /* ---------- private code */
 
@@ -751,6 +753,9 @@ void custom_render_nav_point(
 	screen_position.x += (render.camera.viewport_bounds.x1 - render.camera.viewport_bounds.x0) / 2;
 	screen_position.y += (render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0) / 2;
 	match_assert("c:\\halo\\SOURCE\\interface\\hud_nav_points.c", 615, waypoint_type!=NONE);
+	/* port: and the arrow at the screen's edge only if it is wanted
+	(custom_render_nav_point_in_view) */
+	if (waypoint_type != _waypoint_off_screen || !nav_point_in_view_only)
 	{
 		long bitmap_index = hud_globals->waypoint.arrow_bitmap.index;
 		struct bitmap_data const *bitmap = NULL;
@@ -811,6 +816,21 @@ void custom_render_nav_point(
 		match_vassert("c:\\halo\\SOURCE\\interface\\hud_nav_points.c", 675, return_eip == get_return_eip(), "corrupt return address!");
 		match_vassert("c:\\halo\\SOURCE\\interface\\hud_nav_points.c", 675, corrupt_index == NONE, csprintf(temporary, "corrupt stack at %d!", corrupt_index));
 	}
+
+	return;
+}
+
+/* port: a nav point only while it is in view: no arrow at the screen's
+edge (game_engine.c's _radar_nav_point_in_view) */
+void custom_render_nav_point_in_view(
+	short local_player_index,
+	real_point3d const *position,
+	short nav_index,
+	short waypoint_type)
+{
+	nav_point_in_view_only = TRUE;
+	custom_render_nav_point(local_player_index, position, nav_index, waypoint_type);
+	nav_point_in_view_only = FALSE;
 
 	return;
 }

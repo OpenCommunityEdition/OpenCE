@@ -125,6 +125,13 @@ void custom_render_nav_point(
 	union real_point3d const *position,
 	short nav_index,
 	short waypoint_type);
+/* port: a nav point only while it is in view: no arrow at the screen's
+edge (game_engine.c's _radar_nav_point_in_view) */
+void custom_render_nav_point_in_view(
+	short local_player_index,
+	union real_point3d const *position,
+	short nav_index,
+	short waypoint_type);
 
 /* ---------- prototypes/HUD_SOUNDS.C */
 

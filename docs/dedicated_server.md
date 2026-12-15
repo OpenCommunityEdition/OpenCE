@@ -961,7 +961,7 @@ a rotation that long is saved whole and read back after a restart.
   names `ffa`, `ffa_slayer`, `teamslayer`, `tslayer`, `koth`, `team_koth`,
   `iron_ctf`, `teamrace`, `teamoddball`), an OpenCE gametype's (`swat`,
   `infection`, `gun_game`, `hardcore`, `hardcore_ctf`, `hardcore_oddball`,
-  `hardcore_king`), a gametype file's name (`gametypes/<name>.toml`), or
+  `hardcore_king`, `headhunter`, `team_headhunter`), a gametype file's name (`gametypes/<name>.toml`), or
   `file=<name>` (a gametype a player's game saved, below). A gametype's
   name is letters, digits, `_`, `-` and `.`, in any case.
 - A rule is a gametype rule's name or its short name (`score`, `time`,
@@ -972,6 +972,25 @@ a rotation that long is saved whole and read back after a restart.
 A co-op entry's `riding` rule (`a10:coop+riding=true` or `=false`)
 overrides `network.vehicle_riding` for that entry only. An entry without
 it uses the setting; a map's own choice still wins over both.
+
+Headhunter (`headhunter`, `team_headhunter`) plays on King of the Hill's
+rules: its `score_to_win` (`score`) is the skulls that win, 25 and 50 by
+default, and `multi_hill` (`hills`, 2 to 5) the hills in play at once, 2 by
+default, which move each minute to hills not in play where the map has
+others (`moving_hill`, on by default: `moving_hill=false` keeps them), the
+chat saying "Destination moved!"; players
+respawn after 5 seconds on either (`respawn`), with an assault rifle and a
+pistol (`loadout=custom`, `primary_weapon`, `secondary_weapon`; `loadout=category`
+gives the map's King of the Hill weapons), and one killed on a hill drops no skulls
+(`bloodgulch:headhunter+score=15+time=8`).
+Each hill shows its nav point while in view, with no arrow at the screen's
+edge to those out of it (`goal_radar` `nav_point_in_view`, which any
+gametype can have; `nav_point` shows the arrows too, `none` shows none,
+`motion_tracker` shows the hills on the motion tracker). Players on a build
+without Headhunter join it as King of the Hill: the skulls and the chat's
+lines are the server's, their scoreboard shows each skull as a second on the
+hill, and they see no nav points (`nav_point_in_view` is `none` to them) nor
+the skulls carried after the names over heads.
 
 An entry that cannot be played (a map that is not there, a bad gametype
 file, a rule out of range) is left out with a warning, at the start and at

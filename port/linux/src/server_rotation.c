@@ -32,7 +32,9 @@ static const char *const vehicle_set_words[] =
 	/* (its enum game_engine_vehicles) */
 	"default", "none", "warthog", "ghost", "scorpion", NULL,
 };
-static const char *const goal_radar_words[] = { "motion_tracker", "nav_point", "none", NULL };
+/* (game_engine.c's enum goal_radar: nav_point_in_view shows none on a build
+without it) */
+static const char *const goal_radar_words[] = { "motion_tracker", "nav_point", "none", "nav_point_in_view", NULL };
 static const char *const friendly_fire_words[] = { "on", "off", "shields_only", "explosives_only", NULL };
 static const char *const radar_players_words[] = { "all", "friends", "none", NULL };
 static const char *const loadout_words[] = { "category", "custom", NULL };
@@ -113,6 +115,8 @@ const struct server_rule_definition server_rule_definitions[] =
 	RULE_BOOLEAN("no_kill_penalty", NULL, "slayer", _server_engine_slayer, "No point taken for a suicide"),
 	RULE_BOOLEAN("kill_in_order", NULL, "slayer", _server_engine_slayer, "Players must be killed in order"),
 	RULE_BOOLEAN("moving_hill", NULL, "king", _server_engine_king, "The hill moves"),
+	RULE_INTEGER("multi_hill", "hills", "king", _server_engine_king, 0, 5,
+		"Hills in play at once, 2 to 5; 0 or 1 for one"),
 	RULE_BOOLEAN("random_start", NULL, "oddball", _server_engine_oddball, "The ball starts at a random place"),
 	RULE_BOOLEAN("ball_spawn_delay", NULL, "oddball", _server_engine_oddball, "The ball respawns after a delay"),
 	RULE_INTEGER("speed_with_ball", NULL, "oddball", _server_engine_oddball, 0, 3, "The ball carrier's speed"),

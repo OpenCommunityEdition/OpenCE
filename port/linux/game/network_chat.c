@@ -2842,6 +2842,22 @@ void network_chat_host_say(
 		chat_host_notice(NONE, text);
 }
 
+void network_chat_host_say_to_player(
+	long player_index,
+	char const *text)
+{
+	long machine_index;
+
+	if (game_connection() != _game_connection_network_server || player_index == NONE)
+		return;
+	machine_index = distributed_player_machine((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index));
+	if (machine_index != NONE)
+		chat_host_notice(machine_index, text);
+	/* (the host's own player: a bot is none of its local players) */
+	else if (player_get(player_index)->local_player_index != NONE)
+		chat_add_notice(text);
+}
+
 static void chat_input_begin(
 	short channel, short controller, boolean physical)
 {

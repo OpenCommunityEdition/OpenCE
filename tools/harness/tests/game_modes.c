@@ -148,6 +148,16 @@ int main(int argc,char **argv)
   CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_none,"no Gun Game on teams");
   variant.universal_variant.teams=FALSE;variant.game_engine_index=game_engine_ctf;
   CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_none,"Slayer's modes only");
+  options.mode=_game_mode_headhunter;variant.game_engine_index=game_engine_king;
+  CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_headhunter,"Headhunter, free for all");
+  variant.universal_variant.teams=TRUE;
+  CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_headhunter,"Headhunter, teams");
+  variant.game_engine_index=game_engine_slayer;
+  CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_none,"Headhunter is King's only");
+  options.mode=_game_mode_swat;variant.game_engine_index=game_engine_king;
+  CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_none,"no SWAT of King");
+  options.mode=NUMBER_OF_GAME_MODES;variant.game_engine_index=game_engine_none;
+  CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_none,"a mode this build does not know, no engine");
   CHECK(game_modes_variant_mode(NULL,&options)==_game_mode_none&&game_modes_variant_mode(&variant,NULL)==_game_mode_none,
    "none without a gametype");
  } else CASE("round_result") {
@@ -227,11 +237,20 @@ int main(int argc,char **argv)
   variant.game_engine_index=game_engine_ctf;options.mode=_game_mode_none;
   CHECK(!wcscmp(game_modes_kind_name(game_engine_ctf,game_modes_kind(&variant,&options),TRUE),L"HC CTF"),"HC CTF");
   CHECK(!wcscmp(game_modes_kind_name(game_engine_slayer,_game_mode_swat,TRUE),L"SWAT"),"SWAT");
+  variant.game_engine_index=game_engine_king;variant.universal_variant.teams=FALSE;
+  options.mode=_game_mode_headhunter;options.hardcore=FALSE;
+  CHECK(game_modes_kind(&variant,&options)==_game_mode_headhunter,"Headhunter");
+  CHECK(!wcscmp(game_modes_kind_name(game_engine_king,game_modes_kind(&variant,&options),FALSE),L"HEADHUNTER"),
+   "Headhunter's name");
+  CHECK(!wcscmp(game_modes_kind_name(game_engine_king,_game_mode_headhunter|0x80,TRUE),L"HC HEADHUNTER"),
+   "Hardcore Headhunter");
  } else CASE("kind_untrusted") {
   CHECK(game_modes_kind_name(game_engine_ctf,_game_mode_swat,TRUE)==NULL,"a mode of CTF is none");
   CHECK(!wcscmp(game_modes_kind_name(game_engine_oddball,_game_mode_infection|0x80,TRUE),L"HC ODDBALL"),
    "Hardcore kept, the mode not");
   CHECK(game_modes_kind_name(game_engine_slayer,0x7F,TRUE)==NULL,"a mode this build does not know");
+  CHECK(game_modes_kind_name(game_engine_slayer,_game_mode_headhunter,TRUE)==NULL,"Headhunter of Slayer is none");
+  CHECK(game_modes_kind_name(game_engine_king,_game_mode_infection,TRUE)==NULL,"Infection of King is none");
   CHECK(game_modes_kind_name(game_engine_none,0x80,TRUE)==NULL,"no engine (co-op)");
   CHECK(game_modes_kind_name(99,0x80,TRUE)==NULL,"an engine this build does not know");
  } else return 2;

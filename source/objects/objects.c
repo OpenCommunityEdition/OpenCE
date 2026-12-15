@@ -6,6 +6,7 @@ OBJECTS.C
 
 #include "cseries.h"
 #include "infection.h" /* port: port/linux/game/infection.c */
+#include "headhunter.h" /* port: port/linux/game/headhunter.c */
 #include "objects.h"
 #include "mcc_object_names.h" /* port: port/linux/game/mcc_object_names.c */
 #include "mcc_objects.h" /* port: port/linux/game/mcc_objects.c */
@@ -1992,9 +1993,11 @@ static void object_delete_initial_recursive(
 	network_objects.c's distributed_client_delete) */
 	if (game_engine_running() && object->object.type == _object_type_weapon && !network_objects_client_deleting())
 	{
-		/* port: (but an Infection zombie's skull: infection.c) */
+		/* port: (but an Infection zombie's skull: infection.c, or a
+		Headhunter skull on the ground: headhunter.c) */
 		match_assert("c:\\halo\\SOURCE\\objects\\objects.c", 829,
-			!weapon_is_flag(object_index) || infection_can_delete_skull(object_index));
+			!weapon_is_flag(object_index) || infection_can_delete_skull(object_index) ||
+			headhunter_can_delete_skull(object_index));
 	}
 	
 	if (object->object.first_child_object_index!=NONE)

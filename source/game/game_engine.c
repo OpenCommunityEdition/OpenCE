@@ -702,6 +702,10 @@ enum goal_radar
 	_radar_motion_tracker = 0,
 	_radar_nav_point,
 	_radar_none,
+	/* port: nav points only while in view, with no arrow at the screen's
+	edge (Headhunter's hills); a build without it shows none, as for
+	_radar_none */
+	_radar_nav_point_in_view,
 };
 
 enum game_engine_vehicles
@@ -6171,8 +6175,10 @@ short game_engine_player_get_custom_motion_sensor_positions(
 void game_engine_render_nav_points(
 	short local_player_index)
 {
+	/* port: and nav points in view only */
 	if (game_engine &&
-		global_variant.universal_variant.goal_radar == _radar_nav_point &&
+		(global_variant.universal_variant.goal_radar == _radar_nav_point ||
+			global_variant.universal_variant.goal_radar == _radar_nav_point_in_view) &&
 		local_player_index != NONE)
 	{
 		long player_index = local_player_get_player_index(local_player_index);
@@ -6198,11 +6204,24 @@ void game_engine_render_nav_points(
 							&global_goal[goal_index].position,
 							NONE);
 
-						custom_render_nav_point(
-							local_player_index,
-							&global_goal[goal_index].position,
-							global_goal[goal_index].nav_index,
-							render_type);
+						/* port: nav points in view only (Headhunter's hills): no
+						arrow at the screen's edge to those out of it */
+						if (global_variant.universal_variant.goal_radar == _radar_nav_point_in_view)
+						{
+							custom_render_nav_point_in_view(
+								local_player_index,
+								&global_goal[goal_index].position,
+								global_goal[goal_index].nav_index,
+								render_type);
+						}
+						else
+						{
+							custom_render_nav_point(
+								local_player_index,
+								&global_goal[goal_index].position,
+								global_goal[goal_index].nav_index,
+								render_type);
+						}
 					}
 				}
 			}
@@ -7733,9 +7752,10 @@ static void game_engine_predict_resources(
 	object_definition_predict(list_index_to_weapon_definition_index(_weapon_list_frag_grenade));
 	object_definition_predict(list_index_to_weapon_definition_index(_weapon_list_plasma_grenade));
 
-	/* port: (and Infection's zombies' skull) */
+	/* port: (and Infection's zombies' skull, and Headhunter's skulls) */
 	if (global_variant.game_engine_index == game_engine_oddball ||
-		game_modes_variant_mode(&global_variant, game_variant_options_get()) == _game_mode_infection)
+		game_modes_variant_mode(&global_variant, game_variant_options_get()) == _game_mode_infection ||
+		game_modes_variant_mode(&global_variant, game_variant_options_get()) == _game_mode_headhunter)
 	{
 		object_definition_predict(list_index_to_weapon_definition_index(_weapon_list_ball));
 	}

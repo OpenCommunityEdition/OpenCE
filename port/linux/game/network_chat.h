@@ -44,6 +44,10 @@ its own too, shown only where the chat is shown (display.text_chat), as the
 host's chat notices are: the game's announcements (Infection's, the
 multi-kills') */
 void network_chat_host_say(char const *text);
+/* (the host of a network game) such a notice to one player alone: among their
+machine's chat lines (a client's, as the host's replies to it are), or the
+host's own for its own player; a bot's to no one */
+void network_chat_host_say_to_player(long player_index, char const *text);
 /* an ASCII roster notice to everyone except the named machine (NONE for everyone) */
 void network_chat_player_notice(char const *text, long excluded_machine);
 struct player_datum;
