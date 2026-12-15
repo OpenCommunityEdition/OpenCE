@@ -331,7 +331,7 @@ int main(int argc, char **argv)
 	{
 		word both = 45 | HALO_PORT_JOIN_UTF8 | HALO_PORT_JOIN_ENEMY_ENTRY;
 
-		CHECK(HALO_PORT_NETWORK_VERSION_ADVERTISED == 46, "default version");
+		CHECK(HALO_PORT_NETWORK_VERSION_ADVERTISED == 44, "default listing hidden from version 44");
 		CHECK(HALO_PORT_NETWORK_VERSION_PLAYS(43, FALSE) && !HALO_PORT_NETWORK_VERSION_PLAYS(43, TRUE),
 			"wrong MCC minimum");
 		CHECK(HALO_PORT_NETWORK_VERSION_PLAYS(44, TRUE), "44 cannot play MCC");

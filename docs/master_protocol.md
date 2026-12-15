@@ -291,7 +291,7 @@ signature as `listing_signed` does.
 | --- | --- | --- |
 | 0 | 2 | `"HL"` |
 | 2 | 1 | Format: 1 |
-| 3 | 2 | Network version (`HALO_PORT_NETWORK_VERSION`, 43 now) |
+| 3 | 2 | Advertised network version (44 by default, at least 44 for MCC maps and 45 for enemy vehicle entry) |
 | 5 | 1 | Flags (below) |
 | 6 | 4 | Sequence: the host's count of its listings (the newest wins) |
 | 10 | 4 | The host's Unix time when it made the listing |
@@ -849,10 +849,11 @@ This is protocol 1: `protocol` in bodies, `/v1/` in paths and
 `OpenCE-Master-v1` in signed strings (followed by the receiving master's
 key id). A change that an older client or
 server would misread is a new version, with new paths; fields may be added
-to version 1, and both sides ignore what they do not know. The listing's
-own format follows the game's network version: a client hides entries
-whose `network_version` is not its own, as it does for the brokers'
-listings.
+to version 1, and both sides ignore what they do not know. The signed
+listing carries the host's advertised network version. Clients filter
+broker listings by their supported range and can show incompatible master
+entries greyed out. The game's join negotiates optional features after
+the tunnel opens. See [network versions](../port/linux/NETCODE.md#versions).
 
 ## Testing an implementation
 

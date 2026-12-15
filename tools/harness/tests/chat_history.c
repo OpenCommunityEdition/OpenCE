@@ -18,6 +18,7 @@ character per row so the letters tell us exactly which rows were drawn.
 #define csmemset memset
 #define csstrncpy strncpy
 #define pc_menu_tag(tag) ((tag) == 1)
+#define preview_page(direction) CHECK(FALSE, "paged a pre-join roster from chat")
 #define config_changes() 0
 #define chat_in_lobby() TRUE
 #define chat_shown() TRUE

@@ -13,10 +13,24 @@ The PC pregame screen's roster and match panel.
 
 struct network_game;
 struct network_player;
+struct network_preview;
+
+/* What the advertisement itself tells us before a roster arrives. */
+struct lobby_summary
+{
+	wchar_t const *server;
+	char const *map;
+	wchar_t const *mode;
+	short maximum, machines;
+};
 
 struct lobby_view
 {
 	struct network_game const *game;
+	struct network_preview const *preview;
+	struct lobby_summary const *summary;
+	wchar_t const *profiles;
+	boolean open;
 	struct network_player **players;
 	short count, first, focused;
 	short local_machine, host_machine, local_players;

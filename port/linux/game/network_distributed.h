@@ -344,6 +344,7 @@ long distributed_own_ping(void);
 (its own players' 0), a client its own players'; NONE for another's, or
 before it is known */
 long distributed_player_measured_ping(short player_index);
+long distributed_machine_measured_ping(long machine_index);
 /* (the host) its slowest client's, NONE for none */
 long distributed_slowest_client_ping(void);
 /* (a client) the host has sent nothing for two seconds */

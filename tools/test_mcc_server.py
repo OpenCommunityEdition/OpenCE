@@ -109,7 +109,9 @@ int main(void) {
 
 def test_listing_title_keeps_join_identity_and_legacy_labels(tmp_path):
     server = (ROOT / "source/networking/network_server_manager.c").read_text()
+    lobby = (ROOT / "port/linux/src/p2p_lobby.c").read_text()
     code = r'''
+#include "halo_port_limits.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -135,8 +137,7 @@ static char const *tag_name_strip_path(char const *p){char const *s=strrchr(p,'\
 static wchar_t const *mcc_server_map_title(char const *p){return !strncmp(p,"mcc_maps\\",9)?title:NULL;}
 static int mcc_level_name(char const *p){return !strncmp(p,"mcc_maps\\",9);}
 static unsigned int advertised;
-static unsigned int network_version_advertised(int mcc){return advertised?advertised:mcc?44:43;}
-#define HALO_PORT_NETWORK_VERSION 46
+static long config_integer(char const *name){assert(!strcmp(name,"network.advertise_version"));return advertised;}
 static int enemy_entry;
 static int network_game_server_requires_enemy_entry(struct network_game_server *s){(void)s;return enemy_entry;}
 static unsigned int published_version;
@@ -145,12 +146,14 @@ static void p2p_set_game_listing(char const *n,char const *m,char const *g,int e
     (void)n;(void)g;(void)e;(void)k;(void)o;(void)p;(void)t;
     assert(strlen(m)<=32);strcpy(published,m);
 }
-''' + function(server, "listing_text") + '\n' + function(server, "network_game_server_advertised_version") + '\n' + function(server, "network_game_server_list") + r'''
+''' + function(lobby, "network_version_advertised") + '\n' + function(server, "listing_text") + '\n' + \
+        function(server, "network_game_server_advertised_version") + '\n' + function(server, "network_game_server_list") + r'''
+static unsigned int expected_version = 44;
 static void check(char const *level,char const *expected){
     struct network_game_server s;
     memset(&s,0,sizeof(s));s.game.variant.game_engine_index=1;
     strcpy(s.game.map.name,level);network_game_server_list(&s);
-    assert(published_version==(advertised?advertised:enemy_entry?45:mcc_level_name(level)?44:43));
+    assert(published_version==expected_version);
     assert(!strcmp(published,expected));assert(!strcmp(s.game.map.name,level));
 }
 int main(void){
@@ -161,13 +164,17 @@ int main(void){
     title=NULL;check("mcc_maps\\missing\\2","2");
     check("custom_maps\\arena","arena");
     check("levels\\a10\\a10","a10");
-    enemy_entry=1;check("custom_maps\\arena","arena");
+    advertised=47;check("custom_maps\\arena","arena");
+    advertised=43;check("mcc_maps\\missing\\2","2");
+    expected_version=43;check("custom_maps\\arena","arena");
+    expected_version=45;enemy_entry=1;check("custom_maps\\arena","arena");
+    advertised=0;check("custom_maps\\arena","arena");
     advertised=45;check("custom_maps\\arena","arena");
-    advertised=46;check("custom_maps\\arena","arena");
+    expected_version=46;advertised=46;check("custom_maps\\arena","arena");
     return 0;
 }
 '''
     source = tmp_path / "listing.c"
     source.write_text(code)
-    exe = compile_tool(tmp_path, [source])
+    exe = compile_tool(tmp_path, [source], ("-iquote", str(ROOT / "port/linux/include")))
     subprocess.run([str(exe)], check=True, capture_output=True)

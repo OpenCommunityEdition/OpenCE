@@ -24,7 +24,9 @@ def layout(fault=None):
             bounds.append((x, y, x + int(widgets[name].get("width")), y + int(widgets[name].get("height"))))
     assert len(bounds) == constant(header, "LOBBY_ROWS")
     entries = ", ".join("{%d,%d,%d,%d}" % row for row in bounds)
-    code = [structure(header, "lobby_view"), f"static rectangle2d const rows[] = {{ {entries} }};",
+    code = [structure(read("port/linux/game/network_preview.h"), "network_preview"),
+            structure(header, "lobby_summary"), structure(header, "lobby_view"),
+            f"static rectangle2d const rows[] = {{ {entries} }};",
             function(read("port/linux/game/menu_functions.c"), "lobby_refresh_players"),
             lobby[lobby.index("#define LOBBY_BLUE "):lobby.index("static rectangle2d lobby_box")]]
     code += [function(lobby, name) for name in ("lobby_box", "lobby_row_bounds", "lobby_cell",
@@ -34,7 +36,8 @@ def layout(fault=None):
     return build("lobby_layout", (("layout.h", mutated(source, *fault) if fault else source),))
 
 
-@pytest.mark.parametrize("case", ["roster", "team", "campaign", "ffa", "order", "status"])
+@pytest.mark.parametrize("case", ["roster", "team", "campaign", "ffa", "order", "status",
+                                  "preview", "summary", "page"])
 def test_lobby_layout(case):
     status, output = run(layout(), case)
     assert status == 0, output
@@ -45,6 +48,8 @@ def test_lobby_layout(case):
     ("order", ("(player->team_index != 0) != team", "(player->team_index == 0) != team")),
     ("team", ("title = 208;", "title = 190;")),
     ("status", ("view->seconds > 0", "view->seconds > 10")),
+    ("page", ("preview->game.players[row]", "preview->game.players[view->first + row]")),
+    ("summary", ("title = 229;", "title = 222;")),
 ])
 def test_lobby_layout_negative_control(case, fault):
     status, output = run(layout(fault), case)

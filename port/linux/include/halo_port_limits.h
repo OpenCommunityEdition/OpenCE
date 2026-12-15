@@ -98,7 +98,7 @@ there was a range joins only a host that advertises its own version, so
 while a newer version plays with an older one, keep this at the version the
 builds players have are of: theirs still join, and this build's join a host
 of either. */
-#define HALO_PORT_NETWORK_VERSION_ADVERTISED HALO_PORT_NETWORK_VERSION
+#define HALO_PORT_NETWORK_VERSION_ADVERTISED 44
 /* whether a machine of network version theirs plays with this one (mcc: in
 a game on an MCC map) */
 #define HALO_PORT_NETWORK_VERSION_PLAYS(theirs, mcc) \
@@ -122,6 +122,9 @@ the menus show it before joining it (hosts built before then never set it) */
 /* Only hosts setting this flag understand the high bits of the join word.
 A plain version promises no extensions. */
 #define HALO_PORT_ADVERTISED_CAPABILITIES_FLAG 0x08
+/* A host of version 46 can list as 44. Only this flag together with
+capabilities distinguishes it from a version 45 host listing the same way. */
+#define HALO_PORT_ADVERTISED_PREVIEW_FLAG 0x10
 #define HALO_PORT_JOIN_UTF8 0x4000
 #define HALO_PORT_CHAT_CAPABILITIES HALO_PORT_JOIN_UTF8
 

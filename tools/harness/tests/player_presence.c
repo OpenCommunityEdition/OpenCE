@@ -183,7 +183,21 @@ int main(int argc, char **argv)
 			CHECK(network_game_client_join_version == (versions[i] == 46 ?
 				(46 | HALO_PORT_JOIN_FEATURES | HALO_PORT_JOIN_LOBBY) : (45 | HALO_PORT_JOIN_FEATURES)),
 				"retry lost features");
+			network_game_client_joining_with_link = FALSE;
+			network_game_client_advertised_versions[0].flags = HALO_PORT_ADVERTISED_PREVIEW_FLAG;
+			network_game_client_initiate_join_game(&client, &client.available_games[0], &parameters, &address);
+			CHECK(network_game_client_join_version == versions[i], "extensions without capabilities flag");
+			network_game_client_advertised_versions[0].flags |= HALO_PORT_ADVERTISED_CAPABILITIES_FLAG;
+			network_game_client_initiate_join_game(&client, &client.available_games[0], &parameters, &address);
+			network_game_client_joining_with_link = TRUE;
+			network_game_client_initiate_join_game(&client, &direct, &parameters, &address);
+			CHECK(network_game_client_join_version == (46 | HALO_PORT_JOIN_FEATURES | HALO_PORT_JOIN_LOBBY),
+				"lost preview behind a compatible advertisement");
 		}
+		network_game_client_joining_with_link = FALSE;
+		network_game_client_initiate_join_game(&client, &direct, &parameters, &address);
+		CHECK(network_game_client_join_version == (46 | HALO_PORT_JOIN_FEATURES | HALO_PORT_JOIN_LOBBY),
+			"local host without advertisement lost features");
 		return 0;
 	}
 	for (i = 0; i < 8; i++)

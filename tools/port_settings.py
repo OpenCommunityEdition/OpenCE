@@ -2123,7 +2123,6 @@ def _lobby() -> list:
                                                ("height", 480), ("font", "ui\\small_ui"),
                                                ("text_flags", "no_focus_test")],
                      ['<data input="port lobby update"/>'])
-    # (preview_screen still has the original join help and description)
     lines += _widget(f"{base}/lobby_join_help", [("type", "text"), ("controller", 1), ("left", 355), ("top", 446),
                                                  ("width", 275), ("height", 24), ("font", "ui\\small_ui"),
                                                  ("color", "#FF2896FF"), ("align", "right"), ("text_y", 5),
@@ -2156,26 +2155,6 @@ def _lobby() -> list:
         lines += _widget(f"{base}/lobby_button_{key}", [("width", 200), ("height", 34)],
                          [f'<on event="a" run="{run}"/>', f'<on event="start" run="{run}"/>',
                           '<on event="left_mouse" run="mouse emit accept event"/>'])
-    lines += _widget(f"{base}/lobby_desc", [("width", 640), ("height", 480)],
-                     ['<child widget="main_menu/current_profile_name"/>',
-                      f'<child widget="{base}/lobby_right_item" x="22" y="2"/>'])
-    lines += _widget(f"{base}/lobby_right_item", [("controller", 1), ("left", 406), ("top", 75), ("width", 162),
-                                                  ("height", 326)],
-                     # (a campaign level's picture and name in place of the
-                     # map's, for network co-op: menu_functions.c's
-                     # lobby_map_show)
-                     [f'<child widget="{base}/lobby_map_pic"/>', f'<child widget="{base}/lobby_map_name"/>',
-                      '<child widget="main_menu/solo_level_select/replay_level_right_pic"/>',
-                      '<child widget="main_menu/solo_level_select/replay_level_right_name"/>',
-                      f'<child widget="{base}/lobby_game_data"/>'])
-    lines += _widget(f"{base}/lobby_map_pic", [("controller", 1), ("left", 419), ("top", 87), ("width", 140),
-                                               ("height", 114), ("bitmap", "ui\\shell\\bitmaps\\mp_map_grafix")], [])
-    lines += _widget(f"{base}/lobby_map_name", [("type", "text"), ("controller", 1), ("left", 417), ("top", 204),
-                                                ("width", 146), ("height", 43), ("string_list", "main_menu/mp_map_list"),
-                                                ("font", "ui\\large_ui"), ("color", "#FF2896FF")], [])
-    lines += _widget(f"{base}/lobby_game_data", [("type", "text"), ("controller", 1), ("left", 417), ("top", 250),
-                                                 ("width", 146), ("height", 144), ("font", "ui\\small_ui"),
-                                                 ("color", "#FF2896FF")], [])
     lines += _widget(f"{base}/lobby_client_bar", lobby_bar(396, 26),
                      [f'<child widget="{base}/lobby_button_add" x="0" y="1"/>',
                       f'<child widget="{base}/lobby_button_start" x="134" y="1"/>',
@@ -2274,17 +2253,21 @@ def _lobby() -> list:
                       '<on event="back" run="port lobby preview leave" back="true"/>',
                       '<on event="start" run="port lobby preview add"/>',
                       f'<on event="y" run="port lobby add player" open="{base}/join4_screen"/>',
-                      '<child widget="main_menu/new_select/sel_list_desc_bkd"/>',
+                      f'<child widget="{base}/preview_surface"/>',
                       f'<child widget="{base}/preview_list"/>',
                       f'<child widget="{base}/header_lobby"/>',
                       f'<child widget="{base}/lobby_join_help"/>'])
+    lines += _widget(f"{base}/preview_surface", [("type", "text"), ("controller", 1), ("width", 640),
+                                                 ("height", 480), ("font", "ui\\small_ui"),
+                                                 ("text_flags", "no_focus_test")],
+                     ['<data input="port lobby preview update"/>'])
     lines += _widget(f"{base}/preview_list", [("type", "column_list"), ("width", 640), ("height", 480),
-                                              ("flags", "pass_unhandled_to_focused_child up_down_tabs_children"),
-                                              ("description", f"{base}/lobby_desc")],
-                     ['<data input="port lobby preview update"/>',
-                      f'<child widget="{base}/preview_status" x="30" y="75"/>',
-                      f'<child widget="{base}/preview_button_bar" y="414"/>'])
+                                              ("flags", "pass_unhandled_to_focused_child up_down_tabs_children")],
+                     [f'<child widget="{base}/preview_button_bar" y="414"/>',
+                      f'<child widget="{base}/lobby_pages" x="99" y="363"/>',
+                      f'<child widget="{base}/preview_status" x="30" y="75"/>'])
     lines += _widget(f"{base}/preview_status", [("type", "text"), ("controller", 1), ("width", 360), ("height", 300),
+                                                ("text", "The game is gone."), ("text_flags", "no_focus_test"),
                                                 ("font", "ui\\large_ui"), ("color", "#FF2896FF")], [])
     lines += _widget(f"{base}/preview_button_bar", [("type", "column_list"), ("width", 640), ("height", 28),
                                                     ("flags", "pass_unhandled_to_focused_child left_right_tabs_items")],

@@ -259,6 +259,7 @@ symbols in this file:
 #include "networking/network_connection.h"
 #include "networking/network_game_globals.h"
 #include "networking/network_game_manager.h"
+#include "network_preview.h" /* port: port/linux/game/network_preview.c */
 #include "mcc_identity.h" /* port: attach MCC content identity to host settings */
 #include "networking/network_game_protocol.h"
 #include "networking/network_messages.h"
@@ -1637,6 +1638,13 @@ boolean network_game_server_handle_datagram(
 						}
 						break;
 
+					/* port: the menu's read-only, pre-join roster */
+					case _message_client_preview:
+						if (network_game_should_accept_remote_connections() && network_game_server_playing(server) &&
+							network_game_server_accepts_late_joins(server))
+							network_preview_respond(server, source_address, message, GET_MESSAGE_SIZE(*message));
+						break;
+
 					case _message_client_ping:
 						if (network_game_should_accept_remote_connections())
 						{
@@ -1899,8 +1907,9 @@ static boolean network_game_server_handle_message_client_broadcast_game_search(
 				advertisement.reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET] = (byte)(version & 0xFF);
 				advertisement.reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET + 1] = (byte)(version >> 8);
 			}
-			advertisement.reserved[HALO_PORT_ADVERTISED_FLAGS_OFFSET] =
-				HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG | HALO_PORT_ADVERTISED_CAPABILITIES_FLAG;
+			/* port: advertise preview support independently of the browser version */
+			advertisement.reserved[HALO_PORT_ADVERTISED_FLAGS_OFFSET] = HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG |
+				HALO_PORT_ADVERTISED_CAPABILITIES_FLAG | HALO_PORT_ADVERTISED_PREVIEW_FLAG;
 			if (network_game_server_get_state(server, NULL) != _network_game_server_state_pregame ||
 				network_game_server_game_is_loading(server))
 			{

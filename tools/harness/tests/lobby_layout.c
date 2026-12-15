@@ -168,6 +168,8 @@ int main(int argc, char **argv)
 	struct network_player *players[128];
 	struct network_game game = { 0 };
 	struct lobby_view view = { 0 };
+	struct network_preview page = { 0 };
+	struct lobby_summary summary = { L"Game", "map", L"CO-OP CAMPAIGN", 16, 3 };
 	rectangle2d screen = { 0, 0, 640, 480 };
 	short i;
 
@@ -212,7 +214,29 @@ int main(int argc, char **argv)
 		}
 		return 0;
 	}
-	view.cooperative = !strcmp(argv[1], "campaign");
+	if (!strcmp(argv[1], "page"))
+	{
+		view.first = 120;
+		view.focused = view.local_machine = NONE;
+		view.host_machine = 7;
+		view.preview = &page;
+		page.game.players[7].machine_index = 7;
+		expected = rows[7];
+		lobby_row(&screen, &view, 7, FALSE);
+		CHECK(!arrows && !speaker && !flag && texts == 3, "read-only host row");
+		page.speaking[7] = TRUE;
+		lobby_row(&screen, &view, 7, FALSE);
+		CHECK(speaker == 1, "preview voice");
+		return 0;
+	}
+	if (!strcmp(argv[1], "summary"))
+	{
+		view.game = NULL;
+		view.summary = &summary;
+	}
+	else if (!strcmp(argv[1], "preview"))
+		view.preview = &page;
+	view.cooperative = view.summary || view.preview || !strcmp(argv[1], "campaign");
 	view.map_name = L"THE SILENT CARTOGRAPHER: EVOLVED";
 	view.publisher = L"Sage";
 	for (i = 0; i < 2; i++)
@@ -221,7 +245,13 @@ int main(int argc, char **argv)
 		view.mcc = i;
 		lobby_map(&screen, &view, !strcmp(argv[1], "team"));
 		CHECK(preview.x0 + preview.x1 == 1020, "preview off centre");
-		CHECK(publisher == i && title == 1 + (i && view.cooperative), "unexpected publisher or title");
+		CHECK(publisher == i && title == 1 + ((i || view.preview || view.summary) && view.cooperative) +
+			(view.summary != NULL), "unexpected publisher or title");
+		if (view.summary)
+		{
+			CHECK(last < 358, "overlaps in-progress status");
+			continue;
+		}
 		/* Without a team action the MCC free-for-all panel uses the
 		larger thumbnail and its mode sits lower. */
 		CHECK(last < (!i ? 238 : !strcmp(argv[1], "ffa") ? 289 : 255), "overlaps mode");

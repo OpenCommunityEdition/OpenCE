@@ -782,9 +782,9 @@ static const struct config_setting config_settings[] =
 		"game of this machine's and shows none." },
 	{ "network.advertise_version", _config_integer, "0", "HALO_NET_ADVERTISE_VERSION", _environment_value,
 		_platform_all,
-		"Advertise this build's network version (0), or choose 43, 44 or 45\n"
-		"for older browsers. MCC maps require at least 44. Lobby pings and\n"
-		"the host's extra enemy setting require 46." },
+		"Network version shown in the browser (0 advertises 44, or choose\n"
+		"43 to 46). MCC maps require at least 44 and enemy vehicle entry\n"
+		"at least 45. Newer clients negotiate lobby features on joining." },
 	{ "network.host_public", _config_boolean, "true", "HALO_NET_HOST_PUBLIC", _environment_value, _platform_all,
 		"Whether a new game of Create Game > Internet starts as PUBLIC (listed\n"
 		"in everyone's server browser: anyone can see and join it) or, false,\n"

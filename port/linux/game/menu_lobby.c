@@ -13,6 +13,7 @@ buttons. Their coordinates and these are in the same 640 by
 #include "bitmaps/bitmap_group.h"
 #include "interface/ui_widget.h"
 #include "networking/network_game_manager.h"
+#include "network_preview.h"
 #include "text/unicode.h"
 #include "game_modes.h"
 #include "network_voice.h"
@@ -79,9 +80,8 @@ static short lobby_cell(rectangle2d const *row, short left, short right, wchar_t
 	return menu_panel_text(&cell, text, large, centered, scale, color);
 }
 
-static void lobby_ping(rectangle2d const *row, short machine)
+static void lobby_ping(rectangle2d const *row, long ping)
 {
-	long ping = network_lobby_ping(machine);
 	short bar, quality;
 	wchar_t text[24];
 	short width;
@@ -108,15 +108,16 @@ static void lobby_ping(rectangle2d const *row, short machine)
 
 static void lobby_row(rectangle2d const *screen, struct lobby_view const *view, short row, boolean teams)
 {
-	struct network_player const *player = view->players[view->first + row];
+	struct network_preview const *preview = view->preview;
+	struct network_player const *player = preview ? &preview->game.players[row] : view->players[view->first + row];
 	short machine = player->machine_index;
 	rectangle2d bounds = lobby_row_bounds(screen, row);
 	short height = bounds.y1 - bounds.y0;
 	boolean local = machine == view->local_machine;
 	boolean host = machine == view->host_machine && player->controller_index == 0;
 	boolean focused = row == view->focused;
-	boolean muted = network_voice_machine_muted(machine);
-	boolean speaking = muted || network_voice_machine_speaking(machine);
+	boolean muted = !preview && network_voice_machine_muted(machine);
+	boolean speaking = preview ? preview->speaking[row] : muted || network_voice_machine_speaking(machine);
 	short right = teams ? 180 : 272;
 	short x = 28;
 	wchar_t name[NUMBEROF(player->name) + 1];
@@ -166,18 +167,24 @@ static void lobby_row(rectangle2d const *screen, struct lobby_view const *view, 
 			draw_bitmap_in_rect(flag, &box, NULL, NULL, color, NULL, TRUE);
 		lobby_cell(&bounds, 211, 275, blue ? L"Blue" : L"Red", FALSE, FALSE, 1.0f, color);
 	}
-	lobby_ping(&bounds, machine);
+	lobby_ping(&bounds, preview ? preview->ping[row] : network_lobby_ping(machine));
+}
+
+static void lobby_heading(rectangle2d const *screen)
+{
+	rectangle2d header = lobby_box(screen, 22, 85, 385, 118);
+
+	draw_gradient_quad(&header, 0x550C66AC, 0x000C66AC, FALSE);
+	lobby_fill(screen, 22, 117, 385, 118, 0x7575BBFF);
 }
 
 static void lobby_roster(rectangle2d const *screen, struct lobby_view const *view, boolean teams)
 {
 	short row;
-	short shown = (short)MIN(LOBBY_ROWS, view->count - view->first);
+	short shown = view->preview ? view->preview->count : (short)MIN(LOBBY_ROWS, view->count - view->first);
 	wchar_t summary[32];
-	rectangle2d header = lobby_box(screen, 22, 85, 385, 118);
 
-	draw_gradient_quad(&header, 0x550C66AC, 0x000C66AC, FALSE);
-	lobby_fill(screen, 22, 117, 385, 118, 0x7575BBFF);
+	lobby_heading(screen);
 	lobby_text(screen, 51, 196, 100, L"PLAYER", TRUE, FALSE, 0.75f, LOBBY_PALE);
 	if (teams)
 		lobby_text(screen, 211, 296, 100, L"TEAM", TRUE, FALSE, 0.75f, LOBBY_PALE);
@@ -211,6 +218,33 @@ static void lobby_setting(rectangle2d const *screen, short middle, wchar_t const
 	lobby_text(screen, left + width + 3, left + total, middle, value, FALSE, FALSE, scale, 0xFFC4E2FF);
 }
 
+static void lobby_summary_draw(rectangle2d const *screen, struct lobby_view const *view)
+{
+	struct lobby_summary const *summary = view->summary;
+	static wchar_t const *const labels[] = { L"Hosting", L"Players", L"Open slots", L"Machines", L"Joining" };
+	wchar_t players[32], slots[16], machines[16];
+	wchar_t const *values[] = { view->dedicated ? L"Dedicated server" : L"Peer to peer", players, slots, machines,
+		view->open ? L"Open" : L"Closed" };
+	short row;
+
+	usnprintf(players, NUMBEROF(players), L"%d / %d", view->count, summary->maximum);
+	usnprintf(slots, NUMBEROF(slots), L"%d", MAX(0, summary->maximum - view->count));
+	usnprintf(machines, NUMBEROF(machines), L"%d", summary->machines);
+	lobby_heading(screen);
+	lobby_text(screen, 49, 355, 100, L"SESSION DETAILS", TRUE, FALSE, 0.80f, LOBBY_PALE);
+	for (row = 0; row < NUMBEROF(labels); row++)
+	{
+		short y = 141 + 47 * row;
+		short width = menu_panel_width(values[row], TRUE, 0.91f);
+
+		lobby_text(screen, 49, 183, y, labels[row], FALSE, FALSE, 1.07f, LOBBY_LIGHT);
+		lobby_text(screen, MAX(184, 368 - width), 368, y, values[row], TRUE, FALSE, 0.91f, LOBBY_WHITE);
+		lobby_fill(screen, 22, y + 23, 385, y + 24, 0x663079BC);
+	}
+	lobby_fill(screen, 22, 354, 385, 394, 0x2607569D);
+	lobby_text(screen, 30, 377, 374, L"The player list appears after you join.", FALSE, TRUE, 0.94f, LOBBY_LIGHT);
+}
+
 static void lobby_campaign(rectangle2d const *screen, struct lobby_view const *view)
 {
 	struct game_variant_options const *options = &view->game->variant_options;
@@ -219,19 +253,29 @@ static void lobby_campaign(rectangle2d const *screen, struct lobby_view const *v
 	short height = view->voting ? 38 : 58;
 	short crest_width = view->voting ? 36 : 55;
 	short settings = view->mcc ? 357 : 355;
+	short mode = view->mcc ? (view->voting ? 258 : 265) : 245;
 	short percent, multiplier;
 	short width = MIN(128, menu_panel_width(view->difficulty, TRUE, 1.0f));
-	short left = 510 - (crest_width + 8 + width) / 2;
+	short left;
 	struct bitmap_data *crest = menu_panel_bitmap("ui\\shell\\main_menu\\difficulty_select\\difficulty_options_small",
 		(short)PIN(view->game->difficulty, 0, 3));
 	rectangle2d box, source;
 
-	if (view->voting)
+	if (view->preview)
+	{
+		mode = view->mcc ? 248 : 241;
+		middle = 286;
+		crest_width = 48;
+		height = 50;
+		settings = 325;
+	}
+	else if (view->voting)
 	{
 		middle -= 16;
 		settings -= 36;
 	}
-	lobby_text(screen, 407, 613, view->mcc ? (view->voting ? 258 : 265) : 245, L"CO-OP CAMPAIGN", TRUE, TRUE, 0.78f, LOBBY_BLUE);
+	lobby_text(screen, 407, 613, mode, L"CO-OP CAMPAIGN", TRUE, TRUE, 0.78f, LOBBY_BLUE);
+	left = 510 - (crest_width + 8 + width) / 2;
 	box = lobby_box(screen, left, middle - height / 2, left + crest_width, middle + height / 2);
 	set_rectangle2d(&source, 0, 0, 44, 48);
 	if (crest)
@@ -239,7 +283,12 @@ static void lobby_campaign(rectangle2d const *screen, struct lobby_view const *v
 	lobby_text(screen, left + crest_width + 8, 610, middle, view->difficulty, TRUE, FALSE, 1.0f, 0xFFA2D2FF);
 	lobby_setting(screen, settings, L"FRIENDLY FIRE:", options->friendly_fire == _friendly_fire_off ?
 		L"OFF" : L"ON", 0.82f, 0xFF46A6FF);
-	if (!network_lobby_enemies(&percent, &multiplier))
+	if (view->preview)
+	{
+		percent = view->preview->percent;
+		multiplier = view->preview->multiplier;
+	}
+	else if (!network_lobby_enemies(&percent, &multiplier))
 		return;
 	if (multiplier)
 		usnprintf(line, NUMBEROF(line), L"%dX", multiplier);
@@ -260,10 +309,10 @@ static void lobby_rules(rectangle2d const *screen, struct lobby_view const *view
 	struct game_variant_options const *options = &view->game->variant_options;
 	short engine = (short)PIN(variant->game_engine_index, 0, game_engine_race);
 	wchar_t const *kind = game_modes_variant_kind_name(variant, options);
-	boolean expanded = view->mcc && !teams && !view->voting;
+	boolean expanded = view->mcc && !teams && !view->voting && !view->preview;
 	short y = expanded ? 295 : view->mcc ? 261 : 247;
 	short first = expanded ? 319 : view->mcc ? 283 : 275;
-	short step = expanded ? 21 : 20;
+	short step = view->preview ? 24 : expanded ? 21 : 20;
 	real scale = view->mcc ? 0.93f : 1.0f;
 	pixel32 color = view->mcc ? 0xFFADD5FF : 0xFFA2D2FF;
 	wchar_t text[64];
@@ -276,9 +325,12 @@ static void lobby_rules(rectangle2d const *screen, struct lobby_view const *view
 		short i, red = 0, left, gap, width;
 		wchar_t blue[24];
 
-		for (i = 0; i < view->count; i++)
-			if (!view->players[i]->team_index)
-				red++;
+		if (view->preview)
+			red = view->preview->red;
+		else
+			for (i = 0; i < view->count; i++)
+				if (!view->players[i]->team_index)
+					red++;
 		usnprintf(text, NUMBEROF(text), view->mcc ? L"RED %d" : L"Red %d", red);
 		usnprintf(blue, NUMBEROF(blue), view->mcc ? L"BLUE %d" : L"Blue %d", view->count - red);
 		gap = view->mcc ? 14 : 8;
@@ -315,7 +367,7 @@ short menu_lobby_action_y(boolean mcc, boolean campaign)
 }
 
 /* Long campaign titles have two lines between the thumbnail and publisher. */
-static boolean lobby_campaign_title(rectangle2d const *screen, wchar_t const *title)
+static boolean lobby_campaign_title(rectangle2d const *screen, wchar_t const *title, short middle)
 {
 	wchar_t first[128];
 	short i, split = 0, length = (short)ustrlen(title);
@@ -329,8 +381,8 @@ static boolean lobby_campaign_title(rectangle2d const *screen, wchar_t const *ti
 		return FALSE;
 	ustrncpy(first, title, split);
 	first[split] = 0;
-	lobby_text(screen, 414, 606, 203, first, TRUE, TRUE, 0.80f, LOBBY_BLUE);
-	lobby_text(screen, 414, 606, 219, title + split + 1, TRUE, TRUE, 0.80f, LOBBY_BLUE);
+	lobby_text(screen, 414, 606, middle - 8, first, TRUE, TRUE, 0.80f, LOBBY_BLUE);
+	lobby_text(screen, 414, 606, middle + 8, title + split + 1, TRUE, TRUE, 0.80f, LOBBY_BLUE);
 	return TRUE;
 }
 
@@ -342,7 +394,18 @@ static void lobby_map(rectangle2d const *screen, struct lobby_view const *view, 
 
 	/* Only Workshop maps have a publisher line. In a free-for-all the
 	picture can be larger because there is no Switch Team prompt. */
-	if (view->mcc)
+	if (view->summary)
+	{
+		title = 229;
+		publisher = view->mcc ? 256 : 0;
+	}
+	else if (view->preview && view->cooperative)
+	{
+		box = lobby_box(screen, 456, 94, 564, 181);
+		title = 201;
+		publisher = view->mcc ? 228 : 0;
+	}
+	else if (view->mcc)
 	{
 		if (view->cooperative)
 		{
@@ -350,7 +413,7 @@ static void lobby_map(rectangle2d const *screen, struct lobby_view const *view, 
 			title = 211;
 			publisher = 238;
 		}
-		else if (teams || view->voting)
+		else if (teams || view->voting || view->preview)
 		{
 			box = lobby_box(screen, 452, 100, 568, 194);
 			title = 208;
@@ -363,16 +426,18 @@ static void lobby_map(rectangle2d const *screen, struct lobby_view const *view, 
 			publisher = 253;
 		}
 	}
-	menu_map_thumbnail(view->game->map.name, &box);
+	menu_map_thumbnail(view->summary ? view->summary->map : view->game->map.name, &box);
 	if (view->cooperative)
 	{
-		if (!view->mcc || !lobby_campaign_title(screen, view->map_name))
+		if ((!view->mcc && !view->preview && !view->summary) || !lobby_campaign_title(screen, view->map_name, title))
 			lobby_text(screen, 414, 606, title, view->map_name, TRUE, TRUE, 0.85f, LOBBY_BLUE);
 	}
 	else
 		lobby_text(screen, 408, 612, title, view->map_name, TRUE, TRUE, view->mcc ? 0.94f : 1.04f, LOBBY_BLUE);
 	if (publisher && view->publisher)
 		lobby_setting(screen, publisher, L"PUBLISHER:", view->publisher, 0.89f, 0xFF86BCF7);
+	if (view->summary)
+		lobby_text(screen, 410, 610, view->publisher ? 283 : 256, view->summary->mode, TRUE, TRUE, 0.81f, LOBBY_BLUE);
 }
 
 /* A remote Start Now asks for a shorter countdown. Only the time the
@@ -397,7 +462,9 @@ static void lobby_start_status(rectangle2d const *screen, struct lobby_view cons
 void menu_lobby_draw(rectangle2d const *screen, struct lobby_view const *view)
 {
 	struct network_game const *game = view->game;
+	struct lobby_summary const *summary = view->summary;
 	boolean teams = game && !view->cooperative && game->variant.universal_variant.teams;
+	short maximum;
 	rectangle2d box = lobby_box(screen, 20, 83, 387, 396);
 	wchar_t title[NUMBEROF(game->name) + 1];
 	wchar_t text[48];
@@ -419,21 +486,43 @@ void menu_lobby_draw(rectangle2d const *screen, struct lobby_view const *view)
 	menu_panel_draw(&box);
 	box = lobby_box(screen, 400, 83, 620, 396);
 	menu_panel_draw(&box);
-	if (!game)
+	if (!game && !summary)
 		return;
-	ustrncpy(title, game->name, NUMBEROF(game->name));
+	maximum = summary ? summary->maximum : game->maximum_players;
+	ustrncpy(title, summary ? summary->server : game->name, NUMBEROF(game->name));
 	title[NUMBEROF(game->name)] = 0;
 	box = lobby_box(screen, 410, 25, 620, 47);
 	menu_panel_server_text(&box, title, TRUE, 0.92f, 0xFFF1F6FF);
-	usnprintf(text, NUMBEROF(text), L"%d / %d PLAYERS", view->count, game->maximum_players);
+	usnprintf(text, NUMBEROF(text), L"%d / %d PLAYERS", view->count, maximum);
 	box = lobby_box(screen, 410, 44, 620, 64);
 	menu_panel_server_text(&box, text, FALSE, 0.92f, 0xFFBEDFFF);
-	lobby_roster(screen, view, teams);
-	lobby_map(screen, view, teams);
-	if (view->cooperative)
-		lobby_campaign(screen, view);
+	if (summary)
+	{
+		lobby_summary_draw(screen, view);
+		lobby_map(screen, view, FALSE);
+	}
 	else
-		lobby_rules(screen, view, teams);
+	{
+		lobby_roster(screen, view, teams);
+		lobby_map(screen, view, teams);
+		if (view->cooperative)
+			lobby_campaign(screen, view);
+		else
+			lobby_rules(screen, view, teams);
+	}
+	if (view->preview || summary)
+	{
+		wchar_t const *status = view->count >= maximum ? L"Game full" :
+			view->open ? L"Game in progress" : L"Unavailable";
+
+		lobby_fill(screen, 402, 358, 618, 394, 0x24104D82);
+		lobby_fill(screen, 402, 358, 618, 359, 0x8A2972AD);
+		lobby_text(screen, 410, 610, 376, status, TRUE, TRUE, 0.87f, 0xFFF0F8FF);
+		lobby_text(screen, 20, 244, 427, view->dedicated ? L"Dedicated server" : L"P2P game",
+			TRUE, FALSE, 0.84f, 0xFFC8E3FC);
+		lobby_text(screen, 20, 352, 464, view->profiles, FALSE, FALSE, 0.94f, 0xFFC7E1FB);
+		return;
+	}
 	if (view->voting || teams)
 	{
 		short y = menu_lobby_action_y(view->mcc, view->cooperative);

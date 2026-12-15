@@ -83,6 +83,7 @@ their handlers open opens.
 #include "math/integer_math.h"
 #include "main/main.h"
 #include "networking/network_game_manager.h"
+#include "network_preview.h"
 #include "saved games/player_profile.h"
 #include "bitmaps/bitmap_group.h"
 #include "bitmaps/bitmaps.h"
@@ -3612,9 +3613,6 @@ longest password */
 #define PASSWORD_NAME "pc\\main_menu\\multiplayer_type_select\\join_game\\password\\password_screen"
 #define LAN_DIRECT_NAME "pc\\main_menu\\multiplayer_type_select\\join_game\\lan_direct_screen"
 #define PASSWORD_LENGTH 32
-/* the lobby's panel's lines (the gametype, the players, the countdown, the
-invite) */
-#define LOBBY_TEXT_LENGTH (ROW_TEXT_LENGTH * 4)
 
 enum
 {
@@ -3754,6 +3752,8 @@ static struct
 	(the client's slot it is in may come to hold another game) */
 	byte preview_key_id[8];
 	byte preview_xnaddr[12];
+	short preview_first;
+	struct network_preview const *preview;
 	/* (the preview owns the direct search while this address is set) */
 	unsigned long preview_address;
 	/* Server Setup's LISTING: PRIVATE (each new game starts with
@@ -6533,12 +6533,20 @@ static boolean lobby_browser_join(struct p2p_listing const *game, short controll
 	return TRUE;
 }
 
+static void preview_reset(void)
+{
+	network_preview_reset();
+	multiplayer.preview_first = 0;
+	multiplayer.preview = NULL;
+}
+
 /* (player 1 joins locally before the others pick their profiles here) */
 static boolean preview_open(struct widget_instance *widget, struct advertised_game const *game,
 	short controller, unsigned long direct_address, boolean *widget_deleted)
 {
 	if (!multiplayer_player(controller))
 		return FALSE;
+	preview_reset();
 	csmemcpy(multiplayer.preview_key_id, game->key_id, sizeof(multiplayer.preview_key_id));
 	csmemcpy(multiplayer.preview_xnaddr, game->xnaddr, sizeof(multiplayer.preview_xnaddr));
 	if (!ui_widget_port_open(widget, PREVIEW_NAME, widget_deleted))
@@ -6978,7 +6986,10 @@ static boolean browser_select(struct widget_instance *widget, struct event_recor
 		/* (a game under way: its lobby first, then JOIN GAME) */
 		if (multiplayer.game_chosen < multiplayer.game_count &&
 			advertised_in_progress(multiplayer.games[multiplayer.game_chosen]))
+		{
+			lobby_dedicated_set(multiplayer.games[multiplayer.game_chosen], FALSE);
 			return preview_open(widget, multiplayer.games[multiplayer.game_chosen], controller, 0, widget_deleted);
+		}
 		return browser_join(widget, controller, widget_deleted);
 	}
 	return TRUE;
@@ -7300,33 +7311,6 @@ short menu_map_display_index(char const *map_name)
 			return index;
 	}
 	return NONE;
-}
-
-/* the lobby's panel's map: its picture and name */
-static void lobby_map_show(struct widget_instance *description, char const *map_name)
-{
-	short map = menu_map_display_index(map_name);
-	short level = custom_edition_maps_campaign_level(map);
-	struct widget_instance *widget;
-
-	if (map == NONE)
-		map = 19;
-	/* (a network co-op game's level: its picture and name, sp_levels' and
-	map_list's, in the place of the map's) */
-	visible_set(named(description, "lobby_map_pic", 0), level == NONE);
-	visible_set(named(description, "lobby_map_name", 0), level == NONE);
-	visible_set(named(description, "replay_level_right_pic", 0), level != NONE);
-	visible_set(named(description, "replay_level_right_name", 0), level != NONE);
-	if ((widget = named(description, "lobby_map_pic", 0)) != NULL)
-		widget->animation.current_frame_index = map;
-	if ((widget = named(description, "lobby_map_name", 0)) != NULL)
-		widget->parameters.text_box.string_list_index = map;
-	if (level == NONE)
-		return;
-	if ((widget = named(description, "replay_level_right_pic", 0)) != NULL)
-		widget->animation.current_frame_index = level;
-	if ((widget = named(description, "replay_level_right_name", 0)) != NULL)
-		widget->parameters.text_box.string_list_index = level;
 }
 
 /* the publisher line in the lobby's small font */
@@ -7851,7 +7835,7 @@ void menu_functions_text_box_drawn(struct widget_instance *widget, rectangle2d c
 {
 	short row;
 
-	if (widget->name && !strcmp(widget->name, "lobby_surface"))
+	if (widget->name && (!strcmp(widget->name, "lobby_surface") || !strcmp(widget->name, "preview_surface")))
 	{
 		lobby_draw(widget, bounds);
 		return;
@@ -7954,9 +7938,26 @@ static void lobby_scroll(short rows)
 	multiplayer.lobby_first = (short)PIN(multiplayer.lobby_first + rows, 0, last);
 }
 
+static void preview_page(short direction)
+{
+	struct network_preview const *preview = multiplayer.preview;
+
+	if (preview && preview->game.player_count)
+	{
+		short last = (short)((preview->game.player_count - 1) / LOBBY_ROWS * LOBBY_ROWS);
+
+		multiplayer.preview_first = (short)PIN(multiplayer.preview_first + direction * LOBBY_ROWS, 0, last);
+	}
+}
+
 static boolean lobby_page(struct widget_instance *button)
 {
-	lobby_scroll(!strcmp(button->name, "lobby_previous") ? -LOBBY_ROWS : LOBBY_ROWS);
+	short direction = !strcmp(button->name, "lobby_previous") ? -1 : 1;
+
+	if (!strcmp(screen_of(button)->name, "preview_screen"))
+		preview_page(direction);
+	else
+		lobby_scroll(direction * LOBBY_ROWS);
 	return TRUE;
 }
 
@@ -7964,12 +7965,18 @@ static boolean lobby_page(struct widget_instance *button)
 visible player. Move the roster itself, even when a button has the focus. */
 boolean pc_menu_lobby_scroll(struct widget_instance *screen, short x, short y, short steps)
 {
-	if (!screen || !screen->name || strcmp(screen->name, "lobby_screen") ||
-		!pc_menu_tag(screen->definition_tag_index) || lobby_player_count <= LOBBY_ROWS ||
+	if (!screen || !screen->name || !pc_menu_tag(screen->definition_tag_index) ||
 		x < 20 || x >= 387 || y < 83 || y >= 396)
 	{
 		return FALSE;
 	}
+	if (!strcmp(screen->name, "preview_screen"))
+	{
+		preview_page(steps > 0 ? -1 : 1);
+		return TRUE;
+	}
+	if (strcmp(screen->name, "lobby_screen") || lobby_player_count <= LOBBY_ROWS)
+		return FALSE;
 	lobby_scroll((short)-steps);
 	return TRUE;
 }
@@ -8057,18 +8064,59 @@ static void lobby_update(struct widget_instance *surface)
 	map_vote_lobby_check();
 }
 
+static struct advertised_game *preview_game(void);
+static void preview_profiles(wchar_t *text, short size);
+static boolean preview_has_room(struct advertised_game const *game, short players);
+
 static void lobby_draw(struct widget_instance *surface, rectangle2d const *bounds)
 {
-	struct widget_instance *list = named(screen_of(surface), "lobby_list", 0);
+	boolean prejoin = !strcmp(surface->name, "preview_surface");
+	struct widget_instance *list = named(screen_of(surface), prejoin ? "preview_list" : "lobby_list", 0);
 	struct widget_instance *focus;
-	struct network_game *game = lobby_game();
+	struct network_game const *game = NULL;
 	struct lobby_view view = { 0 };
+	struct lobby_summary summary;
+	wchar_t profiles[ROW_TEXT_LENGTH];
 	wchar_t map[ROW_TEXT_LENGTH], difficulty[ROW_TEXT_LENGTH], publisher[ROW_TEXT_LENGTH * 2];
 
 	if (!list)
 		return;
-	view.game = game;
-	if (game)
+	if (prejoin)
+	{
+		struct advertised_game *advertisement = preview_game();
+
+		if (!advertisement)
+			return;
+		preview_profiles(profiles, NUMBEROF(profiles));
+		view.profiles = profiles;
+		view.dedicated = lobby_joined_dedicated;
+		view.open = preview_has_room(advertisement, lobby_local_player_count());
+		view.preview = multiplayer.preview;
+		if (!view.preview)
+		{
+			byte kind = advertised_game_kind(advertisement);
+
+			summary.server = advertisement->game_name;
+			summary.map = advertisement->map_name;
+			view.cooperative = advertisement->engine_type == game_engine_none;
+			summary.mode = view.cooperative ? L"CO-OP CAMPAIGN" :
+				!kind && advertisement->has_teams && advertisement->engine_type == game_engine_slayer ?
+				L"TEAM SLAYER" : game_kind_name(advertisement->engine_type, kind, FALSE);
+			summary.maximum = advertisement->maximum_player_count;
+			summary.machines = advertisement->machine_count;
+			view.summary = &summary;
+			view.count = advertisement->player_count;
+		}
+		else
+		{
+			game = &view.preview->game;
+			view.count = game->player_count;
+			view.first = view.preview->first;
+			view.focused = view.local_machine = NONE;
+			view.host_machine = view.preview->host;
+		}
+	}
+	else if ((game = lobby_game()) != NULL)
 	{
 		view.host = global_network_game_server_get() != NULL;
 		view.dedicated = !view.host && (lobby_joined_dedicated || network_game_client_joined_dedicated());
@@ -8081,20 +8129,29 @@ static void lobby_draw(struct widget_instance *surface, rectangle2d const *bound
 			view.dedicated ? NONE : network_chat_lobby_host_machine();
 		view.local_players = lobby_local_player_count();
 		view.seconds = network_game_client_get_seconds_to_game_start(global_network_game_client_get());
-		view.cooperative = game_cooperative(game);
-		view.mcc = mcc_level_name(game->map.name);
-		focus = focused_leaf(list);
 		view.voting = map_vote_open();
+	}
+	view.game = game;
+	if (game)
+	{
+		view.cooperative = prejoin ? game->variant.game_engine_index == game_engine_none : game_cooperative(game);
+		focus = focused_leaf(list);
 		view.action_focused = focus == named(list, view.voting ? "lobby_button_vote" : "lobby_button_team", 0);
 		view.previous_focused = focus == named(list, "lobby_previous", 0);
 		view.next_focused = focus == named(list, "lobby_next", 0);
-		map_display_name(game->map.name, map);
-		view.map_name = map;
 		if (view.cooperative)
 		{
 			map_difficulty_text((short)PIN(game->difficulty, 0, 3), difficulty);
 			view.difficulty = difficulty;
 		}
+	}
+	if (game || view.summary)
+	{
+		char const *path = game ? game->map.name : summary.map;
+
+		map_display_name(path, map);
+		view.map_name = map;
+		view.mcc = mcc_level_name(path);
 		if (view.mcc)
 		{
 			short i;
@@ -8104,7 +8161,7 @@ static void lobby_draw(struct widget_instance *surface, rectangle2d const *bound
 			for (i = 0; map[i]; i++)
 				if (map[i] >= L'a' && map[i] <= L'z')
 					map[i] -= L'a' - L'A';
-			if (lobby_author_line(game->map.name, publisher, NUMBEROF(publisher)))
+			if (lobby_author_line(path, publisher, NUMBEROF(publisher)))
 				view.publisher = publisher + ustrlen(L"Publisher: ");
 		}
 	}
@@ -8314,6 +8371,7 @@ static void preview_direct_update(void)
 
 static void preview_direct_stop(void)
 {
+	preview_reset();
 	if (multiplayer.preview_address)
 	{
 		network_game_client_direct_stop();
@@ -8340,17 +8398,17 @@ static struct advertised_game *preview_game(void)
 	return NULL;
 }
 
-/* the preview's status's end: the players joining from here, when there
-are more than one (split screen) */
-static void preview_players_text(wchar_t *text, short size)
+static boolean preview_has_room(struct advertised_game const *game, short players)
+{
+	return game && game->open && players <= MAXIMUM_LOCAL_PLAYERS &&
+		game->player_count + MAX(1, players) <= game->maximum_player_count;
+}
+
+static void preview_profiles(wchar_t *text, short size)
 {
 	short controller;
-	size_t length;
 
-	if (lobby_local_player_count() < 2)
-		return;
-	length = ustrlen(text);
-	usnprintf(text + length, size - 1 - length, L"\r\n\r\nJoining from here:");
+	text[0] = 0;
 	for (controller = 0; controller < MAXIMUM_LOCAL_PLAYERS; controller++)
 	{
 		struct player_profile profile;
@@ -8361,51 +8419,46 @@ static void preview_players_text(wchar_t *text, short size)
 		player_ui_get_active_player_profile(controller, &profile);
 		ustrncpy(name, profile.player_name, NUMBEROF(profile.player_name));
 		name[NUMBEROF(profile.player_name)] = 0;
-		text[size - 1] = 0;
-		length = ustrlen(text);
-		usnprintf(text + length, size - 1 - length, L"\r\n%s  [P%d]", name, controller + 1);
+		if (text[0])
+			text_append(text, size, L"   /   ");
+		text_append(text, size, name);
 	}
-	text[size - 1] = 0;
 }
 
-/* "port lobby preview update" */
-static void preview_update(struct widget_instance *list)
+/* "port lobby preview update". An older server can advertise a game but
+has no roster. The same applies while the first page is on its way. */
+static void preview_update(struct widget_instance *surface)
 {
-	struct widget_instance *description = list->parameters.list.extended_description;
+	struct widget_instance *list = named(screen_of(surface), "preview_list", 0);
+	struct widget_instance *pages = named(list, "lobby_pages", 0);
+	struct widget_instance *bar = named(list, "preview_button_bar", 0);
+	struct widget_instance *join = named(bar, "preview_button_join", 0);
+	struct widget_instance *add = named(bar, "preview_button_add", 0);
 	struct advertised_game *game;
-	wchar_t text[LOBBY_TEXT_LENGTH], name[NUMBEROF(game->game_name) + 1];
+	struct network_preview const *preview;
+	short players = lobby_local_player_count();
 
+	if (!list)
+		return;
 	preview_direct_update();
 	game = preview_game();
-	visible_set(named(description, "lobby_right_item", 0), game != NULL);
-	if (game)
+	preview = network_preview_update(game, multiplayer.preview_first);
+	multiplayer.preview = preview;
+	if (preview && multiplayer.preview_first >= preview->game.player_count)
+		multiplayer.preview_first = 0;
+	if (join && add)
 	{
-		/* (a Workshop map's author first, as in the lobby: the advertisement names no item, so this machine's
-		copy's) */
-		wchar_t author[ROW_TEXT_LENGTH * 2];
-		boolean authored = lobby_author_line(game->map_name, author, NUMBEROF(author));
-
-		lobby_map_show(description, game->map_name);
-		usnprintf(text, NUMBEROF(text) - 1, L"%s%s%s\r\n%d of %d players\r\non %d machines", authored ? author : L"",
-			authored ? L"\r\n" : L"", game_kind_name(game->engine_type, advertised_game_kind(game), FALSE),
-			game->player_count, game->maximum_player_count, game->machine_count);
-		text[NUMBEROF(text) - 1] = 0;
-		text_set_length(named(description, "lobby_game_data", 0), text, LOBBY_TEXT_LENGTH);
-		ustrncpy(name, game->game_name, NUMBEROF(game->game_name));
-		name[NUMBEROF(game->game_name)] = 0;
-		/* (the text box does not wrap: lines of up to 28 characters) */
-		usnprintf(text, NUMBEROF(text) - 1, L"%s\r\n\r\nThis game is under way.\r\n\r\n%s", name,
-			game->open ? L"JOIN GAME joins it now;\r\nits players show then." :
-			L"It cannot be joined now:\r\nit is loading, over or full.");
-		text[NUMBEROF(text) - 1] = 0;
-		preview_players_text(text, NUMBEROF(text));
+		join->disabled = !preview_has_room(game, players);
+		add->disabled = !preview_has_room(game, players + 1);
+		if (bar->focused_child && bar->focused_child->disabled)
+			focus_row(bar, join->disabled ? NONE : 0);
 	}
-	else
-		usnprintf(text, NUMBEROF(text) - 1, L"The game is gone.");
-	text[NUMBEROF(text) - 1] = 0;
-	text_set_length(named(list, "preview_status", 0), text, LOBBY_TEXT_LENGTH);
+	visible_set(named(list, "preview_status", 0), !game);
+	visible_set(pages, preview && preview->game.player_count > LOBBY_ROWS);
+	if (pages && pages->visible && list->focused_child == pages && !pages->focused_child)
+		focus_row(pages, preview->first ? 0 : 1);
+	focus_off_hidden(list);
 	lobby_join_help(list);
-	profile_name_show(description);
 }
 
 /* "port lobby preview add" (START): as the lobby's ("port lobby join"), a
@@ -8466,7 +8519,7 @@ static boolean preview_join(struct widget_instance *widget, short controller, bo
 {
 	struct advertised_game *game = preview_game();
 
-	if (!game || !game->open)
+	if (!preview_has_room(game, lobby_local_player_count()))
 		return campaign_fail();
 	if (!lobby_local_player_count() && !multiplayer_player(controller))
 		return FALSE;
@@ -10103,6 +10156,9 @@ boolean pc_menu_event_function_invoke(
 		}
 		else if (!strcmp(name, "port lobby add player"))
 		{
+			if (!strcmp(screen_of(widget)->name, "preview_screen") &&
+				!preview_has_room(preview_game(), lobby_local_player_count() + 1))
+				return campaign_fail();
 			return lobby_add_player(controller);
 		}
 		else if (!strcmp(name, "port join4 open"))
