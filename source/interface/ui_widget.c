@@ -4180,7 +4180,6 @@ short ui_widget_port_list_index(
 	return index;
 }
 
-/* port: back to the screen before, for the menus' functions */
 /* port: Server Setup may have opened from Create Game or from the
 running lobby, whose stack entry it should return to after applying */
 boolean ui_widget_port_previous_screen(struct widget_instance *widget, long tag)
@@ -4191,6 +4190,7 @@ boolean ui_widget_port_previous_screen(struct widget_instance *widget, long tag)
 	return top && tag != NONE && top->data.previous_widget_tag == tag;
 }
 
+/* port: back to the screen before, for the menus' functions */
 void ui_widget_port_go_back(
 	struct widget_instance *widget)
 {
@@ -6137,10 +6137,6 @@ enum ui_mouse_target_kind
 
 /* port: menu_functions.c: pages the gametype list; FALSE if it cannot go that way */
 boolean pc_menu_gametype_scroll(short direction);
-/* port: menu_functions.c scrolls the roster without tabbing onto a button */
-boolean pc_menu_lobby_scroll(struct widget_instance *screen, short x, short y, short steps);
-/* port: menu_functions.c walks the ballot in order, including its grid */
-boolean pc_menu_map_vote_scroll(struct widget_instance *widget, long steps);
 /* port: port/linux/game/menu_functions.c */
 struct widget_instance *pc_menu_setup_scroll_target(struct widget_instance *arrow);
 

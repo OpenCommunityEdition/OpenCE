@@ -35,8 +35,7 @@ struct bitmap_data *menu_panel_bitmap(char const *name, short frame)
 	return tag != NONE ? bitmap_group_get_bitmap_from_sequence(tag, 0, frame) : NULL;
 }
 
-/* The chat and button strip begins below the menu's lower blue line.
-The middle two stops follow the edge of the background bitmap. */
+/* the middle stops follow the edge of the menu's background bitmap */
 void menu_panel_footer(short left, short top)
 {
 	static short const stops[] = { 410, 444, 445, 480 };
@@ -225,7 +224,7 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 		short left = (short)(x + 0.5f);
 		short right = (short)(x + (suffix.x1 - suffix.x0) * scale + 0.5f);
 
-		/* Centre the fade on the label, leaving the control glyph clear. */
+		/* (leave the control glyph clear of the fade) */
 		set_rectangle2d(&box, left - 12, middle - 18, right + 12, middle + 16);
 		if (glow)
 			draw_bitmap_in_rect(glow, &box, NULL, NULL, 0xCF66B9FF, NULL, TRUE);
@@ -260,7 +259,7 @@ void menu_map_vote_bounds(short count, short choice, rectangle2d *bounds)
 	set_rectangle2d(bounds, left, top, left + width, top + height);
 }
 
-/* NONE is LOBBY. Up or down from there returns to the same column. */
+/* up or down from LOBBY (NONE) returns to the same column */
 short menu_map_vote_move(short count, short row, short column, short dx, short dy)
 {
 	short columns = count == 6 ? 3 : 1;
@@ -294,8 +293,8 @@ static void vote_gametype(char const *name, boolean compact, wchar_t *text)
 	text[i] = 0;
 }
 
-/* The multiplayer frames share 139 by 113 usable texels. The next
-column and row include black padding around the unknown picture. */
+/* the multiplayer frames share 139 by 113 usable texels. The next
+column and row include black padding around the unknown picture */
 static void menu_map_picture(char const *map_name, rectangle2d *bounds)
 {
 	long tag = tag_loaded(BITMAP_GROUP_TAG, "ui\\shell\\bitmaps\\mp_map_grafix");
@@ -318,7 +317,7 @@ static void menu_map_picture(char const *map_name, rectangle2d *bounds)
 		bitmap = custom_edition_maps_picture(tag, &frame);
 		if (bitmap)
 		{
-			/* Campaign art has a fixed extent. CE pictures fill their bitmap. */
+			/* (campaign art has a fixed extent. CE pictures fill their bitmap) */
 			set_rectangle2d(&source, 0, 0, 140, 114);
 			draw_bitmap_in_rect(bitmap, bounds, level == NONE ? NULL : &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
 			return;
@@ -360,14 +359,14 @@ static void vote_arrows(rectangle2d const *bounds, rectangle2d const *picture, r
 	struct bitmap_data *right = menu_panel_bitmap("pc\\bitmaps\\arrow_sm_right", 0);
 	struct bitmap_data *left = grid ? menu_panel_bitmap("pc\\bitmaps\\arrow_sm_left", 0) : NULL;
 	rectangle2d box, source;
-	/* The card border is two units wide and the picture has a one-unit
-	outline. In the grid the centred tally leaves equal space on each side. */
+	/* (the card border takes two units, the picture outline one.
+	The grid's centred tally leaves equal space on each side) */
 	short end = grid ? (bounds->x1 - bounds->x0 - tally_width) / 2 : picture->x0 - 1 - bounds->x0;
 	short start = 2 + (end - 2 - 3 * 6) / 2;
 	short middle = grid ? (score->y0 + score->y1) / 2 : (picture->y0 + picture->y1) / 2;
 	short i;
 
-	/* Exclude the frame's empty rows. */
+	/* (the frame has empty rows below the arrow) */
 	set_rectangle2d(&source, 0, 0, 6, 11);
 	for (i = 0; i < 3; i++)
 	{
@@ -430,9 +429,8 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 		vote_arrows(bounds, &picture, &score, tally_width, grid);
 }
 
-/* The level list's focused row is open on the right. Continue the
-straight parts of the outline and its plasma across the gap, leaving
-the chevrons and both widgets' mouse targets where they are. */
+/* the level list's focused row opens onto its preview. Drawing the
+join separately leaves both mouse targets in place */
 static void vote_join_panels(rectangle2d const *panel, short count, short focused)
 {
 	struct bitmap_data *bitmap;
@@ -445,7 +443,7 @@ static void vote_join_panels(rectangle2d const *panel, short count, short focuse
 		return;
 	menu_map_vote_bounds(count, focused, &card);
 	offset_rectangle2d(&card, panel->x0 - 400, panel->y0 - 83);
-	/* Only a flush first or last row replaces a corner of the preview. */
+	/* (only a flush first or last row replaces a corner of the preview) */
 	set_rectangle2d(&box, card.x1 - 12, card.y0, panel->x0 + (card.y0 == panel->y0 ? 12 : 2), card.y0 + 12);
 	set_rectangle2d(&source, 12, 0, 12 + box.x1 - box.x0, 12);
 	ui_widget_port_draw_panel_section(bitmap, &box, &source);

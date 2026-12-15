@@ -55,14 +55,13 @@ static void lobby_arrow(rectangle2d bounds, boolean right, pixel32 color)
 	struct bitmap_data *arrow = menu_panel_bitmap(right ? "pc\\bitmaps\\arrow_sm_right" : "pc\\bitmaps\\arrow_sm_left", 0);
 	rectangle2d source;
 
-	/* Only the top eleven texels contain the chevron. */
+	/* (only the top eleven texels contain the chevron) */
 	set_rectangle2d(&source, 0, 0, 6, 11);
 	if (arrow)
 		draw_bitmap_in_rect(arrow, &bounds, &source, NULL, color, NULL, TRUE);
 }
 
-/* Every label uses the row's full height. Its centre falls on a half
-unit in alternate rows, just as the menu's hit rectangles do. */
+/* alternate heights match the hit rectangles in port_settings.py */
 static rectangle2d lobby_row_bounds(rectangle2d const *screen, short row)
 {
 	short top = 118 + (61 * row + 1) / 2;
@@ -204,8 +203,7 @@ static void lobby_roster(rectangle2d const *screen, struct lobby_view const *vie
 	}
 }
 
-/* Centre the complete line, leaving the setting and its value in
-their own colours. A long publisher can use the rest of the line. */
+/* the two colours need separate draws but share one centred line */
 static void lobby_setting(rectangle2d const *screen, short middle, wchar_t const *label,
 	wchar_t const *value, real scale, pixel32 color)
 {
@@ -296,7 +294,7 @@ static void lobby_campaign(rectangle2d const *screen, struct lobby_view const *v
 		usnprintf(line, NUMBEROF(line), L"%d%% PER PLAYER", percent);
 	else
 		ustrncpy(line, L"OFF", NUMBEROF(line));
-	/* Leave both margins clear even at 200% per player. */
+	/* (leave both margins clear even at 200% per player) */
 	lobby_setting(screen, settings + 18, L"EXTRA ENEMIES:", line, 0.75f, 0xFF46A6FF);
 }
 
@@ -366,7 +364,7 @@ short menu_lobby_action_y(boolean mcc, boolean campaign)
 	return campaign ? 373 : mcc ? 364 : 352;
 }
 
-/* Long campaign titles have two lines between the thumbnail and publisher. */
+/* long campaign titles have two lines between the thumbnail and publisher */
 static boolean lobby_campaign_title(rectangle2d const *screen, wchar_t const *title, short middle)
 {
 	wchar_t first[128];
@@ -392,8 +390,8 @@ static void lobby_map(rectangle2d const *screen, struct lobby_view const *view, 
 	short publisher = 0;
 	rectangle2d box = lobby_box(screen, 440, 96, 580, 210);
 
-	/* Only Workshop maps have a publisher line. In a free-for-all the
-	picture can be larger because there is no Switch Team prompt. */
+	/* (a free-for-all leaves more room for the picture because it
+	has no Switch Team prompt) */
 	if (view->summary)
 	{
 		title = 229;
@@ -440,8 +438,8 @@ static void lobby_map(rectangle2d const *screen, struct lobby_view const *view, 
 		lobby_text(screen, 410, 610, view->publisher ? 283 : 256, view->summary->mode, TRUE, TRUE, 0.81f, LOBBY_BLUE);
 }
 
-/* A remote Start Now asks for a shorter countdown. Only the time the
-server reports replaces the waiting line. */
+/* a remote Start Now only requests a shorter countdown, so wait for
+the host's time before replacing the waiting line */
 static void lobby_start_status(rectangle2d const *screen, struct lobby_view const *view)
 {
 	wchar_t countdown[32];
@@ -469,8 +467,7 @@ void menu_lobby_draw(rectangle2d const *screen, struct lobby_view const *view)
 	wchar_t title[NUMBEROF(game->name) + 1];
 	wchar_t text[48];
 
-	/* The server name has its own backdrop above the blue rule.
-	On a wide screen carry the last stop out to the right edge. */
+	/* (on a wide screen the server name's backdrop extends past the menu) */
 	short extra = (short)halo_screen_ui_offset_current();
 	rectangle2d backdrop = lobby_box(screen, 333, 0, 499, 70);
 
@@ -479,7 +476,7 @@ void menu_lobby_draw(rectangle2d const *screen, struct lobby_view const *view)
 	draw_gradient_quad(&backdrop, 0x88000B22, 0x99000B22, FALSE);
 	if (extra)
 		lobby_fill(screen, 640, 0, 640 + extra, 70, 0x99000B22);
-	/* The menu's gradient bitmap ends its dark strip after one row. */
+	/* (the menu's gradient bitmap ends its dark strip after one row) */
 	if (view->host)
 		lobby_fill(screen, -extra, 444, 640 + extra, 480, 0xB1000000);
 	menu_panel_footer(screen->x0, screen->y0);

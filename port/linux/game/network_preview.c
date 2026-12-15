@@ -74,7 +74,7 @@ void network_preview_reset(void)
 	csmemset(&preview, 0, sizeof(preview));
 }
 
-/* Bound both the number of addresses served and each address's page rate. */
+/* a single address cannot take every reply slot by paging repeatedly */
 static boolean preview_allow(unsigned long address)
 {
 	static struct
@@ -269,7 +269,7 @@ void network_preview_receive(struct network_game_client *client, struct transpor
 	if (!preview_valid(reply, count))
 		return;
 	preview.pending = FALSE;
-	/* The last page disappeared while its request was in flight. */
+	/* (the last page disappeared while its request was in flight) */
 	if (reply->first && !count)
 	{
 		preview.ready = FALSE;

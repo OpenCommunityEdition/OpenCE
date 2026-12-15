@@ -155,8 +155,8 @@ boolean menu_button_glyph_draw(short button, short port, rectangle2d const *boun
         menu_button_draw(button, port, bounds, clip, color, TRUE);
 }
 
-/* The lobby's inline actions have no underlying widget bitmap. Keep the
-   Xbox menu gems when the optional menu glyphs are off. */
+/* inline actions have no widget bitmap to fall back on when the
+optional glyphs are off */
 boolean menu_button_glyph_legend(short button, short port, rectangle2d const *bounds)
 {
     return button >= 0 && button < 4 &&

@@ -15,7 +15,7 @@ struct network_game;
 struct network_player;
 struct network_preview;
 
-/* What the advertisement itself tells us before a roster arrives. */
+/* the advertisement alone, until a roster arrives */
 struct lobby_summary
 {
 	wchar_t const *server;

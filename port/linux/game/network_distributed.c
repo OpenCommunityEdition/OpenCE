@@ -1759,8 +1759,7 @@ static void distributed_refresh_pings(
 	}
 }
 
-/* The in-progress roster is indexed by machine, before the joining
-client has any of the simulation's player indices. */
+/* before joining, the client has no simulation player indices */
 long distributed_machine_measured_ping(long machine_index)
 {
 	if (machine_index < 0 || machine_index >= HALO_PORT_MAXIMUM_NETWORK_MACHINES ||

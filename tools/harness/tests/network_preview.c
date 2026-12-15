@@ -1,4 +1,9 @@
-/* A searching client, its selected advertisement and a host playing a game. */
+/*
+NETWORK_PREVIEW.C (test)
+
+A searching client, its selected advertisement and a host playing a game.
+*/
+
 #include "harness.h"
 #include "../../../port/linux/include/halo_port_limits.h"
 #define wchar_t unsigned short

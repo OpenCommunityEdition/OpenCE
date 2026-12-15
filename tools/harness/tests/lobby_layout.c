@@ -252,8 +252,7 @@ int main(int argc, char **argv)
 			CHECK(last < 358, "overlaps in-progress status");
 			continue;
 		}
-		/* Without a team action the MCC free-for-all panel uses the
-		larger thumbnail and its mode sits lower. */
+		/* (the larger free-for-all picture pushes the mode down) */
 		CHECK(last < (!i ? 238 : !strcmp(argv[1], "ffa") ? 289 : 255), "overlaps mode");
 	}
 	return 0;

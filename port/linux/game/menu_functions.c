@@ -7288,9 +7288,8 @@ static void lobby_join_help(struct widget_instance *list)
 	text_set(help, text);
 }
 
-/* The same display indices as the level list. A ballot has the scenario
-name, without the path for the game's own maps. Keep custom and MCC names
-in their own catalogues, even when the local map is missing. */
+/* a missing Custom Edition or MCC map must not borrow the picture
+of a stock map with the same scenario name */
 short menu_map_display_index(char const *map_name)
 {
 	char const *const *names;
@@ -7961,8 +7960,8 @@ static boolean lobby_page(struct widget_instance *button)
 	return TRUE;
 }
 
-/* The normal wheel steps the focus and stops at the bar after the last
-visible player. Move the roster itself, even when a button has the focus. */
+/* the usual wheel moves focus onto the buttons after the last
+visible player, leaving the rest of the roster out of reach */
 boolean pc_menu_lobby_scroll(struct widget_instance *screen, short x, short y, short steps)
 {
 	if (!screen || !screen->name || !pc_menu_tag(screen->definition_tag_index) ||
@@ -7981,8 +7980,8 @@ boolean pc_menu_lobby_scroll(struct widget_instance *screen, short x, short y, s
 	return TRUE;
 }
 
-/* Only the roster changes order. Keep the network's slot order within
-each team and track the selected slot when a player changes sides. */
+/* group the display by team without reordering the network slots.
+The selected slot can move to another page when a player changes sides */
 static void lobby_refresh_players(struct widget_instance *list, struct network_game *game, boolean teams)
 {
 	static short slots[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];

@@ -1,5 +1,9 @@
-/* MCC owns its decoded pictures and a texture cache sized for a full ballot.
- * Failed reads are cached too; rescanning and menu unload discard both. */
+/*
+MCC_MENU_PREVIEW.C
+
+MCC owns its decoded pictures and a texture cache sized for a full
+ballot. Rescanning or unloading the menu also clears failed reads.
+*/
 #include "cseries.h"
 #include "bitmaps/bitmap_group.h"
 #include "bitmaps/bitmaps.h"

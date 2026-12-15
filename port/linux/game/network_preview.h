@@ -1,8 +1,13 @@
+/*
+NETWORK_PREVIEW.H
+
+The pre-join roster belongs to the browser. Its machine indices are
+row numbers, never indices into the client's connections.
+*/
+
 #ifndef NETWORK_PREVIEW_H
 #define NETWORK_PREVIEW_H
 
-/* One page of an in-progress game's roster. The machine indices here
-are row numbers, never indices into the client's connections. */
 struct network_preview
 {
 	struct network_game game;

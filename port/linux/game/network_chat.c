@@ -390,9 +390,8 @@ static short chat_newest_line;
 none */
 static short chat_scroll;
 
-/* In the lobby the bottom visible row is anchored in the ring even when
-typing ends. Skip whole messages, then rows off the end of a wrapped one.
-Both zero follow the newest line. */
+/* the history can end partway through a wrapped message. Zero messages
+and zero rows follow new arrivals even when typing ends */
 static struct
 {
 	short messages, rows;
@@ -1694,8 +1693,8 @@ static short chat_host_machine(
 	return 0;
 }
 
-/* The lobby's roster needs a confirmed host. A dedicated server with no
-player of its own can have a visitor in the first slot. */
+/* a dedicated server can have a visitor in the first slot, so wait for
+the host to identify itself before marking a player as host */
 short network_chat_lobby_host_machine(void)
 {
 	short machine;
@@ -3992,9 +3991,8 @@ static void chat_message_layout(
 	text_filter_resume();
 }
 
-/* The ring is indexed in messages but the player scrolls in rows. At the
-oldest end keep a full page. While reading, hold its top row still when
-the input takes or gives back the bottom row. */
+/* the ring counts messages but scrolling counts rows. Keep the top
+row still when the input takes or gives back the bottom row */
 static void chat_history_position(short const *heights, short count, short shown)
 {
 	short skipped = 0;
@@ -4022,8 +4020,8 @@ static void chat_history_position(short const *heights, short count, short shown
 	chat_history.steps = 0;
 }
 
-/* Measure the offscreen messages only when the page, the text or the
-column width changes while reading older lines. */
+/* offscreen messages need measuring only when a change can move
+the row the player is reading */
 static void chat_history_update(short left, short right, short line_height, short shown)
 {
 	short heights[CHAT_MAXIMUM_LINES];
@@ -4457,8 +4455,8 @@ void network_chat_draw_screen(
 	{
 		real scale;
 
-		/* Keep the four baselines fifteen units apart. The small menu
-		font has two units of leading that the lobby's rows don't need. */
+		/* (the small menu font has two units of leading that would
+		push the fourth row outside the footer) */
 		line_height = MAX(1, line_height - 2);
 		scale = (real)CHAT_LOBBY_ROW_HEIGHT / line_height;
 

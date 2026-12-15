@@ -48,7 +48,7 @@ void pc_menu_widget_set_size(long tag, short width, short height)
 	set_rectangle2d(&targets[tag], 0, 0, width, height);
 }
 
-/* Returning from the carnage report loads a new, local menu scene. */
+/* the menu scene starts before the previous round finishes resetting */
 struct network_game { struct { boolean game_objects_loaded; } local_data; };
 static boolean menu, dedicated;
 static int stops;
@@ -61,7 +61,7 @@ static boolean game_time_menu_scene(void) { return menu; }
 static boolean halo_server_mode(void) { return dedicated; }
 static void game_time_end(void) { stops++; }
 
-/* A missing custom map must not borrow a stock map's thumbnail. */
+/* the same scenario name can belong to different map catalogues */
 static char const *const maps[] = { "levels\\test\\one\\one", "levels\\test\\two\\two" };
 #define ui_widget_port_multiplayer_maps(out, ignored) (*(out) = maps, 2)
 #define xbox_multiplayer_map_count(count) (count)
@@ -76,8 +76,7 @@ static char const *const maps[] = { "levels\\test\\one\\one", "levels\\test\\two
 
 static struct bitmap_data { int unused; } panel_bitmap;
 static struct bitmap_data *menu_panel_bitmap(char const *name, short frame) { return &panel_bitmap; }
-/* The shared picture renderer draws a subrectangle of the Xbox atlas,
-the whole CE image, or the unknown frame if a preview is unavailable. */
+/* only the Xbox atlas has padding around each picture */
 static struct bitmap_data picture_bitmap;
 static rectangle2d sampled;
 #define tag_loaded(group, name) 1

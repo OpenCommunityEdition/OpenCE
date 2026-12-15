@@ -3031,8 +3031,8 @@ void pc_menu_widget_text_bounds(long tag, rectangle2d *bounds, short *text_offse
     *text_offset = definition->horizontal_offset;
 }
 
-/* The ballot owns a distinct definition for each choice. Its hit area
-and drawing use the same bounds even as the number of choices changes. */
+/* each choice owns its definition so the hit area can follow the
+card when the next ballot has a different number of choices */
 void pc_menu_widget_set_size(long tag, short width, short height)
 {
 	struct ui_widget_definition *definition;
