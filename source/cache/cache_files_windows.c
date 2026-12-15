@@ -1399,7 +1399,9 @@ static short cached_map_files_find_free_map(
 		{
 			struct cached_map_file *map_file = cached_map_file_get(map_file_index);
 
-			if (cached_map_file_get_size(map_file_index) > file_length)
+			/* port: a failed write closes this file until the cache reopens */
+			if (map_file->file != INVALID_HANDLE_VALUE &&
+				cached_map_file_get_size(map_file_index) > file_length)
 			{
 				if (best_map_file_index == NONE ||
 					cached_map_file_get_size(map_file_index) < cached_map_file_get_size(best_map_file_index) ||
@@ -1417,7 +1419,8 @@ static short cached_map_files_find_free_map(
 	match_assert(
 		"c:\\halo\\SOURCE\\cache\\cache_files_windows.c",
 		1200,
-		cache_file_globals.open_map_file_index!=best_map_file_index);
+		/* port: there may be no writable file left */
+		best_map_file_index == NONE || cache_file_globals.open_map_file_index != best_map_file_index);
 
 	return best_map_file_index;
 }
@@ -1662,24 +1665,18 @@ static boolean cached_map_file_write_blank_header(
 	short map_file_index)
 {
 	struct cached_map_file *map_file = cached_map_file_get(map_file_index);
-	struct cache_file_header blank_header;
 	OVERLAPPED overlapped;
-	volatile boolean completion_flag;
+	unsigned long written = 0;
 
-	memset(&blank_header, 0, sizeof(blank_header));
-	memset(&map_file->header, 0, sizeof(struct cache_file_header));
+	memset(&map_file->header, 0, sizeof(map_file->header));
 	if (map_file->file == INVALID_HANDLE_VALUE)
 		return FALSE;
-	completion_flag = FALSE;
-	cached_map_issue_async_write(
-		map_file->file,
-		&overlapped,
-		&blank_header,
-		sizeof(blank_header),
-		0,
-		&completion_flag,
-		cache_file_blocking_io_completion_routine);
-	if (!cached_map_block_on_async_request(&completion_flag))
+
+	/* (the port's WriteFile reports the result of the positioned write
+	directly, even when a failed write would complete its async request) */
+	memset(&overlapped, 0, sizeof(overlapped));
+	if (!WriteFile(map_file->file, &map_file->header, sizeof(map_file->header), &written, &overlapped) ||
+		written != sizeof(map_file->header))
 	{
 		cached_map_file_invalidate(map_file_index);
 		return FALSE;
