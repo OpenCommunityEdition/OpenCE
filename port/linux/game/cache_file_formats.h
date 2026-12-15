@@ -323,6 +323,9 @@ struct custom_edition_conversion_report
 	/* weapon functions of Halo PC's inputs this build has not, made the
 	nearest it has */
 	int32_t weapon_functions_converted;
+	/* effects Halo PC marked must be deterministic (its third flag) that
+	were not this build's must be deterministic (its second), made so */
+	int32_t effects_made_deterministic;
 	/* 1 when the multiplayer hint that a key shows the score was made to
 	name the Xbox button */
 	int32_t score_hint_converted;

@@ -764,6 +764,11 @@ static boolean custom_edition_cache_tags_convert(
 			"custom edition: %ld HUD elements drawn from Halo PC's double resolution bitmaps were given half their scale",
 			(long)conversion.hud_placements_rescaled);
 	}
+	if (conversion.effects_made_deterministic)
+	{
+		error(_error_silent, "custom edition: %ld effects Halo PC marks deterministic were marked so for this build",
+			(long)conversion.effects_made_deterministic);
+	}
 	if (conversion.score_hint_converted)
 	{
 		error(_error_silent, "custom edition: the multiplayer score hint names the BACK button where Halo PC names a key");
