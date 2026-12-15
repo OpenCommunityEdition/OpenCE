@@ -120,7 +120,8 @@ static int client, rotations, scripted;
 static int *director_camera_scripted=&scripted;
 static short const director_game_camera_modes[3]={0,1,2};
 struct first_person_camera {int unused;};
-struct dead_camera {long unit_index;};
+#include <float.h>
+struct dead_camera {long unit_index;float switch_timer;};
 static void dead_camera_update(void){}
 static void first_person_camera_new(struct first_person_camera *p){}
 static void dead_camera_new(struct dead_camera *p,short local,long watched){}
