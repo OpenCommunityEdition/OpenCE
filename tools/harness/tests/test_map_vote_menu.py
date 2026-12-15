@@ -28,7 +28,7 @@ def ballot(fault=None):
                 "map_vote_begin", "map_vote_new", "map_vote_lobby_check",
                 "map_vote_open", "map_vote_update"]
     code = [function(menu, name) for name in handlers]
-    code.append(function(vote, "vote_join_panels"))
+    code.extend(function(vote, name) for name in ("vote_join_panels", "vote_label", "vote_arrows"))
     code.append(function(read("source/networking/network_game_manager.c"), "network_game_reset_for_next_round"))
     code = "\n".join(code)
     if fault:
@@ -36,7 +36,8 @@ def ballot(fault=None):
     return build("map_vote_menu", (("vote.h", "\n".join(parts)), ("handlers.h", code)))
 
 
-@pytest.mark.parametrize("case", ["bounds", "focus", "connection", "session", "winner", "gametypes", "menu-clock", "pictures"])
+@pytest.mark.parametrize("case", ["bounds", "focus", "arrows", "connection", "session", "winner", "gametypes",
+                                  "menu-clock", "pictures"])
 def test_map_vote_menu(case):
     status, output = run(ballot(), case)
     assert status == 0, output

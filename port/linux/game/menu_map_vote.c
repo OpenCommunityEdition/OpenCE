@@ -343,23 +343,37 @@ void menu_map_thumbnail(char const *map_name, rectangle2d const *box)
 	draw_quad(&bounds, outline);
 }
 
-static void vote_arrows(rectangle2d const *bounds, short middle)
+static wchar_t const *vote_label(short votes)
+{
+	return votes == 1 ? L"vote" : L"votes";
+}
+
+static void vote_arrows(rectangle2d const *bounds, rectangle2d const *picture, rectangle2d const *score,
+	short tally_width, boolean grid)
 {
 	struct bitmap_data *right = menu_panel_bitmap("pc\\bitmaps\\arrow_sm_right", 0);
-	struct bitmap_data *left = menu_panel_bitmap("pc\\bitmaps\\arrow_sm_left", 0);
+	struct bitmap_data *left = grid ? menu_panel_bitmap("pc\\bitmaps\\arrow_sm_left", 0) : NULL;
 	rectangle2d box, source;
+	/* The card border is two units wide and the picture has a one-unit
+	outline. In the grid the centred tally leaves equal space on each side. */
+	short end = grid ? (bounds->x1 - bounds->x0 - tally_width) / 2 : picture->x0 - 1 - bounds->x0;
+	short start = 2 + (end - 2 - 3 * 6) / 2;
+	short middle = grid ? (score->y0 + score->y1) / 2 : (picture->y0 + picture->y1) / 2;
 	short i;
 
-	/* Centre the visible chevron, excluding the frame's empty rows. */
+	/* Exclude the frame's empty rows. */
 	set_rectangle2d(&source, 0, 0, 6, 11);
 	for (i = 0; i < 3; i++)
 	{
-		short inset = (bounds->x1 - bounds->x0 == 115 ? 7 : 8) + i * 6;
+		short inset = start + i * 6;
 
 		set_rectangle2d(&box, bounds->x0 + inset, middle - 6, bounds->x0 + inset + 6, middle + 6);
 		draw_bitmap_in_rect(right, &box, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
-		set_rectangle2d(&box, bounds->x1 - inset - 6, middle - 6, bounds->x1 - inset, middle + 6);
-		draw_bitmap_in_rect(left, &box, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
+		if (left)
+		{
+			set_rectangle2d(&box, bounds->x1 - inset - 6, middle - 6, bounds->x1 - inset, middle + 6);
+			draw_bitmap_in_rect(left, &box, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
+		}
 	}
 }
 
@@ -370,6 +384,7 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 	rectangle2d title, type, score, picture;
 	short x = bounds->x0, y = bounds->y0;
 	short middle = (bounds->y0 + bounds->y1) / 2;
+	short votes = status->votes[choice], tally_width;
 	boolean grid = status->count == 6;
 	boolean compact = status->count == 5;
 
@@ -383,14 +398,13 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 	menu_panel_draw(bounds);
 	menus_map_display_name(status->map_names[choice], name, NUMBEROF(name));
 	vote_gametype(status->gametypes[choice], grid, gametype);
-	usnprintf(tally, NUMBEROF(tally) - 1, L"%s(%d)", status->chosen == choice ? L"*" : L"", status->votes[choice]);
+	usnprintf(tally, NUMBEROF(tally) - 1, L"%s%d %s", status->chosen == choice ? L"*" : L"", votes, vote_label(votes));
 	if (grid)
 	{
 		set_rectangle2d(&picture, x + 16, y + 9, x + 99, y + 76);
 		set_rectangle2d(&title, x + 7, y + 79, x + 108, y + 99);
 		set_rectangle2d(&type, x + 7, y + 100, x + 108, y + 118);
-		set_rectangle2d(&score, x + 27, y + 120, x + 88, y + 142);
-		middle = y + 131;
+		set_rectangle2d(&score, x + 24, y + 120, x + 91, y + 142);
 	}
 	else
 	{
@@ -400,14 +414,14 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 			set_rectangle2d(&picture, x + 31, y + 8, x + 98, y + 62);
 		set_rectangle2d(&title, x + 116, middle - (compact ? 22 : 27), x + 276, middle);
 		set_rectangle2d(&type, x + 115, middle, x + 276, middle + (compact ? 20 : 22));
-		set_rectangle2d(&score, x + 278, middle - 12, x + 340, middle + 12);
+		set_rectangle2d(&score, x + 278, middle - 12, x + 357, middle + 12);
 	}
 	menu_map_thumbnail(status->map_names[choice], &picture);
-	if (focused)
-		vote_arrows(bounds, middle);
 	menu_panel_text(&title, name, TRUE, grid, grid ? 0.86f : 1.0f, MENU_BLUE);
 	menu_panel_text(&type, gametype, FALSE, grid, grid ? 0.95f : 1.0f, MENU_BLUE);
-	menu_panel_text(&score, tally, TRUE, TRUE, 1.0f, MENU_BLUE);
+	tally_width = menu_panel_text(&score, tally, FALSE, TRUE, grid ? 0.94f : 1.0f, MENU_BLUE);
+	if (focused)
+		vote_arrows(bounds, &picture, &score, tally_width, grid);
 }
 
 /* The level list's focused row is open on the right. Continue the
@@ -462,7 +476,7 @@ void menu_map_vote_details(rectangle2d const *bounds, struct network_map_vote_st
 	vote_gametype(status->gametypes[choice], FALSE, gametype);
 	vote_line(bounds, 128, name, TRUE);
 	vote_line(bounds, 155, gametype, FALSE);
-	usnprintf(tally, NUMBEROF(tally) - 1, L"%d vote%s%s", votes, votes == 1 ? L"" : L"s",
+	usnprintf(tally, NUMBEROF(tally) - 1, L"%d %s%s", votes, vote_label(votes),
 		status->winner == NONE && status->chosen == choice ? L" \x00B7 Your vote" : L"");
 	if (status->winner == NONE)
 	{

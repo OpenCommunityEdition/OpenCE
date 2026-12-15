@@ -77,6 +77,15 @@ static char const *const maps[] = { "levels\\test\\one\\one", "levels\\test\\two
 static struct bitmap_data { int unused; } panel_bitmap;
 static struct bitmap_data *menu_panel_bitmap(char const *name, short frame) { return &panel_bitmap; }
 static rectangle2d connection;
+static rectangle2d arrows[6];
+static int arrow_count;
+static void draw_bitmap_in_rect(struct bitmap_data *bitmap, rectangle2d *box, rectangle2d *source,
+	void *clip, unsigned long color, void *parameters, boolean no_plasma)
+{
+	CHECK(arrow_count < 6, "too many chevrons");
+	arrows[arrow_count++] = *box;
+}
+
 static void ui_widget_port_draw_panel_section(struct bitmap_data *bitmap, rectangle2d *box, rectangle2d *source)
 {
 	CHECK(box->x0 < 387 && box->x1 > 400, "gap in connection");
@@ -129,6 +138,41 @@ int main(int argc, char **argv)
 			CHECK(rows[0].vertical_offset == 479 - rows[count - 1].vertical_offset - targets[count - 1].y1 +
 				(count == 3), "list not centred");
 			CHECK(rows[6].visible, "missing lobby button");
+		}
+	}
+	else if (!strcmp(argv[1], "arrows"))
+	{
+		rectangle2d card, picture, score;
+		short width;
+
+		CHECK(!wcscmp(vote_label(0), L"votes") && !wcscmp(vote_label(1), L"vote") &&
+			!wcscmp(vote_label(2), L"votes") && !wcscmp(vote_label(128), L"votes"), "vote label");
+		for (count = 2; count <= 5; count++)
+		{
+			menu_map_vote_bounds(count, 0, &card);
+			if (count == 5)
+				set_rectangle2d(&picture, card.x0 + 39, card.y0 + 7, card.x0 + 88, card.y0 + 47);
+			else
+				set_rectangle2d(&picture, card.x0 + 31, card.y0 + 8, card.x0 + 98, card.y0 + 62);
+			arrow_count = 0;
+			vote_arrows(&card, &picture, NULL, 0, FALSE);
+			CHECK(arrow_count == 3, "arrows on the open edge");
+			CHECK(arrows[0].y0 + arrows[0].y1 == picture.y0 + picture.y1, "arrows above or below thumbnail centre");
+			CHECK(arrows[0].x0 - (card.x0 + 2) == picture.x0 - 1 - arrows[2].x1, "unequal thumbnail gaps");
+		}
+		menu_map_vote_bounds(6, 5, &card);
+		set_rectangle2d(&score, card.x0 + 24, card.y0 + 120, card.x1 - 24, card.y0 + 142);
+		for (width = 32; width <= score.x1 - score.x0; width++)
+		{
+			short edge = card.x0 + (card.x1 - card.x0 - width) / 2;
+
+			arrow_count = 0;
+			vote_arrows(&card, NULL, &score, width, TRUE);
+			CHECK(arrow_count == 6, "missing grid chevrons");
+			CHECK(arrows[0].y0 + arrows[1].y1 == score.y0 + score.y1, "grid arrows off the tally row");
+			CHECK(arrows[0].x0 - card.x0 == card.x1 - arrows[1].x1, "unequal grid insets");
+			CHECK(arrows[4].x1 < edge && abs((arrows[0].x0 - card.x0 - 2) - (edge - arrows[4].x1)) <= 1,
+				"chevrons off centre or touching tally");
 		}
 	}
 	else if (!strcmp(argv[1], "connection"))
