@@ -2902,7 +2902,10 @@ char const *pc_menus_root_name(
 		if (tag_loaded(UI_WIDGET_DEFINITION_TAG, name) != NONE)
 		{
 			extern boolean pc_menu_profile_edit_begin(void);
+			extern boolean ui_widget_port_wait_for_profiles(void);
 
+			if (!ui_widget_port_wait_for_profiles())
+				return menu_tags_main_menu_name();
 			pc_menu_profile_edit_begin();
 			return name;
 		}
