@@ -350,6 +350,13 @@ float halo_screen_pixel_scale(void)
 	return screen_scale[1];
 }
 
+/* menu lines align to the pixels left after the supersampled image is reduced */
+float halo_screen_line_scale(void)
+{
+	halo_screen_width();
+	return screen_scale[1] / screen_supersampling;
+}
+
 /* display.model_detail: the size a model is measured at to choose its
 level of detail (source/models/models.c).
 
@@ -409,8 +416,7 @@ float halo_model_detail_scale(int level)
 		return 1.0f;
 	if (model_detail == _model_detail_highest && level)
 		return 1.0e6f;
-	halo_screen_width();
-	display_scale = screen_scale[1] / screen_supersampling;
+	display_scale = halo_screen_line_scale();
 	return display_scale > 1.0f ? display_scale : 1.0f;
 }
 

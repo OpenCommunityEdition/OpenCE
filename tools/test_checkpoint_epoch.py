@@ -75,6 +75,8 @@ static void error(int level,char const *fmt,...){(void)level;(void)fmt;}
 #define mcc_admission_handles_message(m,s) 0
 #define mcc_load_network_handles_message(m,s) 0
 #define network_map_vote_handles_message(m,s) 0
+#define network_lobby_handles_message(m,s) 0
+#define network_lobby_handle_message(m,p,s) ((void)0)
 #define network_chat_handles_lobby_message(m,s) 0
 #define network_host_policy_handle_message(m,p,s) ((void)0)
 #define network_voice_handle_message(m,p,s) ((void)0)

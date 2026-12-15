@@ -868,7 +868,7 @@ static struct
 	{ "server.afk_kick_full_minutes", NULL, "2", "60" },
 	{ "server.coop_bsp_switch", "majority|anyone", NULL, NULL },
 	{ "server.coop_bsp_switch_cooldown_seconds", NULL, "0", "300" },
-	{ "server.map_vote_choices", NULL, "2", "8" },
+	{ "server.map_vote_choices", NULL, "2", "6" },
 	{ "server.map_vote_seconds", NULL, "5", "120" },
 	{ "network.voice_mode", "off|team_proximity|team_enemy_proximity|team_global|team_global_enemy_proximity", NULL,
 		NULL },

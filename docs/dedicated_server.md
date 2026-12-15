@@ -55,12 +55,20 @@ A probe's line:
 
 ```json
 {"ok":true,"name":"OpenCE Server","map":"bloodgulch","gametype":"ctf","players":5,"max_players":16,
- "teams":true,"in_progress":true,"open":true,"dedicated":true,"network_version":38,"kind":0}
+ "teams":true,"in_progress":true,"open":true,"dedicated":true,"network_version":44,"kind":0}
 ```
 
 `gametype` is the game engine's name (`ctf`, `slayer`, `oddball`, `king`,
 `race`, or `none`), `kind` the OpenCE gametype's kind the host sends (0 for
 none), `open` whether it takes players now.
+
+The probe and the browser show the version the server advertises.
+Version 46 servers advertise 44 by default so players on 44 and 45 can
+join. Set `network.advertise_version` to 43 to include version 43 players.
+MCC maps require at least 44 and enemy vehicle entry requires at least 45.
+Version 46 players still get the new lobby features with the default
+listing. The server's `--version`, status and update checks use the build's
+network version, 46.
 
 The release has a `halo-server` script beside `halo`, which runs
 `halo --server` with its arguments.
@@ -105,7 +113,7 @@ base resources. See [MCC package sharing](../port/linux/README.md#mcc-package-sh
 | 2 | No usable game data: `maps/ui.map`, or every rotation map, missing or not a cache file; nothing was bound |
 | 3 | Bad server configuration: no rotation entry that can be played (and `server.rotation_fallback` off), `server.web_port` past 65535, a web port the server may not bind (a port below 1024 without the right to it) or whose `server.web_bind` is an address the machine does not have, or a web password (admin, moderator or viewer) shorter than 8 characters with the web port bound beyond loopback (on loopback, a warning), or the owner's (`server.web_owner_password`) shorter than 8 wherever it is bound; `--keygen` or `--sign` failing. An entry that cannot be played (a bad gametype file among them) is left out with a warning: the server stops only when none is left |
 | 4 | A port in use: the tunnel's UDP port, or the web port (another program listens on it) |
-| 5 | Restart asked for (`sv_restart`, now or at the end of its drain, or an update installed: `server.auto_update = "install"`, the default, installs a new release as soon as a check finds it, on a thread of its own, the server going on meanwhile. Then, of a release of the same network version, it stops with 5 once the server has been empty for 10 minutes; of a new network version (one its players' games no longer join), it says "This server updates after this game" and stops with 5 when the game ends (in the lobby, after 30 seconds' notice), a game going on past `server.update_game_minutes` (30) since the install being ended as `sv_end_game` ends it (`game_ended`'s reason `update`). An install that fails is tried again at the next check: "Updates", below) |
+| 5 | Restart requested by `sv_restart` or after an automatic update. For an update with a different network version, the server restarts after the game. With the same network version it waits until it has been empty for 10 minutes. See [Updates](#updates). |
 | 128 + n | Stopped by signal n: a second SIGTERM or SIGINT, or the shutdown not done 5 seconds after the first |
 
 SIGTERM and SIGINT stop the server: a game in progress goes to its
@@ -320,7 +328,7 @@ in either case, and is kept as the table spells it:
 | `server.afk_kick_full_minutes` | 2 to 60 |
 | `server.coop_bsp_switch` | `majority`, `anyone` |
 | `server.coop_bsp_switch_cooldown_seconds` | 0 to 300 |
-| `server.map_vote_choices` | 2 to 8 |
+| `server.map_vote_choices` | 2 to 6 |
 | `server.map_vote_seconds` | 5 to 120 |
 | `server.chat_filter_slurs`, `server.chat_filter_swearing`, `server.chat_filter_insults` | `off`, `severe`, `strong`, `mild` |
 | `network.voice_mode` | `off`, `team_proximity`, `team_enemy_proximity`, `team_global`, `team_global_enemy_proximity` |
@@ -412,13 +420,17 @@ that cannot be saved leaves the old as it was. It
 is the host's alone: no machine needs a new build, and the network version
 does not change.
 
-`server.map_vote` (off by default) lets the players choose the next game:
-as the lobby opens after a game with players in it, the server offers
-`server.map_vote_choices` (4) entries of the rotation picked at random (not
-the one just played, nor one twice), every player's lobby opens its vote
-screen, and after `server.map_vote_seconds` (20), or once every machine has
-voted, the entry with the most votes is played next (a tie, or no vote, at
-random among them); the rotation goes on after it. `sv_map` (an entry
+`server.map_vote` (off by default) opens a ballot after the scores.
+The server picks up to `server.map_vote_choices` distinct playable entries
+at random (4 by default, 6 at most). It skips the game just played when
+there are enough other entries to fill the ballot. With fewer than two
+distinct entries the server continues without a vote. The rotation itself
+can be longer than six entries.
+
+Each machine can change its vote until every machine has voted or
+`server.map_vote_seconds` (20 by default) elapses. The entry with the
+most votes wins. The server breaks ties at random, including when nobody
+votes. The rotation goes on after the winner. `sv_map` (an entry
 interposed) and a changed rotation set the vote aside. `map_vote_started`
 and `map_vote_ended` events say each.
 
@@ -510,13 +522,14 @@ its image is updated instead). The server asks GitHub for the latest
 release `server.update_check_minutes` (30) after the last check (the first
 two minutes after it starts), and when there is a newer one says so (a
 `warning` event) and, with `install`, installs it on a thread of its own.
-The release's notes tell its network version: one of the same version
-restarts the server (exit code 5) once it has been empty for 10 minutes;
-one of a new version, which its players' games no longer join, tells the
-players "This server updates after this game" and restarts it once the game
-ends, in the lobby after 30 seconds' notice, and a game still going on
-`server.update_game_minutes` (30; 0: no limit) after the install is ended
-as `sv_end_game` ends it, its scores shown.
+The server compares the network version in the release notes with its
+own build's version. If they match, it restarts (exit code 5) once it has
+been empty for 10 minutes. A different version triggers an earlier restart
+even when both versions can play together. Players see "This server updates
+after this game". The server restarts after the game, or after 30 seconds'
+notice in the lobby. If a game continues for `server.update_game_minutes`
+(30 by default, 0 for no limit) after installation, the server ends it as
+`sv_end_game` does and shows the scores.
 
 ### VPNs and linked Discord accounts
 

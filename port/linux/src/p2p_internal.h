@@ -368,7 +368,7 @@ int p2p_probe_start(const unsigned char *host_hash, const unsigned char *token);
 
 /* the p2p thread's pass: the token of the game hosted for the internet
 (NULL if none) and its player counts */
-void p2p_lobby_update(const unsigned char *token, int player_count, int maximum_player_count);
+void p2p_lobby_update(const unsigned char *token, int player_count, int maximum_player_count, int bot_count);
 /* whether the game hosted is listed now, and whether the browser is open */
 int p2p_lobby_listed(void);
 int p2p_lobby_browsing(void);

@@ -49,6 +49,10 @@ void network_game_client_dispose(
 	struct network_game_client *client);
 void network_game_client_keep_alive(
 	struct network_game_client *client);
+/* port: the lobby's status messages on this connection */
+boolean network_game_client_lobby_status_enabled(void);
+/* port: whether the joined game advertised a dedicated server */
+boolean network_game_client_joined_dedicated(void);
 short network_game_client_get_state(
 	struct network_game_client *client,
 	short *state_data);
@@ -124,7 +128,8 @@ boolean network_game_client_address_matches_server(
 	struct transport_address *address);
 void network_game_client_new_advertised_game(
 	struct network_game_client *client,
-	struct message_server_game_advertise *message_packet);
+	struct message_server_game_advertise *message_packet,
+	struct transport_address *source); /* port: the preview replies only to the advertiser */
 void network_game_client_ponged(
 	struct network_game_client *client,
 	struct transport_address *source_address,

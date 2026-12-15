@@ -513,6 +513,7 @@ the setting for one start of the game. It has priority over the file.
 | `display.hud_button_style` | `classic` | `HALO_HUD_BUTTON_STYLE` | Manual high-res gameplay button style: `classic`, `gems`, `menu_gems` (Xbox Dark Gems), `xbox_modern`, `ps_classic`, `ps_gems`, `ps_dark_gems`, `ps_modern`, `switch_classic`, `switch_gems`, `switch_modern`, `keyboard`. Keyboard uses current gameplay bindings and works with High-Res HUD off; select it with auto detection off. Existing Xbox artwork and saved tokens are unchanged. Applies to Xbox and Custom Edition prompts. |
 | `input.auto_button_detection` | `true` | `HALO_AUTO_BUTTON_DETECTION` | Gamepads > Button Appearance: restrict controller artwork to the assigned family. With Keyboard Glyphs enabled, keyboard/mouse activity selects gameplay keycaps; controller activity restores its artwork. Off uses the manual style. Detection runs independently of this choice. Controller artwork requires High-Res HUD; keyboard glyphs do not. |
 | `display.menu_button_glyphs` | `false` | `HALO_MENU_BUTTON_GLYPHS` | PC menu legends and inline face-button prompts use Xbox or PlayStation Dark Gems, Switch Gems, or keyboard keycaps according to the selected button family. Keyboard uses fixed menu controls (Return, Esc, Del, Tab), independently of gameplay bindings. Does not require High-Res HUD; Xbox menu selection and ordinary text buttons stay native. |
+| `display.map_thumbnail_style` | `"default"` | `HALO_MAP_THUMBNAIL_STYLE` | Map pictures in lobbies, games in progress and map voting. `"default"` fades the picture into the panel. `"original"` shows the inset picture with square corners and a thin blue border. |
 | `display.keyboard_glyphs` | `false` | `HALO_KEYBOARD_GLYPHS` | Gamepads > Button Appearance: opt in to automatic binding-aware keyboard/mouse gameplay prompts. Requires Auto Button Detection. Manual Keyboard style works with detection off independently of this setting. Enable Menu Glyphs to show keycaps in PC menus as well. See [keyboard prompts](../../docs/reading/keyboard_prompts.md). |
 | `display.hud_bumper_style` | `original` | `HALO_HUD_BUMPER_STYLE` | Gamepads > Button Appearance: BUMPER STYLE offers `original` (Original Xbox black/white buttons) and `modern` (LB/RB), only for Xbox Classic, Xbox Gems and Xbox Dark Gems. Shared by local players and retained with automatic detection on. Requires High-Res HUD; other styles keep their own bumpers. |
 | `input.controller_p1` | `""` | `HALO_CONTROLLER_P1` | P1 custom controller layout, including D-pad, communication, debug camera and unbound actions; empty uses the profile preset. Debug includes Cycle Camera (hold RB/Black for one second by default) to enter and leave flying view. Edit in Gamepad Setup > Button Remapping. See [format and behavior](../../docs/reading/controller_remapping.md). |
@@ -630,7 +631,7 @@ the setting for one start of the game. It has priority over the file.
 | `network.tunnel_port` | `0` | `HALO_NET_TUNNEL_PORT` | The UDP port for internet play. `0`: the game selects a port. Refer to "Internet play". |
 | `network.ipv6` | `true` | `HALO_NET_IPV6` | `true`: internet play also connects over IPv6 when the computer has a global IPv6 address. `false`: IPv4 only. Refer to "Internet play", "Connection". |
 | `network.allow_upnp` | `true` | `HALO_NET_ALLOW_UPNP` | `true`: internet play can ask the router to forward its port (UPnP). `false`: the game does not ask. Refer to "Internet play". |
-| `network.advertise_version` | `0` | `HALO_NET_ADVERTISE_VERSION` | Advertise this build's version (`0` defaults to `45`). Choose `43` or `44` for older browsers that require a matching version. Version 45 players can join either. MCC maps require at least `44`. |
+| `network.advertise_version` | `0` | `HALO_NET_ADVERTISE_VERSION` | Version shown in the browser. `0` advertises `44` by default, or choose `43` through `46`. MCC maps require at least `44` and enemy vehicle entry at least `45`. Version 46 clients negotiate lobby features with version 46 hosts even when the browser shows an older version. |
 | `network.public_lobby` | `true` | `HALO_NET_PUBLIC_LOBBY` | `true`: the server browser. Public games are listed, and Join Game > Server Browser shows them. `false`: no games are listed or shown. Refer to "Server browser". |
 | `network.host_public` | `true` | `HALO_NET_HOST_PUBLIC` | `true`: a new game of Create Game > Internet starts as PUBLIC. `false`: it starts as PRIVATE. LISTING in Server Setup changes it for each game. Refer to "Server browser". |
 | `network.coop_friendly_fire` | `"on"` | `HALO_NET_COOP_FRIENDLY_FIRE` | Whether the players of an online co-op game hurt each other: `"off"`, `"on"`, `"shields_only"` or `"explosives_only"`. FRIENDLY FIRE in co-op's Server Setup > Co-op Options writes its choice here. Their AI allies they hurt as `network.coop_ally_friendly_fire` says. |
@@ -670,14 +671,15 @@ the setting for one start of the game. It has priority over the file.
 | `network.stun_servers` | Google and Cloudflare | `HALO_NET_STUN` | The public STUN servers (`host:port`, with commas between them) that give the internet address of a machine. |
 | `network.client_timeout_seconds` | `15` | `HALO_NET_CLIENT_TIMEOUT_SECONDS` | Hosting: the seconds the host waits for a machine it hears nothing from before it drops it (5 to 300; the stock game waits 15). The same seconds are how long each machine's reliable stream waits for its peer to read before it gives up, and how long a host in a game waits for its own network to come back (an address renewed, a wifi drop) before it ends the game; each machine reads its own setting. A longer wait keeps players whose connection stalls (a browser tab in the background), but a machine that is really gone leaves its players frozen for longer. |
 | `network.public_address` | `""` | `HALO_NET_PUBLIC_ADDRESS` | Hosting: the internet address the joiners reach this machine at, `host[:port]` (the port forwarded to `network.tunnel_port`), for a server behind a NAT with one forwarded port. It is offered first, and its name is looked up again every 5 minutes. Empty: what STUN and UPnP find. |
-| `network.listings` | `"both"` | `HALO_NET_LISTINGS` | What the server browser lists. `"both"`: the dedicated servers of the master servers first, then the games players host (from the brokers). `"masters"`: the master servers' only. `"brokers"`: the brokers' only. Refer to "Server browser". |
+| `network.listings` | `"both"` | `HALO_NET_LISTINGS` | What the server browser lists. `"both"`: games from master servers and brokers. `"masters"`: the master servers' only. `"brokers"`: the brokers' only. Refer to "Server browser". |
 | `network.link_share` | `"when_needed"` | `HALO_NET_LINK_SHARE` | When the game shows a server the Discord account linked to it (Settings > Network Setup > Discord Account): `"when_needed"` (a server that asks, to let you in from a VPN), `"always"` or `"never"`. Refer to "Discord account". |
 | `network.masters_file` | `"masters.txt"` | `HALO_NET_MASTERS_FILE` | The file of the master servers the server browser asks for dedicated servers, next to `config.toml` unless a full path: on each line an `https://` URL and the master's key (`ed25519:<hex>`), 4 at most. A file that names none (missing, or comments alone, as the release's) leaves the official masters, built in (`https://master.opencommunityedition.com`, `https://ocemaster.halobase.net` and `https://masterce.unicade.io`). Refer to "Dedicated server". |
-| `network.browser_source` | `"all"` | `HALO_NET_BROWSER_SOURCE` | The server browser's games. `"all"` (ALL GAMES): the dedicated servers first, then the games players host; `"dedicated"`: the dedicated servers of the master servers; `"players"` (P2P GAMES): the games players host. The tab at the top left of the server browser changes it. |
+| `network.browser_source` | `"all"` | `HALO_NET_BROWSER_SOURCE` | The category below the server list. Choose `"all"`, `"favourites"`, `"bots"`, `"humans"` (no bots), `"dedicated"`, `"players"` (P2P games) or `"coop"`. |
+| `network.browser_favourites` | `""` | `HALO_NET_BROWSER_FAVOURITES` | Favourite server IDs separated by spaces. The browser updates this when you toggle a star. |
 | `network.browser_show_empty`, `network.browser_show_full` | `true` | `HALO_NET_BROWSER_SHOW_EMPTY`, `HALO_NET_BROWSER_SHOW_FULL` | `false`: the server browser does not list the games with no player, the full games. The server browser's Filters screen sets them. |
 | `network.browser_maps` | `"yes"` | `HALO_NET_BROWSER_MAPS` | `"yes"`: the server browser lists the games on maps this computer does not have. `"no"`: it does not. `"downloadable"`: only those of a Custom Edition map that the host shares. |
 | `network.browser_gametype` | `"any"` | `HALO_NET_BROWSER_GAMETYPE` | The server browser lists the games of one kind only: `"any"`, `"ctf"`, `"slayer"`, `"oddball"`, `"king"` or `"race"` (the Filters screen). |
-| `network.browser_sort` | `"players"` | `HALO_NET_BROWSER_SORT` | The server browser's order. `"players"`: the games with the most players first. `"dedicated"`: dedicated servers first, then by players. `"name"`, `"map"`, `"type"` or `"locked"` (games with a password first). `"servers"`, the name `"dedicated"` had while it was the default, reads as `"players"`. A `-` before one reverses it (`"-players"`). A column's title sorts by it, and again the other way. |
+| `network.browser_sort` | `"players"` | `HALO_NET_BROWSER_SORT` | The server browser's order. `"players"`: the games with the most players first. `"dedicated"`: dedicated servers first, then by players. `"name"`, `"map"`, `"type"`, `"bots"` (most first), `"ping"` (lowest first) or `"locked"` (games with a password first). `"servers"`, the name `"dedicated"` had while it was the default, reads as `"players"`. A `-` before one reverses it (`"-players"`). A column's title sorts by it, and again the other way. |
 | `server.enabled` | `false` | `HALO_SERVER` | `true`: run as a dedicated server, as `halo --server` does. Refer to "Dedicated server". The `server.*` settings are written to `config.toml` only by a dedicated server. |
 | `server.name` | `"OpenCE Server"` | `HALO_SERVER_NAME` | The game's name in the lobby and the server browser: 15 characters of printable ASCII. |
 | `server.max_players` | `16` | `HALO_SERVER_MAX_PLAYERS` | The most players (2 to 127). |
@@ -738,8 +740,8 @@ the setting for one start of the game. It has priority over the file.
 | `server.enemy_vehicle_entry` | `false` | `HALO_SERVER_ENEMY_VEHICLE_ENTRY` | Allow players to enter empty seats in vehicles occupied by opponents when the dedicated server overrides the gametype. |
 | `server.enemy_vehicle_entry_override_gametype` | `false` | `HALO_SERVER_ENEMY_VEHICLE_ENTRY_OVERRIDE_GAMETYPE` | Use `server.enemy_vehicle_entry` in place of the gametype's ENEMY VEHICLE ENTRY rule in multiplayer. From the next map, enabling it disconnects players without support and requires version 45 with this rule. |
 | `server.map_vote` | `false` | `HALO_SERVER_MAP_VOTE` | `true`: as the lobby opens after a game, the players vote for the next game among `server.map_vote_choices` entries of the rotation at random, on a screen of their lobby; the rotation goes on after the winner. |
-| `server.map_vote_choices` | `4` | `HALO_SERVER_MAP_VOTE_CHOICES` | The entries a map vote offers (`2` to `8`). |
-| `server.map_vote_seconds` | `20` | `HALO_SERVER_MAP_VOTE_SECONDS` | How long a map vote runs (`5` to `120`); it ends sooner once every player has voted. |
+| `server.map_vote_choices` | `4` | `HALO_SERVER_MAP_VOTE_CHOICES` | How many distinct playable entries to offer (`2` to `6`). Skip the last game when enough other entries are available. |
+| `server.map_vote_seconds` | `20` | `HALO_SERVER_MAP_VOTE_SECONDS` | How long a map vote runs (`5` to `120`). It ends sooner once every machine has voted. |
 | `server.master_publish_address` | `false` | `HALO_SERVER_MASTER_PUBLISH_ADDRESS` | `true`: the master servers can give this server's address to players. `false`: only their probe uses it. |
 | `discord.application_id` | the application of the project | `HALO_DISCORD_APPLICATION` | The Discord application for invites and what Discord shows you play. Empty: no Discord. |
 | `discord.show_server` | `true` | `HALO_DISCORD_SHOW_SERVER` | `true`: Discord shows the server you play on (the game's name), its players and a hosted game's invite. `false`: only what is played ("Multiplayer", or "Co-op" on a campaign level), with no players and no invite. SHOW SERVER IN DISCORD in Settings > Network Setup (desktop). |
@@ -801,8 +803,11 @@ Steam is asked once a run, without signing in, so the name shows a moment
 after the map is shown, and not at all offline or in the web build (Steam
 does not answer a web page's requests).
 
-All map families use network version 45 (camera mode 32745). Version 43
-(Build 344) and 44 can join compatible games. MCC maps require at least 44: refer to "Versions" in `NETCODE.md` and `network.advertise_version`. MCC content identity, sharing
+All map families use network version 46 (camera mode 32745). Games
+advertise 44 by default, so players on versions 44 and 45 can join.
+For version 43 players, set `network.advertise_version` to 43. MCC maps
+require at least 44 and enemy vehicle entry at least 45. See
+[Versions](NETCODE.md#versions). MCC content identity, sharing
 consent and load-progress checks remain separate from the existing Xbox/CE paths;
 see [the network agreement](NETCODE.md#opence-network-agreement).
 
@@ -1158,9 +1163,13 @@ Important host notices, such as the message of the day, still appear in red.
 Between rounds the players talk too: at the carnage report, and in the
 game's lobby until the next round starts (the dedicated server's map vote
 and the host's SELECT MAP among its screens). The lines show at the bottom
-left of the screen, below the menus' line and left of their buttons, four
-rows at a time. T and Y type a line there, but not while you type in a
-menu's text box; Tab changes it between all the players and your team, as
+left of the screen, below the menus' line and left of their buttons. On
+the player list and map vote, four rows stay visible. Page Up and Page
+Down scroll back and forward through chat. You can also turn the wheel
+over the messages or drag them on a touchscreen. New messages leave your
+place alone until you scroll back to the bottom. Typing takes one row and
+sending or cancelling gives it back. T and Y type a line there, except while
+you type in a menu's text box. Tab changes it between all players and your team, as
 no one rides a vehicle there. At the carnage report a controller's D-pad
 Up opens the on-screen keyboard, and on Android the report's CHAT button
 brings up Android's keyboard (the lines go at the top left while you type);
@@ -1289,6 +1298,14 @@ each destination its own port and no router forwards
 `network.tunnel_port`, the line below the games says so (turn on UPnP on
 the router, or forward the port: refer to "Connection").
 
+The server browser shows the map format before each map name. Lobbies
+and ballot choices show it in the top left of the thumbnail. Ballots
+with six or more choices also show it on the separate preview.
+XBX means Xbox, CE means Custom Edition and MCC means
+Master Chief Collection. A grey question mark means the format is
+unknown. Older server listings and seven- or eight-map ballots supply
+only a name, which can be shared by maps in different formats.
+
 The PING column shows the round trip to each host in milliseconds. The
 browser times it as a join would reach the host: it makes the tunnel with
 the listing's invite, keeps the shortest of three pings, and closes the
@@ -1320,45 +1337,55 @@ that players host, which come through the brokers. `network.listings`
 chooses the kinds that the browser asks for: both (the default), only the
 master servers, or only the brokers.
 
-- The top-left tab chooses the games that the list shows: ALL GAMES (at
-  first), DEDICATED or P2P GAMES (left and right, `network.browser_source`).
-  When `network.listings` is `"masters"`, the tab shows DEDICATED only;
-  when it is `"brokers"`, P2P GAMES only.
-  PLAYERS, the sum of the players in the games shown, is in the middle tab.
-- The column titles sort the list (A or Enter on a title, or a click).
-  The titles are: server name, map, game, players, the lock (the games
-  with a password first) and the dedicated icon (dedicated servers first).
-  A second choice of the same title reverses the order, and an arrow on
-  the title shows the direction. The default order is the games with the
-  most players first, then by name, dedicated or not. The browser keeps the
-  order in `network.browser_sort`.
+- Use the arrows below the list to choose ALL GAMES, FAVOURITES, BOTS, HUMANS ONLY,
+  DEDICATED, P2P GAMES or CO-OP. The browser remembers the category in
+  `network.browser_source`. Left and right on a game change pages. The
+  mouse wheel moves the selection through the list.
+- Click the star beside a game or press Tab, Y or Triangle to add or remove
+  a favourite. Favourites that match your filters stay at the top, even
+  when empty. Sorting a column orders favourites and other games separately.
+  Incompatible games still come last. FAVOURITES shows only saved games
+  that are online and match your filters.
+  A master server's listing keeps its ID across restarts if the operator
+  keeps the same publisher key and instance. A game listed only through
+  the brokers gets a new ID each time its host restarts OpenCE.
+- PLAYERS shows the reported player count against capacity. BOTS shows
+  the reported bot count. The BOTS category includes games with bots alone and games with
+  both people and bots. HUMANS ONLY requires a reported zero.
+  SHOW EMPTY SERVERS checks the player count. SHOW FULL SERVERS counts
+  occupied slots, including reported bots.
+- Totals cover all pages matching the category and filters. An amber
+  asterisk beside PLAYERS means at least one listed game did not report
+  a bot count. Those games have an asterisk on their row and count towards
+  PLAYERS. Neither BOTS nor HUMANS ONLY lists them. The BOTS total includes
+  only reported counts. A dash means no game reported a bot count.
+- Both dedicated servers and players hosting a game can report the split.
+  The listing signature identifies the host, but the browser cannot verify
+  how a community host classifies its players. OpenCE's built-in bots
+  play local split-screen Slayer.
+- Choose SERVER NAME, MAP, GAME, PLAYERS, BOTS or PING with A, Enter or a
+  click to sort by that column. Choose it again to reverse the order.
+  The default is most players first. Server IDs break ties, so punctuation
+  in a name gives no advantage. The browser remembers the order in
+  `network.browser_sort`.
 - FILTERS opens the Filters screen of Custom Edition. It has SHOW EMPTY
   SERVERS, SHOW FULL SERVERS, GAME TYPE (ANY or one game engine) and SHOW
   MISSING MAPS (NO, YES, or IF DOWNLOADABLE, for a Custom Edition map that
-  Map Sharing can download when you join). OK writes the
+  Map Sharing can download when you join). A CE listing uses the local
+  file name to look up the picture. An MCC title alone cannot identify
+  a Workshop item, so its listing shows the placeholder and requires
+  SHOW MISSING MAPS set to YES. OK writes the
   `network.browser_*` settings. Settings > Network Setup > SERVER BROWSER
-  writes the same settings, and also shows LISTS, SORT BY (PLAYERS,
-  DEDICATED FIRST, NAME, MAP, GAME TYPE or LOCKED FIRST; an order that a title reversed
-  shows as the same choice) and MASTER SERVERS
-  (the number of master servers that answered the last request of the
-  browser, for example `2 OF 2`). The PING and TEAMPLAY OPTIONS rows of
-  Custom Edition are not on the Filters screen.
-- A dedicated server's row shows the dedicated icon of Custom Edition.
-  Instead of a ping, a dedicated server shows its region (EU, NA-E),
-  because the browser does not ping the servers that the master servers
-  list. The row shows JOINING while a join runs. A game of a network
-  version this build does not play with stays in the list in grey, after
-  the other games, with NEWER or OLDER (a game of an older version it plays
-  with, such as 43, is listed as any other). Its row does not join the game: it shows the message about the
-  version. The server count above the list adds the number of dedicated
-  servers (`SERVERS: 8 (5 dedicated)`) when the list shows all the games on
-  one page. PAGE shows only when the list has more than one page.
-- The two lines below the list describe the selected game. The first line
-  shows its players, map, game and region. The second line shows where the
-  game comes from: "Dedicated server by <publisher>, listed on N master
-  servers" (the operator's name comes from the master server, and only this
-  line shows it), "Hosted by a player (anonymous listing)", "Password
-  required", or, for a game of another version, the update that it needs.
+  writes the same settings. LISTS chooses where to look for games.
+  SORT BY includes the six columns plus DEDICATED FIRST and LOCKED FIRST.
+  MASTER SERVERS shows how many master servers answered the last request.
+- A lock marks a game with a password. A server icon marks other
+  dedicated servers. The PING column shows a region when the listing
+  comes from a master server and there is no measured ping. It shows
+  JOINING during a join. Incompatible games appear last in grey with
+  NEWER or OLDER. Choosing one shows the version message.
+- The strip below the list shows the selected game's map, name, game
+  type, status and whether a player or a dedicated server hosts it.
   During a join, the second line shows the steps of the join, and how many
   seconds it has taken. The steps are: the request to the brokers for the
   host, the answer of the host and the connection attempt (UDP hole
@@ -1376,10 +1403,19 @@ master servers, or only the brokers.
   shows the games from the brokers. An error panel covers the list in two
   cases: internet play is off, or nothing answers (no master server and no
   broker) after 15 seconds. OK, Enter or B closes the panel.
-- In the lobby of a dedicated server, the panel at the right shows the
-  name of the server and "dedicated" on its first line. It shows "Waiting
-  for players" while the server waits for enough players
-  (`server.min_players`) to start its countdown.
+- The game lobby shows the server name and player count above the map.
+  In team games, Red and Blue each have a column of eight players.
+  Press left or right to move between teams. Scroll over a column or
+  use its page arrows to see more players on that team. Switch Team
+  moves your player to the other side. Other games use a single list.
+  A speaker icon marks players who are talking. Campaign games show
+  the difficulty, friendly fire and extra enemies. Workshop maps also
+  credit their publisher.
+- A dedicated server with map voting enabled opens the ballot after the
+  postgame scores. Select a map to vote. You can change your vote until
+  voting ends. Lobby returns to the roster, where Map Vote reopens the
+  ballot while it is running. Dedicated servers offer up to six choices.
+  You can also vote on all seven or eight choices offered by older servers.
 
 How it operates (`src/p2p_lobby.c`):
 

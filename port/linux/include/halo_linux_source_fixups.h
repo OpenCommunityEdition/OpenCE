@@ -128,6 +128,10 @@ own controller's alone */
 struct widget_instance;
 unsigned char pc_menu_screen_reads_every_controller(struct widget_instance const *widget);
 unsigned char pc_menu_screen_routes_by_controller(struct widget_instance const *widget);
+/* the roster and ballot handle scrolling before the menu tabs between buttons */
+unsigned char pc_menu_browser_star_click(struct widget_instance *widget, short x);
+unsigned char pc_menu_lobby_scroll(struct widget_instance *screen, short x, short y, short steps);
+unsigned char pc_menu_map_vote_scroll(struct widget_instance *widget, long steps);
 /* names a model lighting vertex program, whose draws can be lit for each
 pixel (port/linux/src/d3d8_gl.c, display.per_pixel_lighting) */
 void halo_vertex_shader_lighting(unsigned long handle);

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="34">
+  <defs><filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="152" height="34">
+    <feGaussianBlur stdDeviation="5.5 4.2"/>
+  </filter></defs>
+  <rect x="16" y="13" width="120" height="8" rx="4" fill="#fff" filter="url(#glow)"/>
+</svg>

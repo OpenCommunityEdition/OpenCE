@@ -212,8 +212,7 @@ lockstep netcode was removed, set to play it): it tells the player why.
 
 ## OpenCE network agreement
 
-OpenCE network version 42 replaced version 41 for Xbox, Custom Edition and MCC sessions;
-version 44 (below, "Versions") replaces it.
+OpenCE network version 46 covers Xbox, Custom Edition and MCC sessions.
 Advertisements and ordinary join requests carry a version; one this build
 does not play with is rejected before admission ("Versions": version 43
 plays with 44, but not on an MCC map). There is no separate MCC capability
@@ -260,31 +259,44 @@ raised with any change to what the machines send each other. A host puts a
 version in its game's advertisement (reserved bytes that hosts built before
 there was a version send as zeros, so they are version 0). A build plays
 with a range of versions, from `HALO_PORT_NETWORK_VERSION_OLDEST` to its own
-(`HALO_PORT_NETWORK_VERSION_PLAYS`): a client joins a host of any of them,
-and says the host's version in its join request when it is older (a host of
-a build before the range takes only its own); a host takes a client of any
-of them, in a game on an MCC map from `HALO_PORT_NETWORK_VERSION_OLDEST_MCC`.
+(`HALO_PORT_NETWORK_VERSION_PLAYS`). For MCC maps the host's minimum is
+`HALO_PORT_NETWORK_VERSION_OLDEST_MCC`.
 A client does not join a host of a version outside it: it shows a message
 box that says which of the two is newer, with both versions ("update the
 game" or "ask the host to update"), and stays in the list of games.
 
-Hosts default to version 45. They set bit 3 of the advertisement flags
-even when advertising 43 or 44 for older browsers. Only to such a host
-does a client send 45 with optional feature bits in the join version word
-(bit 14 for UTF-8 chat, bit 15 for enemy vehicle entry). A plain version
-offers neither. A host checks the version before recording the features
-for that connection. Older hosts still receive their advertised version.
-The message sizes and the MCC minimum of 44 stay the same.
+Version 46 hosts advertise 44 by default in system link and signed
+internet listings. This lets a 44 client find the game and join with a
+plain 44. After opening an internet tunnel the client reads the same
+game advertisement as on system link. Two bits of its flags distinguish
+hosts that can list the same version. They are separate from the signed
+listing's flags.
+
+Version 46 hosts report the map format in a previously reserved byte of
+the signed listing's stamp, regardless of the advertised version. Older
+clients skip that byte. It has no effect on joining or loading the map.
+
+| Host advertisement | Version 46 client's join word |
+| --- | --- |
+| Bit 3 clear | Advertised version with no feature bits |
+| Bit 3 (capabilities) alone, listing 43 to 45 | 45 with bit 14 for UTF-8 chat and bit 15 for enemy vehicle entry |
+| Bit 3 and either bit 4 (preview) or an explicit 46 | 46 with the same features and bit 13 for lobby status |
+
+A 45 client ignores bit 4 and still joins with its 45 features. The host
+checks the version before recording each connection's features. A plain
+join offers none. The pre-join preview is separate. A 46 client asks for
+the roster of an in-progress game only when the host advertises both
+bits. Otherwise the client uses the older preview.
 
 Enemy vehicle entry requires bit 15. While enabled, the host advertises
-45 and refuses machines without the bit. Each round starts by applying
+at least 45 and refuses machines without the bit. Each round starts by applying
 the dedicated server override and removing incompatible machines before
 sending settings. Late joiners are checked against those same settings.
 Disabling the rule restores the configured advertisement for the next game.
 
-A version raised for a change that the version before it still plays with
-(the wire format recorded in `network_format.txt` the same, and nothing
-either side does that the other's game needs to know) keeps
+A version raised for a change compatible with the previous version
+(the messages exchanged with it stay the same and neither side changes
+anything the other's game needs to know) keeps
 `HALO_PORT_NETWORK_VERSION_OLDEST`; a change it cannot play with raises
 `HALO_PORT_NETWORK_VERSION_OLDEST` to the new version. A host advertises
 `HALO_PORT_NETWORK_VERSION_ADVERTISED`, or `network.advertise_version` when
@@ -531,6 +543,40 @@ Chat lines use UTF-8 in their existing 64-byte field starting with version 45.
 The host sets bit 3 in its chat settings when it accepts UTF-8. Until
 then a client sends ASCII. A host sends UTF-8 only to machines that
 offered it on joining. Others receive ASCII for the same channels.
+
+Version 46 adds two messages on reliable streams during pregame. Once
+a second the host sends `_distributed_message_lobby_status` (111) to
+machines that asked for it. It carries the host's clock sample, round
+trips in milliseconds indexed by machine (including NONE for unknown),
+and the co-op extra enemies setting for display. The client echoes the
+sample in `_distributed_message_lobby_reply` (112). The host accepts
+one reply to the current sample on the joined machine's connection.
+Clients discard stale readings after three seconds. Earlier versions
+can still play, without this exchange.
+
+Before joining a game in progress, a 46 client can ask the selected
+host for a page of up to eight players. Both the request
+(`_message_client_preview`, 126) and response (`_message_server_preview`,
+127) are 254-byte datagrams including their headers. The request carries
+the host's advertised nonce, a random challenge and the page's first row.
+The client checks the source, nonce, challenge and requested page before
+using the reply. Looking at a page takes no player slot.
+
+The host lists Red before Blue. The client pages each column separately,
+so the visible Blue players can span two replies. The client asks for
+missing pages first, then refreshes the oldest visible page. A change
+of host, total player count or Red count invalidates the cached rows.
+
+The server offers up to six choices. Every ballot starts with the
+original eight-slot status, including the short scenario names. For a
+ballot with Custom Edition or MCC maps, the host appends six 128-byte
+level names only for machines that requested version 46 lobby data.
+The paths let the menu find the right local thumbnail when maps share
+a scenario name. Older clients still receive only the original status.
+
+A version 46 client can vote on all seven or eight choices from an older
+server. It sends back the original choice index. These ballots carry
+only short scenario names.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the

@@ -119,8 +119,17 @@ int keyboard_glyph_background(int symbol, real x, real y, real width, real heigh
 {
     pixel32 fill=(((edge>>24)*4/5)<<24)|0x06182aUL;
     if (!keyboard_art_get(0) || !keyboard_art_get(1) || (symbol >= 2 && !keyboard_art_get(symbol))) return 0;
-    keyboard_art_quad(0,x,y,width,height,fill,1);
-    keyboard_art_quad(1,x,y,width,height,edge,1);
+    /* (the outline can fall between pixels on small keys at 640x480) */
+    if (height < 20.0f && !symbol)
+    {
+        keyboard_art_quad(0,x,y,width,height,edge,1);
+        keyboard_art_quad(0,x+1,y+1,width-2,height-2,fill,1);
+    }
+    else
+    {
+        keyboard_art_quad(0,x,y,width,height,fill,1);
+        keyboard_art_quad(1,x,y,width,height,edge,1);
+    }
     if(symbol>=2) keyboard_art_quad(symbol,x+(width-height)*.5f,y,height,height,edge,0);
     return 1;
 }

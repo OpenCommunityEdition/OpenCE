@@ -1058,6 +1058,32 @@ short custom_edition_maps_level_display_index(
 	return map_index >= 0 && map_index < globals->map_count ? FIRST_DISPLAY_INDEX + map_index : level_index;
 }
 
+short custom_edition_maps_find_name(
+	char const *name)
+{
+	struct custom_edition_maps_globals *globals = &custom_edition_maps_globals;
+	short map_index;
+
+	if (!globals->looked_for)
+		custom_edition_maps_look_for();
+	for (map_index = 0; map_index < globals->map_count; map_index++)
+	{
+		if (!csstrcasecmp(globals->maps[map_index].name, name))
+		{
+			return FIRST_DISPLAY_INDEX + map_index;
+		}
+	}
+	for (map_index = 0; map_index < globals->campaign_count; map_index++)
+	{
+		if (!csstrcasecmp(globals->campaigns[map_index].name, name))
+		{
+			return FIRST_CUSTOM_CAMPAIGN_DISPLAY_INDEX + map_index;
+		}
+	}
+
+	return NONE;
+}
+
 short custom_edition_maps_display_index(
 	char const *level_name)
 {
@@ -1102,22 +1128,7 @@ short custom_edition_maps_display_index(
 			}
 		}
 	}
-	for (map_index = 0; map_index < globals->map_count; map_index++)
-	{
-		if (!csstrcasecmp(globals->maps[map_index].name, name))
-		{
-			return FIRST_DISPLAY_INDEX + map_index;
-		}
-	}
-	for (map_index = 0; map_index < globals->campaign_count; map_index++)
-	{
-		if (!csstrcasecmp(globals->campaigns[map_index].name, name))
-		{
-			return FIRST_CUSTOM_CAMPAIGN_DISPLAY_INDEX + map_index;
-		}
-	}
-
-	return NONE;
+	return custom_edition_maps_find_name(name);
 }
 
 boolean custom_edition_maps_campaign(

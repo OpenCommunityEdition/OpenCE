@@ -25,7 +25,7 @@ const keyId = crypto.createHash('sha256').update(master.raw).digest('hex').slice
 
 // a host's listing as p2p_lobby.c's listing_make writes it, signed
 function listing(host, { flags = 1, token = crypto.randomBytes(16), name = 'Fast CTF', map = 'bloodgulch', gametype = 'ctf',
-  players = 3, maximum = 16, version = 38 } = {}) {
+  players = 3, maximum = 16, version = 38, bots = null } = {}) {
   const text = (value) => Buffer.concat([Buffer.from([Buffer.byteLength(value)]), Buffer.from(value)]);
   const head = Buffer.alloc(14);
   head.write('HL', 0, 'latin1');
@@ -36,7 +36,7 @@ function listing(host, { flags = 1, token = crypto.randomBytes(16), name = 'Fast
   head.writeUInt32BE(NOW, 10);
   const secret = flags & 16 ? crypto.randomBytes(56) : token;
   const signed = Buffer.concat([head, host.raw, secret, Buffer.from([players, maximum, 1]), text(name), text(map), text(gametype),
-    Buffer.alloc(8)]);
+    Buffer.from([0, bots === null ? 0 : 1, bots ?? 0, 0, 0, 0, 0, 0])]);
   const signature = crypto.sign(null, Buffer.concat([Buffer.from('hceu-lobby-1'), signed]), host.privateKey);
   return { base64: Buffer.concat([signed, signature]).toString('base64'), token };
 }
@@ -174,6 +174,15 @@ test("a host's listing gives the invite p2p.c makes; a password's keeps it seale
   const host = keyPair();
   const open = listing(host);
   const decoded = await servers.decodeListing(subtle, open.base64);
+  assert.strictEqual(decoded.bots, null);
+  for (const flags of [1, 1 | 32, 1 | 32 | 16]) {
+    const mixed = await servers.decodeListing(subtle, listing(host, { flags, version: 44, bots: 13 }).base64);
+    assert.deepStrictEqual([mixed.players, mixed.bots, mixed.max_players], [3, 13, 16]);
+    assert.match(servers.serverRow(mixed, 44).detail, /3\/16 players · 13 bots/);
+    assert.strictEqual((await servers.decodeListing(subtle, listing(host, { flags, bots: 0 }).base64)).bots, 0);
+    assert.strictEqual(await servers.decodeListing(subtle, listing(host, { flags, bots: 14 }).base64), null);
+    assert.strictEqual(await servers.decodeListing(subtle, listing(host, { flags, bots: 0, maximum: 129 }).base64), null);
+  }
   assert.strictEqual(decoded.invite, expectedInvite(host, open.token));
   assert.deepStrictEqual([decoded.locked, decoded.verified, decoded.dedicated, decoded.name, decoded.map],
     [false, true, false, 'Fast CTF', 'bloodgulch']);
@@ -237,12 +246,26 @@ test('a row: what it shows, and when Play here cannot join', () => {
   const base = { ...servers.readEntry(entry('a1')), invite: 'ab'.repeat(32), locked: false };
   const row = servers.serverRow(base, 38);
   assert.ok(row.playable);
-  assert.strictEqual(row.detail, "bloodgulch, CTF · 5/16 players · eu · dedicated · by Milenko's servers");
+  assert.strictEqual(row.detail, "bloodgulch, CTF · 5/16 players · bots unknown · eu · dedicated · by Milenko's servers");
   assert.match(servers.serverRow({ ...base, network_version: 39 }, 38).reason, /network version 39/);
   assert.match(servers.serverRow({ ...base, locked: true, invite: '' }, 38).reason, /password/);
   assert.strictEqual(servers.serverRow({ ...base, players: 16 }, 38).reason, 'Full');
   assert.strictEqual(servers.serverRow({ ...base, dedicated: false, publisher: '', region: '' }, 38).detail,
-    'bloodgulch, CTF · 5/16 players · player-hosted');
+    'bloodgulch, CTF · 5/16 players · bots unknown · player-hosted');
+});
+
+test("Play here accepts compatible advertisements, leaving unconfirmed games to the game browser", () => {
+  const game = { ...entry('link'), invite: 'aa'.repeat(32), network_version: 44 };
+  for (const version of [44, 45, 46]) {
+    assert.ok(servers.serverRow({ ...game, network_version: version }, 46, 44).playable);
+  }
+  for (const version of [0, 43, 47, undefined]) {
+    assert.ok(!servers.serverRow({ ...game, network_version: version }, 46, 44).playable);
+  }
+  assert.ok(!servers.serverRow(game, undefined, 44).playable);
+  assert.ok(!servers.serverRow(game, 46).playable);
+  assert.ok(!servers.serverRow(game, 46, 0).playable);
+  assert.ok(!servers.serverRow({ ...game, players: 16 }, 46, 44).playable);
 });
 
 test("a master fetched: its list checked, its listings read, a broken one left out", async () => {
@@ -255,23 +278,24 @@ test("a master fetched: its list checked, its listings read, a broken one left o
       asked.push([url, init.mode, init.credentials]);
       return new Response(list.bytes, { headers: list.headers });
     },
-    subtle, now: () => NOW, networkVersion: 38,
+    subtle, now: () => NOW,
   });
-  assert.deepStrictEqual(asked, [['https://master1.example.org/v1/servers?network_version=38', 'cors', 'omit']]);
+  assert.deepStrictEqual(asked, [['https://master1.example.org/v1/servers', 'cors', 'omit']]);
   assert.strictEqual(fetched.verified, true);
   assert.deepStrictEqual(fetched.entries.map((item) => item.id), ['a1']);
   assert.strictEqual(fetched.entries[0].invite, expectedInvite(host, made.token));
   // (what the host signed is shown, not the master's word for it)
   const signedHost = keyPair();
   const signedListing = listing(signedHost, { name: 'Signed name', map: 'hangemhigh', gametype: 'Slayer', players: 2,
-    maximum: 8, version: 39 });
+    maximum: 8, version: 39, bots: 1 });
   const claimed = signedList([entry('e5', { listing: signedListing.base64, name: 'Claimed name', map: 'bloodgulch',
-    players: 15, max_players: 16, network_version: 38 })]);
+    players: 15, max_players: 16, network_version: 38, bots: 0 })]);
   const shown = await servers.fetchMaster(masterEntry, { fetch: async () => new Response(claimed.bytes, { headers: claimed.headers }),
-    subtle, now: () => NOW, networkVersion: 39 });
+    subtle, now: () => NOW });
   assert.deepStrictEqual(['name', 'map', 'gametype', 'players', 'max_players', 'network_version'].map((field) => shown.entries[0][field]),
     ['Signed name', 'hangemhigh', 'Slayer', 2, 8, 39]);
   assert.strictEqual(servers.serverRow(shown.entries[0], 39).playable, true);
+  assert.match(servers.serverRow(shown.entries[0], 39).detail, /2\/8 players · 1 bot ·/);
   const down = await servers.fetchMaster(masterEntry, { fetch: async () => { throw new TypeError('offline'); },
     subtle, now: () => NOW });
   assert.deepStrictEqual([down.entries, down.error], [[], 'cannot be reached']);

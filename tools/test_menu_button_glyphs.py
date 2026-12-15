@@ -108,6 +108,9 @@ int main(void){
  assert(menu_button_glyph_draw(1,0,&box,&clip,0x80ffffff));restored();
  assert(ts==.85f&&bw>23.29f&&bw<23.31f);
  assert(tx+2.5f*ts>=bx+3.99f&&tx+20.5f*ts<=bx+bw-3.99f);
+ box.x1=114;box.y1=98;
+ assert(menu_button_glyph_draw(3,0,&box,&clip,0x80ffffff));restored();
+ assert(!wcscmp(last_text,L"Tab")&&by==80&&bh==18&&ty+4*ts>=by&&ty+14*ts<=by+bh);
  box.x1=120;
  box.y1=106;clip.x0=105;before=backgrounds;assert(!menu_button_glyph_draw(0,0,&box,&clip,0x80ffffff));assert(backgrounds==before);
  clip.x0=0;fail=1;assert(!menu_button_glyph_draw(1,0,&box,&clip,0x80ffffff));restored();

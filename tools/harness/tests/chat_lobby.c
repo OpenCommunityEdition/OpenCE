@@ -63,6 +63,7 @@ static boolean shown_notice;
 static long noticed_machine = NONE;
 
 static short game_connection(void) { return connection; }
+static short network_game_client_get_local_machine_index(void) { return server_mode ? NONE : 2; }
 static boolean chat_host(void) { return connection == _game_connection_network_server; }
 static boolean chat_in_lobby(void) { return lobby; }
 static struct network_game *chat_lobby_game(void) { return &game; }
@@ -207,6 +208,10 @@ int main(int argc, char **argv)
 		byte line = _distributed_message_chat_up;
 
 		CHECK(stream(pre, TRUE, FALSE, lobby_line, 1, 0) == 1, "lost a remote lobby line");
+		CHECK(stream(pre, TRUE, FALSE, _distributed_message_lobby_reply, 1, 0) == 1, "lost a lobby reply");
+		CHECK(stream(pre, FALSE, FALSE, _distributed_message_lobby_reply, 1, 0) == NONE, "unjoined lobby reply");
+		CHECK(stream(playing, TRUE, TRUE, _distributed_message_lobby_reply, 1, 0) == NONE, "lobby reply reached a round");
+		CHECK(stream(post, TRUE, TRUE, _distributed_message_lobby_reply, 1, 0) == NONE, "lobby reply reached the report");
 		CHECK(stream(post, TRUE, TRUE, line, 1, 0) == 1, "lost a remote carnage report line");
 		CHECK(stream(pre, FALSE, FALSE, lobby_line, 1, 0) == NONE, "unjoined machine spoke");
 		CHECK(stream(post, TRUE, FALSE, line, 1, 0) == NONE, "unloaded machine spoke");
@@ -329,6 +334,19 @@ int main(int argc, char **argv)
 		CHECK(chat_config.lobby_known && chat_config.flags == FLAG(_chat_config_allowed_bit) &&
 			chat_config.host_named && chat_config.host_machine == 4, "the host's settings not taken: %d %d %d",
 			chat_config.lobby_known, chat_config.flags, chat_config.host_machine);
+		CHECK(network_chat_lobby_host_machine() == 4, "the roster lost the host");
+		settings.config.pad[0] = 255;
+		memcpy(&message, &settings, size);
+		handle(NONE, size, TRUE);
+		CHECK(network_chat_lobby_host_machine() == NONE, "an invalid machine marked as host");
+		settings.config.flags = 0;
+		memcpy(&message, &settings, size);
+		handle(NONE, size, TRUE);
+		CHECK(network_chat_lobby_host_machine() == NONE, "the dedicated server's first visitor marked as host");
+		connection = _game_connection_network_server;
+		CHECK(network_chat_lobby_host_machine() == 2, "host lost its own machine");
+		server_mode = TRUE;
+		CHECK(network_chat_lobby_host_machine() == NONE, "the dedicated server has no player");
 	}
 	else
 	{

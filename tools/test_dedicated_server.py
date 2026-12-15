@@ -392,6 +392,36 @@ def test_rotation_moderation_and_shutdown(machines):
     assert not re.search(r"EXCEPTION|assert", server.debug()), "an exception or assert in the server's debug.txt"
 
 
+@pytest.mark.parametrize("size", [4, 8])
+def test_postgame_map_vote(machines, size):
+    """Fill a small ballot, cap an older eight-choice setting and play the winner on timeout."""
+    maps = ["bloodgulch", "prisoner", "wizard", "ratrace", "sidewinder", "damnation", "longest", "chillout"][:size]
+    _needs_game(*maps)
+    port = _free_port()
+    server = machines("server").start(["--server"], **_server_settings(
+        port, HALO_SERVER_ROTATION=", ".join(name + ":slayer" for name in maps),
+        HALO_SERVER_MAP_VOTE="true", HALO_SERVER_MAP_VOTE_CHOICES=size, HALO_SERVER_MAP_VOTE_SECONDS=5))
+    api = Api(port)
+    _until(lambda: "server: ready" in server.text(), 90, "server: ready", server)
+    api.login()
+    _client(machines("client"), CLIENT_ADDRESSES[0], "Tester")
+    _until(lambda: "game_started" in _event_names(api), 120, "first game", server)
+    assert "map_vote_started" not in _event_names(api)
+    server.send("sv_end_game")
+    _until(lambda: _event_names(api).count("game_started") >= 2, 120, "second game", server)
+    events = api.events()
+    names = [event["event"] for event in events]
+    assert names.index("postgame") < names.index("map_vote_started") < names.index("map_vote_ended")
+    choices = events[names.index("map_vote_started")]["choices"]
+    indices = {choice["index"] for choice in choices}
+    assert len(indices) == len(choices) == min(6, size)
+    assert all(maps[choice["index"]] == choice["map"] for choice in choices)
+    assert (0 in indices) == (size <= 6)
+    winner = events[names.index("map_vote_ended")]
+    assert winner["index"] in indices
+    assert winner["map"] == [event["map"] for event in events if event["event"] == "game_started"][1]
+
+
 def test_word_filter_keeps_a_name_out(machines):
     """with server.chat_filter "block", a player whose name has a word of the filter's list (streamer mode's) is
     refused at the door, and the server says why; the word is ROT13'd here, as in the filter's own tests"""
