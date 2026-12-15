@@ -1696,7 +1696,7 @@ static boolean server_map_vote(
 		return FALSE;
 	if (!network_map_vote_running())
 	{
-		char map_names[NETWORK_MAP_VOTE_BALLOT_CHOICES][NETWORK_MAP_VOTE_MAP_SIZE];
+		char const *levels[NETWORK_MAP_VOTE_BALLOT_CHOICES];
 		char gametypes[NETWORK_MAP_VOTE_BALLOT_CHOICES][NETWORK_MAP_VOTE_GAMETYPE_SIZE];
 		long candidates[SERVER_ROTATION_MAXIMUM_ENTRIES];
 		long candidate_count = 0;
@@ -1754,7 +1754,10 @@ static boolean server_map_vote(
 			struct server_entry const *entry = &server.rotation.entries[candidates[index]];
 
 			server.map_vote_entries[index] = candidates[index];
-			snprintf(map_names[index], sizeof(map_names[index]), "%s", entry->map_name);
+			/* (only the resolved path distinguishes a custom map from
+			a stock map or another package with the same scenario name) */
+			levels[index] = entry->map_kind == _server_map_custom || entry->map_kind == _server_map_mcc ?
+				entry->level : entry->map_name;
 			snprintf(gametypes[index], sizeof(gametypes[index]), "%s", entry->gametype);
 			server_json_object_begin(&json, NULL);
 			server_json_string(&json, "map", entry->map_name);
@@ -1766,7 +1769,7 @@ static boolean server_map_vote(
 		server_json_object_end(&json);
 		server_event_add("game", server_json_text(&json));
 		server_json_free(&json);
-		network_map_vote_begin((char const (*)[NETWORK_MAP_VOTE_MAP_SIZE])map_names,
+		network_map_vote_begin(levels,
 			(char const (*)[NETWORK_MAP_VOTE_GAMETYPE_SIZE])gametypes, server.map_vote_count, (short)seconds);
 		server_log(_server_log_info, "lobby", "map vote: %d choices for %ld s", server.map_vote_count, seconds);
 		server.map_vote_done = FALSE;

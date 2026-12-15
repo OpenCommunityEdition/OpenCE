@@ -31,7 +31,9 @@ bound MAXIMUM_QUEUED_EVENTS 128
 bound MAXIMUM_REGIONS_PER_OBJECT 8
 bound MAXIMUM_STATISTICS_PER_MESSAGE 64
 bound MAXIMUM_WEAPONS_PER_UNIT 4
+bound NETWORK_MAP_VOTE_BALLOT_CHOICES 6
 bound NETWORK_MAP_VOTE_GAMETYPE_SIZE 24
+bound NETWORK_MAP_VOTE_LEVEL_SIZE 128
 bound NETWORK_MAP_VOTE_MAP_SIZE 32
 bound NETWORK_MAP_VOTE_MAXIMUM_CHOICES 8
 bound NUMBER_OF_ANGLES enum f0ce7d0319b6
@@ -41,6 +43,7 @@ bound NUMBER_OF_PLAYER_POWERUPS enum 43075f42087c
 bound NUMBER_OF_UNIT_GRENADE_TYPES enum a0462dbcbdd9
 bound OBJECT_NAME_BYTES MAXIMUM_OBJECT_NAMES_PER_SCENARIO / 8
 bound P2P_PLAYER_KEY_HASH_SIZE 16
+bound PREVIEW_ROWS 8
 define DISTRIBUTED_ANGULAR_VELOCITY_SCALE 4096.0f
 define DISTRIBUTED_TIME_WINDOW_TICKS (15 * TICKS_PER_SECOND)
 define DISTRIBUTED_UNIT_SCALE 32767.0f
@@ -210,6 +213,7 @@ enum _message_client_loaded 24
 enum _message_client_map_is_precached_pregame 19
 enum _message_client_ping 1
 enum _message_client_player_settings_request 16
+enum _message_client_preview 126
 enum _message_client_remove_player_request_ingame 27
 enum _message_client_remove_player_request_postgame 32
 enum _message_client_remove_player_request_pregame 14
@@ -229,6 +233,7 @@ enum _message_server_pong 3
 enum _message_server_postgame_keep_alive 11
 enum _message_server_pregame_countdown 7
 enum _message_server_pregame_keep_alive 10
+enum _message_server_preview 127
 enum _message_server_remove_player_ingame 22
 enum _message_server_switch_to_pregame 30
 enum _vehicle_riding_deck_cabin_bit 3
@@ -356,6 +361,7 @@ struct distributed_map_share_request 3cdcbc8c3a49
 struct distributed_map_share_source 940f8a4c9849
 struct distributed_map_vote_choice e0aa3fb40224
 struct distributed_map_vote_choice_entry b8e5a595dbad
+struct distributed_map_vote_levels 761176a6c9b9
 struct distributed_map_vote_status 524c63fc37e2
 struct distributed_message_header 5bc35a4ad92a
 struct distributed_object_change 343e570cfa1d
@@ -385,3 +391,5 @@ struct mcc_load_message 587f305ba598
 struct mcc_share_entry 66c2657ada44
 struct mcc_share_request 327320bc7edb
 struct mcc_share_response 3c288efa85b1
+struct preview_packet eb26bd0f7d40
+struct preview_row f160ea565ecc

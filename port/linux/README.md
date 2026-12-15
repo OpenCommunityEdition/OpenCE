@@ -739,7 +739,7 @@ the setting for one start of the game. It has priority over the file.
 | `server.enemy_vehicle_entry_override_gametype` | `false` | `HALO_SERVER_ENEMY_VEHICLE_ENTRY_OVERRIDE_GAMETYPE` | Use `server.enemy_vehicle_entry` in place of the gametype's ENEMY VEHICLE ENTRY rule in multiplayer. From the next map, enabling it disconnects players without support and requires version 45 with this rule. |
 | `server.map_vote` | `false` | `HALO_SERVER_MAP_VOTE` | `true`: as the lobby opens after a game, the players vote for the next game among `server.map_vote_choices` entries of the rotation at random, on a screen of their lobby; the rotation goes on after the winner. |
 | `server.map_vote_choices` | `4` | `HALO_SERVER_MAP_VOTE_CHOICES` | How many distinct playable entries to offer (`2` to `6`). Skip the last game when enough other entries are available. |
-| `server.map_vote_seconds` | `20` | `HALO_SERVER_MAP_VOTE_SECONDS` | How long a map vote runs (`5` to `120`); it ends sooner once every player has voted. |
+| `server.map_vote_seconds` | `20` | `HALO_SERVER_MAP_VOTE_SECONDS` | How long a map vote runs (`5` to `120`). It ends sooner once every machine has voted. |
 | `server.master_publish_address` | `false` | `HALO_SERVER_MASTER_PUBLISH_ADDRESS` | `true`: the master servers can give this server's address to players. `false`: only their probe uses it. |
 | `discord.application_id` | the application of the project | `HALO_DISCORD_APPLICATION` | The Discord application for invites and what Discord shows you play. Empty: no Discord. |
 | `discord.show_server` | `true` | `HALO_DISCORD_SHOW_SERVER` | `true`: Discord shows the server you play on (the game's name), its players and a hosted game's invite. `false`: only what is played ("Multiplayer", or "Co-op" on a campaign level), with no players and no invite. SHOW SERVER IN DISCORD in Settings > Network Setup (desktop). |
@@ -1391,7 +1391,9 @@ master servers, or only the brokers.
 - A dedicated server with map voting enabled opens the ballot after the
   postgame scores. Select a map to vote. You can change your vote until
   voting ends. Lobby returns to the roster, where Map Vote reopens the
-  ballot while it is running.
+  ballot while it is running. The ballot shows up to six choices. If an
+  older server offers seven or eight, you stay in the lobby and can play
+  the next game once voting ends.
 
 How it operates (`src/p2p_lobby.c`):
 

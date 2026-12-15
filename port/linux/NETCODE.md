@@ -558,9 +558,15 @@ the host's advertised nonce, a random challenge and the page's first row.
 The client checks the source, nonce, challenge and requested page before
 using the reply. Looking at a page takes no player slot.
 
-Map voting retains its eight-slot status packet. The server offers at
-most six choices. Clients stay in the lobby if an older server offers
-seven or eight, so that no choice is displayed under the wrong index.
+The server offers up to six choices. Every ballot starts with the
+original eight-slot status, including the short scenario names. For a
+ballot with Custom Edition or MCC maps, the host appends six 128-byte
+level names only for machines that requested version 46 lobby data.
+The paths let the menu find the right local thumbnail when maps share
+a scenario name. Older clients still receive only the original status.
+
+A version 46 client stays in the lobby without voting if an older server
+offers seven or eight choices. It can still play the winning map.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the

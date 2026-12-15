@@ -29,7 +29,7 @@ typedef unsigned short word, message_header;
 static boolean host = TRUE, enabled = TRUE, connected = TRUE;
 static unsigned long now = 100;
 static unsigned long system_milliseconds(void) { return now; }
-static word down[256], up[256], up_size, down_size;
+static word down[768], legacy[256], up[256], up_size, down_size, legacy_size;
 static short sends, replies;
 
 static short network_distributed_server_machines(long *machines, short capacity)
@@ -42,6 +42,12 @@ static short network_distributed_server_machines(long *machines, short capacity)
 static boolean network_distributed_server_send_to_machine_reliably(long machine, void *data, word size)
 {
 	CHECK(size <= sizeof(down), "status too large");
+	if (machine == 2)
+	{
+		CHECK(size <= sizeof(legacy), "extended status sent to an older client");
+		legacy_size = size;
+		memcpy(legacy, data, size);
+	}
 	sends++;
 	if (machine == 1)
 	{
@@ -62,7 +68,11 @@ static boolean network_distributed_client_send_reliably(void *data, word size)
 
 #include "under_test.inc"
 
-static char const maps[8][NETWORK_MAP_VOTE_MAP_SIZE] = { "first", "second" };
+static char const *const maps[8] =
+{
+	"first", "second", "custom_maps\\first", "mcc_maps\\1234567890\\first",
+	"mcc_maps\\1234567890\\a_long_scenario_name", "sixth"
+};
 static char const games[8][NETWORK_MAP_VOTE_GAMETYPE_SIZE] = { "slayer", "ctf" };
 
 static void start(short count)
@@ -89,6 +99,22 @@ int main(int argc, char **argv)
 			CHECK(!strcmp(status.map_names[0], "first") && !strcmp(status.gametypes[1], "ctf"), "wrong order");
 			CHECK(!network_map_vote_choose(status.count), "voted outside the ballot");
 		}
+	}
+	CASE("pictures")
+	{
+		start(6);
+		CHECK(network_map_vote_status_get(&status) && !strcmp(status.map_names[2], maps[2]) &&
+			!strcmp(status.map_names[3], maps[3]) && !strcmp(status.map_names[4], maps[4]), "lost the map catalogue");
+		CHECK(legacy_size == sizeof(struct distributed_message_header) + 488, "legacy ballot size");
+		network_map_vote_reset();
+		network_map_vote_handle_message(NONE, down, down_size - 1, TRUE);
+		CHECK(!network_map_vote_status_get(&status), "partial map paths");
+		enabled = FALSE;
+		network_map_vote_handle_message(NONE, down, down_size, TRUE);
+		CHECK(!network_map_vote_status_get(&status), "unnegotiated map paths");
+		network_map_vote_handle_message(NONE, legacy, legacy_size, TRUE);
+		CHECK(network_map_vote_status_get(&status) && !strcmp(status.map_names[2], "first") &&
+			!strcmp(status.map_names[3], "first"), "legacy names changed or a stale catalogue survived");
 	}
 	CASE("revote")
 	{

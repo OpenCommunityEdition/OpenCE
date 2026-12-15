@@ -18,7 +18,7 @@ def generated():
     return (("under_test.inc", code),)
 
 
-@pytest.mark.parametrize("case", ["choices", "revote", "deadline", "legacy", "latency", "client"])
+@pytest.mark.parametrize("case", ["choices", "pictures", "revote", "deadline", "legacy", "latency", "client"])
 def test_lobby_network(case):
     status, output = run(build("lobby_network", generated()), case)
     assert status == 0, output

@@ -21,6 +21,7 @@ enum
 	/* a choice's map (its own name: bloodgulch) and gametype, ASCII, with
 	their ends */
 	NETWORK_MAP_VOTE_MAP_SIZE = 32,
+	NETWORK_MAP_VOTE_LEVEL_SIZE = 128,
 	NETWORK_MAP_VOTE_GAMETYPE_SIZE = 24,
 };
 
@@ -34,7 +35,7 @@ struct network_map_vote_status
 	/* which vote (each new one's is one more) */
 	short round;
 	short count;
-	char map_names[NETWORK_MAP_VOTE_MAXIMUM_CHOICES][NETWORK_MAP_VOTE_MAP_SIZE];
+	char map_names[NETWORK_MAP_VOTE_BALLOT_CHOICES][NETWORK_MAP_VOTE_LEVEL_SIZE];
 	char gametypes[NETWORK_MAP_VOTE_MAXIMUM_CHOICES][NETWORK_MAP_VOTE_GAMETYPE_SIZE];
 	short votes[NETWORK_MAP_VOTE_MAXIMUM_CHOICES];
 	short seconds_left;
@@ -47,7 +48,7 @@ struct network_map_vote_status
 /* ---------- prototypes/NETWORK_MAP_VOTE.C */
 
 /* (the host's director) a vote among the choices for so many seconds */
-void network_map_vote_begin(char const (*map_names)[NETWORK_MAP_VOTE_MAP_SIZE],
+void network_map_vote_begin(char const *const *levels,
 	char const (*gametypes)[NETWORK_MAP_VOTE_GAMETYPE_SIZE], short count, short seconds);
 /* ... each frame while it runs: its count told every client once a second
 (and as it changes); the choice that won once it is over (its time up, or

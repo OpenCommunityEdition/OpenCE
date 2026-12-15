@@ -24,6 +24,8 @@ vote.
 #include "cseries/errors.h"
 #include "game/game.h"
 #include "networking/network_game_globals.h"
+#include "networking/network_client_manager.h"
+#include "networking/network_server_manager.h"
 #include "network_distributed.h"
 #include "network_map_vote.h"
 
@@ -79,6 +81,13 @@ struct distributed_map_vote_status
 	struct distributed_map_vote_choice_entry choices[NETWORK_MAP_VOTE_MAXIMUM_CHOICES];
 };
 
+/* only machines that negotiated version 46 lobby data can read
+the level names following a ballot with Custom Edition or MCC maps */
+struct distributed_map_vote_levels
+{
+	char names[NETWORK_MAP_VOTE_BALLOT_CHOICES][NETWORK_MAP_VOTE_LEVEL_SIZE];
+};
+
 struct distributed_map_vote_choice
 {
 	byte round;
@@ -101,7 +110,8 @@ static struct
 	boolean running;
 	byte round;
 	short count;
-	char map_names[NETWORK_MAP_VOTE_MAXIMUM_CHOICES][NETWORK_MAP_VOTE_MAP_SIZE];
+	struct distributed_map_vote_levels levels;
+	boolean has_paths;
 	char gametypes[NETWORK_MAP_VOTE_MAXIMUM_CHOICES][NETWORK_MAP_VOTE_GAMETYPE_SIZE];
 	short votes[NETWORK_MAP_VOTE_MAXIMUM_CHOICES];
 	unsigned long started_at;
@@ -117,6 +127,7 @@ static unsigned long map_vote_random_state;
 
 /* a client's: the vote as last heard (the time: 0, none) */
 static struct distributed_map_vote_status map_vote_heard;
+static struct distributed_map_vote_levels map_vote_levels;
 static unsigned long map_vote_heard_at;
 static unsigned long map_vote_session;
 
@@ -154,7 +165,7 @@ static void map_vote_copy(
 {
 	long index;
 
-	for (index = 0; source[index] && index < size - 1; index++)
+	for (index = 0; index < size - 1 && source[index]; index++)
 	{
 		unsigned char character = (unsigned char)source[index];
 
@@ -222,14 +233,21 @@ static void map_vote_send(
 		{
 			struct distributed_message_header header;
 			struct distributed_map_vote_status status;
+			struct distributed_map_vote_levels levels;
 		} message;
 		long machine_index = machine_indices[index];
+		word size = (word)(sizeof(message.header) + sizeof(message.status));
 		short choice;
 
 		if (machine_index < 0 || machine_index >= MAXIMUM_MAP_VOTE_MACHINES)
 			continue;
 		csmemset(&message, 0, sizeof(message));
-		map_vote_fill_header(&message.header, _distributed_message_map_vote, (word)sizeof(message));
+		if (map_vote.has_paths && network_game_server_supports(machine_index, HALO_PORT_JOIN_LOBBY))
+		{
+			message.levels = map_vote.levels;
+			size = (word)sizeof(message);
+		}
+		map_vote_fill_header(&message.header, _distributed_message_map_vote, size);
 		message.status.round = map_vote.round;
 		message.status.count = (byte)map_vote.count;
 		message.status.seconds_left = (byte)PIN(left, 0, 255);
@@ -239,12 +257,15 @@ static void map_vote_send(
 			message.status.flags |= FLAG(_map_vote_over_bit);
 		for (choice = 0; choice < map_vote.count; choice++)
 		{
-			csmemcpy(message.status.choices[choice].map_name, map_vote.map_names[choice], NETWORK_MAP_VOTE_MAP_SIZE);
+			char const *level = map_vote.levels.names[choice];
+			char const *last = strrchr(level, '\\');
+
+			map_vote_copy(message.status.choices[choice].map_name, last ? last + 1 : level, NETWORK_MAP_VOTE_MAP_SIZE);
 			csmemcpy(message.status.choices[choice].gametype, map_vote.gametypes[choice],
 				NETWORK_MAP_VOTE_GAMETYPE_SIZE);
 			message.status.choices[choice].votes = (byte)PIN(map_vote.votes[choice], 0, 255);
 		}
-		network_distributed_server_send_to_machine_reliably(machine_index, &message, (word)sizeof(message));
+		network_distributed_server_send_to_machine_reliably(machine_index, &message, size);
 	}
 	map_vote.told_at = now;
 	map_vote.changed = FALSE;
@@ -280,7 +301,7 @@ static short map_vote_winner(
 /* ---------- the host */
 
 void network_map_vote_begin(
-	char const (*map_names)[NETWORK_MAP_VOTE_MAP_SIZE],
+	char const *const *levels,
 	char const (*gametypes)[NETWORK_MAP_VOTE_GAMETYPE_SIZE],
 	short count,
 	short seconds)
@@ -294,7 +315,9 @@ void network_map_vote_begin(
 	map_vote.count = count >= 2 ? MIN(count, NETWORK_MAP_VOTE_BALLOT_CHOICES) : 0;
 	for (index = 0; index < map_vote.count; index++)
 	{
-		map_vote_copy(map_vote.map_names[index], map_names[index], NETWORK_MAP_VOTE_MAP_SIZE);
+		map_vote_copy(map_vote.levels.names[index], levels[index], NETWORK_MAP_VOTE_LEVEL_SIZE);
+		if (strchr(levels[index], '\\'))
+			map_vote.has_paths = TRUE;
 		map_vote_copy(map_vote.gametypes[index], gametypes[index], NETWORK_MAP_VOTE_GAMETYPE_SIZE);
 	}
 	csmemset(map_vote.choices, NONE_BYTE, sizeof(map_vote.choices));
@@ -368,7 +391,10 @@ boolean network_map_vote_status_get(
 	status->count = map_vote_heard.count;
 	for (index = 0; index < status->count; index++)
 	{
-		map_vote_copy(status->map_names[index], map_vote_heard.choices[index].map_name, NETWORK_MAP_VOTE_MAP_SIZE);
+		if (map_vote_levels.names[index][0])
+			map_vote_copy(status->map_names[index], map_vote_levels.names[index], NETWORK_MAP_VOTE_LEVEL_SIZE);
+		else
+			map_vote_copy(status->map_names[index], map_vote_heard.choices[index].map_name, NETWORK_MAP_VOTE_MAP_SIZE);
 		map_vote_copy(status->gametypes[index], map_vote_heard.choices[index].gametype, NETWORK_MAP_VOTE_GAMETYPE_SIZE);
 		status->votes[index] = map_vote_heard.choices[index].votes;
 	}
@@ -463,10 +489,15 @@ void network_map_vote_handle_message(
 		return;
 	}
 	/* (the host's, to a client) */
-	if (machine_index != NONE || global_network_game_server_get() || length != (long)sizeof(map_vote_heard))
-	{
+	if (machine_index != NONE || global_network_game_server_get())
 		return;
-	}
+	if (length == sizeof(map_vote_heard))
+		csmemset(&map_vote_levels, 0, sizeof(map_vote_levels));
+	else if (length == sizeof(map_vote_heard) + sizeof(struct distributed_map_vote_levels) &&
+		network_game_client_lobby_status_enabled())
+		csmemcpy(&map_vote_levels, entries + sizeof(map_vote_heard), sizeof(map_vote_levels));
+	else
+		return;
 	csmemcpy(&map_vote_heard, entries, sizeof(map_vote_heard));
 	map_vote_heard_at = system_milliseconds();
 	if (!map_vote_heard_at)
