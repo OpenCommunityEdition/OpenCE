@@ -518,8 +518,6 @@ void menu_lobby_draw(rectangle2d const *screen, struct lobby_view const *view)
 		lobby_fill(screen, 402, 358, 618, 394, 0x24104D82);
 		lobby_fill(screen, 402, 358, 618, 359, 0x8A2972AD);
 		lobby_text(screen, 410, 610, 376, status, TRUE, TRUE, 0.87f, 0xFFF0F8FF);
-		lobby_text(screen, 20, 244, 427, view->dedicated ? L"Dedicated server" : L"P2P game",
-			TRUE, FALSE, 0.84f, 0xFFC8E3FC);
 		lobby_text(screen, 20, 352, 464, view->profiles, FALSE, FALSE, 0.94f, 0xFFC7E1FB);
 		return;
 	}
