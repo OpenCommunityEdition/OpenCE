@@ -218,6 +218,15 @@ plays), and `debug.txt` and the console say why.
   It is the whole mod's: keep bitmaps of the two orders in two mods.
 - The pixels are read from the file when the texture cache loads them, not
   kept in memory.
+- A CTF flag can be drawn in its team's colours. Both teams' flags are one
+  tag, so its model's base map holds three bitmaps of one size: the
+  default, the red team's and the blue team's (the map's has one; a mod's
+  may have more bitmaps than the map's). In a team game a flag of the red
+  team is drawn with the second, of the blue team with the third, and a
+  build without this draws the first (`flag_team_textures.c`). The flag's
+  other maps are chosen the same way, so keep them at one bitmap each. The
+  team is the one each machine already knows the flag to be of (its cloth
+  is coloured by it): nothing more is sent between machines.
 
 ### Text
 
