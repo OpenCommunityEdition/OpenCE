@@ -15,7 +15,7 @@ a hill, and the chat's lines. */
 #define BALL 77
 
 /* the world: players, units, objects, the game's clock and King's */
-struct game_engine { void (*player_killed_player)(long, long, long, boolean); };
+struct game_engine { void (*update)(void); void (*player_killed_player)(long, long, long, boolean); };
 struct data_iterator { long index; long datum_index; };
 enum { _object_dead_bit = 0 };
 enum { _object_mask_weapon = 1 };
@@ -90,6 +90,7 @@ static long game_engine_king_add_score(long player_index,long score)
 {return team_score[players[player_index].team_index]+=score;}
 static struct game_variant *game_engine_get_variant(void){return &variant;}
 static boolean game_engine_has_teams(void){return teams;}
+static boolean game_engine_can_score(void){return !game_ended;}
 static void game_engine_end_game(void){game_ended=TRUE;}
 static void platform_log(char const *format,...){(void)format;}
 static void network_chat_host_say(char const *text)
@@ -274,6 +275,17 @@ int main(int argc,char **argv)
   *headhunter_carried(1)=999;
   headhunter_deliver_skulls(1);
   CHECK(!game_ended,"no score to win, no end");
+ } else CASE("last_delivery") {
+  world();
+  on_hill[0]=on_hill[1]=TRUE;
+  team_score[0]=team_score[1]=24*HEADHUNTER_SKULL_SCORE;
+  *headhunter_carried(0)=1;
+  *headhunter_carried(1)=3;
+  headhunter_update();
+  CHECK(game_ended&&team_score[0]==25*HEADHUNTER_SKULL_SCORE,"the first delivery won");
+  CHECK(team_score[1]==24*HEADHUNTER_SKULL_SCORE&&said_count==1,"the next player scored after game over");
+  headhunter_player_killed_player(0,NONE,1,FALSE);
+  CHECK(team_score[1]==24*HEADHUNTER_SKULL_SCORE&&said_count==1,"a death on the hill changed the winner");
  } else CASE("tell") {
   world();
   skull_at(0,3,5000);

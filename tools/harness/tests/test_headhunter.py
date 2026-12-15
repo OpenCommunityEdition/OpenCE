@@ -18,7 +18,7 @@ def generated(fault=None):
              'headhunter_delivery_text', 'headhunter_skullamanjaro_text', 'headhunter_player_name',
              'headhunter_carried', 'headhunter_forget_skull', 'headhunter_delete_skull', 'headhunter_skull_slot',
              'headhunter_drop_skulls', 'headhunter_pick_up_skulls', 'headhunter_deliver_skulls',
-             'headhunter_tell_carried', 'headhunter_player_killed_player',
+             'headhunter_tell_carried', 'headhunter_update', 'headhunter_player_killed_player',
              'headhunter_write_carried', 'headhunter_read_carried', 'headhunter_player_skulls',
              'headhunter_name_with_skulls']
     code = '\n'.join([enum_with(source, 'HEADHUNTER_MAXIMUM_SKULLS = 64'),
@@ -30,7 +30,7 @@ def generated(fault=None):
     return (('under_test.inc', code),)
 
 
-CASES = ['drop_counts', 'own_skull', 'skullamanjaro', 'texts', 'drop', 'table_full', 'pick_up', 'deliver', 'tell', 'new_player',
+CASES = ['drop_counts', 'own_skull', 'skullamanjaro', 'texts', 'drop', 'table_full', 'pick_up', 'deliver', 'last_delivery', 'tell', 'new_player',
          'killed_on_hill', 'carried_shown', 'names']
 
 
@@ -59,7 +59,10 @@ def test_case(case):
     (('network_chat_host_say_to_player(player_index, text);', 'network_chat_host_say(text);'), 'tell'),
     (('if (headhunter.carrier[slot] != player_index)', 'if (FALSE)'), 'new_player'),
     (('if (!network_game_distributed_client() && !on_hill)', 'if (!network_game_distributed_client())'), 'killed_on_hill'),
-    (('if (on_hill)\n\t\theadhunter_deliver_skulls(dead_player_index);', ''), 'killed_on_hill'),
+    (('while (game_engine_can_score() && data_iterator_next(&iterator))', 'while (data_iterator_next(&iterator))'),
+     'last_delivery'),
+    (('if (on_hill && game_engine_can_score())', 'if (on_hill)'), 'last_delivery'),
+    (('if (on_hill && game_engine_can_score())\n\t\theadhunter_deliver_skulls(dead_player_index);', ''), 'killed_on_hill'),
     (('boolean on_hill = !network_game_distributed_client() && ', 'boolean on_hill = '), 'killed_on_hill'),
     (('counts[slot] = (byte)PIN(headhunter.carried[slot], 0, 255);', 'counts[slot] = (byte)headhunter.carried[slot];'),
      'carried_shown'),

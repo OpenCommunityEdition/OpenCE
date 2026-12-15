@@ -1104,6 +1104,19 @@ SHIELD_EFFECTS_HELP = [
 # gametype_option_help shows (op_inf_ for Infection, op_gg_ for Gun Game)
 # below them; a row's values are menu_functions.c's gametype_options'
 PLAYLIST_EDIT = "main_menu/settings_select/multiplayer_setup/playlist_edit"
+KOTH_EDIT = f"{PLAYLIST_EDIT}/koth_edit"
+INDICATOR_EDIT = "main_menu/settings_select/multiplayer_setup/indicator_options_edit"
+SKULL_TARGETS = [1, 2, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100]
+SKULL_CHOICES = ["NO LIMIT", *map(str, SKULL_TARGETS), "UNCHANGED"]
+SKULL_HELP = ["There is no skull limit.",
+              *[f"Deliver {n} skull{'s' if n != 1 else ''} to a hill to win." for n in SKULL_TARGETS],
+              "Keep the current skull limit."]
+HILL_HELP = ["There will be only one Hill at a time.",
+             *[f"There will be {n} Hills at once." for n in ("two", "three", "four", "five")]]
+KOTH_ROWS = [
+    ("skulls_to_win", "SKULLS TO WIN:", SKULL_CHOICES, SKULL_HELP),
+    ("koth_multi_hill", "MULTI-HILL:", ["OFF", "2", "3", "4", "5"], HILL_HELP),
+]
 OPENCE_EDIT = "main_menu/settings_select/multiplayer_setup/opence_options_edit"
 OPENCE_ROWS = [
     ("oce_mode", "MODE:", ["NONE", "SWAT", "INFECTION", "GUN GAME", "HEADHUNTER"], [
@@ -1138,6 +1151,10 @@ OPENCE_ROWS = [
 OPENCE_ITEM = f"{PLAYLIST_EDIT}/playlist_edit_opence_item"
 
 STRING_INSERTS = {
+    f"{INDICATOR_EDIT}/var_radar display": [(3, ["IN VIEW"])],
+    f"{INDICATOR_EDIT}/cap_indicator_options": [(3, ["Show objective markers only while they are in view."])],
+    # gametype_option_help counts both score rows, whichever one is visible.
+    f"{KOTH_EDIT}/cap_koth": [(9, HILL_HELP), (7, SKULL_HELP)],
     # (Filters' SHOW MISSING MAPS' third value's help, after the PC version's:
     # menu_functions.c's filters_help)
     f"{MT}/join_game/filters/cap_filter_options": [(11, [
@@ -1259,6 +1276,12 @@ MAP_KIND_CHOOSER = "main_menu/new_select/list_item_0_map_kind"
 # changes to the PC version's widgets (by our names): attributes set, all
 # their handlers replaced, children added, game data inputs added
 WIDGET_PATCHES = {
+    f"{KOTH_EDIT}/koth_options_menu": {
+        "insert_before": {
+            f"{KOTH_EDIT}/op_team_play": [f'<child widget="{KOTH_EDIT}/op_skulls_to_win" x="54" y="103"/>'],
+            f"{PLAYLIST_EDIT}/ctf_edit/op_time_limit": [f'<child widget="{KOTH_EDIT}/op_koth_multi_hill" x="54" y="163"/>'],
+        },
+    },
     # The selected row and the preview share screen-space plasma, even when
     # focus moves to the buttons. The row's plain fill covers the filtered
     # edge one unit past the ends of its horizontal strokes.
@@ -2051,29 +2074,41 @@ def _setup_option_screen(base: str, key: str, rows: list, fit: bool = False) -> 
                       '<child widget="common_button_cancel" x="510" y="1"/>'])
     lines += _button(f"{base}/{key}_button_ok", 1, ['<on event="a" run="port setup options save" back="true"/>',
                                                      '<on event="start" run="port setup options save" back="true"/>'])
+    lines += _setup_option_rows(base, key, rows, spacing)
+    lines += _strings(f"{base}/cap_{key}", [text for *_, helps in rows for text in helps])
+    return lines
+
+
+def _setup_option_rows(base: str, key: str, rows: list, spacing: int) -> list:
+    # King's arrows line up with its existing score and team play rows.
+    king = base == KOTH_EDIT
+    x, width = (320, 146) if king else (286, 206)
+    left_arrow, right_arrow = ("7 -6 19 0", "7 150 19 156") if king else ("7 -13 19 -7", "7 208 19 214")
+    lines = []
     for index, (row_key, label, strings, _) in enumerate(rows):
         lines += _widget(f"{base}/op_{row_key}", [("width", 512), ("height", min(28, spacing)),
                                                  ("flags", "pass_unhandled_to_focused_child"),
                                                  ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF")],
                          [f'<child widget="{base}/{row_key}_label"/>',
-                          f'<child widget="{base}/{row_key}_spinner" x="286" y="1"/>'])
+                          f'<child widget="{base}/{row_key}_spinner" x="{x}" y="1"/>'])
         lines += _widget(f"{base}/{row_key}_label", [("type", "text"), ("controller", 1), ("width", 300),
                                                      ("height", 22), ("string_list", f"{base}/{key}_labels"),
                                                      ("string_index", index), ("font", "ui\\large_ui"),
                                                      ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 4)], [])
         lines += _widget(f"{base}/{row_key}_spinner",
-                         [("type", "spinner"), ("top", 2), ("width", 206), ("height", 20),
+                         [("type", "spinner"), ("left", 4 if king else None), ("top", 2), ("width", width), ("height", 20),
                           ("flags", "pass_unhandled_to_focused_child left_right_tabs_items"),
                           ("string_list", f"{base}/var_{row_key}"), ("font", "ui\\large_ui"),
-                          ("color", "#FF2896FF"), ("align", "center"), ("text_y", 4),
+                          ("color", "#FF2896FF"), ("align", "center"), ("text_y", None if king else 4),
                           ("list_flags", "items_from_strings"),
                           ("header_bitmap", "bitmaps/arrow_sm_left"), ("footer_bitmap", "bitmaps/arrow_sm_right"),
-                          ("header_bounds", "7 -13 19 -7"), ("footer_bounds", "7 208 19 214")],
+                          ("header_bounds", left_arrow), ("footer_bounds", right_arrow)],
                          ['<on event="left_mouse" run="mouse spinner 1wide click"/>'])
         lines += _strings(f"{base}/var_{row_key}", strings)
     lines += _strings(f"{base}/{key}_labels", [label for _, label, *_ in rows])
-    lines += _strings(f"{base}/cap_{key}", [text for *_, helps in rows for text in helps])
     return lines
+
+
 # Server Setup's rows of the gametype's options: the gametype editor's
 # screens
 SETUP_OPTION_SCREENS = [
@@ -2613,6 +2648,7 @@ def multiplayer_files() -> dict:
         VEHICLE_EDIT.replace("/", ".") + ".port.xml": head + _vehicle_option_row("vehicle_riding", 9) +
         _vehicle_option_row("enemy_vehicle_entry", 10) + ["</menus>", ""],
         TEAMPLAY_EDIT.replace("/", ".") + ".port.xml": head + _teamplay_options_extras() + ["</menus>", ""],
+        KOTH_EDIT.replace("/", ".") + ".port.xml": head + _setup_option_rows(KOTH_EDIT, "king", KOTH_ROWS, 30) + ["</menus>", ""],
         OPENCE_EDIT.replace("/", ".") + ".port.xml": head + _opence_options() + ["</menus>", ""],
         MODS.replace("/", ".") + ".xml": [head[0], "<!-- The port's Mods screen, in the PC version's style "
                                           "(tools/port_settings.py) -->", head[2]] + _mods() + ["</menus>", ""],

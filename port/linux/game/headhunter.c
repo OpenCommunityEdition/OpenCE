@@ -518,10 +518,9 @@ static void headhunter_update(
 		else if (game_time_get() >= skull->expiry_tick)
 			headhunter_delete_skull(skull);
 	}
-	if (!game_engine_can_score())
-		return;
+	/* a delivery can end the game before the next player's turn */
 	data_iterator_new(&iterator, player_data);
-	while (data_iterator_next(&iterator))
+	while (game_engine_can_score() && data_iterator_next(&iterator))
 	{
 		headhunter_pick_up_skulls(iterator.datum_index);
 		headhunter_deliver_skulls(iterator.datum_index);
@@ -550,7 +549,7 @@ static void headhunter_player_killed_player(
 
 	/* a player killed on a hill drops no skulls, their own included: those
 	they picked up there are delivered */
-	if (on_hill)
+	if (on_hill && game_engine_can_score())
 		headhunter_deliver_skulls(dead_player_index);
 	if (headhunter.king.player_killed_player)
 	{
