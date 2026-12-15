@@ -154,7 +154,7 @@ static boolean watching_body(
 	player = player_get(self);
 	if (player->unit_index != NONE || player->dead_unit_index == NONE || !object_try_and_get(player->dead_unit_index))
 		return FALSE;
-	/* a new body, or the game's time moved back (a checkpoint's revert) */
+	/* a new body, or the game's time moved back */
 	if (coop_spectate_bodies[local_player_index].unit_index != player->dead_unit_index ||
 		now < coop_spectate_bodies[local_player_index].time)
 	{
@@ -166,6 +166,20 @@ static boolean watching_body(
 }
 
 /* ---------- public code */
+
+/* a restored unit can die again with the same index and a later time */
+void coop_spectate_reset(
+	void)
+{
+	short index;
+
+	for (index = 0; index < MAXIMUM_LOCAL_PLAYERS; index++)
+	{
+		coop_spectate_watched[index] = NONE;
+		coop_spectate_bodies[index].unit_index = NONE;
+		coop_spectate_bodies[index].time = 0;
+	}
+}
 
 boolean coop_spectating(
 	void)

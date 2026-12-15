@@ -245,9 +245,28 @@ int main(int argc, char **argv)
 		}
 		CHECK(coop_spectate_nothing_to_watch(0), "nothing to watch after the body, yet no host's view");
 	}
+	else if (!strcmp(name, "checkpoint"))
+	{
+		struct player_datum saved;
+
+		/* the host restores the same unit and keeps the clock moving */
+		reset(2);
+		saved = players[0];
+		now = 1000;
+		die(0);
+		frame();
+		now += SPECTATE_BODY_TICKS;
+		frame();
+		players[0] = saved;
+		coop_spectate_reset();
+		CHECK(coop_spectate_watched[0] == NONE, "still watching the old teammate");
+		frame();
+		die(0);
+		body_then_teammate(10);
+	}
 	else if (!strcmp(name, "revert"))
 	{
-		/* the game's time moves back (a checkpoint's revert) while dead */
+		/* the game's time moves back while dead */
 		reset(2);
 		now = 1000;
 		die(0);

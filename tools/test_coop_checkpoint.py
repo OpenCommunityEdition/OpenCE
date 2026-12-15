@@ -298,7 +298,8 @@ static struct {int voted,votes,client_heard_times[4],client_vote_times[4],cooldo
 /* Authoritative metadata and comparison baselines are not disposable queues. */
 static int checkpoint_players=17,players_vitality=18,host_devices=19;
 static int host_sent_transforms=20,host_sent_looks=21,host_sent_devices=22,host_hud_state=23;
-static int client,stops,cinematics,cameras;
+static int client,stops,cinematics,cameras,spectate_resets;
+static void coop_spectate_reset(void){spectate_resets++;}
 static int coop_client(void){return client;}
 static void client_stop_script_sounds(void){stops++;}
 static void client_cinematic_end(void){assert(coop_presentation.cinematic_started);cinematics++;}
@@ -312,6 +313,7 @@ int main(void){
   memset(client_names_differing,1,sizeof(client_names_differing));memset(&host_resend,1,sizeof(host_resend));
   memset(&skip_vote,1,sizeof(skip_vote));skip_vote.cooldown_until=77;
   network_coop_reset_recovery();
+  assert(spectate_resets==phase+1);
   assert(!coop_events.count && !coop_events.applied_any && !coop_events.next_number && !coop_events.applied_number);
   assert(!coop_presentation.cinematic_started && !coop_presentation.host_camera && !coop_presentation.buffered[0]);
   assert(!host_resend.machine_count && !host_resend.joined && !host_resend.refresh);

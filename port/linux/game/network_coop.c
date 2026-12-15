@@ -2266,6 +2266,7 @@ void network_coop_new_game(
 	host_looping_sound_count = 0;
 	client_looping_sounds.count = 0;
 	coop_sound_sync_reset();
+	coop_spectate_reset();
 	host_hud_state.objective = NONE;
 	host_hud_state.nav_point_count = 0;
 	skip_vote_clear();
@@ -3422,6 +3423,7 @@ the host's comparison baselines: treating a restored device as newly loaded
 would suppress the state clients need. Checkpoint and session metadata stay. */
 void network_coop_reset_recovery(void)
 {
+	coop_spectate_reset();
 	if (coop_client())
 	{
 		client_stop_script_sounds();

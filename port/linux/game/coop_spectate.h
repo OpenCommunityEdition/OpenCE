@@ -10,6 +10,10 @@ Spectating in network co-op, and the cutscene skip vote's line
 
 struct dead_camera;
 
+/* forget the bodies and teammates watched before a new game or revert */
+void coop_spectate_reset(
+	void);
+
 /* whether this is network co-op: a network game with no game engine (a campaign map) */
 boolean coop_spectating(
 	void);

@@ -39,7 +39,7 @@ def generated(fault=None):
         re.search(r'static long coop_spectate_watched\[[^;]*;', spectate).group(0),
         re.search(r'static struct\s*\{[^}]*\}\s*coop_spectate_bodies\[[^;]*;', spectate).group(0)])
     code = '\n'.join(function(spectate, name) for name in (
-        'next_living_player', 'next_pressed', 'watching_body', 'coop_spectate_unit',
+        'coop_spectate_reset', 'next_living_player', 'next_pressed', 'watching_body', 'coop_spectate_unit',
         'coop_spectate_nothing_to_watch', 'coop_spectate_draw'))
     director = function(read('source/camera/director.c'), 'director_choose_camera_game')
     if fault == 'no-body-first':
@@ -48,6 +48,8 @@ def generated(fault=None):
     if fault == 'same-body':
         code = mutated(code, 'if (coop_spectate_bodies[local_player_index].unit_index != player->dead_unit_index ||',
                        'if (coop_spectate_bodies[local_player_index].unit_index == NONE ||')
+    if fault == 'stale-body':
+        code = mutated(code, 'coop_spectate_bodies[index].unit_index = NONE;', '')
     if fault == 'no-revert':
         code = mutated(code, 'now < coop_spectate_bodies[local_player_index].time)', 'FALSE)')
     if fault == 'host-view':
@@ -63,13 +65,14 @@ def generated(fault=None):
             ('coop_spectate.inc', globals_ + '\n' + code), ('director.inc', director))
 
 
-@pytest.mark.parametrize('case', ['timing', 'body', 'next-death', 'no-body', 'alone', 'revert', 'campaign'])
+@pytest.mark.parametrize('case', ['timing', 'body', 'next-death', 'no-body', 'alone', 'checkpoint', 'revert', 'campaign'])
 def test_death_camera(case):
     status, output = run(build('coop_death_camera', generated()), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize('fault,case', [
+    ('stale-body', 'checkpoint'),
     ('no-body-first', 'body'), ('same-body', 'next-death'), ('no-revert', 'revert'), ('host-view', 'alone'),
     ('line-over-body', 'next-death'), ('camera-goes-round', 'body'), ('campaign-held', 'campaign')])
 def test_negative(fault, case):
