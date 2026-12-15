@@ -17,7 +17,7 @@ def generated(fault=None):
     enums = '\n'.join([
         enum_with(engine, 'game_engine_none = 0'), enum_with(engine, '_loadout_weapon_none = 0'),
         enum_with(engine, '_variant_vehicle_warthog = 0'), enum_with(engine, '_game_mode_none = 0'),
-        enum_with(engine, '_gun_game_order_strongest_first = 0'),
+        enum_with(engine, '_gun_game_order_strongest_first = 0'), enum_with(engine, '_starting_grenades_game = 0'),
         enum_with(network, '_distributed_infection_waiting = 0'),
         enum_with(network, '_distributed_infection_role_none = 0')]) + '\n'
     structures = '\n'.join([
@@ -58,6 +58,10 @@ def test_case(case):
 
 @pytest.mark.parametrize('fault,case', [
     (('!= FALSE;\n\tcsmemset(options->reserved, 0,', '!= FALSE;\n\tcsmemset(options->reserved, 1,'), 'sanitize_range'),
+    (('options->starting_plasma_grenades >= NUMBER_OF_STARTING_GRENADES_VALUES',
+      'options->starting_plasma_grenades > 255'), 'sanitize_range'),
+    (('\toptions->starting_fragmentation_grenades = _starting_grenades_game;\n\toptions->starting_plasma',
+      '\toptions->starting_plasma'), 'options_default'),
     (('unit->object.shield_vitality < 1.0f', 'TRUE'), 'hardcore_restore'),
     (('friendly_fire ||\n', ''), 'hardcore_no_restore'),
     (('return variant->universal_variant.teams ? _game_mode_infection', 'return 1 ? _game_mode_infection'),

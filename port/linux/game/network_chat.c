@@ -38,7 +38,9 @@ left of the menus' 640 by 480, rising from just above their row of buttons
 the newest highest); only the keyboard's T and Y begin a line in the lobby,
 where the controller's D-pad moves through the menus (and not while a text
 field is typed), and Tab turns a line to everyone or the team, as no one
-rides a vehicle there. At the carnage report a controller's D-pad Up opens
+rides a vehicle there. On the player list and map vote the last four rows
+stay visible. Page Up, Page Down, a wheel or a drag scroll them there even
+when no one is typing. At the carnage report a controller's D-pad Up opens
 the on-screen keyboard as in a round, and on Android its CHAT button
 (touch_postgame.c) Android's keyboard. In the lobby no player of the round
 is there, only the network game's list of them: a line is said by its
@@ -240,6 +242,10 @@ enum
 	CHAT_SCREEN_BOTTOM_TOUCH_BUTTONS = 392,
 	CHAT_SCREEN_TOP = 76,
 	CHAT_LINES_SHOWN_SCREEN = 4,
+	CHAT_LOBBY_LEFT = 20,
+	CHAT_LOBBY_TOP = 410,
+	CHAT_LOBBY_BOTTOM = 474,
+	CHAT_LOBBY_ROW_HEIGHT = 15,
 };
 
 /* the lines' size, of the HUD font's: laid out at its size, then drawn scaled
@@ -383,6 +389,17 @@ static short chat_newest_line;
 /* while a line is typed: the newest lines scrolled past (Page Up), 0 for
 none */
 static short chat_scroll;
+
+/* the history can end partway through a wrapped message. Zero messages
+and zero rows follow new arrivals even when typing ends */
+static struct
+{
+	short messages, rows;
+	short steps;
+	short shown, width;
+	short skipped, total;
+	unsigned long settings;
+} chat_history;
 
 /* the line typed */
 static struct
@@ -1632,6 +1649,12 @@ static struct chat_line *chat_new_line(
 	chat_newest_line = (short)((chat_newest_line + 1) % CHAT_MAXIMUM_LINES);
 	if (chat_line_count < CHAT_MAXIMUM_LINES)
 		chat_line_count++;
+	if ((chat_history.messages || chat_history.rows) && chat_history.messages < CHAT_MAXIMUM_LINES)
+	{
+		chat_history.messages++;
+		/* (the new line can wrap and the oldest may have fallen out) */
+		chat_history.width = 0;
+	}
 	line = &chat_lines[chat_newest_line];
 	csmemset(line, 0, sizeof(*line));
 	csstrncpy(line->text, text, CHAT_TEXT_SIZE - 1);
@@ -1668,6 +1691,18 @@ static short chat_host_machine(
 	if (chat_config.host_named)
 		return chat_config.host_machine;
 	return 0;
+}
+
+/* a dedicated server can have a visitor in the first slot, so wait for
+the host to identify itself before marking a player as host */
+short network_chat_lobby_host_machine(void)
+{
+	short machine;
+
+	if (!chat_host() && (!chat_config.lobby_known || !chat_config.host_named))
+		return NONE;
+	machine = chat_host_machine();
+	return machine >= 0 && machine < MAXIMUM_CHAT_MACHINES ? machine : NONE;
 }
 
 /* a person on the machine running the game. a client says so from that
@@ -3213,6 +3248,28 @@ static unsigned long chat_keyboard_buttons(unsigned long buttons)
 	return buttons & ~chat_keyboard.opening_buttons;
 }
 
+static void chat_history_scroll(short steps)
+{
+	short limit = CHAT_MAXIMUM_LINES * CHAT_LINE_ROWS;
+
+	if (chat_line_count)
+		chat_history.steps = (short)PIN(chat_history.steps + steps, -limit, limit);
+}
+
+boolean network_chat_lobby_scroll(short x, short y, short steps)
+{
+	short right;
+
+	if (!chat_in_lobby() || !chat_shown() || chat_hidden() || console_is_active())
+		return FALSE;
+	right = ui_widget_lobby_chat_right();
+	if (!right || (!chat_input.active &&
+		(x < CHAT_LOBBY_LEFT || x >= right + 4 || y < CHAT_LOBBY_TOP || y >= CHAT_SCREEN_HEIGHT)))
+		return FALSE;
+	chat_history_scroll(steps);
+	return TRUE;
+}
+
 void network_chat_update(
 	void)
 {
@@ -3243,6 +3300,8 @@ void network_chat_update(
 	}
 
 	chat_keyboard.held = pad;
+	if (!lobby || !chat_in_game)
+		csmemset(&chat_history, 0, sizeof(chat_history));
 	/* (the host's settings: a client's as the host sends them in each round,
 	and in the lobby; and the last network game's lines and counts let go as
 	the next is joined, kept from a round to the lobby and the next round) */
@@ -3321,6 +3380,13 @@ void network_chat_update(
 	}
 	if (!chat_input.active)
 	{
+		if (lobby && !console_is_active() && ui_widget_lobby_chat_right())
+		{
+			if (input_key_is_down(_key_page_up) == TRUE)
+				chat_history_scroll(CHAT_PAGE_LINES);
+			if (input_key_is_down(_key_page_down) == TRUE)
+				chat_history_scroll(-CHAT_PAGE_LINES);
+		}
 		/* (in the menus, the carnage report's among them, the keyboard's
 		chat keys alone: xinput_sdl.c) */
 		held = (halo_keyboard_actions(0) | halo_keyboard_menu_chat_actions()) &
@@ -3437,6 +3503,11 @@ void network_chat_update(
 	/* (the mouse wheel's notches, up older; then within the lines kept) */
 	if (chat_input.active)
 		chat_scroll = (short)(chat_scroll + halo_chat_wheel_steps());
+	if (lobby && chat_scroll && ui_widget_lobby_chat_right())
+	{
+		chat_history_scroll(chat_scroll);
+		chat_scroll = 0;
+	}
 	chat_scroll = (short)PIN(chat_scroll, 0, MAX(chat_line_count - 1, 0));
 }
 
@@ -3509,6 +3580,7 @@ static boolean chat_style_white(
 or every name white */
 static void chat_color(
 	short color,
+	boolean lobby,
 	real alpha,
 	real_argb_color *result)
 {
@@ -3519,26 +3591,27 @@ static void chat_color(
 	}
 	else if (color == _chat_color_red)
 	{
-		result->red = 0.86f;
-		result->green = 0.32f;
-		result->blue = 0.28f;
+		result->red = lobby ? 1.0f : 0.86f;
+		result->green = lobby ? 0.52f : 0.32f;
+		result->blue = lobby ? 0.51f : 0.28f;
 	}
 	else if (color == _chat_color_notice)
 	{
-		result->red = 0.93f;
-		result->green = 0.82f;
-		result->blue = 0.45f;
+		result->red = lobby ? 1.0f : 0.93f;
+		result->green = lobby ? 0.91f : 0.82f;
+		result->blue = lobby ? 0.64f : 0.45f;
 	}
 	else
 	{
-		result->red = 0.34f;
-		result->green = 0.51f;
-		result->blue = 0.86f;
+		result->red = lobby ? 0.38f : 0.34f;
+		result->green = lobby ? 0.73f : 0.51f;
+		result->blue = lobby ? 1.0f : 0.86f;
 	}
 }
 
 /* the message's colour: a pale blue, or white */
 static void chat_text_color(
+	boolean lobby,
 	real alpha,
 	real_argb_color *result)
 {
@@ -3548,9 +3621,9 @@ static void chat_text_color(
 		result->red = result->green = result->blue = 1.0f;
 		return;
 	}
-	result->red = 0.64f;
-	result->green = 0.75f;
-	result->blue = 0.87f;
+	result->red = lobby ? 0.77f : 0.64f;
+	result->green = lobby ? 0.91f : 0.75f;
+	result->blue = lobby ? 1.0f : 0.87f;
 }
 
 #ifdef HALO_WINDOWS
@@ -3819,10 +3892,11 @@ static void chat_draw_row(
 	rasterizer_text_set_shadow_color(0);
 }
 
-/* a line laid out, drawn from top down, a row each line_height */
+/* a line laid out, drawn from the first visible row down */
 static void chat_draw_layout(
 	long font_index,
 	struct chat_layout const *layout,
+	short first,
 	short left,
 	short right,
 	short top,
@@ -3835,7 +3909,7 @@ static void chat_draw_layout(
 {
 	short row;
 
-	for (row = 0; row < layout->rows; row++)
+	for (row = first; row < layout->rows; row++)
 	{
 		wchar_t part[CHAT_TEXT_SIZE + 2];
 		rectangle2d bounds;
@@ -3846,7 +3920,7 @@ static void chat_draw_layout(
 		part[index] = 0;
 		bounds.x0 = left;
 		bounds.x1 = right;
-		bounds.y0 = (short)(top + row * line_height);
+		bounds.y0 = (short)(top + (row - first) * line_height);
 		bounds.y1 = (short)(bounds.y0 + line_height);
 		chat_draw_row(font_index, &bounds, row ? NULL : name, name_color, part, layout->text_left, text_color, alpha);
 	}
@@ -3908,6 +3982,105 @@ static void chat_line_name(
 	for (index = 0; suffix[index] && length < size - 1; index++)
 		name[length++] = suffix[index];
 	name[length] = 0;
+}
+
+/* measure and draw exactly the same filtered text, including when a word
+breaks across rows */
+static void chat_message_layout(
+	struct chat_line const *line,
+	short left,
+	short right,
+	short line_height,
+	wchar_t *name,
+	wchar_t *text,
+	struct chat_layout *layout)
+{
+	if (line->color == _chat_color_notice)
+		name[0] = 0;
+	else
+		chat_line_name(line, name, CHAT_TEXT_SIZE);
+	chat_line_text(line->text, text, CHAT_TEXT_SIZE);
+	chat_filter_shown(name, CHAT_TEXT_SIZE);
+	chat_filter_shown(text, CHAT_TEXT_SIZE);
+	text_filter_suspend();
+	chat_line_layout(left, right, line_height, name, text, layout);
+	text_filter_resume();
+}
+
+/* the ring counts messages but scrolling counts rows. Keep the top
+row still when the input takes or gives back the bottom row */
+static void chat_history_position(short const *heights, short count, short shown)
+{
+	short skipped = 0;
+	short total = 0;
+	short index;
+
+	for (index = 0; index < count; index++)
+	{
+		total += heights[index];
+		if (index < chat_history.messages)
+			skipped += heights[index];
+		else if (index == chat_history.messages)
+			skipped += MIN(chat_history.rows, heights[index] - 1);
+	}
+	if (skipped)
+		skipped += chat_history.shown - shown;
+	skipped = (short)PIN(skipped + chat_history.steps, 0, MAX(0, total - shown));
+	chat_history.skipped = skipped;
+	chat_history.total = total;
+	for (index = 0; index < count && skipped >= heights[index]; index++)
+		skipped -= heights[index];
+	chat_history.messages = index;
+	chat_history.rows = skipped;
+	chat_history.shown = shown;
+	chat_history.steps = 0;
+}
+
+/* offscreen messages need measuring only when a change can move
+the row the player is reading */
+static void chat_history_update(short left, short right, short line_height, short shown)
+{
+	short heights[CHAT_MAXIMUM_LINES];
+	short index;
+
+	if (!chat_history.steps)
+	{
+		if (!chat_history.rows && !chat_history.messages)
+			return;
+		if (chat_history.shown == shown && chat_history.width == right - left &&
+			chat_history.settings == config_changes())
+			return;
+	}
+	for (index = 0; index < chat_line_count; index++)
+	{
+		struct chat_line const *line =
+			&chat_lines[(chat_newest_line - index + CHAT_MAXIMUM_LINES) % CHAT_MAXIMUM_LINES];
+		wchar_t name[CHAT_TEXT_SIZE], text[CHAT_TEXT_SIZE];
+		struct chat_layout layout;
+
+		chat_message_layout(line, left, right, line_height, name, text, &layout);
+		heights[index] = layout.rows;
+	}
+	chat_history_position(heights, chat_line_count, shown);
+	chat_history.width = (short)(right - left);
+	chat_history.settings = config_changes();
+}
+
+static void chat_history_draw_scrollbar(short right)
+{
+	if (chat_history.skipped > 0)
+	{
+		short height = chat_history.shown * CHAT_LOBBY_ROW_HEIGHT;
+		short size = (short)MAX(4, height * chat_history.shown / chat_history.total);
+		short offset = (short)((height - size) * chat_history.skipped / (chat_history.total - chat_history.shown));
+		rectangle2d thumb;
+
+		thumb.x0 = right + 2;
+		thumb.x1 = right + 4;
+		thumb.y1 = CHAT_LOBBY_BOTTOM - offset - (CHAT_LINES_SHOWN_SCREEN - chat_history.shown) * CHAT_LOBBY_ROW_HEIGHT;
+		thumb.y0 = thumb.y1 - size;
+		draw_quad(&thumb, 0xFF398ED6);
+	}
 }
 
 /* the on-screen keyboard, at the window's bottom right (with the touch
@@ -4014,6 +4187,7 @@ static void chat_draw_lines(
 	short view_height,
 	short local_player_index,
 	boolean typing,
+	boolean lobby,
 	boolean down,
 	short left,
 	short right,
@@ -4045,6 +4219,8 @@ static void chat_draw_lines(
 		short length;
 		short start = 0;
 
+		if (lobby)
+			prompt = chat_input.channel == _chat_channel_team ? L"Team:" : L"All:";
 		length = chat_line_text(chat_input.text, text, CHAT_TEXT_SIZE);
 #ifdef HALO_WINDOWS
 		if (!chat_keyboard.open && !chat_input.system_keyboard)
@@ -4063,8 +4239,8 @@ static void chat_draw_lines(
 #endif
 		text[length] = (now / CHAT_CARET_MILLISECONDS) % 2 == 0 ? '_' : ' ';
 		text[length + 1] = 0;
-		chat_color(_chat_color_blue, 1.0f, &color);
-		chat_text_color(1.0f, &text_color);
+		chat_color(lobby ? _chat_color_notice : _chat_color_blue, lobby, 1.0f, &color);
+		chat_text_color(lobby, 1.0f, &text_color);
 		draw_string_set_draw_mode(font_index, NONE, 0 /* left */, 0, &color);
 		/* (what the player types is measured and drawn as it is: text_filter.c) */
 		text_filter_suspend();
@@ -4092,7 +4268,7 @@ static void chat_draw_lines(
 		layout.rows = 1;
 		layout.starts[0] = start;
 		layout.lengths[0] = (short)(length + 1 - start);
-		chat_draw_layout(font_index, &layout, left, right, down ? edge : (short)(edge - line_height), line_height,
+		chat_draw_layout(font_index, &layout, 0, left, right, down ? edge : (short)(edge - line_height), line_height,
 			prompt, &color, text, &text_color, 1.0f);
 		text_filter_resume();
 		edge = (short)(edge + (down ? line_height : -line_height));
@@ -4109,31 +4285,39 @@ static void chat_draw_lines(
 			rasterizer_text_set_scale(scale, (real)left, (real)anchor);
 		}
 		/* (scrolled back: a row saying newer lines are below) */
-		if (chat_scroll > 0 && rows > 0)
+		if (!lobby && chat_scroll > 0 && rows > 0)
 		{
 			wchar_t const *hint = L"(Page Down: newer lines)";
 			wchar_t empty[1] = { 0 };
 
-			chat_text_color(0.6f, &text_color);
+			chat_text_color(FALSE, 0.6f, &text_color);
 			draw_string_set_draw_mode(font_index, NONE, 0 /* left */, 0, &text_color);
 			chat_line_layout(left, right, line_height, empty, hint, &layout);
 			layout.rows = 1;
-			chat_draw_layout(font_index, &layout, left, right, down ? edge : (short)(edge - line_height), line_height,
+			chat_draw_layout(font_index, &layout, 0, left, right, down ? edge : (short)(edge - line_height), line_height,
 				empty, &text_color, hint, &text_color, 0.6f);
 			edge = (short)(edge + (down ? line_height : -line_height));
 			rows--;
 		}
 	}
-	for (index = 0; index < chat_line_count && rows > 0; index++)
+	if (lobby)
+	{
+		chat_text_color(TRUE, 1.0f, &text_color);
+		draw_string_set_draw_mode(font_index, NONE, 0 /* left */, 0, &text_color);
+		chat_history_update(left, right, line_height, rows);
+	}
+	for (index = lobby ? chat_history.messages : 0; index < chat_line_count && rows > 0; index++)
 	{
 		struct chat_line const *line =
 			&chat_lines[(chat_newest_line - index + CHAT_MAXIMUM_LINES) % CHAT_MAXIMUM_LINES];
-		real alpha = chat_line_alpha(now - line->time, typing);
+		real alpha = lobby ? 1.0f : chat_line_alpha(now - line->time, typing);
 		/* (a name and its " (vehicle):" fit as a notice's text does) */
 		wchar_t name[CHAT_TEXT_SIZE];
 		wchar_t text[CHAT_TEXT_SIZE];
 		real_argb_color color;
 		struct chat_layout layout;
+		short first = 0;
+		short visible;
 
 		/* (the older ones have faded too) */
 		if (alpha <= 0.0f)
@@ -4142,42 +4326,34 @@ static void chat_draw_lines(
 		if (local_player_index != NONE && !TEST_FLAG(line->hearers, local_player_index))
 			continue;
 		/* (scrolled past while typing: Page Up) */
-		if (typing && skipped < chat_scroll)
+		if (!lobby && typing && skipped < chat_scroll)
 		{
 			skipped++;
 			continue;
 		}
 		/* (a notice's text alone, in its colour) */
-		chat_color(line->color, alpha, &color);
-		chat_line_text(line->text, text, NUMBEROF(text));
+		chat_color(line->color, lobby, alpha, &color);
 		if (line->color == _chat_color_notice)
-		{
-			name[0] = 0;
 			text_color = color;
-		}
 		else
-		{
-			chat_line_name(line, name, NUMBEROF(name));
-			chat_text_color(alpha, &text_color);
-		}
-		/* (streamer mode's words hidden in the whole line, which is then
-		measured and drawn as it is) */
-		chat_filter_shown(name, NUMBEROF(name));
-		chat_filter_shown(text, NUMBEROF(text));
-		text_filter_suspend();
+			chat_text_color(lobby, alpha, &text_color);
 		draw_string_set_draw_mode(font_index, NONE, 0 /* left */, 0, &color);
-		chat_line_layout(left, right, line_height, name, text, &layout);
-		/* (the newest rows first: an older line that does not fit is not shown) */
-		if (layout.rows > rows)
+		chat_message_layout(line, left, right, line_height, name, text, &layout);
+		if (lobby)
 		{
-			text_filter_resume();
-			break;
+			if (index == chat_history.messages)
+				layout.rows = (short)MAX(0, layout.rows - chat_history.rows);
+			first = (short)MAX(0, layout.rows - rows);
 		}
-		chat_draw_layout(font_index, &layout, left, right, down ? edge : (short)(edge - layout.rows * line_height),
+		else if (layout.rows > rows)
+			break;
+		visible = (short)(layout.rows - first);
+		text_filter_suspend();
+		chat_draw_layout(font_index, &layout, first, left, right, down ? edge : (short)(edge - visible * line_height),
 			line_height, name, &color, text, &text_color, alpha);
 		text_filter_resume();
-		edge = (short)(edge + (down ? 1 : -1) * layout.rows * line_height);
-		rows = (short)(rows - layout.rows);
+		edge = (short)(edge + (down ? 1 : -1) * visible * line_height);
+		rows = (short)(rows - visible);
 	}
 	rasterizer_text_set_scale(1.0f, 0.0f, 0.0f);
 }
@@ -4247,7 +4423,7 @@ void network_chat_draw(
 	}
 	right = (short)MIN(right, window.x1);
 	edge = chat_edge_clear_of_letterbox(edge, touch, view_height);
-	chat_draw_lines(font_index, window, view_height, local_player_index, typing, touch, left, right, edge, rows, scale,
+	chat_draw_lines(font_index, window, view_height, local_player_index, typing, FALSE, touch, left, right, edge, rows, scale,
 		line_height);
 }
 
@@ -4268,6 +4444,7 @@ void network_chat_draw_screen(
 	struct font_header *font;
 	short line_height;
 	short edge;
+	short lobby_right;
 
 	if (!chat_between_rounds() || !chat_shown() || chat_hidden() || (!chat_line_count && !typing) ||
 		render.frame_index == drawn_frame)
@@ -4275,7 +4452,8 @@ void network_chat_draw_screen(
 		return;
 	}
 	drawn_frame = render.frame_index;
-	down = chat_input.active && chat_touch_layout();
+	lobby_right = chat_in_lobby() ? ui_widget_lobby_chat_right() : 0;
+	down = !lobby_right && chat_input.active && chat_touch_layout();
 	font_index = tag_loaded(FONT_GROUP_TAG, "ui\\small_ui");
 	if (font_index == NONE)
 		font_index = hud_get_font_index();
@@ -4289,6 +4467,20 @@ void network_chat_draw_screen(
 	window.y0 = 0;
 	window.x1 = CHAT_SCREEN_WIDTH;
 	window.y1 = CHAT_SCREEN_HEIGHT;
+	if (lobby_right)
+	{
+		real scale;
+
+		/* (the small menu font has two units of leading that would
+		push the fourth row outside the footer) */
+		line_height = MAX(1, line_height - 2);
+		scale = (real)CHAT_LOBBY_ROW_HEIGHT / line_height;
+
+		chat_draw_lines(font_index, window, CHAT_SCREEN_HEIGHT, NONE, typing, TRUE, FALSE,
+			CHAT_LOBBY_LEFT, lobby_right, CHAT_LOBBY_BOTTOM, CHAT_LINES_SHOWN_SCREEN, scale, line_height);
+		chat_history_draw_scrollbar(lobby_right);
+		return;
+	}
 	/* (at the bottom left, under the menus' line above their buttons and
 	left of them, the newest lowest; above the carnage report's buttons on a
 	touchscreen) */
@@ -4298,7 +4490,7 @@ void network_chat_draw_screen(
 		edge = CHAT_SCREEN_BOTTOM_TOUCH_BUTTONS;
 	else
 		edge = CHAT_SCREEN_BOTTOM;
-	chat_draw_lines(font_index, window, CHAT_SCREEN_HEIGHT, NONE, typing, down, CHAT_SCREEN_LEFT,
+	chat_draw_lines(font_index, window, CHAT_SCREEN_HEIGHT, NONE, typing, FALSE, down, CHAT_SCREEN_LEFT,
 		down ? CHAT_SCREEN_WIDTH - CHAT_SCREEN_LEFT : CHAT_SCREEN_RIGHT, edge, CHAT_LINES_SHOWN_SCREEN,
 		CHAT_SCREEN_TEXT_SCALE, line_height);
 }

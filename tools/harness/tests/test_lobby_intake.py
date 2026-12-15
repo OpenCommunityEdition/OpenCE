@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, function, mutated, read, run, structure
+from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure
 
 SIZES = ('P2P_KEY_SIZE', 'P2P_KEY_HASH_SIZE', 'P2P_TOKEN_SIZE', 'P2P_SEALED_TOKEN_SIZE', 'P2P_SIGNATURE_SIZE',
          'P2P_LISTING_NAME_SIZE', 'P2P_LISTING_MAP_SIZE', 'P2P_LISTING_GAMETYPE_SIZE')
@@ -30,6 +30,9 @@ def generated(fault=None):
     version = re.search(r"#define HALO_PORT_NETWORK_VERSION (\d+)", read('port/linux/include/halo_port_limits.h'))
     config = ''.join(f'#define {name} {size(headers, name)}\n' for name in SIZES)
     config += f'#define HALO_PORT_NETWORK_VERSION {version.group(1)}\n' + versions()
+    limit = constant(read('port/linux/include/halo_port_limits.h'), 'HALO_PORT_MAXIMUM_NETWORK_PLAYERS')
+    config += f'#define HALO_PORT_MAXIMUM_NETWORK_PLAYERS {limit}\n'
+    config += enum_with(headers, 'P2P_MAP_UNKNOWN') + '\n'
     # (the file's constants: the listing's format and sizes, the windows and the queue's places)
     config += re.search(r"^enum\n\{\n\tLISTING_FORMAT.*?^\};\n", source, re.M | re.S).group(0)
     code = '\n'.join([structure(source, 'listing')] +

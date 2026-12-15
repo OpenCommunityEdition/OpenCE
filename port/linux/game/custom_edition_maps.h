@@ -52,6 +52,10 @@ void custom_edition_maps_look_again(
 short custom_edition_maps_level_display_index(
 	short level_index);
 
+/* a listing has only the CE file's name, without a version or path */
+short custom_edition_maps_find_name(
+	char const *name);
+
 /* The display index for a level name (a network game's map name): a stock
 campaign level, a CE map (custom_maps\<name>) this machine has, or NONE.
 Scans for maps the first time. */

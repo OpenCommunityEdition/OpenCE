@@ -198,6 +198,10 @@ static void server_gametype_rule(
 	else if (!strcmp(key, "primary_weapon")) options->primary_weapon = (byte)value;
 	else if (!strcmp(key, "secondary_weapon")) options->secondary_weapon = (byte)value;
 	else if (!strcmp(key, "no_map_weapons")) options->no_map_weapons = (boolean)(value != 0);
+	/* (a count is kept as one more than it: _starting_grenades_game is the
+	game's own) */
+	else if (!strcmp(key, "frag_grenades")) options->starting_fragmentation_grenades = (byte)(value + 1);
+	else if (!strcmp(key, "plasma_grenades")) options->starting_plasma_grenades = (byte)(value + 1);
 	else if (!strcmp(key, "hardcore")) options->hardcore = (boolean)(value != 0);
 	else if (!strcmp(key, "team_vehicles"))
 	{

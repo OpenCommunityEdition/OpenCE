@@ -24,9 +24,11 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 LIMITS = ROOT / "port/linux/include/halo_port_limits.h"
 
 
-def network_version() -> int:
-    match = re.search(r"#define\s+HALO_PORT_NETWORK_VERSION\s+(\d+)", LIMITS.read_text(encoding="utf-8"))
-    return int(match.group(1)) if match else 0
+def network_version(suffix: str = "") -> int:
+    match = re.search(rf"#define\s+HALO_PORT_NETWORK_VERSION{suffix}\s+(\d+)", LIMITS.read_text(encoding="utf-8"))
+    if not match:
+        raise ValueError(f"missing HALO_PORT_NETWORK_VERSION{suffix} in {LIMITS}")
+    return int(match.group(1))
 
 
 def commit() -> str:
@@ -64,6 +66,8 @@ def stamp(output: Path, inputs: list, flavor: str) -> dict:
         "flavor": flavor,
         "commit": commit(),
         "network_version": network_version(),
+        # Play here knows the map's display name alone. The game can check its family on join.
+        "network_version_min": max(network_version("_OLDEST"), network_version("_OLDEST_MCC")),
         "files": names,
     }
     output.write_text(json.dumps(version, indent=1) + "\n", encoding="utf-8")

@@ -76,7 +76,7 @@ COMMAND_LINE = 511
 ROTATION_TEXT = 4096
 ENTRY_TEXT = 255
 NOTICE_SIZE = 128
-NETWORK_VERSION = 45
+NETWORK_VERSION = 46
 # the RCON's hello's capabilities, and the status's (server_http.c's server_http_capabilities)
 CAPABILITIES = ["events", "status", "rotation", "settings", "bans", "owner_web", "ban_address", "stop",
                 "event_addresses", "identity", "vpn", "link", "ops"]
@@ -253,6 +253,10 @@ SCHEMA = [
     _field("options", "primary_weapon", "choice", "A custom loadout's first weapon", choices=LOADOUT_WEAPONS),
     _field("options", "secondary_weapon", "choice", "A custom loadout's second weapon", choices=LOADOUT_WEAPONS),
     _field("options", "no_map_weapons", "boolean", "No weapons lie on the map"),
+    _field("options", "frag_grenades", "integer", "Frag grenades each player spawns with; no rule for the game's usual",
+           low=0, high=4),
+    _field("options", "plasma_grenades", "integer", "Plasma grenades each player spawns with; no rule for the game's "
+           "usual", low=0, high=4),
     _field("options", "team_vehicles", "choice", "Each team's vehicles: the vehicle set's (gametype), every one the "
            "map places (pc), or the counts below (custom)", choices=["gametype", "pc", "custom"]),
     _field("options", "warthogs", "integer", "Warthogs of each team, with team_vehicles custom", low=0, high=4),
@@ -467,7 +471,7 @@ def default_settings():
         _setting("server.map_vote", "boolean", False, "The players vote for the next game in the lobby.",
                  "HALO_SERVER_MAP_VOTE"),
         _setting("server.map_vote_choices", "integer", 4, "The entries a map vote offers.",
-                 "HALO_SERVER_MAP_VOTE_CHOICES", low=2, high=8),
+                 "HALO_SERVER_MAP_VOTE_CHOICES", low=2, high=6),
         _setting("server.map_vote_seconds", "integer", 20, "How long a map vote runs.", "HALO_SERVER_MAP_VOTE_SECONDS",
                  low=5, high=120),
     ]

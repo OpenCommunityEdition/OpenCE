@@ -235,7 +235,7 @@ static struct
 	it offers (server.map_vote) */
 	boolean map_vote_done;
 	short map_vote_count;
-	long map_vote_entries[NETWORK_MAP_VOTE_MAXIMUM_CHOICES];
+	long map_vote_entries[NETWORK_MAP_VOTE_BALLOT_CHOICES];
 } server;
 
 /* ---------- the server's game */
@@ -689,6 +689,14 @@ static boolean server_cooperative(
 	return server.current_set && !strcmp(server.current.gametype, "coop");
 }
 
+/* when the players will choose the next entry, the next one in the
+rotation is not yet the next game to announce */
+static boolean server_map_vote_pending(void)
+{
+	return config_boolean("server.map_vote") && (!server.has_interposed || server.current_is_interposed) &&
+		server.games_hosted && server_player_count() > 0 && server.rotation.count >= 2;
+}
+
 /* the game over, said: how it ended, the scores' seconds, and the next game
 on every machine */
 static void server_game_over(
@@ -708,7 +716,7 @@ static void server_game_over(
 	server_json_object_end(&json);
 	server_event_add("game", server_json_text(&json));
 	server_json_free(&json);
-	if (!server.skip_postgame && server.current_set && server_director_next())
+	if (!server.skip_postgame && server.current_set && !server_map_vote_pending() && server_director_next())
 	{
 		char notice[128];
 		struct server_entry const *next = server_director_next();
@@ -1675,8 +1683,8 @@ static boolean server_rotation_has_solo_entry(
 }
 
 /* the lobby's map vote (server.map_vote): after a game with players in
-it, server.map_vote_choices entries of the rotation at random (not the one
-just played, nor one twice), for server.map_vote_seconds; the one that won
+it, server.map_vote_choices distinct entries of the rotation at random,
+for server.map_vote_seconds; the one that won
 the next. TRUE while it runs (the lobby's entry waits for it) */
 static boolean server_map_vote(
 	void)
@@ -1688,20 +1696,17 @@ static boolean server_map_vote(
 		return FALSE;
 	if (!network_map_vote_running())
 	{
-		char map_names[NETWORK_MAP_VOTE_MAXIMUM_CHOICES][NETWORK_MAP_VOTE_MAP_SIZE];
-		char gametypes[NETWORK_MAP_VOTE_MAXIMUM_CHOICES][NETWORK_MAP_VOTE_GAMETYPE_SIZE];
+		char const *levels[NETWORK_MAP_VOTE_BALLOT_CHOICES];
+		char gametypes[NETWORK_MAP_VOTE_BALLOT_CHOICES][NETWORK_MAP_VOTE_GAMETYPE_SIZE];
 		long candidates[SERVER_ROTATION_MAXIMUM_ENTRIES];
 		long candidate_count = 0;
-		long wanted = PIN(config_integer("server.map_vote_choices"), 2, NETWORK_MAP_VOTE_MAXIMUM_CHOICES);
+		long wanted = PIN(config_integer("server.map_vote_choices"), 2, NETWORK_MAP_VOTE_BALLOT_CHOICES);
 		long seconds = PIN(config_integer("server.map_vote_seconds"), 5, 120);
 		struct server_json json;
 
 		server.map_vote_done = TRUE;
-		if (!config_boolean("server.map_vote") || server.has_interposed || !server.games_hosted ||
-			server_player_count() == 0)
-		{
+		if (!server_map_vote_pending())
 			return FALSE;
-		}
 		for (index = 0; index < server.rotation.count; index++)
 		{
 			long other;
@@ -1716,7 +1721,7 @@ static boolean server_map_vote(
 				candidates[candidate_count++] = index;
 		}
 		/* (not the one just played, when there are others enough) */
-		if (candidate_count > 2 && server.current_set && server.current_index != NONE)
+		if (candidate_count > wanted && server.current_set && server.current_index != NONE)
 		{
 			for (index = 0; index < candidate_count; index++)
 			{
@@ -1749,7 +1754,10 @@ static boolean server_map_vote(
 			struct server_entry const *entry = &server.rotation.entries[candidates[index]];
 
 			server.map_vote_entries[index] = candidates[index];
-			snprintf(map_names[index], sizeof(map_names[index]), "%s", entry->map_name);
+			/* (only the resolved path distinguishes a custom map from
+			a stock map or another package with the same scenario name) */
+			levels[index] = entry->map_kind == _server_map_custom || entry->map_kind == _server_map_mcc ?
+				entry->level : entry->map_name;
 			snprintf(gametypes[index], sizeof(gametypes[index]), "%s", entry->gametype);
 			server_json_object_begin(&json, NULL);
 			server_json_string(&json, "map", entry->map_name);
@@ -1761,7 +1769,7 @@ static boolean server_map_vote(
 		server_json_object_end(&json);
 		server_event_add("game", server_json_text(&json));
 		server_json_free(&json);
-		network_map_vote_begin((char const (*)[NETWORK_MAP_VOTE_MAP_SIZE])map_names,
+		network_map_vote_begin(levels,
 			(char const (*)[NETWORK_MAP_VOTE_GAMETYPE_SIZE])gametypes, server.map_vote_count, (short)seconds);
 		server_log(_server_log_info, "lobby", "map vote: %d choices for %ld s", server.map_vote_count, seconds);
 		server.map_vote_done = FALSE;
@@ -1831,10 +1839,9 @@ static void server_lobby(
 		struct server_entry const *entry;
 		long index;
 
-		if (server.lobby_seconds < LOBBY_SETUP_SECONDS)
-			return;
-		/* (the players' vote for it first: server.map_vote) */
-		if (server_map_vote())
+		/* (the vote can open as the scores close. Only setting the next
+		entry has to wait for the pregame screen) */
+		if (server_map_vote() || server.lobby_seconds < LOBBY_SETUP_SECONDS)
 			return;
 		/* (a team entry skipped while one player waits: server.team_start skip) */
 		entry = server_lobby_entry(&index);

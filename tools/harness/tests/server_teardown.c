@@ -82,10 +82,10 @@ static short transport_server_terminate(void)
 	CHECK(closed == 1 && slept == EXPECTED_SLEEP, "transport terminated before cleanup/required legacy grace");
 	terminated++; note('T'); return 0;
 }
-static void p2p_set_game_player_counts(int count, int maximum)
+static void p2p_set_game_player_counts(int count, int maximum, int bot_count)
 {
 	struct network_game_server empty = { 0 };
-	CHECK(count == 0 && maximum == 0 && terminated == 1 &&
+	CHECK(count == 0 && maximum == 0 && bot_count == -1 && terminated == 1 &&
 		!network_game_server_memory_do_not_use_directly_in_use && !memcmp(disposing, &empty, sizeof(empty)),
 		"server state/counts not cleared after transport cleanup");
 	note('P');

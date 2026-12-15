@@ -77,8 +77,10 @@ on a vehicle rides it (a unit's state carries the deck it stands on, the map's
 riding choice has its own message: port/linux/NETCODE.md).
 Version 44: MCC package offers are automatic under Map Sharing, and a joiner
 may satisfy omitted base resources with its own validated local files.
-Version 45: hosts announce support for optional features in the join. */
-#define HALO_PORT_NETWORK_VERSION 45
+Version 45: hosts announce support for optional features in the join.
+Version 46: optional roster previews, lobby status, ballot level names
+and separate bot counts in signed browser listings. */
+#define HALO_PORT_NETWORK_VERSION 46
 /* The oldest network version this build plays with. A version raised for a
 change that machines of the version before it still play with (what they
 send each other laid out as before, and nothing either side does that the
@@ -97,7 +99,7 @@ there was a range joins only a host that advertises its own version, so
 while a newer version plays with an older one, keep this at the version the
 builds players have are of: theirs still join, and this build's join a host
 of either. */
-#define HALO_PORT_NETWORK_VERSION_ADVERTISED HALO_PORT_NETWORK_VERSION
+#define HALO_PORT_NETWORK_VERSION_ADVERTISED 44
 /* whether a machine of network version theirs plays with this one (mcc: in
 a game on an MCC map) */
 #define HALO_PORT_NETWORK_VERSION_PLAYS(theirs, mcc) \
@@ -119,8 +121,11 @@ the menus show it before joining it (hosts built before then never set it) */
 --server: port/linux/src/server_mode.c): the menus say so (from version 39) */
 #define HALO_PORT_ADVERTISED_DEDICATED_FLAG 0x04
 /* Only hosts setting this flag understand the high bits of the join word.
-A plain 43, 44 or 45 promises no extensions. */
+A plain version promises no extensions. */
 #define HALO_PORT_ADVERTISED_CAPABILITIES_FLAG 0x08
+/* A host of version 46 can list as 44. Only this flag together with
+capabilities distinguishes it from a version 45 host listing the same way. */
+#define HALO_PORT_ADVERTISED_PREVIEW_FLAG 0x10
 #define HALO_PORT_JOIN_UTF8 0x4000
 #define HALO_PORT_CHAT_CAPABILITIES HALO_PORT_JOIN_UTF8
 
@@ -128,8 +133,10 @@ A plain 43, 44 or 45 promises no extensions. */
 #define HALO_PORT_VEHICLE_CAPABILITIES HALO_PORT_JOIN_ENEMY_ENTRY
 
 #define HALO_PORT_JOIN_FEATURES (HALO_PORT_CHAT_CAPABILITIES | HALO_PORT_VEHICLE_CAPABILITIES)
-#define HALO_PORT_JOIN_MASK (HALO_PORT_JOIN_UTF8 | HALO_PORT_JOIN_ENEMY_ENTRY)
-#define HALO_PORT_JOIN_VERSION(value) (((value) & ~HALO_PORT_JOIN_MASK) == 45 ? 45 : (value))
+#define HALO_PORT_JOIN_LOBBY 0x2000
+#define HALO_PORT_JOIN_MASK (HALO_PORT_JOIN_UTF8 | HALO_PORT_JOIN_ENEMY_ENTRY | HALO_PORT_JOIN_LOBBY)
+#define HALO_PORT_JOIN_VERSION(value) (((value) & ~HALO_PORT_JOIN_MASK) == 46 ? 46 : \
+	((value) & ~(HALO_PORT_JOIN_UTF8 | HALO_PORT_JOIN_ENEMY_ENTRY)) == 45 ? 45 : (value))
 
 /* a message header's 12-bit length allows messages of up to 0xFFF bytes,
 header included; the per-tick update of 128 players is 3,857 */

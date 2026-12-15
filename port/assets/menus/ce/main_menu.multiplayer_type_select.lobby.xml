@@ -10,128 +10,148 @@
 		<on event="start" run="port lobby join"/>
 		<on event="y" run="port lobby add player" open="main_menu/multiplayer_type_select/lobby/join4_screen"/>
 		<on event="x" run="port map vote open" open="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_screen" branch="true"/>
-		<child widget="main_menu/new_select/sel_list_desc_bkd"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_surface"/>
 		<child widget="main_menu/multiplayer_type_select/lobby/lobby_list"/>
 		<child widget="main_menu/multiplayer_type_select/lobby/header_lobby"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/lobby_join_help"/>
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/lobby/header_lobby" controller="1" left="35" top="11" width="363" height="59" bitmap="main_menu/multiplayer_type_select/lobby/header_lobby">
 	</widget>
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_surface" type="text" controller="1" width="640" height="480" font="ui\small_ui" text_flags="no_focus_test">
+		<data input="port lobby update"/>
+	</widget>
 	<widget name="main_menu/multiplayer_type_select/lobby/lobby_join_help" type="text" controller="1" left="355" top="446" width="275" height="24" font="ui\small_ui" color="#FF2896FF" align="right" text_y="5" text_flags="no_focus_test">
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/lobby_list" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children" description="main_menu/multiplayer_type_select/lobby/lobby_desc">
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_list" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
 		<data input="net splitscreen prejoin players"/>
-		<data input="port lobby update"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/list_item_0" x="20" y="73"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/list_item_1" x="20" y="103"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/list_item_2" x="20" y="133"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/list_item_3" x="20" y="163"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/list_item_4" x="20" y="193"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/list_item_5" x="20" y="223"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/list_item_6" x="20" y="253"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/list_item_7" x="20" y="283"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/list_item_8" x="20" y="313"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/list_item_9" x="20" y="343"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/list_item_10" x="20" y="373"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_bar" y="414"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_0" x="22" y="118"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_1" x="22" y="149"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_2" x="22" y="179"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_3" x="22" y="210"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_4" x="22" y="240"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_5" x="22" y="271"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_6" x="22" y="301"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_7" x="22" y="332"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_8" x="204" y="118"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_9" x="204" y="149"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_10" x="204" y="179"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_11" x="204" y="210"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_12" x="204" y="240"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_13" x="204" y="271"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_14" x="204" y="301"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/list_item_15" x="204" y="332"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_pages" x="22" y="363"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_team" x="410" y="335"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_vote" x="410" y="335"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_client_bar" x="242" y="414"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_bar" x="360" y="414"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_host_bar" x="360" y="445"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/list_item_0" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd_top" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
-		<on event="left right" run="swap player team"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_0" width="181" height="31">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/list_item_1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
-		<on event="left right" run="swap player team"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_1" width="181" height="30">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/list_item_2" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
-		<on event="left right" run="swap player team"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_2" width="181" height="31">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/list_item_3" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
-		<on event="left right" run="swap player team"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_3" width="181" height="30">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/list_item_4" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
-		<on event="left right" run="swap player team"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_4" width="181" height="31">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/list_item_5" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
-		<on event="left right" run="swap player team"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_5" width="181" height="30">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/list_item_6" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
-		<on event="left right" run="swap player team"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_6" width="181" height="31">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/list_item_7" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
-		<on event="left right" run="swap player team"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_7" width="181" height="30">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/list_item_8" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
-		<on event="left right" run="swap player team"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_8" width="181" height="31">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/list_item_9" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
-		<on event="left right" run="swap player team"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_9" width="181" height="30">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/list_item_10" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
-		<on event="left right" run="swap player team"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_10" width="181" height="31">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/lobby_desc" width="640" height="480">
-		<child widget="main_menu/current_profile_name"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/lobby_right_item" x="22" y="2"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_11" width="181" height="30">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/lobby_right_item" controller="1" left="406" top="75" width="162" height="326">
-		<child widget="main_menu/multiplayer_type_select/lobby/lobby_map_pic"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/lobby_map_name"/>
-		<child widget="main_menu/solo_level_select/replay_level_right_pic"/>
-		<child widget="main_menu/solo_level_select/replay_level_right_name"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/lobby_game_data"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_12" width="181" height="31">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/lobby_map_pic" controller="1" left="419" top="87" width="140" height="114" bitmap="ui\shell\bitmaps\mp_map_grafix">
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_13" width="181" height="30">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/lobby_map_name" type="text" controller="1" left="417" top="204" width="146" height="43" string_list="main_menu/mp_map_list" font="ui\large_ui" color="#FF2896FF">
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_14" width="181" height="31">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/lobby_game_data" type="text" controller="1" left="417" top="250" width="146" height="144" font="ui\small_ui" color="#FF2896FF">
+	<widget name="main_menu/multiplayer_type_select/lobby/list_item_15" width="181" height="30">
+		<on event="left right stick_left stick_right" run="port lobby column"/>
 	</widget>
-	<strings name="main_menu/multiplayer_type_select/lobby/lobby_words">
-		<string text="dedicated"/>
-	</strings>
-	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
-		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_team" x="120" y="1"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_start" x="250" y="1"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_add" x="380" y="1"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_leave" x="510" y="1"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_pages" type="column_list" width="363" height="32" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_previous" x="6"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_next" x="127"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_previous" x="188"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_next" x="309"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_add" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="ADD PLAYER" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
-		<on event="a" run="port lobby add player" open="main_menu/multiplayer_type_select/lobby/join4_screen"/>
-		<on event="start" run="port lobby add player" open="main_menu/multiplayer_type_select/lobby/join4_screen"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_previous" width="48" height="32">
+		<on event="a" run="port lobby page"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_team" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="SWITCH TEAM" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_next" width="48" height="32">
+		<on event="a" run="port lobby page"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_team" width="200" height="34">
 		<on event="a" run="swap player team"/>
 		<on event="start" run="swap player team"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_start" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="START NOW" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_vote" width="200" height="34">
+		<on event="a" run="mouse emit x event"/>
+		<on event="start" run="mouse emit x event"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_client_bar" type="column_list" width="396" height="26" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_add" x="0" y="1"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_start" x="134" y="1"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_leave" x="268" y="1"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_bar" type="column_list" width="262" height="26" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_add" x="0" y="1"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_leave" x="134" y="1"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_host_bar" type="column_list" width="262" height="26" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_setup" x="0" y="1"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_button_host_start" x="134" y="1"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_add" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="ADD PLAYER" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port lobby add player" open="main_menu/multiplayer_type_select/lobby/join4_screen"/>
+		<on event="start" run="port lobby add player" open="main_menu/multiplayer_type_select/lobby/join4_screen"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_setup" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="GAME SETUP" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port lobby setup"/>
+		<on event="start" run="port lobby setup"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_start" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="START NOW" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
 		<on event="a" run="net game speed start"/>
 		<on event="start" run="net game speed start"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_leave" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="LEAVE" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_host_start" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="START GAME" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="net game speed start"/>
+		<on event="start" run="net game speed start"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/lobby/lobby_button_leave" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="LEAVE" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
 		<on event="a" run="mouse emit back event"/>
 		<on event="start" run="mouse emit back event"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -139,88 +159,75 @@
 	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
 		<on event="b" back="true"/>
 		<on event="back" back="true"/>
-		<child widget="main_menu/new_select/sel_list_desc_bkd"/>
 		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_list"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_right_item"/>
 		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_title"/>
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_title" type="text" controller="1" left="30" top="30" width="580" height="36" text="VOTE FOR THE NEXT GAME" font="ui\large_ui" color="#FFFFFFFF" text_flags="no_focus_test">
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_list" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children" description="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_desc">
+	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_list" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child">
 		<data input="port map vote update"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_0" x="20" y="73"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_1" x="20" y="103"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_2" x="20" y="133"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_3" x="20" y="163"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_4" x="20" y="193"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_5" x="20" y="223"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_6" x="20" y="253"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_7" x="20" y="283"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_button_bar" y="414"/>
+		<on event="up" run="port map vote move"/>
+		<on event="down" run="port map vote move"/>
+		<on event="left" run="port map vote move"/>
+		<on event="right" run="port map vote move"/>
+		<on event="stick_up" run="port map vote move"/>
+		<on event="stick_down" run="port map vote move"/>
+		<on event="stick_left" run="port map vote move"/>
+		<on event="stick_right" run="port map vote move"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_0"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_1"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_2"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_3"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_4"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_5"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_6"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/list_item_7"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_button_lobby" x="510" y="415"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_0" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd_top" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_0" type="text" width="367" height="70" font="ui\large_ui">
 		<on event="a" run="port map vote choose"/>
 		<on event="start" run="port map vote choose"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_1" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_1" type="text" width="367" height="70" font="ui\large_ui">
 		<on event="a" run="port map vote choose"/>
 		<on event="start" run="port map vote choose"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_2" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_2" type="text" width="367" height="70" font="ui\large_ui">
 		<on event="a" run="port map vote choose"/>
 		<on event="start" run="port map vote choose"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_3" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_3" type="text" width="367" height="70" font="ui\large_ui">
 		<on event="a" run="port map vote choose"/>
 		<on event="start" run="port map vote choose"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_4" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_4" type="text" width="367" height="70" font="ui\large_ui">
 		<on event="a" run="port map vote choose"/>
 		<on event="start" run="port map vote choose"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_5" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_5" type="text" width="367" height="70" font="ui\large_ui">
 		<on event="a" run="port map vote choose"/>
 		<on event="start" run="port map vote choose"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_6" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_6" type="text" width="367" height="70" font="ui\large_ui">
 		<on event="a" run="port map vote choose"/>
 		<on event="start" run="port map vote choose"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_7" width="390" height="28" bitmap="bitmaps/sel_list_item_bkd" font="ui\large_ui" color="#FF2896FF" align="center" text_y="3">
+	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/list_item_7" type="text" width="367" height="70" font="ui\large_ui">
 		<on event="a" run="port map vote choose"/>
 		<on event="start" run="port map vote choose"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
-		<child widget="main_menu/new_select/list_item_text" x="25"/>
-		<child widget="main_menu/new_select/list_item_arrows"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_desc" width="640" height="480">
-		<child widget="main_menu/current_profile_name"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/lobby_right_item" x="22" y="2"/>
+	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_right_item" type="text" left="400" top="83" width="220" height="313" font="ui\small_ui" text_flags="no_focus_test">
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
-		<child widget="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_button_lobby" x="510" y="1"/>
-	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_button_lobby" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="LOBBY" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+	<widget name="main_menu/multiplayer_type_select/lobby/map_vote/map_vote_button_lobby" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="LOBBY" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
 		<on event="a" run="mouse emit back event"/>
 		<on event="start" run="mouse emit back event"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
@@ -260,34 +267,37 @@
 		<on event="back" run="port lobby preview leave" back="true"/>
 		<on event="start" run="port lobby preview add"/>
 		<on event="y" run="port lobby add player" open="main_menu/multiplayer_type_select/lobby/join4_screen"/>
-		<child widget="main_menu/new_select/sel_list_desc_bkd"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/preview_surface"/>
 		<child widget="main_menu/multiplayer_type_select/lobby/preview_list"/>
 		<child widget="main_menu/multiplayer_type_select/lobby/header_lobby"/>
 		<child widget="main_menu/multiplayer_type_select/lobby/lobby_join_help"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/preview_list" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children" description="main_menu/multiplayer_type_select/lobby/lobby_desc">
+	<widget name="main_menu/multiplayer_type_select/lobby/preview_surface" type="text" controller="1" width="640" height="480" font="ui\small_ui" text_flags="no_focus_test">
 		<data input="port lobby preview update"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/preview_status" x="30" y="75"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/preview_button_bar" y="414"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/preview_status" type="text" controller="1" width="360" height="300" font="ui\large_ui" color="#FF2896FF">
+	<widget name="main_menu/multiplayer_type_select/lobby/preview_list" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
+		<child widget="main_menu/multiplayer_type_select/lobby/preview_button_bar" y="414"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/lobby_pages" x="22" y="363"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/preview_status" x="30" y="75"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/lobby/preview_status" type="text" controller="1" width="360" height="300" text="The game is gone." text_flags="no_focus_test" font="ui\large_ui" color="#FF2896FF">
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/lobby/preview_button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
 		<child widget="main_menu/multiplayer_type_select/lobby/preview_button_join" x="250" y="1"/>
 		<child widget="main_menu/multiplayer_type_select/lobby/preview_button_add" x="380" y="1"/>
 		<child widget="main_menu/multiplayer_type_select/lobby/preview_button_back" x="510" y="1"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/preview_button_join" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="JOIN GAME" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+	<widget name="main_menu/multiplayer_type_select/lobby/preview_button_join" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="JOIN GAME" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
 		<on event="a" run="port lobby preview join"/>
 		<on event="start" run="port lobby preview join"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/preview_button_add" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="ADD PLAYER" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+	<widget name="main_menu/multiplayer_type_select/lobby/preview_button_add" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="ADD PLAYER" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
 		<on event="a" run="port lobby add player" open="main_menu/multiplayer_type_select/lobby/join4_screen"/>
 		<on event="start" run="port lobby add player" open="main_menu/multiplayer_type_select/lobby/join4_screen"/>
 		<on event="left_mouse" run="mouse emit accept event"/>
 	</widget>
-	<widget name="main_menu/multiplayer_type_select/lobby/preview_button_back" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" text="BACK" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+	<widget name="main_menu/multiplayer_type_select/lobby/preview_button_back" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="BACK" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
 		<on event="a" run="mouse emit back event"/>
 		<on event="start" run="mouse emit back event"/>
 		<on event="left_mouse" run="mouse emit accept event"/>

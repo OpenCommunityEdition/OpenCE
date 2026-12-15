@@ -515,6 +515,18 @@
 		<string text="Everyone spawns with a plasma pistol as their secondary\nweapon (where the map has one)."/>
 		<string text="Everyone spawns with a plasma rifle as their secondary\nweapon (where the map has one)."/>
 		<string text="Everyone spawns with a needler as their secondary\nweapon (where the map has one)."/>
+		<string text="Players spawn with the usual frag grenades: up to\nfour, fewer with five or more players."/>
+		<string text="Players spawn with no frag grenades."/>
+		<string text="Players spawn with one frag grenade."/>
+		<string text="Players spawn with two frag grenades."/>
+		<string text="Players spawn with three frag grenades."/>
+		<string text="Players spawn with four frag grenades."/>
+		<string text="Players spawn with the usual plasma grenades:\nnone, unless the weapon set or map gives some."/>
+		<string text="Players spawn with no plasma grenades."/>
+		<string text="Players spawn with one plasma grenade."/>
+		<string text="Players spawn with two plasma grenades."/>
+		<string text="Players spawn with three plasma grenades."/>
+		<string text="Players spawn with four plasma grenades."/>
 	</strings>
 	<strings name="main_menu/settings_select/multiplayer_setup/item_options_edit/item_options_labels" map="ui\shell\main_menu\settings_select\multiplayer_setup\item_options_edit\item_options_labels">
 		<string text="INFINITE GRENADES:" map="0"/>
@@ -526,6 +538,8 @@
 		<string text="PRIMARY WEAPON:"/>
 		<string text="SECONDARY WEAPON:"/>
 		<string text="MAP WEAPONS:"/>
+		<string text="FRAG GRENADES:"/>
+		<string text="PLASMA GRENADES:"/>
 	</strings>
 	<strings name="main_menu/settings_select/multiplayer_setup/item_options_edit/var_infinite_grenades" map="ui\shell\main_menu\settings_select\multiplayer_setup\item_options_edit\var_infinite_grenades">
 		<string text="YES" map="0"/>

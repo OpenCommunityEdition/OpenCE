@@ -15,7 +15,7 @@ def generated(fault=None):
     if fault:
         code = mutated(code, *fault)
     return (('listing.inc', enum_with(header, 'P2P_LISTING_NAME_SIZE') + structure(header, 'p2p_listing')),
-            ('words.inc', enum_with(menus, '_browser_word_of')),
+            ('words.inc', enum_with(menus, '_browser_word_asking')),
             ('under_test.inc', code))
 
 

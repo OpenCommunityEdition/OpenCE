@@ -24,6 +24,8 @@ def generated():
         (game, "network_game_remove_machine"), (server, "network_game_server_late_joiner_loaded"),
         (server, "network_game_server_all_machines_have_loaded"),
         (chat, "network_chat_shows_player_leave"),
+        (read("source/networking/network_client_manager.c"), "network_game_client_advertised_game_dedicated"),
+        (read("source/networking/network_client_manager.c"), "network_game_client_joined_dedicated"),
         (read("source/networking/network_client_manager.c"), "network_game_client_initiate_join_game"),
     ]
     if "static short chat_utf8_character(" in chat:

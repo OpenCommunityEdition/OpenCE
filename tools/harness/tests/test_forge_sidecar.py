@@ -50,6 +50,7 @@ def generated(fault=None):
                  "forge_sidecar_prepare_map", "forge_sidecar_dispose_map",
                  "forge_sidecar_should_skip_netgame_equipment_spawn")
     round_code = "\n".join(function(fs, name) for name in functions)
+    round_code += "\n" + enum_with(read("port/linux/src/master_list.h"), "_master_listings_both")
     round_code += "\n" + function(read("port/linux/game/menu_functions.c"), "lobby_browser_valid_games")
 
     round_code += "\n" + function(read("source/effects/particle_systems.c"), "particle_system_orphan")

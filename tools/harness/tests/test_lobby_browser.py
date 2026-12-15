@@ -1,4 +1,4 @@
-"""The server browser's choice and order of the games found: its source (ALL GAMES, DEDICATED, P2P GAMES), its
+"""The server browser's choice and order of the games found: host, population and campaign categories, its
 Filters (empty, full, game type, missing maps) and its column titles' orders, both ways; a game of another network
 version kept, last (port/linux/src/p2p_lobby.c's p2p_lobby_filter and p2p_lobby_sort)."""
 import re
@@ -27,16 +27,25 @@ def generated(fault=None):
     source = read('port/linux/src/p2p_lobby.c')
     names = re.search(r'static const char \*const sort_names\[NUMBER_OF_P2P_LOBBY_SORTS\] =.*?\};', source,
                       re.S).group(0)
-    code = '\n'.join([names, function(source, 'p2p_lobby_filter'), function(source, 'text_order'),
+    code = '\n'.join([names, function(source, 'favourite_find'), function(source, 'p2p_listing_toggle_favourite'),
+                      function(source, 'p2p_listing_full'), function(source, 'p2p_lobby_filter'),
+                      function(source, 'listing_order'), function(source, 'text_order'),
                       function(source, 'sort_order'), function(source, 'p2p_lobby_sort'),
                       function(source, 'p2p_lobby_sort_parse'), function(source, 'p2p_lobby_sort_text')])
+    panel = read('port/linux/game/menu_lobby.h')
+    drawing = read('port/linux/game/menu_lobby.c')
+    enums += f'#define BROWSER_ROWS {constant(panel, "BROWSER_ROWS")}\n'
+    enums += structure(panel, 'browser_row') + '\n' + structure(panel, 'browser_view') + '\n'
+    code += '\n' + function(read('port/linux/game/menu_functions.c'), 'browser_population')
+    code += '\n' + function(drawing, 'menu_browser_edge') + '\n' + function(drawing, 'menu_browser_row_top')
+    code += '\n' + function(drawing, 'browser_dividers')
     if fault:
         code = mutated(code, *fault)
     return (('enums.inc', enums), ('under_test.inc', code))
 
 
-CASES = ['source', 'empty_full', 'game_type', 'maps', 'dedicated_first', 'sort_each_way', 'other_version', 'older_in_range',
-         'sort_text']
+CASES = ['favourites', 'pinned', 'player_ties', 'source', 'empty_full', 'game_type', 'maps', 'dedicated_first', 'sort_each_way', 'other_version', 'older_in_range',
+         'sort_text', 'population', 'bots_ping', 'totals', 'bounds', 'dividers']
 
 
 @pytest.mark.parametrize('case', CASES)
@@ -46,13 +55,21 @@ def test_case(case):
 
 
 @pytest.mark.parametrize('fault,case', [
+    (('line.y0 = (y - thickness) / scale;', 'line.y0 = y / scale - 1.0f;'), 'dividers'),
+    (('return strcmp(a->favourite_id, b->favourite_id);', 'return strcmp(a->name, b->name);'),
+     'player_ties'),
+    (('!match[length] || match[length] ==', '1 || match[length] =='), 'favourites'),
+    (('return second->favourite - first->favourite;', 'return 0;'), 'pinned'),
+    (('games[i].bot_count < 0', 'games[i].bot_count <= 0'), 'totals'),
+    (('i < count; i++', 'i < count && i < BROWSER_ROWS; i++'), 'totals'),
     (('(choices->source == P2P_LOBBY_SOURCE_PLAYERS && game->dedicated)',
       '(choices->source == P2P_LOBBY_SOURCE_PLAYERS && !game->dedicated)'), 'source'),
-    (('game->player_count >= game->maximum_player_count', 'game->player_count > game->maximum_player_count'),
+    (('occupied >= game->maximum_player_count', 'occupied > game->maximum_player_count'),
      'empty_full'),
     (('state == P2P_LOBBY_MAP_MISSING))', 'state != P2P_LOBBY_MAP_INSTALLED))'), 'maps'),
     (('difference = second->dedicated - first->dedicated;', 'difference = 0;'), 'dedicated_first'),
-    (('(reverse ? -difference : difference) <= 0', 'difference <= 0'), 'sort_each_way'),
+    (('return reverse ? -difference : difference;', 'return difference;'), 'sort_each_way'),
+    (('game->bot_count != 0', 'game->bot_count > 0'), 'population'),
     (('before_other != other_version ? !before_other :', 'before_other != other_version ? before_other :'),
      'other_version'),
     (('*reverse = text && *text == \'-\';', '*reverse = 0;'), 'sort_text'),
