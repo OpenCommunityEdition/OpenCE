@@ -2987,16 +2987,25 @@ static void screen_keyboard_update(void)
 /* ---------- the menus' pointer (the touchscreen)
 
 While a menu is up, taps and drags go to the menus (touch_input.c,
-halo_ui_pointer_update in d3d8_gl.c). */
+halo_ui_pointer_update in d3d8_gl.c). A physical mouse is captured while
+playing, as on the desktop: Android's pointer hides and the mouse's relative
+movement aims without stopping at the edge of the screen. A menu frees it, so
+its pointer shows to click there. SDL takes the capture back itself when the
+app has the focus again (SDLActivity's onWindowFocusChanged). */
 void platform_ui_pointer_set_active(BOOL active)
 {
+	BOOL changed;
+
 	pthread_mutex_lock(&input_lock);
-	if ((active != FALSE) != (input_state.ui_pointer != FALSE))
+	changed = (active != FALSE) != (input_state.ui_pointer != FALSE);
+	if (changed)
 	{
 		input_state.ui_pointer = active;
 		touch_input_menu_set_active(active != FALSE);
 	}
 	pthread_mutex_unlock(&input_lock);
+	if (changed)
+		platform_mouse_capture(!active && !input_state.mouse_released);
 }
 
 BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)

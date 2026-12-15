@@ -12,9 +12,11 @@ devices, for example the Pixel 9 Pro XL.
 
 The Android build uses the platform layer of the Linux build
 (`port/linux/src`). Refer to [port/linux/README.md](../linux/README.md).
-Physical mice use the same control bindings. During play, F12 toggles mouse
-capture; captured mode hides Android's pointer and uses relative movement for
-continuous aiming, while releasing capture restores normal pointer behavior.
+Physical mice use the same control bindings. While playing, the mouse is
+captured: Android's pointer hides and its relative movement aims without
+stopping at the edge of the screen. In the menus and the scores after a game
+the capture is released, so the pointer shows again. F12 releases or
+captures it by hand.
 
 ## Importing MCC packages
 
