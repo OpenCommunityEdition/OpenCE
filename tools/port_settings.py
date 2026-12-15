@@ -1482,7 +1482,9 @@ def title_backdrop(width: float) -> str:
     return "\n".join([
         '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="64" viewBox="0 0 512 64">',
         "  <defs>",
-        '    <filter id="soft" filterUnits="userSpaceOnUse" x="-60" y="-60" width="632" height="184">',
+        # Blurring this dark blue in 8-bit linear RGB leaves visible bands around the title.
+        '    <filter id="soft" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse" '
+        'x="-60" y="-60" width="632" height="184">',
         '      <feGaussianBlur stdDeviation="14.23 13.06"/>', "    </filter>",
         '    <mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="64">',
         '      <rect width="512" height="59" fill="#fff"/>', "    </mask>", "  </defs>",

@@ -76,12 +76,31 @@ static char const *const maps[] = { "levels\\test\\one\\one", "levels\\test\\two
 
 static struct bitmap_data { int unused; } panel_bitmap;
 static struct bitmap_data *menu_panel_bitmap(char const *name, short frame) { return &panel_bitmap; }
+/* The shared picture renderer draws a subrectangle of the Xbox atlas,
+the whole CE image, or the unknown frame if a preview is unavailable. */
+static struct bitmap_data picture_bitmap;
+static rectangle2d sampled;
+#define tag_loaded(group, name) 1
+#define mcc_menu_preview_index(tag, frame) ((frame) == MCC_MAPS_FIRST_DISPLAY_INDEX + 7 ? 7 : NONE)
+#define mcc_menu_preview_draw(index, box, clip, color, params) FALSE
+#define custom_edition_maps_campaign_level(frame) ((frame) == 0x3002 ? 2 : NONE)
+#define custom_edition_maps_picture(tag, frame) ((*(frame) == 0x4001 || *(frame) == 0x3002) ? &picture_bitmap : NULL)
+#define bitmap_group_get_bitmap_from_sequence(tag, sequence, frame) (&picture_bitmap)
+
 static rectangle2d connection;
 static rectangle2d arrows[6];
 static int arrow_count;
 static void draw_bitmap_in_rect(struct bitmap_data *bitmap, rectangle2d *box, rectangle2d *source,
 	void *clip, unsigned long color, void *parameters, boolean no_plasma)
 {
+	if (bitmap == &picture_bitmap)
+	{
+		if (source)
+			sampled = *source;
+		else
+			set_rectangle2d(&sampled, 0, 0, 0, 0);
+		return;
+	}
 	CHECK(arrow_count < 6, "too many chevrons");
 	arrows[arrow_count++] = *box;
 }
@@ -248,6 +267,16 @@ int main(int argc, char **argv)
 	}
 	else if (!strcmp(argv[1], "pictures"))
 	{
+		rectangle2d box = {440, 96, 580, 210};
+
+		menu_map_picture("custom_maps\\two", &box);
+		CHECK(sampled.x1 == 139 && sampled.y1 == 113, "black padding inside the placeholder border");
+		menu_map_picture("campaign", &box);
+		CHECK(sampled.x1 == 140 && sampled.y1 == 114, "campaign picture cropped");
+		menu_map_picture("custom_maps\\one", &box);
+		CHECK(!sampled.x1 && !sampled.y1, "CE picture cropped to the Xbox frame");
+		menu_map_picture("mcc_maps\\one", &box);
+		CHECK(sampled.x1 == 139 && sampled.y1 == 113, "missing MCC preview has a black edge");
 		CHECK(menu_map_display_index("two") == 1, "stock ballot name");
 		CHECK(menu_map_display_index("levels\\test\\one\\one") == 0, "full stock path");
 		CHECK(menu_map_display_index("campaign") == 0x3002, "campaign picture");

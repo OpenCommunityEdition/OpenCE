@@ -198,7 +198,7 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 	short width, middle;
 	real gap, x, y, scale, words;
 
-	if (!panel_text_begin(&saved, FALSE, MENU_BLUE))
+	if (!panel_text_begin(&saved, FALSE, highlighted ? 0xFFFFFFFFUL : MENU_BLUE))
 		return;
 	set_rectangle2d(&measure, 0, 0, 2048, 512);
 	rasterizer_unicode_string_ink_bounds(&measure, before, &prefix);
@@ -211,26 +211,28 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 	scale = MIN(1.0f, (bounds->x1 - bounds->x0 - width - gap) / MAX(1.0f, words));
 	x = (bounds->x0 + bounds->x1 - words * scale - width - gap) * 0.5f;
 	y = middle - 1.0f - (capitals.y0 + capitals.y1) * 0.5f * scale;
-	if (highlighted)
-	{
-		struct bitmap_data *highlight = menu_panel_bitmap("pc\\lobby\\highlight", 0);
-		rectangle2d box = *bounds;
-		short inset = MAX(0, (short)(x + 0.5f) - bounds->x0 - 12);
-
-		box.x0 += inset;
-		box.x1 -= inset;
-		if (highlight)
-			draw_bitmap_in_rect(highlight, &box, NULL, NULL, 0x604187CF, NULL, TRUE);
-	}
 	if (*before)
 	{
 		rasterizer_draw_unicode_string_scaled_offset(&measure, before, scale, x - prefix.x0 * scale, y);
 		x += (prefix.x1 - prefix.x0) * scale + 5;
 	}
 	set_rectangle2d(&icon, (short)(x + 0.5f), middle - 13, (short)(x + 0.5f) + width, middle + 13);
+	x += width + 5;
+	if (highlighted)
+	{
+		struct bitmap_data *glow = menu_panel_bitmap("pc\\lobby\\highlight", 0);
+		rectangle2d box;
+		short left = (short)(x + 0.5f);
+		short right = (short)(x + (suffix.x1 - suffix.x0) * scale + 0.5f);
+
+		/* Centre the fade on the label, leaving the control glyph clear. */
+		set_rectangle2d(&box, left - 12, middle - 18, right + 12, middle + 16);
+		if (glow)
+			draw_bitmap_in_rect(glow, &box, NULL, NULL, 0xCF66B9FF, NULL, TRUE);
+	}
 	if (!menu_button_glyph_legend(button, port, &icon))
 		menu_panel_text(&icon, button == 0 ? L"A" : L"X", TRUE, TRUE, 1.0f, 0xFFFFFFFFUL);
-	rasterizer_draw_unicode_string_scaled_offset(&measure, after, scale, x + width + 5 - suffix.x0 * scale, y);
+	rasterizer_draw_unicode_string_scaled_offset(&measure, after, scale, x - suffix.x0 * scale, y);
 	panel_text_end(&saved);
 }
 
@@ -292,14 +294,13 @@ static void vote_gametype(char const *name, boolean compact, wchar_t *text)
 	text[i] = 0;
 }
 
-/* Use the menu's own level-picture providers. The Xbox map and campaign
-frames occupy 140 by 114 texels. A CE map supplies the entire bitmap. */
+/* The multiplayer frames share 139 by 113 usable texels. The next
+column and row include black padding around the unknown picture. */
 static void menu_map_picture(char const *map_name, rectangle2d *bounds)
 {
 	long tag = tag_loaded(BITMAP_GROUP_TAG, "ui\\shell\\bitmaps\\mp_map_grafix");
 	short frame = menu_map_display_index(map_name);
 	short mcc = mcc_menu_preview_index(tag, frame);
-	boolean stretch = FALSE;
 	struct bitmap_data *bitmap = NULL;
 	rectangle2d source;
 
@@ -315,14 +316,19 @@ static void menu_map_picture(char const *map_name, rectangle2d *bounds)
 		short level = custom_edition_maps_campaign_level(frame);
 
 		bitmap = custom_edition_maps_picture(tag, &frame);
-		stretch = bitmap && level == NONE;
-		if (!bitmap)
-			bitmap = bitmap_group_get_bitmap_from_sequence(tag, 0, frame);
+		if (bitmap)
+		{
+			/* Campaign art has a fixed extent. CE pictures fill their bitmap. */
+			set_rectangle2d(&source, 0, 0, 140, 114);
+			draw_bitmap_in_rect(bitmap, bounds, level == NONE ? NULL : &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
+			return;
+		}
+		bitmap = bitmap_group_get_bitmap_from_sequence(tag, 0, frame);
 	}
 	if (!bitmap)
 		bitmap = bitmap_group_get_bitmap_from_sequence(tag, 0, 13);
-	set_rectangle2d(&source, 0, 0, 140, 114);
-	draw_bitmap_in_rect(bitmap, bounds, stretch ? NULL : &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
+	set_rectangle2d(&source, 0, 0, 139, 113);
+	draw_bitmap_in_rect(bitmap, bounds, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
 }
 
 void menu_map_thumbnail(char const *map_name, rectangle2d const *box)

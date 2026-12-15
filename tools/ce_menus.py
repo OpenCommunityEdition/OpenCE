@@ -686,7 +686,10 @@ def lobby_flag(art):
 
 def lobby_highlight(art):
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="152" height="34">\n'
-           '  <rect width="152" height="34" rx="16" fill="#ffffff"/>\n</svg>\n')
+           '  <defs><filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="152" height="34">\n'
+           '    <feGaussianBlur stdDeviation="5.5 4.2"/>\n'
+           '  </filter></defs>\n'
+           '  <rect x="16" y="13" width="120" height="8" rx="4" fill="#fff" filter="url(#glow)"/>\n</svg>\n')
     return art.port_picture("lobby/highlight", [(svg, 152, 34)])
 
 

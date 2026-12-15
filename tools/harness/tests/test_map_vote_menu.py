@@ -28,7 +28,7 @@ def ballot(fault=None):
                 "map_vote_begin", "map_vote_new", "map_vote_lobby_check",
                 "map_vote_open", "map_vote_update"]
     code = [function(menu, name) for name in handlers]
-    code.extend(function(vote, name) for name in ("vote_join_panels", "vote_label", "vote_arrows"))
+    code.extend(function(vote, name) for name in ("vote_join_panels", "vote_label", "vote_arrows", "menu_map_picture"))
     code.append(function(read("source/networking/network_game_manager.c"), "network_game_reset_for_next_round"))
     code = "\n".join(code)
     if fault:
