@@ -113,9 +113,9 @@ int main(int argc, char **argv)
 	network_game_client_advertised_versions->flags = HALO_PORT_ADVERTISED_IN_PROGRESS_FLAG;
 	if (!strcmp(test, "legacy"))
 	{
-		CHECK(!network_preview_update(ad, 0) && !writes, "44 host was queried");
+		CHECK(!network_preview_update(ad, 0, 0) && !writes, "44 host was queried");
 		network_game_client_advertised_versions->flags |= HALO_PORT_ADVERTISED_CAPABILITIES_FLAG;
-		CHECK(!network_preview_update(ad, 0) && !writes, "45 host was queried");
+		CHECK(!network_preview_update(ad, 0, 0) && !writes, "45 host was queried");
 		return 0;
 	}
 	network_game_client_advertised_versions->flags |= HALO_PORT_ADVERTISED_CAPABILITIES_FLAG |
@@ -126,13 +126,17 @@ int main(int argc, char **argv)
 		host.game.players[i].machine_index = i;
 		host.game.players[i].team_index = i % 2;
 	}
+	if (!strcmp(test, "columns"))
+		host.game.players[0].team_index = 1;
+	if (!strcmp(test, "paging"))
+		ad->has_teams = host.game.variant.universal_variant.teams = FALSE;
 	if (!strcmp(test, "campaign"))
 	{
 		ad->engine_type = host.game.variant.game_engine_index = 0;
 		host.game.difficulty = 3;
 		host.game.variant_options.friendly_fire = 1;
 	}
-	CHECK(!network_preview_update(ad, 0) && writes == 1, "first request");
+	CHECK(!network_preview_update(ad, 0, 0) && writes == 1, "first request");
 	if (!strcmp(test, "malformed"))
 	{
 		memcpy(&bad, packet, sizeof(bad));
@@ -160,13 +164,38 @@ int main(int argc, char **argv)
 		bad.total = 129;
 		network_preview_receive(&client, &from_server, &bad, sizeof(bad));
 		bad.total = 128;
+		bad.rows[0].blue = 1;
+		network_preview_receive(&client, &from_server, &bad, sizeof(bad));
+		bad.rows[0].blue = 0;
 		bad.rows[0].name[11] = 'x';
 		network_preview_receive(&client, &from_server, &bad, sizeof(bad));
-		CHECK(!network_preview_update(ad, 0) && writes == 2, "accepted invalid reply");
+		CHECK(!network_preview_update(ad, 0, 0) && writes == 2, "accepted invalid reply");
 	}
 	receive();
-	page = network_preview_update(ad, 0);
-	CHECK(page && page->count == 8 && page->game.player_count == 128, "bad first page");
+	page = network_preview_update(ad, 0, 0);
+	CHECK(page && page->loaded[0] && page->game.player_count == 128, "bad first page");
+	if (!strcmp(test, "columns"))
+	{
+		CHECK(page->red == 63, "uneven teams");
+		for (i = 0; i < 2; i++)
+		{
+			now += 250;
+			network_preview_update(ad, 0, 8);
+			respond();
+			receive();
+		}
+		CHECK(page->game.players[0].name[0] == 'C', "red column replaced");
+		CHECK(page->game.players[71].name[0] == 'P' && page->game.players[78].name[0] == 'D',
+			"blue column straddles two pages");
+		host.game.players[0].team_index = 0;
+		now += 1100;
+		network_preview_update(ad, 0, 8);
+		respond();
+		receive();
+		CHECK(page->red == 64 && !page->loaded[8] && !page->game.players[71].name[0], "stale indices after team change");
+		network_game_client_advertised_versions->flags = HALO_PORT_ADVERTISED_IN_PROGRESS_FLAG;
+		CHECK(!network_preview_update(ad, 0, 0) && !page->loaded[0], "cached roster on legacy fallback");
+	}
 	if (!strcmp(test, "teams"))
 	{
 		CHECK(page->red == 64 && page->host == 0 && page->ping[0] == 0, "host or teams");
@@ -179,34 +208,34 @@ int main(int argc, char **argv)
 	if (!strcmp(test, "expired"))
 	{
 		now = 3001;
-		CHECK(!network_preview_update(ad, 0), "stale data");
+		CHECK(!network_preview_update(ad, 0, 0), "stale data");
 		respond();
 		ad->nonce[0]++;
-		CHECK(!network_preview_update(ad, 0), "new host");
+		CHECK(!network_preview_update(ad, 0, 0), "new host");
 		receive();
-		CHECK(!network_preview_update(ad, 0), "reply for previous game");
+		CHECK(!network_preview_update(ad, 0, 0), "reply for previous game");
 	}
 	if (!strcmp(test, "paging"))
 	{
 		now = 250;
-		network_preview_update(ad, 120);
+		network_preview_update(ad, 120, 0);
 		respond();
 		receive();
-		page = network_preview_update(ad, 120);
-		CHECK(page && page->first == 120 && page->count == 8 && page->host == NONE &&
-			page->game.players[7].team_index == 1, "last page");
+		page = network_preview_update(ad, 120, 0);
+		CHECK(page && page->loaded[15] && page->host == 0 &&
+			page->game.players[127].name[0] == 'A' + 127 % 26, "last page");
 		for (i = 8; i < 128; i++)
 			host.game.players[i].machine_index = NONE;
 		now += 1000;
-		network_preview_update(ad, 120);
+		network_preview_update(ad, 120, 0);
 		respond();
 		receive();
 		now += 250;
-		network_preview_update(ad, 120);
+		network_preview_update(ad, 120, 0);
 		respond();
 		receive();
-		page = network_preview_update(ad, 120);
-		CHECK(page && !page->first && page->game.player_count == 8, "lost final page");
+		page = network_preview_update(ad, 120, 0);
+		CHECK(page && page->loaded[0] && !page->loaded[15] && page->game.player_count == 8, "lost final page");
 	}
 	return 0;
 }

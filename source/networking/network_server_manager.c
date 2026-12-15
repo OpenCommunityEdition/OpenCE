@@ -489,12 +489,7 @@ symbols in this file:
 #include "mcc_cache.h" /* port: identify the map before publishing its title */
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 
-/* port: internet play's Discord presence (port/linux/src/p2p.c), and the
-server browser's listing of a public game (p2p_lobby.c) */
-unsigned int network_version_advertised(int mcc);
-void p2p_set_game_player_counts(int count, int maximum);
-void p2p_set_game_listing(const char *name, const char *map, const char *gametype, int engine_type, int kind,
-	int open, int in_progress, int has_teams, unsigned int version);
+#include "../src/p2p.h" /* port: port/linux/src/p2p_lobby.c */
 
 /* ---------- constants */
 
@@ -705,6 +700,8 @@ struct network_game_server
 	and drops any other that arrives meanwhile) */
 	struct network_player waiting_players[MAXIMUM_NETWORK_PLAYER_COUNT];
 	long waiting_player_count;
+	/* port: real clients can use the same machine indices in a network game */
+	boolean bot_players[MAXIMUM_NETWORK_PLAYER_COUNT];
 };
 
 /* the layout follows the session limits (port/linux/include/halo_port_limits.h) */
@@ -849,12 +846,6 @@ void network_afk_machine_joined(long machine_index);
 boolean network_votekick_kept_out(unsigned long address, char const *hardware_id);
 /* port/linux/game/network_voice.c's (voice chat: each machine's key) */
 void network_voice_machine_joined(long machine_index);
-/* port/linux/src/p2p.c's */
-enum
-{
-	P2P_HARDWARE_ID_SIZE = 33,
-};
-void p2p_hardware_id_sanitize(char *destination, int size, const char *source);
 /* console.c's */
 void console_warning(const char *format, ...);
 
@@ -977,6 +968,11 @@ void network_game_server_player_presence(
 	struct network_game_server *server = global_network_game_server_get();
 	char name[NETWORK_GAME_SERVER_NAME_TEXT_SIZE];
 	char notice[64];
+
+	/* port: release the slot even when the lobby suppresses leave notices */
+	if (!joined && server && game == &server->game &&
+		VALID_INDEX((long)player->player_list_index, MAXIMUM_NETWORK_PLAYER_COUNT))
+		server->bot_players[(long)player->player_list_index] = FALSE;
 
 	if (!server || game != &server->game || server->state != _network_game_server_state_ingame ||
 		network_game_is_splitscreen_local() || !VALID_INDEX((long)player->machine_index, MAXIMUM_NETWORK_MACHINE_COUNT) ||
@@ -1582,7 +1578,7 @@ void network_game_server_dispose(
 		network_game_server_memory_do_not_use_directly_in_use);
 	network_game_server_memory_do_not_use_directly_in_use = FALSE;
 
-	p2p_set_game_player_counts(0, 0);
+	p2p_set_game_player_counts(0, 0, -1); /* port: stop reporting this host's population */
 	network_event("network server disposed");
 
 	return;
@@ -1696,6 +1692,8 @@ static void network_game_server_list(
 	char gametype[NUMBEROF(game->variant.human_readable_game_description) + 1];
 	/* port: MCC metadata supplies only the browser's 32-character display label. */
 	char map_title[33];
+	/* port: two map formats can publish the same title */
+	int map_format = network_lobby_map_format(game->map.name);
 	char const *map_label = tag_name_strip_path(game->map.name);
 	wchar_t const *mcc_title = mcc_server_map_title(game->map.name);
 	boolean in_progress = state != _network_game_server_state_pregame || network_game_server_game_is_loading(server);
@@ -1722,7 +1720,7 @@ static void network_game_server_list(
 	}
 	/* (the scenario's name, not its path, when no MCC title is available) */
 	/* port: (and its OpenCE gametype's kind: port/linux/game/game_modes.c) */
-	p2p_set_game_listing(name, map_label, gametype, game->variant.game_engine_index,
+	p2p_set_game_listing(name, map_label, map_format, gametype, game->variant.game_engine_index,
 		game_modes_kind(&game->variant, &game->variant_options), open, in_progress,
 		game->variant.universal_variant.teams, network_game_server_advertised_version(server));
 }
@@ -1760,7 +1758,7 @@ static void network_game_server_port_bots(
 
 		if (!network_player_is_valid(player))
 			continue;
-		if (bots_machine_is_bot(player->machine_index))
+		if (server->bot_players[slot] && bots_machine_is_bot(player->machine_index))
 			slot_of_bot[player->machine_index - BOTS_FIRST_MACHINE] = slot;
 		else if (VALID_INDEX(player->team_index, NUMBER_OF_MULTIPLAYER_TEAMS))
 		{
@@ -1811,6 +1809,7 @@ static void network_game_server_port_bots(
 			joining.player_list_index = NONE;
 			if (!network_game_add_player(&server->game, &joining))
 				break;
+			server->bot_players[(long)joining.player_list_index] = TRUE;
 			network_event("bots: bot %ld joined the lobby (team %ld)", bot_index + 1, team_index);
 			changed = TRUE;
 		}
@@ -1823,6 +1822,27 @@ static void network_game_server_port_bots(
 	}
 	if (changed && !network_game_server_send_game_data_pregame(server))
 		network_event("network_game_server_port_bots() failed to send updated game settings to clients");
+}
+
+/* port: the browser counts each local controller and only the bots
+admitted to the roster, which can be fewer than the host requested */
+static void network_game_server_report_population(
+	struct network_game_server *server)
+{
+	long slot;
+	int humans = 0;
+	int bots = 0;
+
+	for (slot = 0; slot < MAXIMUM_NETWORK_PLAYER_COUNT; slot++)
+	{
+		if (!network_player_is_valid(&server->game.players[slot]))
+			continue;
+		if (server->bot_players[slot])
+			bots++;
+		else
+			humans++;
+	}
+	p2p_set_game_player_counts(humans, server->game.maximum_players, bots);
 }
 
 boolean network_game_server_idle(
@@ -1844,9 +1864,7 @@ boolean network_game_server_idle(
 	mcc_ui_network_update_map(server); /* port: apply pending MCC selection after local admission */
 	/* port: the bots of a local game (port/linux/game/bots.c) */
 	network_game_server_port_bots(server);
-	/* (what Discord shows of a game hosted for internet play, and the
-	server browser's listing) */
-	p2p_set_game_player_counts(server->game.player_count, server->game.maximum_players);
+	network_game_server_report_population(server);
 	network_game_server_list(server);
 
 	if (network_game_server_game_is_valid(server))

@@ -26,8 +26,10 @@ struct network_game { struct { char name[128]; } map; struct network_player play
 struct widget_instance { short row; };
 static struct network_player *lobby_players[128];
 static short lobby_player_count;
-static struct { short lobby_first; } multiplayer;
-static short focused_row(struct widget_instance *list) { return list->row; }
+#include "pages.h"
+static struct { struct lobby_pages lobby_pages; } multiplayer;
+static short network_game_client_get_local_machine_index(void) { return 126; }
+static short lobby_focused_row(struct widget_instance *list) { return list->row; }
 static void focus_row(struct widget_instance *list, short row) { list->row = row; }
 static boolean network_player_is_valid(struct network_player *player) { return player->machine_index != NONE; }
 struct bitmap_data { int unused; };
@@ -35,7 +37,7 @@ struct bitmap_data { int unused; };
 static rectangle2d expected, preview;
 static int credit_left, credit_right;
 static wchar_t status[64];
-static int arrows, speaker, flag, texts, publisher, title, last;
+static int highlights, speaker, flag, texts, publisher, title, last;
 
 static void set_rectangle2d(rectangle2d *r, short x, short y, short right, short bottom)
 {
@@ -59,6 +61,8 @@ static void aligned(rectangle2d const *r)
 static short menu_panel_text(rectangle2d const *r, wchar_t const *s, boolean big, boolean center, real scale, pixel32 color)
 {
 	aligned(r);
+	if (big)
+		CHECK(r->x0 == expected.x0 + 10, "player name inset");
 	texts++;
 	return 24;
 }
@@ -66,13 +70,8 @@ static short menu_panel_text(rectangle2d const *r, wchar_t const *s, boolean big
 static void draw_gradient_quad(rectangle2d const *r, pixel32 a, pixel32 b, boolean vertical)
 {
 	CHECK(!memcmp(r, &expected, sizeof(*r)), "highlight differs from hit target");
-}
-
-static void lobby_arrow(rectangle2d r, boolean right, pixel32 color)
-{
-	aligned(&r);
-	CHECK(r.x0 == expected.x0 + 5 + arrows * 6, "chevron spacing");
-	arrows++;
+	if (vertical)
+		highlights++;
 }
 
 static void network_voice_draw_icon(rectangle2d const *r, boolean muted, real alpha)
@@ -99,7 +98,25 @@ static boolean network_voice_machine_muted(short machine) { return FALSE; }
 static boolean network_voice_machine_speaking(short machine) { return TRUE; }
 static long network_lobby_ping(short machine) { return 123; }
 static void lobby_fill(rectangle2d const *s, short x, short y, short right, short bottom, pixel32 color) {}
-static void menu_map_thumbnail(char const *name, rectangle2d *r) { preview = *r; last = r->y1; }
+#define MENU_THUMBNAIL_PREVIEW 0
+#define MENU_THUMBNAIL_BORDERED 1
+static boolean original;
+static boolean menu_original_thumbnails(void) { return original; }
+#define menu_panel_fade(color, elapsed, duration) (color)
+static void menu_map_thumbnail(char const *name, rectangle2d const *r, short style, short top, short bottom)
+{
+	CHECK(!top && !bottom, "ballot connection in lobby");
+	preview = *r;
+	if (original)
+	{
+		CHECK(style == MENU_THUMBNAIL_BORDERED && r->x0 >= 440 && r->y0 >= 94, "missing inset");
+		last = r->y1;
+		return;
+	}
+	CHECK(style == MENU_THUMBNAIL_PREVIEW, "missing preview fade");
+	CHECK(r->x0 == 402 && r->x1 == 618 && r->y0 == 85 && r->y1 == 261, "preview misses panel");
+	last = r->y0 + (r->y1 - r->y0) * 35 / 100;
+}
 static short menu_panel_width(wchar_t const *s, boolean big, real scale) { return (short)(wcslen(s) * 9); }
 
 static void lobby_text(rectangle2d const *s, short left, short right, short middle, wchar_t const *line,
@@ -120,7 +137,7 @@ static void lobby_text(rectangle2d const *s, short left, short right, short midd
 		publisher++;
 		return;
 	}
-	CHECK(middle - 7 > last, "title, preview or publisher overlap");
+	CHECK(middle - 7 > last, "text overlaps or precedes fade");
 	last = middle + 7;
 	if (!wcscmp(line, L"PUBLISHER:"))
 	{
@@ -132,6 +149,14 @@ static void lobby_text(rectangle2d const *s, short left, short right, short midd
 		CHECK(centered && left + right == 1020, "off-centre match details");
 		title++;
 	}
+}
+
+static int network_lobby_map_format(char const *level) { return 1; }
+static int glyphs;
+static void menu_panel_map_glyph(rectangle2d box, int format, pixel32 color, boolean thumbnail)
+{
+	CHECK(thumbnail && !memcmp(&box, &preview, sizeof(box)), "glyph not anchored to lobby thumbnail");
+	glyphs++;
 }
 
 #include "layout.h"
@@ -152,9 +177,12 @@ static void player_order(struct network_game *game)
 		CHECK(lobby_players[i]->machine_index == 2 * (i % 64) + i / 64, "team or slot order");
 	game->players[4].team_index = 1;
 	lobby_refresh_players(&list, game, TRUE);
-	CHECK(list.row >= 0 && list.row < LOBBY_ROWS, "lost focus");
-	CHECK(lobby_players[multiplayer.lobby_first + list.row] == &game->players[4], "followed the wrong player");
+	CHECK(list.row == LOBBY_ROWS + 2, "lost focus when selected player moved to Blue");
 	CHECK(lobby_players[65] == &game->players[4], "did not move into blue");
+	list.row = NONE;
+	game->players[126].team_index = 1;
+	lobby_refresh_players(&list, game, TRUE);
+	CHECK(multiplayer.lobby_pages.first[1] == 64 && list.row == LOBBY_ROWS, "lost local player after Switch Team");
 	game->players[3].machine_index = NONE;
 	lobby_refresh_players(&list, game, FALSE);
 	CHECK(lobby_player_count == 127, "retained a departed player");
@@ -202,29 +230,31 @@ int main(int argc, char **argv)
 	if (!strcmp(argv[1], "roster"))
 	{
 		view.players = players;
-		view.first = 128 - NUMBEROF(rows);
+		view.pages.first[0] = view.pages.first[1] = 56;
+		view.pages.count[0] = view.pages.count[1] = 64;
 		for (i = 0; i < NUMBEROF(rows); i++)
 		{
-			players[view.first + i] = &player;
-			arrows = speaker = texts = flag = 0;
+			players[56 + i % LOBBY_ROWS + (i / LOBBY_ROWS) * 64] = &player;
+			highlights = speaker = texts = flag = 0;
 			expected = rows[i];
 			view.focused = i;
 			lobby_row(&screen, &view, i, TRUE);
-			CHECK(arrows == 3 && speaker == 1 && flag == 1 && texts == 5, "missing row content");
+			CHECK(highlights == 1 && speaker == 1 && !flag && texts == 4, "missing row content");
 		}
 		return 0;
 	}
 	if (!strcmp(argv[1], "page"))
 	{
-		view.first = 120;
+		view.pages.first[0] = 120;
 		view.focused = view.local_machine = NONE;
-		view.host_machine = 7;
+		view.host_machine = 127;
 		view.preview = &page;
-		page.game.players[7].machine_index = 7;
+		page.game.players[127].machine_index = 127;
 		expected = rows[7];
+		expected.x1 = 385;
 		lobby_row(&screen, &view, 7, FALSE);
-		CHECK(!arrows && !speaker && !flag && texts == 3, "read-only host row");
-		page.speaking[7] = TRUE;
+		CHECK(!highlights && !speaker && !flag && texts == 3, "read-only host row");
+		page.speaking[127] = TRUE;
 		lobby_row(&screen, &view, 7, FALSE);
 		CHECK(speaker == 1, "preview voice");
 		return 0;
@@ -239,13 +269,16 @@ int main(int argc, char **argv)
 	view.cooperative = view.summary || view.preview || !strcmp(argv[1], "campaign");
 	view.map_name = L"THE SILENT CARTOGRAPHER: EVOLVED";
 	view.publisher = L"Sage";
-	for (i = 0; i < 2; i++)
+	for (i = 0; i < 4; i++)
 	{
-		publisher = title = 0;
-		view.mcc = i;
+		publisher = title = glyphs = 0;
+		original = i >= 2;
+		view.mcc = i % 2;
 		lobby_map(&screen, &view, !strcmp(argv[1], "team"));
-		CHECK(preview.x0 + preview.x1 == 1020, "preview off centre");
-		CHECK(publisher == i && title == 1 + ((i || view.preview || view.summary) && view.cooperative) +
+		CHECK(preview.x0 + preview.x1 == 1020 && glyphs == 1, "preview off centre or missing glyph");
+		if (original && !view.mcc && !view.preview)
+			CHECK(preview.x1 - preview.x0 == 140 && preview.y1 - preview.y0 == 114, "wrong original proportions");
+		CHECK(publisher == view.mcc && title == 1 + ((view.mcc || view.preview || view.summary) && view.cooperative) +
 			(view.summary != NULL), "unexpected publisher or title");
 		if (view.summary)
 		{
@@ -253,7 +286,7 @@ int main(int argc, char **argv)
 			continue;
 		}
 		/* (the larger free-for-all picture pushes the mode down) */
-		CHECK(last < (!i ? 238 : !strcmp(argv[1], "ffa") ? 289 : 255), "overlaps mode");
+		CHECK(last < (!view.mcc ? 238 : !strcmp(argv[1], "ffa") ? 289 : 255), "overlaps mode");
 	}
 	return 0;
 }

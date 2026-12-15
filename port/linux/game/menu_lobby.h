@@ -10,6 +10,34 @@ The PC pregame screen's roster and match panel.
 #include "math/integer_math.h"
 
 #define LOBBY_ROWS 8
+#define BROWSER_ROWS 15
+#define BROWSER_STAR_WIDTH 22
+
+struct browser_row
+{
+	wchar_t name[64], map[64], ping[32];
+	wchar_t const *mode;
+	short players, maximum, bots;
+	unsigned char map_format;
+	boolean grey, marked, locked, dedicated, favourite;
+};
+
+struct browser_view
+{
+	struct browser_row rows[BROWSER_ROWS];
+	short count, first, selected, hovered, focused, margin;
+	short games_reporting_bots;
+	short sorted, header_focus, nav_focus;
+	boolean ascending;
+	long players, bots;
+	char const *map;
+	wchar_t const *source, *mode, *status;
+	wchar_t notice[128], reason[128];
+};
+
+short menu_browser_row_top(short index);
+short menu_browser_edge(short column, short margin);
+void menu_browser_draw(rectangle2d const *screen, struct browser_view const *view);
 
 struct network_game;
 struct network_player;
@@ -24,6 +52,12 @@ struct lobby_summary
 	short maximum, machines;
 };
 
+struct lobby_pages
+{
+	short first[2], count[2];
+	boolean teams;
+};
+
 struct lobby_view
 {
 	struct network_game const *game;
@@ -32,11 +66,13 @@ struct lobby_view
 	wchar_t const *profiles;
 	boolean open;
 	struct network_player **players;
-	short count, first, focused;
+	struct lobby_pages pages;
+	short count, focused;
 	short local_machine, host_machine, local_players;
 	short seconds;
 	boolean host, dedicated, cooperative, mcc, voting, action_focused;
-	boolean previous_focused, next_focused;
+	short page_focus;
+	unsigned long elapsed;
 	wchar_t const *map_name;
 	wchar_t const *publisher;
 	wchar_t const *difficulty;

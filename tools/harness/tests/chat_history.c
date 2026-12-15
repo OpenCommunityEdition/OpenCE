@@ -18,7 +18,6 @@ character per row so the letters tell us exactly which rows were drawn.
 #define csmemset memset
 #define csstrncpy strncpy
 #define pc_menu_tag(tag) ((tag) == 1)
-#define preview_page(direction) CHECK(FALSE, "paged a pre-join roster from chat")
 #define config_changes() 0
 #define chat_in_lobby() TRUE
 #define chat_shown() TRUE
@@ -52,6 +51,7 @@ static struct widget_instance
 	long definition_tag_index;
 	struct widget_instance *focused_child, *parent;
 	short type;
+	boolean visible;
 	struct { struct { void *list_items; short number_of_items; } list; } parameters;
 } screen = { "lobby_screen", NONE, 1, NULL };
 static struct
@@ -59,9 +59,16 @@ static struct
 	boolean initialized, initialization_thread;
 	struct widget_instance *active_widgets[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
 } widget_globals = { TRUE, FALSE, { &screen } };
+static struct
+{
+	short first, chosen, count;
+	struct { short margin; } view;
+} lobby_browser;
+static short browser_focus = NONE;
+#define named(menu, name, index) ((menu)->focused_child)
+#define lobby_browser_focus_row(list, row) (browser_focus = (row))
 static struct chat_line chat_lines[CHAT_MAXIMUM_LINES];
-static struct { short lobby_first; } multiplayer;
-static short lobby_player_count;
+static struct { struct lobby_pages lobby_pages, preview_pages; } multiplayer;
 static short chat_line_count, chat_newest_line, chat_scroll;
 static unsigned long now;
 static unsigned long system_milliseconds(void) { return now; }
@@ -72,7 +79,7 @@ static boolean hosting = TRUE;
 
 static void draw_quad(rectangle2d const *thumb, unsigned long color)
 {
-	CHECK(thumb->x0 >= 365 && thumb->x1 < 376, "indicator overlaps buttons or chat");
+	CHECK(thumb->x0 >= 349 && thumb->x1 < 360, "indicator overlaps buttons or chat");
 	CHECK(thumb->y0 >= 410 && thumb->y1 <= 476 && thumb->y1 > thumb->y0, "indicator outside footer");
 	indicator = TRUE;
 }
@@ -98,7 +105,7 @@ static void show(boolean lobby, boolean typing, char const *expected)
 	strcpy(page, "....");
 	chat_draw_lines(0, window, 40, NONE, typing, lobby, FALSE, 0, 16, 40, CHAT_LINES_SHOWN_SCREEN, 1.0f, 10);
 	indicator = FALSE;
-	chat_history_draw_scrollbar(365);
+	chat_history_draw_scrollbar(349);
 	CHECK(!strcmp(page, expected), "expected %s, drew %s", expected, page);
 }
 
@@ -171,21 +178,39 @@ int main(int argc, char **argv)
 		CHECK(!network_chat_lobby_scroll(20, 410, 1), "other screen");
 		CHECK(chat_history.steps == 3, "expected one step each over host, client and ballot chat");
 	}
+	else CASE("browser")
+	{
+		struct widget_instance list = { "join_game_items_list", NONE, 1, NULL };
+
+		screen.name = "server_browser_screen";
+		screen.focused_child = &list;
+		list.visible = TRUE;
+		lobby_browser.view.margin = 20;
+		lobby_browser.count = BROWSER_ROWS + 2;
+		CHECK(!pc_menu_lobby_scroll(&screen, 19, 100, -1), "scrolled outside the list");
+		CHECK(!pc_menu_lobby_scroll(&screen, 200, 371, -1), "scrolled through the footer");
+		CHECK(pc_menu_lobby_scroll(&screen, 20, 65, -20), "scroll to the last page");
+		CHECK(lobby_browser.first == BROWSER_ROWS && browser_focus == 1, "last row on a short page");
+		CHECK(pc_menu_lobby_scroll(&screen, 619, 370, 20) && !browser_focus && !lobby_browser.first,
+			"scroll back to the first game");
+		screen.definition_tag_index = 2;
+		CHECK(!pc_menu_lobby_scroll(&screen, 20, 65, -1), "scrolled through a map's own menu");
+	}
 	else CASE("roster")
 	{
-		lobby_player_count = 128;
+		multiplayer.lobby_pages.count[0] = 128;
 		CHECK(!pc_menu_lobby_scroll(&screen, 125, 458, -1), "scrolled roster through chat");
 		CHECK(!pc_menu_lobby_scroll(&screen, 411, 345, -1), "scrolled through Switch Team");
 		CHECK(pc_menu_lobby_scroll(&screen, 20, 83, -2), "roster");
-		CHECK(multiplayer.lobby_first == 2, "lost wheel steps");
+		CHECK(multiplayer.lobby_pages.first[0] == 2, "lost wheel steps");
 		CHECK(pc_menu_lobby_scroll(&screen, 386, 395, -127), "roster bottom");
-		CHECK(multiplayer.lobby_first == 120, "scrolled beyond player 128");
+		CHECK(multiplayer.lobby_pages.first[0] == 120, "scrolled beyond player 128");
 		screen.name = "map_vote_screen";
 		CHECK(!pc_menu_lobby_scroll(&screen, 25, 140, 1), "scrolled through ballot");
 		screen.name = "lobby_screen";
 		CHECK(pc_menu_lobby_scroll(&screen, 25, 140, 127), "roster top");
-		CHECK(!multiplayer.lobby_first, "scrolled past top");
-		lobby_player_count = LOBBY_ROWS;
+		CHECK(!multiplayer.lobby_pages.first[0], "scrolled past top");
+		multiplayer.lobby_pages.count[0] = LOBBY_ROWS;
 		CHECK(!pc_menu_lobby_scroll(&screen, 25, 140, 1), "intercepted short list");
 	}
 	else CASE("nested")
@@ -201,10 +226,19 @@ int main(int argc, char **argv)
 		button.parent = &bar;
 		CHECK(!ui_mouse_widget_is_item(&bar), "click between buttons would activate one");
 		CHECK(ui_mouse_widget_is_item(&button), "Setup no longer clickable");
+		list.name = "preview_list";
+		bar.name = "preview_button_bar";
+		button.name = "preview_button_join";
+		CHECK(!ui_mouse_widget_is_item(&bar), "empty preview footer could join the game");
+		CHECK(ui_mouse_widget_is_item(&button), "Join Game no longer clickable");
+		bar.name = "lobby_pages";
+		button.name = "lobby_next";
+		CHECK(!ui_mouse_widget_is_item(&bar), "page number could turn the page");
+		CHECK(ui_mouse_widget_is_item(&button), "next page no longer clickable");
 		bar.definition_tag_index = 2;
 		CHECK(ui_mouse_widget_is_item(&bar), "changed a map's own widget");
-		CHECK(network_chat_lobby_scroll(368, 479, 1), "nested focus lost chat");
-		CHECK(!network_chat_lobby_scroll(369, 479, 1), "past right edge");
+		CHECK(network_chat_lobby_scroll(352, 479, 1), "nested focus lost chat");
+		CHECK(!network_chat_lobby_scroll(353, 479, 1), "past right edge");
 		CHECK(!network_chat_lobby_scroll(20, 480, 1), "past bottom");
 		widget_globals.active_widgets[0] = &setup;
 		widget_globals.active_widgets[1] = &screen;

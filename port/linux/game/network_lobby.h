@@ -7,9 +7,12 @@ The lobby's machine round trips and the host's co-op settings.
 #ifndef __NETWORK_LOBBY_H
 #define __NETWORK_LOBBY_H
 
+/* the map family the host loads, before its name is shortened for display */
+int network_lobby_map_format(char const *level);
+
 /* milliseconds, NONE until measured */
 long network_lobby_ping(short machine_index);
-/* FALSE when the host has not told us. Both zero for no extra enemies. */
+/* false until the host reports its settings, both zero for no extra enemies */
 boolean network_lobby_enemies(short *percent, short *multiplier);
 
 void network_lobby_reset(void);

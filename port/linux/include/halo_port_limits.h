@@ -78,7 +78,8 @@ riding choice has its own message: port/linux/NETCODE.md).
 Version 44: MCC package offers are automatic under Map Sharing, and a joiner
 may satisfy omitted base resources with its own validated local files.
 Version 45: hosts announce support for optional features in the join.
-Version 46: optional roster previews, lobby status and ballot level names. */
+Version 46: optional roster previews, lobby status, ballot level names
+and separate bot counts in signed browser listings. */
 #define HALO_PORT_NETWORK_VERSION 46
 /* The oldest network version this build plays with. A version raised for a
 change that machines of the version before it still play with (what they

@@ -6453,7 +6453,11 @@ static boolean widget_instance_is_lobby_bar(
 	struct widget_instance *widget)
 {
 	return widget->type == _ui_widget_type_column_list && widget->parent && widget->parent->name &&
-		!strcmp(widget->parent->name, "lobby_list") && pc_menu_tag(widget->definition_tag_index);
+		(!strcmp(widget->parent->name, "lobby_list") || !strcmp(widget->parent->name, "preview_list") ||
+		 /* port: the internet browser has horizontal controls above and below its rows */
+		 (!strcmp(widget->parent->name, "join_game_items_list") && widget->parent->parent &&
+		  widget->parent->parent->name && !strcmp(widget->parent->parent->name, "server_browser_screen"))) &&
+		pc_menu_tag(widget->definition_tag_index);
 }
 
 /* whether the d-pad moves the focus to a widget: an item of a column list,
@@ -7282,7 +7286,7 @@ short ui_widget_lobby_chat_right(void)
 		return 0;
 	if (!strcmp(screen->name, "lobby_screen"))
 		/* port: clear the client's three buttons or the host's two columns */
-		return global_network_game_server_get() ? 365 : 231;
+		return global_network_game_server_get() ? 349 : 231;
 	if (!strcmp(screen->name, "map_vote_screen"))
 		return 472;
 	return 0;
@@ -7646,6 +7650,12 @@ static void ui_widgets_process_mouse(
 					if (pc_menu_gametype_scroll_row(target->widget))
 					{
 						pc_menu_gametype_scroll_click(target->widget);
+						break;
+					}
+					/* port: a click on the star must never send Join Game */
+					if (pc_menu_browser_star_click(target->widget, ui_mouse_click_x))
+					{
+						ui_mouse_give_focus(target->widget);
 						break;
 					}
 					/* (a selection list's row: chosen by a click, used by

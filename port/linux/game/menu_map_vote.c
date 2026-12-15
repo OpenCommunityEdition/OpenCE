@@ -10,6 +10,8 @@ The dedicated server ballot. The list owns focus and click targets
 #include "cutscene/cinematics.h"
 #include "menu_button_glyphs.h"
 #include "network_map_vote.h"
+#include "network_lobby.h"
+#include "../src/p2p.h"
 #include "custom_edition_maps.h"
 #include "mcc_menu_preview.h"
 #include "bitmaps/bitmap_group.h"
@@ -20,8 +22,10 @@ The dedicated server ballot. The list owns focus and click targets
 #include "text/draw_string.h"
 #include "text/unicode.h"
 
+#include <math.h>
 #include <string.h>
 
+char const *config_string(char const *name);
 void menus_map_display_name(char const *map_name, wchar_t *text, short size);
 
 #define MENU_BLUE 0xFF2896FFUL
@@ -132,8 +136,8 @@ short menu_panel_width(wchar_t const *text, boolean large, real scale)
 	return (short)((ink.x1 - ink.x0) * scale + 0.5f);
 }
 
-static short panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, boolean centered,
-	real scale, pixel32 color, boolean server)
+static short panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, short alignment,
+	real scale, pixel32 color, boolean align_capitals)
 {
 	struct panel_text_state saved;
 	rectangle2d measure;
@@ -165,10 +169,20 @@ static short panel_text(rectangle2d const *bounds, wchar_t const *text, boolean 
 		scale = MIN(scale, width / (ink.x1 - ink.x0));
 		scale = MIN(scale, height / (ink.y1 - ink.y0));
 		x = bounds->x0 - ink.x0 * scale;
-		if (centered)
+		if (alignment == MENU_PANEL_CENTER)
 			x += (width - (ink.x1 - ink.x0) * scale) * 0.5f;
-		y = (bounds->y0 + bounds->y1 - (ink.y0 + ink.y1) * scale) * 0.5f;
-		if (server)
+		if (align_capitals)
+		{
+			real_rectangle2d capitals;
+
+			/* (descenders and the slash in a player count extend below the baseline) */
+			rasterizer_unicode_string_ink_bounds(&measure, L"H", &capitals);
+			y = (bounds->y0 + bounds->y1 - (capitals.y0 + capitals.y1) * scale) * 0.5f;
+			y = PIN(y, bounds->y0 - ink.y0 * scale, bounds->y1 - ink.y1 * scale);
+		}
+		else
+			y = (bounds->y0 + bounds->y1 - (ink.y0 + ink.y1) * scale) * 0.5f;
+		if (alignment == MENU_PANEL_RIGHT)
 			x = bounds->x1 - ink.x1 * scale;
 		rasterizer_draw_unicode_string_scaled_offset(&measure, line, scale, x, y);
 		drawn = (short)((ink.x1 - ink.x0) * scale + 0.5f);
@@ -180,12 +194,18 @@ static short panel_text(rectangle2d const *bounds, wchar_t const *text, boolean 
 short menu_panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, boolean centered,
 	real scale, pixel32 color)
 {
-	return panel_text(bounds, text, large, centered, scale, color, FALSE);
+	return panel_text(bounds, text, large, centered ? MENU_PANEL_CENTER : MENU_PANEL_LEFT, scale, color, FALSE);
 }
 
 void menu_panel_server_text(rectangle2d const *bounds, wchar_t const *text, boolean large, real scale, pixel32 color)
 {
-	panel_text(bounds, text, large, FALSE, scale, color, TRUE);
+	panel_text(bounds, text, large, MENU_PANEL_RIGHT, scale, color, FALSE);
+}
+
+void menu_panel_label(rectangle2d const *bounds, wchar_t const *text, boolean large, short alignment,
+	real scale, pixel32 color)
+{
+	panel_text(bounds, text, large, alignment, scale, color, TRUE);
 }
 
 void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before,
@@ -325,20 +345,20 @@ static void vote_gametype(char const *name, boolean compact, wchar_t *text)
 
 /* the multiplayer frames share 139 by 113 usable texels. The next
 column and row include black padding around the unknown picture */
-static void menu_map_picture(char const *map_name, rectangle2d *bounds)
+static struct bitmap_data *menu_map_picture(char const *map_name, rectangle2d *source)
 {
 	long tag = tag_loaded(BITMAP_GROUP_TAG, "ui\\shell\\bitmaps\\mp_map_grafix");
-	short frame = menu_map_display_index(map_name);
+	short frame = map_name ? menu_map_display_index(map_name) : NONE;
 	short mcc = mcc_menu_preview_index(tag, frame);
 	struct bitmap_data *bitmap = NULL;
-	rectangle2d source;
 
 	if (tag == NONE)
-		return;
+		return NULL;
 	if (mcc != NONE)
 	{
-		if (mcc_menu_preview_draw(mcc, bounds, NULL, 0xFFFFFFFFUL, NULL))
-			return;
+		bitmap = mcc_menu_preview_bitmap(mcc, source);
+		if (bitmap)
+			return bitmap;
 	}
 	else if (frame != NONE)
 	{
@@ -348,25 +368,29 @@ static void menu_map_picture(char const *map_name, rectangle2d *bounds)
 		if (bitmap)
 		{
 			/* (campaign art has a fixed extent. CE pictures fill their bitmap) */
-			set_rectangle2d(&source, 0, 0, 140, 114);
-			draw_bitmap_in_rect(bitmap, bounds, level == NONE ? NULL : &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
-			return;
+			set_rectangle2d(source, 0, 0, level == NONE ? bitmap->width : 140, level == NONE ? bitmap->height : 114);
+			return bitmap;
 		}
 		bitmap = bitmap_group_get_bitmap_from_sequence(tag, 0, frame);
 	}
 	if (!bitmap)
 		bitmap = bitmap_group_get_bitmap_from_sequence(tag, 0, 13);
-	set_rectangle2d(&source, 0, 0, 139, 113);
-	draw_bitmap_in_rect(bitmap, bounds, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
+	set_rectangle2d(source, 0, 0, 139, 113);
+	return bitmap;
 }
 
-void menu_map_thumbnail(char const *map_name, rectangle2d const *box)
+boolean menu_original_thumbnails(void)
+{
+	return !strcmp(config_string("display.map_thumbnail_style"), "original");
+}
+
+static void thumbnail_bordered(struct bitmap_data *bitmap, rectangle2d *source, rectangle2d const *box)
 {
 	short x = box->x0, y = box->y0, width = box->x1 - x, height = box->y1 - y;
 	rectangle2d bounds = *box;
 	pixel32 outline = 0x8556AFF3UL;
 
-	menu_map_picture(map_name, &bounds);
+	draw_bitmap_in_rect(bitmap, &bounds, source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
 	/* (the border in the map bitmap disappears on the smaller cards) */
 	set_rectangle2d(&bounds, x - 1, y - 1, x + width + 1, y);
 	draw_quad(&bounds, outline);
@@ -378,25 +402,196 @@ void menu_map_thumbnail(char const *map_name, rectangle2d const *box)
 	draw_quad(&bounds, outline);
 }
 
+void menu_panel_map_glyph(rectangle2d bounds, int format, pixel32 color, boolean thumbnail)
+{
+	wchar_t const *label;
+	pixel32 tint, alpha = color & 0xFF000000UL;
+	real glyph_scale = thumbnail ? 0.50f : 0.34f;
+
+	switch (format)
+	{
+	case P2P_MAP_XBOX: label = L"XBX"; tint = 0x95EB81; break;
+	case P2P_MAP_MCC: label = L"MCC"; tint = 0x89DFFF; break;
+	case P2P_MAP_CE: label = L"CE"; tint = 0x64AAFF; break;
+	default:
+		label = L"?";
+		tint = thumbnail ? 0xC0C9D4 : 0xA0ADBD;
+		glyph_scale = thumbnail ? 0.62f : 0.46f;
+		break;
+	}
+	if (thumbnail)
+	{
+		struct bitmap_data *glow = menu_panel_bitmap("pc\\lobby\\highlight", 0);
+		rectangle2d shadow;
+		short left = bounds.x0 + 7, top = bounds.y0 + 7;
+
+		set_rectangle2d(&bounds, left, top, bounds.x1, top + 9);
+		if (glow)
+		{
+			short right = left + menu_panel_width(label, TRUE, glyph_scale);
+
+			/* (a broad shadow and a darker centre keep the letters clear over bright sky) */
+			set_rectangle2d(&shadow, left - 6, top - 7, right + 6, top + 16);
+			draw_bitmap_in_rect(glow, &shadow, NULL, NULL, 0xFF000A1EUL, NULL, TRUE);
+			set_rectangle2d(&shadow, left - 4, top - 5, right + 4, top + 14);
+			draw_bitmap_in_rect(glow, &shadow, NULL, NULL, 0x99000A1EUL, NULL, TRUE);
+		}
+	}
+	menu_panel_text(&bounds, label, TRUE, !thumbnail, glyph_scale, tint | alpha);
+}
+
+pixel32 menu_panel_fade(pixel32 color, unsigned long elapsed, unsigned long duration)
+{
+	real remaining;
+
+	if (elapsed >= duration)
+		return color;
+	remaining = 1.0f - (real)elapsed / duration;
+	return (color & 0xFFFFFF) | ((pixel32)((color >> 24) * (1.0f - remaining * remaining) + 0.5f) << 24);
+}
+
+/* vertex colours fade the picture without changing a shared texture */
+struct thumbnail_stop
+{
+	real fraction;
+	short alpha;
+};
+
+void menu_map_thumbnail(char const *map_name, rectangle2d const *box, short style, short join_top, short join_bottom)
+{
+	/* (intersections of tangents to the frame's inner radius of eight,
+	11.25 degrees apart. Read backwards for the other coordinate) */
+	static real const arc[] = { 0, 0.3074f, 0.9104f, 1.7859f, 2.9002f, 4.2105f, 5.6664f, 7.2120f };
+	static struct thumbnail_stop const preview[] = {
+		{.18f,255}, {.35f,255},
+		{.43f,238}, {.56f,158}, {.66f,86}, {.76f,36}, {.91f,2}, {1,0}
+	};
+	static struct thumbnail_stop const tile[] = {
+		{.45f,255}, {.66f,187}, {.87f,34}, {1,0}
+	};
+	static struct thumbnail_stop const list[] = {
+		{0,255}, {.18f,255}, {.38f,255}, {.45f,255}, {.61f,204}, {.78f,68}, {1,0}
+	};
+	static struct thumbnail_stop const across[] = { {0,255}, {1,255} };
+	static struct thumbnail_stop const joined[] = {
+		{0,255}, {.08f,255}, {.14f,255}, {.20f,255}, {.26f,255}, {.31f,255}, {1,255}
+	};
+	boolean row = style == MENU_THUMBNAIL_ROW;
+	boolean connected = join_bottom > join_top && join_top < box->y1;
+	struct thumbnail_stop const *xs = row ? list : connected ? joined : across;
+	struct thumbnail_stop const *ys = style == MENU_THUMBNAIL_TILE ? tile : preview;
+	short columns = row ? NUMBEROF(list) : connected ? NUMBEROF(joined) : NUMBEROF(across);
+	short rows = NUMBEROF(arc) + (row ? NUMBEROF(arc) :
+		style == MENU_THUMBNAIL_TILE ? NUMBEROF(tile) : NUMBEROF(preview));
+	real width = box->x1 - box->x0, height = box->y1 - box->y0;
+	real u, v, du, dv, scale;
+	rectangle2d source;
+	struct bitmap_data *bitmap = menu_map_picture(map_name, &source);
+	struct rasterizer_dynamic_screen_geometry_parameters parameters;
+	struct dynamic_screen_vertex lines[2][MAX(NUMBEROF(list), NUMBEROF(joined))];
+	short i, j;
+
+	if (!bitmap || bitmap->width <= 0 || bitmap->height <= 0 || width <= 0 || height <= 0)
+		return;
+	if (style == MENU_THUMBNAIL_BORDERED)
+	{
+		thumbnail_bordered(bitmap, &source, box);
+		return;
+	}
+	/* (crop about the centre. Only the atlas's picture, not its padding,
+	contributes to the aspect ratio) */
+	scale = MIN(MIN(source.x1, bitmap->width) / width, MIN(source.y1, bitmap->height) / height);
+	du = scale / bitmap->width;
+	dv = scale / bitmap->height;
+	u = (MIN(source.x1, bitmap->width) / (real)bitmap->width - width * du) * 0.5f;
+	v = (MIN(source.y1, bitmap->height) / (real)bitmap->height - height * dv) * (row ? 0.47f : 0.5f);
+	memset(&parameters, 0, sizeof(parameters));
+	parameters.map[0] = bitmap;
+	parameters.map_texture_scale[0].i = parameters.map_texture_scale[0].j = 1.0f;
+	parameters.map_scale[0].i = parameters.map_scale[0].j = 1.0f;
+	for (j = 0; j < rows; j++)
+	{
+		real y, corner, opacity;
+		struct dynamic_screen_vertex *line = lines[j & 1];
+		struct dynamic_screen_vertex *above = lines[1 - (j & 1)];
+
+		if (j < NUMBEROF(arc) || row)
+		{
+			/* (list pictures also follow the bottom left corner) */
+			short point = j < NUMBEROF(arc) ? j : rows - 1 - j;
+
+			y = j < NUMBEROF(arc) ? arc[point] : height - arc[point];
+			corner = arc[NUMBEROF(arc) - 1 - point];
+			opacity = 1.0f;
+		}
+		else
+		{
+			struct thumbnail_stop const *stop = &ys[j - NUMBEROF(arc)];
+
+			y = height * stop->fraction;
+			corner = 0.0f;
+			opacity = stop->alpha / 255.0f;
+		}
+		for (i = 0; i < columns; i++)
+		{
+			real x = width * xs[i].fraction;
+			real alpha = xs[i].alpha * opacity;
+			struct dynamic_screen_vertex *vertex = &line[i];
+
+			if (!i && (!connected || join_top > box->y0))
+				x += corner;
+			if (!row && i == columns - 1)
+				x -= corner;
+			if (connected)
+			{
+				/* (feather the open edge about the centre of the focused row) */
+				real dx = x / (0.31f * width);
+				real dy = (box->y0 + y - (join_top + join_bottom) * 0.5f) / 108.8f;
+				real distance = sqrtf(dx * dx + dy * dy);
+
+				alpha *= PIN((distance - 0.25f) / 0.75f, 0.0f, 1.0f);
+			}
+			vertex->position.x = box->x0 + x;
+			vertex->position.y = box->y0 + y;
+			vertex->texture_coordinates.x = u + x * du;
+			vertex->texture_coordinates.y = v + y * dv;
+			vertex->color = ((pixel32)(alpha + 0.5f) << 24) | (style == MENU_THUMBNAIL_PREVIEW ? 0xEDEFF2 : 0xFFFFFF);
+			if (j && i)
+			{
+				struct dynamic_screen_vertex quad[4] = { above[i - 1], above[i], line[i], line[i - 1] };
+
+				/* (only the rounded left end of a list picture varies by height) */
+				if (row && i > 1)
+				{
+					if (j != rows - 1)
+						continue;
+					quad[0].position.y = quad[1].position.y = box->y0;
+					quad[0].texture_coordinates.y = quad[1].texture_coordinates.y = v;
+				}
+				rasterizer_psuedo_dynamic_screen_quad_draw(&parameters, quad);
+			}
+		}
+	}
+}
+
 static wchar_t const *vote_label(short votes)
 {
 	return votes == 1 ? L"vote" : L"votes";
 }
 
-static void vote_arrows(rectangle2d const *bounds, rectangle2d const *picture, rectangle2d const *score,
-	short tally_width, boolean grid)
+static void vote_arrows(rectangle2d const *bounds, rectangle2d const *score, short tally_width)
 {
 	struct bitmap_data *right = menu_panel_bitmap("pc\\bitmaps\\arrow_sm_right", 0);
-	struct bitmap_data *left = grid ? menu_panel_bitmap("pc\\bitmaps\\arrow_sm_left", 0) : NULL;
+	struct bitmap_data *left = menu_panel_bitmap("pc\\bitmaps\\arrow_sm_left", 0);
 	rectangle2d box, source;
-	/* (the card border takes two units, the picture outline one.
-	The grid's centred tally leaves equal space on each side) */
-	short end = grid ? (bounds->x1 - bounds->x0 - tally_width) / 2 : picture->x0 - 1 - bounds->x0;
+	short end = (bounds->x1 - bounds->x0 - tally_width) / 2;
 	short size = bounds->x1 - bounds->x0 < 100 ? 4 : 6;
 	short start = 2 + (end - 2 - 3 * size) / 2;
-	short middle = grid ? (score->y0 + score->y1) / 2 : (picture->y0 + picture->y1) / 2;
+	short middle = (score->y0 + score->y1) / 2;
 	short i;
 
+	if (!right || !left)
+		return;
 	/* (the frame has empty rows below the arrow) */
 	set_rectangle2d(&source, 0, 0, 6, 11);
 	for (i = 0; i < 3; i++)
@@ -405,12 +600,28 @@ static void vote_arrows(rectangle2d const *bounds, rectangle2d const *picture, r
 
 		set_rectangle2d(&box, bounds->x0 + inset, middle - size, bounds->x0 + inset + size, middle + size);
 		draw_bitmap_in_rect(right, &box, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
-		if (left)
-		{
-			set_rectangle2d(&box, bounds->x1 - inset - size, middle - size, bounds->x1 - inset, middle + size);
-			draw_bitmap_in_rect(left, &box, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
-		}
+		set_rectangle2d(&box, bounds->x1 - inset - size, middle - size, bounds->x1 - inset, middle + size);
+		draw_bitmap_in_rect(left, &box, &source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
 	}
+}
+
+static void vote_original_picture(rectangle2d *picture, short count, short x, short y)
+{
+	if (count == 8)
+		set_rectangle2d(picture, x + 9, y + 12, x + 74, y + 65);
+	else if (count == 7)
+		set_rectangle2d(picture, x + 34, y + 6, x + 81, y + 44);
+	else if (count == 6)
+		set_rectangle2d(picture, x + 16, y + 9, x + 99, y + 76);
+	else if (count == 5)
+		set_rectangle2d(picture, x + 39, y + 7, x + 88, y + 47);
+	else
+		set_rectangle2d(picture, x + 31, y + 8, x + 98, y + 62);
+}
+
+static int vote_map_format(struct network_map_vote_status const *status, short choice)
+{
+	return status->has_level_names ? network_lobby_map_format(status->map_names[choice]) : P2P_MAP_UNKNOWN;
 }
 
 void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_status const *status,
@@ -420,9 +631,9 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 	rectangle2d title, type, score, picture;
 	short x = bounds->x0, y = bounds->y0;
 	short middle = (bounds->y0 + bounds->y1) / 2;
-	short votes = status->votes[choice], tally_width;
+	short votes = status->votes[choice], tally_width, style;
 	boolean grid = status->count >= 6;
-	real title_scale = 1.0f, type_scale = 1.0f, score_scale = 1.0f;
+	real title_scale, type_scale, score_scale;
 	boolean compact = status->count == 5;
 
 	if (!choice)
@@ -436,9 +647,26 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 	menus_map_display_name(status->map_names[choice], name, NUMBEROF(name));
 	vote_gametype(status->gametypes[choice], grid, gametype);
 	usnprintf(tally, NUMBEROF(tally) - 1, L"%s%d %s", status->chosen == choice ? L"*" : L"", votes, vote_label(votes));
+	if (menu_original_thumbnails())
+	{
+		style = MENU_THUMBNAIL_BORDERED;
+		vote_original_picture(&picture, status->count, x, y);
+	}
+	else if (grid)
+	{
+		/* (the seven-choice ballot has three shorter rows) */
+		style = MENU_THUMBNAIL_TILE;
+		set_rectangle2d(&picture, x + 2, y + 2, bounds->x1 - 2, y + (status->count == 7 ? 60 : 99));
+	}
+	else
+	{
+		style = MENU_THUMBNAIL_ROW;
+		set_rectangle2d(&picture, x + 2, y + 2, x + 140, bounds->y1 - 2);
+	}
+	menu_map_thumbnail(status->map_names[choice], &picture, style, 0, 0);
+	menu_panel_map_glyph(picture, vote_map_format(status, choice), MENU_BLUE, TRUE);
 	if (status->count == 8)
 	{
-		set_rectangle2d(&picture, x + 9, y + 12, x + 74, y + 65);
 		set_rectangle2d(&title, x + 6, y + 71, x + 77, y + 90);
 		set_rectangle2d(&type, x + 5, y + 92, x + 78, y + 110);
 		set_rectangle2d(&score, x + 17, y + 114, x + 66, y + 136);
@@ -447,7 +675,6 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 	}
 	else if (status->count == 7)
 	{
-		set_rectangle2d(&picture, x + 34, y + 6, x + 81, y + 44);
 		set_rectangle2d(&title, x + 7, y + 45, x + 108, y + 62);
 		set_rectangle2d(&type, x + 7, y + 62, x + 108, y + 76);
 		set_rectangle2d(&score, x + 24, y + 76, x + 91, y + 92);
@@ -459,41 +686,38 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 		title_scale = 0.86f;
 		type_scale = 0.95f;
 		score_scale = 0.94f;
-		set_rectangle2d(&picture, x + 16, y + 9, x + 99, y + 76);
 		set_rectangle2d(&title, x + 7, y + 79, x + 108, y + 99);
 		set_rectangle2d(&type, x + 7, y + 100, x + 108, y + 118);
 		set_rectangle2d(&score, x + 24, y + 120, x + 91, y + 142);
 	}
 	else
 	{
-		if (compact)
-			set_rectangle2d(&picture, x + 39, y + 7, x + 88, y + 47);
-		else
-			set_rectangle2d(&picture, x + 31, y + 8, x + 98, y + 62);
-		set_rectangle2d(&title, x + 116, middle - (compact ? 22 : 27), x + 276, middle);
+		title_scale = compact ? 0.87f : 0.98f;
+		type_scale = compact ? 0.92f : 0.97f;
+		score_scale = 0.98f;
+		set_rectangle2d(&title, x + 115, middle - (compact ? 22 : 27), x + 276, middle);
 		set_rectangle2d(&type, x + 115, middle, x + 276, middle + (compact ? 20 : 22));
 		set_rectangle2d(&score, x + 278, middle - 12, x + 357, middle + 12);
 	}
-	menu_map_thumbnail(status->map_names[choice], &picture);
 	menu_panel_text(&title, name, TRUE, grid, title_scale, MENU_BLUE);
 	menu_panel_text(&type, gametype, FALSE, grid, type_scale, MENU_BLUE);
 	tally_width = menu_panel_text(&score, tally, FALSE, TRUE, score_scale, MENU_BLUE);
-	if (focused)
-		vote_arrows(bounds, &picture, &score, tally_width, grid);
+	if (grid && focused)
+		vote_arrows(bounds, &score, tally_width);
 }
 
 /* the level list's focused row opens onto its preview. Drawing the
 join separately leaves both mouse targets in place */
-static void vote_join_panels(rectangle2d const *panel, short count, short focused)
+static rectangle2d vote_join_panels(rectangle2d const *panel, short count, short focused)
 {
 	struct bitmap_data *bitmap;
-	rectangle2d card, box, source;
+	rectangle2d card = { 0 }, box, source;
 
 	if (focused == NONE || count >= 6)
-		return;
+		return card;
 	bitmap = menu_panel_bitmap("pc\\bitmaps\\sel_list_desc_bkd", 0);
 	if (!bitmap)
-		return;
+		return card;
 	menu_map_vote_bounds(count, focused, &card);
 	offset_rectangle2d(&card, panel->x0 - 400, panel->y0 - 83);
 	/* (only a flush first or last row replaces a corner of the preview) */
@@ -503,50 +727,65 @@ static void vote_join_panels(rectangle2d const *panel, short count, short focuse
 	set_rectangle2d(&box, card.x1 - 12, card.y1 - 12, panel->x0 + (card.y1 == panel->y1 ? 12 : 2), card.y1);
 	set_rectangle2d(&source, 12, 323, 12 + box.x1 - box.x0, 335);
 	ui_widget_port_draw_panel_section(bitmap, &box, &source);
-	set_rectangle2d(&box, card.x1 - 4, card.y0 + 12, panel->x0 + 2, card.y1 - 12);
+	/* (only the fill extends past the filtered edge of the preview border) */
+	set_rectangle2d(&box, card.x1 - 4, card.y0 + 2, panel->x0 + 3, card.y1 - 2);
 	set_rectangle2d(&source, 12, 12, 12 + box.x1 - box.x0, 12 + box.y1 - box.y0);
 	ui_widget_port_draw_panel_section(bitmap, &box, &source);
+	return card;
 }
 
-static void vote_line(rectangle2d const *panel, short top, wchar_t const *text, boolean large)
+static void vote_line(rectangle2d const *panel, short top, wchar_t const *text, pixel32 color)
 {
 	rectangle2d line;
 
-	set_rectangle2d(&line, panel->x0 + 10, panel->y0 + top, panel->x1 - 10, panel->y0 + top + (large ? 26 : 20));
-	menu_panel_text(&line, text, large, TRUE, large ? 0.98f : 1.0f, MENU_BLUE);
+	set_rectangle2d(&line, panel->x0 + 10, panel->y0 + top, panel->x1 - 10, panel->y0 + top + 20);
+	menu_panel_text(&line, text, FALSE, TRUE, 1.0f, color);
 }
 
 void menu_map_vote_details(rectangle2d const *bounds, struct network_map_vote_status const *status,
-	short focused, short port)
+	short choice, boolean focused, short port, unsigned long elapsed)
 {
 	wchar_t name[64], gametype[NETWORK_MAP_VOTE_GAMETYPE_SIZE], tally[48], timer[32];
-	short choice = focused != NONE ? focused : status->chosen != NONE ? status->chosen : 0;
 	short votes = status->votes[choice];
-	rectangle2d prompt, picture;
+	rectangle2d prompt, picture, joined, title;
 	boolean change = status->chosen != NONE && status->chosen != choice;
+	/* (keep the labels visible when stepping through several maps quickly) */
+	pixel32 label = 0x33000000UL + menu_panel_fade(0xCC2896FFUL, elapsed, 215);
 
 	menu_panel_draw(bounds);
-	vote_join_panels(bounds, status->count, focused);
-	set_rectangle2d(&picture, bounds->x0 + 40, bounds->y0 + 13, bounds->x0 + 179, bounds->y0 + 126);
-	menu_map_thumbnail(status->map_names[choice], &picture);
+	joined = vote_join_panels(bounds, status->count, focused ? choice : NONE);
+	if (menu_original_thumbnails())
+	{
+		set_rectangle2d(&picture, bounds->x0 + 40, bounds->y0 + 13, bounds->x0 + 179, bounds->y0 + 126);
+		menu_map_thumbnail(status->map_names[choice], &picture, MENU_THUMBNAIL_BORDERED, 0, 0);
+	}
+	else
+	{
+		set_rectangle2d(&picture, bounds->x0 + 2, bounds->y0 + 2, bounds->x1 - 2, bounds->y0 + 178);
+		menu_map_thumbnail(status->map_names[choice], &picture, MENU_THUMBNAIL_PREVIEW, joined.y0, joined.y1);
+	}
+	/* (only the grid has a separate preview) */
+	if (status->count >= 6)
+		menu_panel_map_glyph(picture, vote_map_format(status, choice), MENU_BLUE, TRUE);
 	menus_map_display_name(status->map_names[choice], name, NUMBEROF(name));
 	vote_gametype(status->gametypes[choice], FALSE, gametype);
-	vote_line(bounds, 128, name, TRUE);
-	vote_line(bounds, 155, gametype, FALSE);
+	set_rectangle2d(&title, bounds->x0 + 10, bounds->y0 + 130, bounds->x1 - 10, bounds->y0 + 152);
+	menu_panel_text(&title, name, TRUE, TRUE, 0.98f, label);
+	vote_line(bounds, 155, gametype, label);
 	usnprintf(tally, NUMBEROF(tally) - 1, L"%d %s%s", votes, vote_label(votes),
 		status->winner == NONE && status->chosen == choice ? L" \x00B7 Your vote" : L"");
 	if (status->winner == NONE)
 	{
 		usnprintf(timer, NUMBEROF(timer) - 1, L"%d s left", status->seconds_left);
-		vote_line(bounds, 184, tally, FALSE);
-		vote_line(bounds, 207, timer, FALSE);
+		vote_line(bounds, 184, tally, MENU_BLUE);
+		vote_line(bounds, 207, timer, MENU_BLUE);
 		set_rectangle2d(&prompt, bounds->x0 + 10, bounds->y0 + 253, bounds->x1 - 10, bounds->y0 + 279);
 		menu_panel_prompt(&prompt, 0, port, L"Press", change ? L"to change vote" : L"to vote", FALSE);
 	}
 	else
 	{
-		vote_line(bounds, 184, L"Next game:", FALSE);
-		vote_line(bounds, 207, name, FALSE);
-		vote_line(bounds, 256, tally, FALSE);
+		vote_line(bounds, 184, L"Next game:", MENU_BLUE);
+		vote_line(bounds, 207, name, MENU_BLUE);
+		vote_line(bounds, 256, tally, MENU_BLUE);
 	}
 }

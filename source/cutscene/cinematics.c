@@ -572,6 +572,18 @@ void draw_quad(
 /* port: the lobby uses the same untextured quad with a colour at each end */
 void draw_gradient_quad(rectangle2d const *rectangle, pixel32 start, pixel32 end, boolean vertical)
 {
+	real_rectangle2d bounds;
+
+	bounds.x0 = rectangle->x0;
+	bounds.x1 = rectangle->x1;
+	bounds.y0 = rectangle->y0;
+	bounds.y1 = rectangle->y1;
+	draw_screen_quad(&bounds, start, end, vertical);
+}
+
+/* port: keep fractional menu coordinates until the display scales them */
+void draw_screen_quad(real_rectangle2d const *rectangle, pixel32 start, pixel32 end, boolean vertical)
+{
 	struct bitmap_data *map;
 	real_point2d positions[4];
 	struct rasterizer_dynamic_screen_geometry_parameters parameters;

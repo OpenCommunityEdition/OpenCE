@@ -272,6 +272,10 @@ game advertisement as on system link. Two bits of its flags distinguish
 hosts that can list the same version. They are separate from the signed
 listing's flags.
 
+Version 46 hosts report the map format in a previously reserved byte of
+the signed listing's stamp, regardless of the advertised version. Older
+clients skip that byte. It has no effect on joining or loading the map.
+
 | Host advertisement | Version 46 client's join word |
 | --- | --- |
 | Bit 3 clear | Advertised version with no feature bits |
@@ -557,6 +561,11 @@ host for a page of up to eight players. Both the request
 the host's advertised nonce, a random challenge and the page's first row.
 The client checks the source, nonce, challenge and requested page before
 using the reply. Looking at a page takes no player slot.
+
+The host lists Red before Blue. The client pages each column separately,
+so the visible Blue players can span two replies. The client asks for
+missing pages first, then refreshes the oldest visible page. A change
+of host, total player count or Red count invalidates the cached rows.
 
 The server offers up to six choices. Every ballot starts with the
 original eight-slot status, including the short scenario names. For a

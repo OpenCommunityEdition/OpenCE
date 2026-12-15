@@ -14,6 +14,9 @@ players on one machine. Older clients receive neither message.
 #include "networking/network_server_manager.h"
 #include "network_distributed.h"
 #include "network_lobby.h"
+#include "custom_edition_cache.h"
+#include "mcc_cache.h"
+#include "../src/p2p.h"
 
 #include <string.h>
 
@@ -23,6 +26,15 @@ short network_distributed_server_machines(long *machine_indices, short maximum);
 unsigned long system_milliseconds(void);
 long config_integer(char const *name);
 char const *config_string(char const *name);
+
+int network_lobby_map_format(char const *level)
+{
+	if (!level || !*level)
+		return P2P_MAP_UNKNOWN;
+	if (mcc_level_name(level))
+		return P2P_MAP_MCC;
+	return custom_edition_level_name(level) ? P2P_MAP_CE : P2P_MAP_XBOX;
+}
 
 enum
 {

@@ -105,7 +105,7 @@ NEGATIVE_CONTROLS = {
                              "take_list", "take-list"),
     "take-list-publisher-long": (("publisher[P2P_LISTING_PUBLISHER_SIZE] = 0;", "publisher[sizeof(publisher) - 1] = 0;"),
                                  "take_list", "take-list"),
-    "take-list-other-master": (("dedicated,\n\t\t\tmaster_key_id);", 'dedicated,\n\t\t\t(const unsigned char *)"wrongmas");'),
+    "take-list-other-master": (("dedicated,\n\t\t\tmaster_key_id, server_id);", 'dedicated,\n\t\t\t(const unsigned char *)"wrongmas", server_id);'),
                                "take_list", "take-list"),
     "take-list-never-dedicated": (('server_json_member(&document, entry, "dedicated")',
                                    'server_json_member(&document, entry, "no such field")'), "take_list", "take-list"),
@@ -117,9 +117,9 @@ NEGATIVE_CONTROLS = {
     "listing-any-format": (("bytes[2] != LISTING_FORMAT)", "0)"), "listing_read", "listing-bounds"),
     "listing-names-long": (("if (length > maximum || *offset + length > size)", "if (*offset + length > size)"),
                            "get_text", "listing-bounds"),
-    "listing-trailing-taken": (("if (offset + P2P_SIGNATURE_SIZE != size)", "if (offset + P2P_SIGNATURE_SIZE > size)"),
+    "listing-trailing-taken": (("STAMP_SIZE + P2P_SIGNATURE_SIZE != size", "STAMP_SIZE + P2P_SIGNATURE_SIZE > size"),
                                "listing_read", "listing-bounds"),
-    "listing-kind-lost": (("listing->kind = offset < size ? bytes[offset] : 0;", "listing->kind = 0;"), "listing_read",
+    "listing-kind-lost": (("listing->kind = bytes[offset];", "listing->kind = 0;"), "listing_read",
                           "listing-read"),
     "publish-signs-bare-path": (('snprintf(signed_path, sizeof(signed_path), "%s%s", base_path ? base_path : "", path);',
                                  'snprintf(signed_path, sizeof(signed_path), "%s", path);'), "publish_to",
@@ -263,7 +263,8 @@ def generated(fault=None, faulty_function=None):
     label = re.search(r"^static const char signature_label\[\] = \"[^\"]*\";", lobby, re.M)
     if not label:
         raise LookupError("p2p_lobby.c's signature_label not found")
-    config = ""
+    limit = constant(read("port/linux/include/halo_port_limits.h"), "HALO_PORT_MAXIMUM_NETWORK_PLAYERS")
+    config = f"#define HALO_PORT_MAXIMUM_NETWORK_PLAYERS {limit}\n"
     for name in ("FRESH_SECONDS", "MAXIMUM_ENTRIES", "MAXIMUM_LISTING"):
         config += f"#define {name} {constant(lists, name)}\n"
     for name in ("PROBE_ANSWERS_PER_SECOND", "PROBE_ANSWERS_PER_ADDRESS", "REMEMBERED_NONCES", "REMEMBERED_SOURCES",
@@ -271,6 +272,7 @@ def generated(fault=None, faulty_function=None):
         config += f"#define {name} {constant(publisher, name)}\n"
     config += structure(read("port/linux/src/update.h"), "update_response") + "\n"
     config += structure(publisher, "master") + "\n" + state.group(0) + "\n"
+    config += enum_with(read("port/linux/src/p2p.h"), "P2P_MAP_UNKNOWN") + "\n"
     config += enum_with(lobby, "LISTING_FORMAT = 1") + "\n" + label.group(0) + "\n" + structure(lobby, "listing") + "\n"
     text = ""
     for path, names in SOURCES.items():

@@ -31,9 +31,15 @@ static unsigned long now = 100;
 static unsigned long system_milliseconds(void) { return now; }
 static word down[768], legacy[256], up[256], up_size, down_size, legacy_size;
 static short sends, replies;
+static boolean first_gone;
 
 static short network_distributed_server_machines(long *machines, short capacity)
 {
+	if (first_gone)
+	{
+		machines[0] = 2;
+		return 1;
+	}
 	machines[0] = 1;
 	machines[1] = 2;
 	return 2;
@@ -103,7 +109,7 @@ int main(int argc, char **argv)
 	CASE("pictures")
 	{
 		start(6);
-		CHECK(network_map_vote_status_get(&status) && !strcmp(status.map_names[2], maps[2]) &&
+		CHECK(network_map_vote_status_get(&status) && status.has_level_names && !strcmp(status.map_names[2], maps[2]) &&
 			!strcmp(status.map_names[3], maps[3]) && !strcmp(status.map_names[4], maps[4]), "lost the map catalogue");
 		CHECK(legacy_size == sizeof(struct distributed_message_header) + 488, "legacy ballot size");
 		network_map_vote_reset();
@@ -113,7 +119,7 @@ int main(int argc, char **argv)
 		network_map_vote_handle_message(NONE, down, down_size, TRUE);
 		CHECK(!network_map_vote_status_get(&status), "unnegotiated map paths");
 		network_map_vote_handle_message(NONE, legacy, legacy_size, TRUE);
-		CHECK(network_map_vote_status_get(&status) && !strcmp(status.map_names[2], "first") &&
+		CHECK(network_map_vote_status_get(&status) && !status.has_level_names && !strcmp(status.map_names[2], "first") &&
 			!strcmp(status.map_names[3], "first"), "legacy names changed or a stale catalogue survived");
 	}
 	CASE("revote")
@@ -136,6 +142,24 @@ int main(int argc, char **argv)
 		CHECK(network_map_vote_host_update() == 1 && network_map_vote_votes(1) == 2, "winner");
 		network_map_vote_handle_message(NONE, down, down_size, TRUE);
 		CHECK(network_map_vote_status_get(&status) && status.winner == 1 && !network_map_vote_choose(2), "closed");
+	}
+	CASE("replacement")
+	{
+		start(6);
+		CHECK(network_map_vote_choose(5), "sixth choice");
+		network_map_vote_handle_message(1, up, up_size, TRUE);
+		CHECK(network_map_vote_host_update() == NONE && network_map_vote_votes(5) == 1, "original vote");
+		network_map_vote_handle_message(NONE, down, down_size, TRUE);
+		CHECK(network_map_vote_status_get(&status) && status.chosen == 5, "lost the sender's choice");
+		enabled = FALSE;
+		network_map_vote_handle_message(NONE, legacy, legacy_size, TRUE);
+		CHECK(network_map_vote_status_get(&status) && status.chosen == NONE, "another client's choice");
+		first_gone = TRUE;
+		CHECK(network_map_vote_host_update() == NONE && !network_map_vote_votes(5), "departed vote");
+		first_gone = FALSE;
+		CHECK(network_map_vote_choose(0), "replacement's vote");
+		network_map_vote_handle_message(1, up, up_size, TRUE);
+		CHECK(network_map_vote_host_update() == NONE && network_map_vote_votes(0) == 1, "inherited rate limit");
 	}
 	CASE("deadline")
 	{

@@ -327,9 +327,9 @@ int p2p_webrtc_update(void) { return 0; }
 
 /* ---------- the server browser and Discord: none */
 
-void p2p_lobby_update(const unsigned char *token, int player_count, int maximum_player_count)
+void p2p_lobby_update(const unsigned char *token, int player_count, int maximum_player_count, int bot_count)
 {
-	(void)token; (void)player_count; (void)maximum_player_count;
+	(void)token; (void)player_count; (void)maximum_player_count; (void)bot_count;
 }
 int p2p_lobby_listed(void) { return 0; }
 int p2p_lobby_browsing(void) { return 0; }

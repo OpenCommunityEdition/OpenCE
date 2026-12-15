@@ -20,7 +20,7 @@ static struct preview_entry {
     char level[64];
     struct bitmap_data *bitmap;
     short width, height;
-} previews[NETWORK_MAP_VOTE_BALLOT_CHOICES];
+} previews[NETWORK_MAP_VOTE_MAXIMUM_CHOICES];
 static unsigned next_preview;
 
 void mcc_menu_preview_clear(void)
@@ -77,20 +77,29 @@ static struct preview_entry *picture(short index)
     return entry;
 }
 
+/* the menu borrows the cached texture for the duration of this draw */
+struct bitmap_data *mcc_menu_preview_bitmap(short index, rectangle2d *source)
+{
+    struct preview_entry *entry=picture(index);
+
+    if (!entry || !entry->bitmap) return NULL;
+    set_rectangle2d(source,0,0,entry->width,entry->height);
+    return entry->bitmap;
+}
+
 boolean mcc_menu_preview_draw(short index, rectangle2d const *box, rectangle2d const *parent_clip,
     pixel32 color, struct rasterizer_dynamic_screen_geometry_parameters *parameters)
 {
-    struct preview_entry *entry;
+    struct bitmap_data *bitmap;
     rectangle2d bounds=*box, clip=*box, texels;
     if (box->x1<=box->x0 || box->y1<=box->y0) return FALSE;
-    entry=picture(index);
-    if (!entry || !entry->bitmap) return FALSE;
+    bitmap=mcc_menu_preview_bitmap(index,&texels);
+    if (!bitmap) return FALSE;
     if (parent_clip) {
         clip.x0=MAX(clip.x0,parent_clip->x0); clip.y0=MAX(clip.y0,parent_clip->y0);
         clip.x1=MIN(clip.x1,parent_clip->x1); clip.y1=MIN(clip.y1,parent_clip->y1);
     }
-    set_rectangle2d(&texels,0,0,entry->width,entry->height);
     if (clip.x1 > clip.x0 && clip.y1 > clip.y0)
-        draw_bitmap_in_rect(entry->bitmap,&bounds,&texels,&clip,color,parameters,FALSE);
+        draw_bitmap_in_rect(bitmap,&bounds,&texels,&clip,color,parameters,FALSE);
     return TRUE;
 }

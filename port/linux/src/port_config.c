@@ -187,6 +187,9 @@ static const struct config_setting config_settings[] =
 		"keyboard selects binding-aware gameplay keycaps independently of high_res_hud." },
 	{ "display.menu_button_glyphs", _config_boolean, "false", "HALO_MENU_BUTTON_GLYPHS", _environment_value, _platform_all,
 		"Use Xbox or PlayStation dark gems, Switch gems or keyboard keycaps in PC menus." },
+	{ "display.map_thumbnail_style", _config_string, "\"default\"", "HALO_MAP_THUMBNAIL_STYLE", _environment_value, _platform_all,
+		"Map pictures in lobbies and voting. default fades the picture into the panel.\n"
+		"original shows a smaller picture with a thin border." },
 	{ "display.keyboard_glyphs", _config_boolean, "false", "HALO_KEYBOARD_GLYPHS", _environment_value, _platform_all,
 		"With auto button detection on, show binding-aware gameplay keycaps after\n"
 		"keyboard/mouse activity. Off preserves existing prompts. Manual keyboard\n"
@@ -984,10 +987,11 @@ static const struct config_setting config_settings[] =
 		"that asks, to let you in from a VPN), \"always\" or \"never\"." },
 	{ "network.browser_source", _config_string, "\"all\"", "HALO_NET_BROWSER_SOURCE", _environment_value,
 		_platform_all,
-		"The server browser's games: \"all\" (ALL GAMES: the dedicated\n"
-		"servers first, then the games players host), \"dedicated\" (the\n"
-		"master servers' dedicated servers) or \"players\" (P2P GAMES: games\n"
-		"players host). Its top-left tab changes it." },
+		"The server browser's category: \"all\", \"favourites\", \"bots\", \"humans\",\n"
+		"\"dedicated\", \"players\" (P2P games) or \"coop\"." },
+	{ "network.browser_favourites", _config_string, "\"\"", "HALO_NET_BROWSER_FAVOURITES", _environment_value,
+		_platform_all,
+		"Favourite servers, saved by the browser as space-separated server ids." },
 	{ "network.browser_show_empty", _config_boolean, "true", "HALO_NET_BROWSER_SHOW_EMPTY", _environment_value,
 		_platform_all,
 		"The server browser lists games with no player (its Filters screen)." },
@@ -1005,7 +1009,8 @@ static const struct config_setting config_settings[] =
 		_platform_all,
 		"The server browser's order: \"players\" (the most players first),\n"
 		"\"dedicated\" (dedicated servers first, then by players), \"name\", \"map\",\n"
-		"\"type\" or \"locked\" (a password's first); \"-\" before one reverses it\n"
+		"\"type\", \"bots\", \"ping\" or \"locked\" (password first).\n"
+		"Prefix the name with \"-\" to reverse the order\n"
 		"(\"-players\"). A column title sorts by it, and again the other way." },
 	{ "network.stun_servers", _config_string, "\"stun.l.google.com:19302,stun.cloudflare.com:3478\"",
 		"HALO_NET_STUN", _environment_value, _platform_all,
@@ -2289,6 +2294,7 @@ static const struct
 		"ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", "switch_classic", "switch_gems", "switch_modern", "keyboard", NULL }, NULL },
 	{ "display.hud_button_style_xbox", { "classic", "gems", "menu_gems", "dark_gems", "xbox_modern", NULL }, NULL },
 	{ "display.hud_bumper_style", { "original", "modern", NULL }, NULL },
+	{ "display.map_thumbnail_style", { "default", "original", NULL }, NULL },
 	{ "display.hud_button_style_ps", { "ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", NULL }, NULL },
 	{ "display.hud_button_style_switch", { "switch_classic", "switch_gems", "switch_modern", NULL }, NULL },
 	{ "display.menus", { "pc", "xbox", NULL }, NULL },

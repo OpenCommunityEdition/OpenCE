@@ -38,6 +38,7 @@ struct network_game_server {
 	struct network_game game;
 	struct network_game_server_client_machine client_machines[4];
 	long state, next_update_number, time_of_first_client_loading_completion;
+	boolean bot_players[MAXIMUM_NETWORK_PLAYER_COUNT];
 };
 struct message_server_remove_player_ingame { struct network_player player; long reason; };
 static struct network_game_server host;

@@ -24,7 +24,6 @@ request. No player, connection or slot is created by looking at a game.
 
 enum
 {
-	PREVIEW_ROWS = 8,
 	PREVIEW_REFRESH = 1000,
 	PREVIEW_TIMEOUT = 3000,
 	PREVIEW_PAGE_DELAY = 200
@@ -66,6 +65,7 @@ static struct
 	byte challenge[8];
 	short first;
 	unsigned long sent, received;
+	unsigned long updated[HALO_PORT_MAXIMUM_NETWORK_PLAYERS / PREVIEW_ROWS];
 	boolean requested, pending, ready;
 } preview;
 
@@ -200,7 +200,41 @@ static void preview_request(struct network_game_client *client, short first, uns
 		sizeof(request), &address, FALSE);
 }
 
-struct network_preview *network_preview_update(void const *advertisement, short first)
+/* the host lists Red before Blue. The visible Blue column can straddle
+two of its pages. Ask for missing pages first, then refresh the oldest. */
+static short preview_next_page(short first, short blue_first, unsigned long now)
+{
+	struct network_preview *page = &preview.page;
+	short total = page->game.player_count;
+	short red = preview.target.engine && preview.target.teams ? page->red : total;
+	short blue = red + blue_first;
+	short next = NONE, row;
+	unsigned long oldest = 0;
+
+	if (!preview.ready || !total)
+		return 0;
+	for (row = 0; row < total; row += PREVIEW_ROWS)
+	{
+		short index = row / PREVIEW_ROWS;
+		unsigned long age = now - preview.updated[index];
+
+		if (age >= PREVIEW_TIMEOUT)
+			page->loaded[index] = FALSE;
+		if (!(row < red && row == first) &&
+			!(blue < total && row < blue + PREVIEW_ROWS && row + PREVIEW_ROWS > blue))
+			continue;
+		if (!page->loaded[index])
+			age = PREVIEW_TIMEOUT;
+		if (age >= PREVIEW_REFRESH && age > oldest)
+		{
+			next = row;
+			oldest = age;
+		}
+	}
+	return next;
+}
+
+struct network_preview *network_preview_update(void const *advertisement, short first, short blue_first)
 {
 	struct network_game_client *client = global_network_game_client_get();
 	struct network_preview_target target;
@@ -218,19 +252,23 @@ struct network_preview *network_preview_update(void const *advertisement, short 
 		preview.target = target;
 	}
 	if (first < 0 || first >= HALO_PORT_MAXIMUM_NETWORK_PLAYERS || first % PREVIEW_ROWS ||
-		preview.first == NONE || (preview.ready && first >= preview.page.game.player_count))
+		first >= preview.page.game.player_count)
 		first = 0;
-	if (!preview.requested || now - preview.sent >=
-		(first == preview.first ? PREVIEW_REFRESH : PREVIEW_PAGE_DELAY))
+	if (blue_first < 0 || blue_first >= HALO_PORT_MAXIMUM_NETWORK_PLAYERS || blue_first % PREVIEW_ROWS)
+		blue_first = 0;
+	first = preview_next_page(first, blue_first, now);
+	if (first != NONE && (!preview.requested || now - preview.sent >=
+		(first == preview.first ? PREVIEW_REFRESH : PREVIEW_PAGE_DELAY)))
 		preview_request(client, first, now);
 	return preview.ready && now - preview.received < PREVIEW_TIMEOUT ? &preview.page : NULL;
 }
 
 static boolean preview_valid(struct preview_packet const *reply, short count)
 {
+	boolean teams = preview.target.engine && preview.target.teams;
 	short i, j;
 
-	if (reply->total > preview.target.maximum || reply->red > reply->total ||
+	if (reply->total > preview.target.maximum || reply->red > reply->total || (!teams && reply->red) ||
 		reply->difficulty > 3 || reply->friendly_fire > _friendly_fire_explosives_only ||
 		reply->minutes < 0 || (reply->host != PREVIEW_ROWS && reply->host >= count) ||
 		(reply->percent && (reply->multiplier || reply->percent < 25 || reply->percent > 200)) ||
@@ -240,7 +278,8 @@ static boolean preview_valid(struct preview_packet const *reply, short count)
 	{
 		struct preview_row const *row = &reply->rows[i];
 
-		if (row->ping < NONE || row->blue > 1 || row->speaking > 1 || row->name[NUMBEROF(row->name) - 1])
+		if (row->ping < NONE || row->blue != (teams && reply->first + i >= reply->red) ||
+			row->speaking > 1 || row->name[NUMBEROF(row->name) - 1])
 			return FALSE;
 		for (j = 0; row->name[j]; j++)
 			if (row->name[j] < L' ')
@@ -276,11 +315,18 @@ void network_preview_receive(struct network_game_client *client, struct transpor
 		preview.first = NONE;
 		return;
 	}
-	csmemset(page, 0, sizeof(*page));
-	page->first = reply->first;
-	page->count = count;
+	if (!preview.ready || game->player_count != reply->total || page->red != reply->red)
+	{
+		csmemset(page, 0, sizeof(*page));
+		page->host = NONE;
+	}
+	page->loaded[reply->first / PREVIEW_ROWS] = TRUE;
+	preview.updated[reply->first / PREVIEW_ROWS] = now;
 	page->red = reply->red;
-	page->host = reply->host == PREVIEW_ROWS ? NONE : reply->host;
+	if (reply->host < PREVIEW_ROWS)
+		page->host = reply->first + reply->host;
+	else if (page->host >= reply->first && page->host < reply->first + count)
+		page->host = NONE;
 	page->percent = reply->percent;
 	page->multiplier = reply->multiplier;
 	game->map = preview.target.map;
@@ -297,13 +343,14 @@ void network_preview_receive(struct network_game_client *client, struct transpor
 	game->variant_options.friendly_fire = reply->friendly_fire;
 	for (i = 0; i < count; i++)
 	{
-		struct network_player *player = &game->players[i];
+		short row = reply->first + i;
+		struct network_player *player = &game->players[row];
 
 		csmemcpy(player->name, reply->rows[i].name, sizeof(player->name));
-		player->machine_index = (char)i;
+		player->machine_index = (char)row;
 		player->team_index = reply->rows[i].blue;
-		page->ping[i] = reply->rows[i].ping;
-		page->speaking[i] = reply->rows[i].speaking;
+		page->ping[row] = reply->rows[i].ping;
+		page->speaking[row] = reply->rows[i].speaking;
 	}
 	preview.ready = TRUE;
 	preview.received = now;

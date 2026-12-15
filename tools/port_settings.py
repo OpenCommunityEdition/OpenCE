@@ -575,7 +575,7 @@ SCREENS["network_setup/server_browser"] = {
         # menu_functions.c's setting_value_index, and writes it again only if another is chosen)
         ("SORT BY:", "network.browser_sort",
          [("PLAYERS", "players"), ("DEDICATED FIRST", "dedicated"), ("NAME", "name"), ("MAP", "map"),
-          ("GAME TYPE", "type"), ("LOCKED FIRST", "locked")],
+          ("GAME TYPE", "type"), ("LOCKED FIRST", "locked"), ("BOTS", "bots"), ("PING", "ping")],
          "The list's order. Its column titles sort it too;\nchoosing one again reverses it.", None),
         ("MASTER SERVERS:", "network.masters_file", None,
          "The master servers (masters.txt) that answered\nwhen the Server Browser last asked.", None,
@@ -1290,8 +1290,8 @@ WIDGET_PATCHES = {
     # (straight to their screens: no "checking for updates" dialog, which
     # asked the PC version's servers)
     f"{MT}/multiplayer_type_join_internet_item": {"set": {"string_index": 6}, "handlers": [
-        f'<on event="a" run="mp type set mode" open="{MT}/join_game/join_game_screen"/>',
-        f'<on event="start" run="mp type set mode" open="{MT}/join_game/join_game_screen"/>',
+        f'<on event="a" run="mp type set mode" open="{MT}/join_game/internet/server_browser_screen"/>',
+        f'<on event="start" run="mp type set mode" open="{MT}/join_game/internet/server_browser_screen"/>',
         '<on event="left_mouse" run="mouse emit accept event"/>',
     ]},
     f"{MT}/multiplayer_type_create_internet_item": {"handlers": [
@@ -1597,17 +1597,8 @@ def _value_row(base: str, key: str, label_index: int, run: str) -> list:
     return lines
 
 
-# the server browser's words (menu_functions.c's lobby_browser_update, in
-# this order: its _browser_word_*): the line below the rows, the rows' status,
-# the counts, and the error panel's
+# the server browser's messages in menu_functions.c's _browser_word_* order
 BROWSER_WORDS = [
-    # (the chosen game's line: "12 of 16 players", and its state)
-    "of", "players", "player", "under way", "full or starting",
-    # (where it was listed, and what it needs)
-    "Dedicated server by", "listed on", "master server", "master servers", "Dedicated server",
-    "Hosted by a player (anonymous listing)", "Password required",
-    "Needs the newer build: Settings > Network Setup > Check for updates",
-    "Runs an older build: it can be joined once it updates",
     # (a join, as it goes: p2p_join_progress)
     "Asking the brokers for the host...", "The host answered: connecting (UDP hole punching)...",
     "Connected: joining the game...",
@@ -1621,8 +1612,7 @@ BROWSER_WORDS = [
     "Looking for public games...", "Games on a newer version (update the game to join them):",
     "No public games found", "No games match the filters",
     "No master server answered: showing player-hosted games only",
-    # (the counts: "SERVERS: 8 (3 dedicated)"; the rows' status)
-    "dedicated", "JOINING", "NEWER", "OLDER", "FAILED", "LIVE", "CLOSED",
+    "JOINING", "NEWER", "OLDER", "FAILED", "LIVE", "CLOSED",
     # (the error panel: nothing can be listed)
     "Internet play is off:\\nSettings > Network Setup",
     "Neither the master servers\\nnor the brokers answer:\\ncheck the connection",
@@ -1637,15 +1627,76 @@ BROWSER_WORDS = [
     "The host blocks VPNs: link Discord with its master (Settings > Network Setup)",
     "The host refused: too many players from your address",
     # (the line while Refresh's pings come in)
-    "Refreshing...",
+    "Refreshing...", "No favourites match the current filters", "Favourites list full", "Could not save favourites",
 ]
+
+
+def _internet_browser() -> list:
+    """The list shares its event handlers and dialogs with Direct Link and LAN.
+    menu_lobby.c draws the rows. Their hit areas follow the screen width."""
+    join = f"{MT}/join_game"
+    base = f"{join}/internet"
+    vertical = "pass_unhandled_to_focused_child up_down_tabs_children"
+    horizontal = "pass_unhandled_to_focused_child left_right_tabs_items"
+    lines = _widget(f"{base}/server_browser_screen", [
+        ("width", 640), ("height", 480), ("flags", "pass_unhandled_to_focused_child"),
+        ("bitmap", "bitmaps/gradient_big")], [
+        '<on event="created" run="gamespy screen init"/>',
+        '<on event="deleted" run="gamespy screen dispose"/>',
+        '<on event="b" run="gamespy back handler"/>',
+        '<on event="back" run="gamespy back handler"/>',
+        f'<child widget="{join}/header_join_game" y="-21"/>',
+        f'<child widget="{base}/join_game_items_list"/>',
+        f'<child widget="{join}/gamespy_error_fullscreen"/>',
+        f'<child widget="{join}/filters/filters_screen"/>'])
+    lines += _widget(f"{base}/join_game_items_list", [
+        ("type", "column_list"), ("width", 640), ("height", 480), ("flags", vertical)], [
+        '<data input="gamespy screen update"/>',
+        f'<child widget="{base}/browser_surface"/>',
+        f'<child widget="{base}/join_game_header" y="65"/>',
+        *[f'<child widget="{base}/server_item_{row + 1}" y="{92 + 251 * row // 15}"/>' for row in range(15)],
+        f'<child widget="{base}/browser_navigation" y="343"/>',
+        f'<child widget="{base}/join_game_button_bar" y="450"/>'])
+    lines += _widget(f"{base}/browser_surface", [("type", "text"), ("controller", 1), ("width", 640),
+                                                ("height", 480), ("font", "ui\\small_ui"),
+                                                ("text_flags", "no_focus_test")], [])
+    mouse = '<on event="left_mouse" run="mouse emit accept event"/>'
+    for row in range(15):
+        height = 251 * (row + 1) // 15 - 251 * row // 15
+        lines += _widget(f"{base}/server_item_{row + 1}", [("width", 596), ("height", height)], [
+            '<on event="a" run="gamespy select item"/>', '<on event="start" run="gamespy select item"/>',
+            mouse, '<on event="double_click" run="gamespy select item"/>',
+            '<on event="y" run="port browser favourite"/>',
+            '<on event="left right stick_left stick_right" run="port browser page"/>'])
+    headers = ("server_name", "map", "type", "players", "bots", "ping")
+    navigation = ("source_prev", "source_next", "page_prev", "page_next")
+    for bar, height, children in (("join_game_header", 27, headers), ("browser_navigation", 28, navigation)):
+        lines += _widget(f"{base}/{bar}", [("type", "column_list"), ("width", 640), ("height", height),
+                                         ("flags", horizontal)],
+                         [f'<child widget="{base}/browser_{name}"/>' for name in children])
+        for name in children:
+            run = "gamespy select header" if children == headers else "port browser page"
+            lines += _widget(f"{base}/browser_{name}", [("width", 32), ("height", height)],
+                             [f'<on event="a" run="{run}"/>', f'<on event="start" run="{run}"/>', mouse])
+    buttons = ("refresh", "filters", "join", "back")
+    lines += _widget(f"{base}/join_game_button_bar", [("type", "column_list"), ("width", 640),
+                                                    ("height", 28), ("flags", horizontal)],
+                     [f'<child widget="{base}/button_{key}" y="2"/>' for key in buttons])
+    for key, label in zip(buttons, ("REFRESH", "FILTERS", "JOIN GAME", "BACK")):
+        run = "mouse emit back event" if key == "back" else "gamespy select button"
+        lines += _widget(f"{base}/button_{key}", [("type", "text"), ("width", 128), ("height", 24),
+                                                  ("flags", "nifty_fx"), ("bitmap", "bitmaps/text_button_background"),
+                                                  ("text", label), ("font", "ui\\small_ui"), ("color", "#FFFFFFFF"),
+                                                  ("align", "center"), ("text_y", 2)],
+                         [f'<on event="a" run="{run}"/>', f'<on event="start" run="{run}"/>', mouse])
+    return lines
 
 
 def _join_game_extras() -> list:
     """the browser's added titles, Direct Link's clipboard button, the
     password screen, and the browser's words"""
     base = f"{MT}/join_game"
-    lines = _password_screen() + _lan_direct_screen()
+    lines = _password_screen() + _lan_direct_screen() + _internet_browser()
     lines += _strings(f"{base}/browser_words", BROWSER_WORDS)
     # (the error panel's words, in a box as the error box: its own text is
     # the game's error messages')
@@ -2127,26 +2178,27 @@ def _lobby() -> list:
                                                  ("width", 275), ("height", 24), ("font", "ui\\small_ui"),
                                                  ("color", "#FF2896FF"), ("align", "right"), ("text_y", 5),
                                                  ("text_flags", "no_focus_test")], [])
-    rows = [f'<child widget="{base}/list_item_{index}" x="22" y="{118 + (61 * index + 1) // 2}"/>' for index in range(8)]
+    rows = [f'<child widget="{base}/list_item_{index}" x="{22 if index < 8 else 204}" '
+            f'y="{118 + (61 * (index % 8) + 1) // 2}"/>' for index in range(16)]
     lines += _widget(f"{base}/lobby_list", [("type", "column_list"), ("width", 640), ("height", 480),
                                             ("flags", "pass_unhandled_to_focused_child up_down_tabs_children")],
                      ['<data input="net splitscreen prejoin players"/>', *rows,
-                      f'<child widget="{base}/lobby_pages" x="99" y="363"/>',
+                      f'<child widget="{base}/lobby_pages" x="22" y="363"/>',
                       f'<child widget="{base}/lobby_button_team" x="410" y="335"/>',
                       f'<child widget="{base}/lobby_button_vote" x="410" y="335"/>',
                       f'<child widget="{base}/lobby_client_bar" x="242" y="414"/>',
-                      f'<child widget="{base}/lobby_button_bar" x="376" y="414"/>',
-                      f'<child widget="{base}/lobby_host_bar" x="376" y="445"/>'])
-    for index in range(8):
-        lines += _widget(f"{base}/list_item_{index}", [("width", 363), ("height", 31 - index % 2)],
-                         ['<on event="left right" run="swap player team"/>'])
+                      f'<child widget="{base}/lobby_button_bar" x="360" y="414"/>',
+                      f'<child widget="{base}/lobby_host_bar" x="360" y="445"/>'])
+    for index in range(16):
+        lines += _widget(f"{base}/list_item_{index}", [("width", 181), ("height", 31 - index % 2)],
+                         ['<on event="left right stick_left stick_right" run="port lobby column"/>'])
     def lobby_bar(width, height):
         return [("type", "column_list"), ("width", width), ("height", height),
                 ("flags", "pass_unhandled_to_focused_child left_right_tabs_items")]
 
-    lines += _widget(f"{base}/lobby_pages", lobby_bar(213, 32),
-                     [f'<child widget="{base}/lobby_previous"/>',
-                      f'<child widget="{base}/lobby_next" x="165"/>'])
+    lines += _widget(f"{base}/lobby_pages", lobby_bar(363, 32),
+                     [f'<child widget="{base}/lobby_{direction}" x="{x}"/>'
+                      for x, direction in ((6, "previous"), (127, "next"), (188, "previous"), (309, "next"))])
     for direction in ("previous", "next"):
         lines += _widget(f"{base}/lobby_{direction}", [("width", 48), ("height", 32)],
                          ['<on event="a" run="port lobby page"/>',
@@ -2164,14 +2216,16 @@ def _lobby() -> list:
                       f'<child widget="{base}/lobby_button_leave" x="134" y="1"/>'])
     lines += _widget(f"{base}/lobby_host_bar", lobby_bar(262, 26),
                      [f'<child widget="{base}/lobby_button_setup" x="0" y="1"/>',
-                      f'<child widget="{base}/lobby_button_start" x="134" y="1"/>'])
+                      f'<child widget="{base}/lobby_button_host_start" x="134" y="1"/>'])
+    start_game = ['<on event="a" run="net game speed start"/>',
+                  '<on event="start" run="net game speed start"/>']
     for key, caption, handlers in (
         ("add", "ADD PLAYER", [f'<on event="a" run="port lobby add player" open="{base}/join4_screen"/>',
                                f'<on event="start" run="port lobby add player" open="{base}/join4_screen"/>']),
         ("setup", "GAME SETUP", ['<on event="a" run="port lobby setup"/>',
                                  '<on event="start" run="port lobby setup"/>']),
-        ("start", "START NOW", ['<on event="a" run="net game speed start"/>',
-                                '<on event="start" run="net game speed start"/>']),
+        ("start", "START NOW", start_game),
+        ("host_start", "START GAME", start_game),
         ("leave", "LEAVE", ['<on event="a" run="mouse emit back event"/>',
                             '<on event="start" run="mouse emit back event"/>'])):
         lines += _widget(f"{base}/lobby_button_{key}", [("type", "text"), ("width", 128), ("height", 24),
@@ -2264,7 +2318,7 @@ def _lobby() -> list:
     lines += _widget(f"{base}/preview_list", [("type", "column_list"), ("width", 640), ("height", 480),
                                               ("flags", "pass_unhandled_to_focused_child up_down_tabs_children")],
                      [f'<child widget="{base}/preview_button_bar" y="414"/>',
-                      f'<child widget="{base}/lobby_pages" x="99" y="363"/>',
+                      f'<child widget="{base}/lobby_pages" x="22" y="363"/>',
                       f'<child widget="{base}/preview_status" x="30" y="75"/>'])
     lines += _widget(f"{base}/preview_status", [("type", "text"), ("controller", 1), ("width", 360), ("height", 300),
                                                 ("text", "The game is gone."), ("text_flags", "no_focus_test"),

@@ -10,6 +10,7 @@ constants and structures (config.inc) and the code (under_test.inc).
 
 #include "harness.h"
 
+#include <pthread.h>
 #include <wchar.h>
 
 typedef unsigned short word;
@@ -45,6 +46,7 @@ struct network_game_server
 	word state;
 	struct network_game game;
 	boolean sent_start_game_message;
+	boolean bot_players[MAXIMUM_NETWORK_PLAYER_COUNT];
 };
 
 /* the world the lobby asks */
@@ -53,10 +55,19 @@ static long wanted;
 static short teams_setting;
 static long sends;
 static short next_color;
+static struct network_game_server server;
+static pthread_mutex_t p2p_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct
+{
+	int game_player_count, game_player_maximum, game_bot_count;
+} p2p;
 
 static boolean network_game_is_splitscreen_local(void) { return local_game; }
-static void network_game_server_player_presence(struct network_game *game, struct network_player const *player,
-	boolean joined) { (void)game; (void)player; (void)joined; }
+static struct network_game_server *global_network_game_server_get(void) { return &server; }
+#define NETWORK_GAME_SERVER_NAME_TEXT_SIZE 16
+#define network_game_server_client_machine_is_loaded(server,machine) FALSE
+#define network_game_server_player_name_text(player,name,size) ((name)[0] = 0)
+#define network_chat_player_notice(notice,machine) ((void)0)
 static long bots_wanted_count(void) { return wanted; }
 static short bots_teams(void) { return teams_setting; }
 static boolean network_game_player_slot_held(long player_index) { (void)player_index; return FALSE; }
@@ -77,8 +88,6 @@ machine index against the session's 128) */
 #pragma clang diagnostic ignored "-Wchar-subscripts"
 #pragma clang diagnostic ignored "-Wtautological-constant-out-of-range-compare"
 #include "under_test.inc"
-
-static struct network_game_server server;
 
 /* a pregame lobby of the game engine, room for `maximum`, and its players */
 static void lobby(short game_engine_index, long maximum)
@@ -157,6 +166,46 @@ int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
 	long team0, team1, count;
+
+	CASE("population")
+	{
+		lobby(game_engine_slayer, 6);
+		player(0, 0);
+		player(1, 1);
+		wanted = 10;
+		network_game_server_port_bots(&server);
+		network_game_server_report_population(&server);
+		CHECK(p2p.game_player_count == 2 && p2p.game_player_maximum == 6 &&
+			p2p.game_bot_count == 4 && server.game.player_count == 6,
+			"listing counted configured bots or machines instead of admitted players");
+		wanted = 1;
+		network_game_server_port_bots(&server);
+		network_game_server_report_population(&server);
+		CHECK(p2p.game_player_count == 2 && p2p.game_bot_count == 1, "a bot-only change did not reach the listing");
+		server.state = _network_game_server_state_ingame;
+		network_game_server_report_population(&server);
+		CHECK(p2p.game_player_count == 2 && p2p.game_bot_count == 1, "population changed at the game start");
+		return 0;
+	}
+	CASE("high-machine")
+	{
+		struct network_player joining;
+		lobby(game_engine_slayer, 128);
+		player(0, 0);
+		wanted = 1;
+		network_game_server_port_bots(&server);
+		local_game = FALSE;
+		network_game_server_port_bots(&server);
+		/* Even the same name, machine, controller and slot can belong to a human. */
+		bots_network_player(0, &joining);
+		CHECK(network_game_add_player(&server.game, &joining), "high-index player could not join");
+		network_game_server_port_bots(&server);
+		network_game_server_report_population(&server);
+		CHECK(p2p.game_player_count == 2 && p2p.game_player_maximum == 128 &&
+			p2p.game_bot_count == 0 && server.game.player_count == 2,
+			"high-index player removed or counted as a bot");
+		return 0;
+	}
 
 	/* as many as asked for, once: the lobby unchanged after (nothing sent
 	again); more than 15 asked for is 15 */

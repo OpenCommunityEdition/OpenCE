@@ -684,6 +684,16 @@ def lobby_flag(art):
     return art.port_picture("lobby/flag", [(svg, 24, 22)])
 
 
+def lobby_star(art):
+    frames = []
+    for fill in ("none", "#fff"):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28">\n'
+               '  <path transform="translate(0 .5)" d="M14 2 L17.7 9.8 L26 10.9 L20 16.8 L21.5 25 L14 21 L6.5 25 L8 16.8 L2 10.9 L10.3 9.8 Z"\n'
+               f'    stroke="#fff" stroke-width="2.6" stroke-linejoin="round" fill="{fill}"/>\n</svg>\n')
+        frames.append((svg, 28, 28))
+    return art.port_picture("lobby/star", frames)
+
+
 def lobby_highlight(art):
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="152" height="34">\n'
            '  <defs><filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="152" height="34">\n'
@@ -818,6 +828,7 @@ def main() -> None:
                                   port_settings.mod_status_frames(ROOT / "port/assets/icons/lucide", 16)))
     lines.append(lobby_flag(art))
     lines.append(lobby_highlight(art))
+    lines.append(lobby_star(art))
     # (nothing: what a game map draws for a frame of ui.map's it has not,
     # menu_tags.c)
     lines.append(art.port_picture("blank", [

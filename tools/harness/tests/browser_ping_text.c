@@ -56,14 +56,14 @@ int main(int argc, char **argv)
 	const char *case_name = argc > 1 ? argv[1] : "";
 
 	CASE("number")
-		CHECK(shows('o', 42, 0, 0, L"42") && shows('o', 42, 1, 700, L"42"),
+		CHECK(shows('o', 42, 0, 0, L"42 ms") && shows('o', 42, 1, 700, L"42 ms"),
 			"a ping shows, kept while timed again every two minutes");
 	else CASE("refresh")
 	{
 		refreshed = 1;
 		CHECK(shows('o', 42, 1, 300, L"..") && shows('c', 42, 1, 600, L"..."),
 			"a ping timed again after Refresh: dots");
-		CHECK(shows('o', 42, 0, 300, L"42"), "a ping after Refresh, its host not timed yet, still shows");
+		CHECK(shows('o', 42, 0, 300, L"42 ms"), "a ping after Refresh, its host not timed yet, still shows");
 		CHECK(shows('f', 42, 1, 0, L"FAILED"), "FAILED over a ping timed after Refresh");
 	}
 	else CASE("dots")

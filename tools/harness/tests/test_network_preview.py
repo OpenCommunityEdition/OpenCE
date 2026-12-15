@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, function, read, run  # noqa: E402
 
 
-@pytest.mark.parametrize("case", ["legacy", "teams", "campaign", "malformed", "expired", "paging"])
+@pytest.mark.parametrize("case", ["legacy", "teams", "campaign", "malformed", "expired", "paging", "columns"])
 def test_preview(case):
     source = read("port/linux/game/network_preview.c")
     manager = read("source/networking/network_client_manager.c")

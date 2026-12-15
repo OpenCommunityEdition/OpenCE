@@ -112,9 +112,8 @@ static struct
 	short count;
 	struct distributed_map_vote_levels levels;
 	boolean has_paths;
-	char gametypes[NETWORK_MAP_VOTE_MAXIMUM_CHOICES][NETWORK_MAP_VOTE_GAMETYPE_SIZE];
-	short votes[NETWORK_MAP_VOTE_MAXIMUM_CHOICES];
-	unsigned long started_at;
+	char gametypes[NETWORK_MAP_VOTE_BALLOT_CHOICES][NETWORK_MAP_VOTE_GAMETYPE_SIZE];
+	short votes[NETWORK_MAP_VOTE_BALLOT_CHOICES];
 	unsigned long ends_at;
 	unsigned long told_at;
 	boolean changed;
@@ -183,7 +182,7 @@ static void map_vote_recount(
 {
 	long machine_indices[MAXIMUM_MAP_VOTE_MACHINES];
 	short count = network_distributed_server_machines(machine_indices, MAXIMUM_MAP_VOTE_MACHINES);
-	short votes[NETWORK_MAP_VOTE_MAXIMUM_CHOICES];
+	short votes[NETWORK_MAP_VOTE_BALLOT_CHOICES];
 	boolean present[MAXIMUM_MAP_VOTE_MACHINES];
 	short index;
 
@@ -210,11 +209,16 @@ static void map_vote_recount(
 	for (index = 0; index < MAXIMUM_MAP_VOTE_MACHINES; index++)
 	{
 		if (!present[index])
+		{
 			map_vote.choices[index] = NONE_BYTE;
+			map_vote.chosen_at[index] = 0;
+		}
 	}
 	if (csmemcmp(votes, map_vote.votes, sizeof(votes)))
+	{
+		csmemcpy(map_vote.votes, votes, sizeof(votes));
 		map_vote.changed = TRUE;
-	csmemcpy(map_vote.votes, votes, sizeof(votes));
+	}
 }
 
 /* the vote to every client (winner: NONE while it runs) */
@@ -225,46 +229,44 @@ static void map_vote_send(
 	short count = network_distributed_server_machines(machine_indices, MAXIMUM_MAP_VOTE_MACHINES);
 	unsigned long now = system_milliseconds();
 	long left = (long)(map_vote.ends_at - now) > 0 ? (long)(map_vote.ends_at - now + 999) / 1000 : 0;
+	struct
+	{
+		struct distributed_message_header header;
+		struct distributed_map_vote_status status;
+		struct distributed_map_vote_levels levels;
+	} message;
 	short index;
 
+	csmemset(&message, 0, sizeof(message));
+	message.status.round = map_vote.round;
+	message.status.count = (byte)map_vote.count;
+	message.status.seconds_left = (byte)PIN(left, 0, 255);
+	message.status.winner = winner == NONE ? NONE_BYTE : (byte)winner;
+	if (winner != NONE)
+		message.status.flags |= FLAG(_map_vote_over_bit);
+	if (map_vote.has_paths)
+		message.levels = map_vote.levels;
+	for (index = 0; index < map_vote.count; index++)
+	{
+		struct distributed_map_vote_choice_entry *entry = &message.status.choices[index];
+		char const *level = map_vote.levels.names[index];
+		char const *last = strrchr(level, '\\');
+
+		map_vote_copy(entry->map_name, last ? last + 1 : level, sizeof(entry->map_name));
+		csmemcpy(entry->gametype, map_vote.gametypes[index], sizeof(entry->gametype));
+		entry->votes = (byte)PIN(map_vote.votes[index], 0, 255);
+	}
 	for (index = 0; index < count; index++)
 	{
-		struct
-		{
-			struct distributed_message_header header;
-			struct distributed_map_vote_status status;
-			struct distributed_map_vote_levels levels;
-		} message;
 		long machine_index = machine_indices[index];
 		word size = (word)(sizeof(message.header) + sizeof(message.status));
-		short choice;
 
 		if (machine_index < 0 || machine_index >= MAXIMUM_MAP_VOTE_MACHINES)
 			continue;
-		csmemset(&message, 0, sizeof(message));
 		if (map_vote.has_paths && network_game_server_supports(machine_index, HALO_PORT_JOIN_LOBBY))
-		{
-			message.levels = map_vote.levels;
 			size = (word)sizeof(message);
-		}
 		map_vote_fill_header(&message.header, _distributed_message_map_vote, size);
-		message.status.round = map_vote.round;
-		message.status.count = (byte)map_vote.count;
-		message.status.seconds_left = (byte)PIN(left, 0, 255);
 		message.status.chosen = map_vote.choices[machine_index];
-		message.status.winner = winner == NONE ? NONE_BYTE : (byte)winner;
-		if (winner != NONE)
-			message.status.flags |= FLAG(_map_vote_over_bit);
-		for (choice = 0; choice < map_vote.count; choice++)
-		{
-			char const *level = map_vote.levels.names[choice];
-			char const *last = strrchr(level, '\\');
-
-			map_vote_copy(message.status.choices[choice].map_name, last ? last + 1 : level, NETWORK_MAP_VOTE_MAP_SIZE);
-			csmemcpy(message.status.choices[choice].gametype, map_vote.gametypes[choice],
-				NETWORK_MAP_VOTE_GAMETYPE_SIZE);
-			message.status.choices[choice].votes = (byte)PIN(map_vote.votes[choice], 0, 255);
-		}
 		network_distributed_server_send_to_machine_reliably(machine_index, &message, size);
 	}
 	map_vote.told_at = now;
@@ -321,7 +323,6 @@ void network_map_vote_begin(
 		map_vote_copy(map_vote.gametypes[index], gametypes[index], NETWORK_MAP_VOTE_GAMETYPE_SIZE);
 	}
 	csmemset(map_vote.choices, NONE_BYTE, sizeof(map_vote.choices));
-	map_vote.started_at = now;
 	map_vote.ends_at = now + (unsigned long)PIN(seconds, 1, 255) * 1000;
 	map_vote.running = map_vote.count > 0;
 	if (map_vote.running)
@@ -389,6 +390,7 @@ boolean network_map_vote_status_get(
 	status->session = map_vote_session;
 	status->round = map_vote_heard.round;
 	status->count = map_vote_heard.count;
+	status->has_level_names = network_game_client_lobby_status_enabled();
 	for (index = 0; index < status->count; index++)
 	{
 		if (index < NETWORK_MAP_VOTE_BALLOT_CHOICES && map_vote_levels.names[index][0])

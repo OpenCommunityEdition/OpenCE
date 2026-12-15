@@ -68,7 +68,7 @@ static real menu_button_key_layout(short button, rectangle2d const *box, pixel32
         cursor.x1 = 2048;
         cursor.y0 = (short)((box->y0 + box->y1) * .5f - middle + .5f);
         cursor.y1 = 2048;
-        if (compact) keyboard_glyph_draw_compact(label, &cursor, color);
+        if (compact) keyboard_glyph_draw_compact(label, &cursor, color, box->y1 - box->y0);
         else keyboard_glyph_draw(label, &cursor, color, TRUE);
     }
     draw_string_set_draw_mode(old_font, style, justification, flags, &old_color);

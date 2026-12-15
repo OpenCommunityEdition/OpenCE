@@ -110,6 +110,7 @@ int main(void) {
 def test_listing_title_keeps_join_identity_and_legacy_labels(tmp_path):
     server = (ROOT / "source/networking/network_server_manager.c").read_text()
     lobby = (ROOT / "port/linux/src/p2p_lobby.c").read_text()
+    network_lobby = (ROOT / "port/linux/game/network_lobby.c").read_text()
     code = r'''
 #include "halo_port_limits.h"
 #include <assert.h>
@@ -140,37 +141,42 @@ static unsigned int advertised;
 static long config_integer(char const *name){assert(!strcmp(name,"network.advertise_version"));return advertised;}
 static int enemy_entry;
 static int network_game_server_requires_enemy_entry(struct network_game_server *s){(void)s;return enemy_entry;}
+static int custom_edition_level_name(char const *p){return !strncmp(p,"custom_maps\\",12);}
 static unsigned int published_version;
-static void p2p_set_game_listing(char const *n,char const *m,char const *g,int e,int k,int o,int p,int t,unsigned int version){
+static int published_format;
+#include "../src/p2p.h"
+void p2p_set_game_listing(char const *n,char const *m,int format,char const *g,int e,int k,int o,int p,int t,unsigned int version){
+    published_format=format;
     published_version=version;
     (void)n;(void)g;(void)e;(void)k;(void)o;(void)p;(void)t;
     assert(strlen(m)<=32);strcpy(published,m);
 }
-''' + function(lobby, "network_version_advertised") + '\n' + function(server, "listing_text") + '\n' + \
+''' + function(network_lobby, "network_lobby_map_format") + '\n' + function(lobby, "network_version_advertised") + '\n' + function(server, "listing_text") + '\n' + \
         function(server, "network_game_server_advertised_version") + '\n' + function(server, "network_game_server_list") + r'''
 static unsigned int expected_version = 44;
-static void check(char const *level,char const *expected){
+static void check(char const *level,char const *expected,int format){
     struct network_game_server s;
     memset(&s,0,sizeof(s));s.game.variant.game_engine_index=1;
     strcpy(s.game.map.name,level);network_game_server_list(&s);
     assert(published_version==expected_version);
+    assert(published_format==format);
     assert(!strcmp(published,expected));assert(!strcmp(s.game.map.name,level));
 }
 int main(void){
-    check("levels\\test\\bloodgulch\\bloodgulch","bloodgulch");
-    check("mcc_maps\\3477809506\\2","Abyss");
+    check("levels\\test\\bloodgulch\\bloodgulch","bloodgulch",P2P_MAP_XBOX);
+    check("mcc_maps\\3477809506\\2","Abyss",P2P_MAP_MCC);
     title=L"123456789012345678901234567890123456789";
-    check("mcc_maps\\other\\level","12345678901234567890123456789012");
-    title=NULL;check("mcc_maps\\missing\\2","2");
-    check("custom_maps\\arena","arena");
-    check("levels\\a10\\a10","a10");
-    advertised=47;check("custom_maps\\arena","arena");
-    advertised=43;check("mcc_maps\\missing\\2","2");
-    expected_version=43;check("custom_maps\\arena","arena");
-    expected_version=45;enemy_entry=1;check("custom_maps\\arena","arena");
-    advertised=0;check("custom_maps\\arena","arena");
-    advertised=45;check("custom_maps\\arena","arena");
-    expected_version=46;advertised=46;check("custom_maps\\arena","arena");
+    check("mcc_maps\\other\\level","12345678901234567890123456789012",P2P_MAP_MCC);
+    title=NULL;check("mcc_maps\\missing\\2","2",P2P_MAP_MCC);
+    check("custom_maps\\arena","arena",P2P_MAP_CE);
+    check("levels\\a10\\a10","a10",P2P_MAP_XBOX);
+    advertised=47;check("custom_maps\\arena","arena",P2P_MAP_CE);
+    advertised=43;check("mcc_maps\\missing\\2","2",P2P_MAP_MCC);
+    expected_version=43;check("custom_maps\\arena","arena",P2P_MAP_CE);
+    expected_version=45;enemy_entry=1;check("custom_maps\\arena","arena",P2P_MAP_CE);
+    advertised=0;check("custom_maps\\arena","arena",P2P_MAP_CE);
+    advertised=45;check("custom_maps\\arena","arena",P2P_MAP_CE);
+    expected_version=46;advertised=46;check("custom_maps\\arena","arena",P2P_MAP_CE);
     return 0;
 }
 '''

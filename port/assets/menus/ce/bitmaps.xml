@@ -414,6 +414,10 @@
 	<bitmap name="lobby/highlight">
 		<frame png="ce/port/lobby/highlight__0.png" width="152" height="34"/>
 	</bitmap>
+	<bitmap name="lobby/star">
+		<frame png="ce/port/lobby/star__0.png" width="28" height="28"/>
+		<frame png="ce/port/lobby/star__1.png" width="28" height="28"/>
+	</bitmap>
 	<bitmap name="blank">
 		<frame png="ce/port/blank__0.png" width="4" height="4"/>
 	</bitmap>

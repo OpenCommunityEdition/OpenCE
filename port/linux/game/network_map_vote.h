@@ -35,6 +35,8 @@ struct network_map_vote_status
 	/* which vote (each new one's is one more) */
 	short round;
 	short count;
+	/* older hosts send just the display name, even for a CE or MCC map */
+	boolean has_level_names;
 	char map_names[NETWORK_MAP_VOTE_MAXIMUM_CHOICES][NETWORK_MAP_VOTE_LEVEL_SIZE];
 	char gametypes[NETWORK_MAP_VOTE_MAXIMUM_CHOICES][NETWORK_MAP_VOTE_GAMETYPE_SIZE];
 	short votes[NETWORK_MAP_VOTE_MAXIMUM_CHOICES];

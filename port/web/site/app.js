@@ -1022,6 +1022,7 @@ document.addEventListener('visibilitychange', async () => {
   checkForUpdate();
   window.HaloServers.start({
     networkVersion: () => stamp.network_version,
+    minimumVersion: () => stamp.network_version_min,
     visible: () => !gameStarted,
     onPlay: joinServer,
   });

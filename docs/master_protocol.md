@@ -297,14 +297,32 @@ signature as `listing_signed` does.
 | 10 | 4 | The host's Unix time when it made the listing |
 | 14 | 32 | The host's Ed25519 public key (one per run of the game) |
 | 46 | 16, or 56 with the password flag | The invite's token (zero in a tombstone); with the password flag the token sealed with the password's key: nonce (24), MAC (16), the token encrypted (16), XChaCha20-Poly1305 with the host's key as additional data (`p2p_seal_token`) |
-| then | 1 | Players (at most 255) |
+| then | 1 | Players (humans when the stamp reports bots separately) |
 | | 1 | Most players |
 | | 1 | The gametype's engine: 0 none (co-op), 1 CTF, 2 Slayer, 3 Oddball, 4 King of the Hill, 5 Race |
 | | 1 + up to 32 | The game's name: a length byte, then that many bytes |
 | | 1 + up to 32 | The map's name |
 | | 1 + up to 24 | The gametype's name |
-| | 8 | The stamp: the game's kind (`game_modes_kind`: the OpenCE mode, 1 SWAT, 2 Infection, 3 Gun Game, or 0; with 0x80 for Hardcore), then 7 reserved bytes, zero |
+| | 8 | The stamp holds the game's kind (`game_modes_kind`, with 0x80 for Hardcore), the population format, the bot count, the map format and four reserved zero bytes |
 | | 64 | The Ed25519 signature, by the listing's key, of the 12 ASCII bytes `hceu-lobby-1` followed by every byte before the signature |
+
+Version 46 hosts can report human players and bots separately in the signed
+stamp. With population format 1, the players byte counts humans, and the
+bot count is the number of active bots, including zero. Their sum cannot
+exceed the maximum, which must be between 1 and 128. For any other format
+(including an older host's zero), the players byte is the host's original
+count and the bot count is unknown. Hosts without a count send zeros for
+both stamp fields.
+
+The fourth stamp byte identifies the map format for display. Values 1, 2
+and 3 mean Xbox, Custom Edition and MCC respectively. Zero and unrecognised
+values mean unknown. The map title and this byte do not select the cache
+to load.
+
+Both player-hosted games and dedicated servers use this layout, even when
+advertising network version 44. Older readers skip the bytes after the
+game's kind. The signature covers the split and identifies the reporter.
+Only the host knows which players it created as bots.
 
 | Flag | Meaning |
 | --- | --- |

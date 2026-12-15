@@ -24,9 +24,13 @@ def generated(fault=None):
         config += re.search(r"^static struct\n\{[^{}]*\} " + name + ";", chat, re.M).group(0) + "\n"
     widgets = read("source/interface/ui_widget.c")
     menu = read("port/linux/game/menu_functions.c")
-    config += f"#define LOBBY_ROWS {constant(read('port/linux/game/menu_lobby.h'), 'LOBBY_ROWS')}\n"
+    lobby = read("port/linux/game/menu_lobby.h")
+    config += f"#define LOBBY_ROWS {constant(lobby, 'LOBBY_ROWS')}\n"
+    config += f"#define BROWSER_ROWS {constant(lobby, 'BROWSER_ROWS')}\n"
+    config += structure(lobby, "lobby_pages") + "\n"
     code = function(widgets, "ui_mouse_menu") + "\n" + function(widgets, "ui_widget_lobby_chat_right") + "\n"
     code += function(widgets, "widget_instance_is_lobby_bar") + "\n" + function(widgets, "ui_mouse_widget_is_item") + "\n"
+    code += function(menu, "browser_choose") + "\n"
     code += function(menu, "lobby_scroll") + "\n" + function(menu, "pc_menu_lobby_scroll") + "\n"
     for name in ("chat_new_line", "chat_history_scroll", "network_chat_lobby_scroll", "chat_line_alpha",
                  "chat_wrap_row", "chat_line_layout", "chat_draw_layout", "chat_utf8_character", "chat_line_text", "chat_line_name",
@@ -36,7 +40,7 @@ def generated(fault=None):
     return (("config.inc", config), ("under_test.inc", mutated(code, *fault) if fault else code))
 
 
-@pytest.mark.parametrize("case", ["follow", "wrapped", "oldest", "wheel", "nested", "roster"])
+@pytest.mark.parametrize("case", ["follow", "wrapped", "oldest", "wheel", "nested", "roster", "browser"])
 def test_history(case):
     status, output = run(build("chat_history", generated()), case)
     assert status == 0, output
