@@ -225,6 +225,8 @@ void game_modes_options_default(
 	options->infection_zombie_shields = TRUE;
 	options->gun_game_order = _gun_game_order_strongest_first;
 	options->gun_game_melee_demotes = TRUE;
+	options->starting_fragmentation_grenades = _starting_grenades_game;
+	options->starting_plasma_grenades = _starting_grenades_game;
 	csmemset(options->reserved, 0, sizeof(options->reserved));
 }
 
@@ -258,6 +260,10 @@ void game_modes_options_sanitize(
 	if (options->gun_game_order >= NUMBER_OF_GUN_GAME_ORDERS)
 		options->gun_game_order = _gun_game_order_strongest_first;
 	options->gun_game_melee_demotes = options->gun_game_melee_demotes != FALSE;
+	if (options->starting_fragmentation_grenades >= NUMBER_OF_STARTING_GRENADES_VALUES)
+		options->starting_fragmentation_grenades = _starting_grenades_game;
+	if (options->starting_plasma_grenades >= NUMBER_OF_STARTING_GRENADES_VALUES)
+		options->starting_plasma_grenades = _starting_grenades_game;
 	options->force_team_spawns = options->force_team_spawns != FALSE;
 	csmemset(options->reserved, 0, sizeof(options->reserved));
 }

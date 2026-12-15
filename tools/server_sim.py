@@ -252,6 +252,10 @@ SCHEMA = [
     _field("options", "primary_weapon", "choice", "A custom loadout's first weapon", choices=LOADOUT_WEAPONS),
     _field("options", "secondary_weapon", "choice", "A custom loadout's second weapon", choices=LOADOUT_WEAPONS),
     _field("options", "no_map_weapons", "boolean", "No weapons lie on the map"),
+    _field("options", "frag_grenades", "integer", "Frag grenades each player spawns with; no rule for the game's usual",
+           low=0, high=4),
+    _field("options", "plasma_grenades", "integer", "Plasma grenades each player spawns with; no rule for the game's "
+           "usual", low=0, high=4),
     _field("options", "team_vehicles", "choice", "Each team's vehicles: the vehicle set's (gametype), every one the "
            "map places (pc), or the counts below (custom)", choices=["gametype", "pc", "custom"]),
     _field("options", "warthogs", "integer", "Warthogs of each team, with team_vehicles custom", low=0, high=4),

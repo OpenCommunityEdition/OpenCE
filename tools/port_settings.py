@@ -1173,6 +1173,19 @@ LOADOUT_WEAPONS = ["NONE", "RANDOM", "ASSAULT RIFLE", "PISTOL", "SHOTGUN", "SNIP
                    "PLASMA PISTOL", "PLASMA RIFLE", "NEEDLER"]
 
 
+# the grenades of a kind each player spawns with (game_engine.h's
+# _starting_grenades_game, then the counts from none to
+# MAXIMUM_STARTING_GRENADES)
+STARTING_GRENADES = ["DEFAULT", "0", "1", "2", "3", "4"]
+
+
+def STARTING_GRENADES_HELPS(kind: str, default: str) -> list:
+    """the helps of a kind's starting grenades' values"""
+    counts = ["no", "one", "two", "three", "four"]
+    return [default] + [f"Players spawn with {count} {kind} grenade{'' if count == 'one' else 's'}."
+                        for count in counts]
+
+
 def LOADOUT_HELPS(slot: str) -> list:
     """the helps of a custom loadout's weapon's values"""
     helps = [f"No {slot} weapon.", f"A random {slot} weapon, of those the map has,\\neach time you spawn."]
@@ -1199,7 +1212,7 @@ STRING_OVERRIDES.update({
     # gametype_options maps them to the engine's)
     "main_menu/settings_select/multiplayer_setup/item_options_edit/item_options_labels": ["INFINITE GRENADES:", "WEAPON SET:", "VEHICLE SET:", "STARTING EQUIPMENT:",
                                   "VEHICLE RESPAWN TIME:", "LOADOUT:", "PRIMARY WEAPON:", "SECONDARY WEAPON:",
-                                  "MAP WEAPONS:"],
+                                  "MAP WEAPONS:", "FRAG GRENADES:", "PLASMA GRENADES:"],
     # (the helps of each option's values in turn: menu_functions.c's
     # gametype_option_help)
     "main_menu/settings_select/multiplayer_setup/item_options_edit/cap_item_options": [
@@ -1227,6 +1240,8 @@ STRING_OVERRIDES.update({
         "Everyone starts with the primary and secondary\\nweapons below; the map's weapons are its own.",
         *LOADOUT_HELPS("primary"),
         *LOADOUT_HELPS("secondary"),
+        *STARTING_GRENADES_HELPS("frag", "Players spawn with the usual frag grenades: up to\\nfour, fewer with five or more players."),
+        *STARTING_GRENADES_HELPS("plasma", "Players spawn with the usual plasma grenades:\\nnone, unless the weapon set or map gives some."),
     ],
     "main_menu/settings_select/multiplayer_setup/item_options_edit/var_weapon_set": [
         "NORMAL", "PISTOLS", "RIFLES", "PLASMA WEAPONS", "SNIPER", "NO SNIPING", "ROCKET LAUNCHERS", "SHOTGUNS",
@@ -1243,11 +1258,11 @@ OVERRIDE_ORIGINALS = {
     f"{MT}/multiplayer_options": [0, 1, 2, 3, None, 5, None, None],
     f"{MT}/multiplayer_option_descriptions": [0, 1, None, None, 4, None, 5],
     "main_menu/gametype_select/var_gametype_banks": [0, None, 2],
-    "main_menu/settings_select/multiplayer_setup/item_options_edit/item_options_labels": [0, 1, 2, 3, 4] + [None] * 4,
+    "main_menu/settings_select/multiplayer_setup/item_options_edit/item_options_labels": [0, 1, 2, 3, 4] + [None] * 6,
     # (the first's note that infinite grenades work only with 4 players or
     # fewer is left out: not so here)
     "main_menu/settings_select/multiplayer_setup/item_options_edit/cap_item_options":
-        [None] + list(range(1, 15)) + [None, 15, 16] + [None] * 24,
+        [None] + list(range(1, 15)) + [None, 15, 16] + [None] * 36,
     "main_menu/settings_select/multiplayer_setup/item_options_edit/var_weapon_set": list(range(13)) + [None],
 }
 
@@ -1406,13 +1421,16 @@ WIDGET_PATCHES = {
         "string_list": None, "strings": "NO|YES|IF DOWNLOADABLE", "setting": "network.browser_maps",
         "values": "no|yes|downloadable"}},
     f"{MT}/join_game/ticker_rules_info": {"set": {"text_y": 1}},
-    # (Item Options' loadout rows, over its buttons)
+    # (Item Options' loadout and starting grenade rows, over its buttons:
+    # menu_functions.c's gametype_option_help lays out those shown)
     "main_menu/settings_select/multiplayer_setup/item_options_edit/item_options_menu": {"insert_before": {
         "main_menu/settings_select/multiplayer_setup/item_options_edit/item_button_bar": [
             f'<child widget="main_menu/settings_select/multiplayer_setup/item_options_edit/op_map_weapons" x="54" y="163"/>',
             f'<child widget="main_menu/settings_select/multiplayer_setup/item_options_edit/op_loadout" x="54" y="193"/>',
             f'<child widget="main_menu/settings_select/multiplayer_setup/item_options_edit/op_primary_weapon" x="54" y="223"/>',
             f'<child widget="main_menu/settings_select/multiplayer_setup/item_options_edit/op_secondary_weapon" x="54" y="253"/>',
+            f'<child widget="main_menu/settings_select/multiplayer_setup/item_options_edit/op_frag_grenades" x="54" y="283"/>',
+            f'<child widget="main_menu/settings_select/multiplayer_setup/item_options_edit/op_plasma_grenades" x="54" y="313"/>',
         ]}},
     # (Teamplay Options' voice chat and vote kick rows, over its buttons:
     # Server Setup's only, _teamplay_options_extras)
@@ -2483,14 +2501,17 @@ def _coop() -> list:
 
 
 def _item_options_extras() -> list:
-    """Item Options' rows of the port's: the map's weapons (YES or NO), and
-    the loadout, CATEGORY (the weapon set) or CUSTOM (each player's primary
-    and secondary weapons)"""
+    """Item Options' rows of the port's: the map's weapons (YES or NO), the
+    loadout, CATEGORY (the weapon set) or CUSTOM (each player's primary and
+    secondary weapons), and the frag and plasma grenades each player spawns
+    with (DEFAULT, the game's, or a count)"""
     base = "main_menu/settings_select/multiplayer_setup/item_options_edit"
     lines = []
     for key, strings, label in (("map_weapons", "var_map_weapons", 8), ("loadout", "var_loadout", 5),
                                 ("primary_weapon", "var_loadout_weapon", 6),
-                                ("secondary_weapon", "var_loadout_weapon", 7)):
+                                ("secondary_weapon", "var_loadout_weapon", 7),
+                                ("frag_grenades", "var_starting_grenades", 9),
+                                ("plasma_grenades", "var_starting_grenades", 10)):
         lines += _widget(f"{base}/op_{key}", [("width", 512), ("height", 28),
                                                ("flags", "pass_unhandled_to_focused_child"),
                                                ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF")],
@@ -2511,6 +2532,7 @@ def _item_options_extras() -> list:
     lines += _strings(f"{base}/var_map_weapons", ["YES", "NO"])
     lines += _strings(f"{base}/var_loadout", ["CATEGORY", "CUSTOM"])
     lines += _strings(f"{base}/var_loadout_weapon", LOADOUT_WEAPONS)
+    lines += _strings(f"{base}/var_starting_grenades", STARTING_GRENADES)
     return lines
 
 

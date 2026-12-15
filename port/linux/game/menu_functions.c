@@ -8998,6 +8998,12 @@ static struct gametype_option const gametype_options[] =
 		{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 } },
 	{ "secondary_weapon_spinner", _option_option_byte, OPTIONS_FIELD(secondary_weapon), 0, NUMBER_OF_LOADOUT_WEAPONS,
 		{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 } },
+	/* (the grenades each player spawns with: the game's, or none to four;
+	game_engine.c's game_engine_starting_grenade_count) */
+	{ "frag_grenades_spinner", _option_option_byte, OPTIONS_FIELD(starting_fragmentation_grenades), 0,
+		NUMBER_OF_STARTING_GRENADES_VALUES, { 0, 1, 2, 3, 4, 5 } },
+	{ "plasma_grenades_spinner", _option_option_byte, OPTIONS_FIELD(starting_plasma_grenades), 0,
+		NUMBER_OF_STARTING_GRENADES_VALUES, { 0, 1, 2, 3, 4, 5 } },
 	/* indicator options */
 	{ "indicator_options_radar display_spinner", _option_long, VARIANT_FIELD(universal_variant.goal_radar), 0, 3,
 		{ 0, 1, 2 } },
@@ -9661,14 +9667,24 @@ static void gametype_option_help(struct widget_instance *list)
 	short index = 0;
 
 	/* (Item Options: the weapon set's row for a category loadout, the two
-	weapons' for a custom one) */
+	weapons' for a custom one, and the rows shown one under another, so
+	that the grenades' rows below them fit above the help) */
 	if (named(list, "loadout_spinner", 0))
 	{
 		boolean custom = named(list, "loadout_spinner", 0)->parameters.list.selected_index == _loadout_custom;
+		short place = 73;
 
 		visible_set(named(list, "op_weapon_set", 0), !custom);
 		visible_set(named(list, "op_primary_weapon", 0), custom);
 		visible_set(named(list, "op_secondary_weapon", 0), custom);
+		for (row = list->child; row; row = row->next)
+		{
+			if (row->visible && !strncmp(row->name, "op_", 3))
+			{
+				row->vertical_offset = place;
+				place += 30;
+			}
+		}
 	}
 	/* (OPENCE OPTIONS: the mode's own rows, Infection's or Gun Game's, below
 	MODE and HARDCORE) */

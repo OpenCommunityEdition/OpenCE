@@ -384,7 +384,7 @@ struct distributed_voice_down e3751d692f16
 struct distributed_voice_up 3d74ee44e4cb
 struct distributed_votekick_request 7e29ffd54bd1
 struct distributed_votekick_status b94458cdc180
-struct game_variant_options 0e258e4cf85b
+struct game_variant_options bdc28feac4c8
 struct mcc_admission_identity ba88dfe0091d
 struct mcc_admission_message 0a2136c026a5
 struct mcc_load_message 587f305ba598
