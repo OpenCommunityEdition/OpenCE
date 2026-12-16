@@ -1427,8 +1427,9 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 		platform_log("display: HDR %s (SDR white %.2f, headroom %.2f), %s window", hdr ? "on" : "off", sdr_white,
 			headroom, platform_float_window ? "floating-point" : "8-bit");
 	}
-	platform_mouse_capture(TRUE);
 #endif
+	/* (init.txt can start a map without ever opening a menu) */
+	platform_mouse_capture(TRUE);
 	return TRUE;
 }
 
@@ -2987,16 +2988,22 @@ static void screen_keyboard_update(void)
 /* ---------- the menus' pointer (the touchscreen)
 
 While a menu is up, taps and drags go to the menus (touch_input.c,
-halo_ui_pointer_update in d3d8_gl.c). */
+halo_ui_pointer_update in d3d8_gl.c). SDL restores relative mouse mode
+on focus. A release by F12 must survive a trip through the menus. */
 void platform_ui_pointer_set_active(BOOL active)
 {
+	BOOL changed;
+
 	pthread_mutex_lock(&input_lock);
-	if ((active != FALSE) != (input_state.ui_pointer != FALSE))
+	changed = (active != FALSE) != (input_state.ui_pointer != FALSE);
+	if (changed)
 	{
 		input_state.ui_pointer = active;
 		touch_input_menu_set_active(active != FALSE);
 	}
 	pthread_mutex_unlock(&input_lock);
+	if (changed)
+		platform_mouse_capture(!active && !input_state.mouse_released);
 }
 
 BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer)
