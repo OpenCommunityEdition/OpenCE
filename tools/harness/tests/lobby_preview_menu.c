@@ -179,7 +179,12 @@ int main(int argc, char **argv)
 		CHECK(!pc_menu_browser_star_click(&first, 11) && !pc_menu_browser_star_click(&first, -12) &&
 			starred == &last, "outside star");
 		multiplayer.mode = 0;
-		CHECK(!pc_menu_browser_star_click(&first, 0), "system link has no favourites");
+		screen.name = "join_game_screen";
+		CHECK(pc_menu_browser_star_click(&first, 0) && starred == &first, "system link favourite");
+		CHECK(pc_menu_lobby_scroll(&screen, 30, 150, 1) && lobby_browser.chosen == BROWSER_ROWS - 2,
+			"system link wheel");
+		screen.name = "server_browser_screen";
+		lobby_browser.chosen = BROWSER_ROWS - 1;
 		CHECK(!pc_menu_lobby_scroll(&screen, -12, 150, -1), "off the left edge");
 		CHECK(!pc_menu_lobby_scroll(&screen, 590, 400, -1), "over the summary");
 		CHECK(pc_menu_lobby_scroll(&screen, -10, 150, -1), "wide row");

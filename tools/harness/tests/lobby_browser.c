@@ -1,6 +1,16 @@
 #include <stddef.h>
 #include "harness.h"
+typedef unsigned short word;
 #include "enums.inc"
+
+static struct advertised_game advertised[MAXIMUM_ADVERTISED_GAMES];
+static struct { short mode; } multiplayer;
+static boolean peer;
+static void *global_network_game_client_get(void) { return advertised; }
+static struct advertised_game *network_game_client_get_available_games(void *client) { return client; }
+static boolean network_game_client_advertised_game_is_valid(struct advertised_game *game) { return game->valid; }
+static boolean game_from_peer(struct advertised_game *game) { return peer; }
+
 /* The server browser's choice and order of the games found
 (port/linux/src/p2p_lobby.c): synthetic listings, filtered and sorted as the
 menus have them (menu_functions.c's lobby_browser_update). */
@@ -333,6 +343,38 @@ int main(int argc, char **argv)
 		choices.source = P2P_LOBBY_SOURCE_DEDICATED;
 		shown = p2p_lobby_filter(games, count, &choices, map_state);
 		CHECK(shown == 1 && map_checks == 2, "only check maps on the two dedicated servers");
+	} else CASE("local_join") {
+		struct p2p_local_game local = { 0 };
+		struct advertised_game *host = &advertised[3];
+
+		multiplayer.mode = _multiplayer_mode_lan;
+		local.index = 3;
+		host->valid = TRUE;
+		games[1].local = &local;
+		games[1].identifier[0] = host->xnaddr[2] = 17;
+		p2p_lobby_sort(games, count, P2P_LOBBY_SORT_NAME, FALSE);
+		CHECK(browser_local_game(&games[0]) == host, "the selected host follows its sorted row");
+		peer = TRUE;
+		CHECK(!browser_local_game(&games[0]), "a tunnel game cannot be joined from LAN");
+		multiplayer.mode = _multiplayer_mode_direct_link;
+		CHECK(browser_local_game(&games[0]) == host, "Direct Link joins the tunnel game");
+		host->key_id[0]++;
+		CHECK(!browser_local_game(&games[0]), "another game has taken its place");
+		host->key_id[0]--;
+		host->valid = FALSE;
+		CHECK(!browser_local_game(&games[0]), "a stale game cannot be joined");
+	} else CASE("local_maps") {
+		struct p2p_local_game missing = { { 0 }, "custom_maps\\prisoner" };
+		struct p2p_local_game installed = { { 0 }, "levels\\test\\prisoner\\prisoner" };
+
+		count = 0;
+		add("System link", "Prisoner", 2, 1, 8, 0, 0);
+		games[0].local = &missing;
+		add("Direct Link", "Prisoner", 2, 2, 16, 1, 0);
+		games[1].local = &installed;
+		choices.maps = P2P_LOBBY_MAPS_NO;
+		shown = p2p_lobby_filter(games, count, &choices, map_state);
+		CHECK(shown == 1 && has(shown, "Direct Link"), "the full path distinguishes maps with the same title");
 	} else CASE("dedicated_first") {
 		static const char *const expected[] = { "Bravo dedicated", "Echo dedicated empty", "delta full",
 			"alpha player", "Charlie empty" };

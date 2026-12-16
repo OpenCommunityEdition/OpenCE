@@ -17,11 +17,13 @@ def generated(fault=None):
     ranges = re.findall(r'^#define HALO_PORT_NETWORK_VERSION_\w+(?:.*\\\n)*.*',
                         read('port/linux/include/halo_port_limits.h'), re.M)
     enums = '\n'.join([f'#define HALO_PORT_NETWORK_VERSION {version}'] + ranges + [
+                       enum_with(header, 'P2P_MAP_UNKNOWN = 0'),
                        enum_with(header, 'P2P_LISTING_NAME_SIZE = 32'),
                        enum_with(header, 'P2P_LOBBY_SOURCE_ALL'),
                        enum_with(header, 'P2P_LOBBY_MAPS_YES'),
                        enum_with(header, 'P2P_LOBBY_MAP_INSTALLED'),
                        enum_with(header, 'P2P_LOBBY_SORT_DEDICATED'),
+                       structure(header, 'p2p_local_game'),
                        structure(header, 'p2p_listing'),
                        structure(header, 'p2p_lobby_choices')]) + '\n'
     source = read('port/linux/src/p2p_lobby.c')
@@ -32,11 +34,15 @@ def generated(fault=None):
                       function(source, 'listing_order'), function(source, 'text_order'),
                       function(source, 'sort_order'), function(source, 'p2p_lobby_sort'),
                       function(source, 'p2p_lobby_sort_parse'), function(source, 'p2p_lobby_sort_text')])
+    menu = read('port/linux/game/menu_functions.c')
+    enums += f'#define MAXIMUM_ADVERTISED_GAMES {constant(menu, "MAXIMUM_ADVERTISED_GAMES")}\n'
+    enums += enum_with(menu, '_multiplayer_mode_server_browser') + '\n' + structure(menu, 'advertised_game') + '\n'
+    code += '\n' + function(menu, 'browser_local_game')
     panel = read('port/linux/game/menu_lobby.h')
     drawing = read('port/linux/game/menu_lobby.c')
     enums += f'#define BROWSER_ROWS {constant(panel, "BROWSER_ROWS")}\n'
     enums += structure(panel, 'browser_row') + '\n' + structure(panel, 'browser_view') + '\n'
-    code += '\n' + function(read('port/linux/game/menu_functions.c'), 'browser_population')
+    code += '\n' + function(menu, 'browser_population')
     code += '\n' + function(drawing, 'menu_browser_edge') + '\n' + function(drawing, 'menu_browser_row_top')
     code += '\n' + function(drawing, 'browser_dividers')
     if fault:
@@ -44,7 +50,7 @@ def generated(fault=None):
     return (('enums.inc', enums), ('under_test.inc', code))
 
 
-CASES = ['favourites', 'pinned', 'player_ties', 'source', 'empty_full', 'game_type', 'maps', 'dedicated_first', 'sort_each_way', 'other_version', 'older_in_range',
+CASES = ['favourites', 'pinned', 'player_ties', 'source', 'empty_full', 'game_type', 'maps', 'local_maps', 'local_join', 'dedicated_first', 'sort_each_way', 'other_version', 'older_in_range',
          'sort_text', 'population', 'bots_ping', 'totals', 'bounds', 'dividers']
 
 
@@ -66,6 +72,8 @@ def test_case(case):
       '(choices->source == P2P_LOBBY_SOURCE_PLAYERS && !game->dedicated)'), 'source'),
     (('occupied >= game->maximum_player_count', 'occupied > game->maximum_player_count'),
      'empty_full'),
+    (('memcmp(game->key_id, local->key_id, sizeof(local->key_id))', '0'), 'local_join'),
+    (('game->local ? map_state', '0 ? map_state'), 'local_maps'),
     (('state == P2P_LOBBY_MAP_MISSING))', 'state != P2P_LOBBY_MAP_INSTALLED))'), 'maps'),
     (('difference = second->dedicated - first->dedicated;', 'difference = 0;'), 'dedicated_first'),
     (('return reverse ? -difference : difference;', 'return difference;'), 'sort_each_way'),

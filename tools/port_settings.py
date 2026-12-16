@@ -1470,6 +1470,9 @@ WIDGET_PATCHES = {
         '<on event="start" open="main_menu/settings_select/multiplayer_setup/vehicle_options_edit/vehicle_options_screen"/>',
         '<on event="left_mouse" run="mouse emit accept event"/>',
     ]},
+    f"{MT}/join_game/join_game_screen": {"swap": {
+        f"{MT}/join_game/join_game_items_list": f"{MT}/join_game/internet/join_game_items_list",
+    }},
     # (Direct Link's clipboard button in the place of the PC version's
     # Refresh, and Refresh in Get List's: the Server Browser's only, which
     # asks the public games' hosts again; "swap" puts another widget in a
@@ -1723,7 +1726,8 @@ def _internet_browser() -> list:
     buttons = ("refresh", "filters", "join", "back")
     lines += _widget(f"{base}/join_game_button_bar", [("type", "column_list"), ("width", 640),
                                                     ("height", 28), ("flags", horizontal)],
-                     [f'<child widget="{base}/button_{key}" y="2"/>' for key in buttons])
+                     [f'<child widget="{join}/button_clipboard" y="2"/>',
+                      *[f'<child widget="{base}/button_{key}" y="2"/>' for key in buttons]])
     for key, label in zip(buttons, ("REFRESH", "FILTERS", "JOIN GAME", "BACK")):
         run = "mouse emit back event" if key == "back" else "gamespy select button"
         lines += _widget(f"{base}/button_{key}", [("type", "text"), ("width", 128), ("height", 24),
@@ -1750,7 +1754,7 @@ def _join_game_extras() -> list:
     lines += _header(f"{base}/header_direct_link", f"{base}/header_direct_link")
     lines += _strings(f"{base}/direct_button_words", ["PASTE LINK", "CONNECT BY IP"])
     lines += _widget(f"{base}/button_clipboard", [("type", "text"), ("width", 128), ("height", 24),
-                                                  ("bitmap", "bitmaps/text_button_background"),
+                                                  ("flags", "nifty_fx"), ("bitmap", "bitmaps/text_button_background"),
                                                   ("string_list", f"{base}/direct_button_words"), ("font", "ui\\small_ui"),
                                                   ("color", "#FFFFFFFF"), ("align", "center"), ("text_y", 2)],
                      ['<on event="a" run="direct ip connect go"/>', '<on event="start" run="direct ip connect go"/>',

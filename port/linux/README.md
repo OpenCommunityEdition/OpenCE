@@ -1335,7 +1335,16 @@ host sends with the game (network version 37), and otherwise the game
 engine's (SLAYER, CTF, KING OF THE HILL). The browser of LAN games, and the
 preview of a game before joining it, name it the same way.
 
-The browser lists two kinds of games: the dedicated servers that the
+LAN and Direct Link use the same list, sorting and filters. Both start on
+ALL GAMES. LAN finds games on the local network and offers CONNECT BY IP
+on native builds. Direct Link shows hosts reached through invites and
+offers PASTE LINK. Both lists distinguish player-hosted games from
+dedicated servers. They show occupied slots with an amber asterisk and
+omit the BOTS and HUMANS ONLY categories because system link does not
+report a separate bot count. Stars in these lists last until you or the
+host restart OpenCE.
+
+The internet browser lists two kinds of games: the dedicated servers that the
 master servers list (`masters.txt`, `network.masters_file`; the official
 masters, `https://master.opencommunityedition.com`,
 `https://ocemaster.halobase.net` and `https://masterce.unicade.io`, built

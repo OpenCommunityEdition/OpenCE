@@ -10,6 +10,10 @@ The lobby's machine round trips and the host's co-op settings.
 /* the map family the host loads, before its name is shortened for display */
 int network_lobby_map_format(char const *level);
 
+struct p2p_local_game;
+struct p2p_listing;
+boolean network_lobby_listing(short index, struct p2p_local_game *local, struct p2p_listing *listing);
+
 /* milliseconds, NONE until measured */
 long network_lobby_ping(short machine_index);
 /* false until the host reports its settings, both zero for no extra enemies */
