@@ -1427,8 +1427,9 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 		platform_log("display: HDR %s (SDR white %.2f, headroom %.2f), %s window", hdr ? "on" : "off", sdr_white,
 			headroom, platform_float_window ? "floating-point" : "8-bit");
 	}
-	platform_mouse_capture(TRUE);
 #endif
+	/* (init.txt can start a map without ever opening a menu) */
+	platform_mouse_capture(TRUE);
 	return TRUE;
 }
 
@@ -2987,11 +2988,8 @@ static void screen_keyboard_update(void)
 /* ---------- the menus' pointer (the touchscreen)
 
 While a menu is up, taps and drags go to the menus (touch_input.c,
-halo_ui_pointer_update in d3d8_gl.c). A physical mouse is captured while
-playing, as on the desktop: Android's pointer hides and the mouse's relative
-movement aims without stopping at the edge of the screen. A menu frees it, so
-its pointer shows to click there. SDL takes the capture back itself when the
-app has the focus again (SDLActivity's onWindowFocusChanged). */
+halo_ui_pointer_update in d3d8_gl.c). SDL restores relative mouse mode
+on focus. A release by F12 must survive a trip through the menus. */
 void platform_ui_pointer_set_active(BOOL active)
 {
 	BOOL changed;
