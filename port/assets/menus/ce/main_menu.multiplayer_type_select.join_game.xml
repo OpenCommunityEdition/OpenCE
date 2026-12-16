@@ -107,7 +107,7 @@
 		<on event="b" run="gamespy back handler"/>
 		<on event="back" run="gamespy back handler"/>
 		<child widget="main_menu/multiplayer_type_select/join_game/header_join_game" y="-21"/>
-		<child widget="main_menu/multiplayer_type_select/join_game/join_game_items_list"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/join_game_items_list"/>
 		<child widget="main_menu/multiplayer_type_select/join_game/gamespy_error_fullscreen"/>
 		<child widget="main_menu/multiplayer_type_select/join_game/filters/filters_screen"/>
 	</widget>

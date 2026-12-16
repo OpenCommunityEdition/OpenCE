@@ -36,6 +36,36 @@ int network_lobby_map_format(char const *level)
 	return custom_edition_level_name(level) ? P2P_MAP_CE : P2P_MAP_XBOX;
 }
 
+/* System link reports occupied slots, without a separate count of bots. */
+boolean network_lobby_listing(short index, struct p2p_local_game *local, struct p2p_listing *listing)
+{
+	struct network_advertised_game_summary game;
+
+	if (!network_game_client_port_advertised_game_summary(index, &game) ||
+		game.maximum_player_count < 1 || game.maximum_player_count > HALO_PORT_MAXIMUM_NETWORK_PLAYERS ||
+		game.player_count < 0 || game.player_count > HALO_PORT_MAXIMUM_NETWORK_PLAYERS)
+	{
+		return FALSE;
+	}
+	local->index = index;
+	csmemcpy(local->name, game.name, sizeof(local->name));
+	csmemcpy(local->level, game.map_name, sizeof(local->level));
+	csmemset(listing, 0, sizeof(*listing));
+	listing->local = local;
+	listing->network_version = game.version;
+	listing->engine_type = (byte)game.engine_type;
+	listing->kind = game.kind;
+	listing->has_teams = game.has_teams;
+	listing->dedicated = game.dedicated;
+	listing->open = game.open;
+	listing->in_progress = game.in_progress;
+	listing->player_count = (byte)game.player_count;
+	listing->maximum_player_count = (byte)game.maximum_player_count;
+	listing->bot_count = -1;
+	listing->map_format = (byte)network_lobby_map_format(game.map_name);
+	return TRUE;
+}
+
 enum
 {
 	LOBBY_UPDATE_MILLISECONDS = 1000,

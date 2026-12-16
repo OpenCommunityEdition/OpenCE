@@ -309,6 +309,7 @@
 		<on event="left_mouse" run="mouse emit accept event"/>
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/join_game/internet/join_game_button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/multiplayer_type_select/join_game/button_clipboard" y="2"/>
 		<child widget="main_menu/multiplayer_type_select/join_game/internet/button_refresh" y="2"/>
 		<child widget="main_menu/multiplayer_type_select/join_game/internet/button_filters" y="2"/>
 		<child widget="main_menu/multiplayer_type_select/join_game/internet/button_join" y="2"/>
@@ -385,7 +386,7 @@
 		<string text="PASTE LINK"/>
 		<string text="CONNECT BY IP"/>
 	</strings>
-	<widget name="main_menu/multiplayer_type_select/join_game/button_clipboard" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" string_list="main_menu/multiplayer_type_select/join_game/direct_button_words" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+	<widget name="main_menu/multiplayer_type_select/join_game/button_clipboard" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" string_list="main_menu/multiplayer_type_select/join_game/direct_button_words" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
 		<on event="a" run="direct ip connect go"/>
 		<on event="start" run="direct ip connect go"/>
 		<on event="left_mouse" run="mouse emit accept event"/>

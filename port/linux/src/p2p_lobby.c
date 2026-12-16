@@ -1450,7 +1450,8 @@ int p2p_lobby_filter(struct p2p_listing *games, int count, const struct p2p_lobb
 			continue;
 		if (choices->maps != P2P_LOBBY_MAPS_YES && map_state)
 		{
-			int state = map_state(game->map, game->map_format);
+			int state = game->local ? map_state(game->local->level, P2P_MAP_UNKNOWN) :
+				map_state(game->map, game->map_format);
 
 			if ((choices->maps == P2P_LOBBY_MAPS_NO && state != P2P_LOBBY_MAP_INSTALLED) ||
 				(choices->maps == P2P_LOBBY_MAPS_DOWNLOADABLE && state == P2P_LOBBY_MAP_MISSING))

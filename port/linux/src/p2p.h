@@ -170,6 +170,17 @@ enum
 	P2P_LISTING_MASTER_KEY_ID_SIZE = 8,
 };
 
+/* A system link advertisement has a wide name and the full scenario
+path. The browser keeps these with the identity of the advertised game
+so it can check the slot again after filtering and sorting. */
+struct p2p_local_game
+{
+	wchar_t name[16];
+	char level[128];
+	unsigned char key_id[8];
+	short index;
+};
+
 struct p2p_listing
 {
 	/* (empty for a locked one until p2p_listing_unlock opens it) */
@@ -178,6 +189,8 @@ struct p2p_listing
 	unsigned char identifier[6];
 	char name[P2P_LISTING_NAME_SIZE + 1];
 	char map[P2P_LISTING_MAP_SIZE + 1];
+	/* Only the LAN and Direct Link browsers set this. */
+	const struct p2p_local_game *local;
 	char gametype[P2P_LISTING_GAMETYPE_SIZE + 1];
 	unsigned char player_count, maximum_player_count, engine_type, map_format;
 	/* -1 when the host did not report a bot count */

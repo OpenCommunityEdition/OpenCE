@@ -6466,9 +6466,8 @@ static boolean widget_instance_is_lobby_bar(
 {
 	return widget->type == _ui_widget_type_column_list && widget->parent && widget->parent->name &&
 		(!strcmp(widget->parent->name, "lobby_list") || !strcmp(widget->parent->name, "preview_list") ||
-		 /* port: the internet browser has horizontal controls above and below its rows */
-		 (!strcmp(widget->parent->name, "join_game_items_list") && widget->parent->parent &&
-		  widget->parent->parent->name && !strcmp(widget->parent->parent->name, "server_browser_screen"))) &&
+		 /* port: all browsers have horizontal controls above and below their rows */
+		 !strcmp(widget->parent->name, "join_game_items_list")) &&
 		pc_menu_tag(widget->definition_tag_index);
 }
 
