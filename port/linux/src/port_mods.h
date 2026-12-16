@@ -39,6 +39,7 @@ const char *port_mods_file_path(long file);
 /* whether the mod of a file says its bitmaps' multipurpose maps and HUD
 meters keep their channels where the Xbox does (mod.toml's channel_order) */
 int port_mods_file_xbox_channels(long file);
+int port_mods_file_flag_team_permutations(long file);
 
 /* the mods found, played or not, the folder of each (in the folders' order),
 and a line about each for the console */

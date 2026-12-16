@@ -35,9 +35,13 @@ static void model_remap_node_matrices_to_match_animation_graph(long m,real_matri
 }
 enum { NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS = 1, MODERN_SHADOW_VIEW = 2 };
 static int hand_draws, weapon_draws;
+static struct object_datum { long definition_index; int object; } held;
+#define object_get(i) (&held)
+#define model_flag_team_flags(definition,object) 1
 static void object_function_values_for_render(long owner, real *values) { values[0] = (real)owner; }
 static int model_caster(struct model const *m, real_matrix4x3 const *nodes, const void *regions,
- int permutation, real const *values, int views, long flashlight_object) {
+ int permutation, real const *values, int views, long flashlight_object, unsigned long team_flags) {
+ CHECK(team_flags==(values[0]==first.weapon_index),"only the weapon gets its team");
  if (values[0] == first.unit_index) hand_draws++; else if (values[0] == first.weapon_index) weapon_draws++;
  return 1;
 }

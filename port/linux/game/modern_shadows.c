@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "models/model_definitions.h"
+#include "models/models.h"
 #include "objects/objects.h"
 #include "objects/object_lights.h"
 #include "objects/object_definitions.h"
@@ -500,7 +501,7 @@ done:
 /* Model shaders cut out their base bitmap. Environment shaders carry coverage
    in the bump bitmap. A BSP lightmap draw scrolls its UV before bump scaling;
    an environment shader on a model uses the model's base coordinates. */
-static int material(struct shader const *shader, short permutation, void const **alpha,
+static int material(struct shader const *shader, short permutation, unsigned long team_flags, void const **alpha,
 	float const model_scale[2], real const *values, float uv[8])
 {
 	long bitmap_index = NONE;
@@ -518,6 +519,8 @@ static int material(struct shader const *shader, short permutation, void const *
 		if (tested)
 		{
 			struct render_animation animation;
+
+			permutation = model_base_map_permutation(team_flags, bitmap_index, permutation);
 			animation.colors = NULL;
 			animation.values = values;
 			shader_texture_animation_evaluate(&s->animation, values ? &animation : NULL,
@@ -646,7 +649,7 @@ static int world_casters_clipped(struct structure_bsp const *bsp, real_point3d c
 			int part, axis, type, tiles = 0;
 			if (m->surface_count == 0 || m->shader.index == NONE) continue;
 			if (m->breakable_surface_index != NONE && !breakable_surface_extant(m->breakable_surface_index)) continue;
-			type = material(shader_definition_get(m->shader.index), m->permutation_index, &alpha, NULL, NULL, uv);
+			type = material(shader_definition_get(m->shader.index), m->permutation_index, 0, &alpha, NULL, NULL, uv);
 			if (!type) continue;
 			if (type < 0 || m->surface_count < 0 || m->surface_count > 65535 || m->first_surface_index < 0 ||
 				m->first_surface_index > bsp->surfaces.count - m->surface_count) return 0;
@@ -700,7 +703,8 @@ static int world_casters(struct structure_bsp const *bsp, real_point3d const *or
 
 /* Both model sources share conversion, skinning and material evaluation. */
 static int model_caster(struct model const *model, real_matrix4x3 const *nodes,
-	byte const *permutations, short forced_permutation, real const *values, int views, long flashlight_object)
+	byte const *permutations, short forced_permutation, real const *values, int views, long flashlight_object,
+	unsigned long team_flags)
 {
 	short level = 4, rules = _model_detail_rules_outside;
 	float matrices[64 * 16];
@@ -739,7 +743,8 @@ static int model_caster(struct model const *model, real_matrix4x3 const *nodes,
 			if (!VALID_INDEX(p->shader_index, model->shaders.count)) return 0;
 			reference = TAG_BLOCK_GET_ELEMENT(&model->shaders, p->shader_index, struct shadow_shader_reference);
 			if (reference->shader.index == NONE) continue;
-			type = material(shader_definition_get(reference->shader.index), forced_permutation ? forced_permutation : reference->permutation, &alpha, scale, values, uv);
+			type = material(shader_definition_get(reference->shader.index),
+				forced_permutation ? forced_permutation : reference->permutation, team_flags, &alpha, scale, values, uv);
 			if (!type) continue;
 			if (type < 0) return 0;
 			part = mesh_get(&p->vertex_buffer, &p->triangle_buffer, &p->triangle_buffer, NULL, 0, model->nodes.count);
@@ -758,12 +763,19 @@ static int viewmodel_casters(long owners[2], long excluded_caster, long unshadow
 		real_matrix4x3 nodes[64];
 		real values[NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS];
 		long model_index, owner;
+		unsigned long team_flags = 0;
 		int result = modern_shadows_viewmodel(hands, &model_index, &owner, nodes);
 		if (result < 0) return 0;
 		owners[hands] = owner;
 		if (!result || owner == excluded_caster || owner == emitter || unshadowed_object(unshadowed_owner, owner)) continue;
 		object_function_values_for_render(owner, values);
-		if (!model_caster(model_definition_get(model_index), nodes, NULL, 0, values, MODERN_SHADOW_VIEW, NONE)) return 0;
+		if (!hands)
+		{
+			struct object_datum const *object = object_get(owner);
+
+			team_flags = model_flag_team_flags(object->definition_index, &object->object);
+		}
+		if (!model_caster(model_definition_get(model_index), nodes, NULL, 0, values, MODERN_SHADOW_VIEW, NONE, team_flags)) return 0;
 	}
 	return 1;
 }
@@ -779,7 +791,8 @@ static int object_model_caster(long object_index, struct object_datum *object, i
 	if (model->nodes.count < 0 || (unsigned long)model->nodes.count > object->object.node_matrices.size / sizeof(real_matrix4x3)) return 0;
 	object_function_values_for_render(object_index, values);
 	return model_caster(model, object_get_node_matrices(object_index), object->object.region_permutations,
-		object->object.forced_shader_permutation_index, values, views, flashlight_object);
+		object->object.forced_shader_permutation_index, values, views, flashlight_object,
+		model_flag_team_flags(object->definition_index, &object->object));
 }
 
 static int object_casters(real_point3d const *origin, real radius, long const owners[2], long unshadowed_owner, long excluded_caster, long emitter)

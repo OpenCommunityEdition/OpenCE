@@ -114,7 +114,6 @@ symbols in this file:
 #include "rasterizer/rasterizer_console_vars.h"
 #include "model_detail.h" /* port: shared visible-model detail for the flashlight */
 #include "rasterizer/rasterizer_model_types.h"
-#include "flag_team_textures.h" /* port: port/linux/game/flag_team_textures.c */
 
 /* ---------- constants */
 
@@ -879,14 +878,12 @@ static void render_object_list(
 						object->object.bounding_sphere_radius,
 						&model_effect,
 						object_index,
-						/* port: a CTF flag's team's picture of its textures */
-						flag_team_shader_permutation(
-							object_index,
-							definition->object.model.index,
-							object->object.forced_shader_permutation_index),
+						object->object.forced_shader_permutation_index,
 						/* port: record the legs only if the model submits a solid part */
 						(data->no_planar_fog ? FLAG(_render_model_no_planar_fog_bit) : 0) |
-						(legs ? FLAG(_render_model_first_person_legs_bit) : 0));
+						(legs ? FLAG(_render_model_first_person_legs_bit) : 0) |
+						/* port: the flag's owner can differ from its carrier */
+						model_flag_team_flags(object->definition_index, &object->object));
 
 					if (debug_objects)
 					{
@@ -907,12 +904,10 @@ static void render_object_list(
 						object->object.bounding_sphere_radius,
 						NULL,
 						object_index,
-						/* port: (as above) */
-						flag_team_shader_permutation(
-							object_index,
-							definition->object.model.index,
-							object->object.forced_shader_permutation_index),
-						FLAG(_render_model_shadow_bit));
+						object->object.forced_shader_permutation_index,
+						FLAG(_render_model_shadow_bit) |
+						/* port: alpha test the same picture as the visible flag */
+						model_flag_team_flags(object->definition_index, &object->object));
 				}
 			}
 

@@ -172,6 +172,7 @@ struct mod_bitmap
 	real hud_scale;
 	/* the HUD's digits, drawn as the digits tag says (not scaled) */
 	boolean digits;
+	boolean flag_team_permutations;
 };
 
 /* a HUD placement's scale before it was scaled for a mod's bitmap */
@@ -699,6 +700,28 @@ refused:
 	return NULL;
 }
 
+/* only a single picture can be replaced without changing the meaning of
+a map's own permutations */
+static boolean bitmap_has_flag_team_layout(
+	struct mod_bitmap const *made,
+	struct bitmap_group const *map_group)
+{
+	long index;
+
+	if (map_group->bitmaps.count != 1 || made->group.bitmaps.count != 3 ||
+		!port_mods_file_flag_team_permutations(made->file))
+		return FALSE;
+	for (index = 0; index < 3; index++)
+	{
+		struct bitmap_data const *image = &made->bitmaps[index];
+
+		if (image->type != _bitmap_type_2d || image->width != made->bitmaps[0].width ||
+			image->height != made->bitmaps[0].height)
+			return FALSE;
+	}
+	return TRUE;
+}
+
 /* the override of the bitmap tag `tag_index` */
 static struct mod_bitmap_override *override_get(
 	long tag_index)
@@ -1086,14 +1109,9 @@ long mod_bitmaps_update(
 			unsigned long size;
 			unsigned long stamp[2];
 
-			/* (one made before from the file as it is: only where it is in the
-			mods' files changes) */
+			/* (the same file may have moved in the load order) */
 			if (port_mods_file_stamp(file, &size, stamp))
 				made = bitmap_kept(tag_index, port_mods_file_path(file), size, stamp);
-			if (made)
-				made->file = file;
-			if (made && made == override->bitmap)
-				continue;
 		}
 		if (file != NONE && !made)
 		{
@@ -1112,6 +1130,15 @@ long mod_bitmaps_update(
 				refused_count++;
 			}
 			made_now = made != NULL;
+		}
+		if (made)
+		{
+			/* (mods_reload can change just mod.toml) */
+			made->file = file;
+			made->flag_team_permutations = bitmap_has_flag_team_layout(made,
+				override->bitmap ? &override->map_group : definition);
+			if (made == override->bitmap)
+				continue;
 		}
 		/* (a bitmap whose file is gone or changed, read again or not, is the
 		map's until another is made: its pixels are read from its file) */
@@ -1220,6 +1247,14 @@ unsigned short mod_bitmaps_map_flags(long tag_index)
 	if (override && override->bitmap && override->bitmap->tag_index == tag_index)
 		return override->map_group.flags;
 	return bitmap_group_get(tag_index)->flags;
+}
+
+boolean mod_bitmaps_have_flag_teams(long tag_index)
+{
+	struct mod_bitmap_override const *override = override_get(tag_index);
+
+	return override && override->bitmap && override->bitmap->tag_index == tag_index &&
+		override->bitmap->flag_team_permutations;
 }
 
 boolean mod_bitmaps_contain(

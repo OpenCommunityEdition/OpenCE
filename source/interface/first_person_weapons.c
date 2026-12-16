@@ -127,7 +127,6 @@ symbols in this file:
 #include "units/units.h"
 #include "view_fov.h" /* port: port/linux/game/view_fov.c */
 #include "viewmodel_shield.h" /* port: port/linux/game/viewmodel_shield.c */
-#include "flag_team_textures.h" /* port: port/linux/game/flag_team_textures.c */
 
 /* ---------- constants */
 
@@ -557,13 +556,10 @@ void first_person_weapon_draw(
 							0.0f,
 							&model_effect,
 							first_person_weapon->weapon_index,
-							/* port: a CTF flag's team's picture of its
-							textures (not the hands') */
-							flag_team_shader_permutation(
-								first_person_weapon->weapon_index,
-								weapon_definition->weapon.interface_definition.first_person_model.index,
-								0),
-							FLAG(_render_model_first_person_bit));
+							0,
+							FLAG(_render_model_first_person_bit) |
+							/* port: only the held flag, never the hands */
+							model_flag_team_flags(weapon->definition_index, &weapon->object));
 					}
 
 					if (first_person_weapon->hands_node_remapping_table_valid &&

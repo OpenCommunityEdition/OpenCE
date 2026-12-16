@@ -43,6 +43,7 @@ long port_mods_file_find(char const *tag_file, char const *map_name);
 int port_mods_file_stamp(long file, unsigned long *size, unsigned long stamp[2]);
 int port_mods_file_read(long file, unsigned long offset, void *buffer, unsigned long size);
 long port_mods_file_order(long file);
+int port_mods_file_flag_team_permutations(long file);
 char const *port_mods_file_mod(long file);
 char const *port_mods_file_path(long file);
 long port_mods_count(void);
@@ -112,6 +113,7 @@ boolean mod_bitmaps_read(struct bitmap_data *bitmap, void *buffer);
 boolean mod_bitmaps_contain(struct bitmap_data const *bitmap);
 /* The map's bitmap flags before an active mod replaced them. */
 unsigned short mod_bitmaps_map_flags(long tag_index);
+boolean mod_bitmaps_have_flag_teams(long tag_index);
 
 /* ---------- prototypes/MOD_STRINGS.C */
 

@@ -445,7 +445,9 @@ void _rasterizer_environment_shadow_model_draw(
 					0,
 					1,
 					model->base_map.index,
-					bitmap_index);
+					/* port: the flag's team applies only to the base map */
+					model_base_map_permutation(local_parameters->geometry_flags,
+						model->base_map.index, bitmap_index));
 				IDirect3DDevice8_SetTextureStageState(
 					global_d3d_device,
 					0,

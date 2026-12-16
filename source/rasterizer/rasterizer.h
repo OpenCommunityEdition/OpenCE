@@ -21,7 +21,13 @@ enum
 {
 	_rasterizer_geometry_weapon_projection_bit = 9,
 	_rasterizer_geometry_first_person_legs_bit,
+	/* port: only a model shader's base map may use team pictures */
+	_rasterizer_geometry_red_flag_bit,
+	_rasterizer_geometry_blue_flag_bit,
 };
+
+/* port: these bits pass through render_model, whose other flags use bits 0-4 */
+#define RASTERIZER_FLAG_TEAM_MASK (FLAG(_rasterizer_geometry_red_flag_bit) | FLAG(_rasterizer_geometry_blue_flag_bit))
 
 enum
 {

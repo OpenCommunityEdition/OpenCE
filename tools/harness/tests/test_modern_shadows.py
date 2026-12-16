@@ -150,6 +150,10 @@ def test_receiver_specific_depth_maps():
 def test_materials_and_animated_casters():
     source = read('port/linux/game/modern_shadows.c')
     code = source[source.index('struct shadow_geometry'):source.index('typedef char shadow_part_size')]
+    raster = read('source/rasterizer/rasterizer.h')
+    code += enum_with(raster, '_rasterizer_geometry_red_flag_bit') + '\n'
+    code += next(line for line in raster.splitlines() if line.startswith('#define RASTERIZER_FLAG_TEAM_MASK')) + '\n'
+    code += function(read('source/rasterizer/rasterizer_model_types.h'), 'model_base_map_permutation')
     code += function(source, 'material') + function(source, 'model_caster')
     status, output = run(build('modern_shadow_casters', (('under_test.inc', code),)), 'casters')
     assert status == 0, output

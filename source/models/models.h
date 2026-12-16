@@ -17,6 +17,7 @@ enum { _render_model_first_person_legs_bit = 4 };
 
 /* ---------- structures */
 
+struct _object_datum; /* port: flag team */
 struct model;
 struct model_geometry_part;
 struct object_marker;
@@ -76,6 +77,8 @@ short model_get_marker_by_name(
 	short maximum_marker_count);
 void model_build_tangent_matrices(
 	struct model *model);
+/* port: the flag and the hands share a weapon index in first person */
+unsigned long model_flag_team_flags(long definition_index, struct _object_datum const *object);
 void render_model(
 	long model_index,
 	real level_of_detail_pixels,
