@@ -45,7 +45,7 @@ static struct model *model_definition_get(int i) {return &models[i];}
 static real_matrix4x3 *object_get_node_matrices(int i) {return &poses[i];}
 static void object_function_values_for_render(int i,float *values) {values[0]=(float)i;}
 static int clipping_spot;
-static int model_caster(const struct model *m,real_matrix4x3 *pose,unsigned char *regions,int permutation,float *values,int views, long flashlight_object) {
+static int model_caster(const struct model *m,real_matrix4x3 *pose,unsigned char *regions,int permutation,float *values,int views, long flashlight_object, unsigned long team_flags) {
  int i=(int)(m-models);
  CHECK(pose==&poses[i] && regions==objects[i].object.region_permutations && values[0]==i,
        "each object uses its own current pose, regions and render functions");
@@ -59,6 +59,7 @@ static void object_get_render_bounding_sphere(long i,real_point3d *center,float 
  *center=objects[i].object.bounding_sphere_center; *radius=objects[i].object.bounding_sphere_radius;
 }
 static void render_interpolation_object_point(long i,real_point3d *center) {(void)i;(void)center;}
+#define model_flag_team_flags(definition,object) 0
 #include "under_test.inc"
 int main(int argc,char **argv) {
  real_point3d origin={0,0,0};long owners[2]={0,1};int i;

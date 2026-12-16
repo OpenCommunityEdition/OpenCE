@@ -55,6 +55,7 @@ load_after = ["hd_textures"]  # mods it plays over: they load before it
 load_before = ["fixes"]       # mods that play over it: they load after it
 incompatible = ["other_audio"]  # mods it cannot be played with
 format = 1                    # the mods' format it is made for
+flag_team_permutations = false  # use team colours for CTF flag models (see Bitmaps)
 channel_order = "pc"          # "xbox": its multipurpose maps and HUD meters are in the Xbox's channel order
 ```
 
@@ -218,6 +219,19 @@ plays), and `debug.txt` and the console say why.
   It is the whole mod's: keep bitmaps of the two orders in two mods.
 - The pixels are read from the file when the texture cache loads them, not
   kept in memory.
+
+#### CTF flag colours
+
+Set `flag_team_permutations = true` in your mod's `mod.toml` to give each
+team its own flagpole texture. Replace a single-image base bitmap with
+exactly three 2D images of the same size. Put the default image first,
+then red and blue. Supply both the world and first-person bitmaps if
+the models use different ones. The colour follows the flag, even when an
+opponent carries it.
+
+Only the mod supplying each base bitmap can opt it in. Other texture
+stages, nonzero shader permutations and maps whose bitmap already has
+multiple images keep their usual selection. Players just enable the mod.
 
 ### Text
 

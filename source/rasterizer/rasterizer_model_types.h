@@ -13,6 +13,17 @@ Shared model geometry and draw-packet layouts.
 #include "cseries/cseries.h"
 #include "render/render.h"
 #include "shaders/shaders.h"
+#include "rasterizer/rasterizer.h" /* port: flag geometry bits */
+#include "mods.h" /* port: port/linux/game/mod_bitmaps.c */
+
+/* port: leave authored permutations and the shader's other maps alone */
+static __inline short model_base_map_permutation(unsigned long flags, long bitmap_index, short permutation)
+{
+	if (permutation || !(flags & RASTERIZER_FLAG_TEAM_MASK) || !mod_bitmaps_have_flag_teams(bitmap_index))
+		return permutation;
+
+	return TEST_FLAG(flags, _rasterizer_geometry_red_flag_bit) ? 1 : 2;
+}
 
 /* ---------- structures */
 
