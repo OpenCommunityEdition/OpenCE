@@ -1,88 +1,86 @@
+/*
+CE_WEAPON_LIST_SLOTS.C
+
+A map may put its own definitions in the two slots the Xbox left
+unfinished. A weapon set can still replace the map's choices.
+*/
+
 #include "harness.h"
 
-/* The globals' weapon list: a weapon's definition index is 100 more than its
-place in the list. */
-#define WEAPON_DEFINITION(list_index) (100 + (list_index))
+struct tag_reference { long index; };
+struct game_globals { struct { long count; struct tag_reference *address; } weapon_list; };
+static struct game_globals globals;
+#define scenario_get_game_globals() (&globals)
+#define TAG_BLOCK_GET_ELEMENT(block, index, type) (&(block)->address[index])
 
-struct game_variant_options { long loadout; };
-static struct game_variant_options options;
+static struct { long loadout; } options;
 static struct { struct { long weapon_set; } universal_variant; } global_variant;
 static boolean custom_edition, mcc;
-
-static struct game_variant_options const *game_variant_options_get(void) { return &options; }
+#define game_variant_options_get() (&options)
 static boolean custom_edition_cache_tags_loaded(void) { return custom_edition; }
-/* (an MCC map has its own loader: the Custom Edition one is not loaded) */
 static boolean mcc_cache_tags_loaded(void) { return mcc; }
-static long weapon_definition_index_to_list_index(long definition_index)
-{
-	return definition_index == NONE ? NONE : definition_index - WEAPON_DEFINITION(0);
-}
-static long list_index_to_weapon_definition_index(long list_index)
-{
-	return list_index == NONE ? NONE : WEAPON_DEFINITION(list_index);
-}
 
 #include "under_test.inc"
 
 int main(int argc, char **argv)
 {
-	char const *case_name = argc == 2 ? argv[1] : "";
-	long slot;
+	/* NONE leaves the choice to the map */
+	static const short replacements[] =
+	{
+		[_game_engine_weapons_normal] = NONE,
+		[_game_engine_weapons_pistols] = _weapon_list_plasma_pistol,
+		[_game_engine_weapons_assault_rifles] = _weapon_list_plasma_rifle,
+		[_game_engine_weapons_plasma_weapons] = _weapon_list_plasma_rifle,
+		[_game_engine_weapons_sniping] = _weapon_list_sniper_rifle,
+		[_game_engine_weapons_no_sniping] = _weapon_list_rocket_launcher,
+		[_game_engine_weapons_rocket_launchers] = _weapon_list_rocket_launcher,
+		[_game_engine_weapons_shotguns] = _weapon_list_shotgun,
+		[_game_engine_weapons_short_range] = _weapon_list_rocket_launcher,
+		[_game_engine_weapons_human] = _weapon_list_rocket_launcher,
+		[_game_engine_weapons_no_grenades] = NONE,
+		[_game_engine_weapons_covenant] = _weapon_list_needler,
+		[_game_engine_weapons_classic] = _weapon_list_rocket_launcher,
+		[_game_engine_weapons_heavy] = _weapon_list_rocket_launcher
+	};
+	struct tag_reference weapons[_weapon_list_flag + 1];
+	long slot, set, expected;
+	boolean xbox;
 
-	global_variant.universal_variant.weapon_set = _game_engine_weapons_normal;
-	CASE("xbox")
-	{
-		/* (the Xbox's maps' unfinished flamethrower and gravity rifle) */
-		for (slot = _weapon_list_flamethrower; slot <= _weapon_list_gravity_rifle; slot++)
-		{
-			CHECK(game_engine_remap_weapon(WEAPON_DEFINITION(slot)) == WEAPON_DEFINITION(_weapon_list_rocket_launcher),
-				"slot %ld is not a rocket launcher on an Xbox map", slot);
-		}
-	}
-	else CASE("xbox-custom-loadout")
-	{
-		options.loadout = _loadout_custom;
-		CHECK(game_engine_remap_weapon(WEAPON_DEFINITION(_weapon_list_gravity_rifle)) ==
-			WEAPON_DEFINITION(_weapon_list_rocket_launcher), "a custom loadout kept the gravity rifle");
-	}
-	else CASE("custom-edition")
-	{
-		/* (Bigass V3's ODST pistol and gauss sniper) */
-		custom_edition = TRUE;
-		for (slot = _weapon_list_flamethrower; slot <= _weapon_list_gravity_rifle; slot++)
-		{
-			CHECK(game_engine_remap_weapon(WEAPON_DEFINITION(slot)) == WEAPON_DEFINITION(slot),
-				"slot %ld became %ld on a Custom Edition map", slot,
-				game_engine_remap_weapon(WEAPON_DEFINITION(slot)));
-		}
-	}
-	else CASE("mcc")
-	{
-		/* (Bigass V3 from the Steam Workshop) */
-		mcc = TRUE;
-		for (slot = _weapon_list_flamethrower; slot <= _weapon_list_gravity_rifle; slot++)
-		{
-			CHECK(game_engine_remap_weapon(WEAPON_DEFINITION(slot)) == WEAPON_DEFINITION(slot),
-				"slot %ld became %ld on an MCC map", slot,
-				game_engine_remap_weapon(WEAPON_DEFINITION(slot)));
-		}
-	}
-	else CASE("custom-edition-custom-loadout")
-	{
-		custom_edition = TRUE;
-		options.loadout = _loadout_custom;
-		CHECK(game_engine_remap_weapon(WEAPON_DEFINITION(_weapon_list_flamethrower)) ==
-			WEAPON_DEFINITION(_weapon_list_flamethrower), "a custom loadout replaced the map's weapon");
-	}
-	else CASE("custom-edition-weapon-set")
-	{
-		/* (a weapon set still applies to the map's weapons) */
-		custom_edition = TRUE;
-		global_variant.universal_variant.weapon_set = _game_engine_weapons_rocket_launchers;
-		CHECK(game_engine_remap_weapon(WEAPON_DEFINITION(_weapon_list_gravity_rifle)) ==
-			WEAPON_DEFINITION(_weapon_list_rocket_launcher), "rocket launchers only kept the map's weapon");
-	}
-	else return 2;
+	CHECK(argc == 2, "map format");
+	xbox = !strcmp(argv[1], "xbox");
+	custom_edition = !strcmp(argv[1], "ce");
+	mcc = !strcmp(argv[1], "mcc");
+	CHECK(xbox || custom_edition || mcc, "unknown format");
+	CHECK(sizeof(replacements) / sizeof(replacements[0]) == NUMBER_OF_GAME_ENGINE_WEAPON_SETS, "missing set");
+	globals.weapon_list.address = weapons;
+	globals.weapon_list.count = sizeof(weapons) / sizeof(weapons[0]);
+	for (slot = 0; slot < globals.weapon_list.count; slot++)
+		weapons[slot].index = 100 + slot;
 
+	for (set = 0; set < NUMBER_OF_GAME_ENGINE_WEAPON_SETS; set++)
+	{
+		global_variant.universal_variant.weapon_set = set;
+		for (slot = _weapon_list_flamethrower; slot <= _weapon_list_gravity_rifle; slot++)
+		{
+			long original = xbox ? _weapon_list_rocket_launcher : slot;
+
+			options.loadout = _loadout_category;
+			expected = replacements[set] == NONE ? original : replacements[set];
+			CHECK(game_engine_remap_weapon(weapons[slot].index) == weapons[expected].index,
+				"weapon set %ld, slot %ld expected slot %ld", set, slot, expected);
+			options.loadout = _loadout_custom;
+			CHECK(game_engine_remap_weapon(weapons[slot].index) == weapons[original].index,
+				"custom loadout applied set %ld to slot %ld", set, slot);
+		}
+	}
+	options.loadout = _loadout_category;
+	global_variant.universal_variant.weapon_set = _game_engine_weapons_rocket_launchers;
+	CHECK(game_engine_remap_weapon(42) == 42, "definition outside the list");
+	CHECK(game_engine_remap_weapon(weapons[_weapon_list_flag].index) == weapons[_weapon_list_flag].index, "flag");
+	CHECK(game_engine_remap_weapon(weapons[_weapon_list_ball].index) == weapons[_weapon_list_ball].index, "ball");
+	CHECK(game_engine_remap_weapon(weapons[_weapon_list_pistol].index) == weapons[_weapon_list_rocket_launcher].index,
+		"ordinary slot bypassed the weapon set");
+	globals.weapon_list.count = 0;
+	CHECK(game_engine_remap_weapon(weapons[1].index) == weapons[1].index, "empty list");
 	return 0;
 }
