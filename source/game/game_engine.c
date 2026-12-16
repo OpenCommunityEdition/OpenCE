@@ -8258,10 +8258,21 @@ long game_engine_remap_weapon(
 		return weapon_definition_index;
 	}
 
-	/* (port: and the gravity rifle, a cut weapon, as the flamethrower,
-	which the Xbox's maps have unfinished: neither is a multiplayer weapon) */
+	/* port: Custom Edition and MCC maps can reuse these unfinished Xbox
+	slots. Keep the map's choice unless the weapon set restricts it.
+	Classic and Covenant, among others, expect the Xbox replacement below. */
 	if (weapon_list_index == _weapon_list_flamethrower || weapon_list_index == _weapon_list_gravity_rifle)
+	{
+		long weapon_set = global_variant.universal_variant.weapon_set;
+
+		if ((weapon_set == _game_engine_weapons_normal || weapon_set == _game_engine_weapons_no_grenades ||
+			game_variant_options_get()->loadout == _loadout_custom) &&
+			(custom_edition_cache_tags_loaded() || mcc_cache_tags_loaded()))
+		{
+			return weapon_definition_index;
+		}
 		weapon_list_index = _weapon_list_rocket_launcher;
+	}
 
 	/* port: a custom loadout (game_variant_options) has no weapon set */
 	if (game_variant_options_get()->loadout == _loadout_custom)
