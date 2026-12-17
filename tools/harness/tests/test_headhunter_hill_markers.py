@@ -1,6 +1,4 @@
-"""Headhunter's hills are marked with the oddball's skull (ball_blue) where the map's HUD has it, King of the Hill's
-crown otherwise (port/linux/game/headhunter.c's headhunter_hill_nav_point, with source/interface/hud_nav_points.c's
-hud_nav_point_index and find_nav_point), and King's markers ask it (source/game/game_engine_king.c)."""
+"""Headhunter hill markers, including HUDs with only some of the skull sprites."""
 import re
 import sys
 from pathlib import Path
@@ -8,15 +6,16 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
+from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run  # noqa: E402
 
-CASES = ['skull', 'king', 'no_skull', 'no_hud', 'index', 'find']
+CASES = ['skull', 'king', 'no_skull', 'no_hud', 'index', 'find', 'partial', 'no_sprite']
 
 
 def generated(fault=None):
     hud = read('source/interface/hud_nav_points.c')
     headhunter = read('port/linux/game/headhunter.c')
-    code = '\n'.join([function(hud, 'hud_nav_point_index'), function(hud, 'find_nav_point'),
+    code = '\n'.join([enum_with(hud, '_waypoint_on_screen,'), function(hud, 'hud_nav_point_index'),
+                      function(hud, 'find_nav_point'), function(hud, 'hud_nav_point_arrow'),
                       function(headhunter, 'headhunter_enabled'),
                       function(headhunter, 'headhunter_hill_nav_point')]) + '\n'
     if fault:
@@ -31,6 +30,8 @@ def test_case(case):
 
 
 @pytest.mark.parametrize('fault,case', [
+    (('nav_index = hud_nav_point_index(fallback_name);', 'nav_index = NONE;'), 'partial'),
+    (('if (*bitmap && *clip)', 'if (*bitmap)'), 'no_sprite'),
     (('return "ball_blue";', 'return "crown_blue";'), 'skull'),
     (('headhunter_enabled() && ', ''), 'king'),
     ((' && hud_nav_point_index("ball_blue") != NONE', ''), 'no_skull'),
