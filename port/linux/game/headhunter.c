@@ -69,8 +69,9 @@ enum
 /* how near a living player's unit's centre is to a skull's to pick it up
 (world units) */
 #define HEADHUNTER_PICKUP_DISTANCE 0.6f
-/* a dropped skull's speed across, at most, and up (world units a tick) */
-#define HEADHUNTER_DROP_SPEED 0.06f
+/* a dropped skull's speed across, at most, and up (world units a tick):
+a death's skulls land within a step or two of each other */
+#define HEADHUNTER_DROP_SPEED 0.03f
 #define HEADHUNTER_DROP_LIFT 0.05f
 
 struct headhunter_skull
