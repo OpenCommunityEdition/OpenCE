@@ -11,6 +11,41 @@ static struct advertised_game *network_game_client_get_available_games(void *cli
 static boolean network_game_client_advertised_game_is_valid(struct advertised_game *game) { return game->valid; }
 static boolean game_from_peer(struct advertised_game *game) { return peer; }
 
+/* Only the selected host's search is directed. The ordinary broadcast
+and the directed reply update the same slots. */
+#define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
+static struct {
+	boolean joining;
+	unsigned long join_time, search_address, search_attempt;
+	byte identifier[6];
+	struct browser_map_hint selected_map, hints[2];
+	short next_hint;
+} lobby_browser;
+static int starts, polls, stops;
+static unsigned long now = 100;
+static unsigned long system_milliseconds(void) { return now; }
+static unsigned long sources[MAXIMUM_ADVERTISED_GAMES];
+static boolean p2p_joined_listed_host(void) { return peer; }
+static int p2p_peer_address(byte const *id, unsigned long *address)
+{
+	*address = 0x01024064UL;
+	return TRUE;
+}
+static boolean network_game_client_direct_start(unsigned long address)
+{
+	CHECK(address == 0x64400201UL, "tunnel address in socket order");
+	starts++;
+	return TRUE;
+}
+static void network_game_client_direct_stop(void) { stops++; }
+static unsigned long network_game_client_advertised_game_address(long index) { return sources[index]; }
+struct network_game_client;
+static void network_game_client_direct_poll(struct network_game_client *client) { polls++; }
+static wchar_t const *catalog_title;
+static wchar_t const *mcc_server_map_title(char const *level) { return catalog_title; }
+#define mcc_level_name(path) (!strncmp(path, "mcc_maps\\", 9))
+#define custom_edition_level_name(path) (!strncmp(path, "custom_maps\\", 12))
+
 /* The server browser's choice and order of the games found
 (port/linux/src/p2p_lobby.c): synthetic listings, filtered and sorted as the
 menus have them (menu_functions.c's lobby_browser_update). */
@@ -123,7 +158,85 @@ int main(int argc, char **argv)
 	int shown;
 
 	standard();
-	CASE("player_ties") {
+	CASE("targeted_join") {
+		struct advertised_game *host = &advertised[4];
+
+		lobby_browser.joining = TRUE;
+		lobby_browser.join_time = 100;
+		lobby_browser.identifier[0] = 17;
+		CHECK(!lobby_browser_joined_game() && !starts, "search before tunnel connected");
+		peer = TRUE;
+		CHECK(!lobby_browser_joined_game() && starts == 1 && polls == 1, "no directed search");
+		host->valid = TRUE;
+		host->xnaddr[2] = 17;
+		host->update_time = 99;
+		sources[4] = 0x64400201UL;
+		CHECK(!lobby_browser_joined_game(), "stale game from a previous join");
+		host->update_time = 101;
+		sources[4]++;
+		CHECK(!lobby_browser_joined_game(), "advertisement from another address");
+		sources[4]--;
+		host->xnaddr[2]++;
+		CHECK(!lobby_browser_joined_game(), "another host's identifier");
+		host->xnaddr[2]--;
+		CHECK(lobby_browser_joined_game() == host && starts == 1, "lost reply or reopened socket");
+		browser_stop_join();
+		browser_stop_join();
+		CHECK(!lobby_browser.joining && !lobby_browser.search_address && stops == 1, "search cleanup");
+	} else CASE("mcc_listing_title") {
+		struct p2p_listing *host = &games[0];
+
+		strcpy(host->map, "Creek");
+		strcpy(lobby_browser.selected_map.map, host->map);
+		browser_remember_map("mcc_maps\\123\\2", 10);
+		CHECK(!browser_map_format(host, 11), "assumed an unavailable title matched");
+		catalog_title = L"Creekside";
+		browser_remember_map("mcc_maps\\123\\2", 12);
+		CHECK(!browser_map_format(host, 13), "title prefix matched after rotation");
+		catalog_title = L"Cr\u00e9ek";
+		browser_remember_map("mcc_maps\\123\\2", 14);
+		CHECK(browser_map_format(host, 15) == P2P_MAP_MCC, "lost an ASCII-folded MCC title");
+		strcpy(host->map, "12345678901234567890123456789012");
+		strcpy(lobby_browser.selected_map.map, host->map);
+		catalog_title = L"12345678901234567890123456789012 more";
+		browser_remember_map("mcc_maps\\123\\2", 16);
+		CHECK(browser_map_format(host, 17) == P2P_MAP_MCC, "lost a truncated MCC title");
+	} else CASE("rotation_during_join") {
+		struct p2p_listing *host = &games[0];
+
+		strcpy(lobby_browser.selected_map.map, host->map);
+		browser_remember_map("custom_maps\\second", 10);
+		CHECK(!browser_map_format(host, 11), "cached the next map under the selected name");
+		browser_remember_map("levels\\test\\bloodgulch", 12);
+		CHECK(browser_map_format(host, 13) == P2P_MAP_XBOX, "missing matching scenario");
+		browser_remember_map("custom_maps\\second", 14);
+		CHECK(!browser_map_format(host, 15), "kept a stale hint after rotation");
+	} else CASE("legacy_glyph") {
+		struct p2p_listing *host = &games[0];
+
+		strcpy(host->map, "test");
+		strcpy(lobby_browser.selected_map.map, host->map);
+		CHECK(!browser_map_format(host, 1), "inferred format from map name");
+		browser_remember_map("mcc_maps\\123\\test", 10);
+		CHECK(browser_map_format(host, 11) == P2P_MAP_MCC, "missing cached glyph");
+		host->key_hash[15]++;
+		CHECK(!browser_map_format(host, 12), "different host, same map name");
+		host->key_hash[15]--;
+		host->map[0]++;
+		CHECK(!browser_map_format(host, 13), "map changed");
+		host->map[0]--;
+		CHECK(!browser_map_format(host, 14), "stale format after rotation");
+		browser_remember_map("custom_maps\\test", 20);
+		CHECK(browser_map_format(host, 21) == P2P_MAP_CE, "missing CE glyph");
+		host->map_format = P2P_MAP_XBOX;
+		CHECK(browser_map_format(host, 22) == P2P_MAP_XBOX, "reported format lost");
+		host->map_format = P2P_MAP_UNKNOWN;
+		CHECK(!browser_map_format(host, 23), "overridden hint returned");
+		browser_remember_map("levels\\test\\test", 25);
+		CHECK(browser_map_format(host, 26) == P2P_MAP_XBOX, "missing Xbox glyph");
+		browser_remember_map("mcc_maps\\123\\test", 30);
+		CHECK(!browser_map_format(host, 300030), "hint did not expire");
+	} else CASE("player_ties") {
 		games[1].player_count = games[0].player_count;
 		strcpy(games[1].name, "!!!AAA");
 		strcpy(games[2].name, "!!!Empty");

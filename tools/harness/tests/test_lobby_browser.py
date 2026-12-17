@@ -37,7 +37,14 @@ def generated(fault=None):
     menu = read('port/linux/game/menu_functions.c')
     enums += f'#define MAXIMUM_ADVERTISED_GAMES {constant(menu, "MAXIMUM_ADVERTISED_GAMES")}\n'
     enums += enum_with(menu, '_multiplayer_mode_server_browser') + '\n' + structure(menu, 'advertised_game') + '\n'
-    code += '\n' + function(menu, 'browser_local_game')
+    enums += f'#define BROWSER_MAP_HINT_LIFETIME {constant(menu, "BROWSER_MAP_HINT_LIFETIME")}\n'
+    code += '\n' + function(read('port/linux/game/network_lobby.c'), 'network_lobby_map_format')
+    enums += structure(menu, 'browser_map_hint') + '\n'
+    enums += re.search(r'^#define SWAP4.*', read('source/memory/byte_swapping.h'), re.M)[0] + '\n'
+    code += '\n' + function(read('source/game/players.c'), 'player_name_character_ascii')
+    for name in ('scenario_name', 'browser_map_matches', 'browser_local_game', 'lobby_browser_joined_game', 'browser_stop_join',
+                 'browser_find_hint', 'browser_remember_map', 'browser_map_format'):
+        code += '\n' + function(menu, name)
     panel = read('port/linux/game/menu_lobby.h')
     drawing = read('port/linux/game/menu_lobby.c')
     enums += f'#define BROWSER_ROWS {constant(panel, "BROWSER_ROWS")}\n'
@@ -50,7 +57,8 @@ def generated(fault=None):
     return (('enums.inc', enums), ('under_test.inc', code))
 
 
-CASES = ['favourites', 'pinned', 'player_ties', 'source', 'empty_full', 'game_type', 'maps', 'local_maps', 'local_join', 'dedicated_first', 'sort_each_way', 'other_version', 'older_in_range',
+CASES = ['targeted_join', 'rotation_during_join', 'mcc_listing_title', 'legacy_glyph',
+         'favourites', 'pinned', 'player_ties', 'source', 'empty_full', 'game_type', 'maps', 'local_maps', 'local_join', 'dedicated_first', 'sort_each_way', 'other_version', 'older_in_range',
          'sort_text', 'population', 'bots_ping', 'totals', 'bounds', 'dividers']
 
 
@@ -61,6 +69,9 @@ def test_case(case):
 
 
 @pytest.mark.parametrize('fault,case', [
+    (('address = SWAP4(address);', ''), 'targeted_join'),
+    (('!browser_map_matches(selected->map, level)', '0'), 'rotation_during_join'),
+    (('!strcmp(hint->map, game->map)', '1'), 'legacy_glyph'),
     (('line.y0 = (y - thickness) / scale;', 'line.y0 = y / scale - 1.0f;'), 'dividers'),
     (('return strcmp(a->favourite_id, b->favourite_id);', 'return strcmp(a->name, b->name);'),
      'player_ties'),

@@ -1296,22 +1296,27 @@ GAME joins only with the correct password. The invite link of the game joins
 it without the password. The host keeps the password only while the game
 runs.
 
-In the Server Browser, as in Custom Edition's, a click selects a game
-(outlined in yellow), and a click on the selected game, a double click, A,
-Enter or JOIN joins it. The game joins the invite of the game, as for a
-link. When it reaches the host, it opens the lobby. If it cannot reach the
-host in 30 seconds, it marks the game FAILED; when this machine's NAT gives
-each destination its own port and no router forwards
-`network.tunnel_port`, the line below the games says so (turn on UPnP on
-the router, or forward the port: refer to "Connection").
+In the Server Browser, click a game to select it. Click it again, double
+click, press A or Enter, or choose JOIN GAME to join. Once connected,
+the browser asks that host directly for its game details. It also accepts
+the host's usual broadcast reply. If the host or its game details cannot
+be reached within 30 seconds, the browser marks the game FAILED.
+If the browser reports a strict NAT, see "Connection" for how to enable
+UPnP or forward `network.tunnel_port` on the router.
 
 The server browser shows the map format before each map name. Lobbies
 and ballot choices show it in the top left of the thumbnail. Ballots
 with six or more choices also show it on the separate preview.
 XBX means Xbox, CE means Custom Edition and MCC means
 Master Chief Collection. A grey question mark means the format is
-unknown. Older server listings and seven- or eight-map ballots supply
-only a name, which can be shared by maps in different formats.
+unknown. Older internet listings supply only a name, which maps in
+different formats can share. When you open a lobby, the host sends the
+full level path. If the filename matches the listing, the browser remembers
+the format for that host and map for up to five minutes, even if you don't
+have the map installed. An MCC title that differs from the filename needs
+a matching title in your local catalogue. A format reported by the host
+takes precedence. Seven- and eight-map ballots
+from older hosts still supply only a name.
 
 The PING column shows the round trip to each host in milliseconds. The
 browser times it as a join would reach the host: it makes the tunnel with

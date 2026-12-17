@@ -72,6 +72,7 @@ their handlers open opens.
 */
 
 #include "cseries.h"
+#include "memory/byte_swapping.h"
 #include "lighting_menu.h"
 #include "cseries/errors.h"
 
@@ -104,6 +105,7 @@ their handlers open opens.
 #include "custom_edition_maps.h"
 #include "forge_sidecar.h"
 #include "mcc_maps.h"
+#include "mcc_server.h"
 #include "mcc_progress.h"
 #include "mcc_menu_text.h"
 #include "mcc_share.h"
@@ -164,6 +166,7 @@ short ui_widget_port_list_index(struct widget_instance *list_widget);
 boolean ui_widget_port_saved_game(char const **map_name, short *level, short *difficulty);
 char const *ui_widget_event_handler_function_name(long function_index);
 short main_get_solo_level_from_name(char const *name);
+char player_name_character_ascii(wchar_t character);
 boolean player_name_clean(wchar_t *name, long count);
 short players_port_local_player_count(void);
 
@@ -3658,6 +3661,7 @@ struct network_advertised_game;
 boolean network_game_client_direct_start(unsigned long address);
 struct network_advertised_game *network_game_client_direct_poll(struct network_game_client *client);
 void network_game_client_direct_stop(void);
+unsigned long network_game_client_advertised_game_address(long index);
 int halo_parse_unicast_ipv4(const char *text, unsigned long *address); /* xnet.c */
 boolean ui_widget_port_multiplayer_player(short controller_index, long profile_index);
 boolean ui_widget_port_unjoin_player(struct widget_instance *widget, struct event_record *event,
@@ -5354,9 +5358,8 @@ void menus_map_display_name(char const *map_name, wchar_t *text, short size)
 /* ---- Join Game > Server Browser: internet play's public games (their
 hosts' listings, p2p_lobby.c: the brokers' player-hosted games and the
 master servers' dedicated servers, master_list.c). Joining one joins its
-invite (as Direct Link's PASTE LINK); once its host is reached its game is
-among the client's, and an A press (posted) joins it, or shows its lobby if
-under way.
+invite (as Direct Link's PASTE LINK). Once the tunnel connects, ask that
+host for its game and open the lobby before the next widget update.
 
 The category below the rows, the Filters screen and the column titles
 choose and sort the games (network.browser_*). A game of an incompatible
@@ -5369,6 +5372,7 @@ be listed */
 /* milliseconds: a host not reached in this long is given up (p2p's own
 wait is longer) */
 #define LOBBY_BROWSER_JOIN_TIMEOUT 30000
+#define BROWSER_MAP_HINT_LIFETIME 300000
 /* how long the browser looks before it says it found none, and shows a
 join that failed; and before it says nothing answers */
 #define LOBBY_BROWSER_LOOK_TIME 6000
@@ -5478,6 +5482,16 @@ static struct
 	{ "coop", L"CO-OP" },
 };
 
+/* A legacy listing only names the map. Keep its format for a short time
+after leaving the preview, even though closing the browser clears the list. */
+struct browser_map_hint
+{
+	byte key[P2P_LISTING_KEY_HASH_SIZE];
+	char map[P2P_LISTING_MAP_SIZE + 1];
+	byte format;
+	unsigned long learned;
+};
+
 static struct
 {
 	struct p2p_listing games[LOBBY_BROWSER_GAMES];
@@ -5499,19 +5513,19 @@ static struct
 	short source;
 	/* the error panel was shown since the browser opened */
 	boolean error_shown;
-	/* a game being joined: its host, its name, since when, the controller
-	that asked; ready: its game reached (the A press posted) */
-	boolean joining, ready;
+	/* The selected listing can move or disappear while its invite connects. */
+	boolean joining;
+	unsigned long search_address, search_attempt;
+	struct browser_map_hint selected_map;
+	struct browser_map_hint hints[16];
+	short next_hint;
 	unsigned char identifier[6];
 	char name[P2P_LISTING_NAME_SIZE + 1];
 	unsigned long join_time;
 	short controller;
 	/* whether the game joined is a dedicated server's (the lobby's line) */
 	boolean joining_dedicated;
-	/* when the press was posted (again if it was lost) */
-	unsigned long ready_time;
-	/* the press was posted: the host's game may yet refuse the join, which
-	the browser says when it opens again */
+	/* A host can refuse the join after the browser closes. */
 	boolean refusal_watched;
 	/* the last that failed, when, and why (a _browser_word_*) */
 	char failed_name[P2P_LISTING_NAME_SIZE + 1];
@@ -5598,7 +5612,6 @@ static void lobby_browser_begin(void)
 	lobby_browser.reverse = reverse != 0;
 	/* (going on with the join the password screen began) */
 	lobby_browser.joining = multiplayer.mode == _multiplayer_mode_server_browser && lobby_browser.password_joined;
-	lobby_browser.ready = FALSE;
 	lobby_browser.password_joined = FALSE;
 	lobby_browser.begin_time = system_milliseconds();
 	if (multiplayer.mode != _multiplayer_mode_server_browser)
@@ -5626,10 +5639,20 @@ static void lobby_browser_begin(void)
 	p2p_lobby_browse(TRUE);
 }
 
+static void browser_stop_join(void)
+{
+	if (lobby_browser.search_address)
+	{
+		network_game_client_direct_stop();
+		lobby_browser.search_address = 0;
+	}
+	lobby_browser.joining = FALSE;
+}
+
 /* "gamespy screen dispose" */
 static void lobby_browser_end(void)
 {
-	lobby_browser.joining = lobby_browser.ready = FALSE;
+	browser_stop_join();
 	if (multiplayer.mode == _multiplayer_mode_server_browser)
 		p2p_lobby_browse(FALSE);
 }
@@ -5749,16 +5772,37 @@ static void lobby_browser_choices(struct p2p_lobby_choices *choices)
 		!strcmp(maps, "downloadable") ? P2P_LOBBY_MAPS_DOWNLOADABLE : P2P_LOBBY_MAPS_YES;
 }
 
-/* The internet host's advertisement arrives after its invite connects. */
+/* A host broadcasts at most once per 250 ms and echoes just one searcher's
+nonce. A search from a temporary port also gets its own reply on older hosts. */
 static struct advertised_game *lobby_browser_joined_game(void)
 {
-	void *client = global_network_game_client_get();
-	struct advertised_game *games = client ? network_game_client_get_available_games(client) : NULL;
+	struct network_game_client *client = global_network_game_client_get();
+	struct advertised_game *games;
+	unsigned long address, now;
 	short index;
 
+	if (!client || !p2p_joined_listed_host() || !p2p_peer_address(lobby_browser.identifier, &address))
+		return NULL;
+	/* The tunnel returns a socket address. The game's transport uses host order. */
+	address = SWAP4(address);
+	now = system_milliseconds();
+	if (lobby_browser.search_address != address &&
+		(!lobby_browser.search_attempt || now - lobby_browser.search_attempt >= 1000))
+	{
+		lobby_browser.search_attempt = now;
+		lobby_browser.search_address = network_game_client_direct_start(address) ? address : 0;
+	}
+	if (lobby_browser.search_address == address)
+		network_game_client_direct_poll(client);
+
+	/* Both reply paths populate the same list. Ignore earlier searches and
+	advertisements from another connection, even if the identifier matches. */
+	games = network_game_client_get_available_games(client);
 	for (index = 0; games && index < MAXIMUM_ADVERTISED_GAMES; index++)
 	{
 		if (network_game_client_advertised_game_is_valid(&games[index]) &&
+			(long)(games[index].update_time - lobby_browser.join_time) >= 0 &&
+			network_game_client_advertised_game_address(index) == address &&
 			!memcmp(games[index].xnaddr + 2, lobby_browser.identifier, sizeof(lobby_browser.identifier)))
 		{
 			return &games[index];
@@ -6174,13 +6218,92 @@ static void browser_population(struct browser_view *view, struct p2p_listing con
 	}
 }
 
+static struct browser_map_hint *browser_find_hint(byte const *key)
+{
+	short i;
+
+	for (i = 0; i < NUMBEROF(lobby_browser.hints); i++)
+	{
+		struct browser_map_hint *hint = &lobby_browser.hints[i];
+
+		if (hint->format && !memcmp(hint->key, key, sizeof(hint->key)))
+			return hint;
+	}
+	return NULL;
+}
+
+/* A host can rotate while the invite connects. Older hosts list the
+scenario's leaf or the first 32 characters of an MCC title in ASCII. */
+static boolean browser_map_matches(char const *map, char const *level)
+{
+	wchar_t const *title;
+	short i;
+
+	if (!map[0] || !level[0])
+		return FALSE;
+	if (!strcmp(map, scenario_name(level)))
+		return TRUE;
+	if (!mcc_level_name(level))
+		return FALSE;
+	title = mcc_server_map_title(level);
+	if (!title)
+		return FALSE;
+	for (i = 0; i < P2P_LISTING_MAP_SIZE && title[i]; i++)
+	{
+		if (map[i] != player_name_character_ascii(title[i]))
+			return FALSE;
+	}
+	return !map[i];
+}
+
+static void browser_remember_map(char const *level, unsigned long now)
+{
+	struct browser_map_hint *selected = &lobby_browser.selected_map;
+	struct browser_map_hint *hint;
+
+	hint = browser_find_hint(selected->key);
+	if (!browser_map_matches(selected->map, level))
+	{
+		if (hint)
+			hint->format = P2P_MAP_UNKNOWN;
+		return;
+	}
+	if (!hint)
+	{
+		hint = &lobby_browser.hints[lobby_browser.next_hint++];
+		if (lobby_browser.next_hint == NUMBEROF(lobby_browser.hints))
+			lobby_browser.next_hint = 0;
+	}
+	*hint = *selected;
+	hint->format = (byte)network_lobby_map_format(level);
+	hint->learned = now;
+}
+
+/* Only the glyph uses a remembered format. It says nothing about which
+local file to load or whether the player has the map. */
+static byte browser_map_format(struct p2p_listing const *game, unsigned long now)
+{
+	struct browser_map_hint *hint;
+
+	if (game->local)
+		return game->map_format;
+	hint = browser_find_hint(game->key_hash);
+	if (hint)
+	{
+		if (!game->map_format && !strcmp(hint->map, game->map) && now - hint->learned < BROWSER_MAP_HINT_LIFETIME)
+			return hint->format;
+		hint->format = P2P_MAP_UNKNOWN;
+	}
+	return game->map_format;
+}
+
 static void browser_show_row(struct browser_row *row, struct p2p_listing const *game, unsigned long now)
 {
 	if (game->local)
 		ustrncpy(row->name, game->local->name, NUMBEROF(row->name) - 1);
 	else
 		text_to_wide(game->name, row->name, NUMBEROF(row->name));
-	row->map_format = game->map_format;
+	row->map_format = browser_map_format(game, now);
 	if (game->local)
 		map_display_name(game->local->level, row->map);
 	else if (game->map_format == P2P_MAP_CE || game->map_format == P2P_MAP_MCC)
@@ -6217,7 +6340,7 @@ static void browser_details(struct browser_view *view, unsigned long now, int st
 	view->notice[0] = view->reason[0] = 0;
 	if (lobby_browser.joining)
 	{
-		short word = stage == P2P_JOIN_CONNECTED || lobby_browser.ready ? _browser_word_connected :
+		short word = stage == P2P_JOIN_CONNECTED ? _browser_word_connected :
 			stage == P2P_JOIN_ANSWERED ? _browser_word_answered : _browser_word_asking;
 
 		text_to_wide(lobby_browser.name, view->notice, length);
@@ -6346,47 +6469,13 @@ static void lobby_browser_update(struct widget_instance *list)
 		browser_details(view, now, P2P_JOIN_NONE, FALSE);
 		return;
 	}
-	/* joining: once the host is reached, its game joined (by an A press, on
-	its row); given up after a while, or once p2p says it failed */
-	if (lobby_browser.ready && now - lobby_browser.ready_time > 3000 &&
-		now - lobby_browser.join_time <= LOBBY_BROWSER_JOIN_TIMEOUT)
-	{
-		lobby_browser.ready_time = now;
-		ui_widget_port_post_button(lobby_browser.controller, BUTTON_A);
-	}
 	if (lobby_browser.joining)
 	{
 		char reason[16];
 
 		p2p_join_progress(&join_stage, reason, sizeof(reason));
-		if (lobby_browser.ready)
+		if (now - lobby_browser.join_time > LOBBY_BROWSER_JOIN_TIMEOUT || join_stage == P2P_JOIN_FAILED)
 		{
-			/* (its press posted: waiting for it, or for the timeout) */
-			if (now - lobby_browser.join_time > LOBBY_BROWSER_JOIN_TIMEOUT)
-				lobby_browser.joining = lobby_browser.ready = FALSE;
-		}
-		else if (lobby_browser_joined_game())
-		{
-			short index;
-
-			lobby_browser.ready = TRUE;
-			lobby_browser.refusal_watched = TRUE;
-			for (index = 0; index < lobby_browser.count; index++)
-			{
-				if (!memcmp(lobby_browser.games[index].identifier, lobby_browser.identifier, 6) &&
-					index >= lobby_browser.first && index < lobby_browser.first + BROWSER_ROWS)
-				{
-					lobby_browser_focus_row(list, (short)(index - lobby_browser.first));
-				}
-			}
-			lobby_browser.ready_time = now;
-			ui_widget_port_post_button(lobby_browser.controller, BUTTON_A);
-		}
-		else if (now - lobby_browser.join_time > LOBBY_BROWSER_JOIN_TIMEOUT || join_stage == P2P_JOIN_FAILED)
-		{
-			/* (why: p2p's word, else the stage it got to. A strict NAT is
-			what stops a host that answered: the router's UPnP, or a
-			forwarded network.tunnel_port, lets it through) */
 			short word = join_stage == P2P_JOIN_FAILED ? join_failure_word(reason) : NONE;
 
 			if (word == NONE)
@@ -6397,8 +6486,10 @@ static void lobby_browser_update(struct widget_instance *list)
 			csmemcpy(lobby_browser.failed_name, lobby_browser.name, sizeof(lobby_browser.failed_name));
 			lobby_browser.failed_time = now ? now : 1;
 			lobby_browser.failed_word = word;
-			lobby_browser.joining = FALSE;
-			platform_log("menus: could not reach the server browser's game %s", lobby_browser.name);
+			browser_stop_join();
+			platform_log("menus: server browser join failed after %lu ms (%s)", now - lobby_browser.join_time,
+				join_stage == P2P_JOIN_CONNECTED ? "connected, no matching game advertisement" :
+				join_stage == P2P_JOIN_FAILED ? reason : "host not reached");
 			ui_play_audio_feedback_sound(SOUND_ERROR);
 		}
 	}
@@ -6421,16 +6512,20 @@ static void lobby_browser_update(struct widget_instance *list)
 	browser_details(view, now, join_stage, masters_down);
 }
 
-/* the game's host reached by its invite (joined, once it is reached:
-lobby_browser_update) */
+/* Keep the chosen host while the list refreshes. pc_menu_join_update
+opens its lobby once the host replies. */
 static boolean lobby_browser_join(struct p2p_listing const *game, short controller)
 {
 	if (!p2p_join_listing(game))
 		return FALSE;
 	csmemcpy(lobby_browser.identifier, game->identifier, sizeof(lobby_browser.identifier));
 	csmemcpy(lobby_browser.name, game->name, sizeof(lobby_browser.name));
+	csmemcpy(lobby_browser.selected_map.key, game->key_hash, sizeof(game->key_hash));
+	csmemcpy(lobby_browser.selected_map.map, game->map, sizeof(game->map));
+	if (game->map_format)
+		lobby_browser.selected_map.map[0] = 0;
+	lobby_browser.search_attempt = 0;
 	lobby_browser.joining = TRUE;
-	lobby_browser.ready = FALSE;
 	lobby_browser.refusal_watched = FALSE;
 	lobby_browser.failed_time = 0;
 	lobby_browser.joining_dedicated = game->dedicated != 0;
@@ -6490,7 +6585,17 @@ static boolean browser_join_game(struct widget_instance *widget, short controlle
 		return campaign_fail();
 	lobby_dedicated_set(game, dedicated);
 	if (advertised_in_progress(game))
-		return preview_open(widget, game, controller, 0, widget_deleted);
+	{
+		/* The preview keeps the search alive until JOIN GAME or BACK. */
+		unsigned long address = lobby_browser.search_address;
+
+		lobby_browser.search_address = 0;
+		if (preview_open(widget, game, controller, address, widget_deleted))
+			return TRUE;
+		if (address)
+			network_game_client_direct_stop();
+		return FALSE;
+	}
 	if (!game->open)
 		return campaign_fail();
 	if (!multiplayer_player(controller))
@@ -6504,13 +6609,6 @@ static boolean lobby_browser_select(struct widget_instance *widget, short contro
 	struct p2p_listing const *game;
 	short index;
 
-	/* An internet join posts a press once the host is reached. */
-	if (lobby_browser.ready)
-	{
-		lobby_browser.joining = lobby_browser.ready = FALSE;
-		return browser_join_game(widget, controller, lobby_browser_joined_game(),
-			lobby_browser.joining_dedicated, widget_deleted);
-	}
 	if (multiplayer.mode == _multiplayer_mode_server_browser && !strcmp(widget->name, "button_refresh"))
 	{
 		p2p_lobby_refresh();
@@ -6713,11 +6811,27 @@ static boolean lan_direct_submit(struct widget_instance *screen)
 }
 
 /* opening the preview or lobby replaces this screen before the UI walks it */
-boolean pc_menu_lan_direct_update(struct widget_instance *screen)
+boolean pc_menu_join_update(struct widget_instance *screen)
 {
 	struct widget_instance *row;
 
-	if (!screen->name || strcmp(screen->name, "lan_direct_screen"))
+	if (!screen->name)
+		return FALSE;
+	if (lobby_browser.joining && !strcmp(screen->name, "server_browser_screen"))
+	{
+		struct advertised_game *game = lobby_browser_joined_game();
+		boolean deleted = FALSE;
+
+		if (!game)
+			return FALSE;
+		browser_remember_map(game->map_name, system_milliseconds());
+		lobby_browser.joining = FALSE;
+		lobby_browser.refusal_watched = TRUE;
+		browser_join_game(screen, lobby_browser.controller, game, lobby_browser.joining_dedicated, &deleted);
+		browser_stop_join();
+		return deleted;
+	}
+	if (strcmp(screen->name, "lan_direct_screen"))
 		return FALSE;
 	if (lan_direct.address)
 	{
@@ -6792,8 +6906,8 @@ static boolean browser_select(struct widget_instance *widget, struct event_recor
 
 	/* (a row not chosen, clicked after the pointer passed over it: chosen,
 	as Custom Edition's; a click on it chosen, a double click, A or JOIN
-	joins its game. Not the A press a join posts: lobby_browser_select) */
-	if (row != NONE && row != browser_chosen_row() && !lobby_browser.ready)
+	joins its game) */
+	if (row != NONE && row != browser_chosen_row())
 	{
 		lobby_browser.chosen = (short)(lobby_browser.first + row);
 		ui_play_audio_feedback_sound(SOUND_CURSOR);
