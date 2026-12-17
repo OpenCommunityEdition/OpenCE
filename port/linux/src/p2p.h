@@ -97,6 +97,8 @@ by XNet. NULL when the session ends. */
 struct XNKID;
 void p2p_discord_set_session(const struct XNKID *id);
 
+int p2p_presence_enabled(void);
+
 /* what Discord shows of the game played (port/linux/game/discord_presence.c):
 its two lines (UTF-8 of whole characters, shorter than P2P_PRESENCE_TEXT_SIZE;
 empty: none), its players and the most it takes (0, 0: none), and its timer:

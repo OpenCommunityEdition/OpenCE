@@ -4,8 +4,8 @@ WIN32_CRASH.C
 Crash reports. The game's own __try handler cannot catch a crash
 (port/windows/include/halo_windows_prefix.h); an unhandled exception filter
 does instead. It writes a backtrace of the EBP frame chain into debug.txt and
-the log, as before, and then has a second copy of halo.exe, the crash
-reporter ("halo.exe --crash-report <process> <thread> <exception pointers>"),
+the log, as before, and then has a second copy of OpenCE.exe, the crash
+reporter ("OpenCE.exe --crash-report <process> <thread> <exception pointers>"),
 write a minidump of the crashed game. A crashed process cannot be trusted to
 dump itself (its stack, heap or locks may be what broke), so the reporter
 reads it from outside, as breakpad and crashpad do. The game waits for the
@@ -17,10 +17,10 @@ player whether to send crash reports. config.toml keeps the answer
 asking, "no" sends none and never asks again. A report is the minidump and
 a copy of halo.log, sent to the minidump endpoint of the project's Sentry.
 Sentry turns the minidump into a backtrace with function names and lines
-from halo.pdb, which the workflow uploads for each build of main
-(.github/workflows/build.yml). Reports wait in crashes\ beside halo.exe until
+from OpenCE.pdb, which the workflow uploads for each build of main
+(.github/workflows/build.yml). Reports wait in crashes\ beside OpenCE.exe until
 they are sent; one that could not be sent (no network) goes the next time
-the game starts ("halo.exe --crash-upload", in the background).
+the game starts ("OpenCE.exe --crash-upload", in the background).
 
 Only numbered builds (the workflow's builds of main, whose symbols Sentry
 has) report crashes; the HALO_CRASH_REPORTS_ANY_BUILD environment variable
@@ -90,7 +90,7 @@ void write_to_error_file(char *string, unsigned char date);
 
 /* ---------- files */
 
-/* the folder of halo.exe (and of config.toml), with its separator */
+/* the folder of OpenCE.exe (and of config.toml), with its separator */
 static int crash_executable_folder(wchar_t *path, size_t size)
 {
 	DWORD length = GetModuleFileNameW(NULL, path, (DWORD)size);
@@ -102,7 +102,7 @@ static int crash_executable_folder(wchar_t *path, size_t size)
 	return 1;
 }
 
-/* crashes\ beside halo.exe, with its separator */
+/* crashes\ beside OpenCE.exe, with its separator */
 static int crash_folder(wchar_t *path, size_t size)
 {
 	if (!crash_executable_folder(path, size) || wcslen(path) + wcslen(CRASH_FOLDER) + 2 > size)
@@ -611,7 +611,7 @@ static void crash_signal_dumped(DWORD process_id)
 	}
 }
 
-/* "halo.exe --crash-report": dumps the crashed game, asks the first time,
+/* "OpenCE.exe --crash-report": dumps the crashed game, asks the first time,
 and sends */
 static void crash_reporter(DWORD process_id, DWORD thread_id, ULONG_PTR exception_pointers)
 {
@@ -702,7 +702,7 @@ static void crash_reporter(DWORD process_id, DWORD thread_id, ULONG_PTR exceptio
 	crash_upload_pending(folder);
 }
 
-/* "halo.exe --crash-upload": the reports a crash left unsent */
+/* "OpenCE.exe --crash-upload": the reports a crash left unsent */
 static void crash_uploader(void)
 {
 	wchar_t folder[PATH_SIZE], names[MAXIMUM_PENDING_REPORTS * 2][MAX_PATH];
@@ -821,9 +821,9 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *exception)
 		Sleep(INFINITE);
 	/* the minidump first, before anything here can fail */
 	dumped = crash_reports_enabled() && crash_dump(exception);
-	/* (where halo.exe is: tools/symbolize_crash.py finds the lines of the
-	addresses below from it and halo.pdb) */
-	crash_line("crash: halo.exe at %p, build %d (%s)", (void *)GetModuleHandleW(NULL), HALO_BUILD_NUMBER,
+	/* (where OpenCE.exe is: tools/symbolize_crash.py finds the lines of the
+	addresses below from it and OpenCE.pdb) */
+	crash_line("crash: OpenCE.exe at %p, build %d (%s)", (void *)GetModuleHandleW(NULL), HALO_BUILD_NUMBER,
 		HALO_BUILD_FLAVOR);
 	crash_line("crash: exception %08lx at %p (accessing %p), eip %08lx ebp %08lx esp %08lx",
 		record->ExceptionCode, record->ExceptionAddress,

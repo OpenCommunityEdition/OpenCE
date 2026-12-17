@@ -2,11 +2,11 @@
 """Puts function names and source lines on the crash lines of a Windows
 build's debug.txt or halo.log (port/windows/src/win32_crash.c):
 
-    python tools/symbolize_crash.py debug.txt path/to/halo.exe
+    python tools/symbolize_crash.py debug.txt path/to/OpenCE.exe
 
-halo.exe must be the build that crashed, with its halo.pdb beside it (a
+OpenCE.exe must be the build that crashed, with its OpenCE.pdb beside it (a
 release's halo-windows-<config>-symbols.zip has the PDB; the zip of the
-same name without -symbols has halo.exe). The lines come from
+same name without -symbols has OpenCE.exe). The lines come from
 llvm-symbolizer, which reads the PDB. The crash reports that reach Sentry
 need none of this: Sentry symbolizes them itself.
 """
@@ -20,13 +20,13 @@ import sys
 from pathlib import Path
 
 # the crash lines with an address in them (win32_crash.c's crash_filter)
-BASE = re.compile(r"crash: halo\.exe at (?:0x)?([0-9A-Fa-f]+)")
+BASE = re.compile(r"crash: (?:halo|OpenCE)\.exe at (?:0x)?([0-9A-Fa-f]+)")
 EXCEPTION = re.compile(r"crash: exception \w+ at (?:0x)?([0-9A-Fa-f]+)")
 CALLER = re.compile(r"crash: called from (?:0x)?([0-9A-Fa-f]+)")
 
 
 def image_layout(executable: Path) -> tuple:
-    """the address halo.exe is linked at and its size in memory (its PE
+    """the address OpenCE.exe is linked at and its size in memory (its PE
     optional header's ImageBase and SizeOfImage)"""
     data = executable.read_bytes()
     pe = struct.unpack_from("<I", data, 0x3C)[0]
@@ -50,7 +50,7 @@ def symbolize(symbolizer: str, executable: Path, addresses: list) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("log", type=Path, help="debug.txt or halo.log")
-    parser.add_argument("executable", type=Path, help="the halo.exe that crashed (halo.pdb beside it)")
+    parser.add_argument("executable", type=Path, help="the OpenCE.exe that crashed (OpenCE.pdb beside it)")
     args = parser.parse_args()
 
     symbolizer = shutil.which("llvm-symbolizer") or shutil.which("llvm-addr2line")
@@ -61,8 +61,8 @@ def main() -> int:
     linked, size = image_layout(args.executable)
 
     lines = args.log.read_text(encoding="utf-8", errors="replace").splitlines()
-    # each crash's addresses, relative to where halo.exe was in that run (a
-    # line before "halo.exe at" is from a build too old to say: linked base);
+    # each crash's addresses, relative to where OpenCE.exe was in that run (a
+    # line before "OpenCE.exe at" is from a build too old to say: linked base);
     # a caller's is its return address, one past the call
     base = linked
     wanted = {}
@@ -89,7 +89,7 @@ def main() -> int:
             continue
         answer = answers.get(wanted[index])
         if not answer or answer[0] == "??":
-            print("        (not in halo.exe)")
+            print("        (outside the game executable)")
             continue
         for function, location in zip(answer[0::2], answer[1::2]):
             print(f"        {function}  {location}")

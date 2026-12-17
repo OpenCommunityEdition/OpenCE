@@ -343,8 +343,8 @@ void stack_walk_with_context(
 		for (frame_number = levels_dumped - 1; frame_number >= levels_to_ignore; frame_number--)
 		{
 #ifdef HALO_ARM64_GUEST
-			/* the call site (the BL before the return address), for
-			llvm-symbolizer --obj=build/android/halo_guest.elf */
+			/* port: the call site (the BL before the return address), for
+			llvm-symbolizer --obj=build/android/opence_guest.elf */
 			unsigned long routine_address = routine_addresses[frame_number] - 4;
 #else
 			unsigned long routine_address = routine_addresses[frame_number] + *(long *)(routine_addresses[frame_number] - sizeof(long));

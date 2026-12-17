@@ -66,6 +66,33 @@ static const char shadow_filter[] =
     "    return blocked/float(taps);\n"
     "}\n";
 
+/* Cutout models cover many fragments. Issue the whole disk of sun reads
+   together, keeping the same biases and summation order as shadow_radii.
+   Clamp before adding the atlas offset, then ignore outside rays so the
+   edge texels carry no extra weight. Keep this out of other cached shaders. */
+static const char model_sun_search[] =
+    "vec2 model_sun_radii(sampler2D map,sampler2D objects,bool paired,ivec2 offset,ivec2 size,\n"
+    "                     vec2 uv,float depth,vec2 gradient,vec2 bias,float spread,int filter_mode) {\n"
+    "    float limit=shadow_limit(filter_mode)/float(size.x);\n"
+    "    vec2 gap=vec2(0), blockers=vec2(0);\n"
+    "    for(int i=0;i<shadow_taps(filter_mode);i++) {\n"
+    "        vec2 probe=uv+limit*shadow_disk(i,filter_mode);\n"
+    "        ivec2 cell=ivec2(floor(probe*vec2(size)));\n"
+    "        ivec2 bounded=clamp(cell,ivec2(0),size-1);\n"
+    "        vec2 stored=vec2(abs(texelFetch(map,offset+bounded,0).r),0.);\n"
+    "        if(paired) stored.y=abs(texelFetch(objects,offset+bounded,0).r);\n"
+    "        if(any(notEqual(bounded,cell))) stored=vec2(0.);\n"
+    "        vec2 delta=(vec2(cell)+.5)/vec2(size)-uv;\n"
+    "        vec2 separation=stored-(depth+dot(delta,gradient));\n"
+    "        if(stored.x>0. && separation.x>bias.x) { gap.x+=separation.x; blockers.x+=1.; }\n"
+    "        if(stored.y>0. && separation.y>bias.y) { gap.y+=separation.y; blockers.y+=1.; }\n"
+    "    }\n"
+    "    return min(vec2(limit),spread*gap/max(blockers,vec2(1)));\n"
+    "}\n"
+    "#define shadow_radii model_sun_radii\n"
+    "#define shadow_ortho_radius(map,offset,size,uv,z,slope,bias,spread,mode) "
+    "model_sun_radii(map,map,false,offset,size,uv,z,slope,vec2(bias),spread,mode).x\n";
+
 /* Both projections evaluate the same continuous light-space distance at the
    receiver. The outer edge leaves room for half a cache-grid step. */
 static const char sun_coverage[] =

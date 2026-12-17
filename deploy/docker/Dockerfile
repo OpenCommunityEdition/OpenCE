@@ -22,8 +22,8 @@ ARG RELEASE=https://github.com/OpenCommunityEdition/OpenCE/releases/latest/downl
 ADD ${RELEASE} /tmp/halo-linux-release.zip
 COPY healthz.sh /opt/opence/healthz.sh
 RUN unzip -q /tmp/halo-linux-release.zip -d /opt/opence \
- && test -f /opt/opence/halo \
- && chmod 0755 /opt/opence/halo /opt/opence/healthz.sh \
+ && if [ ! -f /opt/opence/opence ]; then ln -s halo /opt/opence/opence; fi \
+ && chmod 0755 /opt/opence/opence /opt/opence/halo /opt/opence/healthz.sh \
  && if [ -f /opt/opence/halo-server ]; then chmod 0755 /opt/opence/halo-server; fi
 
 FROM debian:bookworm-slim
@@ -58,4 +58,4 @@ USER 10001:10001
 WORKDIR /state
 HEALTHCHECK --interval=15s --timeout=3s --start-period=60s --retries=3 CMD ["/opt/opence/healthz.sh"]
 STOPSIGNAL SIGTERM
-ENTRYPOINT ["/opt/opence/halo", "--server"]
+ENTRYPOINT ["/opt/opence/opence", "--server"]

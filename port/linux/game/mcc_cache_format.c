@@ -227,6 +227,7 @@ static enum mcc_cache_status mcc_check_assets(void *data, struct mcc_cache_repor
                 else if (!mcc_range(mcc_u32(p+0x48),mcc_u32(p+0x40),r->identity.file_length))
                     return mcc_detail(r,MCC_CACHE_BAD_SOUND,"pitch_ranges[%lu] '%.32s'.permutations[%lu] '%.32s'.samples: offset 0x%08lx and size %lu leave the map file",(unsigned long)i,(char const *)pr,(unsigned long)j,(char const *)p,(unsigned long)mcc_u32(p+0x48),(unsigned long)mcc_u32(p+0x40));
                 r->sound_permutation_count++;
+                r->sound_bytes+=mcc_u32(p+0x40);
             }
         }
     }

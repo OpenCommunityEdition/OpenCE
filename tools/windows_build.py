@@ -3,7 +3,7 @@
 Like the Linux build (tools/linux_build.py), it compiles the game sources
 with clang for 32-bit x86 Windows (i686-pc-windows-msvc), adds the platform layer shared with
 Linux (``port/linux/src``) and the Windows parts in ``port/windows``, and
-links ``build/windows/halo.exe`` with lld. It is generated when
+links ``build/windows/OpenCE.exe`` with lld. It is generated when
 configure.py runs on Windows, or with configure.py --windows-cross, which
 cross-compiles it from Linux (tools/windows_cross_build.py) against the
 MSVC toolchain of --windows-vctools-dir and --windows-sdk-dir. See
@@ -163,7 +163,7 @@ PROFILE_RUNTIME_HEADERS = [
 ]
 
 
-def windows_resources() -> Path:
+def windows_resources(name: str = "OpenCE") -> Path:
     """port/windows/halo.rc with the public version and build number, written to
     build/windows (only when it changes, so that nothing is rebuilt for
     nothing): the resource compiler runs with /no-preprocess, which leaves it
@@ -178,7 +178,8 @@ def windows_resources() -> Path:
         numeric = f"{major},{minor},{patch},{number}"
     text = (PORT_DIR / "halo.rc").read_text(encoding="utf-8").replace("@NUMERIC_VERSION@", numeric)
     text = text.replace("@VERSION@", version or f"build-{number}")
-    path = BUILD / "halo.rc"
+    text = text.replace("@EXECUTABLE@", name)
+    path = BUILD / f"{name}.rc"
     if not path.is_file() or path.read_text(encoding="utf-8") != text:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
@@ -270,7 +271,7 @@ def generate_windows_build(n: Writer, sln: Any) -> None:
 
     tags_header = BUILD / "halo_msvc_tags.h"
     obj_dir = BUILD / "obj"
-    output = BUILD / "halo.exe"
+    output = BUILD / "OpenCE.exe"
     sdl_dll = BUILD / "SDL3.dll"
     cc = getattr(sln, "windows_cc", None) or "clang"
     prefix_header = PORT_DIR / "include" / "halo_windows_prefix.h"
@@ -320,7 +321,7 @@ def generate_windows_build(n: Writer, sln: Any) -> None:
         command=f"$windows_rc /no-preprocess /I {quote_path(PORT_DIR)} /FO $out $in",
         description="WINDOWS RC $out",
     )
-    resources = BUILD / "halo.res"
+    resources = BUILD / "OpenCE.res"
     n.build(outputs=resources, rule="windows_rc", inputs=windows_resources(),
             implicit=[PORT_DIR / "opence-icon.ico"])
     n.rule(
@@ -507,7 +508,7 @@ def generate_windows_build(n: Writer, sln: Any) -> None:
         n.build(outputs=obj, rule="windows_cc", inputs=PORT_DIR / "pgo" / "halo_profile_runtime.c",
                 variables={"cflags": runtime_cflags})
         runtime_objects.append(obj)
-        instrumented = generate_dir / "halo.exe"
+        instrumented = generate_dir / "OpenCE.exe"
         instrumented_dll = generate_dir / "SDL3.dll"
         # instrumented objects ask for LLVM's own runtime library, which
         # these objects replace
@@ -533,6 +534,19 @@ def generate_windows_build(n: Writer, sln: Any) -> None:
     emit(obj_dir, output, lto_cflags + profile_use_flags(profile),
          lto_cflags + [OPTIMISATION] if lto_cflags else [], [], [profile] if profile else [])
     n.build(outputs=sdl_dll, rule="windows_copy", inputs=SDL_DIR / "lib" / "x86" / "SDL3.dll")
+    # Keep old shortcuts and the previous updater working without loading SDL
+    # or starting a graphics driver under the legacy name.
+    launcher = BUILD / "halo.exe"
+    launcher_obj = obj_dir / "legacy_launcher.o"
+    launcher_res = BUILD / "halo.res"
+    n.build(outputs=launcher_res, rule="windows_rc", inputs=windows_resources("halo"),
+            implicit=[PORT_DIR / "opence-icon.ico"])
+    n.build(outputs=launcher_obj, rule="windows_cc", inputs=PORT_DIR / "legacy_launcher.c",
+            variables={"cflags": "--target=i686-pc-windows-msvc -Os"})
+    subsystem = "-Wl,/SUBSYSTEM:WINDOWS,/ENTRY:mainCRTStartup" if getattr(sln, "port_release", False) else ""
+    n.build(outputs=launcher, rule="windows_link", inputs=[launcher_obj, launcher_res],
+            order_only=[output, sdl_dll],
+            variables={"ldflags": f"--target=i686-pc-windows-msvc -fuse-ld=lld {subsystem}", "libs": "-lkernel32"})
     # internet play's MQTT brokers, a file beside the game (network.brokers_file)
     brokers = BUILD / "brokers.txt"
     n.build(outputs=brokers, rule="windows_copy", inputs=Path("port/assets/network/brokers.txt"))
@@ -541,5 +555,5 @@ def generate_windows_build(n: Writer, sln: Any) -> None:
     masters = BUILD / "masters.txt"
     n.build(outputs=masters, rule="windows_copy", inputs=Path("port/assets/network/masters.txt"))
     timer = talking_timer_pack.build(n, "windows", BUILD)
-    n.build(outputs="windows", rule="phony", inputs=[output, sdl_dll, brokers, masters, timer])
+    n.build(outputs="windows", rule="phony", inputs=[output, launcher, sdl_dll, brokers, masters, timer])
     n.newline()

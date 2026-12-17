@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 STAGEKIT = ROOT / "tools/stagekit"
 BUILD = ROOT / "build/linux"
-GAME = Path(os.environ.get("HALO_GAME", ROOT / "dist/halo-linux-release/halo"))
+GAME = Path(os.environ.get("HALO_GAME", ROOT / "dist/halo-linux-release/opence"))
 # the scenarios (scenarios/<name>.c), each played as its test module (test_<name>.py) says
 SCENARIOS = sorted(path.stem for path in (STAGEKIT / "scenarios").glob("*.c"))
 # the game's ticks a second
@@ -161,8 +161,11 @@ def launch(machine, input, address, broadcast, test, init="", **environment):
         # (the game, and the libraries it finds beside it, in machine's own folder: a desktop build keeps its
         # config.toml beside the executable, so each machine has its own settings; copied when they are on
         # another file system, as on CI)
-        for source in [GAME, *GAME.parent.glob("lib*.so*")]:
-            target = machine / ("halo" if source == GAME else source.name)
+        files = [GAME, *GAME.parent.glob("lib*.so*")]
+        if GAME.name == "halo" and GAME.with_name("opence").is_file():
+            files.append(GAME.with_name("opence"))
+        for source in files:
+            target = machine / source.name
             target.unlink(missing_ok=True)
             try:
                 os.link(source, target)
@@ -170,7 +173,7 @@ def launch(machine, input, address, broadcast, test, init="", **environment):
                 shutil.copy(source, target)
         for attempt in range(LAUNCH_TRIES):
             try:
-                return subprocess.Popen([str(machine / "halo")], cwd=machine, env=environment, stdout=log,
+                return subprocess.Popen([str(machine / GAME.name)], cwd=machine, env=environment, stdout=log,
                                         stderr=subprocess.STDOUT)
             except OSError as error:
                 if error.errno != errno.ETXTBSY or attempt == LAUNCH_TRIES - 1:

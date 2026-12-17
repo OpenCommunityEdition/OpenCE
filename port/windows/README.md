@@ -1,7 +1,7 @@
 # Windows
 
 `ninja windows` compiles the game with clang for 32-bit x86 Windows. The
-result is a native executable, `build/windows/halo.exe`, with `SDL3.dll`
+result is a native executable, `build/windows/OpenCE.exe`, with `SDL3.dll`
 next to it. You must build on Windows.
 
 The Windows build uses the platform layer of the Linux build
@@ -60,18 +60,20 @@ LLVM for Windows supplies this runtime only for x86-64.
 
 ## Start the game
 
-Enter `build\windows\halo.exe`.
+Enter `build\windows\OpenCE.exe`. Old shortcuts to `halo.exe` still work
+when the two files are together. If you use per-game graphics settings,
+overlays or firewall rules, point them at `OpenCE.exe`.
 
 The game finds the game data as on Linux. Refer to "Start the game" in
 [port/linux/README.md](../linux/README.md#start-the-game).
 
 | Item | Location |
 | --- | --- |
-| Settings | `config.toml` next to `halo.exe` |
+| Settings | `config.toml` next to `OpenCE.exe` |
 | Saved games | `%APPDATA%\halo`, or `paths.saves` in `config.toml` |
 | Log | `debug.txt` in the data root (the folder that contains `maps\`) |
-| Log of the port | The console. The release build has no console: `halo.log` next to `halo.exe` |
-| Crash reports | `crashes\` next to `halo.exe`, until the game sends them |
+| Log of the port | The console. The release build has no console: `halo.log` next to `OpenCE.exe` |
+| Crash reports | `crashes\` next to `OpenCE.exe`, until the game sends them |
 
 ## How the port operates
 
@@ -148,9 +150,9 @@ A crash writes the faulting address and the calls that led to it to
 `debug.txt` and to the log. The builds of the workflow (the releases)
 also send a crash report to the Sentry project of the developers:
 
-1. The game starts a second copy of `halo.exe` (`halo.exe --crash-report`).
+1. The game starts a second copy of `OpenCE.exe` (`OpenCE.exe --crash-report`).
    This copy writes a minidump of the game to `crashes\` next to
-   `halo.exe`, and the game stops. A minidump contains the stacks and the
+   `OpenCE.exe`, and the game stops. A minidump contains the stacks and the
    registers of the threads, and the list of the modules. It does not
    contain the other memory of the game.
 2. At the first crash, the copy asks the player whether to send crash
@@ -161,11 +163,11 @@ also send a crash report to the Sentry project of the developers:
 3. The copy sends the minidump and a copy of `halo.log` to Sentry, then
    deletes them. If it cannot send them (for example, with no network
    connection), the game sends them when it starts the next time
-   (`halo.exe --crash-upload`, in the background). `crashes\` keeps at
+   (`OpenCE.exe --crash-upload`, in the background). `crashes\` keeps at
    most 8 reports.
 
 Sentry finds the function names and the source lines of the minidump in
-the PDBs (`halo.pdb`, `SDL3.pdb`). The `release` job of the workflow
+the PDBs (`OpenCE.pdb`, `SDL3.pdb`). The `release` job of the workflow
 uploads the PDBs and the executables of each build of main to Sentry. This
 needs the `SENTRY_AUTH_TOKEN` secret of the repository: an organization
 auth token from the settings of the Sentry organization (the token gives
@@ -180,10 +182,10 @@ Each release also has the PDBs as `halo-windows-<configuration>-symbols.zip`.
 source lines to the crash lines of a `debug.txt` or a `halo.log`:
 
 ```
-python tools/symbolize_crash.py debug.txt halo.exe
+python tools/symbolize_crash.py debug.txt OpenCE.exe
 ```
 
-Give the `halo.exe` of the build that crashed, with its `halo.pdb` next to
+Give the `OpenCE.exe` of the build that crashed, with its `OpenCE.pdb` next to
 it. The tool needs `llvm-symbolizer` (LLVM).
 
 Builds without a build number (a local build, or a build of a branch other

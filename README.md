@@ -31,8 +31,14 @@ Windows, Android and web browsers.
 ## Getting started
 
 1. Download a [**release build**](https://github.com/OpenCommunityEdition/OpenCE/releases) for your platform. Debug builds are intended for troubleshooting and stop when an assertion fails.
-2. Start `halo.exe` on Windows, `halo` on Linux, or the Android app. Browser players use the site's import prompt.
+2. Start `OpenCE.exe` on Windows, `opence` on Linux, or install `OpenCE.apk` on Android. Browser players use the site's import prompt.
 3. Select your Xbox Halo disc image (`.iso` or `.xiso`) when prompted. OpenCE extracts the Xbox maps and starts the game. On Windows and Linux, you can also place the image beside the executable.
+
+**Upgrading an existing installation**
+
+On Windows and Linux, close the game and extract the whole release over your existing installation. Keep both executables. Existing shortcuts and scripts can still start `halo.exe` or `halo`, which launches OpenCE from the same folder. Your maps, settings and saves stay where they are. The updater needs write access to the game folder. You can run the game from a folder you own without administrator rights.
+
+To roll back on desktop, close the game and restore the previous release together with its matching libraries. On Android, install the signed update over the existing app. Uninstalling the app deletes its data.
 
 Xbox data goes in `maps`. Custom Edition and MCC content use their own folders:
 
@@ -165,7 +171,7 @@ Downloaded MCC packages are validated before use. **Download Maps** controls whe
 
 ### Dedicated servers
 
-Run `halo --server` (`halo.exe --server` on Windows). Dedicated servers support Xbox, Custom Edition and MCC maps, including MCC campaign co-op. Use `sv_maps` to list available maps and their paths.
+Run `opence --server` (`OpenCE.exe --server` on Windows). Dedicated servers support Xbox, Custom Edition and MCC maps, including MCC campaign co-op. Use `sv_maps` to list available maps and their paths.
 
 See the [dedicated server guide](docs/dedicated_server.md) for setup, rotations, administration and deployment. OpenCE also documents [Zenith Hosting](https://zenith.hosting/host/opence) for managed dedicated servers.
 

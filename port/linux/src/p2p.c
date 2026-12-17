@@ -3818,6 +3818,11 @@ void p2p_set_game_player_counts(int count, int maximum, int bot_count)
 	pthread_mutex_unlock(&p2p_lock);
 }
 
+int p2p_presence_enabled(void)
+{
+	return p2p.running && *config_string("discord.application_id");
+}
+
 void p2p_set_presence(const char *details, const char *state, int show_server, int player_count,
 	int maximum_player_count, long timer_seconds, int counting_down)
 {

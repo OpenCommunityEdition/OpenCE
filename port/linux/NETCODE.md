@@ -414,7 +414,7 @@ mode for a Slayer game only, and one it does not know as none. Then version 38
 lets the host's shield effects be `players` (SHIELD EFFECTS' PLAYERS' OWN), a
 value of distributed message 91 that tells each client to draw its own
 settings', not synced. Then version 39 marks a dedicated server's game (a
-host with no player of its own, `halo --server`: "Dedicated servers"
+host with no player of its own, `opence --server`: "Dedicated servers"
 below) with a flag of its LAN advertisement (`HALO_PORT_ADVERTISED_DEDICATED_FLAG`,
 0x04 of the third reserved byte) and of its internet listing (32), which
 the server browser shows. With no new version, each client then tells the
@@ -845,7 +845,7 @@ a pregame keep-alive every five seconds from the host
 
 ## Dedicated servers
 
-A dedicated server (`halo --server`: `docs/dedicated_server.md`) is a host
+A dedicated server (`opence --server`: `docs/dedicated_server.md`) is a host
 as any other, with these differences, all on the host's side:
 
 - **No player of its own.** The host machine is in the game as machine 0
@@ -1555,14 +1555,14 @@ started with, `DISPLAY` or `WAYLAND_DISPLAY`, or `--display`'s: a virtual
 one, Xvfb, rather than a desktop), and compares the two machines' logs:
 
 ```sh
-python tools/net_compare.py --a build/linux/halo --b <other checkout>/build/linux/halo \
+python tools/net_compare.py --a build/linux/opence --b <other checkout>/build/linux/opence \
     --data <folder holding maps/> --maps bloodgulch,beavercreek,hangemhigh --swap
 ```
 
 It needs the retail maps, so it runs on a developer's machine or a
 self-hosted runner, not in the public CI; run it before merging a change to
 a build's compiler, maths or the simulation itself. A build
-is its executable: a build's (`build/linux/halo`) or a release's. Each copy
+is its executable: a build's (`build/linux/opence`) or a release's. Each copy
 gets its own folder (an executable, `config.toml` written in the copy's
 folder, a data root linking the maps, and saves) in `build/net_compare/`,
 removed when every game passes. It prints PASS, FAIL (with the first

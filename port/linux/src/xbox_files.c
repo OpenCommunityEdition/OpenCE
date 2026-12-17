@@ -6,7 +6,7 @@ Win32 file API for the Linux build, over POSIX descriptors.
 Xbox paths are translated below two roots. d:\ is the data root, the
 directory holding the game's maps/ folder: paths.data (port_config.c), else the current
 directory when it has maps/, else assets/ in the current directory or two
-levels above the executable (the repository root for build/linux/halo).
+levels above the executable (the repository root for build/linux/opence).
 h:\ is the Halo Custom Edition install paths.custom_edition names, if any
 (its maps folder holds the resource maps Custom Edition maps need, and more
 maps).
@@ -100,7 +100,7 @@ const char *platform_data_root(void)
 			}
 			else if (length > 0)
 			{
-				/* <repository>/build/linux/halo -> <repository>/assets */
+				/* <repository>/build/linux/opence -> <repository>/assets */
 				char *slash;
 				int level;
 

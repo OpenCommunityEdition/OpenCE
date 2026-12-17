@@ -5,10 +5,11 @@ typedef int BOOL;
 
 int main(void)
 {
-	unsigned long pixels[] = {0xff000000, 0xfeffffff, 0x80000000, 0xe5000000};
+	unsigned long pixels[] = {0xff000000, 0xfeffffff, 0x80000000, 0xe5000000, 0x7fffffff};
 	unsigned char blocks[32] = {0};
 
 	CHECK(base_level_opaque(_texel_a8r8g8b8, NULL, pixels, 2, 2), "all texels pass the caster threshold");
+	CHECK(!base_level_opaque(_texel_a8r8g8b8, NULL, pixels, 5, 1), "the last partial group affects opacity");
 	pixels[3] = 0x7fffffff;
 	CHECK(!base_level_opaque(_texel_a8r8g8b8, NULL, pixels, 2, 2), "one texel at the threshold needs sampling");
 	CHECK(!base_level_opaque(_texel_a8r8g8b8, NULL, pixels, 0, 0), "no evidence for an empty image");

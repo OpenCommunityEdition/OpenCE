@@ -1,8 +1,8 @@
-"""The dedicated server (halo --server: docs/dedicated_server.md) with the game: its refusals and exit codes, a
+"""The dedicated server (opence --server: docs/dedicated_server.md) with the game: its refusals and exit codes, a
 rotation played by a joined client (lobby, game, postgame and the next entry), the HTTP API (status, players, kick,
 ban and unban, say, the rotation), the events, standard input's commands, the owner's sign-in from loopback, a ban of
 an address, drains (sv_stop empty, sv_restart game), and its shutdown by quit, SIGTERM and SIGINT. Needs the retail
-maps in assets/maps and ninja linux's build/linux/halo; every machine runs from a folder of its own under pytest's
+maps in assets/maps and ninja linux's build/linux/opence; every machine runs from a folder of its own under pytest's
 tmp_path (its config.toml, data root, saves and home), on loopback addresses of its own, offline (system link), with
 no window, sound, update check or Discord."""
 
@@ -26,7 +26,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 RETAIL_MAPS = ROOT / "assets/maps"
-GAME = ROOT / "build/linux/halo"
+GAME = ROOT / "build/linux/opence"
 SDL = ROOT / "build/linux/libSDL3.so.0"
 SERVER_ADDRESS = "127.0.0.201"
 CLIENT_ADDRESSES = ("127.0.0.202", "127.0.0.203")
@@ -35,7 +35,7 @@ PASSWORD = "test-password-1"
 
 def _needs_game(*maps):
     if not GAME.is_file():
-        pytest.skip("needs ninja linux's build/linux/halo")
+        pytest.skip("needs ninja linux's build/linux/opence")
     for name in maps:
         if not (RETAIL_MAPS / f"{name}.map").is_file():
             pytest.skip(f"needs {name}.map in assets/maps")
@@ -55,7 +55,7 @@ class Machine:
         self.name = name
         for part in ("bin", "data", "saves", "home", "xdg"):
             (self.folder / part).mkdir(parents=True, exist_ok=True)
-        shutil.copy(GAME, self.folder / "bin" / "halo")
+        shutil.copy(GAME, self.folder / "bin" / "opence")
         if SDL.is_file():
             shutil.copy(SDL, self.folder / "bin" / SDL.name)
         if maps:
@@ -78,14 +78,14 @@ class Machine:
 
     def start(self, arguments=(), **settings):
         self.log = open(self.output, "w")
-        self.process = subprocess.Popen([str(self.folder / "bin" / "halo"), *arguments], cwd=self.folder,
+        self.process = subprocess.Popen([str(self.folder / "bin" / "opence"), *arguments], cwd=self.folder,
                                         env=self.environment(**settings), stdin=subprocess.PIPE,
                                         stdout=self.log, stderr=subprocess.STDOUT, text=True)
         return self
 
     def run(self, arguments=(), timeout=30, **settings):
         """the game run to its end: (exit status, its output)"""
-        result = subprocess.run([str(self.folder / "bin" / "halo"), *arguments], cwd=self.folder,
+        result = subprocess.run([str(self.folder / "bin" / "opence"), *arguments], cwd=self.folder,
                                 env=self.environment(**settings), stdin=subprocess.DEVNULL, capture_output=True,
                                 text=True, errors="replace", timeout=timeout)
         return result.returncode, result.stdout + result.stderr
@@ -659,13 +659,13 @@ def test_settings_refuse_a_value_they_cannot_read(machines):
 
 
 def test_probe_prints_the_server(machines):
-    """halo --probe, on the LAN: the server's game as one line of JSON, nothing joined"""
+    """opence --probe, on the LAN: the server's game as one line of JSON, nothing joined"""
     _needs_game("prisoner")
     server = machines("probed").start(["--server"], **_server_settings(
         0, HALO_SERVER_NAME="Probe Me", HALO_SERVER_ROTATION="prisoner:ctf"))
     _until(lambda: "server: ready" in server.text(), 90, "server: ready", server)
     prober = machines("prober")
-    result = subprocess.run([str(prober.folder / "bin" / "halo"), "--probe"], cwd=prober.folder,
+    result = subprocess.run([str(prober.folder / "bin" / "opence"), "--probe"], cwd=prober.folder,
                             env=prober.environment(HALO_NET_ADDRESS=CLIENT_ADDRESSES[0],
                                                    HALO_NET_BROADCAST=SERVER_ADDRESS, HALO_NET_ONLINE="false"),
                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=90)

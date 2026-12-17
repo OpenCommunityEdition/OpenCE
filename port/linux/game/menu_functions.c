@@ -5649,6 +5649,7 @@ void menus_map_display_name(char const *map_name, wchar_t *text, short size)
 {
 	wchar_t name[ROW_TEXT_LENGTH];
 
+	if (mcc_maps_playing_title(map_name, text, size)) return;
 	map_display_name(map_name, name);
 	ustrncpy(text, name, size - 1);
 	text[size - 1] = 0;

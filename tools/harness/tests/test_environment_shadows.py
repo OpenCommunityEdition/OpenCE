@@ -1,5 +1,5 @@
 """Actual environmental owner/attachment and failure policy, independent of GL."""
-from tools.harness import build, enum_with, function, read, run
+from tools.harness import build, enum_with, function, read, run, structure
 
 
 def test_environmental_replacement_and_fallback():
@@ -84,10 +84,12 @@ def test_environmental_model_gpu_resource_lifecycle():
         'modern_environment_model_clear', 'modern_environment_model_active',
         'modern_environment_model_reuse', 'environment_model_resources', 'modern_environment_model_begin',
         'modern_environment_model_end', 'sun_fit_tile', 'sun_prepare_contact', 'modern_environment_sun_contact_extent', 'modern_environment_sun_begin',
-        'sun_detail_covers_near', 'sun_draw_batch', 'modern_environment_sun_static',
+        'environment_order_casters', 'sun_detail_covers_near', 'sun_draw_batch', 'modern_environment_sun_static',
         'sun_unchanged_object_tiles', 'modern_environment_sun_finish', 'modern_environment_sun_model'))
     spots = read('port/linux/src/modern_spots_gl.inl')
     code += function(spots, 'flush_spot_batch') + function(spots, 'modern_spot_end')
+    code += structure(read('port/linux/include/modern_shadows.h'), 'modern_shadow_uniforms')
+    code += function(spots, 'spot_bind')
     status, output = run(build('environment_model_maps', (('under_test.inc', code),)), 'all')
     assert status == 0, output
 
@@ -116,7 +118,6 @@ def test_world_stencil_state_and_stock_transitions():
 
 
 def test_bsp_shader_radiosity():
-    from tools.harness import structure
     source = read('port/linux/game/modern_spots.inl')
     code = structure(source, 'spot_source')
     code += function(read('port/linux/game/shader_emission.h'), 'shader_emission')
@@ -127,7 +128,6 @@ def test_bsp_shader_radiosity():
     assert status == 0, output
 
 def test_empty_fixture_cannot_displace_a_contributing_source():
-    from tools.harness import structure
     source = read('port/linux/game/modern_spots.inl')
     code = structure(source, 'spot_source') + structure(source, 'fixture_family')
     code += 'static struct fixture_family fixture_families[4];\n'

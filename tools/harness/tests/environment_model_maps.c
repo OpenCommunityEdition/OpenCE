@@ -1,6 +1,8 @@
 #include <math.h>
 #include "harness.h"
 #define SHADOW_DRAWS 256
+#define SUN_DRAWS (2 * SHADOW_DRAWS)
+#define GL_FALSE 0
 typedef unsigned GLuint;
 typedef int GLint;
 typedef unsigned GLenum;
@@ -21,7 +23,8 @@ static void glGetIntegerv(GLenum token, GLint *value) {
     if(token==GL_MAX_VIEWPORT_DIMS)value[1]=max_dimension;
 }
 #define platform_log(...) ((void)0)
-static GLuint targets[2];
+static GLuint targets[2], last_target;
+static int target_changes;
 static int xgpu_gl_ready(void) { return ready; }
 static float halo_shadow_resolution_scale(void) { return (float)scale; }
 static void xgpu_gl_end_external_pass(void) { handoffs++; }
@@ -30,7 +33,19 @@ static void glDeleteFramebuffers(int n, const GLuint *v) { deletion_calls++;whil
 static void glDeleteProgram(GLuint p) {}
 static void glGenTextures(int n, GLuint *v) { while(n--) {v[n]=next_id++;allocations++;} }
 static void glGenFramebuffers(int n, GLuint *v) { while(n--) {v[n]=next_id++;allocations++;} }
-static void glBindTextures(int unit,int n,const GLuint *tex) {}
+static int spot_binds, flash_slot, flash_mask, projector_mask, xgpu_reversed_depth;
+static GLuint spot_texture;
+static int modern_spot_flash_slot(int slot) { return slot==flash_slot; }
+static void glUniform1i(int location,int value) { if(location==12) flash_mask=value; if(location==13) projector_mask=value; }
+static void glUniform4fv(int location,int n,const float *v) {}
+static void glUniformMatrix4fv(int location,int n,int transpose,const float *v) {}
+static int submissions;
+static GLuint sun_texture, submitted_sun;
+static void glFlush(void) { submissions++; submitted_sun=sun_texture; }
+static void glBindTextures(int unit,int n,const GLuint *tex) {
+ if(unit==15 && n==1) sun_texture=*tex;
+ if(unit==13) { spot_binds++;spot_texture=*tex; }
+}
 static void glBindSampler(int unit,GLuint sampler) {}
 static void glActiveTexture(GLenum t) {}
 static void glBindTexture(GLenum t,GLuint v) {}
@@ -47,11 +62,15 @@ static int glCheckFramebufferStatus(GLenum t) { checks++;return fail_fbo || chec
 static int glGetError(void) { int error=next_error; next_error=GL_NO_ERROR; error_queries++; return error; }
 static void glClipControl(GLenum a,GLenum b) {}
 static int environment_resources(void);
-static int environment_draw_depth(GLuint target) { targets[depth_calls++%2]=target;return !fail_draw; }
+static int environment_draw_depth(GLuint target) {
+ if(last_target!=target) target_changes++;
+ last_target=targets[depth_calls++%2]=target;
+ return !fail_draw;
+}
 #define SHADOW_NODES 64
 static unsigned long xgpu_texture_lookup_serial(void) { return 5; }
 static struct { unsigned alpha; int mesh,nodes,sun_detail; unsigned long opacity_serial;
-    float matrices[SHADOW_NODES*16]; } draws[SHADOW_DRAWS];
+    float matrices[SHADOW_NODES*16]; } draws[SUN_DRAWS];
 static void order_sun_casters(int *order,int count,const float *frame) {
  CHECK(count>1 && count<=draw_count,"order only the posed solid prefix");
 }
@@ -95,24 +114,33 @@ int main(int argc,char **argv)
  CHECK(deletions>=8,"old and final depth/framebuffer resources released");
  float tint[3]={.5f,.4f,.3f}, no_tint[3]={0};
  sun.projecting=sun.writing=drawing=environment_drawing=1;
- draw_count=SHADOW_DRAWS;environment.depth_fbo=43;sun.object_fbo=44;
+ draw_count=SHADOW_DRAWS;environment.depth_fbo=43;sun.object_fbo=44;sun.object_depth=45;
+ environment.sample_count=2;
  CHECK(sun_draw_batch() && sun.partial && !draw_count && targets[(depth_calls-1)%2]==43,"full BSP batch flushed into static depth");
  draw_count=2;
  CHECK(modern_environment_sun_static(1) && !sun.partial && !sun.writing,"last BSP batch keeps depth; object map starts clear");
  draw_count=0;
  next_error=GL_NO_ERROR+1;
  CHECK(!modern_environment_sun_finish(1,tint,0.f) && !sun.object_checked,"first draw failure leaves the target retryable");
+ CHECK(!submissions,"rejected sun depth is not submitted");
  sun.projecting=drawing=environment_drawing=1;
  CHECK(modern_environment_sun_finish(1,tint,0.f) && targets[(depth_calls-1)%2]==44 && !drawing,"empty object map still publishes static-only sunlight");
+ CHECK(submissions==1 && submitted_sun && submitted_sun==sun.object_depth,"submit the ready sun map before scene draws");
  int queries=error_queries, before=depth_calls;
  sun.projecting=drawing=environment_drawing=1;
  CHECK(modern_environment_sun_finish(1,no_tint,.4f) && error_queries==queries,"validated posed target draws without a driver round trip");
+ CHECK(submissions==2,"submit once for the next ready view");
+ environment.sample_count=1;
+ sun.projecting=drawing=environment_drawing=1;
+ CHECK(modern_environment_sun_finish(1,no_tint,.4f) && submissions==2,"single-sample depth needs no early submission");
+ environment.sample_count=4;
  CHECK(depth_calls==before,"consecutive empty views reuse the cleared object atlas");
  CHECK(sun.untinted_strength==.4f && !memcmp(sun.tint,no_tint,sizeof(no_tint)),"untinted view publishes shadow strength and zero added light");
  sun_detail_caster=1;
  sun.projecting=drawing=environment_drawing=sun_detail_in_batch=1;sun.atlas_tiles=2;
- draw_count=1;before=depth_calls;
+ draw_count=1;before=depth_calls;sun_texture=submitted_sun=0;
  CHECK(modern_environment_sun_finish(1,tint,0.f) && depth_calls==before+2 && sun.detail_drawn && !sun.drawing_detail,"overlapping families draw into both sun tiles");
+ CHECK(submissions==3 && submitted_sun==sun.object_depth,"submit both tiles together after binding the posed map");
  CHECK(sun.untinted_strength==0.f && !memcmp(sun.tint,tint,sizeof(tint)),"tinted view replaces neutral strength and publishes its sky colour");
  CHECK(!sun_detail_caster,"finishing sunlight clears detail eligibility");
  sun.projecting=drawing=environment_drawing=1;sun_detail_in_batch=3;sun.atlas_tiles=3;sun.close_radius=.5f;
@@ -120,7 +148,21 @@ int main(int argc,char **argv)
  draw_count=2;before=depth_calls;
  draws[0].opacity_serial=0;draws[1].opacity_serial=5;
  CHECK(modern_environment_sun_finish(1,tint,0.f) && depth_calls==before+3 && sun.detail_drawn==3 && !sun.drawing_detail,"close player and radial tiles share the posed batch");
- CHECK(sun.opaque_count==1 && sun.order[0]==1 && sun.order[1]==0,"posed sun tiles share the ordered batch");
+ CHECK(sun.opaque_count==1 && environment.order[0]==1 && environment.order[1]==0,"posed sun tiles share the ordered batch");
+ draw_count=3;draws[2].opacity_serial=4;
+ CHECK(environment_order_casters()==1 && environment.order[0]==1 && environment.order[1]==0 && environment.order[2]==2,
+    "self and spot depth keep cutouts and stale opacity on the material shader");
+ sun.writing=SUN_TILE_FAR;
+ CHECK(!environment_order_casters(),"signed BSP depth keeps the original draw order");
+ sun.writing=0;environment.opaque_caster=0;
+ CHECK(!environment_order_casters(),"all materials use the regular shader when the solid program is unavailable");
+ environment.opaque_caster=2;draws[2].opacity_serial=0;
+ sun.projecting=drawing=environment_drawing=sun.far_available=1;
+ sun.far_fbo=45;sun.valid|=SUN_TILE_FAR;sun.contact[2]=1.f;sun_detail_in_batch=11;
+ before=depth_calls;target_changes=0;last_target=0;
+ CHECK(modern_environment_sun_finish(1,tint,0.f) && depth_calls==before+5 && target_changes==2 &&
+    targets[before%2]==45 && targets[(before+1)%2]==45,"clear and draw each posed atlas before switching to the other");
+ sun.far_available=0;sun.valid&=~SUN_TILE_FAR;sun.contact[2]=0.f;
  draws[1].opacity_serial=0;
  sun.projecting=drawing=environment_drawing=1;
  before=depth_calls;
@@ -149,6 +191,29 @@ int main(int argc,char **argv)
  spots.rendering=drawing=environment_drawing=1;spots.layer=2;draw_count=256;
  CHECK(flush_spot_batch() && spots.spot_partial,"crowded static BSP continues in the same fixture layer");
  CHECK(modern_spot_end(1) && !(spots.valid_static & 1),"a partial static batch cannot certify the entire layer as opaque");
+ {
+    struct modern_shadow_uniforms u={0};
+    u.spot_flash_slots=12;
+    u.spot_mask=13;
+    modern_environment_window();
+    spots.mask=4;
+    spots.depth=17;
+    spot_bind(&u);
+    CHECK(spot_binds==1 && spot_texture==17 && flash_mask==1,"bind the window's projector texture");
+    flash_slot=1;
+    spot_bind(&u);
+    CHECK(spot_binds==1 && flash_mask==2,"changing the flashlight slot does not rebind the texture");
+    modern_environment_window();
+    spots.mask=5;
+    spots.depth=18;
+    spot_bind(&u);
+    CHECK(spot_binds==2 && spot_texture==18 && projector_mask==5,"a new window can replace the projector array");
+    modern_environment_window();
+    flash_slot=-1;
+    spot_bind(&u);
+    CHECK(!projector_mask && !flash_mask && spot_binds==2,"empty views clear both masks without rebinding the array");
+    spots.depth=0;
+ }
  /* Both tiles use the same fixed sky and depth extent. Move their two
     origins independently, then invalidate a cutout in just the far tile. */
  {
@@ -158,6 +223,7 @@ int main(int argc,char **argv)
   int both=SUN_TILE_NEAR|SUN_TILE_FAR;
   sun.valid=0; sun.far_available=1; sun.far_fbo=45;
   for(int phase=0;phase<7;phase++){
+   int previous_submissions=submissions;
    int reusable=phase==4 ? SUN_TILE_NEAR : both;
    int want[]={3,SUN_TILES_CACHED,1,2,2,3,3};
    if(phase==2) near_frame[12]+=1.5f;
@@ -174,8 +240,10 @@ int main(int argc,char **argv)
     }
     fail_draw=0;
    }
-   before=depth_calls;
+   before=depth_calls;sun_texture=submitted_sun=0;
    CHECK(modern_environment_sun_finish(phase!=5,tint,0.f)==(phase!=5),"incomplete sunlight sampled");
+   CHECK(submissions==previous_submissions+(phase!=5) && submitted_sun==(phase!=5 ? sun.object_depth : 0),
+    "only a complete sun pass submits its bound maps");
    if(dirty!=SUN_TILES_CACHED && phase!=5)
     CHECK(depth_calls==before+2,"rewriting BSP depth invalidates the clear state of the posed maps");
   }
@@ -269,7 +337,11 @@ int main(int argc,char **argv)
             sun.frame[0]=1;
             sun.eye[0]=0;
             sun.projecting=drawing=environment_drawing=1;
-            draw_count=SHADOW_DRAWS;
+            draw_count=SUN_DRAWS;
+            CHECK(modern_environment_sun_finish(1,tint,0.f) && !sun.valid_pose_tiles,
+                  "a large posed batch does not overrun or publish the smaller retained list");
+            sun.projecting=drawing=environment_drawing=1;
+            draw_count=SUN_DRAWS;
             CHECK(sun_draw_batch() && sun.detail_covers_near,"first full batch sees the fine projection");
             draw_count=1;
             CHECK(modern_environment_sun_finish(1,tint,0.f) && !sun.detail_covers_near && !sun.valid_pose_tiles,

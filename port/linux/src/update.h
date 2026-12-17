@@ -48,8 +48,8 @@ int update_executable_path(char *path, int size);
 
 /* puts the file at new_path in place of the one at path, which is renamed
 to old_path first (a running executable can be renamed, not overwritten),
-keeping its permissions; 1 on success */
-int update_replace_file(const char *path, const char *new_path, const char *old_path);
+keeping the backup permissions intact when restoring; 1 on success */
+int update_replace_file(const char *path, const char *new_path, const char *old_path, int restoring);
 
 /* deletes the file (or empty folder) at path, if there is one */
 void update_delete_file(const char *path);

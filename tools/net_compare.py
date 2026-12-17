@@ -18,8 +18,8 @@ The comparison and its tolerances are described in port/linux/NETCODE.md
 ("Comparing two builds"). It needs the retail maps, so it is a local (or
 self-hosted) check, not a public CI one.
 
-    python tools/net_compare.py --a build/linux/halo --data /path/to/halo \\
-        --b ../other/build/linux/halo --maps bloodgulch,beavercreek --swap
+    python tools/net_compare.py --a build/linux/opence --data /path/to/halo \\
+        --b ../other/build/linux/opence --maps bloodgulch,beavercreek --swap
 
 Exit status: 0 when every run passes; 1 when a run diverges (FAIL), even if
 another could not be played, as a divergence is the finding and an error
@@ -412,16 +412,23 @@ def prepare_copy(work, name, executable, data_root, wrapper=""):
         path.mkdir(parents=True, exist_ok=True)
     # what the executable needs beside it (its libraries),
     # linked; the executable copied, so that its folder is this one
+    # When given the old launcher, keep the game in the same private
+    # folder. A symlink would put its settings beside the original binary.
+    programs = [executable]
+    if executable.name == "halo" and executable.with_name("opence").is_file():
+        programs.append(executable.with_name("opence"))
     for entry in executable.parent.iterdir():
-        if entry.name in (executable.name, "config.toml") or entry.name.endswith(".log"):
+        if entry in programs or entry.name == "config.toml" or entry.name.endswith(".log"):
             continue
         link_once(bin_folder / entry.name, entry.resolve())
+    for program in programs:
+        target = bin_folder / program.name
+        if not target.exists():
+            try:
+                os.link(program, target)
+            except OSError:
+                shutil.copy2(program, target)
     copied = bin_folder / executable.name
-    if not copied.exists():
-        try:
-            os.link(executable, copied)
-        except OSError:
-            shutil.copy2(executable, copied)
     for entry in ("maps", "custom_maps"):
         if (data_root / entry).is_dir() and not (data / entry).exists():
             (data / entry).symlink_to((data_root / entry).resolve())

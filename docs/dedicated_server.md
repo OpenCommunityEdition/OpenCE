@@ -1,6 +1,6 @@
 # The dedicated server: reference
 
-`halo --server` runs the game as a host with no window, sound or player of
+`opence --server` runs the game as a host with no window, sound or player of
 its own: other machines join it on the LAN, by its invite link or from the
 server browser, as they join any host. `port/linux/README.md`, "Dedicated
 server", says how to run one; this document is the reference for what it
@@ -70,8 +70,8 @@ Version 46 players still get the new lobby features with the default
 listing. The server's `--version`, status and update checks use the build's
 network version, 46.
 
-The release has a `halo-server` script beside `halo`, which runs
-`halo --server` with its arguments.
+The release has a `halo-server` script beside `opence`, which runs
+`opence --server` with its arguments.
 
 ## MCC maps
 

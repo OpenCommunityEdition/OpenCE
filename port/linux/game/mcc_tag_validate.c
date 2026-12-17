@@ -865,6 +865,7 @@ static void mcc_walk(struct mcc_validation_context *context, byte *address,
     int ancestor;
     if (!schema || schema->size <= 0) { mcc_problem(context, 1, "invalid schema size"); return; }
     if (++context->visits>4000000UL) {mcc_problem(context,1,"tag traversal exceeds validation budget");return;}
+    if (!(context->visits & 1023)) mcc_loading_pulse();
     for (ancestor=0;ancestor<context->depth;ancestor++)
         if (context->stack[ancestor].address==address) {mcc_problem(context,1,"cyclic tag block");return;}
     alignment = schema->size % 4 == 0 ? 4 : schema->size % 2 == 0 ? 2 : 1;
@@ -984,7 +985,13 @@ int mcc_bsp_validate(struct mcc_runtime *runtime, long handle, void *address, lo
     instance = mcc_instance(handle);
     if (!instance || instance->group != 'sbsp' || !schema || !schema->definition) return mcc_diagnostic_fail(runtime,"BSP handle is stale, has the wrong tag group, or has no validation schema");
     mcc_allocations_dispose();
-    for (bit = runtime->used; bit < runtime->capacity; ++bit) mcc_validation.claims[bit >> 3] &= (byte)~(1U << (bit & 7));
+    /* Keep the tag claims, including any sharing a byte with the old BSP. */
+    bit = runtime->used;
+    if (bit & 7) {
+        mcc_validation.claims[bit >> 3] &= (byte)((1U << (bit & 7)) - 1);
+        bit += 8 - (bit & 7);
+    }
+    memset(mcc_validation.claims + (bit >> 3), 0, mcc_validation.claim_bytes - (bit >> 3));
     memset(&context, 0, sizeof(context)); context.region = address; context.length = size; context.handle = handle;
     if (header->signature != 'sbsp' || !mcc_claim(header, sizeof(*header)) ||
         !mcc_range(address, size, header->root, schema->definition->size) || !mcc_claim(header->root, schema->definition->size)) {

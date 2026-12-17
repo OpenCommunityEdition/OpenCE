@@ -37,6 +37,8 @@ static unsigned long mcc_texture_bucket(const void *resource) { return 0; }
 #define xgpu_gl_state_invalidate() ((void)0)
 #define xgpu_texture_lookups_changed() ((void)0)
 #define xgpu_mcc_texture_unbind(...) ((void)0)
+static int decode_disposed;
+static void xgpu_mcc_decode_dispose(void) { decode_disposed++; }
 #include "under_test.inc"
 
 int main(void)
@@ -67,6 +69,7 @@ int main(void)
 	CHECK(xgpu_mcc_shadow_mask(entry->header, 7) == 12 && xgpu_mcc_shadow_mask(entry->header, 7) == 12 &&
 		generated == 2 && shadow_mask_bytes == 4 && entry->texture == 7, "reuse a separate mask");
 	mcc_texture_bridge_dispose();
+	CHECK(decode_disposed == 1, "release the last frame's MCC decode buffer at map unload");
 	CHECK(!shadow_mask_bytes && deleted == 3 && !mcc_gpu_hardware[0], "release both textures and reset on unload");
 	return 0;
 }

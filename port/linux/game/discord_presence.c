@@ -254,7 +254,7 @@ void discord_presence_level_restarted(void)
 void discord_presence_update(
 	boolean main_menu)
 {
-	struct network_game *game = presence_network_game();
+	struct network_game *game;
 	unsigned long now = system_milliseconds();
 	char details[P2P_PRESENCE_TEXT_SIZE] = "";
 	char state[P2P_PRESENCE_TEXT_SIZE] = "";
@@ -268,6 +268,10 @@ void discord_presence_update(
 
 	if (discord_presence_globals.updated && now - discord_presence_globals.updated_time < UPDATE_INTERVAL_MILLISECONDS)
 		return;
+	/* Looking up a map title can open the map catalogue on the first frame. */
+	if (!p2p_presence_enabled())
+		return;
+	game = presence_network_game();
 	show_server = config_boolean("discord.show_server") != 0;
 	/* (a film, the attract mode's too, plays in the menus) */
 	if (game_connection() == _game_connection_film_playback)

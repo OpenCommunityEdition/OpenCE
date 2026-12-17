@@ -31,6 +31,14 @@ static int posix_process_id(void) { return 1234; }
 
 /* discord.show_server */
 static int show_server = 1;
+static struct { int running; } p2p;
+static const char *application = "123";
+static const char *config_string(const char *name)
+{
+	CHECK(!strcmp(name, "discord.application_id"), "unexpected Discord setting");
+	return application;
+}
+
 static int config_boolean(char const *name)
 {
 	CHECK(!strcmp(name, "discord.show_server"), "an unexpected setting read");
@@ -111,6 +119,14 @@ int main(int argc, char **argv)
 	struct p2p_discord_activity activity;
 	char text[16];
 
+	CASE("availability")
+	{
+		CHECK(!p2p_presence_enabled(), "offline presence asked for a map title");
+		p2p.running = 1;
+		CHECK(p2p_presence_enabled(), "configured presence suppressed");
+		application = "";
+		CHECK(!p2p_presence_enabled(), "disabled application asked for a map title");
+	}
 	CASE("menus")
 	{
 		activity = activity_of("In Menus", "", 0, 0);
