@@ -6224,24 +6224,11 @@ void game_engine_render_nav_points(
 							&global_goal[goal_index].position,
 							NONE);
 
-						/* port: nav points in view only (Headhunter's hills): no
-						arrow at the screen's edge to those out of it */
-						if (global_variant.universal_variant.goal_radar == _radar_nav_point_in_view)
-						{
-							custom_render_nav_point_in_view(
-								local_player_index,
-								&global_goal[goal_index].position,
-								global_goal[goal_index].nav_index,
-								render_type);
-						}
-						else
-						{
-							custom_render_nav_point(
-								local_player_index,
-								&global_goal[goal_index].position,
-								global_goal[goal_index].nav_index,
-								render_type);
-						}
+						/* port: a HUD can have a skull for only some views of a hill */
+						hud_render_nav_point(local_player_index, &global_goal[goal_index].position,
+							global_goal[goal_index].nav_index, render_type,
+							global_variant.universal_variant.goal_radar == _radar_nav_point_in_view,
+							game_modes_mode() == _game_mode_headhunter ? "crown_blue" : NULL);
 					}
 				}
 			}

@@ -115,6 +115,9 @@ void hud_draw_screen(
 
 short find_nav_point(
 	char const *name);
+/* port: find_nav_point's search, NONE with no error */
+short hud_nav_point_index(
+	char const *name);
 short hud_get_nav_point_render_type(
 	short local_player_index,
 	union real_point3d const *head,
@@ -125,13 +128,15 @@ void custom_render_nav_point(
 	union real_point3d const *position,
 	short nav_index,
 	short waypoint_type);
-/* port: a nav point only while it is in view: no arrow at the screen's
-edge (game_engine.c's _radar_nav_point_in_view) */
-void custom_render_nav_point_in_view(
+/* port: goals can suppress edge arrows and supply a fallback for a
+missing sprite in the current view */
+void hud_render_nav_point(
 	short local_player_index,
 	union real_point3d const *position,
 	short nav_index,
-	short waypoint_type);
+	short waypoint_type,
+	boolean in_view_only,
+	char const *fallback_name);
 
 /* ---------- prototypes/HUD_SOUNDS.C */
 

@@ -11,6 +11,10 @@ struct game_engine *headhunter_engine_get(struct game_engine const *king);
 /* a skull on the ground may be deleted (weapons.c's and objects.c's checks
 that a game's objective is not) */
 boolean headhunter_can_delete_skull(long object_index);
+/* the hills' nav point (game_engine_king.c's markers): Headhunter's the
+oddball's skull, ball_blue, where the map's HUD has it; King of the Hill's
+crown, crown_blue, otherwise */
+char const *headhunter_hill_nav_point(void);
 
 /* ---- the rules, shared with the tests */
 

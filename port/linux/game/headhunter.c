@@ -34,6 +34,7 @@ Everyone starts with an assault rifle and a pistol (game_modes.c).
 #include "game/game_engine_king.h"
 #include "game/game_engine_place.h"
 #include "game/players.h"
+#include "interface/hud.h"
 #include "math/real_math.h"
 #include "memory/data.h"
 #include "networking/network_game_globals.h"
@@ -68,8 +69,9 @@ enum
 /* how near a living player's unit's centre is to a skull's to pick it up
 (world units) */
 #define HEADHUNTER_PICKUP_DISTANCE 0.6f
-/* a dropped skull's speed across, at most, and up (world units a tick) */
-#define HEADHUNTER_DROP_SPEED 0.06f
+/* a dropped skull's speed across, at most, and up (world units a tick):
+a death's skulls land within a step or two of each other */
+#define HEADHUNTER_DROP_SPEED 0.03f
 #define HEADHUNTER_DROP_LIFT 0.05f
 
 struct headhunter_skull
@@ -100,6 +102,14 @@ boolean headhunter_enabled(
 	void)
 {
 	return game_modes_mode() == _game_mode_headhunter;
+}
+
+char const *headhunter_hill_nav_point(
+	void)
+{
+	if (headhunter_enabled() && hud_nav_point_index("ball_blue") != NONE)
+		return "ball_blue";
+	return "crown_blue";
 }
 
 static boolean headhunter_object_is_skull(
