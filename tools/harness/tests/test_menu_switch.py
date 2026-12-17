@@ -1,5 +1,5 @@
 """The main menu's switch between the Xbox's menus and the PC version's: Y or a click on the Xbox's main menu (its line
-shown for five seconds), Video Setup's MAIN MENU on the way back to the main menu, and ui.map loaded again once only."""
+shown for five seconds), User Interface's MAIN MENU on the way back to the main menu, and ui.map loaded again once only."""
 import re
 import sys
 from pathlib import Path

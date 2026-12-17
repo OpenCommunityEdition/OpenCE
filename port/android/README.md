@@ -341,14 +341,14 @@ the paths. Refer to [port/linux/README.md](../linux/README.md#settings).
 Some video settings also apply on Android, with these notes; the first three
 have rows of their own in Video Setup:
 
-- `display.resolution_scaling` (`RESOLUTION` in the menus) is `"original"`
+- `display.resolution_scaling` (`RESOLUTION SCALING` in Display) is `"original"`
   (the default) for the Xbox's 640x480 scaled up, or `"native"` for the
   display's own resolution: sharper, but more work for the GPU, and the
   display must fit in the GPU's largest render target.
-- `display.max_fps` (`FRAME RATE LIMIT`) limits the frame rate while
+- `display.max_fps` (`FRAME RATE LIMIT` in Display) limits the frame rate while
   `display.vsync` is off: `0` (the default) is twice the display's refresh
   rate, `-1` no limit, or the most frames each second.
-- `display.show_fps` (`SHOW FRAMES`) draws the frame rate at the bottom right
+- `display.show_fps` (`SHOW FRAMES` in Graphics) draws the frame rate at the bottom right
   of a game, which is the quickest way to see what a device manages; the
   same setting on the other ports (`port/linux/README.md`).
 
@@ -360,7 +360,7 @@ These settings are only for Android:
 | `input.touch_controls` | `"auto"` (the default): show the overlay when using touch and hide it when using a controller. `"on"`: keep gameplay touch buttons visible with a controller, unless hidden with **Hide**. `"off"`: disable the gameplay overlay and its device gyro and vibration. The menus take taps in all modes. With `"auto"` and a controller connected, or with `"off"`, cinematics and the carnage report use their controller prompts. |
 | `display.screen_width` | The number of columns of the 480-line picture. `0` (the default): the shape of the display (1068 on a 20:9 phone). `640`: the 4:3 shape of the Xbox. |
 | `display.stats_log` | `false` (the default): `true` writes a line a second to the log with the frame rate, the mode, the map, the renderer and the size of the 3D view, for a bug report or to compare two builds. |
-| `display.resolution_scaling` | Also Linux's, with another default on Android. `"original"` (the default): the game draws the 480 lines of the Xbox, which the display scales up. `"native"`: the game draws at the display's resolution (1080 lines on a 1080p phone). `"75%"`, `"50%"` or `"25%"`: that part of the display's resolution each way, scaled up: less for the GPU to draw, for more frames a second and less heat. Video Setup's Resolution Scaling sets it, from the next frame. |
+| `display.resolution_scaling` | Also Linux's, with another default on Android. `"original"` (the default): the game draws the 480 lines of the Xbox, which the display scales up. `"native"`: the game draws at the display's resolution (1080 lines on a 1080p phone). `"75%"`, `"50%"` or `"25%"`: that part of the display's resolution each way, scaled up: less for the GPU to draw, for more frames a second and less heat. Video Setup > Display > Resolution Scaling sets it, from the next frame. |
 | `debug.sample_seconds` | Refer to "Find problems". |
 | `debug.memory_watch` | `true` (the default): the app notices the game's writes to cached textures by page protection. `false`: it compares page contents once a frame instead, which is slower. Geometry uses the streaming path in either mode. Refer to "Limits". |
 

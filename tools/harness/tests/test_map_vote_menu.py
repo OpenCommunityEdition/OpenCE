@@ -33,10 +33,10 @@ def ballot(fault=None):
                 "focused_row", "focus_row", "map_vote_begin", "map_vote_new", "map_vote_lobby_check",
                 "map_vote_open", "map_vote_update", "map_vote_focus", "pc_menu_map_vote_scroll"]
     code = [function(menu, name) for name in handlers]
-    code.extend(function(vote, name) for name in ("vote_join_panels", "vote_label", "vote_arrows", "menu_map_picture"))
+    code.extend(function(vote, name) for name in ("menu_panel_join", "vote_join_panels", "vote_label", "vote_arrows", "menu_map_picture"))
     code.extend(function(vote, name) for name in ("menu_original_thumbnails", "thumbnail_bordered", "vote_original_picture"))
     code.extend([structure(vote, "thumbnail_stop"),
-                 function(vote, "menu_map_thumbnail"), "#define menu_map_thumbnail record_thumbnail"])
+                 function(vote, "menu_panel_picture"), function(vote, "menu_map_thumbnail"), "#define menu_map_thumbnail record_thumbnail"])
     code.append(function(read("port/linux/game/network_lobby.c"), "network_lobby_map_format"))
     code.extend(function(vote, name) for name in ("vote_map_format", "menu_panel_map_glyph", "menu_panel_fade", "menu_map_vote_choice", "vote_line",
                                                  "menu_map_vote_details"))

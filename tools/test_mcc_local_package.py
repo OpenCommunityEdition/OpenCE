@@ -72,12 +72,20 @@ int main(int argc,char **argv) {
         if(ok) mcc_preview_image_free(&image);
         printf("\n"); free(rgba); free(buf); return 0;
     }
+    if(argc==4 && !strcmp(argv[1],"folder")) {
+        data_root=argv[2];
+        if(mcc_preview_image_load("mcc_maps\\35530909\\arena",atoi(argv[3]),1,&image)) {
+            printf("%u|%u\n",image.width,image.height);
+            mcc_preview_image_free(&image);
+        }
+        return 0;
+    }
     if(argc!=3)return 2;data_root=argv[1];
     platform_translate_path(argv[2],path,sizeof(path));printf("%s\n",path);
     if(!mcc_manifest_package_root("mcc_maps\\35530909\\arena",path))return 3;
     if(mcc_menu_metadata_load(path,0,&metadata) && (map=mcc_menu_metadata_find(&metadata,"arena")))
         printf("%s|%s\n",metadata.title,map->title);
-    if(mcc_preview_image_load("mcc_maps\\35530909\\arena",0,&image)) {
+    if(mcc_preview_image_load("mcc_maps\\35530909\\arena",0,0,&image)) {
         printf("%u|%u\n",image.width,image.height);free(image.pixels);
     }
     if(mcc_manifest_for_level("mcc_maps\\35530909\\arena",&campaign,reason)==1)
@@ -134,6 +142,40 @@ def test_local_layout_metadata_resources_and_legacy_paths(local_tool, tmp_path, 
     assert (package / "ModInfo.json").exists() and (maps / "arena.map").exists()
 
 
+@pytest.mark.parametrize("campaign", [False, True])
+def test_folder_preview_uses_declared_assets_only(local_tool, tmp_path, campaign):
+    package = tmp_path / "mcc_maps/35530909"
+    assets = package / "assets/Thumbnails"
+    assets.mkdir(parents=True)
+    (package / "arena.map").write_bytes(b"map identity")
+    (package / "ModInfo.json").write_text(json.dumps({"Engine": "Halo1",
+        "GameModContents": {"HasCampaign": True, "MultiplayerMaps": ["mp.json", "arena.json"]}}))
+    (package / "CampaignInfo.json").write_text(json.dumps({"CampaignMaps": ["mission.json", "arena.json"]}))
+    # The browser may sort arena first, but the package author lists zone first.
+    (package / "zone.map").write_bytes(b"map identity")
+    (package / "arena.json").write_text(json.dumps({"ScenarioFile": "levels/arena/arena",
+        "Images": {"Large": "assets/Thumbnails/other.png"}}))
+    (assets / "other.png").write_bytes(png(width=9)[0])
+    (package / "map.png").write_bytes(png(width=5)[0])
+    (assets / "large.png").write_bytes(png(width=7)[0])
+    (assets / "small.png").write_bytes(png()[0])
+
+    def preview(large, thumbnail):
+        (package / ("mission.json" if campaign else "mp.json")).write_text(json.dumps({
+            "ScenarioFile": "levels/zone/zone", "Images": {"Large": large, "Thumbnail": thumbnail}}))
+        return subprocess.check_output([local_tool, "folder", tmp_path, str(int(campaign))], text=True).strip()
+
+    small = "assets/Thumbnails/small.png"
+    large = r"ASSETS\Thumbnails\large.png"
+    assert preview(large, small) == "7|2"
+    assert preview("map.png", small) == "3|2"
+    assert preview("map.png", "map.png") == ""
+    (assets / "large.png").write_bytes(b"bad image")
+    assert preview(large, small) == "3|2"
+    (assets / "small.png").unlink()
+    assert preview(large, small) == ""
+
+
 @pytest.mark.parametrize("size", [(1, 1), (7, 5)])
 @pytest.mark.parametrize("channels", [3, 4])
 @pytest.mark.parametrize("filter_type", [0, 1, 2, 3, 4])
@@ -146,6 +188,36 @@ def test_shared_png_decoder_all_filters_and_channels(local_tool, tmp_path, size,
     out = subprocess.run([str(local_tool), "png", str(target), "0", "2048"], capture_output=True, text=True, check=True).stdout.strip()
     expected = raw_pixels if channels == 4 else b"".join(raw_pixels[i:i + 3] + b"\xff" for i in range(0, len(raw_pixels), 3))
     assert out == f"OK {w} {h} 1 {expected.hex()}"
+
+
+@pytest.mark.parametrize("filter_type", range(5))
+def test_indexed_workshop_png(local_tool, tmp_path, filter_type):
+    palette = bytes(range(256)) * 3
+    alpha = bytes(range(128))
+    extra = chunk(b"PLTE", palette) + chunk(b"tRNS", alpha)
+    data, indices = png(width=16, height=16, channels=1, filter_type=filter_type, extra=extra)
+    expected = b"".join(palette[i*3:i*3+3] + bytes([alpha[i] if i < len(alpha) else 255]) for i in indices)
+    target = tmp_path / "indexed.png"
+    target.write_bytes(data)
+    assert subprocess.check_output([local_tool, "png", target, "0", "2048"], text=True).strip() == \
+        f"OK 16 16 1 {expected.hex()}"
+
+
+def test_indexed_workshop_png_bounds(local_tool, tmp_path):
+    palette = chunk(b"PLTE", b"\x01\x02\x03")
+    alpha = chunk(b"tRNS", b"\x50")
+    target = tmp_path / "indexed.png"
+
+    def decode(extra, index=0):
+        target.write_bytes(png(width=1, height=1, channels=1, extra=extra, raw=bytes([0, index]))[0])
+        return subprocess.check_output([local_tool, "png", target, "0", "2048"], text=True).strip()
+
+    assert decode(palette) == "OK 1 1 1 010203ff"
+    assert decode(palette + alpha) == "OK 1 1 1 01020350"
+    assert decode(palette, 1) == "FAIL 99 88"
+    for extra in (b"", palette * 2, alpha + palette, palette + alpha * 2, chunk(b"PLTE", bytes(771)),
+                  chunk(b"PLTE", bytes(2)), palette + chunk(b"tRNS", bytes(2))):
+        assert decode(extra) == "FAIL 99 88"
 
 
 def test_shared_png_decoder_idat_splits_and_rejections(local_tool, tmp_path):

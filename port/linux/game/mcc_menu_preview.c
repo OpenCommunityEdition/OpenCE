@@ -20,6 +20,7 @@ static struct preview_entry {
     char level[64];
     struct bitmap_data *bitmap;
     short width, height;
+    boolean folder;
 } previews[NETWORK_MAP_VOTE_MAXIMUM_CHOICES];
 static unsigned next_preview;
 
@@ -36,7 +37,7 @@ short mcc_menu_preview_index(long tag, short frame)
     return !strcmp(tag_get_name(tag),"ui\\shell\\bitmaps\\mp_map_grafix") ? frame-MCC_MAPS_FIRST_DISPLAY_INDEX : NONE;
 }
 
-static struct preview_entry *picture(short index)
+static struct preview_entry *picture(short index, boolean folder)
 {
     char const *level = mcc_maps_level_name(index);
     struct preview_entry *entry;
@@ -46,11 +47,13 @@ static struct preview_entry *picture(short index)
     int width, height;
     uint32_t *pixels;
     if (!level) return NULL;
-    for (i=0; i<NUMBEROF(previews); i++) if (!strcmp(level,previews[i].level)) return &previews[i];
+    for (i=0; i<NUMBEROF(previews); i++)
+        if (folder == previews[i].folder && !strcmp(level,previews[i].level)) return &previews[i];
     entry=&previews[next_preview++ % NUMBEROF(previews)];
     if (entry->bitmap) bitmap_delete(entry->bitmap);
     memset(entry,0,sizeof(*entry)); strcpy(entry->level,level);
-    if (!mcc_preview_image_load(level,mcc_maps_campaign(index),&image)) return entry;
+    entry->folder = folder;
+    if (!mcc_preview_image_load(level,mcc_maps_campaign(index),folder,&image)) return entry;
     source_width=image.width; source_height=image.height;
     /* Every frontend uses the native 140x114 question-mark rectangle.
      * draw_bitmap_in_rect samples from texture origin, regardless of the
@@ -78,13 +81,25 @@ static struct preview_entry *picture(short index)
 }
 
 /* the menu borrows the cached texture for the duration of this draw */
-struct bitmap_data *mcc_menu_preview_bitmap(short index, rectangle2d *source)
+static struct bitmap_data *preview_bitmap(short index, boolean folder, rectangle2d *source)
 {
-    struct preview_entry *entry=picture(index);
+    struct preview_entry *entry=picture(index,folder);
 
     if (!entry || !entry->bitmap) return NULL;
     set_rectangle2d(source,0,0,entry->width,entry->height);
     return entry->bitmap;
+}
+
+struct bitmap_data *mcc_menu_preview_bitmap(short index, rectangle2d *source)
+{
+    return preview_bitmap(index,FALSE,source);
+}
+
+struct bitmap_data *mcc_menu_preview_row(struct mcc_map_browser const *browser, short row, rectangle2d *source)
+{
+    if (row < 0 || row >= browser->count) return NULL;
+    /* a folder keeps a map from its package, even though it cannot launch that map directly */
+    return preview_bitmap(browser->entries[row],browser->folders[row],source);
 }
 
 boolean mcc_menu_preview_draw(short index, rectangle2d const *box, rectangle2d const *parent_clip,

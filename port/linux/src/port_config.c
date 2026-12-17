@@ -91,8 +91,10 @@ Ctrl+D, which moving and crouching would press, from the browser) */
 a phone's GPU draws with time to spare, elsewhere the window's resolution */
 #ifdef HALO_ANDROID
 #define RESOLUTION_SCALING "\"original\""
+#define MAP_SELECTION_LAYOUT "\"filmstrip\""
 #else
 #define RESOLUTION_SCALING "\"native\""
+#define MAP_SELECTION_LAYOUT "\"original\""
 #endif
 
 static const struct config_setting config_settings[] =
@@ -187,8 +189,10 @@ static const struct config_setting config_settings[] =
 		"keyboard selects binding-aware gameplay keycaps independently of high_res_hud." },
 	{ "display.menu_button_glyphs", _config_boolean, "false", "HALO_MENU_BUTTON_GLYPHS", _environment_value, _platform_all,
 		"Use Xbox or PlayStation dark gems, Switch gems or keyboard keycaps in PC menus." },
+	{ "display.map_selection_layout", _config_string, MAP_SELECTION_LAYOUT, "HALO_MAP_SELECTION_LAYOUT", _environment_value, _platform_all,
+		"Load Level, Select Map, Select Gametype and Edit Gametypes. original lists ten names, filmstrip shows five rows with pictures." },
 	{ "display.map_thumbnail_style", _config_string, "\"default\"", "HALO_MAP_THUMBNAIL_STYLE", _environment_value, _platform_all,
-		"Map pictures in lobbies and voting. default fades the picture into the panel.\n"
+		"Pictures in lobbies, voting and the original map selection layout. default fades the picture into the panel.\n"
 		"original shows a smaller picture with a thin border." },
 	{ "display.keyboard_glyphs", _config_boolean, "false", "HALO_KEYBOARD_GLYPHS", _environment_value, _platform_all,
 		"With auto button detection on, show binding-aware gameplay keycaps after\n"
@@ -239,7 +243,7 @@ static const struct config_setting config_settings[] =
 		"The menus: \"pc\" for the PC version's main menu (port/assets/menus,\n"
 		"and a menus folder here for your own), \"xbox\" for the Xbox's, which\n"
 		"have no server browser, internet play or the port's settings screens.\n"
-		"Video Setup's MAIN MENU sets it, and Y (Tab) on the Xbox's main menu\n"
+		"Video Setup > User Interface > Main Menu sets it, and Y (Tab) on the Xbox's main menu\n"
 		"sets \"pc\"; the menus switch at the main menu." },
 	{ "display.menu_language", _config_string, "\"maps\"", "HALO_MENU_LANGUAGE", _environment_value, _platform_all,
 		"The PC menus' language: \"maps\" for the language of the Custom Edition\n"
@@ -2294,6 +2298,7 @@ static const struct
 		"ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", "switch_classic", "switch_gems", "switch_modern", "keyboard", NULL }, NULL },
 	{ "display.hud_button_style_xbox", { "classic", "gems", "menu_gems", "dark_gems", "xbox_modern", NULL }, NULL },
 	{ "display.hud_bumper_style", { "original", "modern", NULL }, NULL },
+	{ "display.map_selection_layout", { "original", "filmstrip", NULL }, NULL },
 	{ "display.map_thumbnail_style", { "default", "original", NULL }, NULL },
 	{ "display.hud_button_style_ps", { "ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", NULL }, NULL },
 	{ "display.hud_button_style_switch", { "switch_classic", "switch_gems", "switch_modern", NULL }, NULL },

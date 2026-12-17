@@ -16,6 +16,7 @@ struct bitmap_data *menu_panel_bitmap(char const *name, short frame);
 void menu_panel_footer(short left, short top);
 void menu_panel_draw(rectangle2d const *bounds);
 short menu_map_display_index(char const *map_name);
+struct bitmap_data *menu_map_picture(short frame, rectangle2d *source);
 enum
 {
 	MENU_THUMBNAIL_PREVIEW,
@@ -25,8 +26,12 @@ enum
 };
 
 boolean menu_original_thumbnails(void);
+void menu_panel_join(rectangle2d const *panel, rectangle2d card);
+void menu_panel_picture(struct bitmap_data *bitmap, rectangle2d source, rectangle2d const *box, short style,
+	short join_top, short join_bottom);
 void menu_map_thumbnail(char const *map_name, rectangle2d const *bounds, short style, short join_top, short join_bottom);
 pixel32 menu_panel_fade(pixel32 color, unsigned long elapsed, unsigned long duration);
+void menu_panel_paragraph(rectangle2d *bounds, wchar_t const *text, pixel32 color);
 short menu_panel_width(wchar_t const *text, boolean large, real scale);
 short menu_panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, boolean centered,
 	real scale, pixel32 color);

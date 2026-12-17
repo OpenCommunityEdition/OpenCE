@@ -1,8 +1,8 @@
 /*
 SHIELD_COLOR.C
 
-Your energy shield's color, as this machine draws it (Video Setup > FOV and
-Viewmodels > Shield Color): the flare in one of the multiplayer armor colors
+Your energy shield's color, as this machine draws it (Video Setup > Extra
+Effects > Shield Color): the flare in one of the multiplayer armor colors
 instead of the shield's own, whatever color the armor is. The shield's own
 shader is drawn, only its two colors are replaced, keeping their brightness:
 no new assets. Others see your shield as their own settings draw it.

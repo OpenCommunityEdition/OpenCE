@@ -169,9 +169,9 @@
 		<string text="Opt in to automatic keyboard/mouse keycaps.\nRequires Auto Button Detection."/>
 		<string text="Use dark gems for Xbox and PlayStation, gems for\nSwitch, or keycaps for keyboard menu controls."/>
 		<string text="Manual style when auto detection is off. Keyboard\nuses current bindings; controllers need High-Res HUD."/>
-		<string text="Preferred Xbox artwork for automatic detection.\nRequires High-Res HUD in Graphics."/>
-		<string text="Preferred PlayStation artwork for auto detection.\nRequires High-Res HUD in Graphics."/>
-		<string text="Preferred Switch artwork for automatic detection.\nRequires High-Res HUD in Graphics."/>
+		<string text="Preferred Xbox artwork for automatic detection.\nRequires High-Res HUD in User Interface."/>
+		<string text="Preferred PlayStation artwork for auto detection.\nRequires High-Res HUD in User Interface."/>
+		<string text="Preferred Switch artwork for automatic detection.\nRequires High-Res HUD in User Interface."/>
 		<string text="Keyboard/mouse is active. Prompts use your current\nbindings. Turn detection off to choose a fixed style."/>
 		<string text="Original: black/white buttons. Modern: LB/RB.\nKept when automatic detection is on."/>
 		<string text="Feel weapon, grenade and zoom effects on the\nDualSense triggers."/>
