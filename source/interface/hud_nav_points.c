@@ -227,7 +227,9 @@ static boolean nav_point_in_view_only = FALSE;
 
 /* ---------- private code */
 
-short find_nav_point(
+/* port: find_nav_point's search, with no error for a nav point the map's
+HUD does not have (Headhunter's skull on the hills: port/linux/game/headhunter.c) */
+short hud_nav_point_index(
 	char const *name)
 {
 	short nav_index = NONE;
@@ -248,6 +250,15 @@ short find_nav_point(
 			}
 		}
 	}
+
+	return nav_index;
+}
+
+short find_nav_point(
+	char const *name)
+{
+	/* port: its search is hud_nav_point_index's */
+	short nav_index = hud_nav_point_index(name);
 
 	if (nav_index==NONE)
 	{

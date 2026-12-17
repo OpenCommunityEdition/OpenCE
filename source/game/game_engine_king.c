@@ -927,7 +927,8 @@ static void king_engine_update(
 	{
 		real_point3d position = king_hills[0].hill_center;
 
-		game_engine_set_goal_position(0, &position, 0.0f, "crown_blue", NONE, NONE, NONE);
+		/* port: Headhunter's hills show the skull (headhunter_hill_nav_point) */
+		game_engine_set_goal_position(0, &position, 0.0f, headhunter_hill_nav_point(), NONE, NONE, NONE);
 	}
 	else
 	{
@@ -944,7 +945,8 @@ static void king_engine_update(
 			{
 				real_point3d position = king_hills[hill_index].hill_center;
 
-				game_engine_set_goal_position(hill_index, &position, 0.0f, "crown_blue", NONE, NONE, NONE);
+				game_engine_set_goal_position(hill_index, &position, 0.0f, headhunter_hill_nav_point(), NONE, NONE,
+					NONE);
 			}
 			else if (game_engine_get_goal_in_use(hill_index))
 			{

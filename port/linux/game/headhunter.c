@@ -34,6 +34,7 @@ Everyone starts with an assault rifle and a pistol (game_modes.c).
 #include "game/game_engine_king.h"
 #include "game/game_engine_place.h"
 #include "game/players.h"
+#include "interface/hud.h"
 #include "math/real_math.h"
 #include "memory/data.h"
 #include "networking/network_game_globals.h"
@@ -100,6 +101,14 @@ boolean headhunter_enabled(
 	void)
 {
 	return game_modes_mode() == _game_mode_headhunter;
+}
+
+char const *headhunter_hill_nav_point(
+	void)
+{
+	if (headhunter_enabled() && hud_nav_point_index("ball_blue") != NONE)
+		return "ball_blue";
+	return "crown_blue";
 }
 
 static boolean headhunter_object_is_skull(
