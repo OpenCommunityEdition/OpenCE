@@ -240,15 +240,21 @@ a bitmap at its own size (above). To draw one sharper at the map's size,
 keep the bitmap at the map's size and put an 8-bit RGB or RGBA PNG of it
 beside it, named after it with `.hires.png` in place of `.bitmap`
 (`tags/ui/hud/bitmaps/combined/hud_waypoints.hires.png`). With the high-res
-HUD on (`display.high_res_hud`), it is drawn in place of the bitmap's first
-bitmap, as the port's own redraws of the HUD are: it must be laid out as
-that bitmap is, a whole multiple of its size, the same multiple both ways
-(the port's are 8 times). Its colour channels are as the bitmap's are
-shown, not in the bitmap's own format: a grey AY8 sheet is a grey PNG whose
+HUD on (`display.high_res_hud`), the HUD draws the picture in place of the
+first image in that bitmap. Keep its layout and multiply both dimensions
+by the same whole number, at least 2. Only the mod supplying the active
+bitmap can supply its picture. World and shadow draws still use the
+bitmap's pixels.
+
+Use the colours as displayed. For a grey AY8 sheet, use a grey PNG whose
 alpha is its grey. The game still places and sizes the bitmap by the
-`.bitmap` file, and a build that does not read the PNG draws that. A
-picture that cannot be read, or is not a multiple of its bitmap, is logged
-and the bitmap is drawn.
+`.bitmap` file. If a picture cannot be read or does not fit, the game
+logs the problem and draws the bitmap.
+
+Use `mods_reload` after adding, changing or removing pictures. Each PNG
+can be up to 16 MiB. The pictures share a 64 MiB texture budget, including
+mipmaps. When a picture would exceed it, the HUD draws the bitmap and
+releases unused pictures after the frame.
 
 ### Text
 

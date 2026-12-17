@@ -40,6 +40,7 @@ long port_mods_scan(void);
 unsigned long port_mods_scans(void);
 long port_mods_played(void);
 long port_mods_file_find(char const *tag_file, char const *map_name);
+long port_mods_file_sibling(long file, const char *extension);
 int port_mods_file_stamp(long file, unsigned long *size, unsigned long stamp[2]);
 int port_mods_file_read(long file, unsigned long offset, void *buffer, unsigned long size);
 long port_mods_file_order(long file);
@@ -113,10 +114,8 @@ boolean mod_bitmaps_read(struct bitmap_data *bitmap, void *buffer);
 boolean mod_bitmaps_contain(struct bitmap_data const *bitmap);
 /* The map's bitmap flags before an active mod replaced them. */
 unsigned short mod_bitmaps_map_flags(long tag_index);
-/* (the texture cache's: port/linux/src/xbox_textures.c) the mods' file of the
-high-res picture of the bitmap played whose pixels are at address (guest
-virtual) with this size, or NONE */
-long mod_bitmaps_hires_file_at(unsigned long address, long width, long height);
+/* The current picture of a resident first bitmap at a guest virtual address. */
+long mod_bitmaps_hires_file_at(unsigned long address);
 boolean mod_bitmaps_have_flag_teams(long tag_index);
 
 /* ---------- prototypes/MOD_STRINGS.C */

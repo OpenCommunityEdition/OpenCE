@@ -85,12 +85,11 @@ unsigned int hud_hires_override_texture(long asset, unsigned long *levels);
 /* a GL texture drawn from an 8-bit RGB/RGBA PNG (as the tools write them), with
 all its mip levels, and their number; 0 if it could not be */
 unsigned int hud_hires_png_texture(const void *png, unsigned long size, unsigned long *levels);
-/* the GL texture of a mod's high-res picture (the mods' file `file`: an 8-bit
-RGB/RGBA PNG) for its bitmap of this size, which it must be a whole multiple
-of, the same both ways (port/linux/game/mod_bitmaps.c), and the number of its
-mip levels; read and decoded on first use, again when the file changes; 0 if
-it cannot be drawn */
+/* Mod pictures are selected only while binding HUD draws. The file index
+belongs to the current scan. A draw can borrow its texture until Present. */
+long hud_hires_mod_file(const unsigned long *resource);
 unsigned int hud_hires_mod_texture(long file, unsigned long width, unsigned long height, unsigned long *levels);
+void hud_hires_mod_end_frame(void);
 /* the HUD's textures for a map's bitmaps (port/linux/game/hud_hires_tags.c),
 decoded from their PNGs as it loads, on a thread of their own, so that they
 are only uploaded when first drawn; and, as it is unloaded, that stopped and

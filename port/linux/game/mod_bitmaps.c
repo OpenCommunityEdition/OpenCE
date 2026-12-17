@@ -53,8 +53,8 @@ A mod's 2D bitmap can have a high-res picture beside its file
 high-res HUD on (display.high_res_hud), as the port's redraws of the map's
 HUD are (port/linux/src/hud_hires.c): in that bitmap's layout, a whole
 multiple of its size, so the game sizes and places the bitmap as before.
-The texture cache asks which is uploaded (mod_bitmaps_hires_file_at); a build
-without this draws the bitmap.
+Only HUD draws look up these pictures. The same bitmap can also be a
+world texture or a shadow caster.
 */
 
 /* ---------- headers */
@@ -189,6 +189,7 @@ struct mod_bitmap
 	/* its high-res picture's file (its index in the mods' files of the last
 	time they were found), or NONE */
 	long hires_file;
+	struct mod_bitmap *next_hires;
 };
 
 /* a HUD placement's scale before it was scaled for a mod's bitmap */
@@ -213,6 +214,9 @@ static struct
 	long override_count;
 	/* every bitmap made while the map is loaded */
 	struct mod_bitmap *bitmaps;
+	/* Only active replacements with pictures are searched during HUD draws. */
+	struct mod_bitmap *hires;
+	unsigned long hires_scan;
 	/* the HUD placements scaled for them, with their scales before */
 	struct hud_placement_scale *scales;
 	long scale_count;
@@ -1084,17 +1088,30 @@ static long hud_placements_rescale(
 	return mod_bitmaps_globals.scale_count;
 }
 
-/* ---------- public code */
-
-/* the file of the high-res picture of the bitmap made `made` of the tag
-`tag_index`, or NONE: a 2D first bitmap's only */
-static long hires_file_find(
-	long tag_index,
-	struct mod_bitmap const *made)
+/* A rescan can change only the pictures, leaving all the bitmaps resident. */
+static void hires_files_find(void)
 {
-	return made->group.bitmaps.count > 0 && made->bitmaps[0].type == _bitmap_type_2d ?
-		mods_tag_file_find(tag_index, HIRES_FILE_EXTENSION) : NONE;
+	long index;
+
+	mod_bitmaps_globals.hires = NULL;
+	mod_bitmaps_globals.hires_scan = port_mods_scans();
+	for (index = 0; index < mod_bitmaps_globals.override_count; index++)
+	{
+		struct mod_bitmap *made = mod_bitmaps_globals.overrides[index].bitmap;
+
+		if (made && made->group.bitmaps.count && made->bitmaps[0].type == _bitmap_type_2d)
+		{
+			made->hires_file = port_mods_file_sibling(made->file, HIRES_FILE_EXTENSION);
+			if (made->hires_file != NONE)
+			{
+				made->next_hires = mod_bitmaps_globals.hires;
+				mod_bitmaps_globals.hires = made;
+			}
+		}
+	}
 }
+
+/* ---------- public code */
 
 long mod_bitmaps_update(
 	boolean remove_all,
@@ -1163,8 +1180,6 @@ long mod_bitmaps_update(
 			made->file = file;
 			made->flag_team_permutations = bitmap_has_flag_team_layout(made,
 				override->bitmap ? &override->map_group : definition);
-			/* (its high-res picture may have come or gone without it) */
-			made->hires_file = hires_file_find(tag_index, made);
 			if (made == override->bitmap)
 				continue;
 		}
@@ -1210,6 +1225,7 @@ long mod_bitmaps_update(
 		loaded_count -= given_back;
 		refused_count += given_back;
 	}
+	hires_files_find();
 	for (tag_index = 0; tag_index < mod_bitmaps_globals.override_count; tag_index++)
 	{
 		if (mod_bitmaps_globals.overrides[tag_index].bitmap)
@@ -1269,31 +1285,26 @@ void mod_bitmaps_tags_unloaded(
 }
 
 long mod_bitmaps_hires_file_at(
-	unsigned long address,
-	long width,
-	long height)
+	unsigned long address)
 {
 	struct mod_bitmap const *made;
 
-	for (made = mod_bitmaps_globals.bitmaps; made && address; made = made->next)
+	if (!address || !mod_bitmaps_globals.hires || mod_bitmaps_globals.hires_scan != port_mods_scans())
+		return NONE;
+	for (made = mod_bitmaps_globals.hires; made; made = made->next_hires)
 	{
-		struct mod_bitmap_override const *override = override_get(made->tag_index);
 		struct bitmap_data const *bitmap = made->bitmaps;
-		boolean resident = bitmap->cache_block_index != NONE;
 
-#ifdef HALO_ANDROID
-		/* (as hud_hires_tags.c asks: CE heap pixels have no Xbox block) */
-		resident = resident || android_ce_texture_resident(bitmap);
-#endif
-		/* (one played, its first bitmap's pixels in the texture cache there) */
-		if (made->hires_file != NONE && override && override->bitmap == made && resident &&
-			(unsigned long)bitmap->base_address == address &&
-			bitmap->width == width && bitmap->height == height)
-		{
+		if ((unsigned long)bitmap->base_address != address)
+			continue;
+		if (bitmap->cache_block_index != NONE)
 			return made->hires_file;
-		}
+#ifdef HALO_ANDROID
+		/* CE heap pixels have no Xbox cache block. */
+		if (android_ce_texture_resident(bitmap))
+			return made->hires_file;
+#endif
 	}
-
 	return NONE;
 }
 

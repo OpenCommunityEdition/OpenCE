@@ -49,7 +49,7 @@ struct xgpu_render_target { GLuint texture; unsigned long width, height; };
 static unsigned long watch_serial = 1, lookup_serial = 1, config_serial = 1;
 static unsigned long lookups, sampler_choices;
 #define D3DFMT_P8 11
-static BOOL material_preparing;
+static BOOL material_preparing, meter_channels;
 static BOOL xgpu_mcc_texture_describe(const DWORD *texture, struct xgpu_texture_description *description) { return FALSE; }
 static BOOL texture_direct = TRUE;
 static struct xgpu_render_target *render_target;
@@ -89,6 +89,7 @@ static GLuint xgpu_texture_get(const DWORD *resource, const void *palette, GLenu
 	lookups++;
 	xgpu_texture_describe(resource[3], resource[4], description);
 	description->direct = texture_direct;
+	description->ce_meter_channels = meter_channels && resource[1] == 0x1000;
 	*target = description->cube_map ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D;
 	return 100 + resource[1] * 7 + resource[3] * 3 + resource[4];
 }
@@ -114,6 +115,18 @@ static GLuint configure_sampler(int stage, BOOL mipmapped, BOOL hires, BOOL rend
 	sampler_choices++;
 	state_sampler(stage, sampler_for(stage));
 	return sampler_for(stage);
+}
+
+static int hires_enabled = 1;
+static long picture_file = 1;
+static int config_boolean(const char *name) { return hires_enabled; }
+static long hud_hires_mod_file(const unsigned long *resource)
+{
+	return resource[1] == 0x1000 ? picture_file : -1;
+}
+static GLuint hud_hires_mod_texture(long file, unsigned long width, unsigned long height, unsigned long *levels)
+{
+	return file == 1 && width == 64 && height == 32 ? 777 : 0;
 }
 
 #include "under_test.inc"
@@ -188,7 +201,31 @@ int main(int argc, char **argv)
 
 	setup();
 	draw_looking_up(4, "the first draw");
-	if (!strcmp(test, "prepare"))
+	if (!strcmp(test, "mod-hud"))
+	{
+		meter_channels = TRUE;
+		halo_mod_hud_draw(TRUE);
+		draw();
+		CHECK(gl_state.textures[0][0] == 777, "world lookup hid a HUD picture");
+		CHECK(!key.ce_meter_channels, "applied raw bitmap channel conversion to a PNG");
+		meter_channels = FALSE;
+		check_stage(1);
+		halo_mod_hud_draw(FALSE);
+		draw_looking_up(0, "HUD picture escaped into the world");
+		hires_enabled = 0;
+		halo_mod_hud_draw(TRUE);
+		draw_looking_up(0, "high-res HUD off");
+		hires_enabled = 1;
+		halo_mod_hud_draw(TRUE);
+		picture_file = 2;
+		draw_looking_up(1, "unreadable picture");
+		picture_file = 1;
+		draw();
+		CHECK(gl_state.textures[0][0] == 777, "resident bitmap ignored a new picture");
+		picture_file = -1;
+		draw_looking_up(0, "removed picture");
+	}
+	else if (!strcmp(test, "prepare"))
 	{
 		unsigned long before = lookups;
 		material_preparing = TRUE;

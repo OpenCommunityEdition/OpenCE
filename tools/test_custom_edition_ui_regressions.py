@@ -137,7 +137,6 @@ typedef int BOOL;
 #define menu_art_texture(...) 0
 #define hud_hires_placeholder_texture(...) 0
 #define hud_hires_override_texture(...) 0
-#define hud_hires_mod_texture(...) 0
 #define hud_hires_override_coverage(...) 0
 #define hud_hires_override_point_threshold(...) 0
 #define hud_hires_upscale_at(...) 0
@@ -158,7 +157,6 @@ int main(void)
     GLenum target;
     entry.address = 4096;
     entry.override = -1;
-    entry.mod_hires = -1;
     entry.description.linear = TRUE;
     entry.description.pitch = 1280;
     entry.description.width = 320;
