@@ -7409,9 +7409,8 @@ static void ui_debug_log_click(
 	return;
 }
 
-/* port: a press the menus post from their updates (menu_functions.c: the
-server browser's join, once its game is reached), posted where the mouse's
-are: one posted while the widgets update or draw would be overwritten by the
+/* port: post the menus' queued presses where the mouse's are. A press
+posted while the widgets update or draw would be overwritten by the
 next frame's events (queue_event keeps the latest) */
 static short ui_widget_port_press_controller = NONE;
 static short ui_widget_port_press_button;
@@ -9463,9 +9462,6 @@ void process_ui_widgets(
 			struct ui_widget_definition *definition =
 				ui_widget_definition_get(widget->definition_tag_index);
 			struct event_record event = {0};
-			/* port: polling the LAN prompt can replace it with a lobby, so
-			it runs before walking the widget tree, not during a data input */
-			extern boolean pc_menu_lan_direct_update(struct widget_instance *widget);
 
 			/* port: the main menu's switch between the Xbox's menus and the
 			PC version's, which loads ui.map again (port/linux/game/menu_switch.c) */
@@ -9475,7 +9471,8 @@ void process_ui_widgets(
 				event_manager_flush();
 				return;
 			}
-			if (pc_menu_tag(widget->definition_tag_index) && pc_menu_lan_direct_update(widget))
+			/* port: a join can replace the browser, so poll before walking its widgets */
+			if (pc_menu_tag(widget->definition_tag_index) && pc_menu_join_update(widget))
 			{
 				widgets_processed = TRUE;
 				continue;

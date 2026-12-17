@@ -60,7 +60,8 @@ boolean network_game_client_join_first_available_game(
 	void);
 boolean network_game_client_set_team(
 	char team_index);
-/* port: the LAN browser's temporary unicast discovery socket */
+/* port: the server browser's discovery replies and unicast search */
+unsigned long network_game_client_advertised_game_address(long index);
 boolean network_game_client_direct_start(unsigned long address);
 struct network_advertised_game *network_game_client_direct_poll(struct network_game_client *client);
 void network_game_client_direct_stop(void);

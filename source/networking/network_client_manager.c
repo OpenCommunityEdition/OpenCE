@@ -2796,6 +2796,14 @@ static struct network_advertised_game *add_advertised_game(
 	return advertised_game;
 }
 
+/* port: match the advertisement to the selected internet tunnel. */
+unsigned long network_game_client_advertised_game_address(long index)
+{
+	if (index < 0 || index >= MAXIMUM_NETWORK_ADVERTISED_GAMES)
+		return 0;
+	return network_game_client_advertised_versions[index].address;
+}
+
 /* port: a search from a temporary UDP port gets a unicast reply even from
 an unmodified host. The client's normal System Link socket stays open. */
 static struct

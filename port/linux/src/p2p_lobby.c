@@ -760,6 +760,7 @@ static void listing_take(const struct queued *queued, const struct listing *list
 	memcpy(game->payload, queued->payload, (size_t)queued->size);
 	game->payload_size = queued->size;
 	shown = &game->listing;
+	memcpy(shown->key_hash, queued->key_hash, P2P_KEY_HASH_SIZE);
 	if (!shown->favourite_id[0])
 		p2p_hex(queued->key_hash, P2P_KEY_HASH_SIZE, shown->favourite_id);
 	shown->locked = (listing->flags & _listing_password) != 0;
@@ -769,7 +770,6 @@ static void listing_take(const struct queued *queued, const struct listing *list
 	{
 		/* (its invite once the password opens its token: p2p_listing_unlock) */
 		shown->invite[0] = 0;
-		memcpy(shown->key_hash, queued->key_hash, P2P_KEY_HASH_SIZE);
 		memcpy(shown->signing_key, listing->key, P2P_KEY_SIZE);
 		memcpy(shown->sealed_token, listing->sealed_token, P2P_SEALED_TOKEN_SIZE);
 	}
