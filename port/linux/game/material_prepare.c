@@ -6,6 +6,8 @@
 #include "bitmaps/bitmap_group.h"
 #include "cache/cache_files.h"
 #include "math/real_math.h"
+#include "models/model_definitions.h"
+#include "model_geometry_types.h"
 #include "rasterizer/rasterizer.h"
 #include "rasterizer/rasterizer_console_vars.h"
 #include "rasterizer/rasterizer_geometry.h"
@@ -32,6 +34,37 @@ static struct material_bitmap {
     D3DBaseTexture header;
 } *bitmaps;
 static unsigned bitmap_count;
+
+/* leave opaque materials their slots and skip effects that no model uses.
+Only the shader iterator supplies shader data, never an unchecked reference. */
+static unsigned transparent_model_materials(struct shader **materials, unsigned capacity)
+{
+    unsigned long referenced[BIT_VECTOR_SIZE_IN_LONGS(UNSIGNED_SHORT_MAX+1)]={0};
+    struct tag_iterator iterator;
+    unsigned count=0;
+    long index;
+    if (!capacity) return 0;
+    tag_iterator_new(&iterator,MODELS_GROUP_TAG);
+    while ((index=tag_iterator_next(&iterator))!=NONE) {
+        struct model const *model=tag_get(MODELS_GROUP_TAG,index);
+        long i;
+        if (!model || !model->shaders.address || model->shaders.count>MAXIMUM_SHADERS_PER_MODEL) continue;
+        for (i=0;i<model->shaders.count;i++) {
+            struct model_shader_reference const *ref=TAG_BLOCK_GET_ELEMENT(
+                &model->shaders,i,struct model_shader_reference);
+            if (ref->shader.index!=NONE)
+                BIT_VECTOR_SET_FLAG(referenced,DATUM_INDEX_TO_ABSOLUTE_INDEX(ref->shader.index),TRUE);
+        }
+    }
+    tag_iterator_new(&iterator,'shdr');
+    while (count<capacity && (index=tag_iterator_next(&iterator))!=NONE) {
+        struct shader *shader;
+        if (!BIT_VECTOR_TEST_FLAG(referenced,DATUM_INDEX_TO_ABSOLUTE_INDEX(index))) continue;
+        shader=tag_get('shdr',index);
+        if (shader && (shader->base.type==5 || shader->base.type==6)) materials[count++]=shader;
+    }
+    return count;
+}
 
 /* Native draw-packet layout from rasterizer_xbox_transparent_geometry.c.
  * This standalone packet never enters the engine's sorted geometry queues. */
@@ -193,11 +226,18 @@ void material_prepare_map(void)
         materials[material_count++]=shader;
         total_variants+=shader->base.type<=4 ? 24 : 18;
     }
+    if (!ordinary) {
+        unsigned extra=transparent_model_materials(materials+material_count,MATERIAL_PREPARE_LIMIT-material_count);
+        material_count+=extra;
+        total_variants+=extra*12;
+    }
     while (count<material_count && prepared_draws<MATERIAL_DRAW_LIMIT) {
         struct shader *shader=materials[count++];
         unsigned variants=shader->base.type<=4 ? 24 : 18;
         static short const types[]={0,1,4,5,6,7};
-        for (variant=0;variant<variants && prepared_draws<MATERIAL_DRAW_LIMIT;variant++) {
+        /* The first six transparent variants use world vertex layouts. */
+        unsigned first=(!ordinary && shader->base.type>4) ? 6 : 0;
+        for (variant=first;variant<variants && prepared_draws<MATERIAL_DRAW_LIMIT;variant++) {
             unsigned choice=variant/3,fog=variant%3;
             vertices.type=shader->base.type<=4 ? types[2+choice/4] : types[choice];
             parameters.skinning.node_matrix_count=shader->base.type<=4 && (choice&1) ? 2 : 1;

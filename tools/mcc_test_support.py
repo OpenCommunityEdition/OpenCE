@@ -65,5 +65,5 @@ def png(width=3, height=2, channels=4, filter_type=0, *, extra=b"", raw=None):
             c = pixels[(y - 1) * stride + x - channels] if y and x >= channels else 0
             predictor = (0, a, b, (a + b) // 2, paeth(a, b, c))[filter_type] if filter_type < 5 else 0
             rows.append((pixels[y * stride + x] - predictor) % 256)
-    header = struct.pack(">IIBBBBB", width, height, 8, 6 if channels == 4 else 2, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", width, height, 8, {1: 3, 3: 2, 4: 6}[channels], 0, 0, 0)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + extra + chunk(b"IDAT", zlib.compress(rows if raw is None else raw)) + chunk(b"IEND", b""), pixels

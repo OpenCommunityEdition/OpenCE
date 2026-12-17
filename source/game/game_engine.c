@@ -702,6 +702,10 @@ enum goal_radar
 	_radar_motion_tracker = 0,
 	_radar_nav_point,
 	_radar_none,
+	/* port: nav points only while in view, with no arrow at the screen's
+	edge (Headhunter's hills); a build without it shows none, as for
+	_radar_none */
+	_radar_nav_point_in_view,
 };
 
 enum game_engine_vehicles
@@ -1897,17 +1901,12 @@ static boolean scoreboard_team_columns(
 	return (boolean)setting;
 }
 
-/* a network game's scoreboard picks players with the mouse
-(halo_scoreboard_pointer_update: a right click frees it): a player's name
-picked opens a menu of what may be done to them, the players' vote to kick
-them (network_votekick.c), muting their voice and text chat on this
-machine (network_voice.c, network_chat.c), and the host's Mute for everyone
-(network_chat.c), Kick and Ban, Ban picked twice */
+/* port: a network game's scoreboard offers actions on another player */
 enum
 {
-	_scoreboard_item_vote,
 	_scoreboard_item_mute,
 	_scoreboard_item_host_mute,
+	_scoreboard_item_vote,
 	_scoreboard_item_kick,
 	_scoreboard_item_ban,
 	_scoreboard_item_cancel,
@@ -1917,16 +1916,26 @@ enum
 	SCOREBOARD_MENU_WIDTH = 220,
 };
 
-/* the menu: the player it is for (NONE: none open), the row under whose
-name it opens (from the title's), that name's left, and whether Ban was
-picked once */
+/* port: the menu under a player's name, or NONE when closed */
 static struct
 {
 	long player_index;
 	long row_index;
 	short left;
-	boolean ban_picked;
-} scoreboard_menu = { NONE, 0, 0, FALSE };
+	short pending_item;
+} scoreboard_menu = { NONE, 0, 0, NONE };
+
+/* port: a confirmation belongs to one visit to the menu */
+static void scoreboard_menu_open(
+	long player_index,
+	long row_index,
+	short left)
+{
+	scoreboard_menu.player_index = player_index;
+	scoreboard_menu.row_index = row_index;
+	scoreboard_menu.left = left;
+	scoreboard_menu.pending_item = NONE;
+}
 
 /* the scoreboard closed: its scroll forgotten, the wheel the weapons' again */
 static void game_engine_scoreboard_closed(
@@ -1950,6 +1959,7 @@ static void scoreboard_menu_items(
 {
 	struct network_votekick_status status;
 	short item;
+	boolean confirm_vote = scoreboard_menu.pending_item == _scoreboard_item_vote;
 
 	for (item = 0; item < NUMBER_OF_SCOREBOARD_ITEMS; item++)
 	{
@@ -1958,15 +1968,16 @@ static void scoreboard_menu_items(
 	}
 	offered[_scoreboard_item_vote] = TRUE;
 	if (network_votekick_get_status(&status) && status.kind == _network_vote_kick &&
-		status.player_index == DATUM_INDEX_TO_ABSOLUTE_INDEX(scoreboard_menu.player_index))
+		status.player_index == DATUM_INDEX_TO_ABSOLUTE_INDEX(scoreboard_menu.player_index) &&
+		(status.voted || status.voted_no || !confirm_vote))
 	{
 		usprintf(labels[_scoreboard_item_vote], status.voted ? L"Voted to kick (%d of %d)" :
-			status.voted_no ? L"Voted not to kick (%d of %d)" : L"Vote to kick (%d of %d)", status.votes,
-			status.needed);
+			status.voted_no ? L"Voted not to kick (%d of %d)" : L"Vote to kick (%d of %d)",
+			status.votes, status.needed);
 	}
 	else
 	{
-		usprintf(labels[_scoreboard_item_vote], L"Start a vote to kick");
+		usprintf(labels[_scoreboard_item_vote], confirm_vote ? L"Kick vote: pick again" : L"Start a vote to kick");
 	}
 	/* (its machine's voice and text chat lines: this machine's own choice) */
 	{
@@ -1991,21 +2002,42 @@ static void scoreboard_menu_items(
 		offered[_scoreboard_item_kick] = TRUE;
 		offered[_scoreboard_item_ban] = TRUE;
 		usprintf(labels[_scoreboard_item_kick], L"Kick");
-		usprintf(labels[_scoreboard_item_ban], scoreboard_menu.ban_picked ? L"Ban: pick again to ban" : L"Ban");
+		usprintf(labels[_scoreboard_item_ban],
+			scoreboard_menu.pending_item == _scoreboard_item_ban ? L"Ban: pick again to ban" : L"Ban");
 	}
 	offered[_scoreboard_item_cancel] = TRUE;
 	usprintf(labels[_scoreboard_item_cancel], L"Cancel");
 }
 
-/* the menu's first row (from the title's): under the name, or above it when
-there is no room below (last_row: the screen's) */
-static long scoreboard_menu_first_row(
-	short item_count,
-	long last_row)
+/* port: a stray click on the next name must only cancel. Keep Cancel
+next to the name whether the menu fits below it or opens above it. */
+static short scoreboard_menu_layout(
+	boolean const *offered,
+	long last_row,
+	short *items,
+	long *first_row)
 {
-	if (scoreboard_menu.row_index + 1 + item_count <= last_row)
-		return scoreboard_menu.row_index + 1;
-	return MAX(scoreboard_menu.row_index - item_count, 0);
+	short item;
+	short count = 0;
+	short row = 0;
+	boolean below;
+
+	for (item = 0; item < NUMBER_OF_SCOREBOARD_ITEMS; item++)
+		count += offered[item] ? 1 : 0;
+	below = scoreboard_menu.row_index + 1 + count <= last_row;
+	/* (row zero is the title. The margin above it fits the rest of a
+	six-item menu even for the first player, on row two.) */
+	*first_row = below ? scoreboard_menu.row_index + 1 : scoreboard_menu.row_index - count;
+	if (below)
+		items[row++] = _scoreboard_item_cancel;
+	for (item = 0; item < NUMBER_OF_SCOREBOARD_ITEMS; item++)
+	{
+		if (item != _scoreboard_item_cancel && offered[item])
+			items[row++] = item;
+	}
+	if (!below)
+		items[row++] = _scoreboard_item_cancel;
+	return row;
 }
 
 /* a rectangle of the scoreboard's text (laid out at full size, from left
@@ -2041,6 +2073,12 @@ static void scoreboard_menu_pick(
 {
 	short player_index = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(scoreboard_menu.player_index);
 
+	/* port: picking the other action cancels the first confirmation */
+	if ((item == _scoreboard_item_vote || item == _scoreboard_item_ban) && scoreboard_menu.pending_item != item)
+	{
+		scoreboard_menu.pending_item = item;
+		return;
+	}
 	switch (item)
 	{
 	case _scoreboard_item_vote:
@@ -2065,12 +2103,6 @@ static void scoreboard_menu_pick(
 		network_votekick_host_kick(player_index, FALSE);
 		break;
 	case _scoreboard_item_ban:
-		/* (a ban lasts: picked twice) */
-		if (!scoreboard_menu.ban_picked)
-		{
-			scoreboard_menu.ban_picked = TRUE;
-			return;
-		}
 		network_votekick_host_kick(player_index, TRUE);
 		break;
 	default:
@@ -2132,6 +2164,7 @@ static void game_engine_rasterize_scoreboard(
 	long next_row;
 	wchar_t menu_labels[NUMBER_OF_SCOREBOARD_ITEMS][48];
 	boolean menu_offered[NUMBER_OF_SCOREBOARD_ITEMS];
+	short menu_items[NUMBER_OF_SCOREBOARD_ITEMS];
 	short menu_item_count = 0;
 	long menu_first_row = 0;
 	long last_row;
@@ -2263,26 +2296,20 @@ static void game_engine_rasterize_scoreboard(
 		scoreboard_menu.player_index = NONE;
 	if (scoreboard_menu.player_index != NONE)
 	{
-		short item;
-
 		scoreboard_menu_items(menu_labels, menu_offered);
-		for (item = 0; item < NUMBER_OF_SCOREBOARD_ITEMS; item++)
-			menu_item_count += menu_offered[item] ? 1 : 0;
-		menu_first_row = scoreboard_menu_first_row(menu_item_count, last_row);
+		menu_item_count = scoreboard_menu_layout(menu_offered, last_row, menu_items, &menu_first_row);
 		if (clicked)
 		{
 			rectangle2d rectangle;
-			short shown = 0;
+			short row;
 
-			for (item = 0; item < NUMBER_OF_SCOREBOARD_ITEMS && clicked; item++)
+			for (row = 0; row < menu_item_count && clicked; row++)
 			{
-				if (!menu_offered[item])
-					continue;
 				scoreboard_rectangle(&rectangle, bounds.x0, top, line_height, scoreboard_menu.left,
-					SCOREBOARD_MENU_WIDTH, menu_first_row + shown++, 1);
+					SCOREBOARD_MENU_WIDTH, menu_first_row + row, 1);
 				if (scoreboard_point_in(&rectangle, click_x, click_y))
 				{
-					scoreboard_menu_pick(item);
+					scoreboard_menu_pick(menu_items[row]);
 					clicked = FALSE;
 				}
 			}
@@ -2459,10 +2486,7 @@ static void game_engine_rasterize_scoreboard(
 			}
 			if (clicked && scoreboard_point_in(&rectangle, click_x, click_y))
 			{
-				scoreboard_menu.player_index = entry->player_index;
-				scoreboard_menu.row_index = 2 + row;
-				scoreboard_menu.left = (short)(row_left + SCOREBOARD_PLACE_WIDTH);
-				scoreboard_menu.ban_picked = FALSE;
+				scoreboard_menu_open(entry->player_index, 2 + row, (short)(row_left + SCOREBOARD_PLACE_WIDTH));
 				clicked = FALSE;
 			}
 		}
@@ -2510,8 +2534,10 @@ static void game_engine_rasterize_scoreboard(
 		struct data_iterator iterator;
 		struct player_datum *target;
 		wchar_t const *name = L"?";
+		/* port: offer the vote keys only once they count */
 		wchar_t const *note = vote.voted ? L" (you voted yes)" : vote.voted_no ? L" (you voted no)" :
-			vote.may_vote ? L"  F1 yes, F2 no" : L" (too new to vote)";
+			!vote.may_vote ? L" (too new to vote)" :
+			network_vote_wait_seconds(vote.seconds_left) ? L" (opens soon)" : L"  F1 yes, F2 no";
 
 		data_iterator_new(&iterator, player_data);
 		while (vote.kind == _network_vote_kick &&
@@ -2555,19 +2581,18 @@ static void game_engine_rasterize_scoreboard(
 	if (scoreboard_menu.player_index != NONE && menu_item_count > 0)
 	{
 		rectangle2d rectangle;
-		short item;
-		short shown = 0;
+		short row;
 		long panel_alpha = (long)(255 * PIN(alpha, 0.0f, 1.0f));
 
 		scoreboard_rectangle(&rectangle, bounds.x0, top, line_height, scoreboard_menu.left, SCOREBOARD_MENU_WIDTH,
 			menu_first_row, menu_item_count);
 		draw_quad(&rectangle, ((pixel32)panel_alpha << 24) | 0x00202830);
-		for (item = 0; item < NUMBER_OF_SCOREBOARD_ITEMS; item++)
+		for (row = 0; row < menu_item_count; row++)
 		{
-			if (!menu_offered[item])
-				continue;
+			short item = menu_items[row];
+
 			scoreboard_rectangle(&rectangle, bounds.x0, top, line_height, scoreboard_menu.left,
-				SCOREBOARD_MENU_WIDTH, menu_first_row + shown, 1);
+				SCOREBOARD_MENU_WIDTH, menu_first_row + row, 1);
 			if (scoreboard_point_in(&rectangle, pointer_x, pointer_y))
 				draw_quad(&rectangle, ((pixel32)(long)(90 * PIN(alpha, 0.0f, 1.0f)) << 24) | 0x00FFFFFF);
 			color.alpha = alpha;
@@ -2576,9 +2601,8 @@ static void game_engine_rasterize_scoreboard(
 			{
 				color.green = color.blue = 0.45f;
 			}
-			scoreboard_draw_row(menu_labels[item], FALSE, &color, menu_first_row + shown, top,
+			scoreboard_draw_row(menu_labels[item], FALSE, &color, menu_first_row + row, top,
 				(short)(scoreboard_menu.left + 6), FALSE);
-			shown++;
 		}
 	}
 	rasterizer_text_set_scale(1.0f, 0.0f, 0.0f);
@@ -6171,8 +6195,10 @@ short game_engine_player_get_custom_motion_sensor_positions(
 void game_engine_render_nav_points(
 	short local_player_index)
 {
+	/* port: and nav points in view only */
 	if (game_engine &&
-		global_variant.universal_variant.goal_radar == _radar_nav_point &&
+		(global_variant.universal_variant.goal_radar == _radar_nav_point ||
+			global_variant.universal_variant.goal_radar == _radar_nav_point_in_view) &&
 		local_player_index != NONE)
 	{
 		long player_index = local_player_get_player_index(local_player_index);
@@ -6198,11 +6224,11 @@ void game_engine_render_nav_points(
 							&global_goal[goal_index].position,
 							NONE);
 
-						custom_render_nav_point(
-							local_player_index,
-							&global_goal[goal_index].position,
-							global_goal[goal_index].nav_index,
-							render_type);
+						/* port: a HUD can have a skull for only some views of a hill */
+						hud_render_nav_point(local_player_index, &global_goal[goal_index].position,
+							global_goal[goal_index].nav_index, render_type,
+							global_variant.universal_variant.goal_radar == _radar_nav_point_in_view,
+							game_modes_mode() == _game_mode_headhunter ? "crown_blue" : NULL);
 					}
 				}
 			}
@@ -7733,9 +7759,10 @@ static void game_engine_predict_resources(
 	object_definition_predict(list_index_to_weapon_definition_index(_weapon_list_frag_grenade));
 	object_definition_predict(list_index_to_weapon_definition_index(_weapon_list_plasma_grenade));
 
-	/* port: (and Infection's zombies' skull) */
+	/* port: (and Infection's zombies' skull, and Headhunter's skulls) */
 	if (global_variant.game_engine_index == game_engine_oddball ||
-		game_modes_variant_mode(&global_variant, game_variant_options_get()) == _game_mode_infection)
+		game_modes_variant_mode(&global_variant, game_variant_options_get()) == _game_mode_infection ||
+		game_modes_variant_mode(&global_variant, game_variant_options_get()) == _game_mode_headhunter)
 	{
 		object_definition_predict(list_index_to_weapon_definition_index(_weapon_list_ball));
 	}
@@ -8238,10 +8265,21 @@ long game_engine_remap_weapon(
 		return weapon_definition_index;
 	}
 
-	/* (port: and the gravity rifle, a cut weapon, as the flamethrower,
-	which the Xbox's maps have unfinished: neither is a multiplayer weapon) */
+	/* port: Custom Edition and MCC maps can reuse these unfinished Xbox
+	slots. Keep the map's choice unless the weapon set restricts it.
+	Classic and Covenant, among others, expect the Xbox replacement below. */
 	if (weapon_list_index == _weapon_list_flamethrower || weapon_list_index == _weapon_list_gravity_rifle)
+	{
+		long weapon_set = global_variant.universal_variant.weapon_set;
+
+		if ((weapon_set == _game_engine_weapons_normal || weapon_set == _game_engine_weapons_no_grenades ||
+			game_variant_options_get()->loadout == _loadout_custom) &&
+			(custom_edition_cache_tags_loaded() || mcc_cache_tags_loaded()))
+		{
+			return weapon_definition_index;
+		}
 		weapon_list_index = _weapon_list_rocket_launcher;
+	}
 
 	/* port: a custom loadout (game_variant_options) has no weapon set */
 	if (game_variant_options_get()->loadout == _loadout_custom)
@@ -9524,6 +9562,19 @@ static void game_engine_give_loadout(
 	}
 }
 
+/* port: the grenades of a kind a player spawns with: the gametype's own
+(game_variant_options' starting grenades), up to what a player carries,
+else the count the game gave */
+static long game_engine_starting_grenade_count(
+	byte starting_grenades,
+	long count,
+	struct game_globals_grenade const *grenade)
+{
+	if (starting_grenades == _starting_grenades_game || starting_grenades >= NUMBER_OF_STARTING_GRENADES_VALUES)
+		return count;
+	return MIN(starting_grenades - 1, grenade->maximum_count);
+}
+
 void game_engine_postspawn_player_update(
 	long player_index)
 {
@@ -9626,6 +9677,17 @@ void game_engine_postspawn_player_update(
 			starting_plasma_grenade_count = MIN(
 				starting_plasma_grenade_count,
 				plasma_grenade_count);
+			/* port: a gametype's FRAG GRENADES and PLASMA GRENADES, over the
+			player count's, the weapon set's and the map's (infinite grenades
+			then keep them from running out) */
+			starting_fragmentation_grenade_count = game_engine_starting_grenade_count(
+				game_variant_options_get()->starting_fragmentation_grenades,
+				starting_fragmentation_grenade_count,
+				fragmentation_grenade);
+			starting_plasma_grenade_count = game_engine_starting_grenade_count(
+				game_variant_options_get()->starting_plasma_grenades,
+				starting_plasma_grenade_count,
+				plasma_grenade);
 			unit->unit.grenade_counts[
 				_unit_grenade_human_fragmentation] =
 				(char)starting_fragmentation_grenade_count;

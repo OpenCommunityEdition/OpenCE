@@ -5,8 +5,8 @@ A sampler for finding where the guest spends its time (or hangs) on a
 device without root, where debuggerd cannot attach: with sample_seconds in
 config.toml's [debug], every guest thread is interrupted that often and its program
 counter, link register and frame chain are written to logcat. The addresses
-symbolize against build/android/halo_guest.elf (llvm-symbolizer
---obj=build/android/halo_guest.elf 0x...).
+symbolize against build/android/opence_guest.elf (llvm-symbolizer
+--obj=build/android/opence_guest.elf 0x...).
 */
 
 #include "host.h"

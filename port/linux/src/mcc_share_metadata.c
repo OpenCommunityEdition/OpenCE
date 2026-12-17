@@ -1,6 +1,7 @@
 #include "mcc_share_metadata.h"
 #include "mcc_manifest.h"
 #include "mcc_preview_image.h"
+#include "png_decode.h"
 #include "posix.h"
 #include "server_json.h"
 #include "sha256.h"
@@ -123,15 +124,18 @@ static int map(const char *root, const char *path, int campaign, char *text,
 static int picture(const char *root, const char *path, struct mcc_share_metadata_plan *plan)
 {
     unsigned char *bytes;
-    struct mcc_preview_image image;
+    struct mcc_preview_image image = {0};
     char canonical[MCC_SHARE_METADATA_PATH];
     int length=0;
     /* Unsupported or unsafe optional references keep the menu placeholder. */
     if (!*path || !relative(path,canonical) || !suffix(canonical,".png")) return 1;
     bytes=malloc(MCC_PREVIEW_FILE_LIMIT);
     if (bytes) {
+        unsigned long channels;
         length=posix_mcc_preview_read(root,canonical,bytes,MCC_PREVIEW_FILE_LIMIT);
-        if (!mcc_preview_png(bytes,(unsigned)length,&image)) length=0;
+        /* (older peers accept only RGB and RGBA previews) */
+        if (!png_decode_ihdr(bytes,(unsigned)length,NULL,NULL,&channels,NULL) ||
+            (channels != 3 && channels != 4) || !mcc_preview_png(bytes,(unsigned)length,&image)) length=0;
         mcc_preview_image_free(&image);
         free(bytes);
     }

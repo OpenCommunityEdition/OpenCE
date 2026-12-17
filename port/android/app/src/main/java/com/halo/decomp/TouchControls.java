@@ -259,7 +259,7 @@ public final class TouchControls extends View implements SensorEventListener, In
         hidden = preferences.getBoolean(KEY_HIDDEN, false);
         refreshInputDevices();
         setFocusable(false);
-        setContentDescription("Halo touch controller");
+        setContentDescription("OpenCE touch controller");
         setOnApplyWindowInsetsListener((view, insets) -> {
             // (only the toolbar moves: the fingers stay held as the system bars come and go)
             int right = insetRight;

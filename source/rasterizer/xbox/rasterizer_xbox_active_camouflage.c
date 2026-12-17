@@ -535,7 +535,9 @@ void rasterizer_active_camouflage_draw(
 				0,
 				1,
 				model->model.base_map.index,
-				group->shader_permutation_index);
+				/* port: the flag's team applies only to the base map */
+				model_base_map_permutation(group->geometry_flags,
+					model->model.base_map.index, group->shader_permutation_index));
 			IDirect3DDevice8_SetTextureStageState(
 				global_d3d_device,
 				0,
@@ -655,7 +657,9 @@ void rasterizer_active_camouflage_draw(
 			/* partially cloaked: draw the model normally underneath the distortion */
 			struct rasterizer_model_begin_parameters parameters;
 
-			parameters.geometry_flags = group->geometry_flags&FLAG(_rasterizer_geometry_first_person_bit);
+			/* port: keep the flag's team for the model under the distortion */
+			parameters.geometry_flags = group->geometry_flags & (FLAG(_rasterizer_geometry_first_person_bit) |
+				RASTERIZER_FLAG_TEAM_MASK);
 			parameters.skinning.node_matrices = group->node_matrices;
 			parameters.skinning.node_matrix_count = group->node_matrix_count;
 			parameters.centroid = group->centroid;

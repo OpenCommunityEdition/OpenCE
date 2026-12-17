@@ -47,6 +47,7 @@ static int mesh_get(const struct vertex_buffer *v,const void *key,const struct t
 static int modern_shadow_draw(int mesh,const float *matrices,int nodes,const void *alpha,const float uv[8],int views) {
  submissions++;submitted_views=views;submitted_mesh=mesh;memcpy(submitted_uv,uv,32);memcpy(submitted_bones,matrices,nodes*64);return 1;
 }
+#define mod_bitmaps_have_flag_teams(index) ((index) == 3)
 #include "under_test.inc"
 int main(int argc,char **argv) {
  struct shadow_model_shader shader;struct shadow_environment_shader environment;
@@ -56,21 +57,21 @@ int main(int argc,char **argv) {
  memset(&shader,0,sizeof(shader));memset(&part,0,sizeof(part));memset(&reference,0,sizeof(reference));
  shader.base.base.type=4;shader.base_map.index=3;shader.u_scale=4;shader.v_scale=5;shader.animation.marker=77;
  shader_ptr=&shader;bitmap_group.bitmaps.count=4;global_frame_parameters.game_time_sec=3;
- CHECK(material(&shader.base,2,&alpha,scale,values,uv)==1 && alpha==&bitmap && bitmap_slot==2,"cutout selects authored bitmap permutation");
+ CHECK(material(&shader.base,2,0,&alpha,scale,values,uv)==1 && alpha==&bitmap && bitmap_slot==2,"cutout selects authored bitmap permutation");
  CHECK(uv[1]==-15 && uv[4]==8 && uv[3]==.25f && uv[7]==3,"cutout retains UV rotation, scale and animation");
  shader.flags=8;before=transforms;
- CHECK(!material(&shader.base,0,&alpha,scale,values,uv) && transforms==before,"alpha-blended decal never becomes an opaque caster");
+ CHECK(!material(&shader.base,0,0,&alpha,scale,values,uv) && transforms==before,"alpha-blended decal never becomes an opaque caster");
  shader.base.base.type=7;
- CHECK(!material(&shader.base,0,&alpha,scale,values,uv),"transparent effects are not solid blockers");
+ CHECK(!material(&shader.base,0,0,&alpha,scale,values,uv),"transparent effects are not solid blockers");
  shader.base.base.type=4;shader.flags=4;
- CHECK(material(&shader.base,0,&alpha,scale,values,uv)==1 && !alpha && transforms==before,"opaque materials skip unnecessary alpha evaluation");
+ CHECK(material(&shader.base,0,0,&alpha,scale,values,uv)==1 && !alpha && transforms==before,"opaque materials skip unnecessary alpha evaluation");
  memset(&environment,0,sizeof(environment));environment.base.base.type=3;environment.flags=1;environment.bump_map.index=9;
  environment.bump_scale[0]=2;environment.bump_scale[1]=4;
- CHECK(material(&environment.base,2,&alpha,NULL,NULL,uv)==1 && alpha==&bitmap && bitmap_tag==9 && bitmap_slot==2,"BSP caster samples the bump bitmap permutation");
+ CHECK(material(&environment.base,2,0,&alpha,NULL,NULL,uv)==1 && alpha==&bitmap && bitmap_tag==9 && bitmap_slot==2,"BSP caster samples the bump bitmap permutation");
  CHECK(uv[0]==2 && uv[5]==4 && uv[3]==6 && uv[7]==-12,"BSP bump scale applies after scroll");
  environment.flags=3;
- CHECK(material(&environment.base,0,&alpha,NULL,NULL,uv)==1 && !alpha,"specular-only BSP bump does not punch holes");
- CHECK(material(&environment.base,0,&alpha,scale,NULL,uv)==1 && alpha==&bitmap && uv[0]==2 && uv[5]==3 && !uv[3] && !uv[7],"model environment draw uses its own bump coordinates");
+ CHECK(material(&environment.base,0,0,&alpha,NULL,NULL,uv)==1 && !alpha,"specular-only BSP bump does not punch holes");
+ CHECK(material(&environment.base,0,0,&alpha,scale,NULL,uv)==1 && alpha==&bitmap && uv[0]==2 && uv[5]==3 && !uv[3] && !uv[7],"model environment draw uses its own bump coordinates");
  shader.flags=0;
  node_data[0].runtime_default_inverse_matrix.offset=-1;node_data[1].runtime_default_inverse_matrix.offset=-2;
  model.nodes.count=2;model.nodes.address=node_data;model.regions.count=1;model.regions.address=&region;
@@ -78,14 +79,17 @@ int main(int argc,char **argv) {
  model.geometries.count=1;model.geometries.address=&geometry;geometry.parts.count=1;geometry.parts.address=&part;
  model.shaders.count=1;model.shaders.address=&reference;reference.shader.index=1;reference.permutation=1;
  model.base_map_scale.i=2;model.base_map_scale.j=3;part.triangle_buffer.count=1;
- CHECK(model_caster(&model,pose,selected,3,values,MODERN_SHADOW_VIEW,7),"animated model collected");
+ CHECK(model_caster(&model,pose,selected,3,values,MODERN_SHADOW_VIEW,7,0),"animated model collected");
  CHECK(test_level==2 && test_rules==0,"beam depth uses the visible permutation geometry");
  CHECK(submitted_bones[12]==9 && submitted_bones[28]==18,"each animated bone uses the original inverse bind pose");
  CHECK(bitmap_slot==3 && submitted_mesh==17 && submitted_views==MODERN_SHADOW_VIEW && submitted_uv[7]==3,"forced material permutation and receiver mask survive submission");
+ reference.permutation=0;
+ CHECK(model_caster(&model,pose,selected,0,values,3,NONE,FLAG(_rasterizer_geometry_blue_flag_bit)) &&
+       bitmap_slot==2,"flag shadow tests the blue base image");
  before=submissions;selected[0]=255;
- CHECK(model_caster(&model,pose,selected,0,values,3,NONE) && submissions==before,"removed/damaged region NONE is not an invalid unsigned index");
+ CHECK(model_caster(&model,pose,selected,0,values,3,NONE,0) && submissions==before,"removed/damaged region NONE is not an invalid unsigned index");
  selected[0]=1;
- CHECK(!model_caster(&model,pose,selected,0,values,3,NONE),"invalid region falls back instead of an incomplete shadow");
- CHECK(model_caster(&model,pose,NULL,0,values,2,NONE),"viewmodel selects the visible default region permutation");
+ CHECK(!model_caster(&model,pose,selected,0,values,3,NONE,0),"invalid region falls back instead of an incomplete shadow");
+ CHECK(model_caster(&model,pose,NULL,0,values,2,NONE,0),"viewmodel selects the visible default region permutation");
  return 0;
 }

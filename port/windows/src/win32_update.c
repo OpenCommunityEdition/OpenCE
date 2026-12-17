@@ -342,17 +342,19 @@ int update_executable_path(char *path, int size)
 		WideCharToMultiByte(CP_UTF8, 0, wide, -1, path, size, NULL, NULL) > 0;
 }
 
-int update_replace_file(const char *path, const char *new_path, const char *old_path)
+int update_replace_file(const char *path, const char *new_path, const char *old_path, int restoring)
 {
 	wchar_t wide_path[MAX_PATH * 2], wide_new[MAX_PATH * 2], wide_old[MAX_PATH * 2];
 	int existed;
 
+	(void)restoring;
 	if (!wide_from_utf8(path, wide_path, MAX_PATH * 2) || !wide_from_utf8(new_path, wide_new, MAX_PATH * 2) ||
 		!wide_from_utf8(old_path, wide_old, MAX_PATH * 2))
 	{
 		return 0;
 	}
-	DeleteFileW(wide_old);
+	if (!DeleteFileW(wide_old) && GetLastError() != ERROR_FILE_NOT_FOUND)
+		return 0;
 	existed = GetFileAttributesW(wide_path) != INVALID_FILE_ATTRIBUTES;
 	if (existed && !MoveFileExW(wide_path, wide_old, MOVEFILE_REPLACE_EXISTING))
 		return 0;

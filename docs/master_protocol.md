@@ -291,20 +291,42 @@ signature as `listing_signed` does.
 | --- | --- | --- |
 | 0 | 2 | `"HL"` |
 | 2 | 1 | Format: 1 |
-| 3 | 2 | Network version (`HALO_PORT_NETWORK_VERSION`, 43 now) |
+| 3 | 2 | Advertised network version (44 by default, at least 44 for MCC maps and 45 for enemy vehicle entry) |
 | 5 | 1 | Flags (below) |
 | 6 | 4 | Sequence: the host's count of its listings (the newest wins) |
 | 10 | 4 | The host's Unix time when it made the listing |
 | 14 | 32 | The host's Ed25519 public key (one per run of the game) |
 | 46 | 16, or 56 with the password flag | The invite's token (zero in a tombstone); with the password flag the token sealed with the password's key: nonce (24), MAC (16), the token encrypted (16), XChaCha20-Poly1305 with the host's key as additional data (`p2p_seal_token`) |
-| then | 1 | Players (at most 255) |
+| then | 1 | Players (humans when the stamp reports bots separately) |
 | | 1 | Most players |
 | | 1 | The gametype's engine: 0 none (co-op), 1 CTF, 2 Slayer, 3 Oddball, 4 King of the Hill, 5 Race |
 | | 1 + up to 32 | The game's name: a length byte, then that many bytes |
 | | 1 + up to 32 | The map's name |
 | | 1 + up to 24 | The gametype's name |
-| | 8 | The stamp: the game's kind (`game_modes_kind`: the OpenCE mode, 1 SWAT, 2 Infection, 3 Gun Game, or 0; with 0x80 for Hardcore), then 7 reserved bytes, zero |
+| | 8 | The stamp holds the game's kind (`game_modes_kind`), the population format, the bot count, the map format and four reserved zero bytes |
 | | 64 | The Ed25519 signature, by the listing's key, of the 12 ASCII bytes `hceu-lobby-1` followed by every byte before the signature |
+
+The first stamp byte identifies the OpenCE mode. Zero means no mode,
+1 means SWAT, 2 Infection, 3 Gun Game and 4 Headhunter. Hardcore sets
+bit 7 (0x80) in the same byte.
+
+Version 46 hosts can report human players and bots separately in the signed
+stamp. With population format 1, the players byte counts humans, and the
+bot count is the number of active bots, including zero. Their sum cannot
+exceed the maximum, which must be between 1 and 128. For any other format
+(including an older host's zero), the players byte is the host's original
+count and the bot count is unknown. Hosts without a count send zeros for
+both stamp fields.
+
+The fourth stamp byte identifies the map format for display. Values 1, 2
+and 3 mean Xbox, Custom Edition and MCC respectively. Zero and unrecognised
+values mean unknown. The map title and this byte do not select the cache
+to load.
+
+Both player-hosted games and dedicated servers use this layout, even when
+advertising network version 44. Older readers skip the bytes after the
+game's kind. The signature covers the split and identifies the reporter.
+Only the host knows which players it created as bots.
 
 | Flag | Meaning |
 | --- | --- |
@@ -313,7 +335,7 @@ signature as `listing_signed` does.
 | 4 | Teams |
 | 8 | Closed: a tombstone, the host stopped |
 | 16 | Password: the token is sealed |
-| 32 | Dedicated: a dedicated server (`halo --server` sets it, since network version 39) |
+| 32 | Dedicated: a dedicated server (`opence --server` sets it, since network version 39) |
 
 A listing is 140 bytes at least (all names empty) and 268 at most (a
 password and every name at its length). A reader refuses one outside those
@@ -715,7 +737,7 @@ public key, the proof, and a note. The application's name is 3 to 32 printable A
 proof of key is required unless the master's policy says otherwise
 (`MASTER_REQUIRE_PROOF`, true by default): it is the publisher key's
 Ed25519 signature of the nonce's ASCII text, in hexadecimal (128 digits,
-what `halo --server --sign <nonce>` prints) or base64. An application
+what `opence --server --sign <nonce>` prints) or base64. An application
 without one is shown to the approvers as unproven. A key already a
 publisher's is refused, and so is a key with an application pending. The
 applicant is answered on Discord, and told of the decision by a direct
@@ -849,10 +871,11 @@ This is protocol 1: `protocol` in bodies, `/v1/` in paths and
 `OpenCE-Master-v1` in signed strings (followed by the receiving master's
 key id). A change that an older client or
 server would misread is a new version, with new paths; fields may be added
-to version 1, and both sides ignore what they do not know. The listing's
-own format follows the game's network version: a client hides entries
-whose `network_version` is not its own, as it does for the brokers'
-listings.
+to version 1, and both sides ignore what they do not know. The signed
+listing carries the host's advertised network version. Clients filter
+broker listings by their supported range and can show incompatible master
+entries greyed out. The game's join negotiates optional features after
+the tunnel opens. See [network versions](../port/linux/NETCODE.md#versions).
 
 ## Testing an implementation
 

@@ -82,6 +82,9 @@ LEFT_OUT = {
 # below Co-op, keeping its 32-unit highlight inside the description panel's
 # bottom curve (port_settings.WIDGET_PATCHES)
 CHILD_OFFSETS = {
+    # King's time limit follows the number of hills.
+    ((f"ui\\shell\\{port_settings.KOTH_EDIT}\\koth_options_menu").replace("/", "\\"),
+     (f"ui\\shell\\{port_settings.PLAYLIST_EDIT}\\ctf_edit\\op_time_limit").replace("/", "\\")): (54, 193),
     # the server browser's source tab (ALL GAMES, DEDICATED, P2P GAMES), 20
     # units wider than CE's for its words (port_settings.WIDGET_PATCHES): 9
     # units left, so that its words and arrows are centred in the tab the
@@ -675,6 +678,34 @@ def engine_names(source: Path, start: str, count: int) -> list:
     return re.findall(r'"([^"\\]*)"', text[:text.index("}")])[:count]
 
 
+def lobby_flag(art):
+    """The CTF redraw's flag on its own, white so each side can tint it."""
+    drawing = (MENUS / "svg/shell/bitmaps/game_type_grafix__0.svg").read_text()
+    flag = next(line for line in drawing.splitlines() if line.startswith("<path ") and 'fill="#000000"' in line)
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="22" viewBox="23 7 118 107">\n'
+           + flag.replace("#000000", "#ffffff") + "\n</svg>\n")
+    return art.port_picture("lobby/flag", [(svg, 24, 22)])
+
+
+def lobby_star(art):
+    frames = []
+    for fill in ("none", "#fff"):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28">\n'
+               '  <path transform="translate(0 .5)" d="M14 2 L17.7 9.8 L26 10.9 L20 16.8 L21.5 25 L14 21 L6.5 25 L8 16.8 L2 10.9 L10.3 9.8 Z"\n'
+               f'    stroke="#fff" stroke-width="2.6" stroke-linejoin="round" fill="{fill}"/>\n</svg>\n')
+        frames.append((svg, 28, 28))
+    return art.port_picture("lobby/star", frames)
+
+
+def lobby_highlight(art):
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="152" height="34">\n'
+           '  <defs><filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="152" height="34">\n'
+           '    <feGaussianBlur stdDeviation="5.5 4.2"/>\n'
+           '  </filter></defs>\n'
+           '  <rect x="16" y="13" width="120" height="8" rx="4" fill="#fff" filter="url(#glow)"/>\n</svg>\n')
+    return art.port_picture("lobby/highlight", [(svg, 152, 34)])
+
+
 def pause_art(art):
     lines = []
     for piece in ("left", "center", "right"):
@@ -798,6 +829,9 @@ def main() -> None:
     lines.append(art.port_picture("mods/status", port_settings.mod_status_frames(ROOT / "port/assets/icons/lucide")))
     lines.append(art.port_picture("mods/status_small",
                                   port_settings.mod_status_frames(ROOT / "port/assets/icons/lucide", 16)))
+    lines.append(lobby_flag(art))
+    lines.append(lobby_highlight(art))
+    lines.append(lobby_star(art))
     # (nothing: what a game map draws for a frame of ui.map's it has not,
     # menu_tags.c)
     lines.append(art.port_picture("blank", [

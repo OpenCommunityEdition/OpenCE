@@ -103,6 +103,10 @@ enum
 	/* p2p.h's P2P_HARDWARE_ID_SIZE */
 	VOTEKICK_HARDWARE_ID_SIZE = 33,
 	VOTE_SECONDS = 45,
+	/* a vote's first seconds, when F1 and F2 (and the D-pad's left and
+	right) do not vote: a key pressed for something else as the vote's box
+	comes up is not a vote */
+	VOTE_CHOOSE_DELAY_SECONDS = 2,
 	/* the time played to vote to end the game, at most */
 	END_GAME_VOTER_SECONDS = 30,
 	/* a game this young is not voted to an end */
@@ -1030,8 +1034,8 @@ static void votekick_host_request(
 	votekick_recount();
 	votekick_names(machine_index, names, sizeof(names));
 	votekick_subject(subject, sizeof(subject));
-	snprintf(notice, sizeof(notice), "%s started a vote to %s (%d needed): F1 or D-pad left votes yes, F2 or right no", names, subject,
-		votekick.needed);
+	snprintf(notice, sizeof(notice), "%s started a vote to %s (%d needed). In %d s, F1 or D-pad left votes yes, F2 or right no",
+		names, subject, votekick.needed, VOTE_CHOOSE_DELAY_SECONDS);
 	distributed_send_notice(notice);
 	error(_error_log, "vote: %s started by machine %ld (against machine %ld)", subject, machine_index, target_machine);
 	votekick_settle();
@@ -1402,14 +1406,24 @@ boolean network_vote_end_game(
 	return votekick_send_request(_network_vote_end_game, NONE, _votekick_choice_yes);
 }
 
-boolean network_vote_choose(
+short network_vote_wait_seconds(
+	short seconds_left)
+{
+	return (short)MAX(0, seconds_left - (VOTE_SECONDS - VOTE_CHOOSE_DELAY_SECONDS));
+}
+
+char const *network_vote_choose(
 	boolean yes)
 {
 	struct network_votekick_status status;
 
 	if (!network_votekick_get_status(&status) || !status.may_vote || status.voted || status.voted_no)
-		return FALSE;
-	return votekick_send_request(status.kind, status.player_index, yes ? _votekick_choice_yes : _votekick_choice_no);
+		return "There is no vote you can vote in";
+	if (network_vote_wait_seconds(status.seconds_left))
+		return "Voting opens after two seconds. Try again.";
+	if (!votekick_send_request(status.kind, status.player_index, yes ? _votekick_choice_yes : _votekick_choice_no))
+		return "Could not send your vote";
+	return NULL;
 }
 
 /* ---------- the vote's box (hud.c) */
@@ -1462,6 +1476,7 @@ void network_votekick_draw(
 	wchar_t text[96];
 	wchar_t name[VOTEKICK_NAME_TEXT_SIZE + 1];
 	short rows = 4;
+	short wait;
 
 	if (local_player_index != local_player_get_next(NONE) || font_index == NONE || !network_votekick_get_status(&status) ||
 		ui_widgets_active() || cinematic_in_progress() || (hud_scripted_globals && !hud_scripted_globals->show_hud))
@@ -1508,15 +1523,18 @@ void network_votekick_draw(
 		usprintf(text, L"Vote: end the game");
 	}
 	votekick_draw_row(font_index, left, top, width, line_height, 0, text, 1.0f, 0.8f, 0.35f);
+	wait = network_vote_wait_seconds(status.seconds_left);
 	/* (the keys of what the player last used: the controller's D-pad, the
 	keyboard's F1 and F2, or the chat's words with the touch controls) */
 	{
 		boolean pad = halo_gamepad_last_used() != 0;
 
-		usprintf(text, pad ? L"D-pad Left   Yes: %d" : touch ? L"!yes   Yes: %d" : L"F1   Yes: %d", status.votes);
+		usprintf(text, wait ? L"Yes: %d" : pad ? L"D-pad Left   Yes: %d" :
+			touch ? L"!yes   Yes: %d" : L"F1   Yes: %d", status.votes);
 		votekick_draw_row(font_index, left, top, width, line_height, 1, text, status.voted ? 0.5f : 0.45f,
 			status.voted ? 1.0f : 0.85f, 0.45f);
-		usprintf(text, pad ? L"D-pad Right  No: %d" : touch ? L"!no    No: %d" : L"F2   No: %d", status.no_votes);
+		usprintf(text, wait ? L"No: %d" : pad ? L"D-pad Right  No: %d" :
+			touch ? L"!no    No: %d" : L"F2   No: %d", status.no_votes);
 	}
 	votekick_draw_row(font_index, left, top, width, line_height, 2, text, status.voted_no ? 1.0f : 0.9f,
 		status.voted_no ? 0.45f : 0.5f, 0.4f);
@@ -1524,6 +1542,8 @@ void network_votekick_draw(
 		usprintf(text, L"%d needed, %d s (you voted %s)", status.needed, status.seconds_left, status.voted ? L"yes" : L"no");
 	else if (!status.may_vote)
 		usprintf(text, L"%d needed, %d s (too new to vote)", status.needed, status.seconds_left);
+	else if (wait)
+		usprintf(text, L"%d needed, vote in %d s", status.needed, wait);
 	else
 		usprintf(text, L"%d needed, %d s left", status.needed, status.seconds_left);
 	votekick_draw_row(font_index, left, top, width, line_height, 3, text, 0.75f, 0.75f, 0.75f);

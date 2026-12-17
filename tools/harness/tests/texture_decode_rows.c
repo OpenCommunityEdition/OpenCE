@@ -1,7 +1,7 @@
 /*
 TEXTURE_DECODE_ROWS.C
 
-decode_level (xbox_textures.c) with its row-at-a-time paths for palettized
+decode_level (xbox_textures.c) with its row and tile paths for palettized
 and 32-bit textures, against itself with those paths off (each texel through
 convert_texel, as before): the same texels for every uncompressed format,
 swizzled and linear, 2D and volume, every mip level, with and without a

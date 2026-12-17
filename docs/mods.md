@@ -55,6 +55,7 @@ load_after = ["hd_textures"]  # mods it plays over: they load before it
 load_before = ["fixes"]       # mods that play over it: they load after it
 incompatible = ["other_audio"]  # mods it cannot be played with
 format = 1                    # the mods' format it is made for
+flag_team_permutations = false  # use team colours for CTF flag models (see Bitmaps)
 channel_order = "pc"          # "xbox": its multipurpose maps and HUD meters are in the Xbox's channel order
 ```
 
@@ -69,7 +70,7 @@ wrong type) and uses the rest; a `mod.toml` that is not TOML at all is
 logged, and the mod played without what it says.
 
 The game's log is its output: the terminal on Linux, `halo.log` beside
-`halo.exe` on Windows, logcat on Android, and the page's log on the web.
+`OpenCE.exe` on Windows, logcat on Android, and the page's log on the web.
 
 Limits: 256 mods, folder names of 63 bytes at most, 262144 files in all, 24
 folders deep under `tags`, and 64 maps in a mod's `maps`.
@@ -218,6 +219,42 @@ plays), and `debug.txt` and the console say why.
   It is the whole mod's: keep bitmaps of the two orders in two mods.
 - The pixels are read from the file when the texture cache loads them, not
   kept in memory.
+
+#### CTF flag colours
+
+Set `flag_team_permutations = true` in your mod's `mod.toml` to give each
+team its own flagpole texture. Replace a single-image base bitmap with
+exactly three 2D images of the same size. Put the default image first,
+then red and blue. Supply both the world and first-person bitmaps if
+the models use different ones. The colour follows the flag, even when an
+opponent carries it.
+
+Only the mod supplying each base bitmap can opt it in. Other texture
+stages, nonzero shader permutations and maps whose bitmap already has
+multiple images keep their usual selection. Players just enable the mod.
+
+#### High-res pictures
+
+A HUD bitmap made larger is drawn larger: on the Xbox's maps the HUD draws
+a bitmap at its own size (above). To draw one sharper at the map's size,
+keep the bitmap at the map's size and put an 8-bit RGB or RGBA PNG of it
+beside it, named after it with `.hires.png` in place of `.bitmap`
+(`tags/ui/hud/bitmaps/combined/hud_waypoints.hires.png`). With the high-res
+HUD on (`display.high_res_hud`), the HUD draws the picture in place of the
+first image in that bitmap. Keep its layout and multiply both dimensions
+by the same whole number, at least 2. Only the mod supplying the active
+bitmap can supply its picture. World and shadow draws still use the
+bitmap's pixels.
+
+Use the colours as displayed. For a grey AY8 sheet, use a grey PNG whose
+alpha is its grey. The game still places and sizes the bitmap by the
+`.bitmap` file. If a picture cannot be read or does not fit, the game
+logs the problem and draws the bitmap.
+
+Use `mods_reload` after adding, changing or removing pictures. Each PNG
+can be up to 16 MiB. The pictures share a 64 MiB texture budget, including
+mipmaps. When a picture would exceed it, the HUD draws the bitmap and
+releases unused pictures after the frame.
 
 ### Text
 

@@ -444,11 +444,10 @@ static struct
 	int token_listed;
 	char invite[P2P_LINK_SIZE];
 	int invite_copied;
-	/* the game's players and its most (p2p_set_game_player_counts; 0: not
-	said, and the machines the tunnel reaches are shown), and what Discord
-	was told */
+	/* the host's roster and the human population last reported to Discord */
 	int game_player_count;
 	int game_player_maximum;
+	int game_bot_count;
 	int reported_player_count;
 	int reported_player_maximum;
 
@@ -3804,18 +3803,24 @@ int p2p_invite_link(char *link, int size)
 	return hosting;
 }
 
-void p2p_set_game_player_counts(int count, int maximum)
+void p2p_set_game_player_counts(int count, int maximum, int bot_count)
 {
 	/* (only the game's server writes these: unchanged, it need not wait
 	for the lock) */
 	count = count < 0 ? 0 : count;
 	maximum = maximum < 0 ? 0 : maximum;
-	if (count == p2p.game_player_count && maximum == p2p.game_player_maximum)
+	if (count == p2p.game_player_count && maximum == p2p.game_player_maximum && bot_count == p2p.game_bot_count)
 		return;
 	pthread_mutex_lock(&p2p_lock);
 	p2p.game_player_count = count;
 	p2p.game_player_maximum = maximum;
+	p2p.game_bot_count = bot_count;
 	pthread_mutex_unlock(&p2p_lock);
+}
+
+int p2p_presence_enabled(void)
+{
+	return p2p.running && *config_string("discord.application_id");
 }
 
 void p2p_set_presence(const char *details, const char *state, int show_server, int player_count,
@@ -4376,7 +4381,9 @@ static DWORD WINAPI p2p_thread(void *unused)
 			int count, maximum;
 
 			hosted_player_counts(&count, &maximum);
-			p2p_lobby_update(p2p.hosting && p2p.has_token ? p2p.token : NULL, count, maximum);
+			/* (the fallback machine count says nothing about bots) */
+			p2p_lobby_update(p2p.hosting && p2p.has_token ? p2p.token : NULL, count, maximum,
+				p2p.game_player_maximum > 0 ? p2p.game_bot_count : -1);
 			if (p2p_lobby_listed())
 			{
 				p2p.token_listed = 1;

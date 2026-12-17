@@ -145,7 +145,7 @@ static void reset_sidecar_runtime(void)
 
 /* Browser listing names are independent of the wire version and game kind. */
 #define P2P_LISTING_NAME_SIZE 31
-struct p2p_listing { int network_version, kind; char name[32], gametype[32]; };
+struct p2p_listing { int network_version, kind; char name[32], gametype[32]; int master; };
 static void text_to_wide(char const *s, wchar_t *out, size_t cap) { mbstowcs(out, s, cap); }
 static int player_name_clean(wchar_t *s, size_t cap) { return !!*s; }
 static struct forge_sidecar_tag_instance tags[2];
@@ -164,8 +164,8 @@ static void check_round(void)
 {
 	struct scenario_netgame_flag flags[2] = {0};
 	struct player_starting_location original = {0}, *starts;
-	struct p2p_listing games[] = {{44, 0, "Ordinary", "Forge"}, {44, 0xc6, "Editor", ""},
-		{0x4635, 0, "Old", ""}, {0x4636, 0, "New", ""}};
+	struct p2p_listing games[] = {{44, 0, "Ordinary", "Forge", 1}, {44, 0xc6, "Editor", "", 0},
+		{0x4635, 0, "Old", "", 0}, {0x4636, 0, "New", "", 0}};
 	char dir[256], path[512], folder[512];
 	struct scenario_netgame_equipment stock_items[2] = {{{10, 20, 1}, 0}, {{10, 20, 1}, 0}};
 	char const *variant_text = "Base Map: mcc_maps/arena\n[ForgeState]\n"
@@ -225,7 +225,12 @@ static void check_round(void)
 	CHECK(find_mp_level_index(maps, 3, "arena") == 0 &&
 		find_mp_level_index(maps, 3, "custom_maps\\arena") == 1 &&
 		find_mp_level_index(maps, 3, "custom_maps\\variant") == NONE, "base map identity");
-	CHECK(lobby_browser_valid_games(games, 4) == 1 && !strcmp(games[0].name, "Ordinary"), "browser identity");
+	CHECK(lobby_browser_valid_games(games, 4, _master_listings_both) == 1 && !strcmp(games[0].name, "Ordinary"), "browser identity");
+	CHECK(lobby_browser_valid_games(games, 1, _master_listings_masters) == 1, "master listing");
+	CHECK(!lobby_browser_valid_games(games, 1, _master_listings_brokers), "no broker listing");
+	games[0].master = 0;
+	CHECK(!lobby_browser_valid_games(games, 1, _master_listings_masters), "no master listing");
+	CHECK(lobby_browser_valid_games(games, 1, _master_listings_brokers) == 1, "broker listing");
 	remove(path);
 }
 

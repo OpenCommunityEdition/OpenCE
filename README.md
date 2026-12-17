@@ -31,8 +31,14 @@ Windows, Android and web browsers.
 ## Getting started
 
 1. Download a [**release build**](https://github.com/OpenCommunityEdition/OpenCE/releases) for your platform. Debug builds are intended for troubleshooting and stop when an assertion fails.
-2. Start `halo.exe` on Windows, `halo` on Linux, or the Android app. Browser players use the site's import prompt.
+2. Start `OpenCE.exe` on Windows, `opence` on Linux, or install `OpenCE.apk` on Android. Browser players use the site's import prompt.
 3. Select your Xbox Halo disc image (`.iso` or `.xiso`) when prompted. OpenCE extracts the Xbox maps and starts the game. On Windows and Linux, you can also place the image beside the executable.
+
+**Upgrading an existing installation**
+
+On Windows and Linux, close the game and extract the whole release over your existing installation. Keep both executables. Existing shortcuts and scripts can still start `halo.exe` or `halo`, which launches OpenCE from the same folder. Your maps, settings and saves stay where they are. The updater needs write access to the game folder. You can run the game from a folder you own without administrator rights.
+
+To roll back on desktop, close the game and restore the previous release together with its matching libraries. On Android, install the signed update over the existing app. Uninstalling the app deletes its data.
 
 Xbox data goes in `maps`. Custom Edition and MCC content use their own folders:
 
@@ -135,7 +141,7 @@ See the [Custom Edition guide](docs/custom_edition_caches.md) for format support
 
 - **Online co-op campaign:** with settings for friendly fire, player collisions and the number of enemies as a multiplier based on per player or static. 
 
-- **New gametypes:** SWAT, Infection, Gun Game and Hardcore (Slayer, CTF, Oddball and King), in Select Gametype's OPENCE bank; Edit Gametypes' OPENCE OPTIONS gives any gametype their rules ([port/linux/README.md](port/linux/README.md), "OpenCE gametypes").
+- **New gametypes:** SWAT, Infection, Gun Game, Headhunter and Hardcore (Slayer, CTF, Oddball and King), in Select Gametype's OPENCE bank; Edit Gametypes' OPENCE OPTIONS gives any gametype their rules ([port/linux/README.md](port/linux/README.md), "OpenCE gametypes").
 
 - **Voice & text chat:** push to talk (V) or an open microphone (can be changed in the menu's audio settings). Press T for text chat.
 
@@ -165,7 +171,7 @@ Downloaded MCC packages are validated before use. **Download Maps** controls whe
 
 ### Dedicated servers
 
-Run `halo --server` (`halo.exe --server` on Windows). Dedicated servers support Xbox, Custom Edition and MCC maps, including MCC campaign co-op. Use `sv_maps` to list available maps and their paths.
+Run `opence --server` (`OpenCE.exe --server` on Windows). Dedicated servers support Xbox, Custom Edition and MCC maps, including MCC campaign co-op. Use `sv_maps` to list available maps and their paths.
 
 See the [dedicated server guide](docs/dedicated_server.md) for setup, rotations, administration and deployment. OpenCE also documents [Zenith Hosting](https://zenith.hosting/host/opence) for managed dedicated servers.
 
@@ -197,9 +203,12 @@ Settings include display and frame-rate options, FOV, smooth motion, controller 
 | HIGH-RES HUD, HIGH-RES TEXT | The HUD from hand-drawn redraws at 8x the size, and text in the Overpass font, sharp at any resolution | On |
 
 **Dynamic lighting and dynamic shadows**
+
+| Option | What it does | Default |
+| --- | --- | --- |
 | DYNAMIC LIGHTING | Choose which projectiles, muzzle flashes, shields and vehicles light nearby surfaces under Video Setup → Graphics → Dynamic Lighting | Off |
 | SHADOW MODE | Under Graphics → Shadows on desktop, choose Hard for crisp edges or Soft for filtered edges. Enabled lights can cast shadows across objects and level geometry. The mode takes effect on the next map load | Classic |
-| SHADOW RESOLUTION | Classic object shadows scale up to 1024 pixels. Hard and Soft offer 128, 256, 512, 1024, or 2048 per side | 128 |
+| SHADOW RESOLUTION | Classic object shadows scale up to 1024 pixels. Hard and Soft offer 128, 256, 512, 1024 or 2048 pixels per side | 128 |
 | SUN SHADOWS, DISTANT SUN SHADOWS | Cast shadows in the direction of the map’s sun. Distant Sun Shadows extends their reach, including when zoomed in | Off |
 
 **Extras**

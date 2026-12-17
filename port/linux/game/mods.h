@@ -40,9 +40,11 @@ long port_mods_scan(void);
 unsigned long port_mods_scans(void);
 long port_mods_played(void);
 long port_mods_file_find(char const *tag_file, char const *map_name);
+long port_mods_file_sibling(long file, const char *extension);
 int port_mods_file_stamp(long file, unsigned long *size, unsigned long stamp[2]);
 int port_mods_file_read(long file, unsigned long offset, void *buffer, unsigned long size);
 long port_mods_file_order(long file);
+int port_mods_file_flag_team_permutations(long file);
 char const *port_mods_file_mod(long file);
 char const *port_mods_file_path(long file);
 long port_mods_count(void);
@@ -112,6 +114,9 @@ boolean mod_bitmaps_read(struct bitmap_data *bitmap, void *buffer);
 boolean mod_bitmaps_contain(struct bitmap_data const *bitmap);
 /* The map's bitmap flags before an active mod replaced them. */
 unsigned short mod_bitmaps_map_flags(long tag_index);
+/* The current picture of a resident first bitmap at a guest virtual address. */
+long mod_bitmaps_hires_file_at(unsigned long address);
+boolean mod_bitmaps_have_flag_teams(long tag_index);
 
 /* ---------- prototypes/MOD_STRINGS.C */
 

@@ -28,7 +28,7 @@ import java.nio.charset.StandardCharsets;
 import org.libsdl.app.SDLActivity;
 
 /**
- * The game: SDL3's activity, running libmain.so (port/android/host), which
+ * The game: SDL3's activity, running libopence.so (port/android/host), which
  * loads the game image from the APK's assets.
  */
 public class HaloActivity extends SDLActivity {
@@ -176,7 +176,7 @@ public class HaloActivity extends SDLActivity {
 
     @Override
     protected String[] getLibraries() {
-        return new String[] { "SDL3", "main" };
+        return new String[] { "SDL3", "opence" };
     }
 
     @Override

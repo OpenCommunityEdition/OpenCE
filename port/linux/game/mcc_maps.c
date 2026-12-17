@@ -104,43 +104,32 @@ static void mcc_map_description_read(struct mcc_menu_map *map)
 	}
 }
 
-static void mcc_map_register(char const *name)
+static boolean mcc_map_read(struct mcc_menu_map *map, char const *canonical)
 {
-	char path[128], candidate[128], canonical[64];
+	char path[128];
+	char const *name = canonical + sizeof(MCC_MAPS_LEVEL_PREFIX) - 1;
 	char const *display;
 	unsigned char header[MCC_CACHE_HEADER_BYTES];
 	struct mcc_cache_identity identity;
-	struct mcc_menu_map *map;
 	struct mcc_workshop_item item;
 	FILE *file;
 	long file_size;
 	size_t name_length = strlen(name), index;
 	boolean start_word = TRUE;
 
-	if (!name_length || name_length > MCC_MAP_FILENAME_MAXIMUM || mcc_menu_catalog.count == MCC_MAPS_MAXIMUM)
-        return;
-    snprintf(candidate, sizeof(candidate), "%s%s", MCC_MAPS_LEVEL_PREFIX, name);
-    if (!mcc_package_name(candidate, canonical)) return;
-    name = canonical + sizeof(MCC_MAPS_LEVEL_PREFIX) - 1;
-	for (index = 0; index < (size_t)mcc_menu_catalog.count; index++)
-	{
-		if (!csstrcasecmp(mcc_menu_catalog.maps[index].file_name, name))
-			return;
-	}
-	if (!mcc_package_map_path(canonical,path)) return;
+	if (!mcc_package_map_path(canonical,path)) return FALSE;
 	file = fopen(path, "rb");
 	if (!file)
-		return;
+		return FALSE;
 	if (fseek(file, 0, SEEK_END) || (file_size = ftell(file)) < 0 || fseek(file, 0, SEEK_SET) ||
 		fread(header, 1, sizeof(header), file) != sizeof(header))
 	{
 		fclose(file);
-		return;
+		return FALSE;
 	}
 	fclose(file);
 	if (mcc_cache_identify(header, sizeof(header), (uint64_t)file_size, &identity) != MCC_CACHE_OK)
-		return;
-	map = &mcc_menu_catalog.maps[mcc_menu_catalog.count++];
+		return FALSE;
 	memset(map, 0, sizeof(*map));
 	memcpy(map->file_name, name, name_length + 1);
 	snprintf(map->level_name, sizeof(map->level_name), "%s%s", MCC_MAPS_LEVEL_PREFIX, name);
@@ -160,7 +149,27 @@ static void mcc_map_register(char const *name)
 		map->name[index] = character >= 32 && character < 127 ? character : '?';
 		start_word = character == ' ';
 	}
-	mcc_map_description_read(map);
+	return TRUE;
+}
+
+static void mcc_map_register(char const *name)
+{
+	char candidate[128], canonical[64];
+	size_t name_length = strlen(name), index;
+
+	if (!name_length || name_length > MCC_MAP_FILENAME_MAXIMUM || mcc_menu_catalog.count == MCC_MAPS_MAXIMUM)
+		return;
+	snprintf(candidate, sizeof(candidate), "%s%s", MCC_MAPS_LEVEL_PREFIX, name);
+	if (!mcc_package_name(candidate, canonical)) return;
+	name = canonical + sizeof(MCC_MAPS_LEVEL_PREFIX) - 1;
+	for (index = 0; index < (size_t)mcc_menu_catalog.count; index++)
+	{
+		if (!csstrcasecmp(mcc_menu_catalog.maps[index].file_name, name))
+			return;
+	}
+	if (!mcc_map_read(&mcc_menu_catalog.maps[mcc_menu_catalog.count], canonical)) return;
+	mcc_map_description_read(&mcc_menu_catalog.maps[mcc_menu_catalog.count]);
+	mcc_menu_catalog.count++;
 }
 
 static int mcc_map_order(void const *left, void const *right)
@@ -179,7 +188,7 @@ static int mcc_map_order(void const *left, void const *right)
 		((struct mcc_menu_map const *)right)->file_name);
 }
 
-static void mcc_maps_campaign_metadata(void)
+static void mcc_maps_campaign_metadata(struct mcc_menu_map *maps, short count)
 {
 	static struct mcc_manifest manifest;
 	char previous[64] = "", package[64], reason[128];
@@ -188,9 +197,9 @@ static void mcc_maps_campaign_metadata(void)
 	if (!config_boolean("game.mcc_campaigns")) return;
 	/* The first sort groups package paths. Read each manifest once, keeping
      * its missing binary entries so progression cannot jump a missing level. */
-	for (index = 0; index < mcc_menu_catalog.count; index++)
+	for (index = 0; index < count; index++)
 	{
-		struct mcc_menu_map *map = &mcc_menu_catalog.maps[index];
+		struct mcc_menu_map *map = &maps[index];
 		int mission;
 		if (!map->campaign || !mcc_workshop_package_folder(map->level_name, package)) continue;
 		if (csstrcasecmp(previous, package))
@@ -224,18 +233,18 @@ static void mcc_maps_campaign_metadata(void)
 			break;
 		}
 	}
-	qsort(mcc_menu_catalog.maps, (size_t)mcc_menu_catalog.count, sizeof(mcc_menu_catalog.maps[0]), mcc_map_order);
+	qsort(maps, (size_t)count, sizeof(maps[0]), mcc_map_order);
 }
 
-static void mcc_maps_menu_metadata(void)
+static void mcc_maps_menu_metadata(struct mcc_menu_map *maps, short count)
 {
 	static struct mcc_menu_metadata metadata[2];
 	char previous[64] = "", package[64], root[1024];
 	boolean loaded[2] = { FALSE, FALSE };
 	short index;
-	for (index = 0; index < mcc_menu_catalog.count; index++)
+	for (index = 0; index < count; index++)
 	{
-		struct mcc_menu_map *map = &mcc_menu_catalog.maps[index];
+		struct mcc_menu_map *map = &maps[index];
 		struct steam_workshop_map_text const *text;
 		int family = map->campaign ? 1 : 0;
 		size_t n;
@@ -356,6 +365,51 @@ static void mcc_maps_scan_directory(char const *package, boolean nested)
     CloseHandle(find);
 }
 
+static void mcc_map_titles(struct mcc_menu_map *maps, short count)
+{
+    short i;
+    /* (Android imports can supply a title without Steam. The level
+    name remains the map's identity even when the label changes) */
+    for (i=0;i<count;i++) {
+        struct mcc_menu_map *map=&maps[i];
+        char const *base=strrchr(map->file_name,'\\');
+        if (base && mcc_map_workshop_title(map)) continue;
+        if (base) {
+            char package[64];
+            size_t n,k,length=(size_t)(base-map->file_name);
+            memcpy(package,map->file_name,length);package[length]=0;
+            if (mcc_map_package_is_item(package)) continue;
+            /* Preserve the established human-named package disambiguator. */
+            for (n=0;map->name[n];n++) {}
+            map->name[n++]=' ';map->name[n++]='[';
+            for (k=0;k<length;k++) map->name[n++]=(unsigned char)package[k];
+            map->name[n++]=']';map->name[n]=0;
+        }
+    }
+    mcc_maps_campaign_metadata(maps, count);
+    mcc_maps_menu_metadata(maps, count);
+}
+
+/* A direct launch can reach the first frame before the map browser
+has opened. Resolve just the playing level with the same title precedence. */
+boolean mcc_maps_playing_title(char const *level_name, wchar_t *title, short size)
+{
+	struct mcc_menu_map map;
+	char canonical[64];
+	short i;
+
+	if (mcc_menu_catalog.scanned || !mcc_cache_tags_loaded() || size <= 0 ||
+		!mcc_package_name(mcc_identity_local_name(level_name), canonical) ||
+		!mcc_map_read(&map, canonical)) return FALSE;
+	mcc_map_titles(&map, 1);
+	/* Direct launches can fold the path to lower case. Only the directory
+	   listing knows the original spelling of a filename-derived title. */
+	if (!map.titled) return FALSE;
+	for (i = 0; i < size - 1 && map.name[i]; i++) title[i] = map.name[i];
+	title[i] = 0;
+	return TRUE;
+}
+
 static void mcc_maps_scan(void)
 {
     short i;
@@ -377,26 +431,7 @@ static void mcc_maps_scan(void)
         mcc_map_register(relative);
     }
     qsort(mcc_menu_catalog.maps,(size_t)mcc_menu_catalog.count,sizeof(mcc_menu_catalog.maps[0]),mcc_map_order);
-    /* Read supplied titles independently of Steam (also for Android imports).
-     * Identities stay in level_name, never in the level's display label. */
-    for (i=0;i<mcc_menu_catalog.count;i++) {
-        struct mcc_menu_map *map=&mcc_menu_catalog.maps[i];
-        char const *base=strrchr(map->file_name,'\\');
-        if (base && mcc_map_workshop_title(map)) continue;
-        if (base) {
-            char package[64];
-            size_t n,k,length=(size_t)(base-map->file_name);
-            memcpy(package,map->file_name,length);package[length]=0;
-            if (mcc_map_package_is_item(package)) continue;
-            /* Preserve the established human-named package disambiguator. */
-            for (n=0;map->name[n];n++) {}
-            map->name[n++]=' ';map->name[n++]='[';
-            for (k=0;k<length;k++) map->name[n++]=(unsigned char)package[k];
-            map->name[n++]=']';map->name[n]=0;
-        }
-    }
-    mcc_maps_campaign_metadata();
-    mcc_maps_menu_metadata();
+    mcc_map_titles(mcc_menu_catalog.maps, mcc_menu_catalog.count);
     error(_error_silent,"mcc maps: %d maps found in mcc_maps and its packages",mcc_menu_catalog.count);
 }
 

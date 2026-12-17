@@ -868,7 +868,7 @@ static struct
 	{ "server.afk_kick_full_minutes", NULL, "2", "60" },
 	{ "server.coop_bsp_switch", "majority|anyone", NULL, NULL },
 	{ "server.coop_bsp_switch_cooldown_seconds", NULL, "0", "300" },
-	{ "server.map_vote_choices", NULL, "2", "8" },
+	{ "server.map_vote_choices", NULL, "2", "6" },
 	{ "server.map_vote_seconds", NULL, "5", "120" },
 	{ "network.voice_mode", "off|team_proximity|team_enemy_proximity|team_global|team_global_enemy_proximity", NULL,
 		NULL },
@@ -1223,7 +1223,7 @@ static boolean command_publisher(char const *line, long count, char **words)
 
 	if (!server_master_publisher(public_key, key_id))
 	{
-		say("there is no publisher key (halo --server --keygen makes one; HALO_SERVER_PUBLISHER_KEY holds one)");
+		say("there is no publisher key (--server --keygen makes one; HALO_SERVER_PUBLISHER_KEY holds one)");
 		return FALSE;
 	}
 	for (index = 0; index < SERVER_MASTER_PUBLIC_KEY_SIZE; index++)

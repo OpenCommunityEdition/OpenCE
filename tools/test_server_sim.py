@@ -466,6 +466,7 @@ def test_settings_secrets_and_pinned(sim):
     assert settings["server.name"]["value"] == "OpenCE Server" and settings["server.name"]["choices"] is None
     assert settings["server.log_format"]["choices"] == ["text", "json"]
     assert (settings["server.max_players"]["min"], settings["server.max_players"]["max"]) == (2, 127)
+    assert (settings["server.map_vote_choices"]["min"], settings["server.map_vote_choices"]["max"]) == (2, 6)
     status, _, body = sim.request("PUT", "/api/settings", {
         "server.motd": "Welcome", "server.frame_rate": 30, "server.max_players": 500, "server.nothing": 1,
         "server.log_addresses": True, "server.region": "eu\nwest"}, headers=headers)

@@ -11,6 +11,8 @@ struct platform_input_state { unsigned char keys[TEST_SCANCODE_COUNT], mouse_but
 #define SDL_SCANCODE_COUNT TEST_SCANCODE_COUNT
 #define console_is_active() FALSE
 #define network_chat_typing() FALSE
+static boolean choosing_map;
+#define ui_widget_map_selection_active() choosing_map
 #define platform_screen_keyboard(show, password) ((void)0)
 typedef struct { unsigned short wButtons; BYTE bAnalogButtons[8]; SHORT sThumbLX, sThumbLY; } XINPUT_GAMEPAD;
 #define SDL_BUTTON_X1 4
@@ -111,6 +113,32 @@ int main(int argc, char **argv)
     {
         virtual_keyboard_dispose(); keyboard_available=FALSE; virtual_keyboard_initialize();
         CHECK(!virtual_keyboard_launch(name,sizeof(name),8), "missing keyboard launched");
+    }
+    else CASE("map-tabs")
+    {
+        struct platform_input_state input = { .menus = TRUE };
+        XINPUT_GAMEPAD pad = {0};
+        int keys[] = { SDL_SCANCODE_Q, SDL_SCANCODE_E, SDL_SCANCODE_Z, SDL_SCANCODE_C };
+        int buttons[] = { XINPUT_GAMEPAD_WHITE, XINPUT_GAMEPAD_BLACK, XINPUT_GAMEPAD_LEFT_TRIGGER,
+            XINPUT_GAMEPAD_RIGHT_TRIGGER };
+        int i;
+
+        virtual_keyboard_cancel();
+        choosing_map = TRUE;
+        for (i = 0; i < 4; i++)
+        {
+            input.keys[keys[i]] = 1;
+            keyboard_gamepad(&input, &pad);
+            CHECK(pad.bAnalogButtons[buttons[i]] && !pad.bAnalogButtons[XINPUT_GAMEPAD_X],
+                "key %d did not operate its tab", i);
+            input.keys[keys[i]] = 0;
+            memset(&pad, 0, sizeof(pad));
+        }
+        choosing_map = FALSE;
+        input.keys[SDL_SCANCODE_E] = 1;
+        keyboard_gamepad(&input, &pad);
+        CHECK(pad.bAnalogButtons[XINPUT_GAMEPAD_X] && !pad.bAnalogButtons[XINPUT_GAMEPAD_BLACK],
+            "E stopped pressing X outside map selection");
     }
     else CASE("held-enter")
     {

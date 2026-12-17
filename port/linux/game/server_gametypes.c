@@ -86,7 +86,8 @@ static struct
 
 static char const *const server_opence_gametypes[] =
 {
-	"swat", "infection", "gun_game", "hardcore", "hardcore_ctf", "hardcore_oddball", "hardcore_king",
+	"swat", "infection", "gun_game", "hardcore", "hardcore_ctf", "hardcore_oddball", "hardcore_king", "headhunter",
+	"team_headhunter",
 };
 
 char const *server_gametype_builtin_name(
@@ -197,6 +198,10 @@ static void server_gametype_rule(
 	else if (!strcmp(key, "primary_weapon")) options->primary_weapon = (byte)value;
 	else if (!strcmp(key, "secondary_weapon")) options->secondary_weapon = (byte)value;
 	else if (!strcmp(key, "no_map_weapons")) options->no_map_weapons = (boolean)(value != 0);
+	/* (a count is kept as one more than it: _starting_grenades_game is the
+	game's own) */
+	else if (!strcmp(key, "frag_grenades")) options->starting_fragmentation_grenades = (byte)(value + 1);
+	else if (!strcmp(key, "plasma_grenades")) options->starting_plasma_grenades = (byte)(value + 1);
 	else if (!strcmp(key, "hardcore")) options->hardcore = (boolean)(value != 0);
 	else if (!strcmp(key, "team_vehicles"))
 	{
@@ -215,6 +220,7 @@ static void server_gametype_rule(
 	else if (!strcmp(key, "no_kill_penalty")) variant->game_engine_variant.slayer.no_kill_penalty = (boolean)(value != 0);
 	else if (!strcmp(key, "kill_in_order")) variant->game_engine_variant.slayer.kill_in_order = (boolean)(value != 0);
 	else if (!strcmp(key, "moving_hill")) variant->game_engine_variant.king.moving_hill = (boolean)(value != 0);
+	else if (!strcmp(key, "multi_hill")) variant->game_engine_variant.king.multi_hill = (byte)value;
 	else if (!strcmp(key, "random_start")) variant->game_engine_variant.oddball.random_start = (boolean)(value != 0);
 	else if (!strcmp(key, "ball_spawn_delay")) variant->game_engine_variant.oddball.ball_spawn_delay = (boolean)(value != 0);
 	else if (!strcmp(key, "speed_with_ball")) variant->game_engine_variant.oddball.speed_with_ball = value;

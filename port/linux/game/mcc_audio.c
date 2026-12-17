@@ -114,8 +114,19 @@ static int mcc_audio_reserve(struct mcc_audio_storage *storage,uint32_t size)
     return 1;
 }
 
+/* references can share payloads, so the work across all tags can
+exceed a 32-bit file size even before conversion */
+static void mcc_audio_progress(uint64_t done, uint64_t total)
+{
+    while (total>UINT32_MAX) {
+        done>>=1;
+        total>>=1;
+    }
+    mcc_loading_update(MCC_LOADING_AUDIO,(unsigned long)done,(unsigned long)total);
+}
+
 static int mcc_audio_store(struct mcc_audio_storage *storage, struct mcc_pcm const *pcm,
-    int channels, uint32_t rate, struct sound_permutation *permutation)
+    int channels, uint32_t rate, struct sound_permutation *permutation, uint64_t done, uint64_t total)
 {
     uint64_t frames64=((uint64_t)pcm->frames*rate+pcm->rate-1)/pcm->rate;
     uint32_t frames,blocks,size,block;
@@ -129,7 +140,8 @@ static int mcc_audio_store(struct mcc_audio_storage *storage, struct mcc_pcm con
         uint32_t start=block*XBOX_ADPCM_BLOCK_SAMPLES;
         uint32_t count=MIN(frames-start,(uint32_t)XBOX_ADPCM_BLOCK_SAMPLES),frame;
         int channel;
-        if (!(block & 255u)) mcc_loading_pulse();
+        if (!(block & 255u))
+            mcc_audio_progress(done+(uint64_t)permutation->samples.size*block/blocks,total);
         for (frame=0;frame<count;frame++)
             for (channel=0;channel<channels;channel++)
                 block_samples[frame*channels+channel]=(short)mcc_resampled(pcm,start+frame,channel,channels,rate);
@@ -173,7 +185,8 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
     struct mcc_audio_tags *audio;
     struct mcc_audio_storage *storage;
     uint32_t index,converted=0;
-    long failed_codec=NONE,failed_size=0;
+    uint64_t done=0;
+    long failed_codec=NONE,source_size=0;
     uint32_t failed_offset=0;
     char const *stage="sound header", *tag_name="(unavailable)";
     mcc_diagnostic_tag(runtime,UINT32_MAX);
@@ -193,13 +206,12 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
         struct sound_definition *sound;
         uint32_t range_index,rate,output_rate;
         int channels;
-        mcc_loading_update(MCC_LOADING_AUDIO, index, runtime->report.tag_count);
         if (entry[0]!=(uint32_t)SOUND_DEFINITION_TAG) continue;
         mcc_diagnostic_tag(runtime,entry[3]);
         mcc_diagnostic_at(runtime,"sound header");
         storage=&audio->items[index];storage->handle=entry[3];
         storage->limit=MIN(MCC_AUDIO_LIMIT-1u,MCC_AUDIO_STORAGE_LIMIT-audio->capacity);
-        failed_codec=NONE;failed_size=0;failed_offset=0;
+        failed_codec=NONE;source_size=0;failed_offset=0;
         stage="sound header";
         tag_name=mcc_runtime_pointer(runtime,entry[4],256);
         if (!tag_name || !memchr(tag_name,0,256)) tag_name="(unavailable)";
@@ -215,7 +227,7 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
             struct sound_pitch_range *range=mcc_runtime_pointer(runtime,
                 (uint32_t)sound->pitch_ranges.address+range_index*sizeof(*range),sizeof(*range));
             uint32_t permutation_index;
-            failed_codec=NONE;failed_size=0;failed_offset=0;stage="pitch range is outside loaded tag data";
+            failed_codec=NONE;source_size=0;failed_offset=0;stage="pitch range is outside loaded tag data";
             mcc_diagnostic_at(runtime,"pitch_ranges[%lu]",(unsigned long)range_index);
             if (!range) goto failed;
             for (permutation_index=0;permutation_index<(uint32_t)range->permutations.count;permutation_index++) {
@@ -228,7 +240,7 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
                 mcc_loading_pulse();
                 stage="permutation header";
                 failed_codec=permutation ? permutation->compression : NONE;
-                failed_size=permutation ? permutation->samples.size : 0;
+                source_size=permutation ? permutation->samples.size : 0;
                 failed_offset=permutation ? (uint32_t)permutation->samples.file_offset : 0;
                 mcc_diagnostic_at(runtime,"pitch_ranges[%lu] '%.32s'.permutations[%lu] '%.32s'",
                     (unsigned long)range_index,range->name,(unsigned long)permutation_index,permutation ? permutation->name : "(unavailable)");
@@ -263,7 +275,7 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
                 if (!ok && pcm.failure) stage=pcm.failure;
                 if (ok && (permutation->compression!=1 || rate!=output_rate)) {
                     stage="ADPCM encoding, allocation, or 256 MiB per-sound or 1 GiB total audio limit";
-                    ok=mcc_audio_store(storage,&pcm,channels,output_rate,permutation);
+                    ok=mcc_audio_store(storage,&pcm,channels,output_rate,permutation,done,runtime->report.sound_bytes);
                     if (!ok && storage->failure) stage=storage->failure;
                     if (ok) converted++;
                 } else if (ok && external) {
@@ -281,6 +293,8 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
                         permutation->samples.size,external ? "external sounds.map" : "embedded in map",pcm.decoder_error);
                     goto failed;
                 }
+                done+=source_size;
+                mcc_audio_progress(done,runtime->report.sound_bytes);
             }
         }
         sound->compression=1;
@@ -292,7 +306,7 @@ int mcc_audio_prepare(struct mcc_runtime *runtime)
     return 1;
 failed:
     return mcc_diagnostic_fail(runtime,"%s; codec %ld (%s), payload offset 0x%08lx, %ld bytes",
-        stage,failed_codec,mcc_audio_codec_name(failed_codec),(unsigned long)failed_offset,failed_size);
+        stage,failed_codec,mcc_audio_codec_name(failed_codec),(unsigned long)failed_offset,source_size);
 }
 
 static struct mcc_audio_storage *mcc_audio_tag_storage(struct mcc_runtime *runtime,long tag)

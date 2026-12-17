@@ -3,6 +3,7 @@ import ast
 from pathlib import Path
 import re
 import struct
+import subprocess
 import sys
 
 import pytest
@@ -19,7 +20,7 @@ def shader_source(filename, name):
 def test_flashlight_depth_layer():
     # A flashlight alone uses one layer. With fixtures it occupies the fifth.
     ctx = moderngl.create_standalone_context(**({"backend": "egl"} if sys.platform == "linux" else {}))
-    shader = shader_source("modern_sun_shader.inl", "shadow_filter") + shader_source("modern_spots_gl.inl", "spot_shader")
+    shader = shader_source("modern_sun_shader.inl", "shadow_filter") + shader_source("modern_spots_gl.inl", "spot_shader") % ""
     vertex = """#version 330 core
     out vec2 position;
     void main() {
@@ -74,23 +75,132 @@ def test_flashlight_depth_layer():
             atlas.release()
 
 
-def test_model_shadow_slots():
-    """Each active light must sample its own map, even with slot zero disabled."""
-    source = (Path(__file__).resolve().parents[1] / "port/linux/src/modern_shadows_gl.c").read_text()
-    emit = source.split("void modern_shadow_emit(", 1)[1].split("void modern_shadow_uniforms_initialize(", 1)[0]
-    emit = re.sub(r"/\*.*?\*/", "", emit, flags=re.S)
-    model = "".join(ast.literal_eval("(" + text + ")") for text in
-                    re.findall(r'xgpu_text_append\(text,\s*("uniform .*?")\s*\);', emit, re.S))
-    vertex = """#version 450 core
+@pytest.fixture(scope="module")
+def point_shader():
+    from harness import build
+    from harness.tests.test_plasma_model_shader import shader_source as translator
+
+    program = build("plasma_model_shader", (("under_test.inc", translator("desktop")),))
+
+    def emit(receiver, mode):
+        return subprocess.check_output([program, "receiver", str(receiver), str(mode)], text=True)
+
+    return emit
+
+
+FULLSCREEN_VERTEX = """#version 450 core
     void main() {
         gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1);
     }
     """
-    fragment = shader_source("modern_sun_shader.inl", "shadow_filter") + model + """
+
+
+def test_specular_alpha_bound():
+    """No visible highlight can be discarded, even at a rounded alpha boundary."""
+    source = (Path(__file__).resolve().parents[1] / "port/linux/src/nv2a_psh.c").read_text()
+    block = re.search(r'("\\tfloat highlight = .*?discard;\\n")', source, re.S)
+    lookup = ast.literal_eval("(" + block[1] + ")")
+    ctx = moderngl.create_standalone_context(**({"backend": "egl"} if sys.platform == "linux" else {}))
+    fragment = """#version 450 core
+    out float passed;
+    uniform float visibility;
+    const int modern_depth[1] = int[1](0);
+    const float modern_light = 0., modern_extent = 1.;
+    const vec4 xT1 = vec4(0.);
+    float modern_visibility_map(int slot, float light, vec3 d, bool enabled) {
+        return enabled ? visibility : 1.;
+    }
+    void main() {
+        float alpha_reference = floor(gl_FragCoord.x);
+        int row = int(gl_FragCoord.y);
+        vec4 t1 = vec4(.05, .125, .325, 1.);
+        vec4 r0 = vec4(float(1 + row / 5) * .25);
+        float unlit = min(1., dot(vec3(r0.a), t1.rgb) * SCALE);
+        float edge = sqrt((alpha_reference + .5) / (255. * 3. * unlit));
+        vec4 r1 = vec4(edge * (1. + float(row % 5 - 2) * .0001));
+        LOOKUP
+        float value = min(1., dot(vec3(r0.a), t1.rgb) * SCALE);
+        float alpha = min(1., dot(vec3(value), vec3(r1.a * r1.a)));
+        if (!(floor(alpha * 255. + .5) > alpha_reference)) discard;
+        passed = 1.;
+    }
+    """
+    with ctx:
+        target = ctx.simple_framebuffer((256, 20), components=1)
+        target.use()
+        for scale in (2, 4):
+            results = []
+            for code in ("t1 *= visibility;", lookup % scale):
+                shader = fragment.replace("SCALE", f"{scale}.").replace("LOOKUP", code)
+                program = ctx.program(vertex_shader=FULLSCREEN_VERTEX, fragment_shader=shader)
+                vao = ctx.vertex_array(program, [])
+                for visibility in (1., .5, 0.):
+                    target.clear()
+                    program["visibility"].value = visibility
+                    vao.render(vertices=3)
+                    results.append(target.read(components=1))
+            assert min(results[0]) == 0 and max(results[0]) == 255
+            assert results[:3] == results[3:]
+
+
+@pytest.mark.parametrize("blocker", [0.00005, 0.0005], ids=["variable-radius", "capped-radius"])
+def test_point_blocker_search(point_shader, blocker):
+    """World and model probes must match the uniform loop across cube faces."""
+    ctx = moderngl.create_standalone_context(**({"backend": "egl"} if sys.platform == "linux" else {}))
+    fragment = """
+    uniform int face;
+    out float visibility;
+    void main() {
+        vec3 d = vec3((gl_FragCoord.xy - 32.) / 64., .375);
+        if ((face & 1) != 0) d.z = -d.z;
+        if (face >= 4) d = d.yzx;
+        else if (face >= 2) d = d.zxy;
+        visibility = modern_visibility_map(modern_depth[0], modern_light, d, true);
+    }
+    """
+    with ctx:
+        target = ctx.simple_framebuffer((64, 64), components=1, dtype="f4")
+        target.use()
+        depths = [blocker if (i % 64 < 32) != bool(i // 4096 % 2) else 0. for i in range(64 * 64 * 6)]
+        cube = ctx.texture_cube((64, 64), 1, struct.pack(f"{len(depths)}f", *depths), dtype="f4")
+        cube.filter = (moderngl.NEAREST, moderngl.NEAREST)
+        cube.use(0)
+        for mode in (1, 2):
+            reference = {}
+            # With no fixed tap count or Hard define the translator emits
+            # the original loop, driven by modern_soft at draw time.
+            for receiver, count in ((3, 0), (1, mode), (2, mode), (3, mode), (5, mode)):
+                prefix = "#version 450 core\n"
+                if receiver in (1, 2):
+                    prefix += f"#define WORLD_SHADOW_FILTER {mode}\n"
+                elif count:
+                    prefix += f"#define SUN_FILTER {mode}\n"
+                shader = prefix + point_shader(receiver, count) + fragment
+                program = ctx.program(vertex_shader=FULLSCREEN_VERTEX, fragment_shader=shader)
+                program["modern_light"].value = (0, 0, 0, 1)
+                program["modern_soft"].value = mode
+                vao = ctx.vertex_array(program, [])
+                # Exercise the interior and the seam fallback on every face.
+                for face in range(6):
+                    program["face"].value = face
+                    vao.render(vertices=3)
+                    pixels = target.read(components=1, dtype="f4")
+                    if receiver == 3 and not count:
+                        values = struct.unpack("4096f", pixels)
+                        assert min(values) == 0 and max(values) == 1 and any(0 < v < 1 for v in values)
+                        reference[face] = pixels
+                    else:
+                        assert pixels == reference[face], (mode, receiver, face)
+
+
+def test_model_shadow_slots(point_shader):
+    """Each active light must sample its own map, even with slot zero disabled."""
+    fragment = """
+    uniform vec2 strength, cone;
     out vec4 color;
     void main() {
         vec3 p = vec3((gl_FragCoord.xy - .5) * .01, .25);
-        color = vec4(modern_model(p), modern_environment_visibility(0,p), modern_environment_visibility(1,p));
+        color = vec4(modern_model(p, strength, cone), modern_environment_visibility(0,p), modern_environment_visibility(1,p));
     }
     """
     ctx = moderngl.create_standalone_context(**({"backend": "egl"} if sys.platform == "linux" else {}))
@@ -103,7 +213,7 @@ def test_model_shadow_slots():
         identity = struct.pack("16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
         for mode in (0, 1, 2):
             prefix = "#version 450 core\n" + ("" if mode else "#define HARD_MODEL_SHADOWS\n")
-            program = ctx.program(vertex_shader=vertex, fragment_shader=prefix + fragment)
+            program = ctx.program(vertex_shader=FULLSCREEN_VERTEX, fragment_shader=prefix + point_shader(3, mode) + fragment)
             vao = ctx.vertex_array(program, [])
             program["modern_depth"].value = (0, 1)
             program["modern_environment_depth"].value = (2, 3)
@@ -118,14 +228,18 @@ def test_model_shadow_slots():
                 for mask in range(4):
                     program["modern_slots"].value = (mask & 1, (mask >> 1) & 1)
                     program["modern_environment_mask"].value = mask
-                    vao.render(vertices=3)
-                    expected = bytes(0 if slot == blocked and mask & (1 << slot) else 255 for slot in (0, 1))
-                    assert target.read(components=4) == expected * 2
+                    distant = bytes(0 if slot == blocked and mask & (1 << slot) else 255 for slot in (0, 1))
+                    for strength, cone in (((1, 1), (1, 1)), ((0, 1), (1, 1)), ((1, 1), (1, 0)), ((1, 0), (0, 1))):
+                        program["strength"].value = strength
+                        program["cone"].value = cone
+                        vao.render(vertices=3)
+                        local = bytes(distant[i] if strength[i] and cone[i] else 255 for i in (0, 1))
+                        assert target.read(components=4) == local + distant
 
 
 def test_fixture_layers_and_cropped_casters():
     ctx = moderngl.create_standalone_context(**({"backend": "egl"} if sys.platform == "linux" else {}))
-    shader = shader_source("modern_sun_shader.inl", "shadow_filter") + shader_source("modern_spots_gl.inl", "spot_shader")
+    shader = shader_source("modern_sun_shader.inl", "shadow_filter") + shader_source("modern_spots_gl.inl", "spot_shader") % ""
     vertex = """#version 330 core
     void main() {
         gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1);
@@ -250,3 +364,39 @@ def test_sun_blocker_depths():
             vao.render(vertices=3)
             radii = struct.unpack("2f", target.read(components=2, dtype="f4"))
             assert radii == pytest.approx(expected, abs=1.e-8)
+
+
+def test_sun_blockers_at_atlas_corners(point_shader):
+    """An off-tile ray must neither sample a neighbour nor count the edge twice."""
+    ctx = moderngl.create_standalone_context(**({"backend": "egl"} if sys.platform == "linux" else {}))
+    fragment = """
+    #if defined(shadow_radii) || defined(shadow_ortho_radius)
+    #error The sun search must not override other shadow filters
+    #endif
+    uniform sampler2D ground, objects;
+    out vec2 radii;
+    void main() {
+        vec2 corner = mix(vec2(.5), vec2(63.5), floor(gl_FragCoord.xy));
+        radii = model_sun_radii(ground, objects, true, ivec2(64), ivec2(64), corner/64.,
+                                .5, vec2(0), vec2(.0001), .04, SUN_FILTER);
+    }"""
+    with ctx:
+        target = ctx.simple_framebuffer((2, 2), components=2, dtype="f4")
+        target.use()
+        maps = []
+        for corner, interior in ((.625, .75), (.75, .625)):
+            data = [1.] * (192 * 192)
+            for y in range(64, 128):
+                for x in range(64, 128):
+                    data[192 * y + x] = corner if x in (64, 127) and y in (64, 127) else interior
+            maps.append(ctx.texture((192, 192), 1, struct.pack(f"{len(data)}f", *data), dtype="f4"))
+        for unit, texture in enumerate(maps):
+            texture.use(unit)
+        # Only the centre and one ray per ring lie inside each corner.
+        for mode, expected in ((1, (.0075, .0075)), (2, (.00875, .00625))):
+            shader = f"#version 450 core\n#define SUN_FILTER {mode}\n" + point_shader(3, mode) + fragment
+            program = ctx.program(vertex_shader=FULLSCREEN_VERTEX, fragment_shader=shader)
+            program["ground"].value, program["objects"].value = 0, 1
+            ctx.vertex_array(program, []).render(vertices=3)
+            radii = struct.unpack("8f", target.read(components=2, dtype="f4"))
+            assert radii == pytest.approx(expected * 4, abs=1.e-8)

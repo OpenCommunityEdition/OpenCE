@@ -83,6 +83,7 @@ Called from the main loop every frame (main.c).
 
 #include "../src/p2p.h" /* port: port/linux/src/p2p.c, p2p_lobby.c */
 #include "network_chat.h"
+#include "mcc_cache.h"
 #include "network_voice.h"
 #include "halo_keyboard.h"
 
@@ -164,9 +165,12 @@ static struct
 	real vehicle_time;
 	real pickup_time;
 	char pickup_weapon[64];
-	/* debug.network_test_chat's, and the lines said this game */
+	/* debug.network_test_chat's, and the lines said this game; the line
+said at the carnage report, and the seconds since in the lobby */
 	real chat_time;
 	short chat_lines_said;
+	boolean report_chat_said;
+	real lobby_chat_seconds;
 	long score_to_win;
 	long logged_time;
 	boolean public_game;
@@ -1491,6 +1495,34 @@ void network_test_update(
 		}
 	}
 
+	/* debug.network_test_chat: each machine's player says a line at the
+	carnage report, and another in the lobby after it, two seconds in: the
+	chat between rounds (network_chat.c) */
+	if (network_test.chat_time > 0.0f)
+	{
+		char const *machine = network_test.mode == _network_test_host ? "the host" : "a client";
+		char text[64];
+
+		if (!main_menu_loaded && game_engine_running() && game_engine_force_single_screen() &&
+			!network_test.report_chat_said)
+		{
+			snprintf(text, sizeof(text), "gg from %s at the carnage report", machine);
+			network_chat_say(_chat_channel_everyone, text);
+			network_test.report_chat_said = TRUE;
+			network_test.lobby_chat_seconds = 0.0f;
+		}
+		if (main_menu_loaded && network_test.report_chat_said)
+		{
+			network_test.lobby_chat_seconds += seconds;
+			if (network_test.lobby_chat_seconds >= 2.0f)
+			{
+				snprintf(text, sizeof(text), "and from %s in the lobby, long enough to wrap the column", machine);
+				network_chat_say(_chat_channel_everyone, text);
+				network_test.report_chat_said = FALSE;
+			}
+		}
+	}
+
 	if (!main_menu_loaded)
 		return;
 	/* the intro movie skipped first, as a button press does: the movie
@@ -1621,7 +1653,9 @@ void network_test_update(
 					/* (the Map screen's co-op: menu_functions.c) */
 					extern boolean ui_widget_port_cooperative_level_choose(char const *map_name, short difficulty);
 
-					if (!ui_widget_port_cooperative_level_choose(path, _game_difficulty_level_normal))
+					if (!(mcc_level_name(path) ?
+						ui_widget_port_mcc_cooperative_level_choose(path, _game_difficulty_level_normal) :
+						ui_widget_port_cooperative_level_choose(path, _game_difficulty_level_normal)))
 						platform_log("network test: %s is not a campaign level, for co-op", path);
 					platform_log("network test: game %d, co-op", network_test.variant_index + 1);
 				}

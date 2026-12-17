@@ -76,7 +76,7 @@ COMMAND_LINE = 511
 ROTATION_TEXT = 4096
 ENTRY_TEXT = 255
 NOTICE_SIZE = 128
-NETWORK_VERSION = 45
+NETWORK_VERSION = 46
 # the RCON's hello's capabilities, and the status's (server_http.c's server_http_capabilities)
 CAPABILITIES = ["events", "status", "rotation", "settings", "bans", "owner_web", "ban_address", "stop",
                 "event_addresses", "identity", "vpn", "link", "ops"]
@@ -195,6 +195,7 @@ BUILTINS = {
     "swat": ("slayer", True, "SWAT"), "infection": ("slayer", True, "Infection"), "gun_game": ("slayer", False, "Gun Game"),
     "hardcore": ("slayer", True, "Hardcore"), "hardcore_ctf": ("ctf", True, "HC CTF"),
     "hardcore_oddball": ("oddball", True, "HC Oddball"), "hardcore_king": ("king", True, "HC King"),
+    "headhunter": ("king", False, "Headhunter"), "team_headhunter": ("king", True, "Team Hunter"),
 }
 GAMETYPE_ALIASES = {"ffa": "slayer", "ffa_slayer": "slayer", "teamslayer": "team_slayer", "tslayer": "team_slayer",
                     "koth": "king", "team_koth": "team_king", "iron_ctf": "ironctf", "teamrace": "team_race",
@@ -237,7 +238,7 @@ SCHEMA = [
     _field("universal", "vehicle_set", "choice", "The vehicles on the map", alias="vehicles",
            choices=["default", "none", "warthog", "ghost", "scorpion"]),
     _field("universal", "goal_radar", "choice", "How the flag, the ball or the hill is shown",
-           choices=["motion_tracker", "nav_point", "none"]),
+           choices=["motion_tracker", "nav_point", "none", "nav_point_in_view"]),
     _field("options", "time_limit", "integer", "The game's minutes; 0 for no limit", alias="time", low=0, high=1440),
     _field("options", "friendly_fire", "choice", "Damage to teammates", alias="ff",
            choices=["on", "off", "shields_only", "explosives_only"]),
@@ -252,6 +253,10 @@ SCHEMA = [
     _field("options", "primary_weapon", "choice", "A custom loadout's first weapon", choices=LOADOUT_WEAPONS),
     _field("options", "secondary_weapon", "choice", "A custom loadout's second weapon", choices=LOADOUT_WEAPONS),
     _field("options", "no_map_weapons", "boolean", "No weapons lie on the map"),
+    _field("options", "frag_grenades", "integer", "Frag grenades each player spawns with; no rule for the game's usual",
+           low=0, high=4),
+    _field("options", "plasma_grenades", "integer", "Plasma grenades each player spawns with; no rule for the game's "
+           "usual", low=0, high=4),
     _field("options", "team_vehicles", "choice", "Each team's vehicles: the vehicle set's (gametype), every one the "
            "map places (pc), or the counts below (custom)", choices=["gametype", "pc", "custom"]),
     _field("options", "warthogs", "integer", "Warthogs of each team, with team_vehicles custom", low=0, high=4),
@@ -273,6 +278,8 @@ SCHEMA = [
     _field("slayer", "no_kill_penalty", "boolean", "No point taken for a suicide", engine="slayer"),
     _field("slayer", "kill_in_order", "boolean", "Players must be killed in order", engine="slayer"),
     _field("king", "moving_hill", "boolean", "The hill moves", engine="king"),
+    _field("king", "multi_hill", "integer", "Hills in play at once, 2 to 5; 0 or 1 for one", engine="king",
+           low=0, high=5, alias="hills"),
     _field("oddball", "random_start", "boolean", "The ball starts at a random place", engine="oddball"),
     _field("oddball", "ball_spawn_delay", "boolean", "The ball respawns after a delay", engine="oddball"),
     _field("oddball", "speed_with_ball", "integer", "The ball carrier's speed", engine="oddball", low=0, high=3),
@@ -464,7 +471,7 @@ def default_settings():
         _setting("server.map_vote", "boolean", False, "The players vote for the next game in the lobby.",
                  "HALO_SERVER_MAP_VOTE"),
         _setting("server.map_vote_choices", "integer", 4, "The entries a map vote offers.",
-                 "HALO_SERVER_MAP_VOTE_CHOICES", low=2, high=8),
+                 "HALO_SERVER_MAP_VOTE_CHOICES", low=2, high=6),
         _setting("server.map_vote_seconds", "integer", 20, "How long a map vote runs.", "HALO_SERVER_MAP_VOTE_SECONDS",
                  low=5, high=120),
     ]

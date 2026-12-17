@@ -42,7 +42,9 @@ static void (*SDL_GL_GetProcAddress(char const *name))(void) {
 }
 static int SDL_GL_ExtensionSupported(char const *name) {(void)name;return 1;}
 static Uint64 SDL_GetTicksNS(void) {static Uint64 now;return ++now;}
-static void SDL_Delay(unsigned ms) {(void)ms;}
+static unsigned pulses,waiting;
+static void map_loading_pulse(void);
+static void SDL_Delay(unsigned ms) {(void)ms;waiting=pulses;}
 static GLuint glCreateShader(unsigned type) {(void)type;return no_shader ? 0 : ++next_id;}
 static GLuint glCreateProgram(void) {return ++next_id;}
 static void glDeleteProgram(GLuint id) {assert(id);deleted++;}
@@ -63,6 +65,10 @@ static void glGetShaderiv(GLuint shader,unsigned name,GLint *value) {
     assert(name==GL_SHADER_SOURCE_LENGTH);*value=(GLint)strlen(sources[shader])+1;
 }
 #include "under_test.inc"
+static void map_loading_pulse(void) {
+    assert(!prepare.active);
+    pulses++;
+}
 static unsigned load(shader_prepare_hash a,shader_prepare_hash b) {(void)a;(void)b;if(cached){loaded++;return glCreateProgram();}return 0;}
 static void store(unsigned p,shader_prepare_hash a,shader_prepare_hash b) {(void)p;(void)a;(void)b;stored++;}
 int main(int argc,char **argv) {
@@ -115,12 +121,14 @@ int main(int argc,char **argv) {
     } else if(!strcmp(argv[1],"ownership")) {
         shader_prepare_begin("custom_maps/a",load,store);
         assert(prepare.count==1 && compiled==2 && linked==1 && stored==1 && detached==2);
+        assert(waiting && pulses>=3);
         program=shader_prepare_take(a,b);assert(program && !shader_prepare_take(a,b));
         shader_prepare_end();assert(!deleted);glDeleteProgram(program);
         shader_prepare_begin("mcc_maps/a",load,store);assert(!prepare.count);
     } else if(!strcmp(argv[1],"cached")) {
         cached=1;shader_prepare_begin("custom_maps/a",load,store);
         assert(loaded==1 && !compiled && !linked && !stored);
+        assert(pulses);
         shader_prepare_end();assert(deleted==1);
     } else if(!strcmp(argv[1],"failed")) {
         failed=1;shader_prepare_begin("custom_maps/a",load,store);

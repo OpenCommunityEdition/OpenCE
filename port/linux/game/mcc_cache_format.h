@@ -70,6 +70,7 @@ struct mcc_cache_report {
     uint32_t bsp_count, largest_bsp_bytes, bsp_material_count;
     uint32_t bitmap_count, bc7_bitmap_count, external_bitmap_count;
     uint32_t sound_permutation_count, external_sound_count;
+    uint64_t sound_bytes;
     uint32_t model_count, generic_shader_count;
     uint32_t script_count, global_count, script_node_count;
     uint32_t parameterized_script_count;

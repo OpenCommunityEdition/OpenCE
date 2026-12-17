@@ -42,6 +42,7 @@ menu gets FRIENDLY FIRE too.
 #include "rasterizer/xbox/rasterizer_xbox_hardware_bitmaps.h"
 
 #include "halo_menus.h"
+#include "map_loading.h"
 #include "mcc_ui.h"
 #include "mcc_cache.h"
 #include "mcc_menu_preview.h"
@@ -388,11 +389,11 @@ static char const *const port_function_names[] =
 	"port steam init", "port steam close", "port steam choose", "port steam back",
 	"port pause end game", "port coop friendly fire",
 	"port coop begin", "port coop player 2 list initialize", "port coop player 2",
-	"port lobby open", "port lobby add player", "port lobby join", "port lobby leave",
+	"port browser page", "port browser favourite", "port lobby open", "port lobby page", "port lobby setup", "port lobby add player", "port lobby join", "port lobby leave",
 	"port join4 open", "port join4 back", "port join4 done", "port join4 playing", "port join4 opener",
 	"port join4 select", "port join4 join", "port join4 choosing", "port join4 leave", "port join4 ready",
 	"port join4 unready",
-	"port lobby player list initialize", "port lobby player choose",
+	"port lobby player list initialize", "port lobby player choose", "port lobby column",
 	"port lobby preview add", "port lobby preview leave",
 	/* (the gametype editor's: the Xbox's walk their rows by place, which the
 	PC version's screens changed) */
@@ -420,7 +421,7 @@ static char const *const port_function_names[] =
 	"port mods save",
 	"port controller init", "port controller close", "port controller defaults", "port controller save", "port controller bind", "port controller left", "port controller right",
 	/* (a dedicated server's map vote: menu_functions.c) */
-	"port map vote open", "port map vote choose",
+	"port map vote open", "port map vote choose", "port map vote move",
 	"port controller clear", "port controller cancel",
 	"port team red", "port team blue",
 	"port lan direct init", "port lan direct submit", "port lan direct dispose",
@@ -2723,7 +2724,9 @@ void menu_tags_loaded(
 		return;
 	}
 mcc_settings:
+	map_loading_pulse();
 	menus = halo_menus_load();
+	map_loading_pulse();
 	if (!menus)
 		return;
 	memset(&build, 0, sizeof(build));
@@ -2777,6 +2780,7 @@ mcc_settings:
 	}
 	/* (the PC version's strings in the language of the Custom Edition the
 	maps come from, its loc.map's, unless English is chosen) */
+	map_loading_pulse();
 	locale = menus_language_maps() && custom_edition_locale_open();
 	for (index = 0; index < menus->string_list_count && !build.failed; index++)
 	{
@@ -2902,7 +2906,10 @@ char const *pc_menus_root_name(
 		if (tag_loaded(UI_WIDGET_DEFINITION_TAG, name) != NONE)
 		{
 			extern boolean pc_menu_profile_edit_begin(void);
+			extern boolean ui_widget_port_wait_for_profiles(void);
 
+			if (!ui_widget_port_wait_for_profiles())
+				return menu_tags_main_menu_name();
 			pc_menu_profile_edit_begin();
 			return name;
 		}
@@ -3029,4 +3036,17 @@ void pc_menu_widget_text_bounds(long tag, rectangle2d *bounds, short *text_offse
     struct ui_widget_definition const *definition = tag_get(UI_WIDGET_DEFINITION_TAG, tag);
     *bounds = definition->bounds;
     *text_offset = definition->horizontal_offset;
+}
+
+/* each choice owns its definition so the hit area can follow the
+card when the next ballot has a different number of choices */
+void pc_menu_widget_set_size(long tag, short width, short height)
+{
+	struct ui_widget_definition *definition;
+
+	if (!pc_menu_tag(tag))
+		return;
+	definition = tag_get(UI_WIDGET_DEFINITION_TAG, tag);
+	definition->bounds.x1 = definition->bounds.x0 + width;
+	definition->bounds.y1 = definition->bounds.y0 + height;
 }

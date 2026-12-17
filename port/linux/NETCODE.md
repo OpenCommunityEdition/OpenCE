@@ -107,9 +107,12 @@ with ideas from VALORANT's netcode articles, keeping the 30 Hz tick:
   switched it for. The switch must run in the true arm of the player-volume
   test or the expression following its sleep_until, in the same tick. A later
   loading-zone transition clears the hold. A dead
-  player watches a living teammate (`coop_spectate.c`) and comes back
-  beside one once it is safe. With everyone dead, TEAM WIPE in Co-op
-  Options (`network.coop_team_wipe`) defaults to AUTO: private games revert
+  player watches their body for four seconds, as the campaign's dead camera
+  does, then a living teammate (`coop_spectate.c`), and comes back beside
+  one once it is safe: the host respawns no one sooner than about three
+  seconds after a death, so a safe respawn comes straight from the body.
+  With everyone dead, TEAM WIPE in Co-op Options
+  (`network.coop_team_wipe`) defaults to AUTO: private games revert
   the checkpoint; public games respawn at checkpoint positions without
   reverting the world. REVERT CHECKPOINT and RESPAWN ONLY override the
   visibility choice, including public games with passwords. Reverting
@@ -212,8 +215,7 @@ lockstep netcode was removed, set to play it): it tells the player why.
 
 ## OpenCE network agreement
 
-OpenCE network version 42 replaced version 41 for Xbox, Custom Edition and MCC sessions;
-version 44 (below, "Versions") replaces it.
+OpenCE network version 46 covers Xbox, Custom Edition and MCC sessions.
 Advertisements and ordinary join requests carry a version; one this build
 does not play with is rejected before admission ("Versions": version 43
 plays with 44, but not on an MCC map). There is no separate MCC capability
@@ -260,31 +262,44 @@ raised with any change to what the machines send each other. A host puts a
 version in its game's advertisement (reserved bytes that hosts built before
 there was a version send as zeros, so they are version 0). A build plays
 with a range of versions, from `HALO_PORT_NETWORK_VERSION_OLDEST` to its own
-(`HALO_PORT_NETWORK_VERSION_PLAYS`): a client joins a host of any of them,
-and says the host's version in its join request when it is older (a host of
-a build before the range takes only its own); a host takes a client of any
-of them, in a game on an MCC map from `HALO_PORT_NETWORK_VERSION_OLDEST_MCC`.
+(`HALO_PORT_NETWORK_VERSION_PLAYS`). For MCC maps the host's minimum is
+`HALO_PORT_NETWORK_VERSION_OLDEST_MCC`.
 A client does not join a host of a version outside it: it shows a message
 box that says which of the two is newer, with both versions ("update the
 game" or "ask the host to update"), and stays in the list of games.
 
-Hosts default to version 45. They set bit 3 of the advertisement flags
-even when advertising 43 or 44 for older browsers. Only to such a host
-does a client send 45 with optional feature bits in the join version word
-(bit 14 for UTF-8 chat, bit 15 for enemy vehicle entry). A plain version
-offers neither. A host checks the version before recording the features
-for that connection. Older hosts still receive their advertised version.
-The message sizes and the MCC minimum of 44 stay the same.
+Version 46 hosts advertise 44 by default in system link and signed
+internet listings. This lets a 44 client find the game and join with a
+plain 44. After opening an internet tunnel the client reads the same
+game advertisement as on system link. Two bits of its flags distinguish
+hosts that can list the same version. They are separate from the signed
+listing's flags.
+
+Version 46 hosts report the map format in a previously reserved byte of
+the signed listing's stamp, regardless of the advertised version. Older
+clients skip that byte. It has no effect on joining or loading the map.
+
+| Host advertisement | Version 46 client's join word |
+| --- | --- |
+| Bit 3 clear | Advertised version with no feature bits |
+| Bit 3 (capabilities) alone, listing 43 to 45 | 45 with bit 14 for UTF-8 chat and bit 15 for enemy vehicle entry |
+| Bit 3 and either bit 4 (preview) or an explicit 46 | 46 with the same features and bit 13 for lobby status |
+
+A 45 client ignores bit 4 and still joins with its 45 features. The host
+checks the version before recording each connection's features. A plain
+join offers none. The pre-join preview is separate. A 46 client asks for
+the roster of an in-progress game only when the host advertises both
+bits. Otherwise the client uses the older preview.
 
 Enemy vehicle entry requires bit 15. While enabled, the host advertises
-45 and refuses machines without the bit. Each round starts by applying
+at least 45 and refuses machines without the bit. Each round starts by applying
 the dedicated server override and removing incompatible machines before
 sending settings. Late joiners are checked against those same settings.
 Disabling the rule restores the configured advertisement for the next game.
 
-A version raised for a change that the version before it still plays with
-(the wire format recorded in `network_format.txt` the same, and nothing
-either side does that the other's game needs to know) keeps
+A version raised for a change compatible with the previous version
+(the messages exchanged with it stay the same and neither side changes
+anything the other's game needs to know) keeps
 `HALO_PORT_NETWORK_VERSION_OLDEST`; a change it cannot play with raises
 `HALO_PORT_NETWORK_VERSION_OLDEST` to the new version. A host advertises
 `HALO_PORT_NETWORK_VERSION_ADVERTISED`, or `network.advertise_version` when
@@ -399,7 +414,7 @@ mode for a Slayer game only, and one it does not know as none. Then version 38
 lets the host's shield effects be `players` (SHIELD EFFECTS' PLAYERS' OWN), a
 value of distributed message 91 that tells each client to draw its own
 settings', not synced. Then version 39 marks a dedicated server's game (a
-host with no player of its own, `halo --server`: "Dedicated servers"
+host with no player of its own, `opence --server`: "Dedicated servers"
 below) with a flag of its LAN advertisement (`HALO_PORT_ADVERTISED_DEDICATED_FLAG`,
 0x04 of the third reserved byte) and of its internet listing (32), which
 the server browser shows. With no new version, each client then tells the
@@ -531,6 +546,40 @@ Chat lines use UTF-8 in their existing 64-byte field starting with version 45.
 The host sets bit 3 in its chat settings when it accepts UTF-8. Until
 then a client sends ASCII. A host sends UTF-8 only to machines that
 offered it on joining. Others receive ASCII for the same channels.
+
+Version 46 adds two messages on reliable streams during pregame. Once
+a second the host sends `_distributed_message_lobby_status` (111) to
+machines that asked for it. It carries the host's clock sample, round
+trips in milliseconds indexed by machine (including NONE for unknown),
+and the co-op extra enemies setting for display. The client echoes the
+sample in `_distributed_message_lobby_reply` (112). The host accepts
+one reply to the current sample on the joined machine's connection.
+Clients discard stale readings after three seconds. Earlier versions
+can still play, without this exchange.
+
+Before joining a game in progress, a 46 client can ask the selected
+host for a page of up to eight players. Both the request
+(`_message_client_preview`, 126) and response (`_message_server_preview`,
+127) are 254-byte datagrams including their headers. The request carries
+the host's advertised nonce, a random challenge and the page's first row.
+The client checks the source, nonce, challenge and requested page before
+using the reply. Looking at a page takes no player slot.
+
+The host lists Red before Blue. The client pages each column separately,
+so the visible Blue players can span two replies. The client asks for
+missing pages first, then refreshes the oldest visible page. A change
+of host, total player count or Red count invalidates the cached rows.
+
+The server offers up to six choices. Every ballot starts with the
+original eight-slot status, including the short scenario names. For a
+ballot with Custom Edition or MCC maps, the host appends six 128-byte
+level names only for machines that requested version 46 lobby data.
+The paths let the menu find the right local thumbnail when maps share
+a scenario name. Older clients still receive only the original status.
+
+A version 46 client can vote on all seven or eight choices from an older
+server. It sends back the original choice index. These ballots carry
+only short scenario names.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the
@@ -700,6 +749,30 @@ domain after it (`chat_link_domain`).
 Builds without the chat drop the three kinds as unknown, so the network
 version is unchanged.
 
+Between rounds the chat goes on (`chat_in_lobby`, `chat_at_carnage_report`).
+The carnage report is still the round's: its players and the kinds above
+serve it, and its lines are drawn over the report (`network_chat_draw_screen`,
+from `render.c`) instead of the HUD. The lobby has no round's players, no
+epochs and no game time: the general path drops every distributed message
+there, so its chat has three kinds of its own, dispatched before that check
+as the map vote's are: `_distributed_message_lobby_chat_up` (108),
+`_down` (109) and `_config` (110), each one entry, sent reliably over the
+sender's connection with a header of no tick or checkpoint (as
+`network_map_vote.c` sends). A line names its sender by their place in the
+network game's list (`struct network_game`'s `players`, the lobby's list),
+which the host checks is one of the sending machine's players, and the host
+sends it on by the same rules as a round's, with the list's teams (a
+vehicle's line reaches the sender's machine alone). The checks of a round's
+line apply (stream, rate, text, OP, mute, settings, word filter); a
+dedicated server's `!switch` gets a notice instead (teams change in a
+round). The host sends its settings to every client in the lobby every 3
+seconds and to a machine as it comes; until they arrive a client refuses
+its own line with "Waiting for host chat settings", so a client never sends
+a line up to a host without the lobby's chat. Builds without the three kinds
+drop them as unknown (they come after every other kind, above
+`NUMBER_OF_DISTRIBUTED_MESSAGES` of those builds): their players neither see
+nor send lines in the lobby, so the network version is unchanged.
+
 Voice chat (`network_voice.c`, the sound in `port/linux/src/voice_audio.c`)
 travels as distributed messages too, but in the lobby as well as in a game:
 `network_voice_handles_message` takes them before the netcode's checks that
@@ -772,7 +845,7 @@ a pregame keep-alive every five seconds from the host
 
 ## Dedicated servers
 
-A dedicated server (`halo --server`: `docs/dedicated_server.md`) is a host
+A dedicated server (`opence --server`: `docs/dedicated_server.md`) is a host
 as any other, with these differences, all on the host's side:
 
 - **No player of its own.** The host machine is in the game as machine 0
@@ -1434,7 +1507,9 @@ each says a line with a link (a client's sent past its own check, for the
 host to refuse), the host turns the text chat off (and on again) as each
 says one more, the host mutes the last player for everyone (as its
 scoreboard does) around a line each, and the last player's machine mutes
-the host's for itself (as a client's scoreboard does) before another,
+the host's for itself (as a client's scoreboard does) before another; then
+each says a line at the carnage report and another two seconds into the
+lobby after it, all of
 which every machine's `debug.txt` records as
 it shows them (the notices as `chat notice:`), and `debug.network_test_score`
 shortens the game, to test the next (`host:<map>:<variant>,<variant>...`
@@ -1480,14 +1555,14 @@ started with, `DISPLAY` or `WAYLAND_DISPLAY`, or `--display`'s: a virtual
 one, Xvfb, rather than a desktop), and compares the two machines' logs:
 
 ```sh
-python tools/net_compare.py --a build/linux/halo --b <other checkout>/build/linux/halo \
+python tools/net_compare.py --a build/linux/opence --b <other checkout>/build/linux/opence \
     --data <folder holding maps/> --maps bloodgulch,beavercreek,hangemhigh --swap
 ```
 
 It needs the retail maps, so it runs on a developer's machine or a
 self-hosted runner, not in the public CI; run it before merging a change to
 a build's compiler, maths or the simulation itself. A build
-is its executable: a build's (`build/linux/halo`) or a release's. Each copy
+is its executable: a build's (`build/linux/opence`) or a release's. Each copy
 gets its own folder (an executable, `config.toml` written in the copy's
 folder, a data root linking the maps, and saves) in `build/net_compare/`,
 removed when every game passes. It prints PASS, FAIL (with the first

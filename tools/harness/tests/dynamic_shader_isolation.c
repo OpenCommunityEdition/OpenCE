@@ -1,4 +1,5 @@
 #include "harness.h"
+#include "platform.inc"
 typedef unsigned long DWORD;
 typedef unsigned int GLuint;
 typedef int BOOL;
@@ -14,6 +15,18 @@ static struct { const char *dump_shaders; } debug_settings;
 static int requests, pp = 1, fail_compile, fail_link, last_lit, last_optional;
 static int gpu_calls, bound, looked_up;
 static int shadow_stage, shadow_mask, fail_shadow, shadow_attempts;
+static int prepare_spot_models, spot_active, fail_combined, attempted_shadow;
+#ifndef HALO_GLES
+static GLuint prepare_array, prepared_vertex, prepared_fragment;
+static int queued, prepared_slots;
+static void queue_shadow_program(GLuint vertex, GLuint fragment, BOOL slots)
+{
+ queued++;
+ prepared_vertex=vertex;
+ prepared_fragment=fragment;
+ prepared_slots=slots;
+}
+#endif
 static int modern_shadows_world_stage(void) { return shadow_stage; }
 static unsigned modern_shadows_model_mask(void) { return shadow_mask; }
 static void modern_shadow_bind(const struct modern_shadow_uniforms *u) { gpu_calls++; }
@@ -38,7 +51,7 @@ static struct program_entry *program_get(GLuint vs, GLuint fs, BOOL optional, BO
  static struct program_entry entries[64];
  CHECK(!pending, "gameplay draw entered loading");
  last_optional = optional;
- if (modern) { shadow_attempts++; if (fail_shadow) return NULL; }
+ if (modern) { shadow_attempts++; if (fail_shadow || (fail_combined && attempted_shadow==5)) return NULL; }
  if (!vs || (fail_link && last_lit && optional)) return NULL;
  CHECK(vs < 64, "bounded lazy variants"); entries[vs].program = vs;
  return &entries[vs];
@@ -53,11 +66,12 @@ static void plasma_occlusion_bind_model(const struct plasma_occlusion_uniforms *
 static void glUniform2f(int location, float a, float b)
 { gpu_calls++; mask0=a; mask1=b; }
 static int environment_active;
-static int modern_spot_model_active(void) { return 0; }
+static int modern_spot_model_active(void) { return spot_active; }
 static int modern_environment_model_active(void) { return environment_active; }
 #include "under_test.inc"
 static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
 {
+ attempted_shadow=key->modern_shadow;
  last_lit = key->per_pixel_lighting != 0;
  CHECK(!key->plasma_model || key->per_pixel_lighting==2, "only feature per-pixel sources need a different key");
  return 1 + key->per_pixel_lighting + key->plasma_model*3;
@@ -89,8 +103,8 @@ int main(int argc, char **argv)
   CHECK(enhanced && key.modern_shadow==3 && key.per_pixel_lighting==2,"verified transparent receiver uses pixel shadows");
   CHECK(translated_lighting==&program.plasma_lighting,"optional shader gets verified normal and position metadata");
   CHECK(!program.lighting.lights,"shadow reception does not register the stock program");
-  CHECK(draw_program_get(&program,FALSE,&key,0) && key.modern_shadow==3 && !key.plasma_model,
-        "a native light casts even when the model uses stock falloff");
+  CHECK(draw_program_get(&program,FALSE,&key,0)==enhanced && key.modern_shadow==3 && key.plasma_model,
+        "native and plasma lights use the same prepared receiver");
   shadow_mask=0;
   CHECK(draw_program_get(&program,FALSE,&key,0)==stock && !key.modern_shadow,"clearing receiver shadows restores the exact stock program");
   CHECK(draw_program_get(&program,FALSE,&key,1) && !key.per_pixel_lighting,"lighting alone preserves established vertex behavior");
@@ -121,7 +135,7 @@ int main(int argc, char **argv)
    enhanced=draw_program_get(&program,FALSE,&key,0);
 #ifndef HALO_GLES
    CHECK(enhanced && key.modern_shadow==3 && key.per_pixel_lighting==lights,"environment shading follows the actual distant or point lighting program");
-   CHECK(!key.plasma_model && !last_optional,"environment does not activate local falloff GPU resources");
+   CHECK(key.plasma_model==(lights==2) && last_optional==(lights==2),"only two-point receivers need slots");
    CHECK(translated_lighting==(lit?&program.lighting:&program.plasma_lighting),"environment uses authoritative verified lighting metadata");
 #else
    CHECK(enhanced==stock && !key.modern_shadow,"GLES excludes environment shadows");
@@ -142,12 +156,58 @@ int main(int argc, char **argv)
   base=gpu_calls; bind_model(&entry, 2);
   CHECK(bound==2 && gpu_calls==base+1, "same program keeps slots while rebinding current occlusion");
   bind_model(&entry, 1); CHECK(mask0==1 && mask1==0,"changed slots upload to the program");
+  base=gpu_calls; bind_model(&entry, 0);
+  CHECK(gpu_calls==base+1 && bound==3 && !mask0 && !mask1,"clearing slots restores native falloff without binding occlusion");
 #else
   bind_model(&entry, 2);
   CHECK(!gpu_calls && !looked_up && !bound && !mask0 && !mask1, "Android excludes all optional GPU setup even with a selected mask");
 #endif
   base=gpu_calls; bind_model(&entry, 0);
-  CHECK(gpu_calls==base, "disable skips even a previously enhanced program's GPU setup");
+  CHECK(gpu_calls==base, "a second draw with empty slots needs no update");
+  return 0;
+ }
+ if (!strcmp(argv[1], "combined"))
+ {
+#ifndef HALO_GLES
+  prepare_array=prepare_spot_models=1;
+  prepare_shadow_models(&program,key);
+  CHECK(queued==1 && prepared_slots && attempted_shadow==5,"prepare one receiver for both falloffs");
+  CHECK(draw_program_get(&program,FALSE,&key,0) && !key.modern_shadow,"empty slots retain stock lighting");
+  shadow_mask=1;
+  enhanced=draw_program_get(&program,FALSE,&key,0);
+  CHECK(enhanced && key.modern_shadow==5 && key.plasma_model,"inactive slots use the prepared receiver");
+  CHECK(enhanced->program==prepared_vertex && fragment_shader_get(&key)==prepared_fragment,
+   "the first draw reuses both prepared stages");
+  spot_active=1;
+  CHECK(draw_program_get(&program,FALSE,&key,1)==enhanced && key.modern_shadow==5 && key.plasma_model,
+   "active projectors retain plasma falloff");
+  fail_combined=1;
+  CHECK(draw_program_get(&program,FALSE,&key,0) && key.modern_shadow==3,
+   "a rejected combined receiver keeps ordinary model shadows");
+  base=shadow_attempts;
+  spot_active=0;
+  CHECK(draw_program_get(&program,FALSE,&key,1) && key.modern_shadow==3 && shadow_attempts==base+1,
+   "the rejected variant is not tried again");
+  program.modern_shadow_failed=program.plasma_shadow_failed=0;
+  fail_combined=prepare_spot_models=0;
+  CHECK(draw_program_get(&program,FALSE,&key,0) && key.modern_shadow==3,"no projectors prepared");
+  spot_active=1;
+  CHECK(draw_program_get(&program,FALSE,&key,0) && key.modern_shadow==5,"projectors enabled after load");
+  fail_link=1;
+  CHECK(draw_program_get(&program,FALSE,&key,0) && key.modern_shadow==5 && !key.plasma_model,
+   "rejecting the extra samplers preserves native projector shadows");
+  base=shadow_attempts;
+  CHECK(draw_program_get(&program,FALSE,&key,0) && shadow_attempts==base+1 && !key.plasma_model,
+   "the rejected slot program is not retried on each draw");
+  CHECK(draw_program_get(&program,FALSE,&key,1) && !key.modern_shadow && !key.plasma_model,
+   "a selected light never silently takes the native shadow program");
+#else
+  stock=draw_program_get(&program,FALSE,&key,0);
+  spot_active=shadow_mask=1;
+  enhanced=draw_program_get(&program,FALSE,&key,1);
+  CHECK(stock && enhanced==stock && !key.modern_shadow && !key.plasma_model && !shadow_attempts,
+   "GLES keeps the stock program when both projectors and model shadows are active");
+#endif
   return 0;
  }
  if (!strcmp(argv[1], "shadows"))

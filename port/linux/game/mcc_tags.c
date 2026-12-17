@@ -100,9 +100,31 @@ static int mcc_hud(struct mcc_runtime *r, uint32_t group, unsigned char *p)
     return TRUE;
 }
 
+/* An effect's flags (cache_file_formats.c's effect_flags_convert says the
+ * same of Custom Edition maps): MCC's, as Halo PC's, are deleted when
+ * inactive, required for gameplay and must be deterministic, where this
+ * build's second is must be deterministic. Either of MCC's last two becomes
+ * it, so that a dedicated server, which has no players of its own to see an
+ * effect, still makes what such an effect makes (a bounce pad's push); the
+ * first is kept and the rest cleared. Returns whether it was made so. */
+#define MCC_EFFECT_DELETED_WHEN_INACTIVE_FLAG 0x1u
+#define MCC_EFFECT_REQUIRED_FOR_GAMEPLAY_FLAG 0x2u
+#define MCC_EFFECT_MUST_BE_DETERMINISTIC_FLAG 0x4u
+#define EFFECT_MUST_BE_DETERMINISTIC_FLAG 0x2u
+
+static int mcc_effect_flags(unsigned char *effect)
+{
+    uint32_t flags = mcc_word(effect);
+    uint32_t converted = flags & MCC_EFFECT_DELETED_WHEN_INACTIVE_FLAG;
+    if (flags & (MCC_EFFECT_REQUIRED_FOR_GAMEPLAY_FLAG | MCC_EFFECT_MUST_BE_DETERMINISTIC_FLAG))
+        converted |= EFFECT_MUST_BE_DETERMINISTIC_FLAG;
+    memcpy(effect, &converted, 4);
+    return (converted & EFFECT_MUST_BE_DETERMINISTIC_FLAG) && !(flags & EFFECT_MUST_BE_DETERMINISTIC_FLAG);
+}
+
 int mcc_tags_prepare(struct mcc_runtime *r)
 {
-    uint32_t i;
+    uint32_t i, deterministic = 0;
     for (i = 0; i < r->report.tag_count; ++i) {
         unsigned char *entry = r->tag_index + i * 32;
         uint32_t group = mcc_word(entry), address = mcc_word(entry + 20), size = 0;
@@ -125,6 +147,7 @@ int mcc_tags_prepare(struct mcc_runtime *r)
         case 'DeLa': size = 0x60; break;
         case 'scnr': size = 0x5B0; break;
         case 'jpt!': size = 0x2A0; break;
+        case 'effe': size = 4; break;
         default: break;
         }
         if (shader >= 0) size = group == 'scex' ? 0x78 : 0x28;
@@ -146,6 +169,7 @@ int mcc_tags_prepare(struct mcc_runtime *r)
                 }
             }
         }
+        if (group == 'effe') deterministic += mcc_effect_flags(p);
         if (group == 'scnr' && (!mcc_scenario_recordings(r, p) || !mcc_scenario_cameras(r, p))) return FALSE;
         if (group == 'scex') {
             uint32_t flags = mcc_word(p + 0x6C), new_group = 'schi';
@@ -186,6 +210,9 @@ int mcc_tags_prepare(struct mcc_runtime *r)
              * confirmation actions, scripts and their navigation flags. */
         }
         if (!mcc_hud(r, group, p)) return FALSE;
+    }
+    if (deterministic) {
+        error(_error_silent, "mcc: %lu effects MCC marks deterministic were marked so for this build", (unsigned long)deterministic);
     }
     return TRUE;
 }

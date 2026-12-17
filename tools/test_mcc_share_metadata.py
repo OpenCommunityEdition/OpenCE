@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 import pytest
-from mcc_test_support import png
+from mcc_test_support import chunk, png
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "port/linux/src"
@@ -164,6 +164,14 @@ def test_only_referenced_files(metadata_tool, tmp_path, campaign):
     assert validate(metadata_tool, tmp_path, entries, campaign) == (1, [1] * len(entries))
     for addition in [(1, 2, "arbitrary.json"), (2, 3, "assets/unrelated.png"), (1, 2, "../outside.json")]:
         assert validate(metadata_tool, tmp_path, [*entries, addition], campaign)[0] == 0
+
+
+def test_indexed_previews_stay_local(metadata_tool, tmp_path):
+    package(tmp_path)
+    data, _ = png(channels=1, extra=chunk(b"PLTE", bytes(768)))
+    (tmp_path / "assets/first.png").write_bytes(data)
+    ok, entries = plan(metadata_tool, tmp_path)
+    assert ok and (2, 0, "assets/first.png") in entries
 
 
 def test_required_metadata_and_optional_picture(metadata_tool, tmp_path):

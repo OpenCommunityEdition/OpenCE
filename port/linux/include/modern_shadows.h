@@ -28,7 +28,7 @@ void modern_spot_publish(int slot, const float frame[16], const float origin[3],
 void modern_spot_camera(const float camera[16], const float projection[16]);
 void modern_spot_bsp(void);
 struct xgpu_text;
-void modern_spot_emit(struct xgpu_text *text);
+void modern_spot_emit(struct xgpu_text *text, int early_coverage);
 int modern_shadows_sun_casters(void);
 enum { SUN_TILE_NEAR = 1, SUN_TILE_FAR = 2, SUN_TILE_DETAIL = 4, SUN_TILES_CACHED = 8 };
 /* The filter border is part of the projection and its world-space texel grid. */
@@ -119,7 +119,7 @@ struct modern_shadow_uniforms
     int sun_frame, sun_color_radius, sun_untinted_strength, sun_soft, sun_detail, sun_region, sun_eye, sun_close, sun_contact;
     int environment_frames, environment_radius, environment_mask, environment_filter;
 };
-void modern_shadow_emit(struct xgpu_text *text, int beam_only);
+void modern_shadow_emit(struct xgpu_text *text, int receiver, int probe_filter, int early_coverage);
 void modern_shadow_uniforms_initialize(unsigned long program, struct modern_shadow_uniforms *uniforms);
 void modern_shadow_bind(struct modern_shadow_uniforms *uniforms);
 

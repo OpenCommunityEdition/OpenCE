@@ -33,7 +33,8 @@ struct rasterizer_dynamic_screen_geometry_parameters {
  struct bitmap_data *map[3];struct {real i,j;}map_texture_scale[3],map_scale[3];int framebuffer_blend_function;
 };
 static int enabled=1,keyboard=1,style_choice=7,fail,backgrounds,labels,quads;
-static short observed_port;
+static short observed_port,observed_slot;
+static int modern_bumpers,legacy_bitmap;
 static char const *menus="pc";
 static struct bitmap_data bitmap;
 static long current_font=20;
@@ -46,7 +47,8 @@ static struct dynamic_screen_vertex drawn[4];
 int config_boolean(char const *n){assert(!strcmp(n,"display.menu_button_glyphs"));return enabled;}
 char const *config_string(char const *n){assert(!strcmp(n,"display.menus"));return menus;}
 static int keyboard_prompt_enabled(short p){observed_port=p;return keyboard;}
-static int controller_menu_button_style(short p){observed_port=p;return style_choice;}
+static int controller_button_style_for_port(short p){observed_port=p;return style_choice;}
+static int controller_menu_button_style(short p){observed_port=p;return style_choice<4?2:style_choice;}
 static long tag_loaded(long tag,char const *name){assert(!strcmp(name,"ui\\small_ui"));return fail==1?NONE:9;}
 static long draw_string_get_font(void){return current_font;}
 static void draw_string_get_color(real_argb_color *c){*c=current_color;}
@@ -69,11 +71,13 @@ static void rasterizer_unicode_string_ink_bounds(rectangle2d const *r,wchar_t co
  ink->x0=2.5f;ink->x1=2.5f+(real)wcslen(s)*6;ink->y0=r->y0+4;ink->y1=r->y0+14;
  if(fail==3)ink->x1=ink->x0;}
 static int keyboard_glyph_background(int s,real x,real y,real w,real h,pixel32 color){
- assert(!s&&(color==0x802896ffUL||color==0x7f2896ffUL));bx=x;by=y;bw=w;bh=h;backgrounds++;return fail!=2;}
+ assert(!s&&(color==0x802896ffUL||color==0x7f2896ffUL||color==0xff2896ffUL));bx=x;by=y;bw=w;bh=h;backgrounds++;return fail!=2;}
 static short draw_unicode_string_capital_middle(rectangle2d const *r,wchar_t const *s){return 100;}
-struct bitmap_data *hud_hires_button_bitmap(short s,short slot){assert(s<3&&slot>=0&&slot<4);return fail?NULL:&bitmap;}
+struct bitmap_data *hud_hires_button_bitmap(short s,short slot){assert(s<3&&slot>=0&&slot<6);observed_slot=slot;legacy_bitmap=1;return fail?NULL:&bitmap;}
 static struct bitmap_data *controller_glyph_bitmap(short s,short slot,real_rectangle2d *uv){
- assert(s>=3&&s<=10&&slot>=0&&slot<4);uv->x0=uv->y0=.25f;uv->x1=.75f;uv->y1=.875f;return fail?NULL:&bitmap;}
+ assert(s>=0&&s<=10&&slot>=0&&slot<8);
+ if(s<3){assert(slot==4||slot==5);if(!modern_bumpers)return NULL;}
+ observed_slot=slot;legacy_bitmap=0;uv->x0=uv->y0=.25f;uv->x1=.75f;uv->y1=.875f;return fail?NULL:&bitmap;}
 static void rasterizer_psuedo_dynamic_screen_quad_draw(struct rasterizer_dynamic_screen_geometry_parameters *p,
  struct dynamic_screen_vertex *v){assert(p->map[0]==&bitmap&&!p->framebuffer_blend_function);memcpy(drawn,v,sizeof(drawn));quads++;}
 """ + (ROOT/'port/linux/game/hud_button_layout.h').read_text() + source + r"""
@@ -108,6 +112,9 @@ int main(void){
  assert(menu_button_glyph_draw(1,0,&box,&clip,0x80ffffff));restored();
  assert(ts==.85f&&bw>23.29f&&bw<23.31f);
  assert(tx+2.5f*ts>=bx+3.99f&&tx+20.5f*ts<=bx+bw-3.99f);
+ box.x1=114;box.y1=98;
+ assert(menu_button_glyph_draw(3,0,&box,&clip,0x80ffffff));restored();
+ assert(!wcscmp(last_text,L"Tab")&&by==80&&bh==18&&ty+4*ts>=by&&ty+14*ts<=by+bh);
  box.x1=120;
  box.y1=106;clip.x0=105;before=backgrounds;assert(!menu_button_glyph_draw(0,0,&box,&clip,0x80ffffff));assert(backgrounds==before);
  clip.x0=0;fail=1;assert(!menu_button_glyph_draw(1,0,&box,&clip,0x80ffffff));restored();
@@ -119,6 +126,19 @@ int main(void){
   style_choice=s;assert(menu_button_glyph_draw(b,3,&box,&clip,0x80ffffff));assert(observed_port==3);
   assert(drawn[0].position.x>=100&&drawn[2].position.x<=120&&drawn[0].position.y>=80&&drawn[2].position.y<=106);
   assert(drawn[0].color==0x80ffffff&&drawn[2].texture_coordinates.x<=1&&drawn[2].texture_coordinates.y<=1);
+ }
+ for(b=0;b<4;b++){
+  static const short slots[]={5,4,6,7};
+  rectangle2d tab={100,80,124,96};
+  keyboard=1;menu_button_glyph_tab(b>=2,b&1,3,&tab);restored();
+  assert(last_text[0]==L"QEZC"[b]&&!last_text[1]&&bx+bw/2==112&&by+bh/2==88);
+  keyboard=0;
+  for(s=0;s<11;s++)for(modern_bumpers=0;modern_bumpers<2;modern_bumpers++){
+   style_choice=s;before=quads;menu_button_glyph_tab(b>=2,b&1,3,&tab);
+   assert(quads==before+1&&observed_port==3&&observed_slot==slots[b]);
+   assert(legacy_bitmap==(s<3&&b<2&&!modern_bumpers));
+   assert(drawn[0].position.x+drawn[2].position.x==224&&drawn[0].position.y+drawn[2].position.y==176);
+  }
  }
  fail=1;before=quads;assert(!menu_button_glyph_draw(0,0,&box,0,0));assert(quads==before);
  fail=0;box.x1=355;box.y1=110;

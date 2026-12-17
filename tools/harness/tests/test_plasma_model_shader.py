@@ -26,6 +26,12 @@ def shader_source(platform):
     for path in sources:
         code += re.sub(r'^#include.*$', '', read(path), flags=re.M)
     code += function(read('port/linux/src/nv2a_psh.c'), 'model_lighting')
+    if platform == 'desktop':
+        code += '\n' + read('port/linux/src/modern_sun_shader.inl')
+        shadows = read('port/linux/src/modern_shadows_gl.c')
+        code += function(shadows, 'emit_blocker_search') + function(shadows, 'modern_shadow_emit')
+        spots = read('port/linux/src/modern_spots_gl.inl')
+        code += spots[:spots.index('void modern_spot_emit(')] + function(spots, 'modern_spot_emit')
     words = [int(v, 16) for v in re.findall(r'0x[0-9A-Fa-f]+',
         re.sub(r'/\*.*?\*/', '', read('source/rasterizer/xbox/rasterizer_xbox_vertex_shaders_data.inc'), flags=re.S))]
     programs = []

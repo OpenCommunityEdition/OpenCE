@@ -175,7 +175,7 @@ int server_master_keygen(void)
 		posix_random_bytes(seed, sizeof(seed));
 		p2p_hex(seed, SERVER_MASTER_SEED_SIZE, hex);
 		snprintf(text, sizeof(text),
-			"# The publisher key of this server's operator for the OpenCE master servers (halo --server\n"
+			"# The publisher key of this server's operator for the OpenCE master servers (--server\n"
 			"# --keygen). Keep it secret: whoever has it publishes as you. Its public key is in the\n"
 			"# application you make to a master.\n%s\n", hex);
 		memset(hex, 0, sizeof(hex));
@@ -209,7 +209,7 @@ int server_master_sign_text(const char *text)
 
 	if (!publisher_sign(text, (int)strlen(text), signature))
 	{
-		fprintf(stderr, "there is no publisher key (halo --server --keygen makes one)\n");
+		fprintf(stderr, "there is no publisher key (--server --keygen makes one)\n");
 		return 0;
 	}
 	p2p_hex(signature, P2P_SIGNATURE_SIZE, hex);
@@ -729,7 +729,7 @@ static void master_start(int quiet)
 	}
 	if (!master.has_key)
 	{
-		server_log(_server_log_warning, "master", "no publisher key (halo --server --keygen makes one, "
+		server_log(_server_log_warning, "master", "no publisher key (--server --keygen makes one, "
 			"HALO_SERVER_PUBLISHER_KEY holds one): not published to the %d master server%s", master.master_count,
 			master.master_count == 1 ? "" : "s");
 		return;

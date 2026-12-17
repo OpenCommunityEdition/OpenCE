@@ -172,6 +172,8 @@ def test_version_json_names_the_build_and_its_files(tmp_path, monkeypatch):
     assert written["files"] == ["halo.js", "icons/icon.png"]
     limits = (ROOT / "port/linux/include/halo_port_limits.h").read_text()
     assert written["network_version"] == int(re.search(r"HALO_PORT_NETWORK_VERSION (\d+)", limits).group(1))
+    assert written["network_version_min"] == max(int(re.search(rf"HALO_PORT_NETWORK_VERSION_{name} (\d+)", limits).group(1))
+                                                 for name in ("OLDEST", "OLDEST_MCC"))
     monkeypatch.setenv("HALO_BUILD_VERSION", "1.0.9a")
     hotfix = stamp_version.stamp(site / "version.json", [site / "halo.js", site / "icons" / "icon.png",
                                                          site / ".nojekyll"], "release")

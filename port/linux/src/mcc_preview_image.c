@@ -5,6 +5,7 @@
 #include "mcc_menu_metadata.h"
 #include "png_decode.h"
 #include "posix.h"
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -44,30 +45,44 @@ int mcc_preview_fit(unsigned width, unsigned height, int box_width, int box_heig
     return 1;
 }
 
-/* Only explicitly listed mission/map JSON can supply images. The actual map
- * resolution supplies the root, so a local override never borrows Steam art. */
-int mcc_preview_image_load(const char *level, int campaign, struct mcc_preview_image *image)
+static int read_preview(const char *root, const char *path, int folder, unsigned char *bytes, struct mcc_preview_image *image)
+{
+    const char *prefix = "assets/";
+    int length;
+
+    /* (steam_workshop_read_map normalizes both path separators to '/') */
+    if (folder) {
+        unsigned i;
+        for (i = 0; prefix[i]; i++)
+            if (tolower((unsigned char)path[i]) != prefix[i]) return 0;
+    }
+    length = posix_mcc_preview_read(root,path,bytes,MCC_PREVIEW_FILE_LIMIT);
+    return length > 0 && mcc_preview_png(bytes,(unsigned)length,image);
+}
+
+/* resolve the package from the map so a local override never borrows Steam artwork */
+int mcc_preview_image_load(const char *level, int campaign, int folder, struct mcc_preview_image *image)
 {
     char root[1024];
     struct mcc_menu_metadata *metadata;
     const struct steam_workshop_map_text *selected;
     const char *name;
     unsigned char *bytes = NULL;
-    int length, valid = 0;
+    int valid = 0;
     memset(image,0,sizeof(*image));
     if (!mcc_manifest_package_root(level,root) || !(name = strrchr(level,'\\'))) return 0;
     name++;
     metadata = malloc(sizeof(*metadata));
     if (!metadata) return 0;
-    if (!mcc_menu_metadata_load(root,campaign,metadata) || !(selected=mcc_menu_metadata_find(metadata,name))) goto done;
+    if (!mcc_menu_metadata_load(root,campaign,metadata) || !metadata->count) goto done;
+    /* (use the package's first listed map, independent of the browser's sort order) */
+    if (folder) name = metadata->maps[0].name;
+    selected = mcc_menu_metadata_find(metadata,name);
+    if (!selected) goto done;
     bytes = malloc(MCC_PREVIEW_FILE_LIMIT);
     if (!bytes) goto done;
-    length = posix_mcc_preview_read(root,selected->large,bytes,MCC_PREVIEW_FILE_LIMIT);
-    valid = mcc_preview_png(bytes,(unsigned)length,image);
-    if (!valid) {
-        length = posix_mcc_preview_read(root,selected->thumbnail,bytes,MCC_PREVIEW_FILE_LIMIT);
-        valid = mcc_preview_png(bytes,(unsigned)length,image);
-    }
+    valid = read_preview(root,selected->large,folder,bytes,image) ||
+        read_preview(root,selected->thumbnail,folder,bytes,image);
 done:
     free(bytes); free(metadata); return valid;
 }

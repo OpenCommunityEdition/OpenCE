@@ -47,6 +47,9 @@ static short name_bottom;
 #define rasterizer_text_set_scale(a,b,c) ((void)0)
 #define rasterizer_draw_unicode_string(bounds,a,b,c,name) (name_bottom=(bounds)->y1)
 #define network_voice_machine_speaking(index) FALSE
+/* (Headhunter's skulls carried after a name: none here) */
+#define headhunter_player_skulls(index) 0
+#define headhunter_name_with_skulls(skulls, name, size) ((void)(skulls), (void)(name), (void)(size))
 #define draw_unicode_string_compute_bounds(bounds,name,text,cursor) (*(text)=*(bounds))
 #define draw_unicode_string_capital_middle(bounds,name) 0
 #define network_voice_draw_icon(icon,a,b) ((void)0)

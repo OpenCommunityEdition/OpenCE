@@ -571,7 +571,7 @@ static int take_list(const char *body, unsigned long size, const unsigned char *
 		int entry = server_json_element(&document, servers, index);
 		char listing_text[600];
 		unsigned char listing[MAXIMUM_LISTING];
-		char publisher[64] = "", region[32] = "";
+		char publisher[64] = "", region[32] = "", server_id[17];
 		double version = 0;
 		int listing_size, character, dedicated;
 
@@ -606,8 +606,13 @@ static int take_list(const char *body, unsigned long size, const unsigned char *
 				region[character] = '?';
 		}
 		region[P2P_LISTING_REGION_SIZE] = 0;
+		if (!server_json_get_string(&document, server_json_member(&document, entry, "id"), server_id,
+			sizeof(server_id)) || strspn(server_id, "0123456789abcdef") != 16)
+		{
+			server_id[0] = 0;
+		}
 		taken += p2p_lobby_take_master_listing(listing, listing_size, publisher, region, (int)version, dedicated,
-			master_key_id);
+			master_key_id, server_id);
 	}
 	server_json_document_free(&document);
 	return taken;

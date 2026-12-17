@@ -1,7 +1,7 @@
 /* game_modes.h: OpenCE's gametypes (port/linux/game/game_modes.c)
 
-SWAT, Infection and Gun Game are modes of Slayer, and Hardcore is a set of
-rules over any game engine's: a gametype's PC options (game_engine.h's struct
+SWAT, Infection and Gun Game are modes of Slayer, Headhunter one of King of
+the Hill, and Hardcore is a set of rules over any game engine's: a gametype's PC options (game_engine.h's struct
 game_variant_options, from mode on) say which, so a saved gametype, the
 network game and the game all carry them. The built-in ones are written with
 the Xbox's default gametypes (playlist_profile.c), after them, and the
@@ -39,7 +39,7 @@ mode's own set to their defaults where none were given */
 void game_modes_options_sanitize(struct game_variant_options *options);
 /* the mode a gametype plays: its options' if its game engine and teams
 allow it (SWAT and Infection on teams, Gun Game free for all, all of them
-Slayer), else none */
+Slayer; Headhunter King), else none */
 short game_modes_variant_mode(struct game_variant const *variant, struct game_variant_options const *options);
 /* the name the menus show for its kind of game ("INFECTION", "HARDCORE
 CTF"), NULL for a game engine's own ("SLAYER") */
@@ -52,8 +52,8 @@ and GAME_MODES_KIND_HARDCORE */
 byte game_modes_kind(struct game_variant const *variant, struct game_variant_options const *options);
 /* the name of a game engine's game of that kind, in full or abbreviated
 ("HC CTF": the server browser's column), NULL for the game engine's own
-(another machine's kind: a mode of any game engine but Slayer, or one this
-build does not know, is none) */
+(another machine's kind: a mode of another game engine than its own, or one
+this build does not know, is none) */
 wchar_t const *game_modes_kind_name(long game_engine_index, byte kind, boolean abbreviated);
 /* whether a gametype is one of OpenCE's (a mode, or Hardcore) */
 boolean game_modes_variant_is_opence(struct game_variant const *variant, struct game_variant_options const *options);
@@ -65,8 +65,8 @@ short game_modes_mode(void);
 /* whether it plays by Hardcore's rules */
 boolean game_modes_hardcore(void);
 /* the game engine a mode plays with: Infection's and Gun Game's are
-Slayer's with their own rules; SWAT's variant has no shields
-(game_engine_initialize) */
+Slayer's with their own rules, Headhunter's King's; SWAT's variant has no
+shields (game_engine_initialize) */
 struct game_engine *game_modes_engine(struct game_engine *engine);
 /* a player's spawn, after its starting equipment (game_engine_postspawn_player_update) */
 void game_modes_postspawn(long player_index);

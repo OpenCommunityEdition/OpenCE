@@ -14,7 +14,7 @@ def test_material_preparation_gates(tmp_path, gles):
     if not compiler:
         pytest.skip('clang required')
     source = (ROOT/'port/linux/game/material_prepare.c').read_text()
-    state = source[source.index('#ifndef HALO_GLES'):source.index('/* Native draw-packet')]
+    state = source[source.index('#ifndef HALO_GLES'):source.index('static unsigned transparent_model_materials')]
     functions = source[source.index('int material_prepare_skip_shader'):source.index('void material_prepare_map')]
     code = r'''
 #include <assert.h>

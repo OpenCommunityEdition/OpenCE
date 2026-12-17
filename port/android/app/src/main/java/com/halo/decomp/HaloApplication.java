@@ -25,7 +25,7 @@ public class HaloApplication extends Application {
             // in SDLActivity's order (HaloActivity.getLibraries); it
             // finds them loaded
             System.loadLibrary("SDL3");
-            System.loadLibrary("main");
+            System.loadLibrary("opence");
         } catch (UnsatisfiedLinkError e) {
             // SDLActivity reports it
         }

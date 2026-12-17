@@ -20,6 +20,8 @@ static Uint64 SDL_GetTicks(void) { return clock_ms; }
 static void glDeleteTextures(int count, const GLuint *texture) { }
 static void hud_hires_upscale_release(unsigned int texture) { (void)texture; }
 static void xgpu_gl_state_invalidate(void) { }
+static int decode_disposals;
+static void xgpu_mcc_decode_dispose(void) { decode_disposals++; }
 /* the high-res HUD's settings never change here */
 static unsigned long hud_hires_settings_changed(void) { return 0; }
 static int hud_hires_bitmap_affected(unsigned long address, long width, long height, unsigned long changed)
@@ -68,6 +70,7 @@ static double play(int rate, double seen_until, double seconds)
 
 		clock_ms = (Uint64)frame * 1000 / rate;
 		xgpu_texture_cache_begin_frame();
+		CHECK(decode_disposals == frame + 1, "MCC upload memory should expire even without a sweep");
 		CHECK(find(ALWAYS, BUCKET_ALWAYS), "the texture drawn every frame was dropped at %.1f s", clock_ms / 1000.0);
 		find(ALWAYS, BUCKET_ALWAYS)->last_used_frame = texture_frame;
 		sometimes = find(SOMETIMES, BUCKET_SOMETIMES);

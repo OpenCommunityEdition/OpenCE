@@ -59,6 +59,7 @@ static const char spot_shader[] =
 "#endif\n"
 "weight=0.;if(clip.w<=0.||q.z<=0.||q.z>=1.||dot(q.xy,q.xy)>=1.)return 0.;\n"
 "weight=(1.-smoothstep(.3,1.,length(q.xy)))*(1.-smoothstep(.25,1.,distance(p,spot_origins[i].xyz)/spot_colors[i].w));\n"
+"%s"
 "float emitter=i==2?.012:clamp(sqrt(max(spot_origins[i].w,0.)/3.141593),.025,.25);\n"
 "float projection=.5*length(transpose(spot_frames[i])[0].xyz);\n"
 "vec2 projected=vec2(emitter*projection*(1./.005-1./max(spot_colors[i].w,.005)));\n"
@@ -87,7 +88,10 @@ static const char spot_shader[] =
 "return sqrt(max(vec3(.30),1.-removed));}\n"
 "float beam_visibility(vec3 p){float w;return 1.-spot_blocked(2,vec4(0),p,vec3(0),false,w);}\n";
 
-void modern_spot_emit(struct xgpu_text *text) { xgpu_text_append(text,"%s",spot_shader); }
+void modern_spot_emit(struct xgpu_text *text, int early_coverage)
+{
+    xgpu_text_append(text,spot_shader,early_coverage ? "if(!model_covered)return 0.;\n" : "");
+}
 int modern_spot_mask(void) { return spots.mask; }
 
 static void spot_depth_resources(int size, int layers)
@@ -260,6 +264,7 @@ static void spot_locations(GLuint program, struct modern_shadow_uniforms *u)
 
 static void spot_bind(struct modern_shadow_uniforms *u)
 {
+    float v[4];
     if (u->spot_frames < 0) return;
     /* The two stock point-light bindings can change between models.
        Projector transforms, viewport and maps belong to this render window. */
@@ -269,10 +274,14 @@ static void spot_bind(struct modern_shadow_uniforms *u)
         if (u->last_flash_slots!=mask) glUniform1i(u->spot_flash_slots,mask);
         u->last_flash_slots=mask;
     }
-    glBindTextures(13,1,&spots.depth); glBindSampler(13,0);
     if (u->spot_window==spot_window) return;
     u->spot_window=spot_window;
-    float v[4];
+    /* A model can reuse the same receiver in a view with no projectors.
+       Clear the previous mask before skipping the array and transforms. */
+    glUniform1i(u->spot_mask,spots.mask);
+    if (!spots.mask) return;
+    /* Unit 13 is reserved for the projector array throughout the view. */
+    glBindTextures(13,1,&spots.depth); glBindSampler(13,0);
     for (int i=0;i<4;i++) v[i]=(float)environment.viewport[i];
     v[0]+=environment.pixel_center[0]; v[1]+=environment.pixel_center[1];
     glUniform4fv(u->spot_crops,2,&spots.crops[0][0]);
@@ -282,7 +291,6 @@ static void spot_bind(struct modern_shadow_uniforms *u)
     glUniformMatrix4fv(u->spot_camera,1,GL_FALSE,spots.camera);
     glUniformMatrix4fv(u->spot_projection,1,GL_FALSE,spots.projection);
     glUniform4fv(u->spot_viewport,1,v);
-    glUniform1i(u->spot_mask,spots.mask);
     glUniform1i(u->spot_reversed,xgpu_reversed_depth);
     glUniform1i(u->spot_soft,spots.soft);
 }
@@ -293,7 +301,8 @@ static int spot_receiver_prepare(void)
     if (!spots.receiver)
     {
         char frag[sizeof(spot_shader)+sizeof(shadow_filter)+sizeof(scene_receiver)+512];
-        strcpy(frag,"#version 330 core\n"); strcat(frag,scene_receiver); strcat(frag,shadow_filter); strcat(frag,spot_shader);
+        int prefix = snprintf(frag,sizeof(frag),"#version 330 core\n%s%s",scene_receiver,shadow_filter);
+        snprintf(frag+prefix,sizeof(frag)-prefix,spot_shader,"");
         strcat(frag,"uniform sampler2D scene;out vec4 color;void main(){float d=texelFetch(scene,ivec2(gl_FragCoord.xy),0).r;"
             "vec3 n; vec3 p=scene_position(scene,d,spot_camera,spot_projection,spot_viewport,spot_reversed,n);color=vec4(fixture_visibility(p,n,true),1);}");
         spots.receiver=environment_program("#version 330 core\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}",frag);

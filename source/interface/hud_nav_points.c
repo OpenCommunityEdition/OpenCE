@@ -225,7 +225,9 @@ static struct hud_nav_point_player_datum *nav_point_data;
 
 /* ---------- private code */
 
-short find_nav_point(
+/* port: find_nav_point's search, with no error for a nav point the map's
+HUD does not have (Headhunter's skull on the hills: port/linux/game/headhunter.c) */
+short hud_nav_point_index(
 	char const *name)
 {
 	short nav_index = NONE;
@@ -246,6 +248,15 @@ short find_nav_point(
 			}
 		}
 	}
+
+	return nav_index;
+}
+
+short find_nav_point(
+	char const *name)
+{
+	/* port: its search is hud_nav_point_index's */
+	short nav_index = hud_nav_point_index(name);
 
 	if (nav_index==NONE)
 	{
@@ -678,15 +689,46 @@ short hud_get_nav_point_render_type(
 	return render_type;
 }
 
-void custom_render_nav_point(
+/* port: a named arrow can lack a sprite for just one view. Use the
+fallback's sprite, bounds and style together for that view only. */
+static struct hud_waypoint_arrow const *hud_nav_point_arrow(
+	short nav_index,
+	short waypoint_type,
+	char const *fallback_name,
+	struct bitmap_data const **bitmap,
+	real_rectangle2d const **clip)
+{
+	long bitmap_index = hud_globals->waypoint.arrow_bitmap.index;
+
+	while (nav_index >= 0 && nav_index < hud_globals->waypoint.arrows.count)
+	{
+		struct hud_waypoint_arrow const *arrow = TAG_BLOCK_GET_ELEMENT(
+			&hud_globals->waypoint.arrows, nav_index, struct hud_waypoint_arrow);
+
+		*bitmap = NULL;
+		hud_retrieve_bitmap_and_bounding_rect(bitmap_index, arrow->sequence_indices[waypoint_type], 0, bitmap, clip);
+		if (*bitmap && *clip)
+			return arrow;
+		if (!fallback_name)
+			break;
+		nav_index = hud_nav_point_index(fallback_name);
+		fallback_name = NULL;
+	}
+	return NULL;
+}
+
+/* port: projection can turn an on-screen marker into an edge arrow.
+Choose the sprite after that decision, separately for each view. */
+void hud_render_nav_point(
 	short local_player_index,
 	real_point3d const *position_pointer,
 	short nav_index,
-	short waypoint_type)
+	short waypoint_type,
+	boolean in_view_only,
+	char const *fallback_name)
 {
 	long return_eip = get_return_eip();
 	long stack_buffer[STACK_BUFFER_LENGTH];
-	struct hud_waypoint_arrow *arrow;
 	real_point3d position;
 	real distance;
 	real scale;
@@ -694,8 +736,10 @@ void custom_render_nav_point(
 	real a, b, ab, bx, ay;
 	real theta;
 
+	/* port: a HUD may have neither the requested arrow nor its fallback */
+	if (!hud_globals || nav_index == NONE || !VALID_INDEX(waypoint_type, NUMBER_OF_WAYPOINT_TYPES))
+		return;
 	memset(stack_buffer, 0x62, sizeof(stack_buffer));
-	arrow = TAG_BLOCK_GET_ELEMENT(&hud_globals->waypoint.arrows, nav_index, struct hud_waypoint_arrow);
 	position = *position_pointer;
 
 	{
@@ -741,28 +785,29 @@ void custom_render_nav_point(
 		screen_position.x *= factor;
 		screen_position.y *= factor;
 		waypoint_type = _waypoint_off_screen;
-
-		if (!TEST_FLAG(arrow->flags, _hud_waypoint_dont_rotate_offscreen_bit))
-		{
-			theta = -arctangent(screen_position.x, screen_position.y);
-		}
 	}
 
-	screen_position.x += (render.camera.viewport_bounds.x1 - render.camera.viewport_bounds.x0) / 2;
-	screen_position.y += (render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0) / 2;
 	match_assert("c:\\halo\\SOURCE\\interface\\hud_nav_points.c", 615, waypoint_type!=NONE);
+	/* port: in-view goals have no edge arrow */
+	if (waypoint_type != _waypoint_off_screen || !in_view_only)
 	{
 		long bitmap_index = hud_globals->waypoint.arrow_bitmap.index;
 		struct bitmap_data const *bitmap = NULL;
 		real_rectangle2d const *clip = NULL;
+		struct hud_waypoint_arrow const *arrow = hud_nav_point_arrow(
+			nav_index, waypoint_type, fallback_name, &bitmap, &clip);
 
-		hud_retrieve_bitmap_and_bounding_rect(bitmap_index, arrow->sequence_indices[waypoint_type], 0, &bitmap, &clip);
-		if (bitmap && _texture_cache_bitmap_get_hardware_format((struct bitmap_data *)bitmap, FALSE, TRUE))
+		if (arrow && _texture_cache_bitmap_get_hardware_format((struct bitmap_data *)bitmap, FALSE, TRUE))
 		{
 			point2d corner;
 			byte alpha;
 			real_rgb_color rgb_temp;
 
+			/* port: the fallback arrow has its own rotation flag */
+			if (waypoint_type == _waypoint_off_screen && !TEST_FLAG(arrow->flags, _hud_waypoint_dont_rotate_offscreen_bit))
+				theta = -arctangent(screen_position.x, screen_position.y);
+			screen_position.x += (render.camera.viewport_bounds.x1 - render.camera.viewport_bounds.x0) / 2;
+			screen_position.y += (render.camera.viewport_bounds.y1 - render.camera.viewport_bounds.y0) / 2;
 			scale *= mcc_hud_bitmap_scale(bitmap_index); /* port: preserve MCC waypoint bitmap scaling. */
 			/* port: and a Halo PC high resolution HUD's arrows
 			(custom_edition_hud_scale.c) */
@@ -813,6 +858,16 @@ void custom_render_nav_point(
 	}
 
 	return;
+}
+
+/* port: scripted nav points keep their own arrow in every view */
+void custom_render_nav_point(
+	short local_player_index,
+	real_point3d const *position,
+	short nav_index,
+	short waypoint_type)
+{
+	hud_render_nav_point(local_player_index, position, nav_index, waypoint_type, FALSE, NULL);
 }
 
 void hud_render_nav_points(

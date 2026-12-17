@@ -408,6 +408,16 @@
 		<frame png="ce/port/mods/status_small__1.png" width="16" height="16"/>
 		<frame png="ce/port/mods/status_small__2.png" width="16" height="16"/>
 	</bitmap>
+	<bitmap name="lobby/flag">
+		<frame png="ce/port/lobby/flag__0.png" width="24" height="22"/>
+	</bitmap>
+	<bitmap name="lobby/highlight">
+		<frame png="ce/port/lobby/highlight__0.png" width="152" height="34"/>
+	</bitmap>
+	<bitmap name="lobby/star">
+		<frame png="ce/port/lobby/star__0.png" width="28" height="28"/>
+		<frame png="ce/port/lobby/star__1.png" width="28" height="28"/>
+	</bitmap>
 	<bitmap name="blank">
 		<frame png="ce/port/blank__0.png" width="4" height="4"/>
 	</bitmap>

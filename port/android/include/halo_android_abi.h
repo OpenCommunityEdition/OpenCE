@@ -7,7 +7,7 @@ port/android/README.md):
 - the guest: the game, the platform layer shared with the Linux port and a
   small C runtime, compiled as ILP32 AArch64 code (32-bit pointers) and
   linked into a static image that runs in the low 4 GB of the process;
-- the host: an ordinary 64-bit Android library (libmain.so) that loads the
+- the host: an ordinary 64-bit Android library (libopence.so) that loads the
   image, owns the process (SDL3, OpenGL ES, bionic) and serves the guest's
   requests.
 

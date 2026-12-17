@@ -1,4 +1,5 @@
-/* halo.exe's resources (tools/windows_build.py): its icon (tools/app_icon.py),
+/* The game and compatibility launcher's resources (tools/windows_build.py):
+their icon (tools/app_icon.py),
 which Explorer and the taskbar show and SDL's windows take, as the first icon
 of the executable; and its version information, which Explorer's Properties >
 Details shows and antivirus programs read (an executable without any looks
@@ -22,9 +23,9 @@ BEGIN
 			VALUE "CompanyName", "OpenCE (Open Community Edition)"
 			VALUE "FileDescription", "OpenCE"
 			VALUE "FileVersion", "@VERSION@"
-			VALUE "InternalName", "halo"
+			VALUE "InternalName", "@EXECUTABLE@"
 			VALUE "LegalCopyright", "OpenCE contributors. AGPL-3.0-or-later."
-			VALUE "OriginalFilename", "halo.exe"
+			VALUE "OriginalFilename", "@EXECUTABLE@.exe"
 			VALUE "ProductName", "OpenCE"
 			VALUE "ProductVersion", "@VERSION@"
 		END

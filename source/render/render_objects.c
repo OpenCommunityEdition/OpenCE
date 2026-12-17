@@ -881,7 +881,9 @@ static void render_object_list(
 						object->object.forced_shader_permutation_index,
 						/* port: record the legs only if the model submits a solid part */
 						(data->no_planar_fog ? FLAG(_render_model_no_planar_fog_bit) : 0) |
-						(legs ? FLAG(_render_model_first_person_legs_bit) : 0));
+						(legs ? FLAG(_render_model_first_person_legs_bit) : 0) |
+						/* port: the flag's owner can differ from its carrier */
+						model_flag_team_flags(object->definition_index, &object->object));
 
 					if (debug_objects)
 					{
@@ -903,7 +905,9 @@ static void render_object_list(
 						NULL,
 						object_index,
 						object->object.forced_shader_permutation_index,
-						FLAG(_render_model_shadow_bit));
+						FLAG(_render_model_shadow_bit) |
+						/* port: alpha test the same picture as the visible flag */
+						model_flag_team_flags(object->definition_index, &object->object));
 				}
 			}
 

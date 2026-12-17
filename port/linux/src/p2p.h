@@ -12,6 +12,8 @@ Addresses and ports are in network byte order.
 #ifndef __HALO_LINUX_P2P_H
 #define __HALO_LINUX_P2P_H
 
+#include <stddef.h>
+
 /* starts internet play, if network.online is set, when the game starts
 its networking; local_address is the address the game's sockets are
 reached at (network.address, else 127.0.0.1) */
@@ -86,16 +88,16 @@ it: its first digits only, since players post their logs and an invite lets
 anyone join; the dedicated server's log, its operator's, has it whole */
 const char *p2p_invite_log_text(const char *invite, char *text, int size);
 
-/* the hosted game's players and the most it takes, which Discord shows
-(0, 0: not hosting; until the game says, the machines the tunnel reaches
-are shown). The game's server calls it as they change (calling it with the
-same counts again costs little) */
-void p2p_set_game_player_counts(int count, int maximum);
+/* humans, capacity and bots in the same host roster. Until the game gives
+a capacity, the tunnel only knows how many machines it reaches. */
+void p2p_set_game_player_counts(int count, int maximum, int bot_count);
 
 /* The public session identifier shared by the host and guests, registered
 by XNet. NULL when the session ends. */
 struct XNKID;
 void p2p_discord_set_session(const struct XNKID *id);
+
+int p2p_presence_enabled(void);
 
 /* what Discord shows of the game played (port/linux/game/discord_presence.c):
 its two lines (UTF-8 of whole characters, shorter than P2P_PRESENCE_TEXT_SIZE;
@@ -131,11 +133,20 @@ join from the server browser (its invite link still joins it). Setting or
 changing it makes a new invite, if the old one was listed. It takes a few
 milliseconds (the password's key) */
 void p2p_set_hosting_password(const char *password);
+/* map format in the signed listing, independent of the displayed title */
+enum
+{
+	P2P_MAP_UNKNOWN = 0,
+	P2P_MAP_XBOX = 1,
+	P2P_MAP_CE = 2,
+	P2P_MAP_MCC = 3
+};
+
 /* the hosted game's details as listed (printable ASCII is kept; NULL leaves
 one as it was): the game's server calls it as they change (calling it with
 the same again costs little) */
-void p2p_set_game_listing(const char *name, const char *map, const char *gametype, int engine_type, int kind,
-	int open, int in_progress, int has_teams, unsigned int version);
+void p2p_set_game_listing(const char *name, const char *map, int map_format, const char *gametype,
+	int engine_type, int kind, int open, int in_progress, int has_teams, unsigned int version);
 /* the server browser: while on, the public games are gathered (asked for
 when turned on, and by p2p_lobby_refresh) */
 void p2p_lobby_browse(int on);
@@ -148,8 +159,7 @@ enum
 	P2P_LISTING_GAMETYPE_SIZE = 24,
 	/* an invite link's text (P2P_LINK_SIZE) */
 	P2P_LISTING_INVITE_SIZE = 77,
-	/* a password's game's: its host's key and its key's hash, and its token
-	sealed (P2P_KEY_SIZE, P2P_KEY_HASH_SIZE, P2P_SEALED_TOKEN_SIZE) */
+	/* the host's identity and a password game's sealed invite */
 	P2P_LISTING_SIGNING_KEY_SIZE = 32,
 	P2P_LISTING_KEY_HASH_SIZE = 16,
 	P2P_LISTING_SEALED_TOKEN_SIZE = 56,
@@ -162,6 +172,17 @@ enum
 	P2P_LISTING_MASTER_KEY_ID_SIZE = 8,
 };
 
+/* A system link advertisement has a wide name and the full scenario
+path. The browser keeps these with the identity of the advertised game
+so it can check the slot again after filtering and sorting. */
+struct p2p_local_game
+{
+	wchar_t name[16];
+	char level[128];
+	unsigned char key_id[8];
+	short index;
+};
+
 struct p2p_listing
 {
 	/* (empty for a locked one until p2p_listing_unlock opens it) */
@@ -170,8 +191,12 @@ struct p2p_listing
 	unsigned char identifier[6];
 	char name[P2P_LISTING_NAME_SIZE + 1];
 	char map[P2P_LISTING_MAP_SIZE + 1];
+	/* Only the LAN and Direct Link browsers set this. */
+	const struct p2p_local_game *local;
 	char gametype[P2P_LISTING_GAMETYPE_SIZE + 1];
-	unsigned char player_count, maximum_player_count, engine_type;
+	unsigned char player_count, maximum_player_count, engine_type, map_format;
+	/* -1 when the host did not report a bot count */
+	int bot_count;
 	/* the game's kind: an OpenCE gametype's mode, and Hardcore
 	(port/linux/game/game_modes.h's game_modes_kind) */
 	unsigned char kind;
@@ -184,7 +209,9 @@ struct p2p_listing
 	whether Refresh asked for it (until that probe ends) */
 	unsigned char probing, refreshing;
 	/* it has a password: its invite is sealed with it (p2p_listing_unlock) */
-	unsigned char locked;
+	unsigned char locked, favourite;
+	/* the master server's instance id, else this run's host key hash */
+	char favourite_id[2 * P2P_LISTING_KEY_HASH_SIZE + 1];
 	unsigned char key_hash[P2P_LISTING_KEY_HASH_SIZE];
 	unsigned char signing_key[P2P_LISTING_SIGNING_KEY_SIZE];
 	unsigned char sealed_token[P2P_LISTING_SEALED_TOKEN_SIZE];
@@ -217,8 +244,7 @@ int p2p_joined_listed_host(void);
 joined from the server browser (master_key_ids): how many, 0 if not known (an
 invite's, a LAN's) */
 int p2p_joined_listing_masters(unsigned char (*key_ids)[P2P_LISTING_MASTER_KEY_ID_SIZE], int maximum);
-/* a copy of the public games found, in the order shown (the most players
-first; then those not failed, the open ones, by name); returns their count */
+/* the public games found, most players first, then by server id */
 int p2p_lobby_games(struct p2p_listing *games, int maximum_count);
 /* the games the server browser shows, in its order (its sort, after its
 tab and Filters): their hosts are probed in that order, those not shown
@@ -235,7 +261,7 @@ int p2p_lobby_host_listing(unsigned char *bytes, int size);
 is unset or cannot be looked up (an IPv6 one, which the tunnel does not use) */
 int p2p_public_address(char *text, int size);
 int p2p_lobby_take_master_listing(const unsigned char *payload, int size, const char *publisher, const char *region,
-	int network_version_shown, int dedicated, const unsigned char *master_key_id);
+	int network_version_shown, int dedicated, const unsigned char *master_key_id, const char *server_id);
 void p2p_lobby_masters_heard(void);
 /* how many hosts list a game of a newer network version, which is not
 shown (an old build sees none of the games) */
@@ -247,7 +273,7 @@ through them) */
 int p2p_lobby_brokers_reached(void);
 
 /* ---- what the server browser shows of the games found, and in what order:
-its source (its top-left tab), Filters and the column titles (the menus'
+its category, Filters and the column titles (the menus'
 network.browser_* settings). Pure, over a copy of the games (the harness
 tests them) */
 
@@ -255,8 +281,13 @@ tests them) */
 enum
 {
 	P2P_LOBBY_SOURCE_ALL,
+	P2P_LOBBY_SOURCE_FAVOURITES,
+	P2P_LOBBY_SOURCE_BOTS,
+	P2P_LOBBY_SOURCE_HUMANS,
 	P2P_LOBBY_SOURCE_DEDICATED,
 	P2P_LOBBY_SOURCE_PLAYERS,
+	P2P_LOBBY_SOURCE_COOP,
+	NUMBER_OF_P2P_LOBBY_SOURCES,
 };
 /* network.browser_maps: games on maps this machine lacks shown, not, or
 those it could download as it joins */
@@ -276,7 +307,7 @@ enum
 /* network.browser_sort's orders (a column title's), each in its own first
 direction: dedicated servers first, then the most players, then by name
 (dedicated); the most players (players, the default); by name, map or type
-(A to Z); those with a password first */
+(A to Z); those with a password first; the most bots; lowest ping */
 enum
 {
 	P2P_LOBBY_SORT_DEDICATED,
@@ -285,6 +316,8 @@ enum
 	P2P_LOBBY_SORT_MAP,
 	P2P_LOBBY_SORT_TYPE,
 	P2P_LOBBY_SORT_LOCKED,
+	P2P_LOBBY_SORT_BOTS,
+	P2P_LOBBY_SORT_PING,
 	NUMBER_OF_P2P_LOBBY_SORTS,
 };
 struct p2p_lobby_choices
@@ -295,15 +328,20 @@ struct p2p_lobby_choices
 	0 any */
 	int engine_type;
 	int maps;
+	const char *favourites;
 };
+/* the updated list of favourite ids, or zero if it would not fit */
+int p2p_listing_toggle_favourite(const struct p2p_listing *game, const char *saved, char *out, size_t size);
+/* reported bots occupy slots but do not count towards the player total */
+int p2p_listing_full(const struct p2p_listing *game);
 /* the games the choices show, kept at the front in their order; returns
 how many. map_state tells what a game's map is to this machine (NULL: every
 map installed). A game of another network version is kept: shown, greyed,
 not joinable */
 int p2p_lobby_filter(struct p2p_listing *games, int count, const struct p2p_lobby_choices *choices,
-	int (*map_state)(const char *map));
-/* the games in the order's (reverse: the other way), those of another
-network version last; equal ones keep their order */
+	int (*map_state)(const char *map, int format));
+/* incompatible games last. Within each group, favourites first, then
+the chosen column in either direction. Equal games keep their order */
 void p2p_lobby_sort(struct p2p_listing *games, int count, int order, int reverse);
 /* network.browser_sort's text: an order's name, "-" before it reversed
 ("-players"); an unknown one is players', and so is "servers" (the name

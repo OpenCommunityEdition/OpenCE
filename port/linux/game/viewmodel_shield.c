@@ -1,8 +1,8 @@
 /*
 VIEWMODEL_SHIELD.C
 
-The unit's energy shield on its first-person arms (Video Setup > FOV and
-Viewmodels > Arm Shields, display.viewmodel_shield; off, the stock game's:
+The unit's energy shield on its first-person arms (Video Setup > Extra
+Effects > Arm Shields, display.viewmodel_shield; off, the stock game's:
 on the body only). The hands are drawn with the unit's own modifier shader,
 its colors and values, as render_objects.c draws the body; the weapon is
 not. With display.overshield_effect, the overshield comes up on the arms as

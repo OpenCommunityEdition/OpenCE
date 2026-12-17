@@ -90,21 +90,252 @@
 		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_connect"/>
 		<child widget="main_menu/multiplayer_type_select/join_game/lan_direct_cancel" x="144"/>
 	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_browser_screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient_big">
+		<on event="created" run="gamespy screen init"/>
+		<on event="deleted" run="gamespy screen dispose"/>
+		<on event="b" run="gamespy back handler"/>
+		<on event="back" run="gamespy back handler"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/header_join_game" y="-21"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/join_game_items_list"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/gamespy_error_fullscreen"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/filters/filters_screen"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/join_game_items_list" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children">
+		<data input="gamespy screen update"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/browser_surface"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/join_game_header" y="65"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_1" y="92"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_2" y="108"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_3" y="125"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_4" y="142"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_5" y="158"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_6" y="175"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_7" y="192"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_8" y="209"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_9" y="225"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_10" y="242"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_11" y="259"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_12" y="276"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_13" y="292"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_14" y="309"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/server_item_15" y="326"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/browser_navigation" y="343"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/join_game_button_bar" y="450"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/browser_surface" type="text" controller="1" width="640" height="480" font="ui\small_ui" text_flags="no_focus_test">
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_1" width="596" height="16">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_2" width="596" height="17">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_3" width="596" height="17">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_4" width="596" height="16">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_5" width="596" height="17">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_6" width="596" height="17">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_7" width="596" height="17">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_8" width="596" height="16">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_9" width="596" height="17">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_10" width="596" height="17">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_11" width="596" height="17">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_12" width="596" height="16">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_13" width="596" height="17">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_14" width="596" height="17">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/server_item_15" width="596" height="17">
+		<on event="a" run="gamespy select item"/>
+		<on event="start" run="gamespy select item"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+		<on event="double_click" run="gamespy select item"/>
+		<on event="y" run="port browser favourite"/>
+		<on event="left right stick_left stick_right" run="port browser page"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/join_game_header" type="column_list" width="640" height="27" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/browser_server_name"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/browser_map"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/browser_type"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/browser_players"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/browser_bots"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/browser_ping"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/browser_server_name" width="32" height="27">
+		<on event="a" run="gamespy select header"/>
+		<on event="start" run="gamespy select header"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/browser_map" width="32" height="27">
+		<on event="a" run="gamespy select header"/>
+		<on event="start" run="gamespy select header"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/browser_type" width="32" height="27">
+		<on event="a" run="gamespy select header"/>
+		<on event="start" run="gamespy select header"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/browser_players" width="32" height="27">
+		<on event="a" run="gamespy select header"/>
+		<on event="start" run="gamespy select header"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/browser_bots" width="32" height="27">
+		<on event="a" run="gamespy select header"/>
+		<on event="start" run="gamespy select header"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/browser_ping" width="32" height="27">
+		<on event="a" run="gamespy select header"/>
+		<on event="start" run="gamespy select header"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/browser_navigation" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/browser_source_prev"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/browser_source_next"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/browser_page_prev"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/browser_page_next"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/browser_source_prev" width="32" height="28">
+		<on event="a" run="port browser page"/>
+		<on event="start" run="port browser page"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/browser_source_next" width="32" height="28">
+		<on event="a" run="port browser page"/>
+		<on event="start" run="port browser page"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/browser_page_prev" width="32" height="28">
+		<on event="a" run="port browser page"/>
+		<on event="start" run="port browser page"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/browser_page_next" width="32" height="28">
+		<on event="a" run="port browser page"/>
+		<on event="start" run="port browser page"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/join_game_button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<child widget="main_menu/multiplayer_type_select/join_game/button_clipboard" y="2"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/button_refresh" y="2"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/button_filters" y="2"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/button_join" y="2"/>
+		<child widget="main_menu/multiplayer_type_select/join_game/internet/button_back" y="2"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/button_refresh" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="REFRESH" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="gamespy select button"/>
+		<on event="start" run="gamespy select button"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/button_filters" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="FILTERS" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="gamespy select button"/>
+		<on event="start" run="gamespy select button"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/button_join" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="JOIN GAME" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="gamespy select button"/>
+		<on event="start" run="gamespy select button"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/multiplayer_type_select/join_game/internet/button_back" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="BACK" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="mouse emit back event"/>
+		<on event="start" run="mouse emit back event"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
 	<strings name="main_menu/multiplayer_type_select/join_game/browser_words">
-		<string text="of"/>
-		<string text="players"/>
-		<string text="player"/>
-		<string text="under way"/>
-		<string text="full or starting"/>
-		<string text="Dedicated server by"/>
-		<string text="listed on"/>
-		<string text="master server"/>
-		<string text="master servers"/>
-		<string text="Dedicated server"/>
-		<string text="Hosted by a player (anonymous listing)"/>
-		<string text="Password required"/>
-		<string text="Needs the newer build: Settings &gt; Network Setup &gt; Check for updates"/>
-		<string text="Runs an older build: it can be joined once it updates"/>
 		<string text="Asking the brokers for the host..."/>
 		<string text="The host answered: connecting (UDP hole punching)..."/>
 		<string text="Connected: joining the game..."/>
@@ -124,7 +355,6 @@
 		<string text="No public games found"/>
 		<string text="No games match the filters"/>
 		<string text="No master server answered: showing player-hosted games only"/>
-		<string text="dedicated"/>
 		<string text="JOINING"/>
 		<string text="NEWER"/>
 		<string text="OLDER"/>
@@ -142,6 +372,9 @@
 		<string text="The host blocks VPNs: link Discord with its master (Settings &gt; Network Setup)"/>
 		<string text="The host refused: too many players from your address"/>
 		<string text="Refreshing..."/>
+		<string text="No favourites match the current filters"/>
+		<string text="Favourites list full"/>
+		<string text="Could not save favourites"/>
 	</strings>
 	<widget name="main_menu/multiplayer_type_select/join_game/error_words" type="text" controller="1" width="280" height="159" bitmap="bitmaps/alert_bkd" font="ui\large_ui" color="#FF2896FF" text_x="9" text_y="35" text_flags="no_focus_test">
 	</widget>
@@ -153,7 +386,7 @@
 		<string text="PASTE LINK"/>
 		<string text="CONNECT BY IP"/>
 	</strings>
-	<widget name="main_menu/multiplayer_type_select/join_game/button_clipboard" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" string_list="main_menu/multiplayer_type_select/join_game/direct_button_words" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+	<widget name="main_menu/multiplayer_type_select/join_game/button_clipboard" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" string_list="main_menu/multiplayer_type_select/join_game/direct_button_words" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
 		<on event="a" run="direct ip connect go"/>
 		<on event="start" run="direct ip connect go"/>
 		<on event="left_mouse" run="mouse emit accept event"/>

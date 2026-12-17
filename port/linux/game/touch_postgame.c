@@ -13,6 +13,9 @@ report. They show when the touch controls would (input.touch_controls,
 touch_input.c): on a touchscreen, with "auto", the default, while no
 controller is connected, and with "on" also with one. Otherwise (a
 controller, "off", no touchscreen) the prompt is drawn as on the Xbox.
+In a network game whose text chat shows, CHAT, left of them, begins a chat
+line on Android's keyboard (network_chat.c); while one is typed, a tap
+presses no button.
 */
 
 #include "cseries.h"
@@ -20,18 +23,21 @@ controller, "off", no touchscreen) the prompt is drawn as on the Xbox.
 #include "rasterizer/rasterizer.h"
 #include "render/render.h"
 #include "text/draw_string.h"
+#include "network_chat.h"
 #include "touch_postgame.h"
 
 /* ---------- constants */
 
 enum
 {
-	_touch_postgame_continue = 0,
+	_touch_postgame_chat = 0,
+	_touch_postgame_continue,
 	_touch_postgame_leave,
 	NUMBER_OF_TOUCH_POSTGAME_BUTTONS,
 
 	/* the buttons on the report's 640x480 screen: on the prompt's line
-	(410), right-aligned, CONTINUE left of LEAVE, tall enough for a finger */
+	(410), right-aligned, CHAT left of CONTINUE left of LEAVE, tall enough
+	for a finger */
 	TOUCH_POSTGAME_TOP = 396,
 	TOUCH_POSTGAME_BOTTOM = 452,
 	TOUCH_POSTGAME_RIGHT = 610,
@@ -68,6 +74,9 @@ static struct
 	boolean press_waiting;
 	short pressed_button;
 	unsigned long pressed_at;
+	/* CHAT's, which the text chat has not taken, and when */
+	boolean chat_waiting;
+	unsigned long chat_pressed_at;
 } touch_postgame;
 
 /* ---------- private code */
@@ -90,7 +99,7 @@ boolean touch_postgame_draw(
 	boolean host,
 	real_argb_color const *color)
 {
-	static wchar_t const *const labels[NUMBER_OF_TOUCH_POSTGAME_BUTTONS] = { L"CONTINUE", L"LEAVE" };
+	static wchar_t const *const labels[NUMBER_OF_TOUCH_POSTGAME_BUTTONS] = { L"CHAT", L"CONTINUE", L"LEAVE" };
 	pixel32 fill = (pixel32)(PIN(color->alpha, 0.0f, 1.0f) * 160.0f + 0.5f) << 24 | 0x283848;
 	short index;
 
@@ -101,7 +110,9 @@ boolean touch_postgame_draw(
 		rectangle2d button;
 		rectangle2d text;
 
-		touch_postgame.shown[index] = index == _touch_postgame_leave || host;
+		touch_postgame.shown[index] = index == _touch_postgame_leave ||
+			(index == _touch_postgame_continue && host) ||
+			(index == _touch_postgame_chat && network_chat_touch_offered());
 		if (!touch_postgame.shown[index])
 			continue;
 		button.x1 = (short)(TOUCH_POSTGAME_RIGHT -
@@ -133,8 +144,13 @@ boolean touch_postgame_click(
 	unsigned long now = system_milliseconds();
 	short index;
 
-	if (!touch_postgame_enabled() || now - touch_postgame.drawn_at > TOUCH_POSTGAME_MILLISECONDS)
+	/* (not while a chat line is typed: a tap above Android's keyboard lets
+	it go, network_chat.c) */
+	if (!touch_postgame_enabled() || now - touch_postgame.drawn_at > TOUCH_POSTGAME_MILLISECONDS ||
+		network_chat_typing())
+	{
 		return FALSE;
+	}
 	for (index = 0; index < NUMBER_OF_TOUCH_POSTGAME_BUTTONS; index++)
 	{
 		rectangle2d const *bounds = &touch_postgame.bounds[index];
@@ -142,6 +158,12 @@ boolean touch_postgame_click(
 		if (touch_postgame.shown[index] &&
 			x >= bounds->x0 && x < bounds->x1 && y >= bounds->y0 && y < bounds->y1)
 		{
+			if (index == _touch_postgame_chat)
+			{
+				touch_postgame.chat_waiting = TRUE;
+				touch_postgame.chat_pressed_at = now;
+				return TRUE;
+			}
 			touch_postgame.press_waiting = TRUE;
 			touch_postgame.pressed_button = index == _touch_postgame_continue ?
 				_gamepad_analog_button_a : _gamepad_analog_button_b;
@@ -159,4 +181,19 @@ boolean touch_postgame_pressed(
 		return FALSE;
 	touch_postgame.press_waiting = FALSE;
 	return system_milliseconds() - touch_postgame.pressed_at <= TOUCH_POSTGAME_MILLISECONDS;
+}
+
+boolean touch_postgame_chat_pressed(
+	void)
+{
+	if (!touch_postgame.chat_waiting)
+		return FALSE;
+	touch_postgame.chat_waiting = FALSE;
+	return system_milliseconds() - touch_postgame.chat_pressed_at <= TOUCH_POSTGAME_MILLISECONDS;
+}
+
+boolean touch_postgame_showing(
+	void)
+{
+	return touch_postgame_enabled() && system_milliseconds() - touch_postgame.drawn_at <= TOUCH_POSTGAME_MILLISECONDS;
 }

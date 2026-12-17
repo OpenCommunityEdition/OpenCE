@@ -621,19 +621,18 @@ void server_event_player_killed(
 	server_json_free(&json);
 }
 
-void server_event_chat(
-	short player_index,
+/* a line of chat by the slot of the network game's player who said it */
+static void server_event_chat_slot(
+	long slot,
 	short channel,
 	char const *text)
 {
 	static char const *const channel_names[] = { "everyone", "team", "vehicle" };
 	struct server_json json;
-	long slot;
 	char name[16];
 
 	if (!halo_server_mode())
 		return;
-	slot = server_status_slot_of(player_index);
 	server_status_player_name(slot, name, sizeof(name));
 	server_json_begin(&json);
 	server_json_object_begin(&json, NULL);
@@ -646,6 +645,23 @@ void server_event_chat(
 	server_json_object_end(&json);
 	server_event_add("chat", server_json_text(&json));
 	server_json_free(&json);
+}
+
+void server_event_chat(
+	short player_index,
+	short channel,
+	char const *text)
+{
+	if (halo_server_mode())
+		server_event_chat_slot(server_status_slot_of(player_index), channel, text);
+}
+
+void server_event_lobby_chat(
+	short slot,
+	short channel,
+	char const *text)
+{
+	server_event_chat_slot(slot, channel, text);
 }
 
 void server_event_speed_hack(
@@ -706,6 +722,10 @@ void server_event_player_killed(long killing_player_index, long killing_object_i
 }
 
 void server_event_chat(short player_index, short channel, char const *text)
+{
+}
+
+void server_event_lobby_chat(short slot, short channel, char const *text)
 {
 }
 

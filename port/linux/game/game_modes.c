@@ -1,12 +1,12 @@
 /*
 GAME_MODES.C
 
-OpenCE's gametypes: SWAT, Infection and Gun Game, modes of Slayer, and
-Hardcore, rules over any game engine's. Which a gametype plays is in its PC
-options (game_engine.h's struct game_variant_options, from mode on), which a
-saved gametype keeps (playlist_profile.c), the network game carries to every
-machine (network_game_manager.h) and the game plays by
-(game_variant_options_get).
+OpenCE's gametypes: SWAT, Infection and Gun Game, modes of Slayer,
+Headhunter, a mode of King of the Hill, and Hardcore, rules over any game
+engine's. Which a gametype plays is in its PC options (game_engine.h's
+struct game_variant_options, from mode on), which a saved gametype keeps
+(playlist_profile.c), the network game carries to every machine
+(network_game_manager.h) and the game plays by (game_variant_options_get).
 
 - SWAT: no shields, and a shot to the head of any weapon kills (damage.c).
   Its built-in gametype starts everyone with a pistol and an assault rifle,
@@ -16,6 +16,9 @@ machine (network_game_manager.h) and the game plays by
   the zombies win when no human is left, the humans when the time runs out.
 - Gun Game (gun_game.c): free for all. Each kill gives the killer the next
   weapon of a list; a kill with the last wins.
+- Headhunter (headhunter.c): free for all or on teams. A player killed drops
+  skulls, which those who walk over them carry to a hill to score; its
+  built-in gametypes play two hills at once, which move each minute.
 - Hardcore: no motion sensor, no aim assist, and a kill restores the
   killer's health and shields.
 
@@ -34,6 +37,7 @@ of their own (menu_functions.c's OPENCE).
 #include "units/units.h"
 #include "game_modes.h"
 #include "gun_game.h"
+#include "headhunter.h"
 #include "infection.h"
 
 #include <string.h>
@@ -45,6 +49,21 @@ enum
 	GOAL_RADAR_NAV_POINT = 1,
 	WEAPON_SET_NO_GRENADES = 10,
 	VEHICLE_SET_NONE = 1
+};
+
+/* Headhunter's built-in gametypes: skulls to win, two hills at once (Halo:
+Reach's drop zones), which move each minute (game_engine_king.c's
+HILL_MOVE_TIME) to hills not in play where the map has others, their nav
+points only while in view (game_engine.c's _radar_nav_point_in_view: a build
+without it shows none), and seconds to respawn on either (King's are 5, Team
+King's 10) */
+enum
+{
+	HEADHUNTER_SKULLS_TO_WIN = 25,
+	HEADHUNTER_TEAM_SKULLS_TO_WIN = 50,
+	HEADHUNTER_HILLS_AT_ONCE = 2,
+	HEADHUNTER_GOAL_RADAR = 3,
+	HEADHUNTER_RESPAWN_SECONDS = 5
 };
 
 /* Infection's options when a gametype has none (game_modes_options_sanitize) */
@@ -66,6 +85,8 @@ enum
 	_gametype_hardcore_ctf,
 	_gametype_hardcore_oddball,
 	_gametype_hardcore_king,
+	_gametype_headhunter,
+	_gametype_team_headhunter,
 	NUMBER_OF_GAMETYPES
 };
 
@@ -87,6 +108,8 @@ static struct
 	{ "hardcore_ctf", L"Hardcore CTF", L"HC CTF" },
 	{ "hardcore_oddball", L"Hardcore Oddball", L"HC Oddball" },
 	{ "hardcore_king", L"Hardcore King", L"HC King" },
+	{ "headhunter", L"Headhunter", L"Headhunter" },
+	{ "team_headhunter", L"Team Headhunter", L"Team Hunter" },
 };
 
 /* the kill being recorded is a melee's (game_modes_kill_by_melee) */
@@ -138,6 +161,12 @@ void game_modes_gametype(
 	case _gametype_gun_game:
 		*variant = *build_game_variant_slayer(&temporary);
 		break;
+	case _gametype_headhunter:
+		*variant = *build_game_variant_king(&temporary);
+		break;
+	case _gametype_team_headhunter:
+		*variant = *build_game_variant_team_king(&temporary);
+		break;
 	default:
 		*variant = *build_game_variant_team_slayer(&temporary);
 		break;
@@ -173,6 +202,22 @@ void game_modes_gametype(
 		variant->universal_variant.respawn_time = 90;
 		variant->universal_variant.suicide_penalty = 0;
 		options->no_map_weapons = TRUE;
+		break;
+	case _gametype_headhunter:
+	case _gametype_team_headhunter:
+		options->mode = _game_mode_headhunter;
+		variant->universal_variant.score_to_win = index == _gametype_team_headhunter ?
+			HEADHUNTER_TEAM_SKULLS_TO_WIN : HEADHUNTER_SKULLS_TO_WIN;
+		variant->game_engine_variant.king.moving_hill = TRUE;
+		variant->game_engine_variant.king.multi_hill = HEADHUNTER_HILLS_AT_ONCE;
+		variant->universal_variant.goal_radar = HEADHUNTER_GOAL_RADAR;
+		variant->universal_variant.respawn_time = HEADHUNTER_RESPAWN_SECONDS * TICKS_PER_SECOND;
+		/* everyone starts with an assault rifle and a pistol, whatever the map
+		gives in King of the Hill */
+		options->loadout = _loadout_custom;
+		options->primary_weapon = _loadout_weapon_assault_rifle;
+		options->secondary_weapon = _loadout_weapon_pistol;
+		options->time_limit = 10;
 		break;
 	default:
 		options->hardcore = TRUE;
@@ -225,6 +270,8 @@ void game_modes_options_default(
 	options->infection_zombie_shields = TRUE;
 	options->gun_game_order = _gun_game_order_strongest_first;
 	options->gun_game_melee_demotes = TRUE;
+	options->starting_fragmentation_grenades = _starting_grenades_game;
+	options->starting_plasma_grenades = _starting_grenades_game;
 	csmemset(options->reserved, 0, sizeof(options->reserved));
 }
 
@@ -258,16 +305,39 @@ void game_modes_options_sanitize(
 	if (options->gun_game_order >= NUMBER_OF_GUN_GAME_ORDERS)
 		options->gun_game_order = _gun_game_order_strongest_first;
 	options->gun_game_melee_demotes = options->gun_game_melee_demotes != FALSE;
+	if (options->starting_fragmentation_grenades >= NUMBER_OF_STARTING_GRENADES_VALUES)
+		options->starting_fragmentation_grenades = _starting_grenades_game;
+	if (options->starting_plasma_grenades >= NUMBER_OF_STARTING_GRENADES_VALUES)
+		options->starting_plasma_grenades = _starting_grenades_game;
 	options->force_team_spawns = options->force_team_spawns != FALSE;
 	csmemset(options->reserved, 0, sizeof(options->reserved));
+}
+
+/* the game engine a mode is of */
+static long game_modes_mode_engine(
+	short mode)
+{
+	switch (mode)
+	{
+	case _game_mode_swat:
+	case _game_mode_infection:
+	case _game_mode_gun_game:
+		return game_engine_slayer;
+	case _game_mode_headhunter:
+		return game_engine_king;
+	}
+	return game_engine_none;
 }
 
 short game_modes_variant_mode(
 	struct game_variant const *variant,
 	struct game_variant_options const *options)
 {
-	if (!variant || !options || variant->game_engine_index != game_engine_slayer)
+	if (!variant || !options || options->mode == _game_mode_none ||
+		variant->game_engine_index != game_modes_mode_engine(options->mode))
+	{
 		return _game_mode_none;
+	}
 	switch (options->mode)
 	{
 	case _game_mode_swat:
@@ -276,6 +346,8 @@ short game_modes_variant_mode(
 		return variant->universal_variant.teams ? _game_mode_infection : _game_mode_none;
 	case _game_mode_gun_game:
 		return !variant->universal_variant.teams ? _game_mode_gun_game : _game_mode_none;
+	case _game_mode_headhunter:
+		return _game_mode_headhunter;
 	}
 	return _game_mode_none;
 }
@@ -300,6 +372,7 @@ wchar_t const *game_modes_kind_name(
 		{ { L"SWAT", L"SWAT" }, { L"HARDCORE SWAT", L"HC SWAT" } },
 		{ { L"INFECTION", L"INFECTION" }, { L"HARDCORE INFECTION", L"HC INFECTION" } },
 		{ { L"GUN GAME", L"GUN GAME" }, { L"HARDCORE GUN GAME", L"HC GUN GAME" } },
+		{ { L"HEADHUNTER", L"HEADHUNTER" }, { L"HARDCORE HEADHUNTER", L"HC HEADHUNTER" } },
 	};
 	static wchar_t const *const hardcore_names[][2] =
 	{
@@ -313,8 +386,9 @@ wchar_t const *game_modes_kind_name(
 	boolean hardcore = (kind & GAME_MODES_KIND_HARDCORE) != 0;
 	short mode = (short)(kind & ~GAME_MODES_KIND_HARDCORE);
 
-	/* (another machine's: a mode of Slayer only, and one this build knows) */
-	if (game_engine_index == game_engine_slayer && mode > _game_mode_none && mode < NUMBER_OF_GAME_MODES)
+	/* (another machine's: a mode of its own game engine only, and one this
+	build knows) */
+	if (mode > _game_mode_none && mode < NUMBER_OF_GAME_MODES && game_engine_index == game_modes_mode_engine(mode))
 		return mode_names[mode][hardcore][abbreviated != FALSE];
 	if (!hardcore || game_engine_index <= game_engine_none || game_engine_index >= (long)NUMBEROF(hardcore_names))
 		return NULL;
@@ -365,6 +439,8 @@ struct game_engine *game_modes_engine(
 		return infection_engine_get(engine);
 	case _game_mode_gun_game:
 		return gun_game_engine_get(engine);
+	case _game_mode_headhunter:
+		return headhunter_engine_get(engine);
 	}
 	return engine;
 }

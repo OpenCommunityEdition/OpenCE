@@ -16,6 +16,7 @@ code (under_test.inc).
 */
 
 #include "harness.h"
+#define network_lobby_host_update(cooperative) ((void)0)
 
 #define VALID_INDEX(index, count) ((index) >= 0 && (index) < (count))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))

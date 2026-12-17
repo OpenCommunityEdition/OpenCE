@@ -67,7 +67,7 @@ def items():
         result[name] = str(value)
 
     for text in texts:
-        for block in _blocks(text, r"^struct distributed_\w+\s*\{"):
+        for block in _blocks(text, r"^struct (?:distributed_\w+|preview_packet|preview_row)\s*\{"):
             structs[re.match(r"struct (\w+)", block).group(1)] = block
         for block in _blocks(text, r"^enum\b[^;{]*\{"):
             if ("_distributed_" not in block and "network_game_message_type" not in block and
@@ -81,7 +81,7 @@ def items():
     sent = {name for name in structs if name.endswith("_message") or f"sizeof(struct {name})" in everything}
     while True:
         bodies = " ".join(structs[name].split("{", 1)[1] for name in sent)
-        held = structs.keys() & set(re.findall(r"\bstruct (distributed_\w+)", bodies))
+        held = structs.keys() & set(re.findall(r"\bstruct (\w+)", bodies))
         if held <= sent:
             break
         sent |= held

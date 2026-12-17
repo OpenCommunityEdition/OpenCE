@@ -3,7 +3,7 @@
 `template.json` is a PufferPanel template for the dedicated server
 (`docs/dedicated_server.md`), run in PufferPanel's host environment: it
 downloads a release's `halo-linux-release.zip` into the server's folder,
-runs `./halo --server` there, and stops it by writing `quit` to its
+runs `./halo-server` there, and stops it by writing `quit` to its
 standard input.
 
 ## Using it
@@ -11,7 +11,7 @@ standard input.
 1. The node needs the 32-bit C runtime (Debian and Ubuntu:
    `dpkg --add-architecture i386 && apt install libc6:i386`). The template
    mounts `/lib32` and `/usr/lib32` into PufferPanel's sandbox, which does
-   not otherwise; without them the 32-bit `halo` cannot start.
+   not otherwise; without them the 32-bit `opence` cannot start.
 2. Add the template (Templates, New, and paste the file), and create a
    server from it.
 3. Upload the `maps/` folder of your own copy of the game into the

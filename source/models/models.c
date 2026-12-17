@@ -71,6 +71,7 @@ symbols in this file:
 #include "model_definitions.h"
 
 #include "game/game.h"
+#include "game/game_engine.h" /* port: distinguish CTF flags from oddballs */
 #include "math/real_math.h"
 #include "objects/objects.h"
 #include "rasterizer/rasterizer.h"
@@ -962,6 +963,21 @@ static void model_data_error(
 	return;
 }
 
+/* port: an oddball uses the same weapon bit but its owner is the ball number */
+unsigned long model_flag_team_flags(long definition_index, struct _object_datum const *object)
+{
+	if (object->type != _object_type_weapon || object->forced_shader_permutation_index ||
+		!game_engine_running() || game_engine_get_variant()->game_engine_index != game_engine_ctf ||
+		definition_index == NONE || definition_index != get_flag_definition_index())
+		return 0;
+
+	if (object->owner_team_index == _team_red)
+		return FLAG(_rasterizer_geometry_red_flag_bit);
+	if (object->owner_team_index == _team_blue)
+		return FLAG(_rasterizer_geometry_blue_flag_bit);
+	return 0;
+}
+
 void render_model(
 	long model_index,
 	real level_of_detail_pixels,
@@ -1269,6 +1285,9 @@ void render_model(
 		/* port: only a depth-writing draw of these legs can hide a casing. */
 		SET_FLAG(model_parameters.geometry_flags, _rasterizer_geometry_first_person_legs_bit,
 			TEST_FLAG(flags, _render_model_first_person_legs_bit));
+
+		/* port: deferred draws need the flag's team without forcing all its shaders */
+		model_parameters.geometry_flags |= flags & RASTERIZER_FLAG_TEAM_MASK;
 
 		if (TEST_FLAG(flags, _render_model_shadow_bit))
 		{

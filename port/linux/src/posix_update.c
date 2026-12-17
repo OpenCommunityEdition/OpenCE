@@ -26,6 +26,7 @@ Built with the host's ABI, as the other posix_*.c.
 #include "psa/crypto.h"
 
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,6 +35,7 @@ Built with the host's ABI, as the other posix_*.c.
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define UPDATE_USER_AGENT "halo-ce-universal-updater"
@@ -814,12 +816,30 @@ int update_executable_path(char *path, int size)
 	return 1;
 }
 
-int update_replace_file(const char *path, const char *new_path, const char *old_path)
+int update_replace_file(const char *path, const char *new_path, const char *old_path, int restoring)
 {
 	struct stat information;
-	int existed = stat(path, &information) == 0;
+	const char *name = strrchr(path, '/');
+	int existed = lstat(path, &information) == 0;
+	mode_t mode;
 
-	unlink(old_path);
+	if ((existed && !S_ISREG(information.st_mode)) || (!existed && errno != ENOENT))
+		return 0;
+	mode = existed ? (information.st_mode & 0777) : 0644;
+	if (lstat(new_path, &information) != 0 || !S_ISREG(information.st_mode))
+		return 0;
+	/* (a backup already has the original permissions. Never carry
+	setuid or setgid bits over to a new download) */
+	if (!restoring)
+	{
+		name = name ? name + 1 : path;
+		if (!(mode & 0111) && (!strcmp(name, "opence") || !strcmp(name, "halo") || !strcmp(name, "halo-server")))
+			mode |= (mode & 0444) >> 2;
+		if (chmod(new_path, mode) != 0)
+			return 0;
+	}
+	if (unlink(old_path) != 0 && errno != ENOENT)
+		return 0;
 	if (existed && rename(path, old_path) != 0)
 		return 0;
 	if (rename(new_path, path) != 0)
@@ -828,8 +848,6 @@ int update_replace_file(const char *path, const char *new_path, const char *old_
 			rename(old_path, path);
 		return 0;
 	}
-	/* (the new file as the old was: an executable stays executable) */
-	chmod(path, existed ? (information.st_mode & 07777) : 0644);
 	return 1;
 }
 
@@ -846,20 +864,43 @@ int update_make_directory(const char *path)
 
 int update_launch(const char *path)
 {
-	pid_t child = fork();
+	int result[2], failure;
+	ssize_t count;
+	pid_t child;
 
+	/* A successful fork alone does not say whether we can start the
+	   replacement. The write end closes on exec, or sends errno on failure. */
+	if (pipe(result) != 0)
+		return 0;
+	if (fcntl(result[1], F_SETFD, FD_CLOEXEC) != 0)
+	{
+		close(result[0]);
+		close(result[1]);
+		return 0;
+	}
+	child = fork();
 	if (child == 0)
 	{
 		/* none of this process's files (its sockets hold the game's ports) */
 		struct rlimit limit;
 		int descriptor, maximum = 4096;
 
+		close(result[0]);
 		if (getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY && limit.rlim_cur < 65536)
 			maximum = (int)limit.rlim_cur;
 		for (descriptor = 3; descriptor < maximum; descriptor++)
-			close(descriptor);
+			if (descriptor != result[1]) close(descriptor);
 		execl(path, path, (char *)NULL);
+		failure = errno;
+		while (write(result[1], &failure, sizeof(failure)) < 0 && errno == EINTR) {}
 		_exit(127);
 	}
-	return child > 0;
+	close(result[1]);
+	do
+		count = read(result[0], &failure, sizeof(failure));
+	while (count < 0 && errno == EINTR);
+	close(result[0]);
+	if (child > 0 && count > 0)
+		waitpid(child, NULL, 0);
+	return child > 0 && count == 0;
 }

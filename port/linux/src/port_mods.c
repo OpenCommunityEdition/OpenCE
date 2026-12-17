@@ -111,6 +111,7 @@ struct port_mod
 	/* its bitmaps' multipurpose maps and HUD meters keep their channels
 	where the Xbox does (channel_order = "xbox"), not where Halo PC does */
 	int xbox_channels;
+	int flag_team_permutations;
 	/* turned off in the Mods menu */
 	int disabled;
 	/* its place in the load order */
@@ -361,7 +362,7 @@ static int mod_read(struct port_mod *mod, const char *root, const char *folder)
 	static const char *const keys[] =
 	{
 		"name", "id", "version", "authors", "description", "maps", "load_after", "load_before", "incompatible", "format",
-		"channel_order",
+		"channel_order", "flag_team_permutations",
 	};
 	char path[MAXIMUM_PATH_LENGTH];
 	size_t size = 0;
@@ -463,6 +464,11 @@ static int mod_read(struct port_mod *mod, const char *root, const char *folder)
 		platform_log("mods: %s line %d: channel_order is not \"pc\" or \"xbox\": its bitmaps are taken as Halo PC's",
 			path, value.lineno);
 	}
+	value = toml_get(result.toptab, "flag_team_permutations");
+	if (value.type == TOML_BOOLEAN)
+		mod->flag_team_permutations = value.u.boolean;
+	else if (value.type != TOML_UNKNOWN)
+		platform_log("mods: %s line %d: flag_team_permutations must be true or false", path, value.lineno);
 	value = toml_get(result.toptab, "format");
 	if (value.type == TOML_INT64 && value.u.int64 > MODS_FORMAT)
 	{
@@ -1014,6 +1020,31 @@ long port_mods_file_find(const char *tag_file, const char *map_name)
 	return found;
 }
 
+long port_mods_file_sibling(long file, const char *extension)
+{
+	const struct port_mod_file *base;
+	char key[MAXIMUM_PATH_LENGTH];
+	const char *dot;
+	long index;
+
+	if (file < 0 || file >= port_mods.file_count)
+		return -1;
+	base = &port_mods.files[file];
+	dot = strrchr(base->key, '.');
+	if (!dot || dot - base->key + strlen(extension) >= sizeof(key))
+		return -1;
+	memcpy(key, base->key, dot - base->key);
+	strcpy(key + (dot - base->key), extension);
+	for (index = port_mods.buckets[key_hash(key) % FILE_BUCKET_COUNT]; index >= 0; index = port_mods.files[index].next)
+	{
+		const struct port_mod_file *other = &port_mods.files[index];
+
+		if (other->mod == base->mod && !strcmp(other->key, key))
+			return index;
+	}
+	return -1;
+}
+
 int port_mods_file_stamp(long file, unsigned long *size, unsigned long stamp[2])
 {
 	struct posix_file_information information;
@@ -1101,6 +1132,11 @@ const char *port_mods_file_mod(long file)
 int port_mods_file_xbox_channels(long file)
 {
 	return file >= 0 && file < port_mods.file_count && port_mods.mods[port_mods.files[file].mod].xbox_channels;
+}
+
+int port_mods_file_flag_team_permutations(long file)
+{
+	return file >= 0 && file < port_mods.file_count && port_mods.mods[port_mods.files[file].mod].flag_team_permutations;
 }
 
 const char *port_mods_file_path(long file)

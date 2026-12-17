@@ -1,6 +1,6 @@
 # The dedicated server: reference
 
-`halo --server` runs the game as a host with no window, sound or player of
+`opence --server` runs the game as a host with no window, sound or player of
 its own: other machines join it on the LAN, by its invite link or from the
 server browser, as they join any host. `port/linux/README.md`, "Dedicated
 server", says how to run one; this document is the reference for what it
@@ -55,15 +55,23 @@ A probe's line:
 
 ```json
 {"ok":true,"name":"OpenCE Server","map":"bloodgulch","gametype":"ctf","players":5,"max_players":16,
- "teams":true,"in_progress":true,"open":true,"dedicated":true,"network_version":38,"kind":0}
+ "teams":true,"in_progress":true,"open":true,"dedicated":true,"network_version":44,"kind":0}
 ```
 
 `gametype` is the game engine's name (`ctf`, `slayer`, `oddball`, `king`,
 `race`, or `none`), `kind` the OpenCE gametype's kind the host sends (0 for
 none), `open` whether it takes players now.
 
-The release has a `halo-server` script beside `halo`, which runs
-`halo --server` with its arguments.
+The probe and the browser show the version the server advertises.
+Version 46 servers advertise 44 by default so players on 44 and 45 can
+join. Set `network.advertise_version` to 43 to include version 43 players.
+MCC maps require at least 44 and enemy vehicle entry requires at least 45.
+Version 46 players still get the new lobby features with the default
+listing. The server's `--version`, status and update checks use the build's
+network version, 46.
+
+The release has a `halo-server` script beside `opence`, which runs
+`opence --server` with its arguments.
 
 ## MCC maps
 
@@ -105,7 +113,7 @@ base resources. See [MCC package sharing](../port/linux/README.md#mcc-package-sh
 | 2 | No usable game data: `maps/ui.map`, or every rotation map, missing or not a cache file; nothing was bound |
 | 3 | Bad server configuration: no rotation entry that can be played (and `server.rotation_fallback` off), `server.web_port` past 65535, a web port the server may not bind (a port below 1024 without the right to it) or whose `server.web_bind` is an address the machine does not have, or a web password (admin, moderator or viewer) shorter than 8 characters with the web port bound beyond loopback (on loopback, a warning), or the owner's (`server.web_owner_password`) shorter than 8 wherever it is bound; `--keygen` or `--sign` failing. An entry that cannot be played (a bad gametype file among them) is left out with a warning: the server stops only when none is left |
 | 4 | A port in use: the tunnel's UDP port, or the web port (another program listens on it) |
-| 5 | Restart asked for (`sv_restart`, now or at the end of its drain, or an update installed: `server.auto_update = "install"`, the default, installs a new release as soon as a check finds it, on a thread of its own, the server going on meanwhile. Then, of a release of the same network version, it stops with 5 once the server has been empty for 10 minutes; of a new network version (one its players' games no longer join), it says "This server updates after this game" and stops with 5 when the game ends (in the lobby, after 30 seconds' notice), a game going on past `server.update_game_minutes` (30) since the install being ended as `sv_end_game` ends it (`game_ended`'s reason `update`). An install that fails is tried again at the next check: "Updates", below) |
+| 5 | Restart requested by `sv_restart` or after an automatic update. For an update with a different network version, the server restarts after the game. With the same network version it waits until it has been empty for 10 minutes. See [Updates](#updates). |
 | 128 + n | Stopped by signal n: a second SIGTERM or SIGINT, or the shutdown not done 5 seconds after the first |
 
 SIGTERM and SIGINT stop the server: a game in progress goes to its
@@ -320,7 +328,7 @@ in either case, and is kept as the table spells it:
 | `server.afk_kick_full_minutes` | 2 to 60 |
 | `server.coop_bsp_switch` | `majority`, `anyone` |
 | `server.coop_bsp_switch_cooldown_seconds` | 0 to 300 |
-| `server.map_vote_choices` | 2 to 8 |
+| `server.map_vote_choices` | 2 to 6 |
 | `server.map_vote_seconds` | 5 to 120 |
 | `server.chat_filter_slurs`, `server.chat_filter_swearing`, `server.chat_filter_insults` | `off`, `severe`, `strong`, `mild` |
 | `network.voice_mode` | `off`, `team_proximity`, `team_enemy_proximity`, `team_global`, `team_global_enemy_proximity` |
@@ -351,12 +359,14 @@ not a moderator: spaced letters and look-alikes get past it.
 
 ### Votes, the map vote and players away
 
-The players vote to kick a player (`network.votekick`: the scoreboard's
-right-click, or the console's `votekick <name>`) and to end the game
-(`network.vote_end_game`: `!endgame` in the chat). While a vote runs every
-player sees its box at the left of the screen, and F1 votes yes, F2 no
-(`controls.vote_yes`, `controls.vote_no`), or a controller's D-pad left and
-right, which then do nothing else (`!yes` and `!no` in the chat do too).
+To start a vote to kick a player (`network.votekick`), right-click on the
+scoreboard, click the player's name, then pick **Start a vote to kick**
+and **Kick vote: pick again**. The console's `votekick <name>` also starts
+a vote. To start a vote to end the game (`network.vote_end_game`), say
+`!endgame` in the chat. For either vote, wait two seconds for the controls
+to appear on the left of the screen. Press F1 for yes or F2 for no
+(`controls.vote_yes`, `controls.vote_no`), press left or right on the D-pad,
+or say `!yes` or `!no` in the chat.
 The yes votes needed are `network.votekick_threshold`'s, of the players who
 may vote: `dynamic` (the default) scales them, more than half up to 8, then
 40% (at least 5) up to 32, then 30% (at least 13); `static` asks
@@ -412,13 +422,17 @@ that cannot be saved leaves the old as it was. It
 is the host's alone: no machine needs a new build, and the network version
 does not change.
 
-`server.map_vote` (off by default) lets the players choose the next game:
-as the lobby opens after a game with players in it, the server offers
-`server.map_vote_choices` (4) entries of the rotation picked at random (not
-the one just played, nor one twice), every player's lobby opens its vote
-screen, and after `server.map_vote_seconds` (20), or once every machine has
-voted, the entry with the most votes is played next (a tie, or no vote, at
-random among them); the rotation goes on after it. `sv_map` (an entry
+`server.map_vote` (off by default) opens a ballot after the scores.
+The server picks up to `server.map_vote_choices` distinct playable entries
+at random (4 by default, 6 at most). It skips the game just played when
+there are enough other entries to fill the ballot. With fewer than two
+distinct entries the server continues without a vote. The rotation itself
+can be longer than six entries.
+
+Each machine can change its vote until every machine has voted or
+`server.map_vote_seconds` (20 by default) elapses. The entry with the
+most votes wins. The server breaks ties at random, including when nobody
+votes. The rotation goes on after the winner. `sv_map` (an entry
 interposed) and a changed rotation set the vote aside. `map_vote_started`
 and `map_vote_ended` events say each.
 
@@ -467,7 +481,8 @@ For example (a co-op entry's own rule and a map's choice still win):
 ### Changing teams
 
 In a team game a player changes their own team by saying `!switch` (or
-`!team`) in the chat, the whole line, in either case. The line goes to no
+`!team`) in the chat, the whole line, in either case (in the lobby, between
+rounds, the server answers "Say !switch once the game has started"). The line goes to no
 one, not even when the player is muted: the server moves them, and everyone
 sees "Guven switched to the Blue team", or tells them alone why not. The
 server decides, and moves a player only
@@ -509,13 +524,14 @@ its image is updated instead). The server asks GitHub for the latest
 release `server.update_check_minutes` (30) after the last check (the first
 two minutes after it starts), and when there is a newer one says so (a
 `warning` event) and, with `install`, installs it on a thread of its own.
-The release's notes tell its network version: one of the same version
-restarts the server (exit code 5) once it has been empty for 10 minutes;
-one of a new version, which its players' games no longer join, tells the
-players "This server updates after this game" and restarts it once the game
-ends, in the lobby after 30 seconds' notice, and a game still going on
-`server.update_game_minutes` (30; 0: no limit) after the install is ended
-as `sv_end_game` ends it, its scores shown.
+The server compares the network version in the release notes with its
+own build's version. If they match, it restarts (exit code 5) once it has
+been empty for 10 minutes. A different version triggers an earlier restart
+even when both versions can play together. Players see "This server updates
+after this game". The server restarts after the game, or after 30 seconds'
+notice in the lobby. If a game continues for `server.update_game_minutes`
+(30 by default, 0 for no limit) after installation, the server ends it as
+`sv_end_game` does and shows the scores.
 
 ### VPNs and linked Discord accounts
 
@@ -896,7 +912,7 @@ Every event has `seq` (rising, never reused while the server runs; a
 | `coop_bsp_switch` | `from, to` (the level's parts), `players[]` (the names of those who crossed) |
 | `map_vote_started` | `seconds`, `choices[]` (`{"map","gametype","index"}`: the rotation's entries) |
 | `map_vote_ended` | `map, gametype, index, votes` (the winner) |
-| `chat` | `channel` (`everyone`, `team`, `vehicle`), `slot, name, text` (admins only; the lines the host sends on) |
+| `chat` | `channel` (`everyone`, `team`, `vehicle`), `slot, name, text` (admins only; the lines the host sends on, in the lobby and at the carnage report too) |
 | `kill` | `killer, victim` (slots; -1 for none), `weapon` (the killer's weapon's or the killing object's tag name, or null), `friendly_fire` |
 | `score` | `map, gametype, variant, teams, team_scores[]` (team games), `players[]` (once a second at most, on a change) |
 | `kick`, `ban`, `unban`, `mute`, `unmute`, `op`, `deop` | `name, by, reason?, until?` |
@@ -960,7 +976,7 @@ a rotation that long is saved whole and read back after a restart.
   names `ffa`, `ffa_slayer`, `teamslayer`, `tslayer`, `koth`, `team_koth`,
   `iron_ctf`, `teamrace`, `teamoddball`), an OpenCE gametype's (`swat`,
   `infection`, `gun_game`, `hardcore`, `hardcore_ctf`, `hardcore_oddball`,
-  `hardcore_king`), a gametype file's name (`gametypes/<name>.toml`), or
+  `hardcore_king`, `headhunter`, `team_headhunter`), a gametype file's name (`gametypes/<name>.toml`), or
   `file=<name>` (a gametype a player's game saved, below). A gametype's
   name is letters, digits, `_`, `-` and `.`, in any case.
 - A rule is a gametype rule's name or its short name (`score`, `time`,
@@ -971,6 +987,25 @@ a rotation that long is saved whole and read back after a restart.
 A co-op entry's `riding` rule (`a10:coop+riding=true` or `=false`)
 overrides `network.vehicle_riding` for that entry only. An entry without
 it uses the setting; a map's own choice still wins over both.
+
+Headhunter (`headhunter`, `team_headhunter`) plays on King of the Hill's
+rules: its `score_to_win` (`score`) is the skulls that win, 25 and 50 by
+default, and `multi_hill` (`hills`, 2 to 5) the hills in play at once, 2 by
+default, which move each minute to hills not in play where the map has
+others (`moving_hill`, on by default: `moving_hill=false` keeps them), the
+chat saying "Destination moved!"; players
+respawn after 5 seconds on either (`respawn`), with an assault rifle and a
+pistol (`loadout=custom`, `primary_weapon`, `secondary_weapon`; `loadout=category`
+gives the map's King of the Hill weapons), and one killed on a hill drops no skulls
+(`bloodgulch:headhunter+score=15+time=8`).
+Each hill shows its nav point while in view, with no arrow at the screen's
+edge to those out of it (`goal_radar` `nav_point_in_view`, which any
+gametype can have; `nav_point` shows the arrows too, `none` shows none,
+`motion_tracker` shows the hills on the motion tracker). Players on a build
+without Headhunter join it as King of the Hill: the skulls and the chat's
+lines are the server's, their scoreboard shows each skull as a second on the
+hill, and they see no nav points (`nav_point_in_view` is `none` to them) nor
+the skulls carried after the names over heads.
 
 An entry that cannot be played (a map that is not there, a bad gametype
 file, a rule out of range) is left out with a warning, at the start and at
@@ -1044,6 +1079,14 @@ standing on a moving vehicle ride along with it; no rule means off.
 Stock gametypes and older saved ones have it off. In rotation entries its
 short name is `riding` (`bloodgulch:ctf+riding=true`). The dedicated
 override and a map's own choice take precedence ("Vehicle riding", above).
+
+`frag_grenades` and `plasma_grenades` under `[options]` are the grenades
+of each kind every player spawns with, 0 to 4 (Item Options' FRAG
+GRENADES and PLASMA GRENADES). They replace the game's usual count: up to
+four frags with four players or fewer, two with five to eight, one with
+nine or more, changed by the weapon set and the map. No rule keeps the
+usual count. With `infinite_grenades` the count never goes down. In a
+rotation entry: `bloodgulch:slayer+frag_grenades=2+plasma_grenades=0`.
 
 ## The listing
 

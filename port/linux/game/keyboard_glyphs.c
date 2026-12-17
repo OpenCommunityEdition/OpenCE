@@ -11,7 +11,8 @@
 #include <string.h>
 #include <wchar.h>
 
-static void keyboard_glyph_draw_padded(char const *label, rectangle2d *cursor, pixel32 color, int menu, real padding, real text_scale)
+static void keyboard_glyph_draw_padded(char const *label, rectangle2d *cursor, pixel32 color, int menu,
+    real padding, real text_scale, short slot_height)
 {
     wchar_t text[64];
     rectangle2d measure = *cursor;
@@ -46,7 +47,7 @@ static void keyboard_glyph_draw_padded(char const *label, rectangle2d *cursor, p
     rasterizer_unicode_string_ink_bounds(&measure, L"H", &capitals);
     rasterizer_unicode_string_ink_bounds(&measure, text, &ink);
     middle = (capitals.y0 + capitals.y1) * .5f;
-    height = MAX(20.0f, capitals.y1 - capitals.y0 + 10.0f);
+    height = slot_height > 0 ? slot_height : MAX(20.0f, capitals.y1 - capitals.y0 + 10.0f);
     width = symbol ? height : MAX(height, (ink.x1 - ink.x0) * text_scale + padding);
     /* HUD text retracts its cursor by three units after each text segment.
      * Recenter within that existing advance so gaps on either side match. */
@@ -76,14 +77,13 @@ static void keyboard_glyph_draw_padded(char const *label, rectangle2d *cursor, p
 /* Preserve GulchCE's original dimensions for gameplay and ordinary menus. */
 void keyboard_glyph_draw(char const *label, rectangle2d *cursor, pixel32 color, int menu)
 {
-    keyboard_glyph_draw_padded(label, cursor, color, menu, 12.0f, 1.0f);
+    keyboard_glyph_draw_padded(label, cursor, color, menu, 12.0f, 1.0f, 0);
 }
 
-/* Smaller pause labels leave padding inside the complete, full-height outline. */
-void keyboard_glyph_draw_compact(char const *label, rectangle2d *cursor, pixel32 color)
+void keyboard_glyph_draw_compact(char const *label, rectangle2d *cursor, pixel32 color, short slot_height)
 {
     keyboard_glyph_draw_padded(label, cursor, color, TRUE,
-        KEYBOARD_GLYPH_COMPACT_PADDING, KEYBOARD_GLYPH_COMPACT_TEXT_SCALE);
+        KEYBOARD_GLYPH_COMPACT_PADDING, KEYBOARD_GLYPH_COMPACT_TEXT_SCALE, slot_height);
 }
 
 /* HUD message element semantics precede controller/profile translation.

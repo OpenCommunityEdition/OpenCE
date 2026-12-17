@@ -25,6 +25,8 @@ long port_mods_played(void);
 any case, either slash) of the mods played on the map `map_name` (its
 file's name: "a10"), the one loaded last; -1 if none has it */
 long port_mods_file_find(const char *tag_file, const char *map_name);
+/* A replacement extension on the same tag in the supplying mod only. */
+long port_mods_file_sibling(long file, const char *extension);
 /* a file's size and modification time now; 0 if it has gone */
 int port_mods_file_stamp(long file, unsigned long *size, unsigned long stamp[2]);
 /* reads size bytes of a file at offset into buffer (the Xbox's memory too);
@@ -39,6 +41,7 @@ const char *port_mods_file_path(long file);
 /* whether the mod of a file says its bitmaps' multipurpose maps and HUD
 meters keep their channels where the Xbox does (mod.toml's channel_order) */
 int port_mods_file_xbox_channels(long file);
+int port_mods_file_flag_team_permutations(long file);
 
 /* the mods found, played or not, the folder of each (in the folders' order),
 and a line about each for the console */

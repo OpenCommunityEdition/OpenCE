@@ -942,7 +942,7 @@ static void report_crash(int signal_number, siginfo_t *information, void *contex
 		signal_number, information->si_addr, (unsigned long long)pc, (unsigned long long)lr,
 		(unsigned long long)registers->sp);
 	if (pc >= host_image.base && pc < host_image.end)
-		host_logf(HOST_LOG_ERROR, "  in the guest image: addr2line -e halo_guest.elf 0x%llx 0x%llx",
+		host_logf(HOST_LOG_ERROR, "  in the guest image: addr2line -e opence_guest.elf 0x%llx 0x%llx",
 			(unsigned long long)pc, (unsigned long long)lr);
 	for (index = 0; index < 31; index += 4)
 	{

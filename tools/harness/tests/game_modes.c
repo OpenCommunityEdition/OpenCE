@@ -82,6 +82,8 @@ int main(int argc,char **argv)
   CHECK(options.infection_countdown==10&&options.infection_zombie_shields&&options.gun_game_melee_demotes,
    "a countdown, zombies' shields, melee demotes");
   CHECK(options.time_limit==(short)0xAAAA,"the game type's own options left alone");
+  CHECK(options.starting_fragmentation_grenades==_starting_grenades_game&&
+   options.starting_plasma_grenades==_starting_grenades_game,"the game's own starting grenades");
   game_modes_options_sanitize(&options);
   CHECK(options.infection_countdown==10&&options.infection_zombie_speed==150,"the defaults are in range");
  } else CASE("hardcore_restore") {
@@ -120,13 +122,18 @@ int main(int argc,char **argv)
   CHECK(options.infection_initial_zombies==1&&options.infection_zombie_speed==150&&options.infection_skull_damage==200&&
    options.infection_respawn_time==5&&options.infection_countdown==10,"out of range: the defaults");
   CHECK(options.gun_game_order==_gun_game_order_strongest_first,"an unknown order");
+  CHECK(options.starting_fragmentation_grenades==_starting_grenades_game&&
+   options.starting_plasma_grenades==_starting_grenades_game,"unknown starting grenades: the game's own");
   for(int index=0;index<(int)sizeof(options.reserved);index++) CHECK(options.reserved[index]==0,"reserved cleared");
  } else CASE("sanitize_keeps") {
   memset(&options,0,sizeof(options));
   options.mode=_game_mode_infection;options.infection_initial_zombies=16;options.infection_zombie_speed=200;
   options.infection_skull_damage=100;options.infection_respawn_time=30;options.infection_countdown=30;
   options.gun_game_order=_gun_game_order_random;
+  options.starting_fragmentation_grenades=MAXIMUM_STARTING_GRENADES+1;options.starting_plasma_grenades=1;
   game_modes_options_sanitize(&options);
+  CHECK(options.starting_fragmentation_grenades==MAXIMUM_STARTING_GRENADES+1&&options.starting_plasma_grenades==1,
+   "four frags and no plasma grenades kept");
   CHECK(options.mode==_game_mode_infection&&options.infection_initial_zombies==16&&options.infection_zombie_speed==200&&
    options.infection_skull_damage==100&&options.infection_respawn_time==30&&options.infection_countdown==30&&
    options.gun_game_order==_gun_game_order_random,"values in range are kept");
@@ -148,6 +155,16 @@ int main(int argc,char **argv)
   CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_none,"no Gun Game on teams");
   variant.universal_variant.teams=FALSE;variant.game_engine_index=game_engine_ctf;
   CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_none,"Slayer's modes only");
+  options.mode=_game_mode_headhunter;variant.game_engine_index=game_engine_king;
+  CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_headhunter,"Headhunter, free for all");
+  variant.universal_variant.teams=TRUE;
+  CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_headhunter,"Headhunter, teams");
+  variant.game_engine_index=game_engine_slayer;
+  CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_none,"Headhunter is King's only");
+  options.mode=_game_mode_swat;variant.game_engine_index=game_engine_king;
+  CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_none,"no SWAT of King");
+  options.mode=NUMBER_OF_GAME_MODES;variant.game_engine_index=game_engine_none;
+  CHECK(game_modes_variant_mode(&variant,&options)==_game_mode_none,"a mode this build does not know, no engine");
   CHECK(game_modes_variant_mode(NULL,&options)==_game_mode_none&&game_modes_variant_mode(&variant,NULL)==_game_mode_none,
    "none without a gametype");
  } else CASE("round_result") {
@@ -227,11 +244,20 @@ int main(int argc,char **argv)
   variant.game_engine_index=game_engine_ctf;options.mode=_game_mode_none;
   CHECK(!wcscmp(game_modes_kind_name(game_engine_ctf,game_modes_kind(&variant,&options),TRUE),L"HC CTF"),"HC CTF");
   CHECK(!wcscmp(game_modes_kind_name(game_engine_slayer,_game_mode_swat,TRUE),L"SWAT"),"SWAT");
+  variant.game_engine_index=game_engine_king;variant.universal_variant.teams=FALSE;
+  options.mode=_game_mode_headhunter;options.hardcore=FALSE;
+  CHECK(game_modes_kind(&variant,&options)==_game_mode_headhunter,"Headhunter");
+  CHECK(!wcscmp(game_modes_kind_name(game_engine_king,game_modes_kind(&variant,&options),FALSE),L"HEADHUNTER"),
+   "Headhunter's name");
+  CHECK(!wcscmp(game_modes_kind_name(game_engine_king,_game_mode_headhunter|0x80,TRUE),L"HC HEADHUNTER"),
+   "Hardcore Headhunter");
  } else CASE("kind_untrusted") {
   CHECK(game_modes_kind_name(game_engine_ctf,_game_mode_swat,TRUE)==NULL,"a mode of CTF is none");
   CHECK(!wcscmp(game_modes_kind_name(game_engine_oddball,_game_mode_infection|0x80,TRUE),L"HC ODDBALL"),
    "Hardcore kept, the mode not");
   CHECK(game_modes_kind_name(game_engine_slayer,0x7F,TRUE)==NULL,"a mode this build does not know");
+  CHECK(game_modes_kind_name(game_engine_slayer,_game_mode_headhunter,TRUE)==NULL,"Headhunter of Slayer is none");
+  CHECK(game_modes_kind_name(game_engine_king,_game_mode_infection,TRUE)==NULL,"Infection of King is none");
   CHECK(game_modes_kind_name(game_engine_none,0x80,TRUE)==NULL,"no engine (co-op)");
   CHECK(game_modes_kind_name(99,0x80,TRUE)==NULL,"an engine this build does not know");
  } else return 2;

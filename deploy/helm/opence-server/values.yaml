@@ -82,7 +82,7 @@ server:
     key: password
 
 # The master servers' publisher key (HALO_SERVER_PUBLISHER_KEY): the 64 hex characters of the seed
-# halo --server --keygen writes. value, or a key of an existing Secret; empty: the state volume's
+# opence --server --keygen writes. value, or a key of an existing Secret; empty: the state volume's
 # publisher.key, if there is one.
 publisherKey:
   value: ""

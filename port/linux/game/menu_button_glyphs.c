@@ -1,4 +1,9 @@
-/* Optional artwork in existing PC-menu face-button slots; no input changes. */
+/*
+MENU_BUTTON_GLYPHS.C
+
+PC menu prompts and selection tabs use the player's controller artwork
+or the fixed menu keys, independently of gameplay bindings.
+*/
 #include "cseries.h"
 #include "menu_button_glyphs.h"
 #include "controller_glyphs.h"
@@ -24,12 +29,10 @@ static boolean menu_button_glyph_enabled(short button, short port)
         !strcmp(config_string("display.menus"), "pc");
 }
 
-/* These are fixed keyboard_gamepad menu controls, independent of gameplay binds.
- * Other buttons have no unambiguous keyboard equivalent and stay native. */
 static wchar_t const *menu_button_key(short button)
 {
-    static wchar_t const *keys[] = {L"Enter", L"Esc", L"Del", L"Tab"};
-    return button >= 0 && button < 4 ? keys[button] : NULL;
+    static wchar_t const *keys[] = {L"Enter", L"Esc", L"Del", L"Tab", L"E", L"Q", L"Z", L"C"};
+    return button >= 0 && button < NUMBEROF(keys) ? keys[button] : NULL;
 }
 
 /* OpenCE supplies a menu font and positions the imported GulchCE renderer.
@@ -58,17 +61,18 @@ static real menu_button_key_layout(short button, rectangle2d const *box, pixel32
     measure.x1 = measure.y1 = 2048;
     rasterizer_unicode_string_ink_bounds(&measure, L"H", &capitals);
     rasterizer_unicode_string_ink_bounds(&measure, key, &ink);
-    height = MAX(20.0f, capitals.y1 - capitals.y0 + 10.0f);
+    height = button >= 4 && box ? box->y1 - box->y0 : MAX(20.0f, capitals.y1 - capitals.y0 + 10.0f);
     width = MAX(height, (ink.x1 - ink.x0) * (compact ? KEYBOARD_GLYPH_COMPACT_TEXT_SCALE : 1.0f) +
         (compact ? KEYBOARD_GLYPH_COMPACT_PADDING : 12.0f));
     middle = (capitals.y0 + capitals.y1) * .5f;
     if (box)
     {
-        cursor.x0 = (short)(box->x1 - width - 4.0f + .5f);
+        cursor.x0 = button >= 4 ? (short)((box->x0 + box->x1 - width) * .5f - 4.0f + .5f) :
+            (short)(box->x1 - width - 4.0f + .5f);
         cursor.x1 = 2048;
         cursor.y0 = (short)((box->y0 + box->y1) * .5f - middle + .5f);
         cursor.y1 = 2048;
-        if (compact) keyboard_glyph_draw_compact(label, &cursor, color);
+        if (compact) keyboard_glyph_draw_compact(label, &cursor, color, box->y1 - box->y0);
         else keyboard_glyph_draw(label, &cursor, color, TRUE);
     }
     draw_string_set_draw_mode(old_font, style, justification, flags, &old_color);
@@ -86,8 +90,8 @@ short menu_button_glyph_compact_key_width(short button)
     return (short)(menu_button_key_layout(button, NULL, 0, TRUE) + .999f);
 }
 
-boolean menu_button_glyph_draw(short button, short port, rectangle2d const *bounds,
-    rectangle2d const *clip, pixel32 color)
+static boolean menu_button_draw(short button, short port, rectangle2d const *bounds,
+    rectangle2d const *clip, pixel32 color, boolean styled)
 {
     struct bitmap_data *bitmap;
     struct rasterizer_dynamic_screen_geometry_parameters parameters;
@@ -97,14 +101,15 @@ boolean menu_button_glyph_draw(short button, short port, rectangle2d const *boun
     short style, i;
     boolean compact;
     real width, height, fit, x, y, art_width, art_height;
-    if (!menu_button_glyph_enabled(button, port)) return FALSE;
     width = bounds->x1 - bounds->x0; height = bounds->y1 - bounds->y0;
     if (width <= 0.0f || height <= 0.0f) return FALSE;
     /* A partially clipped slot keeps the native renderer's clipping contract. */
     if (clip && (bounds->x0 < clip->x0 || bounds->y0 < clip->y0 ||
         bounds->x1 > clip->x1 || bounds->y1 > clip->y1)) return FALSE;
-    if (keyboard_prompt_enabled(port))
+    if (styled && keyboard_prompt_enabled(port))
     {
+        if (button >= 4)
+            return menu_button_key_layout(button, bounds, color, TRUE) > 0.0f;
         /* Keep the label-facing edge fixed. The original controller picture is
          * tall and narrow; key names need a wider cap with a horizontal baseline. */
         compact = width <= 16.0f && height <= 20.0f;
@@ -114,8 +119,12 @@ boolean menu_button_glyph_draw(short button, short port, rectangle2d const *boun
         if (key_box.x0 < 0) return FALSE;
         return menu_button_key_layout(button, &key_box, color, compact) > 0.0f;
     }
-    style = (short)controller_menu_button_style(port);
-    if (style < 3)
+    style = styled ? (short)controller_menu_button_style(port) : 2;
+    /* (the menu groups the Xbox styles together, but modern Xbox always uses LB and RB) */
+    if (style < 3 && (button >= 6 || (button >= 4 && controller_button_style_for_port(port) == 3)))
+        style = 3;
+    bitmap = style >= 3 || button >= 4 ? controller_glyph_bitmap(style, button, &uv) : NULL;
+    if (!bitmap && style < 3)
     {
         bitmap = hud_hires_button_bitmap(style, button);
         x = y = 0.0f; art_width = 21.0f; art_height = 26.0f;
@@ -126,7 +135,6 @@ boolean menu_button_glyph_draw(short button, short port, rectangle2d const *boun
         uv.x1 = (21.0f - x) / art_width * (168.0f / 256.0f);
         uv.y1 = (26.0f - y) / art_height * (208.0f / 256.0f);
     }
-    else bitmap = controller_glyph_bitmap(style, button, &uv);
     if (!bitmap) return FALSE;
     art_width = uv.x1 - uv.x0; art_height = uv.y1 - uv.y0;
     fit = MIN(width / art_width, height / art_height);
@@ -147,6 +155,27 @@ boolean menu_button_glyph_draw(short button, short port, rectangle2d const *boun
     }
     rasterizer_psuedo_dynamic_screen_quad_draw(&parameters, vertices);
     return TRUE;
+}
+
+boolean menu_button_glyph_draw(short button, short port, rectangle2d const *bounds,
+    rectangle2d const *clip, pixel32 color)
+{
+    return menu_button_glyph_enabled(button, port) &&
+        menu_button_draw(button, port, bounds, clip, color, TRUE);
+}
+
+/* inline actions have no widget bitmap to fall back on when the
+optional glyphs are off */
+boolean menu_button_glyph_legend(short button, short port, rectangle2d const *bounds)
+{
+    return button >= 0 && button < 4 &&
+        menu_button_draw(button, port, bounds, NULL, 0xFFFFFFFFUL, menu_button_glyph_enabled(button, port));
+}
+
+void menu_button_glyph_tab(boolean trigger, boolean right, short port, rectangle2d const *bounds)
+{
+    short slot = trigger ? (right ? 7 : 6) : (right ? 4 : 5);
+    menu_button_draw(slot, port, bounds, NULL, 0xFFFFFFFFUL, TRUE);
 }
 
 boolean menu_button_glyph_inline(short icon, short port, rectangle2d *cursor)

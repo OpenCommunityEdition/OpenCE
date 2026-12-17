@@ -28,7 +28,7 @@ release of OpenCE from GitHub and runs it as a dedicated server
 | `gametypes/*.toml` | Gametypes of your own (the release adds examples, never replacing yours) |
 | `init.txt` | Commands run at each start (`init.txt.example` has examples) |
 | `config.toml` | Every setting, written at the first start |
-| `publisher.key` | The master servers' key: made by `./halo --server --keygen` on any machine with the release and uploaded, or given as the Publisher key variable instead |
+| `publisher.key` | The master servers' key: made by `./opence --server --keygen` on any machine with the release and uploaded, or given as the Publisher key variable instead |
 | `logs/` | `debug.txt`, `bans.txt`, `cheaters.txt` |
 
 Reinstall (Settings tab) downloads the release again, the one the Release

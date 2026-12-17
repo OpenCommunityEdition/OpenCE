@@ -101,6 +101,7 @@ symbols in this file:
 #include "text/text_group.h"
 #include "text/unicode.h"
 #include "units/units.h"
+#include "headhunter.h" /* port: port/linux/game/headhunter.c */
 
 /* ---------- constants */
 
@@ -213,6 +214,9 @@ static long king_hills_wanted(
 	void);
 static void king_pick_extra_hills(
 	boolean moving);
+static boolean king_hills_changed(
+	long const *previous_ids,
+	short previous_count);
 static void king_hills_to_globals(
 	void);
 
@@ -530,9 +534,11 @@ static void king_engine_player_update(
 			/* (a client of the distributed netcode has the host's scores,
 			game_engine_king_read_network_state, and shows who is on the
 			hill as it sees them) */
-			if (!network_game_distributed_client())
+			/* port: (and Headhunter scores the skulls brought to the hill,
+			not the time on it: game_engine_king_add_score) */
+			if (!network_game_distributed_client() && !headhunter_enabled())
 				player->statistics.multiplayer_statistics.king_statistics.time_on_hill++;
-			if (!network_game_distributed_client() &&
+			if (!network_game_distributed_client() && !headhunter_enabled() &&
 				king_globals.score_tick[player->team_index] < game_time_get())
 			{
 				long score_to_win;
@@ -671,6 +677,35 @@ static boolean king_engine_display_score(
 long king_get_team_score(long team_index)
 {
 	return king_globals.score[team_index];
+}
+
+/* port: whether a player is on a hill in play, as king_engine_player_update
+found them this tick (Headhunter's deliveries: headhunter.c) */
+boolean game_engine_king_player_on_hill(
+	long player_index)
+{
+	long slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(player_index);
+
+	return VALID_INDEX(slot, MAXIMUM_KING_SCORE_SLOTS) && king_globals.on_the_hill[slot];
+}
+
+/* port: (the host) score added to a player's team's (their own in a free
+for all), which its clients take with king_globals, and to their time on
+the hill, which is their own score; the team's score after */
+long game_engine_king_add_score(
+	long player_index,
+	long score)
+{
+	struct player_datum *player = player_get(player_index);
+	struct king_statistics *statistics = &player->statistics.multiplayer_statistics.king_statistics;
+
+	if (!VALID_INDEX(player->team_index, MAXIMUM_KING_SCORE_SLOTS))
+		return 0;
+	king_globals.score[player->team_index] += score;
+	king_globals.score_tick[player->team_index] = game_time_get();
+	/* (a short) */
+	statistics->time_on_hill = (short)MIN(statistics->time_on_hill + score, 0x7FFF);
+	return king_globals.score[player->team_index];
 }
 
 static long king_get_score(
@@ -855,6 +890,13 @@ static void king_engine_update(
 		game_engine_get_variant()->game_engine_variant.king.moving_hill &&
 		--king_globals.hill_timer == 0)
 	{
+		/* port: the hills in play before they move (king_hills_changed) */
+		long previous_ids[MAXIMUM_HILLS_AT_ONCE];
+		short previous_count = king_hill_count;
+		short previous_index;
+
+		for (previous_index = 0; previous_index < previous_count; previous_index++)
+			previous_ids[previous_index] = king_hills[previous_index].hill_id;
 		king_globals.hill_timer = HILL_MOVE_TIME;
 		king_hills[0].hill_id = find_next_hill(king_hills[0].hill_id);
 		find_hill(&king_hills[0]);
@@ -875,13 +917,18 @@ static void king_engine_update(
 		}
 		/* port: and Multi-Hill's others move with it */
 		king_pick_extra_hills(TRUE);
+		/* port: and Headhunter's chat says so, when they went elsewhere
+		(port/linux/game/headhunter.c) */
+		if (king_hills_changed(previous_ids, previous_count))
+			headhunter_hills_moved();
 	}
 
 	if (king_hills[0].hill_point_count > 0)
 	{
 		real_point3d position = king_hills[0].hill_center;
 
-		game_engine_set_goal_position(0, &position, 0.0f, "crown_blue", NONE, NONE, NONE);
+		/* port: Headhunter's hills show the skull (headhunter_hill_nav_point) */
+		game_engine_set_goal_position(0, &position, 0.0f, headhunter_hill_nav_point(), NONE, NONE, NONE);
 	}
 	else
 	{
@@ -898,7 +945,8 @@ static void king_engine_update(
 			{
 				real_point3d position = king_hills[hill_index].hill_center;
 
-				game_engine_set_goal_position(hill_index, &position, 0.0f, "crown_blue", NONE, NONE, NONE);
+				game_engine_set_goal_position(hill_index, &position, 0.0f, headhunter_hill_nav_point(), NONE, NONE,
+					NONE);
 			}
 			else if (game_engine_get_goal_in_use(hill_index))
 			{
@@ -1094,7 +1142,9 @@ static void king_calculate_hill_state(
 			if (red_count)
 			{
 				hill->hill_state = king_hill_contested;
-				if (hill->hill_controlled_count > HILL_CONTROL_TIME)
+				/* port: (none of the announcer's hill lines in Headhunter, where
+				the hill takes skulls and its time scores nothing) */
+				if (hill->hill_controlled_count > HILL_CONTROL_TIME && !headhunter_enabled())
 					game_engine_play_multiplayer_sound(_multiplayer_sound_hill_contested);
 				hill->hill_controlled_count = 0;
 			}
@@ -1143,7 +1193,8 @@ static void king_calculate_hill_state(
 		if (player_count > 1)
 		{
 			hill->hill_state = king_hill_contested;
-			if (hill->hill_controlled_count > HILL_CONTROL_TIME)
+			/* port: (nor here) */
+			if (hill->hill_controlled_count > HILL_CONTROL_TIME && !headhunter_enabled())
 				game_engine_play_multiplayer_sound(_multiplayer_sound_hill_contested);
 			hill->hill_controlled_count = 0;
 			hill->hill_previous_controller = NONE;
@@ -1170,7 +1221,8 @@ static void king_calculate_hill_state(
 		}
 	}
 
-	if (hill->hill_controlled_count == HILL_CONTROL_TIME)
+	/* port: (nor "hill controlled") */
+	if (hill->hill_controlled_count == HILL_CONTROL_TIME && !headhunter_enabled())
 		game_engine_play_multiplayer_sound(_multiplayer_sound_hill_controlled);
 
 	return;
@@ -1279,6 +1331,29 @@ static void king_pick_extra_hills(
 	return;
 }
 
+/* port: whether the hills in play are others than those before (a map of
+no more hills than are in play keeps them when they move) */
+static boolean king_hills_changed(
+	long const *previous_ids,
+	short previous_count)
+{
+	short hill_index;
+
+	if (previous_count != king_hill_count)
+		return TRUE;
+	for (hill_index = 0; hill_index < king_hill_count; hill_index++)
+	{
+		short previous_index;
+		boolean was_in_play = FALSE;
+
+		for (previous_index = 0; previous_index < previous_count; previous_index++)
+			was_in_play |= previous_ids[previous_index] == king_hills[hill_index].hill_id;
+		if (!was_in_play)
+			return TRUE;
+	}
+	return FALSE;
+}
+
 /* port: king_globals' hill (January's one, which the host sends its
 clients) from the first in play */
 static void king_hills_to_globals(
@@ -1358,6 +1433,10 @@ long game_engine_king_write_network_state(
 	if (size < (long)sizeof(king_globals))
 		return 0;
 	csmemcpy(buffer, &king_globals, sizeof(king_globals));
+	/* port: Headhunter's skulls carried, in the bytes of on_the_hill, which
+	no client reads (game_engine_king_read_network_state) */
+	if (headhunter_enabled())
+		headhunter_write_carried(buffer + offsetof(struct king_globals, on_the_hill), NUMBEROF(king_globals.on_the_hill));
 	/* port: Multi-Hill's other hills after it (a game of one hill sends
 	January's state alone, as older builds read it) */
 	if (king_hill_count <= 1)
@@ -1446,6 +1525,9 @@ boolean game_engine_king_read_network_state(
 	csmemcpy(&state, buffer, sizeof(state));
 	if (!VALID_INDEX(extra_hills.hill_count, MAXIMUM_HILLS_AT_ONCE))
 		return FALSE;
+	/* port: and Headhunter's skulls carried (game_engine_king_write_network_state) */
+	if (headhunter_enabled())
+		headhunter_read_carried((byte const *)state.on_the_hill, NUMBEROF(state.on_the_hill));
 	for (team_index = 0; team_index < (long)NUMBEROF(state.score); team_index++)
 	{
 		if (!first)

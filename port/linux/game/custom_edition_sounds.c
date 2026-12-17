@@ -27,6 +27,7 @@ Xbox ADPCM framing is shared with the mixer in port/linux/src/xbox_adpcm.h.
 #include "sound/sound_definitions.h"
 #include "cache_file_formats.h"
 #include "custom_edition_cache.h"
+#include "map_loading.h"
 
 #define STB_VORBIS_NO_STDIO
 #define STB_VORBIS_NO_PUSHDATA_API
@@ -105,6 +106,8 @@ static void adpcm_encode(
 		long start = block_index * XBOX_ADPCM_BLOCK_SAMPLES;
 		unsigned long count = (unsigned long)MIN(frame_count - start, XBOX_ADPCM_BLOCK_SAMPLES);
 
+		/* A single music permutation can span several loading frames. */
+		if (!(block_index & 255)) map_loading_pulse();
 		xbox_adpcm_encode_block(samples + start * channel_count, count, (unsigned long)channel_count,
 			step_indices, output + block_index * XBOX_ADPCM_BLOCK_BYTES * channel_count);
 	}
@@ -193,6 +196,7 @@ static boolean vorbis_decode(
 			frames->samples = larger;
 			capacity *= 2;
 		}
+		map_loading_pulse();
 		count = stb_vorbis_get_frame_short_interleaved(vorbis, info.channels,
 			frames->samples + frames->count * info.channels,
 			(int)((capacity - frames->count) * info.channels));

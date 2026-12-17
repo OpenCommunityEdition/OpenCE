@@ -1,8 +1,7 @@
 # Halo 1 MCC custom maps
 
 The companion MCC implementation adds an independent loader for modern Halo 1
-MCC version-13 caches and **MCC SINGLEPLAYER** / **MCC MULTIPLAYER** choices in the map
-menus. It is an experimental
+MCC version-13 caches and an **MCC** tab in the map menus. It is an experimental
 runtime adapter, with explicit format limits below. A successful menu
 probe or file audit is not proof that a map plays correctly.
 
@@ -212,13 +211,10 @@ diagnostic naming the package title, entry count and supported limit. The
 combined catalog still holds at most 1,024 maps across all packages. Campaign
 progression retains its independent 64-mission limit.
 
-`tools/test_steam_workshop.py` exercises 64/65/75/1,024-entry manifests,
-unrelated package identities, late malformed paths, catalog saturation and
-disable/re-enable/rescan behavior through the real reader and discovery code.
-Local menu metadata and previews use the same multiplayer bound, including
-Android/web packages; `tools/test_mcc_previews.py` checks titles and images
-from entries beyond the old limit. Discovery does not establish that every
-map's gameplay content is supported.
+Local menu metadata and previews use the same multiplayer limit on every
+platform. `tools/test_mcc_local_package.py` checks how the menu reads package
+metadata and chooses folder artwork. Discovery alone cannot establish whether
+a map plays correctly.
 
 Discovery defaults to off. Android and web use installed `mcc_maps` packages;
 they do not search for Steam. Local package folders take precedence regardless
@@ -311,23 +307,23 @@ A rescan restores selections by identity, and returns to the root if a package
 has disappeared. `_shared`, resources and empty/unsupported-only folders are not
 selectable packages.
 
-Folder grouping lives in `mcc_maps.c`. The existing MCC menu callbacks bind its
-rows to the shared widgets. MCC Back handlers on the enclosing screens and
-lists are needed because screens consume Back before their children; two
-MCC-only description widgets show folder and empty-category text. The common description update
-hides those widgets when leaving MCC. Xbox/CE lists, map identities, loading,
-resource selection, checkpoints and network messages are unchanged.
+`mcc_maps.c` groups maps into folders. The screen handles Back first, so
+both the screen and the list handle leaving a folder. The selection panel
+shows the folder title and instructions, or a message for an empty category.
 
-Open the map-kind chooser and select **MCC SINGLEPLAYER** for campaign
-maps or **MCC MULTIPLAYER** for multiplayer maps. The cache header's scenario
-type determines the category, independently of the filename; both lists
-read `mcc_maps` and its immediate package folders. New Game's campaign maps proceed to difficulty
-selection, and multiplayer maps can be explored alone. The network host
-map screen routes campaign maps to cooperative setup and multiplayer maps
-to gametypes. Split-screen multiplayer skips **MCC SINGLEPLAYER**, just as
-it skips the existing singleplayer categories. These
-are menu routes in the implementation; multiplayer interoperability and
-complete campaigns require gameplay testing.
+Select **MCC** in **Load Level** for campaign missions. In **Select Map**,
+hosts can switch between **Campaign** for co-op and **Multiplayer** for
+competitive games. Local split screen offers multiplayer maps only.
+The cache header's scenario type determines the category. Both lists
+read `mcc_maps` and its immediate package folders.
+
+Use the bumpers or Q and E to switch formats. In **Select Map**, use
+the triggers or Z and C to switch categories. Open a folder to browse
+its maps. The folder preview uses the first mission or map in the
+package's list for that category. It tries the large image, then the
+thumbnail, under the package's `assets` folder. If neither loads, the
+menu shows a question mark.
+
 Without campaign metadata enabled, each selected MCC campaign map remains an
 independent scenario. **Campaign Missions** under Settings > Network Setup >
 Map Sharing > MCC Packages (`game.mcc_campaigns`) is enabled by default to discover Workshop

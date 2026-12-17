@@ -3,7 +3,7 @@
 `mcsmanager-config.json` holds two MCSManager quick-install entries for the
 dedicated server (`docs/dedicated_server.md`). Each unzips a release's
 `halo-linux-release.zip` into the instance's folder and runs
-`./halo --server` there, stopped with `quit`.
+`./opence --server` there, stopped with `quit`.
 
 | Entry | How it runs |
 | --- | --- |
@@ -29,8 +29,8 @@ host entry keeps the save root in the home folder of the daemon's user
 (`~/.local/share/halo-linux`), which every host instance of that user
 shares; give each its own with
 `HALO_SAVE_ROOT=saves` (in the instance's environment, or as
-`env HALO_SAVE_ROOT=saves ./halo --server` for its start command).
-`config.toml` is written beside `halo` at the first start.
+`env HALO_SAVE_ROOT=saves ./opence --server` for its start command).
+`config.toml` is written beside `opence` at the first start.
 
 ## Vehicle riding
 

@@ -4,11 +4,50 @@ typedef unsigned long DWORD;
 typedef int BOOL;
 #include "under_test.inc"
 
+static void check_diffuse_receiver(void)
+{
+	struct nv2a_pixel_shader_key key = {0};
+	DWORD *state = key.combiner_state;
+	int stage;
+
+	key.modern_shadow = 2;
+	state[D3DRS_PSCOMBINERCOUNT] = 4;
+	state[D3DRS_PSRGBINPUTS0] = 0x090a484b;
+	state[D3DRS_PSRGBOUTPUTS0] = 0x10cd;
+	state[D3DRS_PSALPHAINPUTS0] = 0x4b204b20;
+	state[D3DRS_PSALPHAOUTPUTS0] = 0x20c00;
+	state[D3DRS_PSRGBINPUTS0 + 1] = 0x0c0d0000;
+	state[D3DRS_PSRGBINPUTS0 + 2] = 0x0c1c0000;
+	state[D3DRS_PSRGBOUTPUTS0 + 1] = state[D3DRS_PSRGBOUTPUTS0 + 2] = 0xc0;
+	state[D3DRS_PSRGBINPUTS0 + 3] = 0x0c010c01;
+	state[D3DRS_PSRGBOUTPUTS0 + 3] = 0x10cd;
+	state[D3DRS_PSFINALCOMBINERINPUTSABCD] = 0x0c010000;
+	state[D3DRS_PSFINALCOMBINERINPUTSEFG] = 0x0d00;
+	CHECK(can_skip_unlit_diffuse_shadow(&key), "world diffuse multiplies the attenuated colour by signed facing");
+
+#define CHECK_DIFFUSE_FALLBACK(field, value) do { DWORD saved = (field); (field) = (value); \
+	CHECK(!can_skip_unlit_diffuse_shadow(&key), #field " requires the original diffuse lookup"); (field) = saved; } while (0)
+	CHECK_DIFFUSE_FALLBACK(key.modern_shadow, 1);
+	CHECK_DIFFUSE_FALLBACK(state[D3DRS_PSCOMBINERCOUNT], 5);
+	CHECK_DIFFUSE_FALLBACK(state[D3DRS_PSALPHAINPUTS0], 0x0b200b20);
+	CHECK_DIFFUSE_FALLBACK(state[D3DRS_PSALPHAOUTPUTS0], 0x20d00);
+	CHECK_DIFFUSE_FALLBACK(state[D3DRS_PSFINALCOMBINERINPUTSABCD], 0x0a010000);
+	CHECK_DIFFUSE_FALLBACK(state[D3DRS_PSFINALCOMBINERINPUTSEFG], 0x0a00);
+	for (stage = 0; stage < 4; stage++)
+	{
+		CHECK_DIFFUSE_FALLBACK(state[D3DRS_PSRGBINPUTS0 + stage], 0x0a1c0000);
+		CHECK_DIFFUSE_FALLBACK(state[D3DRS_PSRGBOUTPUTS0 + stage], 0xd0);
+		if (stage) CHECK_DIFFUSE_FALLBACK(state[D3DRS_PSALPHAOUTPUTS0 + stage], 0xc0);
+	}
+#undef CHECK_DIFFUSE_FALLBACK
+}
+
 int main(void)
 {
 	struct nv2a_pixel_shader_key key = {0};
 	DWORD *state = key.combiner_state;
 
+	check_diffuse_receiver();
 	key.modern_shadow = 1;
 	key.alpha_test_function = D3DCMP_GREATER;
 	state[D3DRS_PSCOMBINERCOUNT] = 6;
@@ -34,10 +73,12 @@ int main(void)
 	CHECK_FALLBACK(key.modern_shadow, 2);
 	CHECK_FALLBACK(key.alpha_test_samples, 2);
 	CHECK_FALLBACK(key.coverage_alpha, 1);
+	CHECK_FALLBACK(key.mcc_bump_attenuation, 1);
 	CHECK_FALLBACK(key.alpha_test_function, D3DCMP_GREATEREQUAL);
 	CHECK_FALLBACK(state[D3DRS_PSCOMBINERCOUNT], 5);
 	CHECK_FALLBACK(state[D3DRS_PSFINALCOMBINERINPUTSEFG], 0x1d201d00);
 	CHECK_FALLBACK(state[D3DRS_PSRGBOUTPUTS0 + 2], 0x20dc);
+	CHECK_FALLBACK(state[D3DRS_PSRGBOUTPUTS0 + 2], 0x20d9);
 	CHECK_FALLBACK(state[D3DRS_PSRGBOUTPUTS0 + 2], 0x2c00);
 	CHECK_FALLBACK(state[D3DRS_PSRGBOUTPUTS0 + 2], 0x2090);
 	state[D3DRS_PSALPHAINPUTS0] = 0x19000000;

@@ -7,7 +7,7 @@ every player each second, and tests check what happened.
     python -m pytest -q tools/stagekit/tests
 
 The tests build `stagekit` with `clang` (or `CC`) and the flags `ninja linux` gives the game's sources, so they need
-its build (and `build/linux/map_validate`); playing needs the game (`dist/halo-linux-release/halo`, or the
+its build (and `build/linux/map_validate`); playing needs the game (`dist/halo-linux-release/opence`, or the
 executable `HALO_GAME` names).
 
 ## The stage
