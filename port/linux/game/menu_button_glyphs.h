@@ -5,6 +5,7 @@
 /* Recognized stock face-button legends only. Returning false preserves native art. */
 boolean menu_button_glyph_draw(short button, short port, rectangle2d const *bounds,
     rectangle2d const *clip, pixel32 color);
+void menu_button_glyph_tab(boolean trigger, boolean right, short port, rectangle2d const *bounds);
 boolean menu_button_glyph_inline(short icon, short port, rectangle2d *cursor);
 boolean menu_button_glyph_legend(short button, short port, rectangle2d const *bounds);
 

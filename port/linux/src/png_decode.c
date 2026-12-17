@@ -1,7 +1,7 @@
 /*
 PNG_DECODE.C
 
-Shared 8-bit RGB/RGBA, non-interlaced PNG decoder for hud_hires.c and
+Shared 8-bit indexed, RGB and RGBA non-interlaced PNG decoder for hud_hires.c and
 mcc_preview_image.c. Validates chunk CRCs, ordering and exact zlib stream
 consumption using port/third_party/zlib, then unfilters rows into RGBA bytes.
 */
@@ -41,10 +41,10 @@ int png_decode_ihdr(const unsigned char *data, unsigned long size,
 	width = png_decode_be32(data + 16);
 	height = png_decode_be32(data + 20);
 	if (!width || !height || width > 16384 || height > 16384 ||
-		data[24] != 8 || (data[25] != 2 && data[25] != 6) || data[26] || data[27] || data[28])
+		data[24] != 8 || (data[25] != 2 && data[25] != 3 && data[25] != 6) || data[26] || data[27] || data[28])
 		return 0;
 	/* (width, height <= 16384 bounds filtered_size + rgba_size to 0x80004000, < 4 GiB) */
-	channels = data[25] == 2 ? 3UL : 4UL;
+	channels = data[25] == 3 ? 1UL : data[25] == 2 ? 3UL : 4UL;
 	filtered_size = (width * channels + 1) * height;
 	rgba_size = width * height * 4;
 	if (width_out)
@@ -65,7 +65,9 @@ unsigned char *png_decode_rgba(const unsigned char *data, unsigned long size,
 	unsigned long at = 33, width = 0, height = 0, channels = 0, decoded_bytes = 0;
 	unsigned long stride, filtered_size, rgba_size, compressed_size = 0;
 	unsigned long idat_start = 0, idat_count = 0, row, x;
-	int state = 1, ended = 0, palette = 0;
+	int state = 1, ended = 0;
+	unsigned long colors = 0, alphas = 0;
+	const unsigned char *palette = NULL, *transparency = NULL;
 	const unsigned char *compressed_data = NULL, *single_idat = NULL;
 	unsigned char *compressed = NULL, *filtered = NULL, *pixels = NULL;
 	uLongf output;
@@ -96,7 +98,7 @@ unsigned char *png_decode_rgba(const unsigned char *data, unsigned long size,
 			return NULL;
 		if (!memcmp(kind, "IDAT", 4))
 		{
-			if (state > 2)
+			if (state > 2 || (channels == 1 && !palette))
 				return NULL;
 			if (!idat_count)
 			{
@@ -116,15 +118,21 @@ unsigned char *png_decode_rgba(const unsigned char *data, unsigned long size,
 		}
 		else
 		{
-			/* (optional RGB palettes do not change RGB/RGBA samples; other
-			critical chunks, duplicate headers and tRNS are unsupported) */
 			if (!memcmp(kind, "PLTE", 4))
 			{
 				if (state != 1 || palette || !length || length > 768 || length % 3)
 					return NULL;
-				palette = 1;
+				palette = body;
+				colors = length / 3;
 			}
-			else if (!(kind[0] & 32) || !memcmp(kind, "tRNS", 4))
+			else if (!memcmp(kind, "tRNS", 4))
+			{
+				if (state != 1 || channels != 1 || transparency || !length || length > colors)
+					return NULL;
+				transparency = body;
+				alphas = length;
+			}
+			else if (!(kind[0] & 32))
 				return NULL;
 			if (state == 2)
 				state = 3;
@@ -189,8 +197,8 @@ unsigned char *png_decode_rgba(const unsigned char *data, unsigned long size,
 				for (x = 4; x < stride; x++)
 					out[x] = (unsigned char)(line[x] + out[x - 4]);
 			else
-				for (x = 3; x < stride; x++)
-					out[x] = (unsigned char)(line[x] + out[x - 3]);
+				for (x = channels; x < stride; x++)
+					out[x] = (unsigned char)(line[x] + out[x - channels]);
 			break;
 		case 2:
 			for (x = 0; x < stride; x++)
@@ -209,12 +217,23 @@ unsigned char *png_decode_rgba(const unsigned char *data, unsigned long size,
 				for (x = 4; x < stride; x++)
 					out[x] = (unsigned char)(line[x] + png_decode_paeth(out[x - 4], above[x], above[x - 4]));
 			else
-				for (x = 3; x < stride; x++)
-					out[x] = (unsigned char)(line[x] + png_decode_paeth(out[x - 3], above[x], above[x - 3]));
+				for (x = channels; x < stride; x++)
+					out[x] = (unsigned char)(line[x] + png_decode_paeth(out[x - channels], above[x], above[x - channels]));
 			break;
 		}
 	}
-	if (channels == 3)
+	/* (expand backwards so the next palette index or RGB sample is still intact) */
+	if (channels == 1)
+		for (x = width * height; x--; )
+		{
+			unsigned index = pixels[x];
+
+			if (index >= colors)
+				goto failed;
+			memcpy(pixels + x * 4, palette + index * 3, 3);
+			pixels[x * 4 + 3] = index < alphas ? transparency[index] : 255;
+		}
+	else if (channels == 3)
 		for (x = width * height; x--; )
 		{
 			pixels[x * 4 + 3] = 255;

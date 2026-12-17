@@ -632,6 +632,7 @@ struct widget_instance;
 #include "keyboard_glyphs.h" /* port: port/linux/game/keyboard_glyphs.c; HUD prompts only */
 #include "menu_button_glyphs.h" /* port: port/linux/game/menu_button_glyphs.c */
 #include "menu_switch.h" /* port: port/linux/game/menu_switch.c */
+#include "menu_map_selection.h" /* port: port/linux/game/menu_functions.c */
 #include "errors.h"
 #include "bitmaps/bitmap_group.h"
 #include "bitmaps/bitmaps.h"
@@ -6726,6 +6727,8 @@ static void ui_mouse_note_target(
 	else if (ui_mouse_widget_is_item(widget))
 	{
 		kind = _ui_mouse_target_item;
+		/* port: the selection lists share tags but draw rows of different heights */
+		pc_menu_map_selection_hit_bounds(widget, &bounds);
 	}
 	else
 	{
@@ -6762,6 +6765,56 @@ static void ui_mouse_note_target(
 	target->label_bounds = target_label_bounds;
 
 	return;
+}
+
+/* port: Edit Gametypes draws the existing labels, values and help in
+the selection panel. The spinner still owns its value and input. */
+wchar_t const *ui_widget_port_editor_text(struct widget_instance *widget, short index)
+{
+	struct ui_widget_definition *definition;
+	wchar_t const *text;
+	long strings;
+
+	if (!widget)
+		return L"";
+	definition = ui_widget_definition_get(widget->definition_tag_index);
+	strings = definition->text_label_string_list.index;
+	if (widget->type == _ui_widget_type_spinner_list)
+	{
+		index = widget->parameters.list.selected_index;
+		text = ui_widget_port_spinner_string(widget, index);
+		if (!text && strings != NONE)
+			text = spinner_string_list_get_string(strings, index);
+	}
+	else
+	{
+		if (index == NONE)
+			index = widget->parameters.text_box.string_list_index;
+		if (index == NONE)
+			index = definition->string_list_index;
+		if (index >= SPINNER_EXTRA_DESCRIPTION_BASE &&
+			index < SPINNER_EXTRA_DESCRIPTION_BASE + (short)NUMBEROF(kills_to_win_extra_descriptions))
+			return kills_to_win_extra_descriptions[index - SPINNER_EXTRA_DESCRIPTION_BASE];
+		text = strings == NONE ? NULL : unicode_string_list_get_string(strings, index);
+	}
+	return text ? text : L"";
+}
+
+/* port: the visible editor rows have different bounds from the original widgets */
+void ui_widget_port_editor_target(struct widget_instance *widget, rectangle2d const *bounds)
+{
+	struct ui_mouse_target *target;
+
+	if (!ui_mouse_noting_targets || widget->disabled || !widget->visible || ui_mouse_target_count >= UI_MOUSE_MAXIMUM_TARGETS)
+		return;
+	target = &ui_mouse_targets[ui_mouse_target_count++];
+	memset(target, 0, sizeof(*target));
+	target->widget = widget;
+	target->bounds = *bounds;
+	target->kind = widget->type == _ui_widget_type_spinner_list ? _ui_mouse_target_value : _ui_mouse_target_item;
+	target->button_index = NONE;
+	target->split_x = (bounds->x0 + bounds->x1) / 2;
+	target->split_y = (bounds->y0 + bounds->y1) / 2;
 }
 
 /* makes a setting row its value: an item whose only value child is a value
@@ -7285,6 +7338,13 @@ static struct widget_instance *ui_mouse_menu(
 	return NULL;
 }
 
+/* port: Q/E and Z/C belong to the format and category tabs only here */
+boolean ui_widget_map_selection_active(void)
+{
+	return widget_globals.initialized && !widget_globals.initialization_thread &&
+		pc_menu_map_selection_active(ui_mouse_menu());
+}
+
 /* port: the map vote has only one button to the right of the chat */
 short ui_widget_lobby_chat_right(void)
 {
@@ -7503,6 +7563,9 @@ static void ui_widgets_process_mouse(
 			ui_mouse_focused_last = TRUE;
 			pointer.wheel_steps = 0;
 		}
+		/* port: scroll through maps before the footer can take focus */
+		else if (pc_menu_map_selection_scroll(screen, pointer.wheel_steps))
+			pointer.wheel_steps = 0;
 		else if (screen && pc_menu_map_vote_scroll(screen, pointer.wheel_steps))
 			pointer.wheel_steps = 0;
 	}
@@ -7533,6 +7596,8 @@ static void ui_widgets_process_mouse(
 		the PC version's menus, menu_switch.c's) */
 		if (pointer.left_clicks &&
 			(!game_engine_showing_postgame() || !touch_postgame_click(pointer.click_x, pointer.click_y)) &&
+			/* port: the labels and button glyphs change the visible map list */
+			!pc_menu_map_selection_click(ui_mouse_menu(), pointer.click_x, pointer.click_y) &&
 			!(ui_mouse_menu() && menu_switch_click(ui_mouse_menu()->definition_tag_index, pointer.click_x, pointer.click_y)))
 		{
 			ui_mouse_click_pending = TRUE;
@@ -7794,7 +7859,17 @@ static void widget_instance_render_recursive(
 	}
 	if (!widget->visible)
 		return;
+	/* port: Edit Gametypes draws the visible rows and their targets
+	together. Render the original footer with its own controls. */
+	if (widget->type == _ui_widget_type_column_list && (child = pc_menu_gametype_editor_draw(widget, offset)) != NULL)
+	{
+		widget_instance_render_recursive(child, clip_rect, offset, child == widget->focused_child, use_nifty_plasma_fx);
+		return;
+	}
 	ui_mouse_note_target(widget, definition, offset);
+	/* port: the map list and preview share one outline. Keep each row's mouse target. */
+	if (pc_menu_map_selection_draw(widget, offset))
+		return;
 	/* port: a Custom Edition map's picture, drawn over the whole widget, or
 	the unknown level's frame for a map without one
 	(port/linux/game/custom_edition_maps.c) */
@@ -8711,8 +8786,18 @@ static void widget_instance_process_one_event_recursive(
 		{
 			extern boolean pc_menu_gamepad_button(struct widget_instance *widget, short button);
 
-			if (custom_edition_menu_widget(widget) && pc_menu_gamepad_button(widget, event->data.button.index))
+			/* port: the map list scrolls past its visible rows before tabbing to the footer */
+			if (pc_menu_map_selection_button(widget, event->data.button.index) ||
+				(custom_edition_menu_widget(widget) && pc_menu_gamepad_button(widget, event->data.button.index)))
 				event_handled = TRUE;
+		}
+		/* port: the stick scrolls the same rows as the D-pad */
+		else if (event_for_this_widget && !event_handled && !widget->parent &&
+			event->type == _event_type_left_stick &&
+			(event->data.stick.y == SHORT_MIN || event->data.stick.y == SHORT_MAX))
+		{
+			event_handled = pc_menu_map_selection_button(widget,
+				event->data.stick.y == SHORT_MIN ? _widget_event_dpad_down : _widget_event_dpad_up);
 		}
 		if (event_for_this_widget && event->type == _event_type_button &&
 			event->data.button.index == _gamepad_analog_button_a && event->data.button.value == 1)

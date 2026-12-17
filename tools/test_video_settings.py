@@ -1,0 +1,73 @@
+"""Check the settings players can reach on each platform, including shared row positions."""
+import json
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import port_settings  # noqa: E402
+
+
+@pytest.mark.parametrize("platform", ["desktop", "android", "web"])
+def test_video_and_mouse_pages(platform):
+    menus = ROOT / "port/assets/menus"
+    files = json.loads((menus / "menus.json").read_text())["files"]
+    screens = port_settings.settings_files()
+    locations = {}
+
+    def visit(folder):
+        base = f"{port_settings.PE}/{folder}"
+        filename = base.replace("/", ".") + ".xml"
+        assert f"ce/{filename}" in files
+        xml = (menus / "ce" / filename).read_text(encoding="utf-8")
+        assert xml == "\n".join(screens[filename])
+        widgets = {w.get("name"): w for w in ET.fromstring(xml).iter("widget")}
+        if folder == "video_settings/user_interface":
+            spinners = [widget for widget in widgets.values() if widget.get("type") == "spinner"]
+            assert [(w.get("setting"), w.get("strings"), w.get("values")) for w in spinners[:3]] == [
+                ("display.menus", "PC|XBOX", "pc|xbox"),
+                ("display.map_selection_layout", "DEFAULT|MODERN", "original|filmstrip"),
+                ("display.map_thumbnail_style", "DEFAULT|ORIGINAL", "default|original"),
+            ]
+        positions = {}
+        for child in widgets[base + "/options_menu"].findall("child"):
+            if platform not in child.get("platform", platform).split():
+                continue
+            name = child.get("widget")
+            if name.endswith("/button_bar"):
+                continue
+            y = int(child.get("y"))
+            height = int(widgets[name].get("height"))
+            assert y + height <= int(widgets[base + "/help"].get("top"))
+            if folder == "video_settings/display":
+                assert all(abs(y - other) >= height for other in positions if other != y)
+            positions.setdefault(y, []).append(name.split("/")[-1])
+            row = widgets[name]
+            target = row.find("on[@event='a']")
+            if target is not None:
+                path = target.get("open").removeprefix(port_settings.PE + "/")
+                visit(path.rsplit("/", 1)[0])
+            for item in row.findall("child"):
+                key = widgets[item.get("widget")].get("setting")
+                if key:
+                    locations.setdefault(key, []).append(folder)
+        for rows in positions.values():
+            assert len(rows) == 1 or rows == ["op_resolution", "op_window_size"]
+
+    visit("video_settings")
+    visit("mouse_settings")
+    assert locations.get("display.direct_camera", []) == ([] if platform == "android" else ["mouse_settings"])
+    for key in ("menus", "map_selection_layout", "map_thumbnail_style", "high_res_hud", "high_res_text", "widescreen_loading"):
+        assert locations["display." + key] == ["video_settings/user_interface"]
+    for key in ("resolution_scaling", "vsync", "max_fps", "interpolation", "hdr", "hdr_tone_mapping"):
+        assert locations["display." + key] == ["video_settings/display"]
+    for key in ("mode", "resolution", "window_size", "hdr_output", "hdr_paper_white", "hdr_peak_brightness"):
+        expected = ["video_settings/display"] if platform == "desktop" else []
+        if platform == "desktop" and key in ("hdr_paper_white", "hdr_peak_brightness"):
+            expected.append("video_settings/hdr_calibration")
+        assert locations.get("display." + key, []) == expected
+    for key in ("viewmodel_shield", "first_person_legs", "shield_color"):
+        assert locations["display." + key] == ["video_settings/extra_effects"]

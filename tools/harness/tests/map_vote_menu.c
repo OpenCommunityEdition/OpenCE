@@ -586,13 +586,13 @@ int main(int argc, char **argv)
 
 		picture_bitmap.width = 512;
 
-		CHECK(menu_map_picture("custom_maps\\two", &sampled) == &picture_bitmap, "missing picture");
+		CHECK(menu_map_picture(menu_map_display_index("custom_maps\\two"), &sampled) == &picture_bitmap, "missing picture");
 		CHECK(sampled.x1 == 139 && sampled.y1 == 113, "black padding inside the placeholder border");
-		CHECK(menu_map_picture("campaign", &sampled) == &picture_bitmap, "missing picture");
+		CHECK(menu_map_picture(menu_map_display_index("campaign"), &sampled) == &picture_bitmap, "missing picture");
 		CHECK(sampled.x1 == 140 && sampled.y1 == 114, "campaign picture cropped");
-		CHECK(menu_map_picture("custom_maps\\one", &sampled) == &picture_bitmap, "missing picture");
+		CHECK(menu_map_picture(menu_map_display_index("custom_maps\\one"), &sampled) == &picture_bitmap, "missing picture");
 		CHECK(sampled.x1 == 512 && sampled.y1 == 256, "CE picture cropped to the Xbox frame");
-		CHECK(menu_map_picture("mcc_maps\\one", &sampled) == &picture_bitmap, "missing picture");
+		CHECK(menu_map_picture(menu_map_display_index("mcc_maps\\one"), &sampled) == &picture_bitmap, "missing picture");
 		CHECK(sampled.x1 == 139 && sampled.y1 == 113, "missing MCC preview has a black edge");
 		CHECK(menu_map_display_index("two") == 1, "stock ballot name");
 		CHECK(menu_map_display_index("levels\\test\\one\\one") == 0, "full stock path");
@@ -606,7 +606,7 @@ int main(int argc, char **argv)
 		CHECK(lobby_browser_map_state("custom_maps\\two", P2P_MAP_UNKNOWN) == P2P_LOBBY_MAP_DOWNLOADABLE, "missing custom game");
 		CHECK(!strcmp(browser_map_level("one", P2P_MAP_CE), "custom_maps\\one"), "wrong CE picture");
 		CHECK(!browser_map_level("two", P2P_MAP_CE) && !browser_map_level("one", P2P_MAP_MCC), "ambiguous title");
-		CHECK(menu_map_picture(NULL, &sampled) == &picture_bitmap && sampled.x1 == 139, "missing browser placeholder");
+		CHECK(menu_map_picture(NONE, &sampled) == &picture_bitmap && sampled.x1 == 139, "missing browser placeholder");
 		CHECK(lobby_browser_map_state("one", P2P_MAP_CE) == P2P_LOBBY_MAP_INSTALLED, "installed CE game");
 		CHECK(lobby_browser_map_state("two", P2P_MAP_CE) == P2P_LOBBY_MAP_DOWNLOADABLE, "CE shared a stock name");
 		CHECK(lobby_browser_map_state("one", P2P_MAP_MCC) == P2P_LOBBY_MAP_MISSING, "MCC title borrowed a stock map");

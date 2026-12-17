@@ -94,14 +94,15 @@ extern struct widget_instance *ui_widget_port_inject_row(struct widget_instance 
 	struct widget_instance *before, short vertical_offset, wchar_t const *label, wchar_t const *description,
 	wchar_t const *const *values, short value_count);
 
-/* port: the mouse screen's added rows: AIM ASSIST (a copy of the invert row: NO, YES) and MENU CURSOR (a copy
-of the horizontal row, with its five values' names) */
+/* port: the invert row has the two choices the mouse toggles need, the
+horizontal row enough room for the cursor sizes */
+static char const *const mouse_toggles[] = { "input.mouse_aim_assist", "display.direct_camera" };
 static wchar_t const *const mouse_cursor_names[5] = { L"OFF", L"SMALL", L"MEDIUM", L"LARGE", L"EXTRA LARGE" };
 static char const *const mouse_cursor_values[5] = { "off", "small", "medium", "large", "extra_large" };
 
 static struct
 {
-	short aim;
+	short toggles[NUMBEROF(mouse_toggles)];
 	short cursor;
 } mouse_extra_loaded;
 
@@ -128,7 +129,10 @@ static void mouse_inject(struct widget_instance *list)
 	if (!ui_widget_port_inject_row(invert, bar, (short)(invert->vertical_offset + 30), L"AIM ASSIST:",
 		L"Slow and drag the view along with a target\r\nwhile aiming with the mouse.", NULL, 0))
 		goto failed;
-	if (!ui_widget_port_inject_row(horizontal, bar, (short)(invert->vertical_offset + 60), L"MENU CURSOR:",
+	if (!ui_widget_port_inject_row(invert, bar, (short)(invert->vertical_offset + 60), L"INSTANT AIM:",
+		L"Turn the view as soon as the mouse moves,\r\nup to two ticks earlier.", NULL, 0))
+		goto failed;
+	if (!ui_widget_port_inject_row(horizontal, bar, (short)(invert->vertical_offset + 90), L"MENU CURSOR:",
 		L"The menus' blue arrow for the mouse, and its\r\nsize. Off shows the system's pointer.",
 		mouse_cursor_names, 5))
 		goto failed;
@@ -142,10 +146,18 @@ static void mouse_extra_show(struct widget_instance *list, boolean defaults)
 {
 	struct widget_instance *spinner;
 	char text[64];
-	short aim = 0, cursor = 0, index;
+	short cursor = 0, index;
 
-	if (setting_text("input.mouse_aim_assist", text, sizeof(text), defaults))
-		aim = !strcmp(text, "true") ? 1 : 0;
+	for (index = 0; index < NUMBEROF(mouse_toggles); index++)
+	{
+		short value = setting_text(mouse_toggles[index], text, sizeof(text), defaults) && !strcmp(text, "true");
+
+		spinner = row_spinner(named(list, "op_invert_vertical", index + 1));
+		if (spinner)
+			spinner->parameters.list.selected_index = value;
+		if (!defaults)
+			mouse_extra_loaded.toggles[index] = value;
+	}
 	if (setting_text("display.menu_cursor", text, sizeof(text), defaults))
 	{
 		for (index = 0; index < 5; index++)
@@ -154,28 +166,26 @@ static void mouse_extra_show(struct widget_instance *list, boolean defaults)
 				cursor = index;
 		}
 	}
-	spinner = row_spinner(named(list, "op_invert_vertical", 1));
-	if (spinner)
-		spinner->parameters.list.selected_index = aim;
 	spinner = row_spinner(named(list, "op_horizontal_sensitivity", 1));
 	if (spinner)
 		spinner->parameters.list.selected_index = cursor;
 	if (!defaults)
-	{
-		mouse_extra_loaded.aim = aim;
 		mouse_extra_loaded.cursor = cursor;
-	}
 }
 
 static void mouse_extra_save(struct widget_instance *list)
 {
-	struct widget_instance *spinner = row_spinner(named(list, "op_invert_vertical", 1));
-	short cursor;
+	struct widget_instance *spinner;
+	short cursor, index;
 
-	if (spinner && spinner->parameters.list.selected_index != mouse_extra_loaded.aim)
+	for (index = 0; index < NUMBEROF(mouse_toggles); index++)
 	{
-		mouse_extra_loaded.aim = spinner->parameters.list.selected_index;
-		setting_write("input.mouse_aim_assist", mouse_extra_loaded.aim ? "true" : "false");
+		spinner = row_spinner(named(list, "op_invert_vertical", index + 1));
+		if (spinner && spinner->parameters.list.selected_index != mouse_extra_loaded.toggles[index])
+		{
+			mouse_extra_loaded.toggles[index] = spinner->parameters.list.selected_index;
+			setting_write(mouse_toggles[index], mouse_extra_loaded.toggles[index] ? "true" : "false");
+		}
 	}
 	spinner = row_spinner(named(list, "op_horizontal_sensitivity", 1));
 	if (spinner)
@@ -644,21 +654,27 @@ short pc_menu_audio_function(struct widget_instance *widget, word function)
 /* port: a Custom Edition map's video screen is Halo PC's own: created 114, OK 125, Defaults 135. Its rows
 (resolution, refresh rate, frame rate, specular, shadows, decals, particles, texture quality, gamma) have no
 port setting behind them, so they are replaced by the port's own, copies of the specular row (it has a string
-list). The screen has four pages: the main one, and three submenus (graphics, fov and viewmodels, extra
-effects) opened from entry rows at the end of the main page, as the network screen's second page is. A page
-is built by deleting the rows of the other (a hidden row of a map's own list would still take the focus). */
+list). A page replaces the previous page's rows because hidden rows on a map's own list still take focus. */
 int platform_display_resolutions(long *widths, long *heights, int maximum);
 int platform_window_sizes(long *widths, long *heights, int maximum);
 
 #define VIDEO_MAX 64
-#define VIDEO_CHOICES 34
-#define VIDEO_ENTRIES 3
-/* the distance between rows: eleven fit above the description at 26 (a guess, not seen on screen) */
-#define VIDEO_ROW_PITCH 26
+#define VIDEO_CHOICES 36
+enum
+{
+	VIDEO_MAIN,
+	VIDEO_DISPLAY,
+	VIDEO_GRAPHICS,
+	VIDEO_INTERFACE,
+	VIDEO_VIEW,
+	VIDEO_EFFECTS,
+	VIDEO_PAGE_COUNT,
+	VIDEO_ENTRIES = VIDEO_PAGE_COUNT - 1
+};
 
 enum
 {
-	V_MODE, V_RESOLUTION, V_WINDOW, V_SCALING, V_VSYNC, V_FPS, V_SMOOTH, V_INSTANT,
+	V_MODE, V_RESOLUTION, V_WINDOW, V_SCALING, V_VSYNC, V_FPS, V_SMOOTH, V_MENUS, V_MENU_STYLE, V_THUMBNAIL_STYLE,
 	V_SHOW_FPS, V_HUD, V_TEXT, V_WIDE, V_AA, V_TEXFILTER, V_SHADOW, V_PPL, V_MODEL, V_DRAW,
 	V_FOV, V_RETICLE, V_VMFOV, V_VIEWMODELS, V_PASSENGER, V_ARMSHIELD, V_LEGS, V_SHIELDCOLOR,
 	V_OVERSHIELD, V_GLOW, V_GLOWINT, V_HDR, V_HDRDISPLAY, V_TONE, V_PAPER, V_PEAK
@@ -667,82 +683,88 @@ enum
 static struct settings_row const video_rows[VIDEO_CHOICES] =
 {
 	{ "display.mode", L"DISPLAY MODE:",
-		L"Fullscreen takes the display; borderless covers\r\nit with a window. F11 switches to the window.", 0 },
+		L"Fullscreen takes the display; borderless covers\r\nit with a window. F11 switches to the window.", VIDEO_DISPLAY },
 	{ "display.resolution", L"RESOLUTION:",
-		L"What fullscreen and borderless draw at. Native\r\nis the display's own.", 0 },
-	{ "display.window_size", L"WINDOW SIZE:", L"The size of the window, for the windowed mode.", 0 },
+		L"What fullscreen and borderless draw at. Native\r\nis the display's own.", VIDEO_DISPLAY },
+	{ "display.window_size", L"WINDOW SIZE:", L"The size of the window, for the windowed mode.", VIDEO_DISPLAY },
 	{ "display.resolution_scaling", L"RESOLUTION SCALING:",
-		L"Native draws at the resolution, 75% to 25% that\r\npart each way; Original, the Xbox's 480 lines.", 0 },
+		L"Native draws at the resolution, 75% to 25% that\r\npart each way; Original, the Xbox's 480 lines.", VIDEO_DISPLAY },
 	{ "display.vsync", L"V-SYNC:",
-		L"Wait for the display between frames, so that\r\nthe picture never tears.", 0 },
+		L"Wait for the display between frames, so that\r\nthe picture never tears.", VIDEO_DISPLAY },
 	{ "display.max_fps", L"FRAME RATE LIMIT:",
-		L"With V-Sync off, the most frames a second.\r\nAuto: twice the display's refresh rate.", 0 },
+		L"With V-Sync off, the most frames a second.\r\nAuto: twice the display's refresh rate.", VIDEO_DISPLAY },
 	{ "display.interpolation", L"SMOOTH MOTION:",
-		L"Draw a frame for every display refresh, blending\r\nbetween the game's 30 ticks a second.", 0 },
-	{ "display.direct_camera", L"INSTANT AIM:",
-		L"In first person, turn the view the moment the\r\nmouse moves, not up to two ticks later.", 0 },
+		L"Draw a frame for every display refresh, blending\r\nbetween the game's 30 ticks a second.", VIDEO_DISPLAY },
+	{ "display.menus", L"MAIN MENU:",
+		L"Choose the PC or Xbox menus for the next\r\nreturn to the main menu.", VIDEO_INTERFACE },
+	{ "display.map_selection_layout", L"MENU STYLE:",
+		L"Default lists names. Modern adds thumbnails to\r\nlevel, map and gametype lists.", VIDEO_INTERFACE },
+	{ "display.map_thumbnail_style", L"THUMBNAIL STYLE:",
+		L"Default fills the panel. Original centres a smaller\r\npicture with a border.", VIDEO_INTERFACE },
 	{ "display.show_fps", L"SHOW FRAMES:",
-		L"Draw the frame rate at the bottom right of a game,\r\ncounted over half a second.", 1 },
+		L"Draw the frame rate at the bottom right of a game,\r\ncounted over half a second.", VIDEO_GRAPHICS },
 	{ "display.high_res_hud", L"HIGH-RES HUD:",
-		L"Draw the HUD from the high-res redraws; off\r\ndraws the game's own pictures.", 1 },
+		L"Draw the HUD from the high-res redraws; off\r\ndraws the game's own pictures.", VIDEO_INTERFACE },
 	{ "display.high_res_text", L"HIGH-RES TEXT:",
-		L"Draw text and titles with high-res fonts; off\r\ndraws the game's own.", 1 },
+		L"Draw text and titles with high-res fonts; off\r\ndraws the game's own.", VIDEO_INTERFACE },
 	{ "display.widescreen_loading", L"WIDESCREEN LOADING:",
-		L"Widen the original loading screen, keeping its\r\nstock sweep and glow trails.", 1 },
+		L"Widen the original loading screen, keeping its\r\nstock sweep and glow trails.", VIDEO_INTERFACE },
 	{ "display.anti_aliasing", L"ANTI-ALIASING:",
-		L"Smooth jagged edges, which the Xbox did not. FXAA\r\nand SMAA are cheap; SSAA and MSAA are sharper.", 1 },
+		L"Smooth jagged edges, which the Xbox did not. FXAA\r\nand SMAA are cheap; SSAA and MSAA are sharper.", VIDEO_GRAPHICS },
 	{ "display.anisotropic_filtering", L"TEXTURE FILTERING:",
-		L"Keep floors and walls sharp at a grazing angle,\r\nwhich the Xbox did not. Off: as the Xbox.", 1 },
+		L"Keep floors and walls sharp at a grazing angle,\r\nwhich the Xbox did not. Off: as the Xbox.", VIDEO_GRAPHICS },
 	{ "display.shadow_resolution", L"SHADOW RESOLUTION:",
-		L"The size objects' shadows are drawn at: 128 as on\r\nthe Xbox; larger for smoother, as soft, edges.", 1 },
+		L"The size objects' shadows are drawn at: 128 as on\r\nthe Xbox; larger for smoother, as soft, edges.", VIDEO_GRAPHICS },
 	{ "display.per_pixel_lighting", L"PER-PIXEL LIGHTING:",
-		L"Light models for each pixel, without the facets\r\nof the Xbox's lighting for each vertex.", 1 },
+		L"Light models for each pixel, without the facets\r\nof the Xbox's lighting for each vertex.", VIDEO_GRAPHICS },
 	{ "display.model_detail", L"MODEL DETAIL:",
-		L"Stock picks models' detail by the Xbox's 480 lines;\r\nnative by this display's; highest, always the best.", 1 },
+		L"Stock picks models' detail by the Xbox's 480 lines;\r\nnative by this display's; highest, always the best.", VIDEO_GRAPHICS },
 	{ "display.draw_distance", L"DRAW DISTANCE:",
-		L"How far the level is drawn, in world units:\r\nDefault 1024 as stock, Medium 2048, High 4096.", 1 },
+		L"How far the level is drawn, in world units:\r\nDefault 1024 as stock, Medium 2048, High 4096.", VIDEO_GRAPHICS },
 	{ "display.fov", L"FOV:",
-		L"On foot, horizontal at 16:9, in degrees.\r\nDefault keeps the stock view.", 2 },
+		L"On foot, horizontal at 16:9, in degrees.\r\nDefault keeps the stock view.", VIDEO_VIEW },
 	{ "display.reticle_scale", L"RETICLE:",
-		L"The reticle's size, in percent of the stock\r\nreticle. Match FOV follows the view.", 2 },
+		L"The reticle's size, in percent of the stock\r\nreticle. Match FOV follows the view.", VIDEO_VIEW },
 	{ "display.viewmodel_fov", L"VIEWMODEL FOV:",
-		L"The weapon and hands, horizontal at 16:9.\r\nDefault keeps the weapon's stock view.", 2 },
+		L"The weapon and hands, horizontal at 16:9.\r\nDefault keeps the weapon's stock view.", VIDEO_VIEW },
 	{ "display.viewmodel_visible", L"VIEWMODELS:",
-		L"Draw first-person weapons, hands and attached\r\nvisuals. Gameplay and sound continue when off.", 2 },
+		L"Draw first-person weapons, hands and attached\r\nvisuals. Gameplay and sound continue when off.", VIDEO_VIEW },
 	{ "display.passenger_third_person", L"PASSENGER THIRD PERSON:",
-		L"Third-person Warthog and Scorpion passengers in\r\nthe campaign and co-op. Weapon zoom is disabled.", 2 },
+		L"Third-person Warthog and Scorpion passengers in\r\nthe campaign and co-op. Weapon zoom is disabled.", VIDEO_VIEW },
 	{ "display.viewmodel_shield", L"ARM SHIELDS:",
-		L"The energy shield's flare on your first-person\r\narms too, as on your body.", 2 },
+		L"The energy shield's flare on your first-person\r\narms too, as on your body.", VIDEO_EFFECTS },
 	{ "display.first_person_legs", L"LEGS:",
-		L"Your legs in first person, seen looking down,\r\nmoving as you run. Your body as others see it.", 2 },
+		L"Your legs in first person, seen looking down,\r\nmoving as you run. Your body as others see it.", VIDEO_EFFECTS },
 	{ "display.shield_color", L"SHIELD COLOR:",
-		L"Your shield's flare in an armor color, whatever\r\nyour armor. Only you see it. Default: its own.", 2 },
+		L"Your shield's flare in an armor color, whatever\r\nyour armor. Only you see it. Default: its own.", VIDEO_EFFECTS },
 	{ "display.overshield_effect", L"OVERSHIELD:",
-		L"The overshield rises up the body and stays lit,\r\nin its own color. Online: the host's choice.", 3 },
+		L"The overshield rises up the body and stays lit,\r\nin its own color. Online: the host's choice.", VIDEO_EFFECTS },
 	{ "display.shield_glow", L"SHIELD GLOW:",
-		L"Shields light their surroundings as they flare.\r\nOnline: the host's choice.", 3 },
+		L"Shields light their surroundings as they flare.\r\nOnline: the host's choice.", VIDEO_EFFECTS },
 	{ "display.shield_glow_intensity", L"GLOW INTENSITY:",
-		L"Light Show: three times as far, at full from a\r\nthird of the flare. Online: the host's choice.", 3 },
+		L"Light Show: three times as far, at full from a\r\nthird of the flare. Online: the host's choice.", VIDEO_EFFECTS },
 	{ "display.hdr", L"HDR:",
-		L"Let explosions, plasma and the sun shine brighter\r\nthan white, then fit them to the screen.", 3 },
+		L"Let explosions, plasma and the sun shine brighter\r\nthan white, then fit them to the screen.", VIDEO_DISPLAY },
 	{ "display.hdr_output", L"HDR DISPLAY:",
-		L"On an HDR display (Windows HDR on), show that\r\nlight truly brighter. From the next start.", 3 },
+		L"On an HDR display (Windows HDR on), show that\r\nlight truly brighter. From the next start.", VIDEO_DISPLAY },
 	{ "display.hdr_tone_mapping", L"TONE CURVE:",
-		L"GT7: bright light turns white, as on film. Neutral:\r\nas drawn. ACES: more contrast. Reinhard: softer.", 3 },
+		L"GT7: bright light turns white, as on film. Neutral:\r\nas drawn. ACES: more contrast. Reinhard: softer.", VIDEO_DISPLAY },
 	{ "display.hdr_paper_white", L"PAPER WHITE:",
-		L"With HDR Display, how bright white is, in nits.\r\nAuto: Windows' SDR content brightness.", 3 },
+		L"With HDR Display, how bright white is, in nits.\r\nAuto: Windows' SDR content brightness.", VIDEO_DISPLAY },
 	{ "display.hdr_peak_brightness", L"PEAK BRIGHTNESS:",
-		L"With HDR Display, your display's brightest, in\r\nnits. Auto: Windows' HDR calibration.", 3 },
+		L"With HDR Display, your display's brightest, in\r\nnits. Auto: Windows' HDR calibration.", VIDEO_DISPLAY },
 };
 
-/* the entry rows at the end of the main page, each opening the page after it (1 to 3) */
+/* (each entry opens the page one past its index) */
 static wchar_t const *const video_entry_labels[VIDEO_ENTRIES] =
-	{ L"GRAPHICS:", L"FOV AND VIEWMODELS:", L"EXTRA EFFECTS:" };
+	{ L"DISPLAY:", L"GRAPHICS:", L"USER INTERFACE:", L"FOV AND VIEW:", L"EXTRA EFFECTS:" };
 static wchar_t const *const video_entry_helps[VIDEO_ENTRIES] =
 {
-	L"The HUD, text, anti-aliasing, shadows and\r\nlighting. Step it left or right to open.",
-	L"The field of view, the reticle and the\r\nfirst-person weapon. Step it to open.",
-	L"Visual modifiers the stock game does not have,\r\nsuch as the shield glow. Step it to open."
+	L"Resolution, V-Sync, frame rate, Smooth Motion\r\nand HDR. Step left or right to open.",
+	L"Model detail, draw distance and lighting.\r\nStep left or right to open.",
+	L"Main menu, HUD, text and loading screens.\r\nStep left or right to open.",
+	L"Field of view, reticle and passenger camera.\r\nStep left or right to open.",
+	L"Shield effects and first-person legs.\r\nStep left or right to open."
 };
 
 struct video_choice
@@ -760,6 +782,8 @@ static struct video_choice video_choices[VIDEO_CHOICES];
 static struct widget_instance video_template;
 static struct widget_instance *ce_video_list;
 static short video_page;
+/* the spinner indices depend on which choices are visible on this page */
+static short video_places[VIDEO_CHOICES];
 static struct widget_instance *video_entries[VIDEO_ENTRIES];
 
 static void video_choice_add(struct video_choice *choice, char const *shown, char const *real)
@@ -884,7 +908,9 @@ static void video_choices_read(void)
 	video_choice_list(&video_choices[V_VSYNC], on_off);
 	video_choice_list(&video_choices[V_FPS], "AUTO:0;30:30;60:60;120:120;144:144;165:165;240:240;NONE:-1");
 	video_choice_list(&video_choices[V_SMOOTH], "ON:true;OFF:false");
-	video_choice_list(&video_choices[V_INSTANT], "ON:true;OFF:false");
+	video_choice_list(&video_choices[V_MENUS], "PC:pc;XBOX:xbox");
+	video_choice_list(&video_choices[V_MENU_STYLE], "DEFAULT:original;MODERN:filmstrip");
+	video_choice_list(&video_choices[V_THUMBNAIL_STYLE], "DEFAULT:default;ORIGINAL:original");
 	video_choice_list(&video_choices[V_SHOW_FPS], on_off);
 	video_choice_list(&video_choices[V_HUD], on_off);
 	video_choice_list(&video_choices[V_TEXT], on_off);
@@ -942,9 +968,9 @@ static void video_choices_read(void)
 /* the spinner of a choice on the page shown, else NULL */
 static struct widget_instance *video_choice_spinner(struct widget_instance *list, short choice)
 {
-	if (video_rows[choice].page != video_page)
+	if (video_places[choice] == NONE)
 		return NULL;
-	return row_spinner(named(list, "op_specular", settings_rows_on_page(video_rows, choice, video_page)));
+	return row_spinner(named(list, "op_specular", video_places[choice]));
 }
 
 /* the values the settings have (or, with defaults, their defaults) */
@@ -1006,6 +1032,7 @@ static boolean video_build(struct widget_instance *list, short page, short focus
 	struct widget_instance *bar = settings_button_bar(list, &video_template, "video_button_bar");
 	struct widget_instance *row, *last_old;
 	struct widget_instance *entries[NUMBEROF(video_entries)] = { NULL };
+	short places[VIDEO_CHOICES];
 	short choice, nth = 0, index;
 
 	if (!bar)
@@ -1013,20 +1040,24 @@ static boolean video_build(struct widget_instance *list, short page, short focus
 	last_old = bar->previous;
 	for (choice = 0; choice < VIDEO_CHOICES; choice++)
 	{
+		places[choice] = NONE;
 		if (video_rows[choice].page != page)
 			continue;
-		row = ui_widget_port_inject_row(&video_template, bar, (short)(73 + VIDEO_ROW_PITCH * nth),
+		if ((choice == V_MENU_STYLE || choice == V_THUMBNAIL_STYLE) && video_choices[V_MENUS].value != 0)
+			continue;
+		places[choice] = nth;
+		row = ui_widget_port_inject_row(&video_template, bar, (short)(73 + (page == VIDEO_DISPLAY ? 23 : 30) * nth),
 			video_rows[choice].label, video_rows[choice].help, video_choices[choice].pointers,
 			video_choices[choice].count);
 		if (!row)
 			goto failed;
 		nth++;
 	}
-	if (page == 0)
+	if (page == VIDEO_MAIN)
 	{
 		for (index = 0; index < VIDEO_ENTRIES; index++)
 		{
-			row = ui_widget_port_inject_row(&video_template, bar, (short)(73 + VIDEO_ROW_PITCH * nth),
+			row = ui_widget_port_inject_row(&video_template, bar, (short)(73 + 30 * nth),
 				video_entry_labels[index], video_entry_helps[index], settings_open_names, 2);
 			if (!row)
 				goto failed;
@@ -1036,6 +1067,7 @@ static boolean video_build(struct widget_instance *list, short page, short focus
 	}
 	settings_replace_rows(list, last_old, focus, FALSE);
 	memcpy(video_entries, entries, sizeof(entries));
+	memcpy(video_places, places, sizeof(places));
 	video_page = page;
 	video_apply(list);
 	return TRUE;
@@ -1050,7 +1082,21 @@ static void video_pages_update(struct widget_instance *list)
 {
 	short index;
 
-	if (list != ce_video_list || video_page != 0)
+	if (list != ce_video_list)
+		return;
+	if (video_page == VIDEO_INTERFACE)
+	{
+		struct widget_instance *menus = video_choice_spinner(list, V_MENUS);
+
+		/* (a map's list still tabs to hidden rows, so rebuild it when Main Menu changes) */
+		if (menus && (menus->parameters.list.selected_index == 0) != (video_places[V_MENU_STYLE] != NONE))
+		{
+			video_capture(list);
+			video_build(list, VIDEO_INTERFACE, 0);
+		}
+		return;
+	}
+	if (video_page != VIDEO_MAIN)
 		return;
 	for (index = 0; index < VIDEO_ENTRIES; index++)
 	{
@@ -1073,7 +1119,7 @@ boolean pc_menu_video_open(struct widget_instance *widget)
 {
 	short index;
 
-	if (!widget || !widget->name || video_page != 0 || !video_entries[0] ||
+	if (!widget || !widget->name || video_page != VIDEO_MAIN || !video_entries[0] ||
 		!settings_list(widget, "video_settings_screen", "video_options_menu"))
 		return FALSE;
 	for (index = 0; index < VIDEO_ENTRIES; index++)
@@ -1094,13 +1140,13 @@ boolean pc_menu_video_back(struct widget_instance *widget)
 	struct widget_instance *list;
 	short from = video_page;
 
-	if (!widget || !widget->name || video_page == 0 || strcmp(screen_of(widget)->name, "video_settings_screen"))
+	if (!widget || !widget->name || video_page == VIDEO_MAIN || strcmp(screen_of(widget)->name, "video_settings_screen"))
 		return FALSE;
 	list = settings_list(widget, "video_settings_screen", "video_options_menu");
 	if (!list)
 		return FALSE;
 	video_capture(list);
-	video_build(list, 0, (short)(settings_rows_on_page(video_rows, VIDEO_CHOICES, 0) + from - 1));
+	video_build(list, VIDEO_MAIN, (short)(from - 1));
 	return TRUE;
 }
 
@@ -1114,7 +1160,7 @@ static boolean video_inject(struct widget_instance *list)
 	video_template = *source;
 	video_choices_read();
 	video_values_read(FALSE);
-	return video_build(list, 0, 0);
+	return video_build(list, VIDEO_MAIN, 0);
 }
 
 static void video_save(void)
@@ -1145,7 +1191,7 @@ short pc_menu_video_function(struct widget_instance *widget, word function, bool
 		return NONE;
 	if (function == _halo_pc_function_video_init)
 	{
-		video_page = 0;
+		video_page = VIDEO_MAIN;
 		memset(video_entries, 0, sizeof(video_entries));
 		ce_video_list = NULL;
 		if (!video_inject(list))
@@ -1157,13 +1203,13 @@ short pc_menu_video_function(struct widget_instance *widget, word function, bool
 		/* (saved, then back, as the audio screen's OK does: its own opens another widget) */
 		video_capture(list);
 		video_save();
-		if (video_page != 0)
+		if (video_page != VIDEO_MAIN)
 		{
 			/* port: a submenu's OK saves and returns to the main page. widget_deleted stops the OK
 			handler opening its own widget, as it is stopped when the screen is left. */
 			short from = video_page;
 
-			video_build(list, 0, (short)(settings_rows_on_page(video_rows, VIDEO_CHOICES, 0) + from - 1));
+			video_build(list, VIDEO_MAIN, (short)(from - 1));
 			*widget_deleted = TRUE;
 			return TRUE;
 		}

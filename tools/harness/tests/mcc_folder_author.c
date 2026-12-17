@@ -72,7 +72,7 @@ int main(int argc,char **argv)
  top();
  if(!strcmp(name,"item"))
  {
-  expect(1,"altis94",L"Open folder to\r\nchoose a map.\r\nPublisher\r\naltis94");
+  expect(1,"altis94",L"Open folder to\r\nchoose a map.\r\n\r\nPublisher: altis94");
   CHECK(!strcmp(asked_item,"3629556661"),"asked Steam about %s",asked_item);
  }
  else if(!strcmp(name,"not-yet"))
@@ -102,7 +102,7 @@ int main(int argc,char **argv)
   browser.chosen=1;
   steam_author=longest;
   mcc_folder_help_text(&browser,text,NUMBEROF(text));
-  CHECK(wcslen(text)==wcslen(L"Open folder to\r\nchoose a map.\r\nPublisher\r\n")+sizeof(longest)-1,
+  CHECK(wcslen(text)==wcslen(L"Open folder to\r\nchoose a map.\r\n\r\nPublisher: ")+sizeof(longest)-1,
    "a name of %d characters made %d: cut short",(int)sizeof(longest)-1,(int)wcslen(text));
  }
  else

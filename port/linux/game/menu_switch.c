@@ -6,7 +6,7 @@ The main menu's switch between the Xbox's menus and the PC version's
 display.menus chooses as its tags load (menu_tags.c), so switching loads
 ui.map again, as coming back from a game does.
 
-- The PC version's menus choose with Video Setup's MAIN MENU
+- The PC version's menus choose with Video Setup > User Interface > Main Menu
   (tools/port_settings.py). OK writes display.menus, and the menus switch
   once the main menu's own screen has the focus again: not while Settings
   is open, whose profile changes are kept only by its own OK.

@@ -1,7 +1,7 @@
 /*
 FIRST_PERSON_LEGS.C
 
-Your own legs in first person (Video Setup > FOV and Viewmodels > Legs): the
+Your own legs in first person (Video Setup > Extra Effects > Legs): the
 player's own body, which the game animates as everyone else sees it but does
 not draw for its own player, drawn from the waist down. Look down while
 standing, running, strafing or crouching and the legs move as the body's

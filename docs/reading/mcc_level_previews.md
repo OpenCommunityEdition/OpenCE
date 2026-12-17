@@ -1,16 +1,15 @@
 # MCC package images in the menus
 
-MCC map and mission panels in the stock OpenCE menu display the image declared
-by their installed package, retaining the existing thumbnail rectangles and typography. All MCC images are center-cropped and
-resized to fill the same 140 by 114 logical-pixel area as the question-mark
-placeholder, without stretching. An explicit clip prevents drawing outside
-that rectangle. Cropping happens while preparing the texture: the native
-bitmap helper samples from the texture origin and cannot select an offset crop.
-The lobby's locally installed map uses the same provider.
+Load Level and Select Map use the installed package's artwork. The texture
+cache crops each image around its center to the game's 140 by 114 proportions.
+Filmstrip uses that texture in the list and the preview panel. Original
+shows it in the panel, either full width or centered with a border according
+to `display.map_thumbnail_style`. The lobby can reuse the same map texture.
 
-This is interpretation of the selected MCC package, with no additional toggle.
-Existing Steam discovery and campaign settings still control discovery. Xbox
-and Custom Edition keep their own picture providers and loading paths.
+For a folder, the menu reads the first map or mission in the package's list
+for the selected category. It tries the large image and then the thumbnail
+under `assets`. If neither loads, the folder shows the question mark. Opening
+the folder still lets each map supply its own image.
 
 ## Prerequisites and one example
 
@@ -63,15 +62,16 @@ folder, saved mission identity or network map name is renamed.
 ## Reading route and boundaries
 
 1. [menu_functions.c](../../port/linux/game/menu_functions.c):
-   `mcc_map_description_show` and `lobby_map_show` supply MCC display indices.
+   `map_selection_draw_list` supplies the visible rows and
+   `map_selection_description` prepares the selected entry's text.
 2. [mcc_manifest.c](https://github.com/chestahh/GulchCE/blob/1131d624b5c4e1f6e4d12174c4929452acf65285/port/linux/src/mcc_manifest.c):
    `mcc_manifest_package_root` follows the actual existing MCC path mapping.
 3. [mcc_menu_metadata.c](https://github.com/chestahh/GulchCE/blob/1131d624b5c4e1f6e4d12174c4929452acf65285/port/linux/src/mcc_menu_metadata.c):
    `mcc_menu_metadata_load` reads the explicit map list and
    `mcc_menu_metadata_find` refuses ambiguous basenames. The catalog reads each
    package/family once per scan for its labels.
-4. [mcc_preview_image.c](https://github.com/chestahh/GulchCE/blob/1131d624b5c4e1f6e4d12174c4929452acf65285/port/linux/src/mcc_preview_image.c):
-   `mcc_preview_image_load` uses that metadata; `mcc_preview_png` decodes
+4. [mcc_preview_image.c](../../port/linux/src/mcc_preview_image.c):
+   `mcc_preview_image_load` resolves the map or folder. `mcc_preview_png` decodes
    bounded PNG bytes. `mcc_preview_image_free` releases the platform allocation
    in its allocating module, rather than through the game's debug allocator.
 5. [posix_mcc_preview.c](https://github.com/chestahh/GulchCE/blob/1131d624b5c4e1f6e4d12174c4929452acf65285/port/linux/src/posix_mcc_preview.c):
@@ -80,21 +80,17 @@ folder, saved mission identity or network map name is renamed.
    paths. POSIX uses held directory descriptors; Windows checks reparse points
    and the opened file's final path. This file runs in the Android host through
    the generated `posix.h` guest bridge.
-6. [mcc_menu_preview.c](https://github.com/chestahh/GulchCE/blob/1131d624b5c4e1f6e4d12174c4929452acf65285/port/linux/game/mcc_menu_preview.c):
-   `mcc_menu_preview_draw` owns texture caching, centered cropping and clipping.
-7. [mcc_menu_text.c](https://github.com/chestahh/GulchCE/blob/1131d624b5c4e1f6e4d12174c4929452acf65285/port/linux/game/mcc_menu_text.c):
-   `mcc_menu_text_draw` measures package text in the active font, wraps it at
-   word boundaries and breaks oversized words. It uses the existing small font
-   when necessary and an ellipsis when the fixed panel still cannot fit it.
-   MCC-only PC list callbacks also use `mcc_menu_text_row` to fit a single-line
-   label beside the navigation arrows; the catalog title itself is unchanged.
+6. [mcc_menu_preview.c](../../port/linux/game/mcc_menu_preview.c):
+   `mcc_menu_preview_row` looks up a map or folder texture and its source
+   rectangle. A folder and its first map have separate cache entries.
+7. [menu_map_selection.c](../../port/linux/game/menu_map_selection.c):
+   `menu_map_selection_draw` draws the selection, fits titles to the available
+   width and wraps the description in the preview panel.
 
-The minimal hooks in [ui_widget.c](../../source/interface/ui_widget.c) are
-necessary because the shared widget renderer otherwise treats a picture's
-display index as a frame in the loaded tag and draws text without MCC-aware
-wrapping. Only MCC indices on the level-picture tag enter the new image path;
-the original frame is the fallback. Text hooks accept MCC catalog fields and
-dedicated MCC folder fields. Neither hook repurposes the Xbox/CE providers.
+The shared renderer in [ui_widget.c](../../source/interface/ui_widget.c)
+calls `pc_menu_map_selection_draw` for the selection screens. Other widgets
+can still use `mcc_menu_preview_draw` and `mcc_menu_text_draw` with MCC
+display indices.
 
 ## Stock campaign and multiplayer flow
 
@@ -116,7 +112,7 @@ recorded but has no indicator, matching the stock selector. Higher difficulty
 does not invent awards for lower difficulties. Existing playthroughs cannot be
 reconstructed into completion records; awards begin with this version.
 
-`mcc_map_description_show` reads the selected profile and full mission identity.
+`map_selection_description` reads the selected profile and full mission identity.
 `mcc_progress_menu_flags` caches one selection for at most one second to avoid
 reading the journal every frame; profile or mission changes bypass the timer.
 Folder and multiplayer entries show no completion badges.
@@ -139,15 +135,16 @@ This lifecycle boundary cannot be handled solely when awarding/displaying badges
 
 ## Ownership, limits and checks
 
-The four-entry cache is lazy, includes failed reads, and is cleared by
+The cache holds one full ballot of eight previews. It loads images on
+demand, remembers failed reads and is cleared by
 `mcc_maps_rescan` and `menu_tags_unloaded`. Each texture is at most 512 by 512;
 its power-of-two padding is excluded from the sampled rectangle. Decoded source
 pixels are freed immediately after upload. Reopening a list permits changed
 images to be retried; loading/unloading maps cannot retain old menu textures.
 
-Supported images are non-interlaced, 8-bit RGB or RGBA PNGs, at most 2048 pixels
-per dimension and 8 MiB on disk. Other PNG encodings and other image formats
-fall back rather than being guessed. Chunk lengths, CRCs, ordering, filters and
+Local previews accept non-interlaced 8-bit RGB, RGBA and indexed PNGs up to
+2048 pixels per dimension and 8 MiB on disk. Shared previews still require
+RGB or RGBA. Chunk lengths, CRCs, ordering, filters and
 the exact inflated byte count are checked. Image metadata does not request
 network downloads, execute code, or change MCC redistribution/map-sharing policy.
 The decoder was independently implemented against the

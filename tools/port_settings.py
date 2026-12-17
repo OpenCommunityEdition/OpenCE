@@ -41,7 +41,7 @@ SENSITIVITIES = [(f"{value:g}", f"{value:g}") for value in (0.1, 0.15, 0.25, 0.4
 VOLUMES = [(str(step), f"{step / 10:g}") for step in range(11)]
 # an HDR display's paper white and peak in nits (display.hdr_paper_white,
 # display.hdr_peak_brightness), in steps fine enough for HDR Calibration's
-# patterns (and BT.2408's reference white, 203); Extra Effects' rows have the
+# patterns (and BT.2408's reference white, 203); Display's rows have the
 # same, so they show what it chose
 PAPER_WHITES = [("AUTO", "0")] + [(str(nits), str(nits)) for nits in sorted({*range(80, 200, 10), 200, 203, *range(220, 401, 20), 250})]
 PEAK_BRIGHTNESSES = [("AUTO", "0")] + [(str(nits), str(nits)) for nits in
@@ -59,100 +59,19 @@ SCREENS = {
     "video_settings": {
         "screen": "video_settings_screen",
         "header": ("header_profile_video_settings", f"{PE}/video_settings/header_profile_video_settings"),
-        # Fit the desktop's eleven rows above the help and pack each
-        # platform's rows so hidden settings leave no gaps.
-        "spacing": 25,
-        # (below the desktop's last row, 351: its two lines clear of the
-        # buttons, 414)
-        "help_top": 358, "help_height": 54,
-        "platform_places": True,
-        # (rows in the place of the row before them: Window Size in
-        # Resolution's, port/linux/game/menu_functions.c showing the one the
-        # display mode chosen uses; Android's anti-aliasing in the desktop's)
-        "same_place": ["display.window_size", "anti_aliasing_android"],
-        "rows": [
-            ("DISPLAY MODE:", "display.mode",
-             [("FULLSCREEN", "fullscreen"), ("BORDERLESS", "borderless"), ("WINDOWED", "windowed")],
-             "Fullscreen takes the display; borderless covers it\nwith a window. F11 switches to the window.",
-             "desktop"),
-            # (port/linux/game/menu_tags.c adds the display's resolutions)
-            ("RESOLUTION:", "display.resolution", [("NATIVE", "native")],
-             "What fullscreen and borderless draw at. Fullscreen\nsets the display to it; borderless scales it.",
-             "desktop"),
-            # (port/linux/game/menu_tags.c puts the sizes that fit the desktop
-            # in place of this one)
-            ("WINDOW SIZE:", "display.window_size", [("1280 x 960", "1280x960")],
-             "The window's size: 4:3, then 16:10, 16:9 and 21:9\n(its edges can also be dragged).", "desktop"),
-            ("RESOLUTION SCALING:", "display.resolution_scaling",
-             [("NATIVE", "native"), ("75%", "75%"), ("50%", "50%"), ("25%", "25%"), ("ORIGINAL", "original")],
-             "Native draws at the resolution, 75% to 25% that\npart each way; Original, the Xbox's 480 lines.", None),
-            ("V-SYNC:", "display.vsync", ON_OFF,
-             "Wait for the display between frames, so that the\npicture never tears.", None),
-            ("FRAME RATE LIMIT:", "display.max_fps",
-             [("AUTO", "0"), ("30", "30"), ("60", "60"), ("120", "120"), ("144", "144"), ("165", "165"),
-              ("240", "240"), ("NONE", "-1")],
-             "With V-Sync off, the most frames a second. Auto:\ntwice the display's refresh rate.", "desktop web"),
-            ("FRAME RATE LIMIT:", "display.max_fps",
-             [("AUTO", "0"), ("30", "30"), ("60", "60"), ("120", "120"), ("NONE", "-1")],
-             "With V-Sync off, the most frames a second. Auto:\ntwice the display's refresh rate.", "android",
-             "max_fps_android"),
-            ("SMOOTH MOTION:", "display.interpolation", ON_OFF,
-             "Draw a frame for every display refresh, blending\nbetween the game's 30 ticks a second.", None),
-            ("INSTANT AIM:", "display.direct_camera", ON_OFF,
-             "In first person, turn the view the moment the\nmouse moves, not up to two ticks later.", "desktop web"),
-            # (switched to on the way back to the main menu, and back from the
-            # Xbox's with Y: port/linux/game/menu_switch.c)
-            ("MAIN MENU:", "display.menus", [("PC", "pc"), ("XBOX", "xbox")],
-             "PC: Custom Edition's. Xbox: the original's, without\nthe server browser, internet play or these settings.",
-             None),
-            # (Graphics', with the HUD's rows: Video Setup's own has no room
-            # left above its help on the desktop. The game's own counter, main.c's main_framerate_render, which
-            # display.show_fps turns on: port/linux/game/frame_rate_display.c)
-            ("SHOW FRAMES:", "display.show_fps", ON_OFF,
-             "Draw the frame rate at the bottom right of a game,\ncounted over half a second.", None),
-            ("HIGH-RES HUD:", "display.high_res_hud", ON_OFF,
-             "Draw the HUD from the high-res redraws; off\ndraws the game's own pictures.", None),
-            ("HIGH-RES TEXT:", "display.high_res_text", ON_OFF,
-             "Draw text and titles with high-res fonts; off\ndraws the game's own.", None),
-            ("WIDESCREEN LOADING:", "display.widescreen_loading", ON_OFF,
-             "Widen the original loading screen, keeping its\nstock sweep and glow trails.", None),
-            ("ANTI-ALIASING:", "display.anti_aliasing",
-             [("OFF", "off"), ("FXAA", "fxaa"), ("SMAA", "smaa"), ("SSAA 2X", "ssaa2x"), ("MSAA 2X", "msaa2x"),
-              ("MSAA 4X", "msaa4x"), ("MSAA 8X", "msaa8x")],
-             "Smooth jagged edges, which the Xbox did not. FXAA\nand SMAA are cheap; SSAA and MSAA are sharper.",
-             "desktop"),
-            ("ANTI-ALIASING:", "display.anti_aliasing",
-             [("OFF", "off"), ("FXAA", "fxaa"), ("MSAA 2X", "msaa2x"), ("MSAA 4X", "msaa4x")],
-             "Smooth jagged edges, which the Xbox did not. FXAA\nis cheap; MSAA is sharper.",
-             "android web", "anti_aliasing_android"),
-            ("TEXTURE FILTERING:", "display.anisotropic_filtering",
-             [("OFF", "0"), ("2X", "2"), ("4X", "4"), ("8X", "8"), ("16X", "16")],
-             "Keep floors and walls sharp at a grazing angle,\nwhich the Xbox did not. Off: as the Xbox.", None),
-            ("PER-PIXEL LIGHTING:", "display.per_pixel_lighting", ON_OFF,
-             "Light models for each pixel, without the facets\nof the Xbox's lighting for each vertex.", None),
-            ("OVERSHIELD:", "display.overshield_effect", ON_OFF,
-             "The overshield rises up the body and stays lit,\nin its own color. Online: the host's choice.", None),
-            ("MODEL DETAIL:", "display.model_detail", [("STOCK", "stock"), ("NATIVE", "native"), ("HIGHEST", "highest")],
-             "Stock picks models' detail by the Xbox's 480 lines;\nnative by this display's; highest, always the best.", None),
-            # (the camera's far clip distance, in world units: port/linux/game/draw_distance.c)
-            ("DRAW DISTANCE:", "display.draw_distance",
-             [("DEFAULT", "1024"), ("MEDIUM", "2048"), ("HIGH", "4096")],
-             "How far the level is drawn, in world units:\nDefault 1024 as stock, Medium 2048, High 4096.", None),
-            ("SHIELD GLOW:", "display.shield_glow", ON_OFF,
-             "Shields light their surroundings as they flare.\nOnline: the host's choice.", None),
-            ("GLOW INTENSITY:", "display.shield_glow_intensity", [("DEFAULT", "default"), ("LIGHT SHOW", "light_show")],
-             "Light Show: three times as far, at full from a\nthird of the flare. Online: the host's choice.", None),
-            ("HDR:", "display.hdr", ON_OFF,
-             "Let explosions, plasma and the sun shine brighter\nthan white, then fit them to the screen.", None),
-            ("HDR DISPLAY:", "display.hdr_output", ON_OFF,
-             "On an HDR display (Windows HDR on), show that\nlight truly brighter. From the next start.", "desktop"),
-            ("TONE CURVE:", "display.hdr_tone_mapping",
-             [("GT7", "gt7"), ("NEUTRAL", "neutral"), ("ACES", "aces"), ("REINHARD", "reinhard")],
-             "GT7: bright light turns white, as on film. Neutral:\nas drawn. ACES: more contrast. Reinhard: softer.", None),
-            ("PAPER WHITE:", "display.hdr_paper_white", PAPER_WHITES,
-             "With HDR Display, how bright white is, in nits.\nAuto: Windows' SDR content brightness.", "desktop"),
-            ("PEAK BRIGHTNESS:", "display.hdr_peak_brightness", PEAK_BRIGHTNESSES,
-             "With HDR Display, your display's brightest, in\nnits. Auto: Windows' HDR calibration.", "desktop"),
+        "spacing": 30,
+        "rows": [], "back_only": True,
+        "categories": [
+            ("DISPLAY:", "video_settings/display",
+             "Resolution, V-Sync, frame rate, Smooth Motion\nand HDR."),
+            ("GRAPHICS:", "video_settings/graphics",
+             "Model detail, draw distance, anti-aliasing,\ndynamic lighting and shadows."),
+            ("USER INTERFACE:", "video_settings/user_interface",
+             "Main menu, HUD, text and loading screens."),
+            ("FOV AND VIEW:", "video_settings/fov_viewmodels",
+             "Field of view, reticle, first-person weapon\nand passenger camera."),
+            ("EXTRA EFFECTS:", "video_settings/extra_effects",
+             "Shield effects and first-person legs."),
         ],
     },
     "mouse_settings": {
@@ -168,6 +87,8 @@ SCREENS = {
              "Moving the mouse forward looks down.", None),
             ("AIM ASSIST:", "input.mouse_aim_assist", ON_OFF,
              "Slow and drag the view along with a target while\naiming with the mouse, as with a controller.", None),
+            ("INSTANT AIM:", "display.direct_camera", ON_OFF,
+             "In first person, turn the view the moment the\nmouse moves, not up to two ticks later.", "desktop web"),
             # (port/linux/src/sdl_platform.c's menu_cursor_size; last, as the
             # other platforms have no row in its place)
             ("MENU CURSOR:", "display.menu_cursor",
@@ -281,11 +202,11 @@ SCREENS = {
             ("BUTTON STYLE:", "display.hud_button_style", XBOX_BUTTON_STYLES + PS_BUTTON_STYLES + SWITCH_BUTTON_STYLES + [("KEYBOARD", "keyboard")],
              "Manual style when auto detection is off. Keyboard\nuses current bindings; controllers need High-Res HUD.", None),
             ("BUTTON STYLE:", "display.hud_button_style_xbox", XBOX_BUTTON_STYLES,
-             "Preferred Xbox artwork for automatic detection.\nRequires High-Res HUD in Graphics.", None),
+             "Preferred Xbox artwork for automatic detection.\nRequires High-Res HUD in User Interface.", None),
             ("BUTTON STYLE:", "display.hud_button_style_ps", PS_BUTTON_STYLES,
-             "Preferred PlayStation artwork for auto detection.\nRequires High-Res HUD in Graphics.", None),
+             "Preferred PlayStation artwork for auto detection.\nRequires High-Res HUD in User Interface.", None),
             ("BUTTON STYLE:", "display.hud_button_style_switch", SWITCH_BUTTON_STYLES,
-             "Preferred Switch artwork for automatic detection.\nRequires High-Res HUD in Graphics.", None),
+             "Preferred Switch artwork for automatic detection.\nRequires High-Res HUD in User Interface.", None),
             ("BUTTON STYLE:", "display.detected_button_style", None,
              "Keyboard/mouse is active. Prompts use your current\nbindings. Turn detection off to choose a fixed style.", None),
             ("BUMPER STYLE:", "display.hud_bumper_style",
@@ -333,36 +254,122 @@ SCREENS["gamepad_setup/dead_zones"] = {
 
 # Video Setup's categories open ordinary settings screens. Each has the same
 # pending edits, Defaults, OK and Cancel as the other settings screens.
-_video = SCREENS["video_settings"]
-_graphics = {"display.widescreen_loading", "display.show_fps", "display.high_res_hud",
-             "display.high_res_text", "display.anti_aliasing",
-             "display.anisotropic_filtering", "display.per_pixel_lighting",
-             "display.model_detail", "display.draw_distance"}
-# (the visual modifiers: a screen of their own, Extra Effects)
-_extra_effects = {"display.shield_glow", "display.shield_glow_intensity",
-                  "display.overshield_effect", "display.hdr", "display.hdr_output", "display.hdr_tone_mapping", "display.hdr_paper_white",
-                  "display.hdr_peak_brightness"}
-# (eleven places on the desktop: a 25px step, as Video Setup's, puts the last
-# at 323, clear of the help at 358; at 28 it would be in the help)
+_video_header = SCREENS["video_settings"]["header"]
+SCREENS["video_settings/display"] = {
+    "screen": "display_settings_screen", "header": _video_header, "spacing": 24, "compact": True,
+    # (leave room for the twelfth row, HDR calibration, above two lines of help)
+    "platform_places": True, "help_top": 366, "help_height": 46,
+    # (video_rows_show switches between resolution and window size with the display mode)
+    "same_place": ["display.window_size"],
+    "rows": [
+        ("DISPLAY MODE:", "display.mode",
+         [("FULLSCREEN", "fullscreen"), ("BORDERLESS", "borderless"), ("WINDOWED", "windowed")],
+         "Fullscreen takes the display; borderless covers it\nwith a window. F11 switches to the window.",
+         "desktop"),
+        # (port/linux/game/menu_tags.c adds the display's resolutions)
+        ("RESOLUTION:", "display.resolution", [("NATIVE", "native")],
+         "What fullscreen and borderless draw at. Fullscreen\nsets the display to it; borderless scales it.",
+         "desktop"),
+        # (port/linux/game/menu_tags.c puts the sizes that fit the desktop
+        # in place of this one)
+        ("WINDOW SIZE:", "display.window_size", [("1280 x 960", "1280x960")],
+         "The window's size: 4:3, then 16:10, 16:9 and 21:9\n(its edges can also be dragged).", "desktop"),
+        ("RESOLUTION SCALING:", "display.resolution_scaling",
+         [("NATIVE", "native"), ("75%", "75%"), ("50%", "50%"), ("25%", "25%"), ("ORIGINAL", "original")],
+         "Native draws at the resolution, 75% to 25% that\npart each way; Original, the Xbox's 480 lines.", None),
+        ("V-SYNC:", "display.vsync", ON_OFF,
+         "Wait for the display between frames, so that the\npicture never tears.", None),
+        ("FRAME RATE LIMIT:", "display.max_fps",
+         [("AUTO", "0"), ("30", "30"), ("60", "60"), ("120", "120"), ("144", "144"), ("165", "165"),
+          ("240", "240"), ("NONE", "-1")],
+         "With V-Sync off, the most frames a second. Auto:\ntwice the display's refresh rate.", "desktop web"),
+        ("FRAME RATE LIMIT:", "display.max_fps",
+         [("AUTO", "0"), ("30", "30"), ("60", "60"), ("120", "120"), ("NONE", "-1")],
+         "With V-Sync off, the most frames a second. Auto:\ntwice the display's refresh rate.", "android",
+         "max_fps_android"),
+        ("SMOOTH MOTION:", "display.interpolation", ON_OFF,
+         "Draw a frame for every display refresh, blending\nbetween the game's 30 ticks a second.", None),
+        ("HDR:", "display.hdr", ON_OFF,
+         "Let explosions, plasma and the sun shine brighter\nthan white, then fit them to the screen.", None),
+        ("HDR DISPLAY:", "display.hdr_output", ON_OFF,
+         "On an HDR display (Windows HDR on), show that\nlight truly brighter. From the next start.", "desktop"),
+        ("TONE CURVE:", "display.hdr_tone_mapping",
+         [("GT7", "gt7"), ("NEUTRAL", "neutral"), ("ACES", "aces"), ("REINHARD", "reinhard")],
+         "GT7: bright light turns white, as on film. Neutral:\nas drawn. ACES: more contrast. Reinhard: softer.", None),
+        ("PAPER WHITE:", "display.hdr_paper_white", PAPER_WHITES,
+         "With HDR Display, how bright white is, in nits.\nAuto: Windows' SDR content brightness.", "desktop"),
+        ("PEAK BRIGHTNESS:", "display.hdr_peak_brightness", PEAK_BRIGHTNESSES,
+         "With HDR Display, your display's brightest, in\nnits. Auto: Windows' HDR calibration.", "desktop"),
+    ],
+    "categories": [
+        ("HDR CALIBRATION:", "video_settings/hdr_calibration",
+         "Set Peak Brightness and Paper White by eye,\nwith patterns brighter than white.", "desktop"),
+    ],
+}
+SCREENS["video_settings/user_interface"] = {
+    "screen": "user_interface_settings_screen", "header": _video_header, "spacing": 30,
+    "rows": [
+        # (switched to on the way back to the main menu, and back from the
+        # Xbox's with Y: port/linux/game/menu_switch.c)
+        ("MAIN MENU:", "display.menus", [("PC", "pc"), ("XBOX", "xbox")],
+         "PC: Custom Edition's. Xbox: the original's, without\nthe server browser, internet play or these settings.",
+         None),
+        ("MENU STYLE:", "display.map_selection_layout", [("DEFAULT", "original"), ("MODERN", "filmstrip")],
+         "Default lists names. Modern adds thumbnails to\nlevel, map and gametype lists.", None),
+        ("THUMBNAIL STYLE:", "display.map_thumbnail_style", [("DEFAULT", "default"), ("ORIGINAL", "original")],
+         "Default fills the panel. Original centres a smaller\npicture with a border.", None),
+        ("HIGH-RES HUD:", "display.high_res_hud", ON_OFF,
+         "Draw the HUD from the high-res redraws; off\ndraws the game's own pictures.", None),
+        ("HIGH-RES TEXT:", "display.high_res_text", ON_OFF,
+         "Draw text and titles with high-res fonts; off\ndraws the game's own.", None),
+        ("WIDESCREEN LOADING:", "display.widescreen_loading", ON_OFF,
+         "Widen the original loading screen, keeping its\nstock sweep and glow trails.", None),
+    ],
+}
 SCREENS["video_settings/graphics"] = {
-    "screen": "graphics_settings_screen", "header": _video["header"], "spacing": 25,
+    "screen": "graphics_settings_screen", "header": _video_header, "spacing": 30,
     "platform_places": True, "help_top": 358, "help_height": 54,
-    "rows": [row for row in _video["rows"] if row[1] in _graphics],
+    "rows": [
+        ("SHOW FRAMES:", "display.show_fps", ON_OFF,
+         "Draw the frame rate at the bottom right of a game,\ncounted over half a second.", None),
+        ("ANTI-ALIASING:", "display.anti_aliasing",
+         [("OFF", "off"), ("FXAA", "fxaa"), ("SMAA", "smaa"), ("SSAA 2X", "ssaa2x"), ("MSAA 2X", "msaa2x"),
+          ("MSAA 4X", "msaa4x"), ("MSAA 8X", "msaa8x")],
+         "Smooth jagged edges, which the Xbox did not. FXAA\nand SMAA are cheap; SSAA and MSAA are sharper.",
+         "desktop"),
+        ("ANTI-ALIASING:", "display.anti_aliasing",
+         [("OFF", "off"), ("FXAA", "fxaa"), ("MSAA 2X", "msaa2x"), ("MSAA 4X", "msaa4x")],
+         "Smooth jagged edges, which the Xbox did not. FXAA\nis cheap; MSAA is sharper.",
+         "android web", "anti_aliasing_android"),
+        ("TEXTURE FILTERING:", "display.anisotropic_filtering",
+         [("OFF", "0"), ("2X", "2"), ("4X", "4"), ("8X", "8"), ("16X", "16")],
+         "Keep floors and walls sharp at a grazing angle,\nwhich the Xbox did not. Off: as the Xbox.", None),
+        ("PER-PIXEL LIGHTING:", "display.per_pixel_lighting", ON_OFF,
+         "Light models for each pixel, without the facets\nof the Xbox's lighting for each vertex.", None),
+        ("MODEL DETAIL:", "display.model_detail", [("STOCK", "stock"), ("NATIVE", "native"), ("HIGHEST", "highest")],
+         "Stock picks models' detail by the Xbox's 480 lines;\nnative by this display's; highest, always the best.", None),
+        # (the camera's far clip distance, in world units: port/linux/game/draw_distance.c)
+        ("DRAW DISTANCE:", "display.draw_distance",
+         [("DEFAULT", "1024"), ("MEDIUM", "2048"), ("HIGH", "4096")],
+         "How far the level is drawn, in world units:\nDefault 1024 as stock, Medium 2048, High 4096.", None),
+    ],
     "categories": [
         ("DYNAMIC LIGHTING:", "video_settings/dynamic_lighting",
          "Bloom and light from weapons, projectiles\nand shields."),
         ("SHADOWS:", "video_settings/shadows", "Choose the shadow system and shadow map size."),
     ],
 }
-_shield_rows = [row for row in _video["rows"] if row[1] in {"display.shield_glow", "display.shield_glow_intensity"}]
 SCREENS["video_settings/extra_effects"] = {
-    "screen": "extra_effects_settings_screen", "header": _video["header"], "spacing": 30,
-    "rows": [row for row in _video["rows"] if row[1] in _extra_effects and row not in _shield_rows],
-    # (shown only with an HDR display: menu_functions.c's
-    # hdr_calibration_row_show)
-    "categories": [
-        ("HDR CALIBRATION:", "video_settings/hdr_calibration",
-         "Set Peak Brightness and Paper White by eye,\nwith patterns brighter than white.", "desktop"),
+    "screen": "extra_effects_settings_screen", "header": _video_header, "spacing": 30,
+    "rows": [
+        ("OVERSHIELD:", "display.overshield_effect", ON_OFF,
+         "The overshield rises up the body and stays lit,\nin its own color. Online: the host's choice.", None),
+        ("ARM SHIELDS:", "display.viewmodel_shield", ON_OFF,
+         "The energy shield's flare on your first-person\narms too, as on your body.", None),
+        ("LEGS:", "display.first_person_legs", ON_OFF,
+         "Your legs in first person, seen looking down,\nmoving as you run. Your body as others see it.", None),
+        ("SHIELD COLOR:", "display.shield_color", [("DEFAULT", "default")] + [(c.upper(), c) for c in SHIELD_COLORS],
+         "Your shield's flare in an armor color, whatever\nyour armor. Only you see it. Default: its own.", None),
     ],
 }
 # HDR Calibration: the peak, then paper white, each row's pattern drawn by
@@ -370,7 +377,7 @@ SCREENS["video_settings/extra_effects"] = {
 # display takes while the screen is open (menu_functions.c's "port hdr
 # calibration", d3d8_gl.c's hdr_calibration_draw)
 SCREENS["video_settings/hdr_calibration"] = {
-    "screen": "hdr_calibration_settings_screen", "header": _video["header"], "spacing": 30,
+    "screen": "hdr_calibration_settings_screen", "header": _video_header, "spacing": 30,
     "inputs": ["port hdr calibration"],
     "rows": [
         ("PEAK BRIGHTNESS:", "display.hdr_peak_brightness", PEAK_BRIGHTNESSES,
@@ -379,17 +386,8 @@ SCREENS["video_settings/hdr_calibration"] = {
          "How bright white is (the menus, the HUD, the\ngrey bars), in nits. Choose what looks right.", None),
     ],
 }
-_video["rows"] = [row for row in _video["rows"] if row[1] not in _graphics | _extra_effects]
-_video["categories"] = [
-    ("GRAPHICS:", "video_settings/graphics",
-     "The HUD, model detail, draw distance,\nanti-aliasing, dynamic lighting and shadows."),
-    ("FOV AND VIEWMODELS:", "video_settings/fov_viewmodels",
-     "The field of view, the reticle and the\nfirst-person weapon."),
-    ("EXTRA EFFECTS:", "video_settings/extra_effects",
-     "Visual modifiers the stock game does not\nhave, such as the shield glow."),
-]
 SCREENS["video_settings/shadows"] = {
-    "screen": "shadow_settings_screen", "header": _video["header"], "title": "SHADOWS", "spacing": 29,
+    "screen": "shadow_settings_screen", "header": _video_header, "title": "SHADOWS", "spacing": 29,
     "inputs": ["port shadow rows"], "help_font": "ui\\small_ui", "help_top": 368, "help_height": 42,
     "rows": [
         ("SHADOW MODE:", "display.modern_shadows",
@@ -420,7 +418,7 @@ SCREENS["video_settings/shadows"] = {
     ],
 }
 SCREENS["video_settings/dynamic_lighting"] = {
-    "screen": "dynamic_lighting_settings_screen", "header": _video["header"], "spacing": 28,
+    "screen": "dynamic_lighting_settings_screen", "header": _video_header, "spacing": 28,
     "help_top": 360, "help_height": 46,
     "rows": [
         ("PROJECTILE LIGHTS:", "display.plasma_lighting", ON_OFF,
@@ -437,7 +435,11 @@ SCREENS["video_settings/dynamic_lighting"] = {
          "Visible powerups and teleporters cast soft light.\nStock effects and gameplay remain unchanged.", None),
         ("LIGHT OCCLUSION:", "display.plasma_occlusion", ON_OFF,
          "Block projectile and emitter light behind walls.\nMuzzle and vehicle lights always use blocking.", None),
-    ] + _shield_rows,
+        ("SHIELD GLOW:", "display.shield_glow", ON_OFF,
+         "Shields light their surroundings as they flare.\nOnline: the host's choice.", None),
+        ("GLOW INTENSITY:", "display.shield_glow_intensity", [("DEFAULT", "default"), ("LIGHT SHOW", "light_show")],
+         "Light Show: three times as far, at full from a\nthird of the flare. Online: the host's choice.", None),
+    ],
 }
 # Android can apply screen bloom but omits the extra light emitters.
 SCREENS["video_settings/dynamic_lighting"]["rows"] = [
@@ -447,7 +449,7 @@ SCREENS["video_settings/dynamic_lighting"]["rows"] = [
     (*row[:4], row[4] or "desktop web") for row in SCREENS["video_settings/dynamic_lighting"]["rows"]
 ]
 SCREENS["video_settings/fov_viewmodels"] = {
-    "screen": "fov_viewmodel_settings_screen", "header": _video["header"], "spacing": 30,
+    "screen": "fov_viewmodel_settings_screen", "header": _video_header, "spacing": 30,
     "rows": [
         ("FOV:", "display.fov", [("DEFAULT", "0")] + [(str(n), str(n)) for n in range(80, 151, 5)],
          "On foot, horizontal at 16:9, in degrees.\nDefault keeps the stock view.", None),
@@ -460,12 +462,6 @@ SCREENS["video_settings/fov_viewmodels"] = {
          "Draw first-person weapons, hands and attached\nvisuals. Gameplay and sound continue when off.", None),
         ("PASSENGER THIRD PERSON:", "display.passenger_third_person", ON_OFF,
          "Third-person Warthog and Scorpion passengers in\nthe campaign and co-op. Weapon zoom is disabled.", None),
-        ("ARM SHIELDS:", "display.viewmodel_shield", ON_OFF,
-         "The energy shield's flare on your first-person\narms too, as on your body.", None),
-        ("LEGS:", "display.first_person_legs", ON_OFF,
-         "Your legs in first person, seen looking down,\nmoving as you run. Your body as others see it.", None),
-        ("SHIELD COLOR:", "display.shield_color", [("DEFAULT", "default")] + [(c.upper(), c) for c in SHIELD_COLORS],
-         "Your shield's flare in an armor color, whatever\nyour armor. Only you see it. Default: its own.", None),
     ],
 }
 
@@ -795,6 +791,7 @@ def _screen(folder: str, spec: dict, rows: list, list_inputs: list, list_handler
     lines += _widget(f"{base}/button_bar",
                      [("type", "column_list"), ("width", 640), ("height", 28),
                       ("flags", "pass_unhandled_to_focused_child left_right_tabs_items")],
+                     ['<child widget="common_button_back" x="510" y="1"/>'] if spec.get("back_only") else
                      [f'<child{attributes([("widget", f"{base}/button_defaults"), ("y", 1)])}/>',
                       f'<child{attributes([("widget", f"{base}/button_ok"), ("x", 380), ("y", 1)])}/>',
                       '<child widget="common_button_cancel" x="510" y="1"/>'])
@@ -817,6 +814,15 @@ def _placed(row: str, platform, members: list, places: dict) -> list:
 def _setting_screen(folder: str, spec: dict) -> list:
     base = f"{PE}/{folder}"
     rows, extra = [], []
+    background = "bitmaps/option_bkds"
+    inset = 2 if spec.get("compact") else 0
+    row_height = 28 - 2 * inset
+    if inset:
+        # Scale both frames together so the focus outline fits between neighbouring rows.
+        background = f"{base}/row_background"
+        extra += [f'<bitmap name="{background}">',
+                  *(f'<frame png="ce/shell/bitmaps/option_bkds__{frame}.png" width="512" height="27"/>'
+                    for frame in range(2)), '</bitmap>']
     place = -1
     # (platform_places: each platform's rows in places of their own, with
     # no gap where the others' are; a row in one place for all its
@@ -841,14 +847,14 @@ def _setting_screen(folder: str, spec: dict) -> list:
         if choices is None:
             wide_value = key in spec.get("wide_values", ())
             label_width, value_x, value_width = (130, 130, 382) if wide_value else (300, 286, 212)
-            extra += _widget(row, [("width", 512), ("height", 28), ("flags", "pass_unhandled_to_focused_child"),
-                                   ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"), ("platform", platform)],
+            extra += _widget(row, [("width", 512), ("height", row_height), ("flags", "pass_unhandled_to_focused_child"),
+                                   ("bitmap", background), ("color", "#FF2896FF"), ("platform", platform)],
                              [f'<child{attributes([("widget", f"{base}/{key}_label")])}/>',
-                              f'<child{attributes([("widget", f"{base}/{key}_value"), ("x", value_x), ("y", 1)])}/>'])
+                              f'<child{attributes([("widget", f"{base}/{key}_value"), ("x", value_x), ("y", 1 - inset)])}/>'])
             extra += _widget(f"{base}/{key}_label",
                              [("type", "text"), ("controller", 1), ("width", label_width), ("height", 22),
                               ("string_list", f"{base}/labels"), ("string_index", index), ("font", "ui\\large_ui"),
-                              ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 4)], [])
+                              ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 4 - inset)], [])
             extra += _widget(f"{base}/{key}_value",
                              [("type", "text"), ("controller", 1), ("width", value_width), ("height", 22),
                               ("text", "KEYBOARD" if key == "detected_button_style" else None),
@@ -867,15 +873,15 @@ def _setting_screen(folder: str, spec: dict) -> list:
             label_width, spinner_x = 346, 350
         # Dynamic captions retain their help index without a string list that
         # would overwrite the player number during the engine's text update.
-        extra += _widget(row, [("width", 512), ("height", 28), ("flags", "pass_unhandled_to_focused_child"),
-                               ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"), ("platform", platform)],
+        extra += _widget(row, [("width", 512), ("height", row_height), ("flags", "pass_unhandled_to_focused_child"),
+                               ("bitmap", background), ("color", "#FF2896FF"), ("platform", platform)],
                          [f'<child{attributes([("widget", f"{base}/{key}_label")])}/>',
-                          f'<child{attributes([("widget", f"{base}/{key}_spinner"), ("x", spinner_x), ("y", 1)])}/>'])
+                          f'<child{attributes([("widget", f"{base}/{key}_spinner"), ("x", spinner_x), ("y", 1 - inset)])}/>'])
         extra += _widget(f"{base}/{key}_label",
                          [("type", "text"), ("controller", 1), ("width", label_width), ("height", 22),
                           ("string_list", None if controller_style else f"{base}/labels"),
                           ("string_index", index), ("font", "ui\\large_ui"),
-                          ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 4)], [])
+                          ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 4 - inset)], [])
         extra += _widget(f"{base}/{key}_spinner",
                          [("type", "spinner"), ("left", None if wide else 3), ("top", 2), ("width", 252 if controller_style or bumper_style else 206 if wide else 147),
                           ("height", 20), ("flags", "pass_unhandled_to_focused_child left_right_tabs_items"),
@@ -900,8 +906,8 @@ def _setting_screen(folder: str, spec: dict) -> list:
             rows += _placed(row, platform, members, places)
         else:
             rows.append((row, platform, place + 1 + index))
-        extra += _widget(row, [("width", 512), ("height", 28), ("flags", "pass_unhandled_to_focused_child"),
-                               ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"), ("platform", platform)],
+        extra += _widget(row, [("width", 512), ("height", row_height), ("flags", "pass_unhandled_to_focused_child"),
+                               ("bitmap", background), ("color", "#FF2896FF"), ("platform", platform)],
                          [f'<on event="a" run="port settings keep" open="{target}"/>',
                           f'<on event="start" run="port settings keep" open="{target}"/>',
                           '<on event="left_mouse" run="mouse emit accept event"/>',
@@ -909,11 +915,12 @@ def _setting_screen(folder: str, spec: dict) -> list:
         extra += _widget(f"{base}/{key}_label",
                          [("type", "text"), ("controller", 1), ("width", 512), ("height", 22),
                           ("string_list", f"{base}/labels"), ("string_index", len(spec["rows"]) + index),
-                          ("font", "ui\\large_ui"), ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 4)], [])
-    extra += _button(f"{base}/button_defaults", 3, ['<on event="a" run="port settings defaults"/>',
-                                                    '<on event="start" run="port settings defaults"/>'])
-    extra += _button(f"{base}/button_ok", 1, ['<on event="a" run="port settings save" back="true"/>',
-                                              '<on event="start" run="port settings save" back="true"/>'])
+                          ("font", "ui\\large_ui"), ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 4 - inset)], [])
+    if not spec.get("back_only"):
+        extra += _button(f"{base}/button_defaults", 3, ['<on event="a" run="port settings defaults"/>',
+                                                        '<on event="start" run="port settings defaults"/>'])
+        extra += _button(f"{base}/button_ok", 1, ['<on event="a" run="port settings save" back="true"/>',
+                                                  '<on event="start" run="port settings save" back="true"/>'])
     extra += _strings(f"{base}/labels", [label for label, *_ in spec["rows"]] +
                       [label for label, *_ in spec.get("categories", ())])
     if spec.get("words"):

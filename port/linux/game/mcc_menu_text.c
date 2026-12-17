@@ -34,23 +34,6 @@ static int width_of(wchar_t const *text)
     return MAX(cursor.x0,ink.x1);
 }
 
-/* MCC's PC-style list callbacks provide a draw-only label, not the catalog
- * title. Fit the narrowest row (Modern: 312, Stock/Classic PC: 330), keeping
- * its native single-line large font and leaving selection arrows unobscured. */
-void mcc_menu_text_row(wchar_t text[64])
-{
-    real_argb_color color={1,1,1,1};
-    long font=tag_loaded('font',"ui\\large_ui");
-    int used;
-    if (font==NONE) return;
-    draw_string_set_draw_mode(font,NONE,0,0,&color);
-    if (width_of(text)<=310) return;
-    for (used=0; used<60 && text[used]; used++) {}
-    do {
-        text[used]='.'; text[used+1]='.'; text[used+2]='.'; text[used+3]=0;
-    } while (width_of(text)>310 && used-- > 0);
-}
-
 static int wrap(wchar_t const *text, wchar_t output[512], int width)
 {
     int used=0, start=0, space=NONE, i;

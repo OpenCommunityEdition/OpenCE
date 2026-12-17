@@ -122,6 +122,17 @@ static void panel_text_end(struct panel_text_state const *saved)
 	draw_string_set_indents(saved->initial, saved->paragraph);
 }
 
+void menu_panel_paragraph(rectangle2d *bounds, wchar_t const *text, pixel32 color)
+{
+	struct panel_text_state saved;
+
+	if (text && panel_text_begin(&saved, TRUE, color))
+	{
+		rasterizer_draw_unicode_string(bounds, NULL, NULL, 0, text);
+		panel_text_end(&saved);
+	}
+}
+
 short menu_panel_width(wchar_t const *text, boolean large, real scale)
 {
 	struct panel_text_state saved;
@@ -345,10 +356,9 @@ static void vote_gametype(char const *name, boolean compact, wchar_t *text)
 
 /* the multiplayer frames share 139 by 113 usable texels. The next
 column and row include black padding around the unknown picture */
-static struct bitmap_data *menu_map_picture(char const *map_name, rectangle2d *source)
+struct bitmap_data *menu_map_picture(short frame, rectangle2d *source)
 {
 	long tag = tag_loaded(BITMAP_GROUP_TAG, "ui\\shell\\bitmaps\\mp_map_grafix");
-	short frame = map_name ? menu_map_display_index(map_name) : NONE;
 	short mcc = mcc_menu_preview_index(tag, frame);
 	struct bitmap_data *bitmap = NULL;
 
@@ -459,6 +469,15 @@ struct thumbnail_stop
 
 void menu_map_thumbnail(char const *map_name, rectangle2d const *box, short style, short join_top, short join_bottom)
 {
+	rectangle2d source = { 0 };
+	struct bitmap_data *bitmap = menu_map_picture(map_name ? menu_map_display_index(map_name) : NONE, &source);
+
+	menu_panel_picture(bitmap, source, box, style, join_top, join_bottom);
+}
+
+void menu_panel_picture(struct bitmap_data *bitmap, rectangle2d source, rectangle2d const *box, short style,
+	short join_top, short join_bottom)
+{
 	/* (intersections of tangents to the frame's inner radius of eight,
 	11.25 degrees apart. Read backwards for the other coordinate) */
 	static real const arc[] = { 0, 0.3074f, 0.9104f, 1.7859f, 2.9002f, 4.2105f, 5.6664f, 7.2120f };
@@ -485,8 +504,6 @@ void menu_map_thumbnail(char const *map_name, rectangle2d const *box, short styl
 		style == MENU_THUMBNAIL_TILE ? NUMBEROF(tile) : NUMBEROF(preview));
 	real width = box->x1 - box->x0, height = box->y1 - box->y0;
 	real u, v, du, dv, scale;
-	rectangle2d source;
-	struct bitmap_data *bitmap = menu_map_picture(map_name, &source);
 	struct rasterizer_dynamic_screen_geometry_parameters parameters;
 	struct dynamic_screen_vertex lines[2][MAX(NUMBEROF(list), NUMBEROF(joined))];
 	short i, j;
@@ -710,16 +727,24 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 join separately leaves both mouse targets in place */
 static rectangle2d vote_join_panels(rectangle2d const *panel, short count, short focused)
 {
-	struct bitmap_data *bitmap;
-	rectangle2d card = { 0 }, box, source;
+	rectangle2d card = { 0 };
 
-	if (focused == NONE || count >= 6)
-		return card;
-	bitmap = menu_panel_bitmap("pc\\bitmaps\\sel_list_desc_bkd", 0);
+	if (focused != NONE && count < 6)
+	{
+		menu_map_vote_bounds(count, focused, &card);
+		offset_rectangle2d(&card, panel->x0 - 400, panel->y0 - 83);
+		menu_panel_join(panel, card);
+	}
+	return card;
+}
+
+void menu_panel_join(rectangle2d const *panel, rectangle2d card)
+{
+	struct bitmap_data *bitmap = menu_panel_bitmap("pc\\bitmaps\\sel_list_desc_bkd", 0);
+	rectangle2d box, source;
+
 	if (!bitmap)
-		return card;
-	menu_map_vote_bounds(count, focused, &card);
-	offset_rectangle2d(&card, panel->x0 - 400, panel->y0 - 83);
+		return;
 	/* (only a flush first or last row replaces a corner of the preview) */
 	set_rectangle2d(&box, card.x1 - 12, card.y0, panel->x0 + (card.y0 == panel->y0 ? 12 : 2), card.y0 + 12);
 	set_rectangle2d(&source, 12, 0, 12 + box.x1 - box.x0, 12);
@@ -731,7 +756,6 @@ static rectangle2d vote_join_panels(rectangle2d const *panel, short count, short
 	set_rectangle2d(&box, card.x1 - 4, card.y0 + 2, panel->x0 + 3, card.y1 - 2);
 	set_rectangle2d(&source, 12, 12, 12 + box.x1 - box.x0, 12 + box.y1 - box.y0);
 	ui_widget_port_draw_panel_section(bitmap, &box, &source);
-	return card;
 }
 
 static void vote_line(rectangle2d const *panel, short top, wchar_t const *text, pixel32 color)

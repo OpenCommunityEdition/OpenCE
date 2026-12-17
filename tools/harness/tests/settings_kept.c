@@ -1,6 +1,6 @@
 #include "harness.h"
 /* Audio Setup's two rows, Sound Processing's one and a page's row of
-Audio Setup's MASTER (as HDR Calibration's are Extra Effects'), each a
+Audio Setup's MASTER (as HDR Calibration's are Display's), each a
 spinner of a setting in config.toml; a screen's widgets are made again
 each time it opens (ui_widget.c deletes the screen a page opens in place
 of) */
