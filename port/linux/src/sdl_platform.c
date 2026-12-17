@@ -2262,7 +2262,9 @@ void platform_request_quit(void)
 
 #ifndef HALO_ANDROID
 /* (under input_lock, on the event thread) the scoreboard's pointer on: the
-mouse freed, at the window's middle, and nothing held for the triggers */
+mouse freed, at the middle of the window's bottom edge (below the players'
+names, where a click picks no one), and nothing held for the triggers */
+#define SCOREBOARD_POINTER_START_HEIGHT 0.97f
 static void scoreboard_pointer_start(void)
 {
 	int width, height;
@@ -2274,9 +2276,9 @@ static void scoreboard_pointer_start(void)
 	input_state.mouse_dx = input_state.mouse_dy = 0.0f;
 	platform_mouse_capture(FALSE);
 	SDL_GetWindowSize(platform_window, &width, &height);
-	SDL_WarpMouseInWindow(platform_window, width * 0.5f, height * 0.5f);
+	SDL_WarpMouseInWindow(platform_window, width * 0.5f, height * SCOREBOARD_POINTER_START_HEIGHT);
 	scoreboard_pointer.x = width * 0.5f;
-	scoreboard_pointer.y = height * 0.5f;
+	scoreboard_pointer.y = height * SCOREBOARD_POINTER_START_HEIGHT;
 }
 
 /* ... off: the mouse the aim's again (unless freed: F12, or the menus) */

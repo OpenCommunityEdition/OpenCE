@@ -95,7 +95,8 @@ def test_the_chat_and_its_lines_use_them():
     chat = read("port/linux/game/network_chat.c")
     update = function(chat, "network_chat_update")
     draw = function(chat, "network_chat_draw") + function(chat, "chat_draw_lines")
-    assert "!chat_view_hidden() && !chat_input.active" in update
+    assert "chat_vote_input();" in update
+    assert "chat_view_hidden() || chat_input.active" in function(chat, "chat_vote_input")
     assert "chat_speaker(TRUE) == NONE || !chat_shown() || chat_hidden()" in update
     assert "!chat_shown() || chat_hidden()" in draw
     assert "edge = chat_edge_clear_of_letterbox(edge, touch, view_height);" in draw
