@@ -42,6 +42,9 @@ memory_watch.c detects that by write-protecting the pages.
 #define GL_COMPRESSED_RGBA_S3TC_DXT5_EXT 0x83f3
 #endif
 
+/* the game's (port/linux/game/mod_bitmaps.c) */
+long mod_bitmaps_hires_file_at(unsigned long address, long width, long height);
+
 /* ---------- formats */
 
 enum texel_kind
@@ -1451,6 +1454,9 @@ struct texture_entry
 	unsigned long last_used_frame;
 	/* the high-res HUD texture drawn in its place (hud_hires.h), or -1 */
 	long override;
+	/* the mods' file of a mod's high-res picture drawn in its place
+	(hud_hires_mod_texture), or -1 */
+	long mod_hires;
 	GLuint hud_upscale;
 	unsigned long hud_upscale_levels;
 	BOOL hud_upscale_checked;
@@ -1655,6 +1661,18 @@ static GLuint texture_entry_result(struct texture_entry *entry, GLenum *target,
 			return texture;
 		}
 	}
+	/* (a mod's high-res picture, in its bitmap's layout: mod_bitmaps.c) */
+	if (entry->mod_hires >= 0 && high_res_hud())
+	{
+		GLuint texture = hud_hires_mod_texture(entry->mod_hires, entry->description.width,
+			entry->description.height, &description->levels);
+
+		if (texture)
+		{
+			description->hires = TRUE;
+			return texture;
+		}
+	}
 	if (entry->override >= 0)
 	{
 		GLuint texture = hud_hires_override_texture(entry->override, &description->levels);
@@ -1838,6 +1856,7 @@ GLuint xgpu_texture_get(const DWORD *resource, const D3DCOLOR *palette, GLenum *
 		}
 		entry->generation = 0;
 		entry->override = -1;
+		entry->mod_hires = -1;
 		entry->texture = xgpu_texture_name_new();
 		entry->next = *bucket;
 		*bucket = entry;
@@ -1884,6 +1903,7 @@ GLuint xgpu_texture_get(const DWORD *resource, const D3DCOLOR *palette, GLenum *
 		}
 		entry->hud_upscale_checked = FALSE;
 		entry->override = -1;
+		entry->mod_hires = -1;
 		if (entry->size && !palettized && !entry->description.cube_map && entry->description.depth == 1)
 		{
 			unsigned long levels;
@@ -1893,6 +1913,11 @@ GLuint xgpu_texture_get(const DWORD *resource, const D3DCOLOR *palette, GLenum *
 				xgpu_texture_level_offset(&entry->description, 1) : xgpu_texture_face_size(&entry->description));
 			if (entry->override >= 0 && !hud_hires_override_texture(entry->override, &levels))
 				entry->override = -1;
+			/* (a mod's bitmap, with a high-res picture beside it: its pixels
+			are uploaded too, drawn when the picture cannot be) */
+			if (entry->override < 0 && high_res_hud())
+				entry->mod_hires = mod_bitmaps_hires_file_at(entry->address, (long)entry->description.width,
+					(long)entry->description.height);
 		}
 		if (entry->description.base_opaque)
 		{

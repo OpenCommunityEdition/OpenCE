@@ -27,6 +27,7 @@ zlib (port/third_party/zlib).
 #include "platform.h"
 #include "png_decode.h"
 #include "port_config.h"
+#include "port_mods.h"
 #include "xgpu.h"
 
 #include "zlib_prefixed.h"
@@ -40,6 +41,8 @@ zlib (port/third_party/zlib).
 
 /* the game's (port/linux/game/hud_hires_tags.c) */
 long hud_hires_asset_at(unsigned long address, long width, long height);
+/* (port/linux/game/mod_bitmaps.c) */
+long mod_bitmaps_hires_file_at(unsigned long address, long width, long height);
 long hud_hires_asset_stock_custom_edition(unsigned long address, long width, long height, long asset);
 
 /* Include every embedded HUD and button style, including stick frames. */
@@ -160,6 +163,9 @@ int hud_hires_bitmap_affected(unsigned long address, long width, long height, un
 {
 	long asset = hud_hires_asset_at(address, width, height);
 
+	/* (a mod's bitmap with a high-res picture: display.high_res_hud's) */
+	if ((changed & 1UL) && mod_bitmaps_hires_file_at(address, width, height) >= 0)
+		return 1;
 	return asset >= 0 && asset < hud_hires_asset_count() &&
 		(changed & (hud_hires_embedded[asset].title ? 2UL : 1UL)) != 0;
 }
@@ -659,6 +665,122 @@ unsigned int hud_hires_png_texture(const void *png, unsigned long size, unsigned
 	unsigned char *pixels = png_decode(png, size, &width, &height);
 
 	return png_pixels_texture(pixels, width, height, levels);
+}
+
+/* ---------- mods' high-res pictures */
+
+/* the mods' high-res pictures made textures (port/linux/game/mod_bitmaps.c),
+by their files as they were read: a few, as a mod replaces few HUD bitmaps */
+#define MOD_TEXTURE_COUNT 8
+/* the largest file read (a 2048 by 2048 picture is a few MB) */
+#define MAXIMUM_MOD_PNG_SIZE (16UL << 20)
+
+static struct
+{
+	char *path;
+	unsigned long size, stamp[2];
+	unsigned long width, height;
+	unsigned int texture;
+	unsigned long levels;
+	int failed;
+	unsigned long last_used;
+} mod_textures[MOD_TEXTURE_COUNT];
+static unsigned long mod_textures_clock;
+
+/* a PNG's size from its header (its IHDR, first), or 0 */
+static int png_header_size(const unsigned char *png, unsigned long size, unsigned long *width,
+	unsigned long *height)
+{
+	static const unsigned char signature[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
+
+	if (size < 24 || memcmp(png, signature, sizeof(signature)) || memcmp(png + 12, "IHDR", 4))
+		return 0;
+	*width = ((unsigned long)png[16] << 24) | ((unsigned long)png[17] << 16) | ((unsigned long)png[18] << 8) | png[19];
+	*height = ((unsigned long)png[20] << 24) | ((unsigned long)png[21] << 16) | ((unsigned long)png[22] << 8) | png[23];
+	return 1;
+}
+
+unsigned int hud_hires_mod_texture(long file, unsigned long width, unsigned long height, unsigned long *levels)
+{
+	const char *path = port_mods_file_path(file);
+	unsigned long size, stamp[2], png_width = 0, png_height = 0;
+	unsigned char *png;
+	long index, slot = -1;
+
+	if (!path || !port_mods_file_stamp(file, &size, stamp) || !xgpu_gl_ready() || !width || !height)
+		return 0;
+	for (index = 0; index < MOD_TEXTURE_COUNT; index++)
+	{
+		if (mod_textures[index].path && !strcmp(mod_textures[index].path, path) &&
+			mod_textures[index].size == size && mod_textures[index].stamp[0] == stamp[0] &&
+			mod_textures[index].stamp[1] == stamp[1])
+		{
+			/* (the same picture can stand only for a bitmap it fits) */
+			if (mod_textures[index].failed || mod_textures[index].width % width ||
+				mod_textures[index].height % height ||
+				mod_textures[index].width / width != mod_textures[index].height / height)
+			{
+				return 0;
+			}
+			mod_textures[index].last_used = ++mod_textures_clock;
+			*levels = mod_textures[index].levels;
+			return mod_textures[index].texture;
+		}
+	}
+
+	/* read into the slot used least recently (whose texture nothing holds:
+	the texture cache asks for a high-res texture each time it draws one) */
+	for (index = 0; index < MOD_TEXTURE_COUNT; index++)
+	{
+		if (slot < 0 || mod_textures[index].last_used < mod_textures[slot].last_used)
+			slot = index;
+	}
+	if (mod_textures[slot].texture)
+	{
+		glDeleteTextures(1, &mod_textures[slot].texture);
+		xgpu_gl_state_invalidate();
+	}
+	free(mod_textures[slot].path);
+	memset(&mod_textures[slot], 0, sizeof(mod_textures[slot]));
+	mod_textures[slot].path = malloc(strlen(path) + 1);
+	if (!mod_textures[slot].path)
+		return 0;
+	strcpy(mod_textures[slot].path, path);
+	mod_textures[slot].size = size;
+	mod_textures[slot].stamp[0] = stamp[0];
+	mod_textures[slot].stamp[1] = stamp[1];
+	mod_textures[slot].last_used = ++mod_textures_clock;
+	mod_textures[slot].failed = 1;
+
+	png = size && size <= MAXIMUM_MOD_PNG_SIZE ? malloc(size) : NULL;
+	if (!png || !port_mods_file_read(file, 0, png, size) || !png_header_size(png, size, &png_width, &png_height))
+	{
+		platform_log("mods: %s cannot be read as a PNG: its bitmap is drawn as it is", path);
+		free(png);
+		return 0;
+	}
+	/* (a whole multiple of the bitmap's size, the same both ways, as the
+	port's redraws are: hud_hires_asset_fits) */
+	if (png_width % width || png_height % height || png_width / width != png_height / height ||
+		png_width / width < 2)
+	{
+		platform_log("mods: %s is %lux%lu, not a multiple of its %lux%lu bitmap: the bitmap is drawn as it is",
+			path, png_width, png_height, width, height);
+		free(png);
+		return 0;
+	}
+	mod_textures[slot].width = png_width;
+	mod_textures[slot].height = png_height;
+	mod_textures[slot].texture = hud_hires_png_texture(png, size, &mod_textures[slot].levels);
+	free(png);
+	if (!mod_textures[slot].texture)
+	{
+		platform_log("mods: %s could not be decoded: its bitmap is drawn as it is", path);
+		return 0;
+	}
+	mod_textures[slot].failed = 0;
+	*levels = mod_textures[slot].levels;
+	return mod_textures[slot].texture;
 }
 
 unsigned int hud_hires_override_texture(long asset, unsigned long *levels)

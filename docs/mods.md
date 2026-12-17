@@ -233,6 +233,23 @@ Only the mod supplying each base bitmap can opt it in. Other texture
 stages, nonzero shader permutations and maps whose bitmap already has
 multiple images keep their usual selection. Players just enable the mod.
 
+#### High-res pictures
+
+A HUD bitmap made larger is drawn larger: on the Xbox's maps the HUD draws
+a bitmap at its own size (above). To draw one sharper at the map's size,
+keep the bitmap at the map's size and put an 8-bit RGB or RGBA PNG of it
+beside it, named after it with `.hires.png` in place of `.bitmap`
+(`tags/ui/hud/bitmaps/combined/hud_waypoints.hires.png`). With the high-res
+HUD on (`display.high_res_hud`), it is drawn in place of the bitmap's first
+bitmap, as the port's own redraws of the HUD are: it must be laid out as
+that bitmap is, a whole multiple of its size, the same multiple both ways
+(the port's are 8 times). Its colour channels are as the bitmap's are
+shown, not in the bitmap's own format: a grey AY8 sheet is a grey PNG whose
+alpha is its grey. The game still places and sizes the bitmap by the
+`.bitmap` file, and a build that does not read the PNG draws that. A
+picture that cannot be read, or is not a multiple of its bitmap, is logged
+and the bitmap is drawn.
+
 ### Text
 
 - A list keeps the map's number of strings: a mod's strings past it are

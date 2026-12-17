@@ -47,6 +47,14 @@ The map's bitmap tag takes the file's values in place, so everything that
 holds the tag keeps holding it, and its own come back when the file goes.
 When a reload changes any, the texture cache lets go of every texture first;
 a bitmap made is kept until the map goes, as anything may still hold it.
+
+A mod's 2D bitmap can have a high-res picture beside its file
+(tags\...\name.hires.png), drawn in place of its first bitmap with the
+high-res HUD on (display.high_res_hud), as the port's redraws of the map's
+HUD are (port/linux/src/hud_hires.c): in that bitmap's layout, a whole
+multiple of its size, so the game sizes and places the bitmap as before.
+The texture cache asks which is uploaded (mod_bitmaps_hires_file_at); a build
+without this draws the bitmap.
 */
 
 /* ---------- headers */
@@ -66,6 +74,9 @@ a bitmap made is kept until the map goes, as anything may still hold it.
 #include "custom_edition_cache.h"
 #include "custom_edition_hud_scale.h"
 #include "mods.h"
+#ifdef HALO_ANDROID
+#include "android_ce_texture_cache.h"
+#endif
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -81,6 +92,8 @@ char *tag_get_name(long tag_index);
 
 /* a bitmap tag's file: tags\<its name>.bitmap */
 #define TAG_FILE_EXTENSION ".bitmap"
+/* its high-res picture's, beside it */
+#define HIRES_FILE_EXTENSION ".hires.png"
 /* (bitmap_group.c's bitmap_group) */
 #define BITMAP_TAG_VERSION 7
 
@@ -173,6 +186,9 @@ struct mod_bitmap
 	/* the HUD's digits, drawn as the digits tag says (not scaled) */
 	boolean digits;
 	boolean flag_team_permutations;
+	/* its high-res picture's file (its index in the mods' files of the last
+	time they were found), or NONE */
+	long hires_file;
 };
 
 /* a HUD placement's scale before it was scaled for a mod's bitmap */
@@ -1070,6 +1086,16 @@ static long hud_placements_rescale(
 
 /* ---------- public code */
 
+/* the file of the high-res picture of the bitmap made `made` of the tag
+`tag_index`, or NONE: a 2D first bitmap's only */
+static long hires_file_find(
+	long tag_index,
+	struct mod_bitmap const *made)
+{
+	return made->group.bitmaps.count > 0 && made->bitmaps[0].type == _bitmap_type_2d ?
+		mods_tag_file_find(tag_index, HIRES_FILE_EXTENSION) : NONE;
+}
+
 long mod_bitmaps_update(
 	boolean remove_all,
 	boolean at_load)
@@ -1137,6 +1163,8 @@ long mod_bitmaps_update(
 			made->file = file;
 			made->flag_team_permutations = bitmap_has_flag_team_layout(made,
 				override->bitmap ? &override->map_group : definition);
+			/* (its high-res picture may have come or gone without it) */
+			made->hires_file = hires_file_find(tag_index, made);
 			if (made == override->bitmap)
 				continue;
 		}
@@ -1238,6 +1266,35 @@ void mod_bitmaps_tags_unloaded(
 	memset(&mod_bitmaps_globals, 0, sizeof(mod_bitmaps_globals));
 
 	return;
+}
+
+long mod_bitmaps_hires_file_at(
+	unsigned long address,
+	long width,
+	long height)
+{
+	struct mod_bitmap const *made;
+
+	for (made = mod_bitmaps_globals.bitmaps; made && address; made = made->next)
+	{
+		struct mod_bitmap_override const *override = override_get(made->tag_index);
+		struct bitmap_data const *bitmap = made->bitmaps;
+		boolean resident = bitmap->cache_block_index != NONE;
+
+#ifdef HALO_ANDROID
+		/* (as hud_hires_tags.c asks: CE heap pixels have no Xbox block) */
+		resident = resident || android_ce_texture_resident(bitmap);
+#endif
+		/* (one played, its first bitmap's pixels in the texture cache there) */
+		if (made->hires_file != NONE && override && override->bitmap == made && resident &&
+			(unsigned long)bitmap->base_address == address &&
+			bitmap->width == width && bitmap->height == height)
+		{
+			return made->hires_file;
+		}
+	}
+
+	return NONE;
 }
 
 unsigned short mod_bitmaps_map_flags(long tag_index)

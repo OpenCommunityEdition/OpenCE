@@ -113,6 +113,10 @@ boolean mod_bitmaps_read(struct bitmap_data *bitmap, void *buffer);
 boolean mod_bitmaps_contain(struct bitmap_data const *bitmap);
 /* The map's bitmap flags before an active mod replaced them. */
 unsigned short mod_bitmaps_map_flags(long tag_index);
+/* (the texture cache's: port/linux/src/xbox_textures.c) the mods' file of the
+high-res picture of the bitmap played whose pixels are at address (guest
+virtual) with this size, or NONE */
+long mod_bitmaps_hires_file_at(unsigned long address, long width, long height);
 boolean mod_bitmaps_have_flag_teams(long tag_index);
 
 /* ---------- prototypes/MOD_STRINGS.C */
