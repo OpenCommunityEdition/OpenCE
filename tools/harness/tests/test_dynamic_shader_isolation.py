@@ -15,8 +15,8 @@ def test_shadow_filter_across_map_loads():
 def executable(android=False, fault=None):
     renderer = read('port/linux/src/d3d8_gl.c')
     header = read('port/linux/src/xgpu.h')
-    code = '#define HALO_ANDROID 1\n#define HALO_GLES 1\n' if android else ''
-    code += '\n'.join(structure(header, n) for n in ('nv2a_vertex_lighting', 'nv2a_pixel_shader_key'))
+    platform = '#define HALO_ANDROID 1\n#define HALO_GLES 1\n' if android else ''
+    code = '\n'.join(structure(header, n) for n in ('nv2a_vertex_lighting', 'nv2a_pixel_shader_key'))
     code += '\n' + structure(renderer, 'vertex_element')
     code += '\n' + structure(renderer, 'vertex_shader_object')
     code += '\nstatic struct { struct vertex_shader_object *vertex_shader; } device;\n'
@@ -35,7 +35,7 @@ def executable(android=False, fault=None):
     code += '\nstatic void bind_model(struct program_entry *entry, unsigned int plasma_mask) {\nstruct nv2a_pixel_shader_key key = {0};\n' + draw + '\n}\n'
     if fault:
         code = mutated(code, *fault)
-    return build('dynamic_shader_isolation', (('under_test.inc', code),))
+    return build('dynamic_shader_isolation', (('platform.inc', platform), ('under_test.inc', code)))
 
 
 @pytest.mark.parametrize('android', [False, True])

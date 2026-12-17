@@ -1,4 +1,5 @@
 #include "harness.h"
+#include "platform.inc"
 typedef unsigned long DWORD;
 typedef unsigned int GLuint;
 typedef int BOOL;
@@ -15,6 +16,7 @@ static int requests, pp = 1, fail_compile, fail_link, last_lit, last_optional;
 static int gpu_calls, bound, looked_up;
 static int shadow_stage, shadow_mask, fail_shadow, shadow_attempts;
 static int prepare_spot_models, spot_active, fail_combined, attempted_shadow;
+#ifndef HALO_GLES
 static GLuint prepare_array, prepared_vertex, prepared_fragment;
 static int queued, prepared_slots;
 static void queue_shadow_program(GLuint vertex, GLuint fragment, BOOL slots)
@@ -24,6 +26,7 @@ static void queue_shadow_program(GLuint vertex, GLuint fragment, BOOL slots)
  prepared_fragment=fragment;
  prepared_slots=slots;
 }
+#endif
 static int modern_shadows_world_stage(void) { return shadow_stage; }
 static unsigned modern_shadows_model_mask(void) { return shadow_mask; }
 static void modern_shadow_bind(const struct modern_shadow_uniforms *u) { gpu_calls++; }
@@ -198,6 +201,12 @@ int main(int argc, char **argv)
    "the rejected slot program is not retried on each draw");
   CHECK(draw_program_get(&program,FALSE,&key,1) && !key.modern_shadow && !key.plasma_model,
    "a selected light never silently takes the native shadow program");
+#else
+  stock=draw_program_get(&program,FALSE,&key,0);
+  spot_active=shadow_mask=1;
+  enhanced=draw_program_get(&program,FALSE,&key,1);
+  CHECK(stock && enhanced==stock && !key.modern_shadow && !key.plasma_model && !shadow_attempts,
+   "GLES keeps the stock program when both projectors and model shadows are active");
 #endif
   return 0;
  }
