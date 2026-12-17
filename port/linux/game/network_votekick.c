@@ -103,6 +103,10 @@ enum
 	/* p2p.h's P2P_HARDWARE_ID_SIZE */
 	VOTEKICK_HARDWARE_ID_SIZE = 33,
 	VOTE_SECONDS = 45,
+	/* a vote's first seconds, when F1 and F2 (and the D-pad's left and
+	right) do not vote: a key pressed for something else as the vote's box
+	comes up is not a vote */
+	VOTE_CHOOSE_DELAY_SECONDS = 2,
 	/* the time played to vote to end the game, at most */
 	END_GAME_VOTER_SECONDS = 30,
 	/* a game this young is not voted to an end */
@@ -1408,6 +1412,10 @@ boolean network_vote_choose(
 	struct network_votekick_status status;
 
 	if (!network_votekick_get_status(&status) || !status.may_vote || status.voted || status.voted_no)
+		return FALSE;
+	/* (not in the vote's first seconds, from its seconds left: VOTE_SECONDS
+	at the start, the same on every machine of the network version) */
+	if (status.seconds_left > VOTE_SECONDS - VOTE_CHOOSE_DELAY_SECONDS)
 		return FALSE;
 	return votekick_send_request(status.kind, status.player_index, yes ? _votekick_choice_yes : _votekick_choice_no);
 }

@@ -1906,12 +1906,14 @@ static boolean scoreboard_team_columns(
 picked opens a menu of what may be done to them, the players' vote to kick
 them (network_votekick.c), muting their voice and text chat on this
 machine (network_voice.c, network_chat.c), and the host's Mute for everyone
-(network_chat.c), Kick and Ban, Ban picked twice */
+(network_chat.c), Kick and Ban, Ban picked twice; the vote picked twice as
+well, and not the item under the name, so that two clicks while shooting with
+the scoreboard held start no vote */
 enum
 {
-	_scoreboard_item_vote,
 	_scoreboard_item_mute,
 	_scoreboard_item_host_mute,
+	_scoreboard_item_vote,
 	_scoreboard_item_kick,
 	_scoreboard_item_ban,
 	_scoreboard_item_cancel,
@@ -1922,15 +1924,16 @@ enum
 };
 
 /* the menu: the player it is for (NONE: none open), the row under whose
-name it opens (from the title's), that name's left, and whether Ban was
-picked once */
+name it opens (from the title's), that name's left, and whether Ban and the
+vote were picked once */
 static struct
 {
 	long player_index;
 	long row_index;
 	short left;
 	boolean ban_picked;
-} scoreboard_menu = { NONE, 0, 0, FALSE };
+	boolean vote_picked;
+} scoreboard_menu = { NONE, 0, 0, FALSE, FALSE };
 
 /* the scoreboard closed: its scroll forgotten, the wheel the weapons' again */
 static void game_engine_scoreboard_closed(
@@ -1965,12 +1968,14 @@ static void scoreboard_menu_items(
 		status.player_index == DATUM_INDEX_TO_ABSOLUTE_INDEX(scoreboard_menu.player_index))
 	{
 		usprintf(labels[_scoreboard_item_vote], status.voted ? L"Voted to kick (%d of %d)" :
-			status.voted_no ? L"Voted not to kick (%d of %d)" : L"Vote to kick (%d of %d)", status.votes,
-			status.needed);
+			status.voted_no ? L"Voted not to kick (%d of %d)" :
+			scoreboard_menu.vote_picked ? L"Vote to kick (%d of %d): pick again" : L"Vote to kick (%d of %d)",
+			status.votes, status.needed);
 	}
 	else
 	{
-		usprintf(labels[_scoreboard_item_vote], L"Start a vote to kick");
+		usprintf(labels[_scoreboard_item_vote], scoreboard_menu.vote_picked ? L"Start a vote to kick: pick again" :
+			L"Start a vote to kick");
 	}
 	/* (its machine's voice and text chat lines: this machine's own choice) */
 	{
@@ -2048,6 +2053,12 @@ static void scoreboard_menu_pick(
 	switch (item)
 	{
 	case _scoreboard_item_vote:
+		/* (a vote to kick is not started by a stray click: picked twice) */
+		if (!scoreboard_menu.vote_picked)
+		{
+			scoreboard_menu.vote_picked = TRUE;
+			return;
+		}
 		network_votekick_request(player_index);
 		break;
 	case _scoreboard_item_mute:
@@ -2467,6 +2478,7 @@ static void game_engine_rasterize_scoreboard(
 				scoreboard_menu.row_index = 2 + row;
 				scoreboard_menu.left = (short)(row_left + SCOREBOARD_PLACE_WIDTH);
 				scoreboard_menu.ban_picked = FALSE;
+				scoreboard_menu.vote_picked = FALSE;
 				clicked = FALSE;
 			}
 		}
