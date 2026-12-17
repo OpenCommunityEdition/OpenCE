@@ -13,6 +13,7 @@ and the debug keyboard that the game's console reads.
 #include "sdl_platform.h"
 #include "gl.h"
 #include "port_config.h"
+#include "driver_threading.h"
 #include "p2p.h"
 #include "port_mods.h"
 #include "server_mode.h"
@@ -250,6 +251,17 @@ BOOL platform_sdl_initialize(void)
 	one already running, and goes */
 	if (p2p_hand_off_invite())
 		exit(EXIT_SUCCESS);
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	if (!driver_threading_start())
+	{
+		const char *message = "Another copy of OpenCE is still setting up its graphics driver. Try again shortly.";
+
+		platform_log("%s", message);
+		if (!config_boolean("debug.hidden_window"))
+			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "OpenCE", message, NULL);
+		exit(EXIT_FAILURE);
+	}
+#endif
 	SDL_SetHint(SDL_HINT_APP_NAME, "Halo");
 #ifdef HALO_WINDOWS
 	/* the chat draws the composition; Windows still draws the candidates */
@@ -306,6 +318,7 @@ BOOL platform_sdl_initialize(void)
 			snprintf(last_failure, sizeof(last_failure), "%s", error);
 			platform_log("SDL_Init failed: %s", error);
 		}
+		driver_threading_context(NULL);
 		return FALSE;
 	}
 	platform_sdl_started = TRUE;
@@ -552,11 +565,15 @@ BOOL platform_offer_game_data(const char *destination)
 	BOOL image_found;
 
 	/* not for runs nobody is watching */
-	if (config_boolean("debug.hidden_window") || config_real("debug.exit_after") > 0.0 ||
-		!SDL_Init(SDL_INIT_VIDEO))
-	{
+	if (config_boolean("debug.hidden_window") || config_real("debug.exit_after") > 0.0)
 		return FALSE;
-	}
+#ifndef _WIN32
+	/* On Linux even the file picker can load EGL. Windows' file
+	picker needs no OpenGL profile while the player imports data. */
+	driver_threading_start();
+#endif
+	if (!SDL_Init(SDL_INIT_VIDEO))
+		return FALSE;
 	image_found = data_find_image(destination, found, sizeof(found));
 	if (image_found)
 	{
@@ -1352,12 +1369,13 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 			return platform_video_initialize(width, height);
 #endif
 		platform_log("SDL_CreateWindow failed: %s", SDL_GetError());
+		driver_threading_context(NULL);
 		return FALSE;
 	}
 #ifndef HALO_ANDROID
 #ifndef HALO_GLES
 	/* the game's icon, which the desktop shows for the window (on Windows
-	also halo.exe's own, port/windows/halo.rc; a web page has its own) */
+	also OpenCE.exe's own, port/windows/halo.rc; a web page has its own) */
 	if (platform_window_icon_size)
 	{
 		SDL_Surface *icon = SDL_LoadPNG_IO(SDL_IOFromConstMem(platform_window_icon, platform_window_icon_size), true);
@@ -1401,13 +1419,28 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 	if (!platform_gl_context)
 	{
 		platform_log("cannot create an OpenGL context: %s", SDL_GetError());
+		driver_threading_context(NULL);
 		return FALSE;
 	}
 	SDL_GL_MakeCurrent(platform_window, platform_gl_context);
 	if (!gl_functions_load())
+	{
+		driver_threading_context(NULL);
 		return FALSE;
+	}
+	driver_threading_context((const char *)glGetString(GL_VENDOR));
 	platform_swap_interval(config_boolean("display.vsync") ? 1 : 0);
 	platform_event_thread = SDL_GetCurrentThreadID();
+#ifdef HALO_WINDOWS
+	/* SDL caches the modes on first use. Asking Windows for them while
+	building the pause menu can stop a direct map load for half a second. */
+	if (!SDL_strcasecmp(config_string("display.menus"), "pc"))
+	{
+		SDL_DisplayID display = SDL_GetDisplayForWindow(platform_window);
+		if (display)
+			SDL_free(SDL_GetFullscreenDisplayModes(display, NULL));
+	}
+#endif
 	platform_log("OpenGL %s on %s", (const char *)glGetString(GL_VERSION), (const char *)glGetString(GL_RENDERER));
 #if defined(__linux__) && !defined(HALO_ANDROID)
 	{

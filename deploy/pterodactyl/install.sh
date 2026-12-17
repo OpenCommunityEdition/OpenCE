@@ -78,6 +78,9 @@ for entry in "$work/release"/* "$work/release"/.[!.]*; do
 done
 
 chmod 0755 halo
+if [ -f "$work/release/opence" ]; then
+	chmod 0755 opence
+fi
 if [ ! -f halo-server ]; then
 	printf '#!/bin/sh\nexec "$(dirname "$0")/halo" --server "$@"\n' > halo-server
 fi

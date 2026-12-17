@@ -1,9 +1,9 @@
 #include "harness.h"
 #include <math.h>
-static struct { int model,soft,valid_pose_tiles; unsigned static_depth,object_depth; float tint[3],frame[16],radius,detail[4],region[8],eye[4],close[4],contact[4]; } sun;
+static struct { int model,soft,valid_pose_tiles,projecting,writing; unsigned static_depth,object_depth; float tint[3],frame[16],radius,detail[4],region[8],eye[4],close[4],contact[4]; } sun;
 static int sun_detail_caster, sun_detail_in_batch;
 static int flush_spot_batch(void) {return 0;}
-static int sun_draw_batch(void) {return 0;}
+static int sun_draw_batch(void);
 static unsigned long long spot_window;
 struct modern_shadow_uniforms;
 static void spot_bind(const struct modern_shadow_uniforms *u) { (void)u; }
@@ -26,6 +26,7 @@ static struct { unsigned depth[2]; int enabled; float frames[32], radius; int so
 static int fbo,allocated,handoffs,receiver,texture,element,draw_counts[16][4],fail_fbo,deleted_textures,delete_calls;
 static unsigned int bound[2];
 static int copy_count, copied_faces, submitted[4];
+static struct { GLuint source, destination; int x, y, width, height; } copied[6];
 static int map_slots[2]={0,1};
 static long resolution_scale=8;
 long halo_shadow_resolution_scale(void) { return resolution_scale; }
@@ -79,6 +80,12 @@ static int opaque_draws;
 #define glActiveTexture(...) ((void)0)
 #define glBindSampler(...) ((void)0)
 static int face_clears, attached_face, cleared[16], casters[16][6];
+static int tested_faces;
+static void glDrawArrays(GLenum mode,int first,int count) {
+ CHECK(querying && mode==GL_TRIANGLES && !first && count==3 && active_program==77 &&
+       depth_mask==GL_FALSE,"probe every pixel without writing depth");
+ tested_faces|=1<<attached_face;
+}
 static void glClear(int bits) { face_clears++; casters[texture-91][attached_face]=0; cleared[texture-91] |= 1 << attached_face; }
 static void glUniform1i(int location,int value) { if(location==41) alpha_test=value; }
 #define glEnableVertexAttribArray(...) ((void)0)
@@ -120,11 +127,17 @@ static void glDrawElements(int mode,int count,int type,void *p) {
 }
 static void glCopyImageSubData(GLuint source,GLenum source_target,int sl,int sx,int sy,int sz,
  GLuint destination,GLenum target,int dl,int dx,int dy,int dz,int w,int h,int depth) {
+ int size=128*resolution_scale;
  CHECK(source_target==GL_TEXTURE_CUBE_MAP && target==GL_TEXTURE_CUBE_MAP && depth>=1 && sz>=0 && sz+depth<=6 && dz==sz &&
-       !sl && !dl && !sx && !sy && !dx && !dy,"copy aligned whole depth faces within each cube");
- CHECK(w==128*resolution_scale && h==w,"copy follows selected shadow resolution");
-
- for (int face=sz;face<sz+depth;face++) casters[destination-91][face]=casters[source-91][face];
+       !sl && !dl && sx==dx && sy==dy,"copy matching depth texels on corresponding cube faces");
+ CHECK(source>=91 && source<=106 && destination>=91 && destination<=106,"copy between allocated cubes");
+ CHECK(sx>=0 && sy>=0 && w>0 && h>0 && sx+w<=size && sy+h<=size,"copy within selected shadow resolution");
+ for (int face=sz;face<sz+depth;face++) {
+  copied[face].source=source; copied[face].destination=destination;
+  copied[face].x=sx; copied[face].y=sy;
+  copied[face].width=w; copied[face].height=h;
+  casters[destination-91][face]=casters[source-91][face];
+ }
  copied_faces |= ((1U << depth)-1) << sz;
  memcpy(draw_counts[destination-91],draw_counts[source-91],sizeof(draw_counts[0]));copy_count++;
 }
@@ -151,6 +164,224 @@ int modern_shadow_end(int view_receiver);
 static struct { float frame[16]; } environment;
 static struct { int spot_partial; } spots;
 #include "under_test.inc"
+
+static int sun_batches;
+static int sun_draw_batch(void) {
+ sun_batches++;
+ draw_count=0;
+ return 1;
+}
+
+static void check_sun_queue(void) {
+ float pose[16]={0},uv[8]={0};
+ pose[0]=pose[5]=pose[10]=pose[15]=1;
+ drawing=environment_drawing=sun.projecting=1;
+ mesh_count=1;
+ for(int writing=0;writing<=1;writing++) {
+  int limit=writing?SHADOW_DRAWS:SUN_DRAWS;
+  sun.writing=writing;
+  draw_count=sun_batches=0;
+  for(int i=0;i<limit;i++) {
+   pose[12]=(float)i;
+   CHECK(modern_shadow_draw(1,pose,1,NULL,uv,MODERN_SHADOW_BOTH),"queue the entire sun batch");
+  }
+  CHECK(!sun_batches && draw_count==limit && draws[limit-1].matrices[12]==limit-1,
+        "the posed queue can fill both halves while the static queue stays within its metadata");
+  CHECK(modern_shadow_draw(1,pose,1,NULL,uv,MODERN_SHADOW_BOTH) && sun_batches==1 && draw_count==1,
+        "flush exactly once before adding the first caster of the next batch");
+ }
+ draw_count=drawing=environment_drawing=sun.projecting=sun.writing=0;
+}
+
+static int copied_texel(int face,int x,int y) {
+ return (copied_faces&(1<<face)) && x>=copied[face].x && x<copied[face].x+copied[face].width &&
+        y>=copied[face].y && y<copied[face].y+copied[face].height;
+}
+
+static int copied_whole_cube(void) {
+ int last=128*resolution_scale-1;
+ for(int face=0;face<6;face++)
+  if(!copied_texel(face,0,0) || !copied_texel(face,last,last)) return 0;
+ return 1;
+}
+
+static void pose_caster(int mesh,const float position[3],int views,int cutout) {
+ float pose[32]={0},uv[8]={1,0,0,.25f,0,1,0,.5f};
+ int nodes=views==MODERN_SHADOW_VIEW?2:1, mask=0;
+ pose[0]=pose[5]=pose[10]=pose[15]=1;
+ memcpy(pose+16,pose,16*sizeof(float));
+ memcpy(pose+16*(nodes-1)+12,position,3*sizeof(float));
+ CHECK(modern_shadow_draw(mesh,pose,nodes,cutout?&mask:NULL,uv,views),"queue posed caster");
+}
+
+/* Both receivers see the same static background. The hidden body overlaps
+   all six faces, so no world-only pose cache can keep the view cube clean. */
+static void view_frame(int slot,const float *hands,const float *part,int cutout,int selected) {
+ float origin[3]={0};
+ int hand_faces;
+ modern_shadow_clear_draws();
+ copied_faces=copy_count=0;
+ CHECK(modern_shadow_begin(slot,origin,5,0),"begin view frame");
+ pose_caster(1,origin,MODERN_SHADOW_BOTH,0);
+ pose_caster(2,origin,MODERN_SHADOW_WORLD,0);
+ if(part) pose_caster(3,part,MODERN_SHADOW_BOTH,cutout);
+ pose_caster(4,hands,MODERN_SHADOW_VIEW,0);
+ hand_faces=draws[draw_count-1].faces;
+ CHECK(modern_shadow_end(selected),"complete view frame");
+ if(selected) {
+  for(int face=0;face<6;face++) {
+   int world=casters[map->depth_cube[0]-91][face], view=casters[map->depth_cube[1]-91][face];
+   if(copied_faces&(1<<face))
+    CHECK(copied[face].source==map->depth_cube[0] && copied[face].destination==map->depth_cube[1],
+          "restore depth from the selected light's own world cube");
+   CHECK((world&3)==3 && (view&3)==1,"body stays in the world and background remains in both cubes");
+   CHECK(!(world&8) && !!(view&8)==!!(hand_faces&(1<<face)),"only current hands enter the view cube");
+  }
+ }
+}
+
+static void check_view_depth_updates(void) {
+ /* Each centre projects to (1536,768) on its own 2048 face. The last
+    position straddles +X and +Z, touching opposite edges of those images. */
+ static const float p[][3]={{2,.5f,-1},{-2,.5f,1},{1,2,-.5f},{1,-2,.5f},{1,.5f,2},{-1,.5f,-2},{2,0,2}};
+ struct modern_shadow_vertex box[2]={0};
+ float light[3]={.01f,0,0},origin[3]={0},moved[3]={-2,-.5f,-1};
+ resolution_scale=16; allocated=0; framebuffer=9; opaque_program=77; mesh_count=4;
+ for(int i=0;i<mesh_count;i++) {
+  for(int j=0;j<2;j++) {
+   box[j].weight=1;
+   box[j].nodes[0]=i==3;
+   for(int axis=0;axis<3;axis++) box[j].position[axis]=j?.03125f:-.03125f;
+  }
+  mesh_bounds(&meshes[i],box,2);
+  meshes[i].array=meshes[i].indices=10+i; meshes[i].count=3; meshes[i].model=1;
+ }
+ {
+  int before=submitted[0];
+  view_frame(0,p[0],NULL,0,1);
+  CHECK(!copy_count && submitted[0]-before==12,"rebuild six light faces in both cubes");
+ }
+ meshes[0].count=60000;
+ view_frame(1,p[5],NULL,0,1);
+ CHECK(copied_whole_cube() && copy_count==1,"copy dense faces in one contiguous run");
+ meshes[0].count=3;
+ view_frame(2,p[0],p[5],1,1);
+ CHECK(copied_faces==(1<<5) && copy_count==1,"only the cutout face needs the original depth copy");
+ modern_shadow_clear_draws();
+ copied_faces=copy_count=0;
+ CHECK(modern_shadow_begin(3,origin,5,0),"begin crowded view");
+ pose_caster(1,origin,MODERN_SHADOW_BOTH,0);
+ for(int i=0;i<32;i++) pose_caster(3,p[1],MODERN_SHADOW_BOTH,0);
+ pose_caster(4,p[0],MODERN_SHADOW_VIEW,0);
+ CHECK(modern_shadow_end(1) && copied_faces==(1<<1),"copy just the face with too many submissions");
+ view_frame(0,p[3],NULL,0,0);
+ CHECK(!copy_count,"a skipped receiver never updates its view cube");
+ for(int face=0;face<6;face++) {
+  view_frame(0,p[face+1],NULL,0,1);
+  CHECK(copied_faces==(1<<face) && copied[face].width<128 && copied[face].height<128,
+        "only the former hand footprint needs restoring on face %d",face);
+  CHECK(copied_texel(face,1513,787) && copied_texel(face,1559,748),
+        "restore the projected corners of the former second-bone pose on face %d",face);
+ }
+ view_frame(0,p[0],p[1],0,1);
+ CHECK(copied_texel(0,0,1024) && copied_texel(4,2047,1024),"restore both sides of the cube seam");
+ view_frame(0,p[0],moved,0,1);
+ CHECK(copied_texel(1,1536,768) && copied_texel(1,512,1280),"same-face motion changes both ends of the path");
+ view_frame(0,p[0],p[2],0,1);
+ CHECK(copied_texel(1,512,1280) && copied_texel(2,1536,768),"moving a shared caster erases old and adds new depth");
+ view_frame(0,p[0],NULL,0,1);
+ CHECK(copied_texel(2,1536,768),"restore background when a shared caster leaves");
+ view_frame(0,p[0],p[5],1,1);
+ CHECK(copied_texel(5,1536,768),"a new cutout contributes on its first frame");
+ view_frame(0,p[0],p[5],1,1);
+ CHECK(copied_texel(5,1536,768),"an unchanged pose cannot prove a cutout is unchanged");
+ meshes[3].bounded=0;
+ view_frame(0,p[0],NULL,0,1);
+ CHECK(copied_texel(5,1536,768),"restore previous cutout depth when the part disappears");
+ meshes[3].bounded=1;
+ int before=submitted[0];
+ view_frame(0,p[0],NULL,0,1);
+ CHECK(!copy_count && submitted[0]-before==12,"rebuild the complete view after an unknown former pose");
+ dispose_shadow_meshes(); mesh_count=4;
+ before=submitted[0];
+ view_frame(0,p[0],NULL,0,1);
+ CHECK(!copy_count && submitted[0]-before==12,"rebuild the complete view when a new BSP reuses mesh handles");
+ resolution_scale=8;
+ view_frame(0,p[0],NULL,0,1);
+ CHECK(copied_whole_cube(),"a resized view starts with complete shared depth");
+ for(int radius=5;radius<=6;radius++) {
+  copied_faces=0;
+  CHECK(modern_shadow_begin(0,light,radius,0),"move or resize the light");
+  pose_caster(1,origin,MODERN_SHADOW_BOTH,0);
+  pose_caster(4,p[0],MODERN_SHADOW_VIEW,0);
+  CHECK(modern_shadow_end(1) && copied_whole_cube(),"reproject unchanged poses when the light or radius changes");
+ }
+ modern_shadow_dispose();
+}
+
+/* A rigid box surrounds the light. The second caster moves between
+   frames so that the ordinary per-face test alone must redraw it. */
+static int enclosure_frame(float radius,float offset,float distance,int views,int mask) {
+ float origin[3]={0},nearby[3]={offset,0,0},farther[3]={distance,0,0};
+ int before=submitted[1];
+ CHECK(modern_shadow_begin(0,origin,radius,0),"begin enclosed light");
+ pose_caster(1,nearby,MODERN_SHADOW_BOTH,0);
+ pose_caster(2,farther,views,mask);
+ CHECK(modern_shadow_end(1) && map->valid && depth_mask==GL_TRUE,"publish the complete cube and restore depth writes");
+ return submitted[1]-before;
+}
+
+static void check_light_enclosure(void) {
+ struct modern_shadow_vertex box[2]={0};
+ int before=reads;
+ release_maps();
+ framebuffer=9;opaque_program=77;mesh_count=2;allocated=0;
+ for(int i=0;i<2;i++) {
+  box[i].weight=1;
+  for(int axis=0;axis<3;axis++) box[i].position[axis]=i?.03125f:-.03125f;
+ }
+ for(int i=0;i<2;i++) {
+  mesh_bounds(&meshes[i],box,2);
+  meshes[i].array=meshes[i].indices=10+i;meshes[i].count=3;meshes[i].model=1;
+ }
+ ready=visible=0;
+ CHECK(enclosure_frame(5,0,2,MODERN_SHADOW_BOTH,0) && !tested_faces,"first frame draws without testing");
+ CHECK(enclosure_frame(5,0,3,MODERN_SHADOW_BOTH,0) && tested_faces==63,"one query covers every direction");
+ CHECK(enclosure_frame(5,0,2,MODERN_SHADOW_BOTH,0) && reads==before,"do not wait for an outstanding result");
+ ready=1;
+ CHECK(!enclosure_frame(5,0,3,MODERN_SHADOW_BOTH,0) && reads==before+1 && !map->tracked_faces,"a sealed cube occludes a moving solid");
+ CHECK(!enclosure_frame(5,0,2,MODERN_SHADOW_BOTH,1) && reads==before+1,"a far cutout cannot change the sealed depth");
+ CHECK(enclosure_frame(5,0,.51f,MODERN_SHADOW_BOTH,1),"use the caster bounds when it crosses the guard distance");
+ CHECK(enclosure_frame(5,0,2,MODERN_SHADOW_BOTH,0),"an intervening near cutout invalidates reuse");
+ tested_faces=0;
+ CHECK(enclosure_frame(5,0,3,MODERN_SHADOW_BOTH,0) && tested_faces==63,"retest after the cutout leaves");
+ CHECK(enclosure_frame(5,.01f,2,MODERN_SHADOW_BOTH,0) && reads==before+1,"a changed near pose discards a pending result");
+ CHECK(enclosure_frame(5,.01f,3,MODERN_SHADOW_BOTH,0),"establish the new pose");
+ visible=1;
+ CHECK(enclosure_frame(5,.01f,2,MODERN_SHADOW_BOTH,0),"one uncovered pixel prevents reuse");
+ tested_faces=visible=0;
+ CHECK(enclosure_frame(5,.01f,3,MODERN_SHADOW_BOTH,0) && !tested_faces,"do not repeatedly test an open cube");
+ CHECK(enclosure_frame(6,.01f,2,MODERN_SHADOW_BOTH,0),"the light projection owns the result");
+ query_error=1;
+ CHECK(enclosure_frame(6,.01f,3,MODERN_SHADOW_BOTH,0) && tested_faces==63,"a failed test keeps the current draws");
+ query_error=0;
+ CHECK(enclosure_frame(6,.01f,2,MODERN_SHADOW_BOTH,0),"a failed test cannot suppress a later draw");
+ for(int i=0;i<2;i++) {
+  CHECK(enclosure_frame(5,0,2,MODERN_SHADOW_BOTH,0) && enclosure_frame(5,0,3,MODERN_SHADOW_BOTH,0),"test a stable shared cube");
+  CHECK(!enclosure_frame(5,0,2,MODERN_SHADOW_BOTH,0),"reuse the shared cube");
+  CHECK(enclosure_frame(5,0,3,i+1,0),"private geometry bypasses reuse");
+  CHECK(!map->enclosure.count,"private depth must not survive as a shared proof");
+ }
+ meshes[1].bounded=0;
+ CHECK(enclosure_frame(5,0,2,MODERN_SHADOW_BOTH,0) && !map->enclosure.count,"unknown bounds disable the test");
+ meshes[1].bounded=1;
+ CHECK(enclosure_frame(5,0,3,MODERN_SHADOW_BOTH,0) && enclosure_frame(5,0,2,MODERN_SHADOW_BOTH,0),"repeat the test before a BSP change");
+ dispose_shadow_meshes();mesh_count=2;
+ CHECK(enclosure_frame(5,0,3,MODERN_SHADOW_BOTH,0),"new BSP invalidates the proof even if mesh indices match");
+ modern_shadow_dispose();
+ CHECK(deleted_queries==queries,"release the whole-cube query with the light");
+}
+
 
 /* Submit one mixed face. A third draw can make the depth private to either receiver. */
 static int mixed_face(float x,float radius,float pose,float scale,int full,int private_view) {
@@ -265,7 +496,7 @@ static void check_surface_bounds(void) {
     p[i][j]=endpoints[0]*v[i].weight+endpoints[1]*(1-v[i].weight);
    }
   }
-  mesh_bounds(&mesh,v,3);faces=mesh_faces(&mesh,bones,2,light,&(float){0});
+  mesh_bounds(&mesh,v,3);faces=mesh_faces(&mesh,bones,2,light,&(float){0},&(int){0});
   culled+=faces!=63;
   for(a=0;a<=20;a++) for(b=0;b<=20-a;b++) {
    float q[3],distance=0;
@@ -302,7 +533,7 @@ int main(int argc,char **argv) {
  CHECK(modern_shadow_end(1),"complete depth maps");
  CHECK(offset_disabled>0,"Hard disables slope bias at 1024");
  CHECK(allocated==2 && handoffs==1 && !drawing,"lazy view allocation and balanced renderer handoff");
- CHECK(copy_count==1 && submitted[0]==6 && submitted[1]==6 && submitted[2]==6,"shared casters render once without mixing private geometry");
+ CHECK(copy_count==1 && copied_whole_cube() && submitted[0]==6 && submitted[1]==6 && submitted[2]==6,"shared casters render once without mixing private geometry");
  CHECK(draw_counts[0][0]==6 && draw_counts[0][1]==6 && !draw_counts[0][2],"world retains full body, excludes viewmodel");
  CHECK(draw_counts[1][0]==6 && !draw_counts[1][1] && draw_counts[1][2]==6,"view sees environment and own pose without hidden body");
  modern_shadow_bind(&uniforms);CHECK(bound[0]==91 && !bound[1],"only valid map binds");
@@ -379,7 +610,7 @@ int main(int argc,char **argv) {
   vertices[1].position[0]=vertices[1].position[1]=vertices[1].position[2]=.1f;
   vertices[0].weight=vertices[1].weight=1;
   mesh_bounds(&meshes[0],vertices,2);
-  CHECK(mesh_faces(&meshes[0],bones,1,light,&(float){0})==63,"a box around the light retains every face");
+  CHECK(mesh_faces(&meshes[0],bones,1,light,&(float){0},&(int){0})==63,"a box around the light retains every face");
   {
    int order[3]={0,1,2};
    float frame[16]={0},depth;
@@ -389,7 +620,7 @@ int main(int argc,char **argv) {
     memcpy(draws[i].matrices,bones,16*sizeof(float));
     draws[i].matrices[14]=i?10:5;
    }
-   mesh_faces(&meshes[0],draws[1].matrices,1,light,&depth);
+   mesh_faces(&meshes[0],draws[1].matrices,1,light,&depth,&(int){0});
    CHECK(depth>=10,"point order uses the furthest extent of the posed box");
    order_sun_casters(order,3,frame);
    CHECK(order[0]==1 && order[1]==2 && order[2]==0,"sun sorts along its axis and preserves ties");
@@ -400,27 +631,27 @@ int main(int argc,char **argv) {
    vertices[0].position[1]=vertices[0].position[2]=-.0005f;
    vertices[1].position[1]=vertices[1].position[2]=.0005f;
    mesh_bounds(&close,vertices,2);
-   CHECK(mesh_faces(&close,bones,1,light,&(float){0})==1,"a close caster survives the near-plane face bound");
+   CHECK(mesh_faces(&close,bones,1,light,&(float){0},&(int){0})==1,"a close caster survives the near-plane face bound");
    for(face=0;face<3;face++) {
     vertices[0].position[face]=-.1f;vertices[1].position[face]=.1f;
    }
   }
   for(face=0;face<6;face++) {
    bones[12]=bones[13]=bones[14]=0;bones[12+face/2]=(face&1)?-10:10;
-   CHECK(mesh_faces(&meshes[0],bones,1,light,&(float){0})==(1<<face),"isolated box selects the correct cube face");
+   CHECK(mesh_faces(&meshes[0],bones,1,light,&(float){0},&(int){0})==(1<<face),"isolated box selects the correct cube face");
   }
   bones[12]=bones[14]=10;bones[13]=0;
-  CHECK(mesh_faces(&meshes[0],bones,1,light,&(float){0})==17,"seam-crossing geometry retains both faces");
+  CHECK(mesh_faces(&meshes[0],bones,1,light,&(float){0},&(int){0})==17,"seam-crossing geometry retains both faces");
   light[3]=2;
-  CHECK(!mesh_faces(&meshes[0],bones,1,light,&(float){0}),"distant geometry cannot occlude a receiver inside the light");
+  CHECK(!mesh_faces(&meshes[0],bones,1,light,&(float){0},&(int){0}),"distant geometry cannot occlude a receiver inside the light");
   vertices[0].nodes[1]=vertices[1].nodes[1]=1;
   vertices[0].weight=vertices[1].weight=.5f;
   mesh_bounds(&meshes[0],vertices,2);
   bones[12]=10;bones[14]=0;bones[28]=-10;
-  CHECK(mesh_faces(&meshes[0],bones,2,light,&(float){0})==63,"blended vertices between separated bones remain conservative");
-  CHECK(mesh_faces(&meshes[0],bones,1,light,&(float){0})==63,"unknown pose retains the original submission");
+  CHECK(mesh_faces(&meshes[0],bones,2,light,&(float){0},&(int){0})==63,"blended vertices between separated bones remain conservative");
+  CHECK(mesh_faces(&meshes[0],bones,1,light,&(float){0},&(int){0})==63,"unknown pose retains the original submission");
   vertices[0].weight=2;mesh_bounds(&meshes[0],vertices,2);
-  CHECK(mesh_faces(&meshes[0],bones,2,light,&(float){0})==63,"unsupported weights disable rejection");
+  CHECK(mesh_faces(&meshes[0],bones,2,light,&(float){0},&(int){0})==63,"unsupported weights disable rejection");
   vertices[0].weight=vertices[1].weight=1;mesh_bounds(&meshes[0],vertices,2);
   framebuffer=9;mesh_count=1;meshes[0].indices=10;meshes[0].count=3;
   allocated=0;resolution_scale=8;
@@ -527,28 +758,31 @@ int main(int argc,char **argv) {
     CHECK(!shadow_draw_order(order,0) && order[0]==0 && order[3]==3,"ordinary draw order without depth program");
     CHECK(!shadow_draw_order(order,lookup_serial+1) && order[1]==1,"discard stale classifications");
     for (i=0;i<4;i++) draws[i].faces=3;
-    shadow_face_order(&face,1,1,2,lookup_serial);
+    shadow_face_order(&face,1,MODERN_SHADOW_VIEW,1,lookup_serial);
     CHECK(face.count[0]==1 && face.count[1]==1 &&
           face.index[0][0]==2 && face.index[1][0]==3,"private groups contain only their own draws");
-    shadow_face_order(&face,1,1,0,lookup_serial);
+    shadow_face_order(&face,1,MODERN_SHADOW_VIEW,0,lookup_serial);
+    CHECK(face.count[0]==1 && face.count[1]==2 && face.index[0][0]==2 &&
+          face.index[1][0]==1 && face.index[1][1]==3,"rebuilt view includes shared depth but never the body");
+    shadow_face_order(&face,1,MODERN_SHADOW_BOTH,1,lookup_serial);
     CHECK(!face.count[0] && face.count[1]==1 &&
           face.index[1][0]==1,"shared pass omits both private views");
     draws[2].views=draws[3].views=MODERN_SHADOW_WORLD;
     draws[2].faces=1;
-    shadow_face_order(&face,1,0,0,lookup_serial);
+    shadow_face_order(&face,1,MODERN_SHADOW_WORLD,0,lookup_serial);
     CHECK(face.count[0]==2 && face.count[1]==2 &&
           face.index[0][0]==0 && face.index[0][1]==2 && face.index[1][0]==1 && face.index[1][1]==3,
           "interleaved draws become two stable runs with solids first");
-    shadow_face_order(&face,2,0,0,lookup_serial);
+    shadow_face_order(&face,2,MODERN_SHADOW_WORLD,0,lookup_serial);
     CHECK(face.count[0]==1 && face.count[1]==2,
           "another face filters out the absent cutout");
-    shadow_face_order(&face,1,0,0,0);
+    shadow_face_order(&face,1,MODERN_SHADOW_WORLD,0,0);
     CHECK(!face.count[1] && face.count[0]==4 &&
           face.index[0][2]==2,"no depth-only shader retains the queue");
-    shadow_face_order(&face,1,0,0,lookup_serial+1);
+    shadow_face_order(&face,1,MODERN_SHADOW_WORLD,0,lookup_serial+1);
     CHECK(!face.count[1],"stale classification never skips alpha");
     draws[1].sort_depth=3;draws[3].sort_depth=1;
-    shadow_face_order(&face,1,0,0,lookup_serial);
+    shadow_face_order(&face,1,MODERN_SHADOW_WORLD,0,lookup_serial);
     CHECK(face.index[1][0]==3 && face.index[1][1]==1 && face.index[0][0]==0 && face.index[0][1]==2,
           "sort just the solids on the face without moving the original queue");
     modern_shadow_clear_draws();
@@ -615,5 +849,8 @@ int main(int argc,char **argv) {
   modern_shadow_dispose();
   CHECK(deleted_queries==queries,"dispose releases the last pending query");
  }
+ check_view_depth_updates();
+ check_light_enclosure();
+ check_sun_queue();
  return 0;
 }

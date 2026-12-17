@@ -20,7 +20,7 @@
     }
   ],
   "run": {
-    "command": "./halo --server",
+    "command": "./halo-server",
     "stop": "quit",
     "workingDirectory": "",
     "pre": [],

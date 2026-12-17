@@ -335,7 +335,7 @@ Only the host knows which players it created as bots.
 | 4 | Teams |
 | 8 | Closed: a tombstone, the host stopped |
 | 16 | Password: the token is sealed |
-| 32 | Dedicated: a dedicated server (`halo --server` sets it, since network version 39) |
+| 32 | Dedicated: a dedicated server (`opence --server` sets it, since network version 39) |
 
 A listing is 140 bytes at least (all names empty) and 268 at most (a
 password and every name at its length). A reader refuses one outside those
@@ -737,7 +737,7 @@ public key, the proof, and a note. The application's name is 3 to 32 printable A
 proof of key is required unless the master's policy says otherwise
 (`MASTER_REQUIRE_PROOF`, true by default): it is the publisher key's
 Ed25519 signature of the nonce's ASCII text, in hexadecimal (128 digits,
-what `halo --server --sign <nonce>` prints) or base64. An application
+what `opence --server --sign <nonce>` prints) or base64. An application
 without one is shown to the approvers as unproven. A key already a
 publisher's is refused, and so is a key with an application pending. The
 applicant is answered on Discord, and told of the decision by a direct

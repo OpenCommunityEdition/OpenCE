@@ -359,50 +359,64 @@ static unsigned char *upscale_pixels(const unsigned char *bgra, unsigned long wi
 	unsigned long maximum)
 {
 	unsigned char *out;
-	unsigned long x, y, channel;
+	float weights[4][4];
+	long phase, ix, y;
 
 	if (!bgra || !width || !height || width > maximum || height > maximum)
 		return NULL;
 	out = malloc(width * height * 16 * 4);
 	if (!out)
 		return NULL;
-	for (y = 0; y < height * 4; y++)
+	/* At 4x, the offsets from a source centre repeat every four pixels.
+	 * The first output centre is 3/8 of a texel before the first source
+	 * centre, halfway through the group starting at source index -1. */
+	for (phase = 0; phase < 4; phase++)
+		upscale_weights((phase + 0.5f) * 0.25f, weights[phase]);
+	for (y = 0; y < (long)height * 4; y++)
 	{
-		float sy = (y + 0.5f) * 0.25f - 0.5f, wy[4];
-		long iy = (long)sy;
+		long iy = (y + 2) / 4 - 1;
+		const float *wy = weights[(y + 2) & 3];
 
-		if (sy < iy) iy--;
-		upscale_weights(sy - iy, wy);
-		for (x = 0; x < width * 4; x++)
+		/* Keep the same order of additions for each of the four pixels
+		 * sharing these 16 texels, so the last bit rounds the same way. */
+		for (ix = -1; ix < (long)width; ix++)
 		{
-			float sx = (x + 0.5f) * 0.25f - 0.5f, wx[4];
-			long ix = (long)sx;
+			float sums[4][4] = {{0}};
+			long row, column, channel;
 
-			if (sx < ix) ix--;
-			upscale_weights(sx - ix, wx);
-			for (channel = 0; channel < 4; channel++)
+			for (row = 0; row < 4; row++)
 			{
-				float value = 0.0f;
-				long row, column;
-				unsigned long source_channel = channel == 0 ? 2 : channel == 2 ? 0 : channel;
+				long py = iy + row - 1;
 
-				for (row = 0; row < 4; row++)
+				if (py < 0) py = 0;
+				if (py >= (long)height) py = height - 1;
+				for (column = 0; column < 4; column++)
 				{
-					long py = iy + row - 1;
+					long px = ix + column - 1;
+					const unsigned char *pixel;
 
-					if (py < 0) py = 0;
-					if (py >= (long)height) py = height - 1;
-					for (column = 0; column < 4; column++)
-					{
-						long px = ix + column - 1;
-
-						if (px < 0) px = 0;
-						if (px >= (long)width) px = width - 1;
-						value += bgra[(py * width + px) * 4 + source_channel] * wy[row] * wx[column];
-					}
+					if (px < 0) px = 0;
+					if (px >= (long)width) px = width - 1;
+					pixel = bgra + (py * width + px) * 4;
+					for (phase = 0; phase < 4; phase++)
+						for (channel = 0; channel < 4; channel++)
+							sums[phase][channel] += pixel[channel] * wy[row] * weights[phase][column];
 				}
-				out[(y * width * 4 + x) * 4 + channel] =
-					(unsigned char)(value < 0 ? 0 : value > 255 ? 255 : value + 0.5f);
+			}
+			for (phase = 0; phase < 4; phase++)
+			{
+				long x = ix * 4 + 2 + phase;
+
+				if (x < 0 || x >= (long)width * 4)
+					continue;
+				for (channel = 0; channel < 4; channel++)
+				{
+					float value = sums[phase][channel == 0 ? 2 : channel == 2 ? 0 : channel] + 0.5f;
+
+					value = value < 0 ? 0 : value;
+					value = value > 255 ? 255 : value;
+					out[(y * width * 4 + x) * 4 + channel] = (unsigned char)value;
+				}
 			}
 		}
 	}
@@ -440,10 +454,15 @@ static unsigned int png_pixels_texture(unsigned char *pixels, unsigned long widt
 		free(pixels);
 		return 0;
 	}
+	texture = xgpu_texture_name_new();
+	if (!texture)
+	{
+		free(pixels);
+		return 0;
+	}
 	*levels = 1;
 	for (largest = width > height ? width : height; largest > 1; largest >>= 1)
 		(*levels)++;
-	glGenTextures(1, &texture);
 	glBindTexture(GL_TEXTURE_2D, texture);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
@@ -652,6 +671,11 @@ static unsigned int upscale_texture_make(const unsigned char *bgra, unsigned lon
 {
 	unsigned char *pixels;
 
+#ifndef HALO_GLES
+	/* Let the desktop driver submit the scene while we enlarge a new
+	 * sheet. Otherwise the scene can wait for the HUD until Present. */
+	glFlush();
+#endif
 	pixels = kind == 4 ? upscale_pixels(bgra, width, height, 512) : hud_hires_upscale_pixels(bgra, width, height);
 	if (!pixels)
 		return 0;
@@ -866,14 +890,16 @@ unsigned int hud_hires_override_texture(long asset, unsigned long *levels)
 #endif
 		if (!decoded)
 			pixels = png_decode((const unsigned char *)embedded->png, embedded->png_size, &width, &height);
+		if (!pixels)
+		{
+			platform_log("high-res hud: could not decode the texture for %s bitmap %d", embedded->tag, embedded->bitmap);
+			textures[asset].failed = 1;
+			return 0;
+		}
 		textures[asset].texture = png_pixels_texture(pixels, width, height, &textures[asset].levels);
 	}
 	if (!textures[asset].texture)
-	{
-		platform_log("high-res hud: could not decode the texture for %s bitmap %d", embedded->tag, embedded->bitmap);
-		textures[asset].failed = 1;
 		return 0;
-	}
 	*levels = textures[asset].levels;
 	return textures[asset].texture;
 }

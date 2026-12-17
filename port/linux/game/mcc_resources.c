@@ -167,6 +167,7 @@ static int mcc_resource_check(void *context,struct mcc_resource_reference const 
     struct mcc_resource_probe *probe=context;
     char name[288],group[288];
     if (ref->type!=probe->type) return 1;
+    mcc_loading_pulse();
     if (strlen(ref->tag_name)>255) {
         snprintf(probe->problem,sizeof(probe->problem),"resource tag path exceeds 255 characters: %.255s...",ref->tag_name);return 0;
     }

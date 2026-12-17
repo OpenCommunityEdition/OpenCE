@@ -1,7 +1,7 @@
 # Linux
 
 `ninja linux` compiles the game with clang for 32-bit x86 Linux. The result
-is a native executable, `build/linux/halo`. The game shows its graphics with
+is a native executable, `build/linux/opence`. The game shows its graphics with
 OpenGL 4.5. It plays sound through SDL3. It accepts keyboard, mouse and
 gamepad input.
 
@@ -84,7 +84,7 @@ include folders from `pkg-config`, which splits a path at its spaces, so the
 portable build stops with a message there.
 
 To see the glibc version that a build needs, enter
-`readelf -V build/linux/halo | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1`.
+`readelf -V build/linux/opence | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1`.
 
 ## Build the game
 
@@ -94,10 +94,12 @@ To see the glibc version that a build needs, enter
 
 ## Start the game
 
-Enter `build/linux/halo`.
+Enter `build/linux/opence`. Keep `halo` beside it for older shortcuts,
+scripts and updaters. If your archive manager lost the execute bits, run
+`chmod +x opence halo halo-server` in the extracted release folder.
 
 To play on a Steam Deck, unpack `halo-linux-release.zip` into a folder (in
-Desktop Mode), and add `halo` to Steam as a non-Steam game ("Add a Game" in
+Desktop Mode), and add `opence` to Steam as a non-Steam game ("Add a Game" in
 the Games menu of Steam). The game then starts in Game Mode as well. Refer
 to "Steam Deck".
 
@@ -137,8 +139,8 @@ the game asks for the disc image again at the next start.
 ### Steam Deck
 
 Do the set-up in Desktop Mode: unpack the release, put `maps/` next to
-`halo` (or start the game one time to copy it from a disc image), and add
-`halo` to Steam. Then start the game from the library in Game Mode.
+`opence` (or start the game one time to copy it from a disc image), and add
+`opence` to Steam. Then start the game from the library in Game Mode.
 
 - Screen: the game fills the screen without borders (`display.mode` empty,
   thus borderless). The 3D view and the HUD have the shape of the screen
@@ -219,7 +221,7 @@ The settings are in `config.toml` next to the executable. Refer to
 
 If the game stops because of a fatal signal, it writes the address and a
 backtrace to the standard error. To find the function at the address, enter
-`addr2line -e build/linux/halo <address>`.
+`addr2line -e build/linux/opence <address>`.
 
 ## Controls
 
@@ -501,6 +503,7 @@ the setting for one start of the game. It has priority over the file.
 | `display.window_scale` | `2` | `HALO_WINDOW_SCALE` | Used when `display.window_size` is empty: the size of the window, as a multiple of 640x480. |
 | `display.vsync` | `true` | `HALO_NO_VSYNC=1` sets `false` | `true`: each frame waits for the display. |
 | `display.max_fps` | `0` | `HALO_MAX_FPS` | With vsync off, the most frames each second. `0`: twice the display's refresh rate. `-1`: no limit, which can hang some Intel graphics (Raptor Lake), resetting the desktop's graphics too. |
+| `display.nvidia_threading` | `"on"` | `HALO_NVIDIA_THREADING` | NVIDIA OpenGL on Windows and Linux. `"auto"` keeps your driver settings. `"on"` requests threaded optimisation at the next start. See [NVIDIA threading](#nvidia-threading). |
 | `display.frames_in_flight` | `3` | `HALO_FRAMES_IN_FLIGHT` | Windows and Linux: the most frames the GPU has queued, 1 to 8. Each frame waits until the GPU has finished the frame this many before it, so that the frames come evenly when the GPU is slower than the game. `0`: the driver decides, which on a slow GPU can give a long frame every few frames. Refer to "Frame rate". |
 | `display.anti_aliasing` | `"off"` | `HALO_ANTI_ALIASING` | The smoothing of jagged edges, which the Xbox did not have. `"off"`: none, as on the Xbox. `"fxaa"` or `"smaa"`: a pass over the 3D view after the game draws it. The HUD and the menus stay sharp. SMAA is the sharper and costs more. `"ssaa2x"`: the game draws at two times the resolution in each direction (at most the GPU's largest texture), and the picture is scaled down. The GPU does four times the work. Not with `display.resolution_scaling = "original"`. `"msaa2x"`, `"msaa4x"` or `"msaa8x"`: each pixel of the 3D view has that many samples (at most the GPU's). On Android, `"smaa"` gives FXAA and `"ssaa2x"` none. A change applies from the next frame. Refer to "Anti-aliasing" in "What operates". |
 | `debug.gpu_flush_draws` | `-1` | `HALO_GPU_FLUSH_DRAWS` | Flush the GPU's pipeline every this many draws. `-1`: every 3 on Intel graphics with Mesa's driver, which can otherwise hang in the game's long runs of small draws and reset the desktop's graphics too. `0`: never. |
@@ -688,7 +691,7 @@ the setting for one start of the game. It has priority over the file.
 | `network.browser_maps` | `"yes"` | `HALO_NET_BROWSER_MAPS` | `"yes"`: the server browser lists the games on maps this computer does not have. `"no"`: it does not. `"downloadable"`: only those of a Custom Edition map that the host shares. |
 | `network.browser_gametype` | `"any"` | `HALO_NET_BROWSER_GAMETYPE` | The server browser lists the games of one kind only: `"any"`, `"ctf"`, `"slayer"`, `"oddball"`, `"king"` or `"race"` (the Filters screen). |
 | `network.browser_sort` | `"players"` | `HALO_NET_BROWSER_SORT` | The server browser's order. `"players"`: the games with the most players first. `"dedicated"`: dedicated servers first, then by players. `"name"`, `"map"`, `"type"`, `"bots"` (most first), `"ping"` (lowest first) or `"locked"` (games with a password first). `"servers"`, the name `"dedicated"` had while it was the default, reads as `"players"`. A `-` before one reverses it (`"-players"`). A column's title sorts by it, and again the other way. |
-| `server.enabled` | `false` | `HALO_SERVER` | `true`: run as a dedicated server, as `halo --server` does. Refer to "Dedicated server". The `server.*` settings are written to `config.toml` only by a dedicated server. |
+| `server.enabled` | `false` | `HALO_SERVER` | `true`: run as a dedicated server, as `opence --server` does. Refer to "Dedicated server". The `server.*` settings are written to `config.toml` only by a dedicated server. |
 | `server.name` | `"OpenCE Server"` | `HALO_SERVER_NAME` | The game's name in the lobby and the server browser: 15 characters of printable ASCII. |
 | `server.max_players` | `16` | `HALO_SERVER_MAX_PLAYERS` | The most players (2 to 127). |
 | `server.min_players` | `1` | `HALO_SERVER_MIN_PLAYERS` | The players in the lobby before it counts down to a game (1 to 16). |
@@ -727,7 +730,7 @@ the setting for one start of the game. It has priority over the file.
 | `server.list_on_brokers` | `false` | `HALO_SERVER_LIST_ON_BROKERS` | `true`: the server is also listed with the games players host (through the brokers), for server browsers without master servers. |
 | `server.master_publish` | `true` | `HALO_SERVER_MASTER_PUBLISH` | `true`: a public server is published to the master servers, signed with the publisher key. |
 | `server.masters_file` | `"masters.txt"` | `HALO_SERVER_MASTERS_FILE` | The master servers the server is published to, next to `config.toml` unless a full path: on each line an `https://` URL and the master's key (`ed25519:<hex>`). None named: the official masters, built in. |
-| `server.publisher_key_file` | `"publisher.key"` | `HALO_SERVER_PUBLISHER_KEY_FILE` | The operator's Ed25519 key for the master servers (`halo --server --keygen` makes it), next to `config.toml` unless a full path. In a container, `HALO_SERVER_PUBLISHER_KEY` can hold the key itself. |
+| `server.publisher_key_file` | `"publisher.key"` | `HALO_SERVER_PUBLISHER_KEY_FILE` | The operator's Ed25519 key for the master servers (`opence --server --keygen` makes it), next to `config.toml` unless a full path. In a container, `HALO_SERVER_PUBLISHER_KEY` can hold the key itself. |
 | `server.instance` | `""` | `HALO_SERVER_INSTANCE` | A short name that tells this server from the operator's other servers on the master servers (letters, digits, `-` and `_`). Empty: made from `server.name`. |
 | `server.region` | `""` | `HALO_SERVER_REGION` | A region the server browser shows (`eu`, `na-east`...): 16 characters. Empty: none. |
 | `server.chat_filter` | `"off"` | `HALO_SERVER_CHAT_FILTER` | The words the server keeps out of its chat and its players' names (streamer mode's list): `"off"`; `"censor"`, a line's words shown as stars; `"block"`, a line with them refused (its sender told why) and a player whose name has them refused at the door. Links are `network.text_chat`'s. |
@@ -850,6 +853,25 @@ let the game write to it.
 
 Builds that you make yourself have no build number. They do not look for
 updates.
+
+## NVIDIA threading
+
+On Windows and Linux, OpenCE requests NVIDIA OpenGL threaded optimisation
+at startup. This can reduce stalls. To leave the decision to your driver,
+set `nvidia_threading = "auto"` under `[display]` in `config.toml` and restart
+the game. Set it to `"on"` to request threading again. An upgrade keeps an
+existing choice. `HALO_NVIDIA_THREADING` overrides the file for one launch.
+
+On Windows, OpenCE sets Threaded optimisation for `OpenCE.exe` in a temporary
+NVIDIA profile. It removes that profile after graphics start and checks
+for interrupted startup on the next launch. It leaves global settings and
+existing application profiles alone. If you already have a profile for
+`OpenCE.exe`, use **NVIDIA Control Panel → Manage 3D settings → Program
+Settings** to change Threaded optimisation for that profile. The same
+profile can apply to copies of `OpenCE.exe` in different folders.
+
+On Linux, OpenCE sets `__GL_THREADED_OPTIMIZATIONS=1` during graphics
+startup only. A value supplied by your launcher takes precedence.
 
 ## Frame rate
 
@@ -1025,9 +1047,9 @@ broadcasts. Thus each copy must send its broadcasts to the other copies.
 For a host and two clients, enter these commands in three terminals:
 
 ```sh
-HALO_NET_ADDRESS=127.0.0.200 HALO_NET_BROADCAST=127.0.0.201,127.0.0.202 build/linux/halo
-HALO_NET_ADDRESS=127.0.0.201 HALO_NET_BROADCAST=127.0.0.200 build/linux/halo
-HALO_NET_ADDRESS=127.0.0.202 HALO_NET_BROADCAST=127.0.0.200 build/linux/halo
+HALO_NET_ADDRESS=127.0.0.200 HALO_NET_BROADCAST=127.0.0.201,127.0.0.202 build/linux/opence
+HALO_NET_ADDRESS=127.0.0.201 HALO_NET_BROADCAST=127.0.0.200 build/linux/opence
+HALO_NET_ADDRESS=127.0.0.202 HALO_NET_BROADCAST=127.0.0.200 build/linux/opence
 ```
 
 Do not give 127.0.0.1 to a copy. Each copy gets to its own address through
@@ -1067,7 +1089,7 @@ To join a game, do one of these steps:
   `%LOCALAPPDATA%`) encrypts the link, so the programs of other users cannot
   read it.
 - Copy the link (or the 64 digits) and go to the game.
-- Enter `halo <link>`.
+- Enter `opence <link>`.
 - Accept a Discord invite. Refer to "Discord".
 
 The game also takes the address of the web build's page with an invite
@@ -1825,7 +1847,7 @@ machine's: whoever has it joins as the account. Refer to
 
 ## Dedicated server
 
-`halo --server` (or `server.enabled = true`) runs the game as a host with no
+`opence --server` (or `server.enabled = true`) runs the game as a host with no
 window, sound or player of its own, for a VPS, a container or a game panel.
 It hosts the games of `server.rotation` one after another: the lobby counts
 down when `server.min_players` are in, the game is played, its scores show,
@@ -1836,9 +1858,9 @@ codes, the commands, the HTTP API, the remote console, the events and the
 files.
 
 ```sh
-./halo --server                                  # the settings of config.toml
-HALO_SERVER_ROTATION="bloodgulch:ctf, prisoner:slayer+score=25" ./halo --server
-./halo --server --config /srv/opence/config.toml
+./opence --server                                  # the settings of config.toml
+HALO_SERVER_ROTATION="bloodgulch:ctf, prisoner:slayer+score=25" ./opence --server
+./opence --server --config /srv/opence/config.toml
 ```
 
 The server needs the game data (`maps/`, as for the game); without
@@ -1875,10 +1897,10 @@ lines), and the game's own log to `debug.txt` as the game does
   withdrawn); SIGHUP reads the settings and the rotation again.
 - **Listing.** A public server (`server.public`) with `network.online` is
   published to the master servers of `masters.txt`, signed with the
-  operator's key: `halo --server --keygen` makes `publisher.key` and prints
+  operator's key: `opence --server --keygen` makes `publisher.key` and prints
   the public key, which the operator gives to a master server's Discord
   bot: `/apply` in the master's Discord server (the master's `/apply` page
-  links to it), with `halo --server --sign <nonce>`'s proof of key. Until a
+  links to it), with `opence --server --sign <nonce>`'s proof of key. Until a
   master approves it, the server is not listed
   there (its log says so), but players can join it with its invite link
   and on the LAN. A change the lists show (public or private, the
@@ -1902,7 +1924,7 @@ lines), and the game's own log to `debug.txt` as the game does
   minutes, or, for a release of a new network version, when the game ends
   (a game is ended after `server.update_game_minutes`, 30). An install that
   fails is tried again at the next check.
-- **Probe.** `halo --probe <invite>` prints the state of the invite's game
+- **Probe.** `opence --probe <invite>` prints the state of the invite's game
   (a server's name, map, gametype and players) as one line of JSON, for a
   list site, and exits: the game of the invite's host alone. It never
   starts a server, whatever the settings say, and writes nothing to

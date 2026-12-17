@@ -1,2 +1,8 @@
 #!/bin/sh
-exec "$(dirname "$0")/halo" --server "$@"
+dir=$(dirname "$0")
+# Older updaters may leave opence without execute permission. Starting
+# halo once repairs that permission in an owner-writable installation.
+if [ -x "$dir/opence" ]; then
+	exec "$dir/opence" --server "$@"
+fi
+exec "$dir/halo" --server "$@"

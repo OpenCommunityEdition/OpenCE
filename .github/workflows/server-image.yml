@@ -137,9 +137,9 @@ jobs:
           set -euo pipefail
           [ "$(docker image inspect -f '{{.Config.User}}' opence-server:ci)" = 10001:10001 ] \
             || { echo "::error::the image does not run as 10001:10001"; exit 1; }
-          docker run --rm --read-only --entrypoint /opt/opence/halo opence-server:ci --version | tee version.txt
+          docker run --rm --read-only --entrypoint /opt/opence/opence opence-server:ci --version | tee version.txt
           grep -Eq '^OpenCE build-[0-9]+ \(network version [0-9]+\)$' version.txt \
-            || { echo "::error::halo --version did not answer"; exit 1; }
+            || { echo "::error::opence --version did not answer"; exit 1; }
           # without maps, on a read-only root with /state the one writable folder
           docker volume create smoke-state > /dev/null
           status=0
@@ -163,11 +163,11 @@ jobs:
       - name: Label the network version
         run: |
           set -euo pipefail
-          # (the build's own word: halo --version, "OpenCE build-N (network version V)", which every release
+          # (the build's own word: opence --version, "OpenCE build-N (network version V)", which every release
           # answers. opence-fleet reads it from the image's labels before it updates a server: a new network
           # version waits for the game's end, the same one for the server to be empty)
           version="$(sed -nE 's/^OpenCE build-[0-9]+ \(network version ([0-9]+)\)$/\1/p' version.txt)"
-          [ -n "$version" ] || { echo "::error::no network version in halo --version"; exit 1; }
+          [ -n "$version" ] || { echo "::error::no network version in opence --version"; exit 1; }
           printf 'FROM opence-server:ci\nLABEL org.opence.network-version="%s"\n' "$version" \
             | docker build -t opence-server:ci -
           [ "$(docker image inspect -f '{{index .Config.Labels "org.opence.network-version"}}' opence-server:ci)" = "$version" ] \

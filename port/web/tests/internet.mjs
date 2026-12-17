@@ -1,22 +1,22 @@
 // Internet play between browsers and the native builds, each game played
 // on its own (debug.network_test):
 //
-//     node port/web/tests/internet.mjs <site> <maps folder> [<halo>]
+//     node port/web/tests/internet.mjs <site> <maps folder> [<opence>]
 //
 // (with Playwright where Node finds it, mosquitto and xvfb-run on the PATH;
 // the maps folder holds ui.map and the multiplayer maps, which each
 // browser's profile imports, about 300 MB each). It starts a local broker
 // with a WebSocket listener for the browsers and a plain one for the native
-// build (<halo>, build/linux/halo by default), serves the site, and plays:
+// build (<opence>, build/linux/opence by default), serves the site, and plays:
 //
 // - two browsers, one hosting and the other joining by its invite (?join=);
 // - the native build hosting a public game, which a browser finds in the
 //   server browser and joins (debug.network_test "browse");
 // - a browser hosting a public game, which the native build joins the same
 //   way;
-// - the native build as a dedicated server (halo --server, listed through
+// - the native build as a dedicated server (opence --server, listed through
 //   the brokers: server.list_on_brokers), which a browser finds in the
-//   server browser and joins. The server runs from a copy of <halo> in the
+//   server browser and joins. The server runs from a copy of <opence> in the
 //   test's folder, its settings, saves and logs there too.
 //
 // Each must reach the other over WebRTC (the native build's ICE-lite end and
@@ -38,7 +38,7 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 const root = path.resolve(here, '../../..');
 const site = path.resolve(process.argv[2] || 'build/web/site');
 const maps = path.resolve(process.argv[3] || 'assets/maps');
-const halo = path.resolve(process.argv[4] || 'build/linux/halo');
+const executable = path.resolve(process.argv[4] || 'build/linux/opence');
 const PLAY_SECONDS = 45;
 const sitePort = 8000 + Math.floor(Math.random() * 1000);
 const tcpPort = 18000 + Math.floor(Math.random() * 1000);
@@ -109,7 +109,7 @@ function native(name, test, extra = {}) {
   Object.assign(env, { HALO_SAVE_ROOT: path.join(work, name + '-saves'), HOME: path.join(work, name + '-home'),
     XDG_DATA_HOME: path.join(work, name + '-xdg') });
   delete env.WAYLAND_DISPLAY;
-  const child = spawn('xvfb-run', ['-a', '-s', '-screen 0 640x480x24', halo], { cwd: path.dirname(halo), env, detached: true });
+  const child = spawn('xvfb-run', ['-a', '-s', '-screen 0 640x480x24', executable], { cwd: path.dirname(executable), env, detached: true });
   child.stdout.on('data', (data) => log.add(data));
   child.stderr.on('data', (data) => log.add(data));
   log.stop = () => {
@@ -129,8 +129,11 @@ function dedicated(name) {
   const log = side(name);
   const folder = path.join(work, name);
   mkdirSync(folder, { recursive: true });
-  copyFileSync(halo, path.join(folder, 'halo'));
-  const sdl = path.join(path.dirname(halo), 'libSDL3.so.0');
+  const program = path.join(folder, path.basename(executable));
+  copyFileSync(executable, program);
+  const game = path.join(path.dirname(executable), 'opence');
+  if (path.basename(executable) === 'halo' && existsSync(game)) copyFileSync(game, path.join(folder, 'opence'));
+  const sdl = path.join(path.dirname(executable), 'libSDL3.so.0');
   if (existsSync(sdl)) copyFileSync(sdl, path.join(folder, 'libSDL3.so.0'));
   // (none of the environment's HALO_* settings: the server's are the test's)
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('HALO_')));
@@ -140,7 +143,7 @@ function dedicated(name) {
     HALO_SERVER_LIST_ON_BROKERS: 'true', HALO_SERVER_MASTER_PUBLISH: 'false', HALO_SERVER_WEB_PORT: '0',
     HALO_SERVER_LOBBY_SECONDS: '3', HALO_SERVER_ROTATION: 'bloodgulch:slayer', HALO_SERVER_NAME: 'Web Test',
     HALO_NET_TUNNEL_PORT: String(tcpPort + 2000), HALO_NET_ALLOW_UPNP: 'false' };
-  const child = spawn(path.join(folder, 'halo'), ['--server'], { cwd: folder, env });
+  const child = spawn(program, ['--server'], { cwd: folder, env });
   child.stdout.on('data', (data) => log.add(data));
   child.stderr.on('data', (data) => log.add(data));
   log.stop = () => {

@@ -35,6 +35,7 @@ Edition vertices (docs/custom_edition_caches.md).
 #include "custom_edition_cache.h"
 #include "model_geometry_types.h"
 #include "mods.h"
+#include "map_loading.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -1000,6 +1001,7 @@ boolean custom_edition_structure_bsp_load(
 				material_index,
 				struct structure_material);
 
+			map_loading_pulse();
 			success = structure_material_convert(material, globals->structure_bsp_vertices + vertices_offset);
 			vertices_offset += material->compressed_vertex_data.size;
 		}

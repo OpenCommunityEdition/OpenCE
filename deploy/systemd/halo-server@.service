@@ -53,7 +53,7 @@ Environment=HALO_SERVER_INIT_FILE=/opt/opence/servers/%i/init.txt
 Environment=HALO_NET_TUNNEL_PORT=2302
 EnvironmentFile=-/opt/opence/servers/%i/server.env
 ExecStartPre=/bin/mkdir -p /opt/opence/servers/%i/logs /opt/opence/servers/%i/saves
-ExecStart=/opt/opence/bin/halo --server
+ExecStart=/opt/opence/bin/halo-server
 # (no console: commands come from init.txt and the web port)
 StandardInput=null
 StandardOutput=journal

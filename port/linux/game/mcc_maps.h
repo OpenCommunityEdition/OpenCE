@@ -14,6 +14,7 @@ short mcc_maps_index(short row, boolean multiplayer_only);
 short mcc_maps_type_count(boolean campaign);
 short mcc_maps_type_index(short row, boolean campaign);
 short mcc_maps_find(char const *level_name);
+boolean mcc_maps_playing_title(char const *level_name, wchar_t *title, short size);
 char const *mcc_maps_level_name(short index);
 wchar_t const *mcc_maps_name(short index);
 wchar_t const *mcc_maps_description(short index);

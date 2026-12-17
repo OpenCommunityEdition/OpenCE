@@ -2,7 +2,7 @@
 
 It compiles the game sources with clang for 32-bit x86 Linux, adds the
 platform layer in ``port/linux/src``, and links an ELF executable at
-``build/linux/halo``. See port/linux/README.md for the design.
+``build/linux/opence``. See port/linux/README.md for the design.
 """
 
 import json
@@ -490,7 +490,7 @@ def generate_linux_build(n: Writer, sln: Any) -> None:
     config = _load_port_config()
     build_dir: Path = sln.build_dir / "linux"
     obj_dir = build_dir / "obj"
-    output = build_dir / "halo"
+    output = build_dir / "opence"
     cc = sln.linux_cc or "clang"
     prefix_header = PORT_DIR / "include" / "halo_linux_prefix.h"
     semantics_header = build_dir / "halo_msvc_semantics.h"
@@ -732,7 +732,7 @@ def generate_linux_build(n: Writer, sln: Any) -> None:
     # simply goes without, and deleting it trains a new one.
     profile = pgo_profile(sln, LINUX_PROFILE, [], cc)
     if pgo_mode(sln) == "train" and profile == LINUX_PROFILE:
-        instrumented = build_dir / "pgo-generate" / "halo"
+        instrumented = build_dir / "pgo-generate" / "opence"
         emit(build_dir / "pgo-generate" / "obj", instrumented, ["-fprofile-generate"], ["-fprofile-generate"], [])
         n.build(
             outputs=profile,
@@ -748,6 +748,14 @@ def generate_linux_build(n: Writer, sln: Any) -> None:
     cflags += profile_use_flags(profile)
     validator = build_dir / "map_validate"
     emit(obj_dir, output, cflags, ldflags, [profile] if profile else [], validator)
+    # Previous releases restart "halo" after installing the new files.
+    launcher = build_dir / "halo"
+    launcher_obj = obj_dir / "legacy_launcher.o"
+    n.build(outputs=launcher_obj, rule="linux_cc", inputs=PORT_DIR / "legacy_launcher.c",
+            implicit=sysroot_inputs,
+            variables={"cflags": " ".join(["--target=i686-linux-gnu", "-m32", "-Os", *sysroot_cflags])})
+    n.build(outputs=launcher, rule="linux_tool_link", inputs=launcher_obj, order_only=[output],
+            variables={"ldflags": " ".join(["--target=i686-linux-gnu", "-m32", *sysroot_ldflags])})
     # internet play's MQTT brokers, a file beside the game (network.brokers_file)
     brokers = build_dir / "brokers.txt"
     n.build(outputs=brokers, rule="linux_copy", inputs=Path("port/assets/network/brokers.txt"))
@@ -757,5 +765,5 @@ def generate_linux_build(n: Writer, sln: Any) -> None:
     n.build(outputs=masters, rule="linux_copy", inputs=Path("port/assets/network/masters.txt"))
     timer = talking_timer_pack.build(n, "linux", build_dir)
     n.build(outputs="linux", rule="phony",
-            inputs=[output, brokers, masters, timer, validator, *sdl_outputs])
+            inputs=[output, launcher, brokers, masters, timer, validator, *sdl_outputs])
     n.newline()

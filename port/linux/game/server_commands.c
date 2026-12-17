@@ -1223,7 +1223,7 @@ static boolean command_publisher(char const *line, long count, char **words)
 
 	if (!server_master_publisher(public_key, key_id))
 	{
-		say("there is no publisher key (halo --server --keygen makes one; HALO_SERVER_PUBLISHER_KEY holds one)");
+		say("there is no publisher key (--server --keygen makes one; HALO_SERVER_PUBLISHER_KEY holds one)");
 		return FALSE;
 	}
 	for (index = 0; index < SERVER_MASTER_PUBLIC_KEY_SIZE; index++)

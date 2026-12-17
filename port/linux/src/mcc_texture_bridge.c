@@ -233,6 +233,7 @@ void mcc_texture_bridge_dispose(void)
 {
     unsigned long bucket;
 #ifndef HALO_GLES
+    xgpu_mcc_decode_dispose();
     shadow_mask_bytes=0;
 #endif
     xgpu_texture_lookups_changed();

@@ -478,6 +478,10 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "handle")) { instance->handle++; expected = 0; }
     if (!strcmp(argv[1], "unknown_group")) { instance->group = 'nope'; expected = 0; }
     if (!strcmp(argv[1], "bsp")) {
+        /* The last three tag bytes share a claim byte with the free region. */
+        root->other_data.address = runtime.tags + runtime.used;
+        root->other_data.size = 3;
+        runtime.used += 3;
         header->count = 2; instance[1] = instance[0]; instance[1].group = 'sbsp'; instance[1].handle++;
     }
     if (!strncmp(argv[1], "alias", 5)) {
@@ -854,6 +858,9 @@ int main(int argc, char **argv)
         struct test_bsp *bsp = (struct test_bsp *)(runtime.tags + 8192);
         struct test_root *broot = (struct test_root *)((byte *)bsp + 64);
         bsp->root = broot; bsp->signature = 'sbsp'; broot->file.file_offset = 100;
+        CHECK(mcc_bsp_validate(&runtime, instance[1].handle, bsp, 512));
+        CHECK(mcc_validation_any_claimed(runtime.tags + runtime.used - 1, 1));
+        CHECK(!mcc_validation_any_claimed(runtime.tags + runtime.used, 1));
         CHECK(mcc_bsp_validate(&runtime, instance[1].handle, bsp, 512));
         CHECK(callback_failures == 0);
         broot->children.count = 1; broot->children.address = root;

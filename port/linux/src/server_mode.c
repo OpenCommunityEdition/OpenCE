@@ -162,7 +162,12 @@ void server_mode_fatal(const char *text)
 static void print_help(void)
 {
 	fprintf(stdout,
-		"halo [--server] [--config <file>] [--keygen] [--sign <text>] [--probe [<invite>]] [--version] [--help]\n"
+#ifdef HALO_WINDOWS
+		"OpenCE.exe"
+#else
+		"opence"
+#endif
+		" [--server] [--config <file>] [--keygen] [--sign <text>] [--probe [<invite>]] [--version] [--help]\n"
 		"  --server         a dedicated server (docs/dedicated_server.md)\n"
 		"  --probe [<invite>]  prints the invite's game (or the LAN's first) as one line of JSON\n"
 		"  --config <file>  the settings file (else config.toml beside the executable)\n"

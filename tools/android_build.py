@@ -4,13 +4,13 @@ The Android port (port/android/README.md) runs the game as ILP32 AArch64
 code - 32-bit pointers, as the game's data formats require - inside an
 ordinary 64-bit Android app. This graph builds
 
-- the guest image, build/android/halo_guest.elf: the game sources, the
+- the guest image, build/android/opence_guest.elf: the game sources, the
   platform layer shared with the Linux port (port/linux/src) and the guest
   runtime (port/android/guest) with a subset of musl as its C library, all
   compiled by clang for arm64_32-apple-watchos, converted to ELF assembly
   (tools/android_asm_convert.py), assembled for AArch64 and linked at a fixed
   address below 4 GB;
-- the host library, build/android/jniLibs/arm64-v8a/libmain.so, with the
+- the host library, build/android/opence/jniLibs/arm64-v8a/libopence.so, with the
   Android NDK: the loader and the services the guest calls, over SDL3;
 - SDL3 itself, with the NDK's CMake toolchain file;
 
@@ -286,12 +286,12 @@ def generate_android_build(n: Writer, sln: Any) -> None:
     semantics_header = Path("build/linux/halo_msvc_semantics.h")
     platform_semantics_header = Path("build/linux/platform_msvc_semantics.h")
     prefix_header = LINUX_DIR / "include" / "halo_linux_prefix.h"
-    image = BUILD / "halo_guest.elf"
+    image = BUILD / "opence_guest.elf"
     sdl_build = BUILD / "sdl3-build"
     libsdl = sdl_build / "libSDL3.so"
-    jni_dir = BUILD / "jniLibs" / "arm64-v8a"
-    libmain = jni_dir / "libmain.so"
-    assets_dir = BUILD / "assets"
+    jni_dir = BUILD / "opence" / "jniLibs" / "arm64-v8a"
+    libopence = jni_dir / "libopence.so"
+    assets_dir = BUILD / "opence" / "assets"
     python = "$python"
 
     n.comment("Android build (ninja android); see port/android/README.md")
@@ -632,12 +632,12 @@ def generate_android_build(n: Writer, sln: Any) -> None:
                  + " -Wl,-z,max-page-size=16384 -Wl,--no-undefined"),
         description="ANDROID HOST LINK $out",
     )
-    n.build(outputs=libmain, rule="android_host_link", inputs=host_objects, implicit=[libsdl])
+    n.build(outputs=libopence, rule="android_host_link", inputs=host_objects, implicit=[libsdl])
 
     # ---------- staging for Gradle
 
     staged_sdl = jni_dir / "libSDL3.so"
-    staged_image = assets_dir / "halo_guest.elf"
+    staged_image = assets_dir / "opence_guest.elf"
     n.rule(name="android_copy", command="cp $in $out", description="ANDROID STAGE $out")
     n.build(outputs=staged_sdl, rule="android_copy", inputs=libsdl)
     n.build(outputs=staged_image, rule="android_copy", inputs=image)
@@ -651,7 +651,7 @@ def generate_android_build(n: Writer, sln: Any) -> None:
     timer = talking_timer_pack.build(n, "android", assets_dir)
     timer_notice = assets_dir / "talking-timer-voice-LICENSE.txt"
     n.build(outputs=timer_notice, rule="android_copy", inputs=talking_timer_pack.NOTICE)
-    staged = [libmain, staged_sdl, staged_image, staged_brokers, staged_bcdec_license, timer, timer_notice]
+    staged = [libopence, staged_sdl, staged_image, staged_brokers, staged_bcdec_license, timer, timer_notice]
     n.build(outputs="android", rule="phony", inputs=staged)
 
     apk = PORT_DIR / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"

@@ -33,6 +33,7 @@ static struct {
 } progress_bar_globals;
 static struct {void *texture0,*texture1;} progress_bar_mode;
 static float wobble_phase,last_t;
+static int map_loading_advance_sweep(float *value) { return 0; }
 static unsigned long current_time;
 static int global_d3d_device,blur_shader,regular_shader;
 static long screen_width;

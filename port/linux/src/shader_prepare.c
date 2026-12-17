@@ -12,6 +12,7 @@
 #include <string.h>
 
 #ifndef HALO_GLES
+#include "../game/map_loading.h"
 #include <SDL3/SDL.h>
 #define PREPARE_MAGIC 0x31525053u
 #define PREPARE_COUNT 512
@@ -171,7 +172,6 @@ void shader_prepare_begin(char const *map, shader_prepare_load_fn load, shader_p
             prepare_clear();
         }
     }
-    prepare.active = 1;
     if (!exit_registered) { atexit(prepare_save); exit_registered = 1; }
     started = SDL_GetTicksNS();
     parallel = SDL_GL_ExtensionSupported("GL_ARB_parallel_shader_compile") ||
@@ -181,6 +181,7 @@ void shader_prepare_begin(char const *map, shader_prepare_load_fn load, shader_p
     for (i = 0; i < prepare.count; i++) {
         struct prepare_entry *entry = &prepare.entries[i];
         GLuint vertex, fragment;
+        map_loading_pulse();
         entry->program = load ? load(entry->pair.vertex, entry->pair.fragment) : 0;
         if (entry->program) { loaded++; continue; }
         vertex = glCreateShader(GL_VERTEX_SHADER);
@@ -208,10 +209,14 @@ void shader_prepare_begin(char const *map, shader_prepare_load_fn load, shader_p
         struct prepare_entry *entry = &prepare.entries[i];
         GLint ready = 0, status = 0;
         if (!entry->program) continue;
+        map_loading_pulse();
         if (parallel) {
             do {
                 glGetProgramiv(entry->program, PREPARE_COMPLETION, &ready);
-                if (!ready) SDL_Delay(1);
+                if (!ready) {
+                    map_loading_pulse();
+                    SDL_Delay(1);
+                }
             } while (!ready);
         }
         glGetProgramiv(entry->program, GL_LINK_STATUS, &status);
@@ -223,6 +228,9 @@ void shader_prepare_begin(char const *map, shader_prepare_load_fn load, shader_p
         if (!status) { glDeleteProgram(entry->program); entry->program = 0; }
         else if (store && entry->linked) store(entry->program, entry->pair.vertex, entry->pair.fragment);
     }
+    /* The loading effect draws too. It must not take an unverified
+       program or append a recipe while we are iterating over the list. */
+    prepare.active = 1;
     platform_log("shader preparation: %u recipes, %u cached, %u linked in %.1f ms",
         prepare.count, loaded, linked, (SDL_GetTicksNS() - started) / 1e6);
 }

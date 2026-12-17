@@ -1,7 +1,7 @@
 /*
 HOST.H
 
-Internals of the Android port's host library (libmain.so). See
+Internals of the Android port's host library (libopence.so). See
 port/android/README.md for the overall design and
 port/android/include/halo_android_abi.h for the guest contract.
 */

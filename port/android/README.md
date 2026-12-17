@@ -99,6 +99,10 @@ tools do not accept), builds there, and puts the APK in
 `dist/android/app-debug.apk`. Only the changed files are copied, so the
 next build is incremental. Install the APK with the adb of Windows.
 
+The release archive contains `OpenCE.apk`. Android still identifies the
+app as `com.halo.decomp`, so a newer build signed with the same key
+updates the installed app and keeps its data.
+
 A build that you make yourself has a different signature from the builds
 of GitHub Actions. Android installs it only after you remove the app, and
 removing the app deletes its data folder (`maps/`, `save/` and
@@ -447,7 +451,7 @@ The guest is the game, the platform layer and a small runtime:
    (`tools/test_android_asm_convert.py`).
 3. The AArch64 assembler makes the objects.
 4. `ld.lld` links the objects with `guest/guest.ld` to a static image,
-   `build/android/halo_guest.elf`, at a fixed address above the Xbox memory
+   `build/android/opence_guest.elf`, at a fixed address above the Xbox memory
    (`include/halo_android_abi.h`).
 
 The APK contains the image as an asset.
@@ -460,7 +464,7 @@ and supplies the thread pointer and TLS.
 
 ### The host library
 
-`libmain.so` is an arm64 NDK library. The activity of SDL3 starts it
+`libopence.so` is an arm64 NDK library. The activity of SDL3 starts it
 (`app/.../HaloActivity.java`). The host library:
 
 - Reserves the address space of the guest below 4 GB: the Xbox memory at
@@ -498,7 +502,7 @@ Thus:
 1. The game operates in a process of its own (`:game`), with a fresh Java
    heap. The launcher, the import of a disc image and an earlier game do
    not leave objects there.
-2. At the start of that process, `HaloApplication` loads `libmain.so`. Its
+2. At the start of that process, `HaloApplication` loads `libopence.so`. Its
    `JNI_OnLoad` reserves the fixed addresses before the Java side
    allocates large objects.
 3. If ART's large object space is in the way, the host takes back only the
@@ -671,7 +675,7 @@ and reload, address reuse and allocation failure.
   the game. `files/debug.txt` is the log of the game.
 - If the guest code stops, the log shows the registers and the frame chain.
   To find the functions, enter
-  `llvm-symbolizer --obj=build/android/halo_guest.elf <address>`.
+  `llvm-symbolizer --obj=build/android/opence_guest.elf <address>`.
 - Set `sample_seconds = <seconds>` in `[debug]` of `config.toml`. The log
   then shows the program counter and the frame chain of each guest thread
   at this interval. This finds hangs on devices without root access.

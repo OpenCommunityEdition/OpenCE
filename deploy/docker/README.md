@@ -3,7 +3,7 @@
 `ghcr.io/opencommunityedition/opence-server` is the dedicated server
 (`docs/dedicated_server.md`) as a container image: a release's
 `halo-linux-release.zip` on Debian 12 with the 32-bit C runtime, run as
-`halo --server` by the user 10001. CI builds it from each release
+`opence --server` by the user 10001. CI builds it from each release
 (`.github/workflows/server-image.yml`) and signs it with cosign; the tags are
 `latest`, the release's (`build-206`) and `sha-<commit>`.
 
@@ -53,7 +53,7 @@ within the 15 seconds Compose waits (`docker stop -t 15` otherwise).
 
 | Path | What |
 | --- | --- |
-| `/opt/opence` | The release: `halo`, `libSDL3.so.0`, `brokers.txt`, `masters.txt`, `healthz.sh`, the licences (read-only) |
+| `/opt/opence` | The release: `opence`, `libSDL3.so.0`, `brokers.txt`, `masters.txt`, `healthz.sh`, the licences (read-only) |
 | `/data` | The game data: `maps/`, and if you have them `custom_maps/`, `gametypes/` and `init.txt` (yours, read-only) |
 | `/state` | The only folder written: `config.toml` (`HALO_CONFIG_FILE`), `publisher.key` beside it, the save root `saves/` with the map cache (about 115 MB), `logs/` (`debug.txt`, `bans.txt`, `cheaters.txt`) |
 

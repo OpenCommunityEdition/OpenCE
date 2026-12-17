@@ -132,6 +132,12 @@ static const struct config_setting config_settings[] =
 	{ "display.max_fps", _config_integer, "0", "HALO_MAX_FPS", _environment_value, _platform_all,
 		"With vsync off, the most frames a second: 0 for twice the display's\n"
 		"refresh rate, -1 for no limit (which can hang some Intel graphics)." },
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	{ "display.nvidia_threading", _config_string, "\"on\"", "HALO_NVIDIA_THREADING", _environment_value,
+		_platform_desktop,
+		"NVIDIA OpenGL threaded optimisation after a restart. \"on\" requests threading\n"
+		"for OpenCE only. \"auto\" keeps the driver's settings." },
+#endif
 	{ "display.frames_in_flight", _config_integer, "3", "HALO_FRAMES_IN_FLIGHT", _environment_value,
 		_platform_desktop,
 		"The most frames the GPU has queued (1 to 8): a frame waits for the GPU\n"
@@ -1033,10 +1039,10 @@ static const struct config_setting config_settings[] =
 	{ "update.auto", _config_boolean, "true", "HALO_UPDATE_AUTO", _environment_value, _platform_all,
 		"Look for a new version when the game starts, and offer to update to it;\n"
 		"false never looks (the game's \"Do not ask again\" writes false here)." },
-	/* (a dedicated server's: halo --server, port/linux/src/server_mode.c;
+	/* (a dedicated server's: --server, port/linux/src/server_mode.c;
 	written into the file only by one) */
 	{ "server.enabled", _config_boolean, "false", "HALO_SERVER", _environment_set_is_true, _platform_server,
-		"Run as a dedicated server (as halo --server does): host games with no\n"
+		"Run as a dedicated server (as --server does): host games with no\n"
 		"window, sound or player of its own, one after another from\n"
 		"server.rotation (docs/dedicated_server.md)." },
 	{ "server.name", _config_string, "\"OpenCE Server\"", "HALO_SERVER_NAME", _environment_value, _platform_server,
@@ -1196,7 +1202,7 @@ static const struct config_setting config_settings[] =
 		"the official masters, built in." },
 	{ "server.publisher_key_file", _config_string, "\"publisher.key\"", "HALO_SERVER_PUBLISHER_KEY_FILE",
 		_environment_value, _platform_server,
-		"The operator's Ed25519 key for the master servers (halo --server\n"
+		"The operator's Ed25519 key for the master servers (--server\n"
 		"--keygen makes it), beside this file unless a full path.\n"
 		"HALO_SERVER_PUBLISHER_KEY holds the key itself for containers." },
 	{ "server.instance", _config_string, "\"\"", "HALO_SERVER_INSTANCE", _environment_value, _platform_server,
@@ -1548,7 +1554,7 @@ file is read): its settings are written into the file too */
 static int config_server_mode;
 /* a run that only answers its command line (--version...): nothing written */
 static int config_answer_only;
-/* halo --probe [<invite>]: a list site's look at a game (network_test.c's
+/* --probe [<invite>]: a list site's look at a game (network_test.c's
 "probe"), headless */
 static int config_probe_mode;
 #define CONFIG_PLATFORM (CONFIG_BUILD_PLATFORM | (config_server_mode ? _platform_server : 0))
@@ -2292,6 +2298,9 @@ static const struct
 {
 	{ "display.mode", { "", "fullscreen", "borderless", "windowed", NULL }, "display.fullscreen's" },
 	{ "display.resolution_scaling", { "native", "75%", "50%", "25%", "original", NULL }, NULL },
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	{ "display.nvidia_threading", { "auto", "on", NULL }, "the driver default" },
+#endif
 	{ "display.soft_shadow_filter", { "pcss", "fast", NULL }, NULL },
 	{ "display.anti_aliasing", { "off", "fxaa", "smaa", "ssaa2x", "msaa2x", "msaa4x", "msaa8x", NULL }, NULL },
 	{ "display.hud_button_style", { "classic", "gems", "menu_gems", "dark_gems", "xbox_modern",
@@ -2478,7 +2487,7 @@ static const char *config_environment(const struct config_setting *setting)
 microphone or player, never asks anything, and is reached only as its
 settings say, whatever the file and the environment say of these (for this
 run: nothing of it is written) */
-/* halo --probe: no window, sound, update, Discord or menus' test; the
+/* --probe: no window, sound, update, Discord or menus' test; the
 network test's probe, and a deadline (internet play as set: on by default,
 which an invite needs) */
 static void config_apply_probe_mode(void)
@@ -2591,7 +2600,7 @@ static void config_load(void)
 		config_server_mode = !config_probe_mode && (config_argument("--server", NULL, 0) ||
 			(environment && config_environment_set(environment)));
 	}
-	/* (a run that only answers its command line, halo --version, writes no
+	/* (a run that only answers its command line, --version, writes no
 	settings: the file read is left as it is) */
 	config_answer_only = config_argument("--help", NULL, 0) || config_argument("--version", NULL, 0) ||
 		config_argument("--keygen", NULL, 0) || config_argument("--sign", NULL, 0) || config_probe_mode;

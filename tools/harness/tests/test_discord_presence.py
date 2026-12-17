@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, function, mutated, read, run, structure  # noqa: E402
 
 CASES = ['menus', 'game', 'host', 'escaped', 'refused', 'fits', 'timer', 'utf8', 'session', 'restart', 'hidden',
-         'host-opt-out', 'guest-opt-out', 'queued-opt-out']
+         'host-opt-out', 'guest-opt-out', 'queued-opt-out', 'availability']
 
 DISCORD = ['json_add', 'text_characters', 'json_add_text', 'p2p_discord_activity_json', 'p2p_discord_set_presence',
            'p2p_discord_set_session', 'discord_close', 'discord_flush', 'discord_send', 'send_activity']
@@ -28,7 +28,7 @@ def generated(fault=None, faulty=None):
     definitions = 'enum\n{\n' + ''.join(f'\t{name} = {value},\n' for name, value in sizes.items()) + '};\n'
     definitions += structure(internal, 'p2p_discord_activity') + '\n'
     functions = []
-    for source, names in [(read('port/linux/src/p2p.c'), ['p2p_hex']), (discord, DISCORD),
+    for source, names in [(read('port/linux/src/p2p.c'), ['p2p_hex', 'p2p_presence_enabled']), (discord, DISCORD),
                           (read('port/linux/src/xnet.c'), ['XNetRegisterKey', 'XNetUnregisterKey']),
                           (presence, PRESENCE)]:
         for name in names:
@@ -42,6 +42,15 @@ def generated(fault=None, faulty=None):
 @pytest.mark.parametrize('case', CASES)
 def test_case(case):
     status, output = run(build('discord_presence', generated()), case)
+    assert status == 0, output
+
+
+def test_direct_mcc_title():
+    maps = read('port/linux/game/mcc_maps.c')
+    code = function(read('port/linux/game/mcc_package.c'), 'mcc_package_name')
+    for name in ('mcc_map_package_is_item', 'mcc_map_titles', 'mcc_maps_playing_title'):
+        code += '\n' + function(maps, name)
+    status, output = run(build('mcc_playing_title', (('under_test.inc', code),)), 'direct')
     assert status == 0, output
 
 

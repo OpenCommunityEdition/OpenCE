@@ -46,7 +46,7 @@ static void windows_startup(void)
 	timeBeginPeriod(1);
 	/* a release build has no console (/SUBSYSTEM:WINDOWS), so the platform
 	layer's log (platform_log's stderr: invite links, the data root, crash
-	reports) goes to halo.log next to halo.exe, unless stderr already goes
+	reports) goes to halo.log next to OpenCE.exe, unless stderr already goes
 	somewhere (a pipe or a file the game was started with) */
 	if (_fileno(stderr) < 0 && !crash_reporter_process())
 	{
