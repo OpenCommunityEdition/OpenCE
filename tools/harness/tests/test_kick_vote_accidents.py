@@ -9,15 +9,16 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, function, mutated, read, run  # noqa: E402
 
-CASES = ["vote-not-under-name", "vote-picked-twice", "running-vote-picked-twice", "switch-confirmation",
+CASES = ["adjacent-click", "vote-picked-twice", "running-vote-picked-twice", "switch-confirmation",
          "keys-wait", "held-input"]
-ENGINE_FUNCTIONS = ("scoreboard_menu_open", "scoreboard_menu_items", "scoreboard_menu_pick")
+ENGINE_FUNCTIONS = ("scoreboard_menu_open", "scoreboard_menu_items", "scoreboard_menu_layout",
+                    "scoreboard_menu_pick")
 
 # a fault, the file and function it is in ("" for the declarations), and the case that must catch it
 NEGATIVE_CONTROLS = {
-    "vote-first": (("{\n\t_scoreboard_item_mute,\n\t_scoreboard_item_host_mute,\n\t_scoreboard_item_vote,",
-                    "{\n\t_scoreboard_item_vote,\n\t_scoreboard_item_mute,\n\t_scoreboard_item_host_mute,"),
-                   "engine", "", "vote-not-under-name"),
+    "mute-under-name": (("if (below)\n\t\titems[row++] = _scoreboard_item_cancel;",
+                         "if (below)\n\t\titems[row++] = _scoreboard_item_mute;"),
+                        "engine", "scoreboard_menu_layout", "adjacent-click"),
     "vote-picked-once": (("scoreboard_menu.pending_item != item", "FALSE"), "engine", "scoreboard_menu_pick",
                          "vote-picked-twice"),
     "no-pick-again-label": (("L\"Kick vote: pick again\"", "L\"Start a vote to kick\""), "engine",

@@ -55,6 +55,9 @@ static boolean world_host;
 static struct player_datum world_player;
 static int requests;
 static int bans;
+static int kicks;
+static boolean muted;
+static boolean host_muted;
 static unsigned long held_keys, held_pad;
 static boolean hidden;
 static struct { boolean active; } chat_input;
@@ -84,15 +87,17 @@ static struct player_datum *player_try_and_get(
 	return player_index == NONE ? NULL : &world_player;
 }
 
-static boolean network_voice_machine_muted(long machine_index) { return FALSE; }
-static void network_voice_mute_machine(long machine_index, boolean mute) { }
+static boolean network_voice_machine_muted(long machine_index) { return muted; }
+static void network_voice_mute_machine(long machine_index, boolean mute) { muted = mute; }
 static boolean network_votekick_host(void) { return world_host; }
-static long network_chat_host_mute_minutes(short player_index) { return 0; }
-static void network_chat_host_mute(short player_index, boolean mute) { }
+static long network_chat_host_mute_minutes(short player_index) { return host_muted ? 20 : 0; }
+static void network_chat_host_mute(short player_index, boolean mute) { host_muted = mute; }
 static boolean network_votekick_host_kick(short player_index, boolean ban)
 {
 	if (ban)
 		bans++;
+	else
+		kicks++;
 	return TRUE;
 }
 static boolean network_votekick_request(short player_index) { requests++; return TRUE; }
@@ -144,33 +149,52 @@ static boolean label_has(
 	return FALSE;
 }
 
-/* the first item offered: the one drawn under the name */
-static short first_item(void)
+/* the last row that fits the menu below, and one row less, where the
+menu opens above the first player and can extend past the title */
+static int check_adjacent_click(
+	boolean host,
+	boolean below,
+	boolean already_muted)
 {
 	wchar_t labels[NUMBER_OF_SCOREBOARD_ITEMS][48];
 	boolean offered[NUMBER_OF_SCOREBOARD_ITEMS];
-	short item;
+	short items[NUMBER_OF_SCOREBOARD_ITEMS];
+	short count;
+	long first_row;
+	long name_row = 2;
+	long last_row = name_row + (host ? 6 : 3) + (below ? 1 : 0);
+	long click_row = below ? name_row + 1 : name_row - 1;
 
+	world_host = host;
+	muted = host_muted = already_muted;
+	scoreboard_menu_open(5, name_row, 0);
 	scoreboard_menu_items(labels, offered);
-	for (item = 0; item < NUMBER_OF_SCOREBOARD_ITEMS; item++)
-	{
-		if (offered[item])
-			return item;
-	}
-	return NONE;
+	count = scoreboard_menu_layout(offered, last_row, items, &first_row);
+	CHECK(count == (host ? 6 : 3), "wrong menu size");
+	CHECK(click_row == (below ? first_row : first_row + count - 1), "menu not next to the name");
+	scoreboard_menu_pick(items[click_row - first_row]);
+	CHECK(muted == already_muted && host_muted == already_muted, "a stray click changed a mute");
+	CHECK(!requests && !kicks && !bans, "a stray click requested a vote, kick or ban");
+	CHECK(scoreboard_menu.player_index == NONE, "a stray click did not cancel");
+	return 0;
 }
 
 int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
 
-	/* a click under the name mutes, as a host or not: it is not the vote */
-	CASE("vote-not-under-name")
+	CASE("adjacent-click")
 	{
-		scoreboard_menu_open(5, 4, 0);
-		CHECK(first_item() != _scoreboard_item_vote, "the vote is the item under the name");
-		world_host = TRUE;
-		CHECK(first_item() != _scoreboard_item_vote, "the vote is the item under the host's name");
+		int host, below, initial;
+
+		for (host = 0; host <= 1; host++)
+		{
+			for (below = 0; below <= 1; below++)
+			{
+				for (initial = 0; initial <= 1; initial++)
+					CHECK(!check_adjacent_click(host, below, initial), "host %d, below %d, muted %d", host, below, initial);
+			}
+		}
 		return 0;
 	}
 	/* one pick of the vote starts none, and says to pick again */
