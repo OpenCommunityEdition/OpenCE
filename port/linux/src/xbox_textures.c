@@ -1914,8 +1914,9 @@ GLuint xgpu_texture_get(const DWORD *resource, const D3DCOLOR *palette, GLenum *
 			if (entry->override >= 0 && !hud_hires_override_texture(entry->override, &levels))
 				entry->override = -1;
 			/* (a mod's bitmap, with a high-res picture beside it: its pixels
-			are uploaded too, drawn when the picture cannot be) */
-			if (entry->override < 0 && high_res_hud())
+			are uploaded too, drawn when the picture cannot be or the
+			high-res HUD is off) */
+			if (entry->override < 0)
 				entry->mod_hires = mod_bitmaps_hires_file_at(entry->address, (long)entry->description.width,
 					(long)entry->description.height);
 		}
