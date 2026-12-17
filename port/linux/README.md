@@ -1645,16 +1645,17 @@ Only machines with the invite can find the game:
 - Players can vote to kick a player. The host turns this on or off with
   VOTE KICK in Server Setup > Teamplay Options (`network.votekick`; in
   co-op, Server Setup > Voice and Voting). Hold the scoreboard key, right-click to
-  show the pointer, and click the name of the player. Then click **Start
-  a vote to kick**. While a vote runs, every player sees its box at the
-  left of the screen: F1 votes yes, F2 no, or with a controller the D-pad's
-  left and right (only while the vote runs: then they do nothing else; the
-  box shows the keys of what you last used). `!yes` and `!no` in the chat do
-  the same. A dedicated server's OPs cannot be voted out, and have chat
-  commands of their own (`docs/dedicated_server.md`, "OPs"). Players can also vote to end the game: say `!endgame` in the
-  chat (`network.vote_end_game`). `votekick <player name>` in the developer console does
-  the same. The host also gets **Kick** and **Ban** in this menu: these do
-  the same as the `kick` and `ban` commands (click **Ban** two times). The
+  show the pointer, and click the player's name. Pick **Start a vote to
+  kick**, then **Kick vote: pick again** to confirm. The developer console's
+  `votekick <player name>` also starts a vote. To vote to end the game,
+  say `!endgame` in the chat (`network.vote_end_game`).
+  For either vote, wait two seconds for the controls to appear on the
+  left of the screen. Press F1 for yes or F2 for no, press left or right
+  on the D-pad, or say `!yes` or `!no` in the chat. Release a held key or
+  direction and press it again to vote. A dedicated server's OPs cannot
+  be voted out and have chat commands of their own (`docs/dedicated_server.md`,
+  "OPs"). The host also gets **Kick** and **Ban** in this menu, which work
+  like the `kick` and `ban` commands. Pick **Ban** twice in a row. The
   host counts the votes, and these rules prevent abuse:
   - The yes votes needed scale with the players: more than half of them up
     to 8 players, then 40% (at least 5) up to 32, then 30% (at least 13),

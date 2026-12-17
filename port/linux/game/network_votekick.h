@@ -59,9 +59,10 @@ or votes in the one running; the host answers on the console */
 boolean network_votekick_request(short player_index);
 /* this machine starts a vote to end the game (the chat's "!endgame") */
 boolean network_vote_end_game(void);
-/* this machine votes yes or no in the vote running (F1, F2); FALSE if it
-cannot (no vote, voted, too new) */
-boolean network_vote_choose(boolean yes);
+/* seconds until the vote takes a choice from the keys or chat */
+short network_vote_wait_seconds(short seconds_left);
+/* NULL for a choice sent, otherwise the reason to show in chat */
+char const *network_vote_choose(boolean yes);
 /* the vote running's box, in the view of the local player (hud.c: drawn for
 the first) */
 void network_votekick_draw(short local_player_index);

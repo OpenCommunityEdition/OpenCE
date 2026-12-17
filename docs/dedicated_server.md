@@ -359,12 +359,14 @@ not a moderator: spaced letters and look-alikes get past it.
 
 ### Votes, the map vote and players away
 
-The players vote to kick a player (`network.votekick`: the scoreboard's
-right-click, or the console's `votekick <name>`) and to end the game
-(`network.vote_end_game`: `!endgame` in the chat). While a vote runs every
-player sees its box at the left of the screen, and F1 votes yes, F2 no
-(`controls.vote_yes`, `controls.vote_no`), or a controller's D-pad left and
-right, which then do nothing else (`!yes` and `!no` in the chat do too).
+To start a vote to kick a player (`network.votekick`), right-click on the
+scoreboard, click the player's name, then pick **Start a vote to kick**
+and **Kick vote: pick again**. The console's `votekick <name>` also starts
+a vote. To start a vote to end the game (`network.vote_end_game`), say
+`!endgame` in the chat. For either vote, wait two seconds for the controls
+to appear on the left of the screen. Press F1 for yes or F2 for no
+(`controls.vote_yes`, `controls.vote_no`), press left or right on the D-pad,
+or say `!yes` or `!no` in the chat.
 The yes votes needed are `network.votekick_threshold`'s, of the players who
 may vote: `dynamic` (the default) scales them, more than half up to 8, then
 40% (at least 5) up to 32, then 30% (at least 13); `static` asks

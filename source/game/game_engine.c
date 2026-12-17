@@ -1901,14 +1901,8 @@ static boolean scoreboard_team_columns(
 	return (boolean)setting;
 }
 
-/* a network game's scoreboard picks players with the mouse
-(halo_scoreboard_pointer_update: a right click frees it): a player's name
-picked opens a menu of what may be done to them, the players' vote to kick
-them (network_votekick.c), muting their voice and text chat on this
-machine (network_voice.c, network_chat.c), and the host's Mute for everyone
-(network_chat.c), Kick and Ban, Ban picked twice; the vote picked twice as
-well, and not the item under the name, so that two clicks while shooting with
-the scoreboard held start no vote */
+/* port: the first item under a player's name is local mute. A second
+click there while shooting must not start a vote. */
 enum
 {
 	_scoreboard_item_mute,
@@ -1923,17 +1917,26 @@ enum
 	SCOREBOARD_MENU_WIDTH = 220,
 };
 
-/* the menu: the player it is for (NONE: none open), the row under whose
-name it opens (from the title's), that name's left, and whether Ban and the
-vote were picked once */
+/* port: the menu under a player's name, or NONE when closed */
 static struct
 {
 	long player_index;
 	long row_index;
 	short left;
-	boolean ban_picked;
-	boolean vote_picked;
-} scoreboard_menu = { NONE, 0, 0, FALSE, FALSE };
+	short pending_item;
+} scoreboard_menu = { NONE, 0, 0, NONE };
+
+/* port: a confirmation belongs to one visit to the menu */
+static void scoreboard_menu_open(
+	long player_index,
+	long row_index,
+	short left)
+{
+	scoreboard_menu.player_index = player_index;
+	scoreboard_menu.row_index = row_index;
+	scoreboard_menu.left = left;
+	scoreboard_menu.pending_item = NONE;
+}
 
 /* the scoreboard closed: its scroll forgotten, the wheel the weapons' again */
 static void game_engine_scoreboard_closed(
@@ -1957,6 +1960,7 @@ static void scoreboard_menu_items(
 {
 	struct network_votekick_status status;
 	short item;
+	boolean confirm_vote = scoreboard_menu.pending_item == _scoreboard_item_vote;
 
 	for (item = 0; item < NUMBER_OF_SCOREBOARD_ITEMS; item++)
 	{
@@ -1965,17 +1969,16 @@ static void scoreboard_menu_items(
 	}
 	offered[_scoreboard_item_vote] = TRUE;
 	if (network_votekick_get_status(&status) && status.kind == _network_vote_kick &&
-		status.player_index == DATUM_INDEX_TO_ABSOLUTE_INDEX(scoreboard_menu.player_index))
+		status.player_index == DATUM_INDEX_TO_ABSOLUTE_INDEX(scoreboard_menu.player_index) &&
+		(status.voted || status.voted_no || !confirm_vote))
 	{
 		usprintf(labels[_scoreboard_item_vote], status.voted ? L"Voted to kick (%d of %d)" :
-			status.voted_no ? L"Voted not to kick (%d of %d)" :
-			scoreboard_menu.vote_picked ? L"Vote to kick (%d of %d): pick again" : L"Vote to kick (%d of %d)",
+			status.voted_no ? L"Voted not to kick (%d of %d)" : L"Vote to kick (%d of %d)",
 			status.votes, status.needed);
 	}
 	else
 	{
-		usprintf(labels[_scoreboard_item_vote], scoreboard_menu.vote_picked ? L"Start a vote to kick: pick again" :
-			L"Start a vote to kick");
+		usprintf(labels[_scoreboard_item_vote], confirm_vote ? L"Kick vote: pick again" : L"Start a vote to kick");
 	}
 	/* (its machine's voice and text chat lines: this machine's own choice) */
 	{
@@ -2000,7 +2003,8 @@ static void scoreboard_menu_items(
 		offered[_scoreboard_item_kick] = TRUE;
 		offered[_scoreboard_item_ban] = TRUE;
 		usprintf(labels[_scoreboard_item_kick], L"Kick");
-		usprintf(labels[_scoreboard_item_ban], scoreboard_menu.ban_picked ? L"Ban: pick again to ban" : L"Ban");
+		usprintf(labels[_scoreboard_item_ban],
+			scoreboard_menu.pending_item == _scoreboard_item_ban ? L"Ban: pick again to ban" : L"Ban");
 	}
 	offered[_scoreboard_item_cancel] = TRUE;
 	usprintf(labels[_scoreboard_item_cancel], L"Cancel");
@@ -2050,15 +2054,15 @@ static void scoreboard_menu_pick(
 {
 	short player_index = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(scoreboard_menu.player_index);
 
+	/* port: picking the other action cancels the first confirmation */
+	if ((item == _scoreboard_item_vote || item == _scoreboard_item_ban) && scoreboard_menu.pending_item != item)
+	{
+		scoreboard_menu.pending_item = item;
+		return;
+	}
 	switch (item)
 	{
 	case _scoreboard_item_vote:
-		/* (a vote to kick is not started by a stray click: picked twice) */
-		if (!scoreboard_menu.vote_picked)
-		{
-			scoreboard_menu.vote_picked = TRUE;
-			return;
-		}
 		network_votekick_request(player_index);
 		break;
 	case _scoreboard_item_mute:
@@ -2080,12 +2084,6 @@ static void scoreboard_menu_pick(
 		network_votekick_host_kick(player_index, FALSE);
 		break;
 	case _scoreboard_item_ban:
-		/* (a ban lasts: picked twice) */
-		if (!scoreboard_menu.ban_picked)
-		{
-			scoreboard_menu.ban_picked = TRUE;
-			return;
-		}
 		network_votekick_host_kick(player_index, TRUE);
 		break;
 	default:
@@ -2474,11 +2472,7 @@ static void game_engine_rasterize_scoreboard(
 			}
 			if (clicked && scoreboard_point_in(&rectangle, click_x, click_y))
 			{
-				scoreboard_menu.player_index = entry->player_index;
-				scoreboard_menu.row_index = 2 + row;
-				scoreboard_menu.left = (short)(row_left + SCOREBOARD_PLACE_WIDTH);
-				scoreboard_menu.ban_picked = FALSE;
-				scoreboard_menu.vote_picked = FALSE;
+				scoreboard_menu_open(entry->player_index, 2 + row, (short)(row_left + SCOREBOARD_PLACE_WIDTH));
 				clicked = FALSE;
 			}
 		}
@@ -2526,8 +2520,10 @@ static void game_engine_rasterize_scoreboard(
 		struct data_iterator iterator;
 		struct player_datum *target;
 		wchar_t const *name = L"?";
+		/* port: offer the vote keys only once they count */
 		wchar_t const *note = vote.voted ? L" (you voted yes)" : vote.voted_no ? L" (you voted no)" :
-			vote.may_vote ? L"  F1 yes, F2 no" : L" (too new to vote)";
+			!vote.may_vote ? L" (too new to vote)" :
+			network_vote_wait_seconds(vote.seconds_left) ? L" (opens soon)" : L"  F1 yes, F2 no";
 
 		data_iterator_new(&iterator, player_data);
 		while (vote.kind == _network_vote_kick &&
