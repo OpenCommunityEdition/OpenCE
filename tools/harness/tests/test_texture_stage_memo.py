@@ -11,10 +11,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, function, mutated, read, run  # noqa: E402
 
-CASES = ['prepare', 'remembered', 'serials', 'header', 'sampler-states', 'not-direct', 'render-target', 'key', 'ways']
+CASES = ['mod-hud', 'prepare', 'remembered', 'serials', 'header', 'sampler-states', 'not-direct', 'render-target', 'key', 'ways']
 
 # a fault in the code and the case that must catch it
 NEGATIVE_CONTROLS = {
+    'hud-uses-world': (('material_preparing || picture >= 0 ?', 'material_preparing ?'), 'mod-hud'),
+    'world-uses-hud': (('description.direct = FALSE;', 'description.direct = TRUE;'), 'mod-hud'),
     # a page written since not looked at
     'watch-unchecked': (('entry->watch_serial != watch_serial', '0'), 'serials'),
     # a lookup that could give something else not looked at

@@ -69,6 +69,8 @@ void halo_custom_edition_texels_channels(const void *texels, unsigned char chann
 void halo_custom_edition_texels_register(const void *texels, unsigned char channel_order, int normalized);
 void halo_custom_edition_texels_forget(void);
 void halo_custom_edition_hud_meter(int active);
+/* Scope mod pictures to this view's HUD draws (port/linux/src/d3d8_gl.c). */
+void halo_mod_hud_draw(int active);
 /* whether a Halo Custom Edition map's multiplayer vehicles are chosen by
 their placements' spawn flags, as in retail Halo, and whether a vehicle
 placement is placed in the running game

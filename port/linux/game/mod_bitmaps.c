@@ -47,6 +47,14 @@ The map's bitmap tag takes the file's values in place, so everything that
 holds the tag keeps holding it, and its own come back when the file goes.
 When a reload changes any, the texture cache lets go of every texture first;
 a bitmap made is kept until the map goes, as anything may still hold it.
+
+A mod's 2D bitmap can have a high-res picture beside its file
+(tags\...\name.hires.png), drawn in place of its first bitmap with the
+high-res HUD on (display.high_res_hud), as the port's redraws of the map's
+HUD are (port/linux/src/hud_hires.c): in that bitmap's layout, a whole
+multiple of its size, so the game sizes and places the bitmap as before.
+Only HUD draws look up these pictures. The same bitmap can also be a
+world texture or a shadow caster.
 */
 
 /* ---------- headers */
@@ -66,6 +74,9 @@ a bitmap made is kept until the map goes, as anything may still hold it.
 #include "custom_edition_cache.h"
 #include "custom_edition_hud_scale.h"
 #include "mods.h"
+#ifdef HALO_ANDROID
+#include "android_ce_texture_cache.h"
+#endif
 
 #include <stddef.h>
 #include <stdlib.h>
@@ -81,6 +92,8 @@ char *tag_get_name(long tag_index);
 
 /* a bitmap tag's file: tags\<its name>.bitmap */
 #define TAG_FILE_EXTENSION ".bitmap"
+/* its high-res picture's, beside it */
+#define HIRES_FILE_EXTENSION ".hires.png"
 /* (bitmap_group.c's bitmap_group) */
 #define BITMAP_TAG_VERSION 7
 
@@ -173,6 +186,10 @@ struct mod_bitmap
 	/* the HUD's digits, drawn as the digits tag says (not scaled) */
 	boolean digits;
 	boolean flag_team_permutations;
+	/* its high-res picture's file (its index in the mods' files of the last
+	time they were found), or NONE */
+	long hires_file;
+	struct mod_bitmap *next_hires;
 };
 
 /* a HUD placement's scale before it was scaled for a mod's bitmap */
@@ -197,6 +214,9 @@ static struct
 	long override_count;
 	/* every bitmap made while the map is loaded */
 	struct mod_bitmap *bitmaps;
+	/* Only active replacements with pictures are searched during HUD draws. */
+	struct mod_bitmap *hires;
+	unsigned long hires_scan;
 	/* the HUD placements scaled for them, with their scales before */
 	struct hud_placement_scale *scales;
 	long scale_count;
@@ -1068,6 +1088,29 @@ static long hud_placements_rescale(
 	return mod_bitmaps_globals.scale_count;
 }
 
+/* A rescan can change only the pictures, leaving all the bitmaps resident. */
+static void hires_files_find(void)
+{
+	long index;
+
+	mod_bitmaps_globals.hires = NULL;
+	mod_bitmaps_globals.hires_scan = port_mods_scans();
+	for (index = 0; index < mod_bitmaps_globals.override_count; index++)
+	{
+		struct mod_bitmap *made = mod_bitmaps_globals.overrides[index].bitmap;
+
+		if (made && made->group.bitmaps.count && made->bitmaps[0].type == _bitmap_type_2d)
+		{
+			made->hires_file = port_mods_file_sibling(made->file, HIRES_FILE_EXTENSION);
+			if (made->hires_file != NONE)
+			{
+				made->next_hires = mod_bitmaps_globals.hires;
+				mod_bitmaps_globals.hires = made;
+			}
+		}
+	}
+}
+
 /* ---------- public code */
 
 long mod_bitmaps_update(
@@ -1182,6 +1225,7 @@ long mod_bitmaps_update(
 		loaded_count -= given_back;
 		refused_count += given_back;
 	}
+	hires_files_find();
 	for (tag_index = 0; tag_index < mod_bitmaps_globals.override_count; tag_index++)
 	{
 		if (mod_bitmaps_globals.overrides[tag_index].bitmap)
@@ -1238,6 +1282,30 @@ void mod_bitmaps_tags_unloaded(
 	memset(&mod_bitmaps_globals, 0, sizeof(mod_bitmaps_globals));
 
 	return;
+}
+
+long mod_bitmaps_hires_file_at(
+	unsigned long address)
+{
+	struct mod_bitmap const *made;
+
+	if (!address || !mod_bitmaps_globals.hires || mod_bitmaps_globals.hires_scan != port_mods_scans())
+		return NONE;
+	for (made = mod_bitmaps_globals.hires; made; made = made->next_hires)
+	{
+		struct bitmap_data const *bitmap = made->bitmaps;
+
+		if ((unsigned long)bitmap->base_address != address)
+			continue;
+		if (bitmap->cache_block_index != NONE)
+			return made->hires_file;
+#ifdef HALO_ANDROID
+		/* CE heap pixels have no Xbox cache block. */
+		if (android_ce_texture_resident(bitmap))
+			return made->hires_file;
+#endif
+	}
+	return NONE;
 }
 
 unsigned short mod_bitmaps_map_flags(long tag_index)

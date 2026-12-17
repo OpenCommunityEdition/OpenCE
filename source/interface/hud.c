@@ -1490,6 +1490,7 @@ void hud_draw_screen(
 	director_perspective perspective = director_get_perspective(render.local_player_index);
 
 	rasterizer_hud_begin();
+	halo_mod_hud_draw(TRUE); /* port: only this view's HUD draws use mod pictures */
 	if (player_index != NONE)
 	{
 		struct player_datum *player = player_get(player_index);
@@ -1557,6 +1558,7 @@ void hud_draw_screen(
 		mcc_hud_view_end(); /* port: no frame choice leaks to another view */
 	}
 
+	halo_mod_hud_draw(FALSE); /* port: subsequent draws use their own textures */
 	rasterizer_hud_end();
 	if (temporary_hud)
 	{

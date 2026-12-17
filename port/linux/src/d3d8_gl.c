@@ -22,6 +22,7 @@ Conventions carried over from the Xbox:
 */
 
 #include "xgpu.h"
+#include "hud_hires.h"
 #include "flare_visibility.h"
 #include "shader_prepare.h"
 #include "../game/material_prepare.h"
@@ -5902,6 +5903,13 @@ static void texture_stage_remember(int stage, const D3DBaseTexture *texture, uns
 	entry->sampler_type = sampler_type;
 }
 
+static int drawing_mod_hud;
+
+void halo_mod_hud_draw(int active)
+{
+	drawing_mod_hud = active && config_boolean("display.high_res_hud");
+}
+
 static void bind_textures(struct nv2a_pixel_shader_key *key, float texture_scale[4][4])
 {
 	/* Bind only after resolving every stage, since texture uploads can
@@ -5915,6 +5923,7 @@ static void bind_textures(struct nv2a_pixel_shader_key *key, float texture_scale
 		D3DBaseTexture *texture = device.textures[stage];
 		unsigned long mode = stage_texture_mode(stage);
 		const struct texture_stage_entry *remembered;
+		long picture = -1;
 
 		texture_scale[stage][0] = texture_scale[stage][1] = 1.0f;
 		texture_scale[stage][2] = texture_scale[stage][3] = 1.0f;
@@ -5925,7 +5934,12 @@ static void bind_textures(struct nv2a_pixel_shader_key *key, float texture_scale
 			key->sampler_type[stage] = mode == 0x11 ? _xgpu_sampler_2d : _xgpu_sampler_none;
 			continue;
 		}
-		remembered = material_preparing ? NULL : texture_stage_remembered(stage, texture, memory_watch_serial(), xgpu_texture_lookup_serial());
+		/* A world draw may have remembered this same texture. Only the
+		HUD sees the replacement, and never remembers it for other draws. */
+		if (drawing_mod_hud && !material_preparing)
+			picture = hud_hires_mod_file((const unsigned long *)texture);
+		remembered = material_preparing || picture >= 0 ? NULL :
+			texture_stage_remembered(stage, texture, memory_watch_serial(), xgpu_texture_lookup_serial());
 		if (remembered)
 		{
 			gl_targets[stage] = remembered->target;
@@ -5991,6 +6005,21 @@ static void bind_textures(struct nv2a_pixel_shader_key *key, float texture_scale
 					(const D3DCOLOR *)PLATFORM_PHYSICAL_TO_VIRTUAL(device.palettes[stage]->Data) : NULL;
 
 				gl_texture = xgpu_texture_get((const DWORD *)texture, palette, &gl_target, &description);
+				if (picture >= 0 && gl_texture && gl_target == GL_TEXTURE_2D && description.format != D3DFMT_P8)
+				{
+					GLuint replacement = hud_hires_mod_texture(picture, description.width,
+						description.height, &description.levels);
+
+					if (replacement)
+					{
+						gl_texture = replacement;
+						description.hires = TRUE;
+						description.direct = FALSE;
+						/* A PNG is already in display order, including CE meters. */
+						description.ce_meter_channels = FALSE;
+						description.hires_coverage = description.hires_point_threshold = FALSE;
+					}
+				}
 				if (description.linear)
 				{
 					texture_scale[stage][0] = 1.0f / (float)description.width;
@@ -9918,6 +9947,7 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 		frame_pacing_wait();
 		visibility_read_batch();
 #endif
+		hud_hires_mod_end_frame();
 		xgpu_gl_state_invalidate();
 		memory_watch_begin_frame();
 		xgpu_texture_cache_begin_frame();

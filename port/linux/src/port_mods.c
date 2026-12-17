@@ -1020,6 +1020,31 @@ long port_mods_file_find(const char *tag_file, const char *map_name)
 	return found;
 }
 
+long port_mods_file_sibling(long file, const char *extension)
+{
+	const struct port_mod_file *base;
+	char key[MAXIMUM_PATH_LENGTH];
+	const char *dot;
+	long index;
+
+	if (file < 0 || file >= port_mods.file_count)
+		return -1;
+	base = &port_mods.files[file];
+	dot = strrchr(base->key, '.');
+	if (!dot || dot - base->key + strlen(extension) >= sizeof(key))
+		return -1;
+	memcpy(key, base->key, dot - base->key);
+	strcpy(key + (dot - base->key), extension);
+	for (index = port_mods.buckets[key_hash(key) % FILE_BUCKET_COUNT]; index >= 0; index = port_mods.files[index].next)
+	{
+		const struct port_mod_file *other = &port_mods.files[index];
+
+		if (other->mod == base->mod && !strcmp(other->key, key))
+			return index;
+	}
+	return -1;
+}
+
 int port_mods_file_stamp(long file, unsigned long *size, unsigned long stamp[2])
 {
 	struct posix_file_information information;
