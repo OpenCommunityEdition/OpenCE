@@ -50,7 +50,9 @@ static void controller_button_rows_show(struct widget_instance *list)
         bumper->visible = bumper_visible;
     }
     row = named(list, "op_keyboard_glyphs", 0);
-    if (row) row->visible = detect;
+    if (row) row->visible = detect && keyboard_prompt_active(port);
+    row = named(list, "op_controller_navigation", 0);
+    if (row) row->visible = !detect || keyboard_prompt_pad_connected(port);
     dualsense = dualsense_connected();
     row = named(list, "op_adaptive_triggers", 0);
     if (row) row->visible = dualsense;

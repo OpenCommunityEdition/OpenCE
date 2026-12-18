@@ -25,9 +25,21 @@ struct widget_instance
 	short vertical_offset;
 	struct { short number_of_sprite_frames, current_frame_index; } animation;
 	struct { struct { short selected_index; } list; } parameters;
+	struct widget_instance *previous;
+	short type, definition_tag_index;
+	boolean disabled;
 };
+
+static struct { struct { short count; } child_widgets; } definition;
+#define ui_widget_definition_get(tag) (&definition)
+#define widget_instance_get_topmost_parent(widget) (widget)
+#define widget_instance_can_handle_events(widget) TRUE
+#define widget_instance_can_receive_events(widget) TRUE
+#define widget_instance_refocus_passthrough(widget) ((void)(widget))
 struct mcc_map_browser { short chosen, count; };
 static struct mcc_map_browser mcc_solo_browser, mcc_host_browsers[2];
+static struct { short first, color; } color_list;
+static struct { short first, chosen, count; } profile_list;
 static struct { short kind, first, chosen, step; boolean hosting, campaign; }
 	level_list, map_list, mcc_solo_list, mcc_host_list;
 
@@ -85,6 +97,31 @@ static void check_navigation(char const *case_name, boolean solo)
 	level_list.kind = MAP_KIND_SINGLEPLAYER;
 	map_list.kind = MAP_KIND_MULTIPLAYER;
 	map_list.hosting = TRUE;
+	CASE("back")
+	{
+		struct widget_instance wrapper = { "gametype_select_screen_wrapper" };
+		struct widget_instance header = { "header", &screen };
+		struct widget_instance *root = solo ? &screen : &wrapper;
+
+		if (!solo)
+		{
+			screen.name = "gametype_select_screen";
+			list.name = "gametype_select_list_2";
+			gametype_bank_read(GAMETYPE_BANK_STANDARD);
+			wrapper.child = wrapper.focused_child = &screen;
+			screen.parent = &wrapper;
+		}
+		screen.definition_tag_index = 1;
+		screen.child = &header;
+		header.next = screen.focused_child = &list;
+		list.type = _ui_widget_type_column_list;
+		focus_row(&list, 2);
+		/* (the initializer chose the row before history restored focus to the list) */
+		widget_instance_set_focused_child_by_index(1, root, 1);
+		CHECK(pc_menu_map_selection_button(root, _gamepad_binary_button_dpad_down),
+			"first press after Back was lost");
+		CHECK(focused_row(&list) == 3, "Back lost the selected row");
+	}
 	CASE("empty")
 	{
 		struct widget_instance bar = { "button_bar" }, ok = { "ok" }, back = { "back" };
@@ -232,6 +269,47 @@ static void check_navigation(char const *case_name, boolean solo)
 			*step = MAP_STEP_MAPS;
 			CHECK(pc_menu_map_selection_button(&screen, _gamepad_analog_button_black), "bumper after Back");
 			CHECK(map_list.kind == (i + 2) % NUMBER_OF_MAP_KINDS, "format after Back");
+		}
+	}
+	CASE("players")
+	{
+		char const *screens[] = { "color_select_screen", "player_profile_manager_screen",
+			"player_2_profile_screen", "player_profile_screen" };
+		short capacity = visible_rows == 5 ? 5 : 11;
+		short s;
+
+		screen.focused_child = &list;
+		profile_list.count = 13;
+		CHECK(menu_player_selection_rows() == capacity, "player rows");
+		CHECK(map_kind_first(17, 18, capacity) == 18 - capacity, "last colour");
+		CHECK(map_kind_first(1, 2, capacity) == 0, "new profile after the only player");
+		for (s = 0; s < 4; s++)
+		{
+			short bottom = 0;
+
+			screen.name = screens[s];
+			CHECK(!pc_menu_map_selection_active(&screen), "player list claimed map tabs");
+			for (i = 0; i < capacity; i++)
+			{
+				rectangle2d box = { 0 };
+
+				rows[i].parent = &list;
+				pc_menu_map_selection_hit_bounds(&rows[i], &box);
+				CHECK(box.y0 > bottom && box.y1 - box.y0 == (capacity == 5 ? 56 : 26), "player row %d", i);
+				CHECK(i || box.y0 == PREVIEW_TOP, "first player row");
+				CHECK(box.x0 == 20 && box.x1 == (capacity == 5 ? 389 : 400), "player target width");
+				bottom = box.y1;
+			}
+			CHECK(bottom == PREVIEW_BOTTOM, "last player row");
+			CHECK(pc_menu_map_selection_scroll(&screen, -50), "wheel through player list");
+			CHECK(focused_row(&list) == capacity - 1, "last visible player row");
+			CHECK((s ? profile_list.first : color_list.first) == (s ? 14 : 18) - capacity,
+				"last colour or create profile");
+			CHECK((s ? profile_list.chosen : color_list.color) == (s ? 13 : 17), "selection before redraw");
+			CHECK(pc_menu_map_selection_scroll(&screen, 1), "second wheel event before redraw");
+			CHECK((s ? profile_list.chosen : color_list.color) == (s ? 12 : 16), "consecutive wheel events");
+			CHECK(pc_menu_map_selection_scroll(&screen, 50), "wheel back");
+			CHECK(focused_row(&list) == 0 && !(s ? profile_list.first : color_list.first), "first player row");
 		}
 	}
 	CASE("pointer")

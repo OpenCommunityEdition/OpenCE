@@ -270,7 +270,7 @@ grenades switched with the left bumper (the flashlight moves to X).
 | vote no in the vote running | F2 (a controller: the D-pad's right, while the vote runs) |
 | while typing a chat line: to everyone, the team or the vehicle, in turn | Tab |
 
-With a controller, or the touch controls' D-pad, D-pad Up opens the text
+With a controller, D-pad Up, or the touch controls' Chat button, opens the text
 chat's on-screen keyboard (on Android's touch controls, Android's own
 keyboard; refer to "Text chat").
 
@@ -294,8 +294,10 @@ off shows the system's pointer):
 - A left click selects the item. On a setting with values, a click on the
   left or right half changes the value. On a button in the key of a screen
   (for example "B = Back"), a click pushes that button.
-- On the on-screen keyboard (a profile's name), a left click presses the
-  key below the pointer, or pushes the "B =BACK" or "A =ENTER" legend.
+- ENTER NAME uses the same keyboard in Original and Filmstrip. Click a key
+  or a footer action. On an Xbox controller, A selects a key, B goes back,
+  X deletes the previous character, Y shifts the next key, LB and RB move
+  the cursor and Start finishes the name.
 - A right click goes back.
 - The mouse wheel moves through the items.
 
@@ -521,11 +523,12 @@ the setting for one start of the game. It has priority over the file.
 | `display.shield_color` | `default` | `HALO_SHIELD_COLOR` | Your energy shield's flare as this machine draws it: `default` (the shield's own) or a multiplayer armor color (`white`, `black`, `red`, `blue`, `gray`, `yellow`, `green`, `pink`, `purple`, `cyan`, `cobalt`, `orange`, `teal`, `sage`, `brown`, `tan`, `maroon`, `salmon`), whatever the armor's, on the body and, with `display.viewmodel_shield`, on the first-person arms. The shield's own shader is drawn with its two colors replaced at their brightness; the flare is added to what is behind it, so `black` is drawn a faint grey. Only this machine sees it. |
 | `display.high_res_hud` | `true` | `HALO_HIGH_RES_HUD` | `true`: the HUD (meters, counters, panels and their outlines, the motion sensor, reticles, waypoints, scopes) is drawn from the high-res assets in `port/assets/hud`, 8x the size of the maps' bitmaps. The bitmaps with English text keep the maps' own. `false`: the maps' own bitmaps. |
 | `display.hud_button_style` | `classic` | `HALO_HUD_BUTTON_STYLE` | Manual high-res gameplay button style: `classic`, `gems`, `menu_gems` (Xbox Dark Gems), `xbox_modern`, `ps_classic`, `ps_gems`, `ps_dark_gems`, `ps_modern`, `switch_classic`, `switch_gems`, `switch_modern`, `keyboard`. Keyboard uses current gameplay bindings and works with High-Res HUD off; select it with auto detection off. Existing Xbox artwork and saved tokens are unchanged. Applies to Xbox and Custom Edition prompts. |
-| `input.auto_button_detection` | `true` | `HALO_AUTO_BUTTON_DETECTION` | Gamepads > Button Appearance: restrict controller artwork to the assigned family. With Keyboard Glyphs enabled, keyboard/mouse activity selects gameplay keycaps; controller activity restores its artwork. Off uses the manual style. Detection runs independently of this choice. Controller artwork requires High-Res HUD; keyboard glyphs do not. |
-| `display.menu_button_glyphs` | `false` | `HALO_MENU_BUTTON_GLYPHS` | PC menu legends and inline face-button prompts use Xbox or PlayStation Dark Gems, Switch Gems, or keyboard keycaps according to the selected button family. Keyboard uses fixed menu controls (Return, Esc, Del, Tab), independently of gameplay bindings. Does not require High-Res HUD; Xbox menu selection and ordinary text buttons stay native. |
-| `display.map_selection_layout` | `"original"` on desktop and web, `"filmstrip"` on Android | `HALO_MAP_SELECTION_LAYOUT` | LOAD LEVEL, SELECT MAP, SELECT GAMETYPE and EDIT GAMETYPES, including MCC folders and the gametype editor’s option screens. With Main Menu set to PC, Video Setup > User Interface > Menu Style offers Default (`"original"`) and Modern (`"filmstrip"`). Use the bumpers or Q and E to switch between Standard, OpenCE and Custom gametypes. `"original"` lists ten names. `"filmstrip"` shows five rows with thumbnails. Both layouts use the same CHOOSE DIFFICULTY screen. |
+| `input.auto_button_detection` | `true` | `HALO_AUTO_BUTTON_DETECTION` | Gamepads > Button Appearance uses the assigned controller's family until it disconnects. Off uses the manual style. When an older configuration first gains Controller Navigation, the game enables Auto Button Detection, Menu Glyphs and Keyboard Glyphs once. Later changes are saved. |
+| `display.menu_button_glyphs` | `true` | `HALO_MENU_BUTTON_GLYPHS` | Use Xbox or PlayStation Dark Gems, Switch Gems or keyboard keycaps in PC menus. Keyboard controls are Return, Esc, Del and Tab. With Menu Glyphs off, controller shortcuts use Xbox artwork. |
+| `input.controller_navigation` | `true` | `HALO_CONTROLLER_NAVIGATION` | Show shortcuts in PC menus with an assigned controller, or always with automatic detection off. Turning this off also applies to later connections. On Xbox, A opens a submenu or accepts changes after adjusting a value with the D-pad. In Server Setup, X starts the game from any row (Square on PlayStation, Y on Switch). For profiles and gametypes, X creates and Y asks to delete. In Mods, X moves down and Y moves up. Y restores settings defaults, X refreshes the server browser, bumpers change its filter and triggers turn browser and lobby pages. In a lobby, Y opens Game Setup for hosts or Add Player for clients. |
+| `display.map_selection_layout` | `"original"` on desktop and web, `"filmstrip"` on Android | `HALO_MAP_SELECTION_LAYOUT` | With Main Menu set to PC, Video Setup > User Interface > Menu Style offers Default (`"original"`) and Modern (`"filmstrip"`). Original lists ten names for levels, maps and gametypes, and eleven for Multiplayer Color and profile selection, including co-op and lobby Add Player. Filmstrip shows five rows with thumbnails. The style also applies to MCC folders and the gametype editor. Use the bumpers or Q and E to switch between Standard, OpenCE and Custom gametypes. Both layouts use the same Choose Difficulty screen. |
 | `display.map_thumbnail_style` | `"default"` | `HALO_MAP_THUMBNAIL_STYLE` | With Main Menu set to PC, Video Setup > User Interface > Thumbnail Style changes previews in lobbies, games in progress, map voting and the Default selection layout. `"default"` fades the picture into the panel. `"original"` shows the inset picture with square corners and a thin blue border. |
-| `display.keyboard_glyphs` | `false` | `HALO_KEYBOARD_GLYPHS` | Gamepads > Button Appearance: opt in to automatic binding-aware keyboard/mouse gameplay prompts. Requires Auto Button Detection. Manual Keyboard style works with detection off independently of this setting. Enable Menu Glyphs to show keycaps in PC menus as well. See [keyboard prompts](../../docs/reading/keyboard_prompts.md). |
+| `display.keyboard_glyphs` | `true` | `HALO_KEYBOARD_GLYPHS` | Show keyboard bindings when automatic detection finds a keyboard and player one has no controller. On Android and the web, keyboard or mouse activity selects keycaps and touch restores native icons. With detection off, choose Keyboard in Button Style manually. See [keyboard prompts](../../docs/reading/keyboard_prompts.md). |
 | `display.hud_bumper_style` | `original` | `HALO_HUD_BUMPER_STYLE` | Gamepads > Button Appearance: BUMPER STYLE offers `original` (Original Xbox black/white buttons) and `modern` (LB/RB), only for Xbox Classic, Xbox Gems and Xbox Dark Gems. Shared by local players and retained with automatic detection on. Applies to the map selection tabs and to the HUD when High-Res HUD is enabled. Other styles keep their own bumpers. |
 | `input.controller_p1` | `""` | `HALO_CONTROLLER_P1` | P1 custom controller layout, including D-pad, communication, debug camera and unbound actions; empty uses the profile preset. Debug includes Cycle Camera (hold RB/Black for one second by default) to enter and leave flying view. Edit in Gamepad Setup > Button Remapping. See [format and behavior](../../docs/reading/controller_remapping.md). |
 | `input.controller_p2` | `""` | `HALO_CONTROLLER_P2` | P2 custom controller layout; empty uses the profile preset. Edit in Gamepad Setup > Button Remapping. See [format and behavior](../../docs/reading/controller_remapping.md). |
@@ -1147,9 +1150,9 @@ line is to (all the players, your team, your vehicle), Start sends the
 line, and B closes the keyboard (the button that closed it does nothing in
 the game until you let it go). Its last row has Aa (capitals), #+= (the
 symbols), space, DEL and SEND. In a browser on a phone or tablet, the touch
-controls' D-pad Up opens it, a tap on a key types it, and a tap anywhere
+controls' Chat button opens it, a tap on a key types it, and a tap anywhere
 else closes it: the touch controls hide while it is up. On Android, the
-touch controls' D-pad Up brings up Android's own keyboard instead: Enter
+touch controls' Chat button brings up Android's own keyboard instead: Enter
 sends the line, and back or a tap above the keyboard cancels it (the touch
 controls hide while it is up too). While either keyboard is up the
 controller and the touch controls move nothing in the game. The face buttons are the same places on
@@ -1166,14 +1169,17 @@ Custom Edition does. A line to the
 team says "(team)" after the name, one to the vehicle "(vehicle)". The
 lines go after ten seconds; while you type, the last six rows show. Where
 the touch controls are (Android, and a browser whose touch controls you
-use), the lines go at the top left, the newest highest. In split screen,
+use), the lines go at the top left, the newest highest. They move under
+the kill feed, pickups and lap count when these share the corner. If space
+is tight, the newest message shows its first rows until the feed clears.
+In split screen,
 each player's view shows the lines that player hears, and the first player
 types. No line shows, and none can be typed, in a menu, in a cinematic or
 while the HUD is hidden; opening a menu ends the line being typed. In
 network co-op only a menu hides the chat: the players can talk through the
 cinematics (above the letterbox's bars) and while a level's scripts hide
 the HUD; in split screen, the one view a cinematic shows has the line any
-of its players types. The touch controls hide in a cinematic, so their D-pad Up opens
+of its players types. The touch controls hide in a cinematic, so their Chat button opens
 nothing then; a keyboard's or a controller's does. Joining a network game
 starts with no lines; they stay from a round to its carnage report, the
 lobby and the next round. A line holds up to 63 bytes of UTF-8, or 21

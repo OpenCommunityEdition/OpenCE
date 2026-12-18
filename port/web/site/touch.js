@@ -58,7 +58,7 @@ window.HaloTouch = (() => {
     { bit: 10, button: 4, name: 'Black', x: 438, y: 490, radius: 29 },
     { bit: 6, button: 12, name: 'Start', x: 570, y: 36, radius: 28 },
     { bit: 4, button: 13, name: 'Back', x: 390, y: 36, radius: 28 },
-    { bit: 11, button: 8, name: 'Up', x: 100, y: 237, radius: 25 },
+    { bit: 11, button: 8, name: 'Chat', x: 100, y: 237, radius: 25 },
     { bit: 12, button: 9, name: 'Down', x: 100, y: 335, radius: 25 },
     { bit: 13, button: 10, name: 'Left', x: 51, y: 286, radius: 25 },
     { bit: 14, button: 11, name: 'Right', x: 149, y: 286, radius: 25 },

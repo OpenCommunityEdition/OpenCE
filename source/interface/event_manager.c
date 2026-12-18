@@ -31,6 +31,7 @@ symbols in this file:
 #include "cseries.h"
 #include "cseries_windows.h"
 #include "event_manager.h"
+#include "keyboard_prompts.h" /* port: port/linux/src/keyboard_prompts.c */
 #include "input.h"
 
 /* ---------- constants */
@@ -364,6 +365,8 @@ void event_manager_update(
 						event.type = _event_type_button;
 						event.data.button.index = (byte)button_index;
 						event.data.button.value = value;
+						/* port: keep controller shortcuts separate from mouse and keyboard activation */
+						event.data.button.physical = keyboard_prompt_pad_button(gamepad_index, button_index);
 						queue_event(&event, gamepad_index);
 						posted = TRUE;
 					}

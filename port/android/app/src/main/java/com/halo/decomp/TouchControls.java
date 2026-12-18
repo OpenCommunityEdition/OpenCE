@@ -137,7 +137,8 @@ public final class TouchControls extends View implements SensorEventListener, In
         new Kind(10, -1, 4, "Black", false),
         new Kind(6, -1, 12, "Start", false),
         new Kind(4, -1, 13, "Back", false),
-        new Kind(11, -1, 8, "Up", false),
+        // (the D-pad's Up, which opens the text chat: network_chat.c)
+        new Kind(11, -1, 8, "Chat", false),
         new Kind(12, -1, 9, "Down", false),
         new Kind(13, -1, 10, "Left", false),
         new Kind(14, -1, 11, "Right", false),
@@ -845,8 +846,14 @@ public final class TouchControls extends View implements SensorEventListener, In
         bindingsSerial = serial;
         if (!Arrays.equals(bindingsRead, bindings)) {
             System.arraycopy(bindingsRead, 0, bindings, 0, bindings.length);
+            updateDpadBindings();
             invalidate();
         }
+    }
+
+    private void updateDpadBindings() {
+        for (int type = TouchLayout.DPAD_FIRST; type <= TouchLayout.DPAD_LAST; type++)
+            layout.setDpadBound(type, bindings[KINDS[type].gamepadButton] >= 0);
     }
 
     /** a control's name: its button and what the profile has it do ("A / Jump", "Fire", "RT") */
@@ -887,6 +894,7 @@ public final class TouchControls extends View implements SensorEventListener, In
             throw new IllegalArgumentException("Could not save the imported layout");
         reset();
         layout = imported.layout;
+        updateDpadBindings();
         sensitivity = imported.sensitivity;
         setHidden(false);
         cancelRumble();
@@ -989,6 +997,16 @@ public final class TouchControls extends View implements SensorEventListener, In
             saveLayout();
         });
         panel.addView(buttonsStill);
+
+        Switch dpad = new Switch(getContext());
+        dpad.setText("D-pad buttons (assigned actions already show)");
+        dpad.setChecked(layout.dpadShown());
+        dpad.setOnCheckedChangeListener((view, enabled) -> {
+            layout.setDpadShown(enabled);
+            saveLayout();
+            invalidate();
+        });
+        panel.addView(dpad);
 
         TextView opacityLabel = text("");
         SeekBar opacity = new SeekBar(getContext());
@@ -1147,7 +1165,7 @@ public final class TouchControls extends View implements SensorEventListener, In
     private void confirmReset(Runnable refresh) {
         new AlertDialog.Builder(getContext())
             .setTitle("Reset the buttons?")
-            .setMessage("This puts every button, Options too, back in its place and size, shows them all and removes the copies.")
+            .setMessage("This puts every button, Options too, back in its place and size, removes copies and hides unused D-pad directions.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Reset", (d, which) -> {
                 reset();

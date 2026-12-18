@@ -6,8 +6,8 @@ The native ports' settings (port_config.h), parsed with tomlc17
 type, default, the HALO_* environment variable that overrides it and the
 comment written into a new file. The file is read once, on the first
 question; unknown keys and values of the wrong type are reported in the log
-and the defaults used instead, and the file itself is never rewritten once
-it exists, so that the player's edits and comments stay.
+and the defaults used instead. Only missing settings, migrations and
+changes saved in the menus rewrite an existing file.
 */
 
 #include "platform.h"
@@ -193,17 +193,17 @@ static const struct config_setting config_settings[] =
 		"PlayStation: ps_classic, ps_gems, ps_dark_gems, ps_modern.\n"
 		"Switch: switch_classic, switch_gems, switch_modern. Controllers require high_res_hud.\n"
 		"keyboard selects binding-aware gameplay keycaps independently of high_res_hud." },
-	{ "display.menu_button_glyphs", _config_boolean, "false", "HALO_MENU_BUTTON_GLYPHS", _environment_value, _platform_all,
+	{ "display.menu_button_glyphs", _config_boolean, "true", "HALO_MENU_BUTTON_GLYPHS", _environment_value, _platform_all,
 		"Use Xbox or PlayStation dark gems, Switch gems or keyboard keycaps in PC menus." },
 	{ "display.map_selection_layout", _config_string, MAP_SELECTION_LAYOUT, "HALO_MAP_SELECTION_LAYOUT", _environment_value, _platform_all,
-		"Load Level, Select Map, Select Gametype and Edit Gametypes. original lists ten names, filmstrip shows five rows with pictures." },
+		"Levels, maps, gametypes, profiles and multiplayer colours. original lists names, filmstrip shows five rows with pictures." },
 	{ "display.map_thumbnail_style", _config_string, "\"default\"", "HALO_MAP_THUMBNAIL_STYLE", _environment_value, _platform_all,
 		"Pictures in lobbies, voting and the original map selection layout. default fades the picture into the panel.\n"
 		"original shows a smaller picture with a thin border." },
-	{ "display.keyboard_glyphs", _config_boolean, "false", "HALO_KEYBOARD_GLYPHS", _environment_value, _platform_all,
-		"With auto button detection on, show binding-aware gameplay keycaps after\n"
-		"keyboard/mouse activity. Off preserves existing prompts. Manual keyboard\n"
-		"style works with detection off. Menu legends require menu_button_glyphs." },
+	{ "display.keyboard_glyphs", _config_boolean, "true", "HALO_KEYBOARD_GLYPHS", _environment_value, _platform_all,
+		"Show keyboard bindings when a keyboard is detected and player one has\n"
+		"no controller. With automatic detection off, choose the keyboard style\n"
+		"manually. Menu legends require menu_button_glyphs." },
 	{ "display.hud_bumper_style", _config_string, "\"original\"", "HALO_HUD_BUMPER_STYLE", _environment_value, _platform_all,
 		"Xbox Classic, Gems and Dark Gems bumpers: original (black/white) or modern\n"
 		"(LB/RB). Shared by local players, including automatic button detection.\n"
@@ -211,6 +211,9 @@ static const struct config_setting config_settings[] =
 	{ "input.auto_button_detection", _config_boolean, "true", "HALO_AUTO_BUTTON_DETECTION", _environment_value, _platform_all,
 		"Limit Button Style to the assigned controller's family. Unknown devices\n"
 		"keep the manual choice. Device detection itself is always available." },
+	{ "input.controller_navigation", _config_boolean, "true", "HALO_CONTROLLER_NAVIGATION", _environment_value, _platform_all,
+		"Show controller shortcuts in PC menus while a controller is connected,\n"
+		"or always when Auto Button Detection is off." },
 	{ "input.controller_p1", _config_string, "\"\"", "HALO_CONTROLLER_P1", _environment_value, _platform_all,
 		"P1 custom controller layout; empty uses the profile. Edit in Gamepads >\n"
 		"Button Remapping. v3: stores 26 physical-button names, including unbound.\n"
@@ -2563,6 +2566,39 @@ static void config_apply_server_mode(void)
 }
 #endif
 
+/* config_add_missing saves controller_navigation, marking the one-time upgrade */
+static void config_enable_glyphs(char *text, toml_datum_t table)
+{
+	static const char *const names[] = {
+		"display.menu_button_glyphs", "display.keyboard_glyphs", "input.auto_button_detection"
+	};
+	size_t index;
+
+	if (toml_seek(table, "input.controller_navigation").type != TOML_UNKNOWN)
+		return;
+	for (index = 0; index < sizeof(names) / sizeof(names[0]); index++)
+	{
+		toml_datum_t value = toml_seek(table, names[index]);
+		char *line = text;
+		int number;
+
+		if (value.type != TOML_BOOLEAN || value.u.boolean || value.colno < 1)
+			continue;
+		for (number = 1; number < value.lineno && line; number++)
+		{
+			line = strchr(line, '\n');
+			if (line)
+				line++;
+		}
+		/* (keep the other values' positions, comments and line endings intact) */
+		if (line && (size_t)value.colno <= strcspn(line, "\n") && !strncmp(line + value.colno - 1, "false", 5))
+		{
+			memcpy(line + value.colno - 1, "true ", 5);
+			config_values[config_setting_index(names[index])].boolean = 1;
+		}
+	}
+}
+
 static void config_load(void)
 {
 	char path[1024];
@@ -2656,6 +2692,7 @@ static void config_load(void)
 			}
 			else if (!config_answer_only)
 			{
+				config_enable_glyphs(text, result.toptab);
 				completed = config_add_missing(text, result.toptab);
 				if (completed && !config_write_file(path, completed))
 					platform_log("settings: cannot write %s", path);

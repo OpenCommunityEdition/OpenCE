@@ -33,7 +33,7 @@ static void matrix_to_gl(const real_matrix4x3 *m,float *p){memcpy(p,m->v,64);}
 static void modern_environment_model_clear(void){enabled=sun_enabled=0;}
 static int modern_environment_model_reuse(void){enabled=valid;return valid;}
 static int modern_environment_model_begin(const float *m,float r,int soft){begins++;valid=enabled=0;soft_seen=soft;CHECK(m[12]==.25f,"interpolated family center");CHECK(r==expected_radius,"family projection encloses the visible models");return 1;}
-static int environmental_casters(long root,int *remaining){CHECK(root==0,"held weapon shares owner family");collected++;return 1;}
+static int environmental_casters(long root,int *remaining,long projected){CHECK(projected==NONE && root==0,"held weapon shares owner family");collected++;return 1;}
 static void modern_environment_model_end(int complete,int mask){mask_seen=mask;valid=enabled=complete;}
 #include "under_test.inc"
 int main(int argc,char **argv){

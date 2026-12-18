@@ -27,6 +27,7 @@ struct event_record
 		{
 			byte index;
 			byte value;
+			byte physical; /* port: a controller press, not a posted menu action */
 		} button;
 		long value;
 	} data;

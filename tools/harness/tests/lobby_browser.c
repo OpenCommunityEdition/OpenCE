@@ -20,6 +20,8 @@ static struct {
 	byte identifier[6];
 	struct browser_map_hint selected_map, hints[2];
 	short next_hint;
+	short count, first, chosen, source;
+	boolean shown;
 } lobby_browser;
 static int starts, polls, stops;
 static unsigned long now = 100;
@@ -61,6 +63,24 @@ static void draw_screen_quad(real_rectangle2d const *line, pixel32 start, pixel3
 {
 	CHECK(strokes <= BROWSER_ROWS, "extra divider");
 	lines[strokes++] = *line;
+}
+
+struct widget_instance
+{
+	char const *name;
+	struct widget_instance *child, *next, *focused_child;
+	boolean visible, disabled;
+	struct { struct { short selected_index; } list; } parameters;
+};
+
+#define ui_play_audio_feedback_sound(sound) ((void)0)
+#define BUTTON_A 0
+static char const *saved_source;
+#define config_write(key, value) (saved_source = (value))
+static boolean ui_widget_port_dispatch_event(struct widget_instance *widget, short event, short port, boolean *deleted)
+{
+	CHECK(event == BUTTON_A && !strcmp(widget->name, "button_refresh") && port == 2, "activate Refresh");
+	return TRUE;
 }
 
 #include "under_test.inc"
@@ -352,6 +372,39 @@ int main(int argc, char **argv)
 		strokes = 0;
 		browser_dividers(&screen, &view);
 		CHECK(strokes == 5, "empty slots have dividers or the footer is missing");
+	} else CASE("controller") {
+		struct widget_instance refresh = { "button_refresh" }, row = { "server_item_1" };
+		struct widget_instance list = { "join_game_items_list" }, screen = {0};
+		boolean deleted = FALSE;
+
+		screen.child = screen.focused_child = &list;
+		list.child = &row;
+		row.next = &refresh;
+		list.visible = refresh.visible = TRUE;
+		multiplayer.mode = _multiplayer_mode_server_browser;
+		lobby_browser.count = BROWSER_ROWS + 1;
+#define PRESS(key) browser_controller_button(&screen, _gamepad_analog_button_##key, 2, &deleted)
+		CHECK(PRESS(right_trigger) && lobby_browser.chosen == BROWSER_ROWS && list.focused_child == &row,
+			"first row of short final page");
+		CHECK(PRESS(right_trigger) && lobby_browser.first == BROWSER_ROWS, "stop at last page");
+		CHECK(PRESS(left_trigger) && !lobby_browser.first && !lobby_browser.chosen, "previous page");
+		lobby_browser.shown = TRUE;
+		CHECK(PRESS(white) && saved_source && !strcmp(saved_source, "coop") && !lobby_browser.shown,
+			"left bumper wraps and asks for focus on the first match");
+		CHECK(PRESS(black) && !strcmp(saved_source, "all"), "right bumper wraps");
+		CHECK(PRESS(x) && !PRESS(y) && !PRESS(a), "existing row actions keep A and Y");
+		list.visible = FALSE;
+		CHECK(!PRESS(x) && !PRESS(black) && !PRESS(right_trigger), "no shortcuts under Filters");
+		list.visible = TRUE;
+		lobby_browser.joining = TRUE;
+		CHECK(!PRESS(x) && !PRESS(black) && !PRESS(right_trigger), "no shortcuts while joining");
+		lobby_browser.joining = FALSE;
+		refresh.visible = FALSE;
+		multiplayer.mode = _multiplayer_mode_lan;
+		lobby_browser.source = P2P_LOBBY_SOURCE_FAVOURITES;
+		CHECK(!PRESS(x) && PRESS(black) && lobby_browser.source == P2P_LOBBY_SOURCE_DEDICATED &&
+			!strcmp(saved_source, "all"), "system link skips bot filters and leaves Internet settings alone");
+#undef PRESS
 	} else CASE("bounds") {
 		int i, margin;
 

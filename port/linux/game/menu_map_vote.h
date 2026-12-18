@@ -46,6 +46,9 @@ enum
 
 void menu_panel_label(rectangle2d const *bounds, wchar_t const *text, boolean large, short alignment,
 	real scale, pixel32 color);
+void menu_draw_selected_text(rectangle2d const *bounds, wchar_t const *text, real scale, real x, real y);
+void menu_panel_name(rectangle2d const *bounds, wchar_t const *text, short alignment,
+	real scale, pixel32 color, boolean align_capitals, boolean selected);
 enum
 {
 	MENU_MAP_GLYPH_WIDTH = 17,

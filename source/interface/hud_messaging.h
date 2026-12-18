@@ -44,6 +44,9 @@ void hud_messaging_port_timer_set(
 	struct hud_timer_state const *state);
 short hud_messaging_port_message_count(
 	void);
+/* port: the message area in this view, or NULL for none (network_chat.c) */
+union rectangle2d const *hud_messaging_port_bounds(
+	void);
 
 void scripted_hud_set_state_message(
 	short message_index);

@@ -1,12 +1,11 @@
 # Keyboard and mouse prompts
 
-Gamepads > Button Appearance offers KEYBOARD GLYPHS, off by default. Turn it on
-with AUTO BUTTON DETECTION to show keycaps after keyboard/mouse activity and
-controller artwork after controller activity. With detection off, BUTTON STYLE:
-KEYBOARD forces keycaps independently of the opt-in. Existing controller-family
-and manual preferences are retained. MENU GLYPHS is a separate opt-in for existing
-PC-menu face-button legends, using the same keyboard/controller style selection.
-Neither keyboard mode requires High-Res HUD; High-Res Text controls font rendering.
+Gamepads > Button Appearance enables AUTO BUTTON DETECTION, MENU GLYPHS,
+KEYBOARD GLYPHS and CONTROLLER NAVIGATION by default. On desktop, SDL reports
+keyboard presence. On Android and the web, keyboard or mouse input takes over
+from touch. A controller assigned to player one takes priority until disconnected.
+With detection off, the manual Keyboard style still selects keycaps.
+Keyboard prompts work with High-Res HUD off. High-Res Text controls font rendering.
 
 For example, rebinding Action from E to F in Controls Setup makes a supported
 pickup/tutorial prompt show F on its next lookup. The primary valid binding wins;
@@ -40,14 +39,14 @@ Mouse buttons and wheel directions have symbols; longer labels widen the keycap.
    [HUD teardown](../../port/linux/game/hud_hires_tags.c), including when High-Res
    HUD is off. Activity state owns no map pointers and can persist between maps.
 5. [controller_button_menu.inl](../../port/linux/game/controller_button_menu.inl)
-   uses pending opt-in and detection values for its read-only Keyboard row. Save,
+   uses pending glyph and detection settings for its read-only Keyboard row. Save,
    Cancel and Defaults use the existing settings flow. [port_settings.py](../../tools/port_settings.py)
    generates the stock screens; no frontend module is required.
 
 The [HUD message hook](../../source/interface/hud_messaging.c) must precede
 controller translation, where the original semantic action would otherwise be
 lost. The [inline hook](../../source/interface/ui_widget.c) runs only for HUD and
-scoreboard callers. A separate opt-in menu hook replaces recognized face-button
+scoreboard callers. A separate menu hook replaces recognized face-button
 legends and inline tokens when PC menus are selected. The
 [score hint hook](../../source/game/game_engine.c) preserves the hint's identity
 before it becomes ordinary text. [Text rendering](../../source/rasterizer/rasterizer_text.c)
@@ -78,9 +77,11 @@ for both keycaps inside the narrow campaign and multiplayer panels. Their compac
 and a complete, full-height outline. Other menus and gameplay retain the imported
 GulchCE dimensions. Click targets
 move with their labels. The optional offset hook runs before target
-registration; tag definitions and saved state are unchanged. The join screen suppresses duplicate plain
-Enter/Esc hints in keyboard-glyph mode, retaining the independent Space-to-join
-hint and temporary notices. `menu_button_glyph_join_draw` measures both localized
+registration; tag definitions and saved state are unchanged. ADD PLAYER reserves
+the left side of the footer for temporary notices. Space still separates the
+keyboard from a shared controller. With Controller Navigation enabled, each
+player's prompts use their own controller family. Unassigned slots and the
+SELECT and BACK prompts use the first available pad. `menu_button_glyph_join_draw` measures both localized
 text runs plus the selected glyph, centering the complete line within its PC
 player panel. The context adapter offers only the identified PC join widget;
 Xbox menu selection and unrelated text retain their original layout. Gameplay rebindings do not change
@@ -139,7 +140,7 @@ legacy/controller families, formatting restoration and failure fallbacks.
 complete MCC pause builder and checks footer identities, group spacing and stale
 handles across disposal/rebuild.
 [test_controller_buttons.py](../../tools/test_controller_buttons.py) covers pending
-opt-in/detection settings, family transitions, manual Keyboard, focus recovery,
+glyph and detection settings, family transitions, manual Keyboard, focus recovery,
 and generated screens. A mocked layout lookup verifies binding-reader delegation;
 it is not physical international-keyboard validation. Runtime visual checks and
 platform results are recorded in the contribution commit; automated tests alone
