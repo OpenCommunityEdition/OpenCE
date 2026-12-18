@@ -3,6 +3,8 @@
 #define _object_invisible_bit 0
 #define _object_mask_all 255
 #define _object_mask_vehicle 2
+#define _object_mask_unit FLAG(_object_type_biped)
+#define _object_transparency_self_occludes_bit 1
 enum { _object_type_biped, _object_type_weapon, MAXIMUM_WEAPONS_PER_UNIT=4 };
 #define MAXIMUM_OBJECTS_PER_MAP 8
 #define NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS 4
@@ -16,12 +18,13 @@ struct object_datum {
   int forced_shader_permutation_index,parent_object_index,type;} object;
 } objects[8];
 struct object_iterator {int index;};
-struct object_definition {struct {struct {int index;} model;} object;} definitions[8];
+struct object_definition {struct {unsigned flags;struct {int index;} model;} object;} definitions[8];
 struct model {struct {int count;} nodes;} models[8];
 static real_matrix4x3 poses[8];
+static float fade[8];
 static int submitted[8],views_used[8];
 static int vehicle[8],biped[8];
-static struct unit_datum {struct {int type;} object; struct {int parent_seat_index,current_weapon_index;} unit;} units[8];
+static struct unit_datum {struct {int type;} object; struct {int parent_seat_index,current_weapon_index; float active_camouflage;} unit;} units[8];
 #define unit_get(index) (&units[index])
 static long inventory[8][MAXIMUM_WEAPONS_PER_UNIT];
 static long unit_inventory_get_weapon(long owner,short slot) {return inventory[owner][slot];}
@@ -45,12 +48,12 @@ static struct model *model_definition_get(int i) {return &models[i];}
 static real_matrix4x3 *object_get_node_matrices(int i) {return &poses[i];}
 static void object_function_values_for_render(int i,float *values) {values[0]=(float)i;}
 static int clipping_spot;
-static int model_caster(const struct model *m,real_matrix4x3 *pose,unsigned char *regions,int permutation,float *values,int views, long flashlight_object, unsigned long team_flags) {
+static int model_caster(const struct model *m,real_matrix4x3 *pose,unsigned char *regions,int permutation,float *values,int views, long flashlight_object, unsigned long team_flags,float camouflage) {
  int i=(int)(m-models);
  CHECK(pose==&poses[i] && regions==objects[i].object.region_permutations && values[0]==i,
        "each object uses its own current pose, regions and render functions");
  CHECK(flashlight_object==(clipping_spot ? i : NONE),"only the beam follows the visible object detail");
- submitted[i]++;views_used[i]=views;return 1;
+ fade[i]=camouflage;submitted[i]++;views_used[i]=views;return 1;
 }
 static int spot_sphere_visible(real_point3d const *center,float radius) {
  return center->x+radius>=0;
@@ -68,6 +71,7 @@ int main(int argc,char **argv) {
   objects[i].object.node_matrices.size=sizeof(real_matrix4x3);models[i].nodes.count=1;
   objects[i].object.parent_object_index=NONE;
  }
+ objects[1].object.type=objects[3].object.type=_object_type_weapon;
  objects[1].object.parent_object_index=0; /* Player's held weapon. */
  objects[3].object.parent_object_index=2; /* NPC's held weapon. */
  objects[5].object.flags=FLAG(_object_invisible_bit);
@@ -149,6 +153,20 @@ int main(int argc,char **argv) {
        "own engine light exempts seated rider and held gear but not arbitrary attachments or nearby items");
  CHECK(unshadowed_object(2,0) && unshadowed_object(2,1),"same exception is available to body and gear receivers");
  CHECK(!unshadowed_object(NONE,0) && !unshadowed_object(0x10002,1),"external and recycled light owners retain rider shadows");
+ units[0].unit.active_camouflage=.5f;
+ CHECK(object_casters(&origin,2,owners,NONE,NONE,NONE) && fade[0]==.5f && fade[1]==.5f && !fade[2],
+       "partial camouflage reaches the rider and weapon only");
+ units[0].unit.active_camouflage=1;
+ memset(submitted,0,sizeof(submitted));
+ CHECK(object_casters(&origin,2,owners,NONE,NONE,NONE) && !submitted[0] && !submitted[1] &&
+       submitted[2] && submitted[3] && submitted[4],"camouflaged rider and weapon leave the vehicle and nearby objects casting");
+ definitions[1].object.flags=FLAG(_object_transparency_self_occludes_bit);
+ CHECK(object_casters(&origin,2,owners,NONE,NONE,NONE) && submitted[1],"self-occluding modifier replaces inherited camouflage");
+ definitions[1].object.flags=0;submitted[1]=0;
+ objects[1].object.parent_object_index=NONE;
+ CHECK(object_casters(&origin,2,owners,NONE,NONE,NONE) && submitted[1],"dropped weapon casts immediately");
+ objects[1].object.parent_object_index=0;
+ units[0].unit.active_camouflage=0;
  vehicle[2]=0;
  CHECK(!unshadowed_object(2,0) && !unshadowed_object(2,1),"non-vehicle exceptions stay exact-owner only");
  vehicle[2]=1;units[0].unit.parent_seat_index=NONE;

@@ -87,13 +87,16 @@ static void glDrawArrays(GLenum mode,int first,int count) {
  tested_faces|=1<<attached_face;
 }
 static void glClear(int bits) { face_clears++; casters[texture-91][attached_face]=0; cleared[texture-91] |= 1 << attached_face; }
-static void glUniform1i(int location,int value) { if(location==41) alpha_test=value; }
+#define glUniform1i(...) ((void)0)
 #define glEnableVertexAttribArray(...) ((void)0)
 #define glVertexAttribPointer(...) ((void)0)
 #define glUniformMatrix4fv(...) ((void)0)
 #define glBindTexture(...) ((void)0)
 static int slot_writes;
-#define glUniform2f(...) ((void)++slot_writes)
+static void glUniform2f(int location,float value,float camouflage) {
+ if(location==41) alpha_test=value;
+ else if(location==42) slot_writes++;
+}
 #define glUniform1f(...) ((void)0)
 #define glDeleteBuffers(...) ((void)0)
 #define glDeleteFramebuffers(...) ((void)0)
@@ -183,11 +186,11 @@ static void check_sun_queue(void) {
   draw_count=sun_batches=0;
   for(int i=0;i<limit;i++) {
    pose[12]=(float)i;
-   CHECK(modern_shadow_draw(1,pose,1,NULL,uv,MODERN_SHADOW_BOTH),"queue the entire sun batch");
+   CHECK(modern_shadow_draw(1,pose,1,NULL,uv,MODERN_SHADOW_BOTH,0.f),"queue the entire sun batch");
   }
   CHECK(!sun_batches && draw_count==limit && draws[limit-1].matrices[12]==limit-1,
         "the posed queue can fill both halves while the static queue stays within its metadata");
-  CHECK(modern_shadow_draw(1,pose,1,NULL,uv,MODERN_SHADOW_BOTH) && sun_batches==1 && draw_count==1,
+  CHECK(modern_shadow_draw(1,pose,1,NULL,uv,MODERN_SHADOW_BOTH,0.f) && sun_batches==1 && draw_count==1,
         "flush exactly once before adding the first caster of the next batch");
  }
  draw_count=drawing=environment_drawing=sun.projecting=sun.writing=0;
@@ -211,7 +214,7 @@ static void pose_caster(int mesh,const float position[3],int views,int cutout) {
  pose[0]=pose[5]=pose[10]=pose[15]=1;
  memcpy(pose+16,pose,16*sizeof(float));
  memcpy(pose+16*(nodes-1)+12,position,3*sizeof(float));
- CHECK(modern_shadow_draw(mesh,pose,nodes,cutout?&mask:NULL,uv,views),"queue posed caster");
+ CHECK(modern_shadow_draw(mesh,pose,nodes,cutout?&mask:NULL,uv,views,0.f),"queue posed caster");
 }
 
 /* Both receivers see the same static background. The hidden body overlaps
@@ -390,9 +393,9 @@ static int mixed_face(float x,float radius,float pose,float scale,int full,int p
  bones[0]=bones[5]=bones[10]=bones[15]=1;
  bones[12]=pose;
  CHECK(modern_shadow_begin(0,light,radius,0),"begin mixed face");
- modern_shadow_draw(1,bones,1,&full,uv,MODERN_SHADOW_BOTH);
- modern_shadow_draw(1,bones,1,NULL,uv,MODERN_SHADOW_BOTH);
- if(private_view) modern_shadow_draw(1,bones,1,NULL,uv,private_view);
+ modern_shadow_draw(1,bones,1,&full,uv,MODERN_SHADOW_BOTH,0.f);
+ modern_shadow_draw(1,bones,1,NULL,uv,MODERN_SHADOW_BOTH,0.f);
+ if(private_view) modern_shadow_draw(1,bones,1,NULL,uv,private_view,0.f);
  for(int i=0;i<draw_count;i++) draws[i].faces=1;
  CHECK(modern_shadow_end(1),"end mixed face");
  return opaque_draws-before;
@@ -515,7 +518,7 @@ static void check_surface_bounds(void) {
 int main(int argc,char **argv) {
  check_fixture_fit();
  float matrix[16]={0},uv[8]={1,0,0,.25f,0,1,0,.5f},origin[3]={0};int i;
- struct modern_shadow_uniforms uniforms={0};
+ struct modern_shadow_uniforms uniforms={0};uniforms.slots=42;
  check_surface_bounds();
  modern_shadow_dispose();modern_shadow_dispose();
  CHECK(!delete_calls && !handoffs,"unused shadow feature never calls the driver during cleanup");
@@ -525,11 +528,11 @@ int main(int argc,char **argv) {
  CHECK(modern_shadow_begin(0,origin,2,0),"first light begins");
  CHECK(!modern_shadow_begin(1,origin,2,0),"cannot overwrite an unfinished submission");
  sun_detail_caster=1;
- CHECK(modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH),"shared caster");
+ CHECK(modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH,0.f),"shared caster");
  CHECK(sun_detail_in_batch==1,"batch retains the detail flag of a submitted caster");
  sun_detail_caster=0;
- CHECK(modern_shadow_draw(2,matrix,1,NULL,uv,MODERN_SHADOW_WORLD),"world body/weapon");
- CHECK(modern_shadow_draw(3,matrix,1,NULL,uv,MODERN_SHADOW_VIEW),"viewmodel arms/weapon");
+ CHECK(modern_shadow_draw(2,matrix,1,NULL,uv,MODERN_SHADOW_WORLD,0.f),"world body/weapon");
+ CHECK(modern_shadow_draw(3,matrix,1,NULL,uv,MODERN_SHADOW_VIEW,0.f),"viewmodel arms/weapon");
  CHECK(modern_shadow_end(1),"complete depth maps");
  CHECK(offset_disabled>0,"Hard disables slope bias at 1024");
  CHECK(allocated==2 && handoffs==1 && !drawing,"lazy view allocation and balanced renderer handoff");
@@ -539,12 +542,12 @@ int main(int argc,char **argv) {
  modern_shadow_bind(&uniforms);CHECK(bound[0]==91 && !bound[1],"only valid map binds");
  CHECK(slot_writes==1,"first receiver gets slot values");
  modern_shadow_bind(&uniforms);CHECK(slot_writes==1,"identical receiver retains slot uniforms");
- { struct modern_shadow_uniforms other={0}; modern_shadow_bind(&other);
+ { struct modern_shadow_uniforms other={0}; other.slots=42;modern_shadow_bind(&other);
    CHECK(slot_writes==2,"a second program receives its own slot values"); }
  offset_disabled=0;
  CHECK(modern_shadow_begin(1,origin,2,1),"second independent light");
- modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH);
- modern_shadow_draw(3,matrix,1,NULL,uv,MODERN_SHADOW_VIEW);
+ modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH,0.f);
+ modern_shadow_draw(3,matrix,1,NULL,uv,MODERN_SHADOW_VIEW,0.f);
  CHECK(modern_shadow_end(1) && maps[0].valid && maps[1].valid,"second pass retains first light");
  CHECK(offset_disabled>0,"Soft disables slope bias at 1024");
  modern_shadow_bind(&uniforms);CHECK(bound[0]==91 && bound[1]==93,"two world receiver maps");
@@ -553,13 +556,13 @@ int main(int argc,char **argv) {
  CHECK(bound[0]==94 && bound[1]==92,"model slot order independent of depth-map ownership");
  modern_shadow_clear_draws();CHECK(!maps[0].valid && !maps[1].valid,"window invalidates both transient bindings");
  modern_shadow_begin(1,origin,2,0);
- modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH);modern_shadow_end(1);
+ modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH,0.f);modern_shadow_end(1);
  CHECK(!maps[1].view_map && allocated==4,"hidden viewmodel adds no second pass");
  modern_shadow_bind(&uniforms);CHECK(bound[0]==93,"no stale view map after visibility change");
  modern_shadow_clear_draws();modern_shadow_begin(0,origin,2,0);
  /* Exercise allocation failure with the previous owned name released. */
  maps[0].depth_cube[1]=0;allocated=1;fail_fbo=1;
- modern_shadow_draw(3,matrix,1,NULL,uv,MODERN_SHADOW_VIEW);
+ modern_shadow_draw(3,matrix,1,NULL,uv,MODERN_SHADOW_VIEW,0.f);
  CHECK(!modern_shadow_end(1) && resource_failed && !drawing && handoffs==4,"failed map falls back and restores renderer");
  CHECK(deleted_textures==4 && !maps[0].valid && !maps[1].valid,"allocation failure immediately releases the complete map set");
  modern_shadow_dispose();
@@ -569,8 +572,8 @@ int main(int argc,char **argv) {
  allocated=deleted_textures=0;fail_fbo=0;framebuffer=9;mesh_count=1;meshes[0].indices=10;meshes[0].count=3;
  for(i=0;i<MODERN_SHADOW_LIGHTS;i++) {
   CHECK(modern_shadow_begin(i,origin,2,0),"each budget slot allocates independently");
-  modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH);
-  modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_VIEW);
+  modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH,0.f);
+  modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_VIEW,0.f);
   CHECK(modern_shadow_end(1),"world and first-person maps complete for every slot");
   CHECK(allocated==2*(i+1),"unused slots are not preallocated");
  }
@@ -586,18 +589,18 @@ int main(int argc,char **argv) {
  CHECK(modern_shadow_begin(0,origin,2,0),"2048 begins without a feature reset");
  CHECK(deleted_textures==2*MODERN_SHADOW_LIGHTS && allocated==1,"resize frees every old cube before lazy allocation");
  CHECK(mesh_count==1 && meshes[0].indices==10,"resize preserves converted geometry");
- modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH);modern_shadow_end(1);
+ modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH,0.f);modern_shadow_end(1);
  CHECK(viewport_size==2048 && offset_disabled>0,"2048 retains its original depth rasterization");
  i=delete_calls;
  modern_shadow_begin(0,origin,2,0);modern_shadow_end(1);
  CHECK(delete_calls==i && allocated==1,"same resolution reuses resources");
  resolution_scale=4;allocated=0;resource_failed=1;
  CHECK(modern_shadow_begin(0,origin,2,0) && !resource_failed,"resolution change retries failed resources");
- modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH);modern_shadow_end(1);
+ modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH,0.f);modern_shadow_end(1);
  CHECK(viewport_size==512,"512 raster dimensions");
  resolution_scale=1;allocated=0;
  CHECK(modern_shadow_begin(0,origin,2,0),"return to stock resolution");
- modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH);modern_shadow_end(1);
+ modern_shadow_draw(1,matrix,1,NULL,uv,MODERN_SHADOW_BOTH,0.f);modern_shadow_end(1);
  CHECK(viewport_size==128,"128 raster dimensions");
  modern_shadow_dispose();CHECK(deleted_textures==2*MODERN_SHADOW_LIGHTS+3,"all old and replacement cubes released");
  {
@@ -656,19 +659,19 @@ int main(int argc,char **argv) {
   framebuffer=9;mesh_count=1;meshes[0].indices=10;meshes[0].count=3;
   allocated=0;resolution_scale=8;
   CHECK(modern_shadow_begin(0,origin,2,0),"far viewmodel test begins");
-  CHECK(modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_VIEW) && !draw_count,
+  CHECK(modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_VIEW,0.f) && !draw_count,
         "a distant viewmodel does not queue a draw or require a second cube");
   CHECK(modern_shadow_end(1) && !maps[0].view_map && allocated==1,"far light keeps only its world cube");
   bones[12]=.5f;
   copied_faces=0;
   modern_shadow_begin(0,origin,2,0);
-  modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_BOTH);
-  modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_VIEW);
+  modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_BOTH,0.f);
+  modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_VIEW,0.f);
   CHECK(modern_shadow_end(0) && !copied_faces && allocated==1 && !maps[0].view_map,
         "an unselected view light never allocates or copies a second cube");
   copied_faces=0; memset(cleared,0,sizeof(cleared));
   CHECK(modern_shadow_begin(0,origin,2,0),"near light begins");
-  CHECK(modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_VIEW),"near viewmodel remains a caster");
+  CHECK(modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_VIEW,0.f),"near viewmodel remains a caster");
   CHECK(modern_shadow_end(1) && maps[0].view_map && allocated==2,"near light retains the independent first-person cube");
   CHECK(!copied_faces && cleared[maps[0].depth_cube[1]-91]==63, "new private cube starts empty on every face");
   {
@@ -676,7 +679,7 @@ int main(int argc,char **argv) {
    CHECK(previous_dirty && previous_dirty != 63, "near caster covers a subset of faces");
    memset(cleared,0,sizeof(cleared));
    modern_shadow_begin(0,origin,2,0);
-   modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_VIEW);
+   modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_VIEW,0.f);
    modern_shadow_end(1);
    CHECK(!copied_faces && cleared[maps[0].depth_cube[1]-91]==previous_dirty,
          "view cube clears every previous private caster without copying known empty faces");
@@ -688,9 +691,9 @@ int main(int argc,char **argv) {
    int needed=turn!=1;
    mesh_count=3; copied_faces=copy_count=0;
    modern_shadow_begin(0,origin,2,0);
-   if(common) { modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_BOTH); draws[draw_count-1].faces=common; }
-   modern_shadow_draw(2,bones,2,NULL,uv,MODERN_SHADOW_WORLD); draws[draw_count-1].faces=world;
-   modern_shadow_draw(3,bones,2,NULL,uv,MODERN_SHADOW_VIEW); draws[draw_count-1].faces=view;
+   if(common) { modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_BOTH,0.f); draws[draw_count-1].faces=common; }
+   modern_shadow_draw(2,bones,2,NULL,uv,MODERN_SHADOW_WORLD,0.f); draws[draw_count-1].faces=world;
+   modern_shadow_draw(3,bones,2,NULL,uv,MODERN_SHADOW_VIEW,0.f); draws[draw_count-1].faces=view;
    CHECK(modern_shadow_end(needed),"render separated face groups");
    CHECK(maps[0].view_map==needed,"view map follows this frame's receiver");
    if (!needed) CHECK(maps[0].view_clear_faces==held,"skip retains stale faces for later clearing");
@@ -711,35 +714,37 @@ int main(int argc,char **argv) {
    opaque_program=77;
    meshes[0].model=1;meshes[0].bounded=0;meshes[0].array=10;
    modern_shadow_begin(0,origin,4,0);
-   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_WORLD);
+   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_WORLD,0.f);
    lookup_serial++;
-   modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_WORLD);
+   modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_WORLD,0.f);
    modern_shadow_end(1);
    CHECK(!opaque_draws,"a reupload before rendering invalidates an earlier opaque draw");
    modern_shadow_begin(0,origin,4,0);
-   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_WORLD);
-   modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_WORLD);
+   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_WORLD,0.f);
+   modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_WORLD,0.f);
    modern_shadow_end(1);
    CHECK(opaque_draws==6,"only the opaque model uses depth-only on all six faces");
    meshes[0].model=0;
    modern_shadow_begin(0,origin,4,0);
-   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_WORLD);
+   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_WORLD,0.f);
    modern_shadow_end(1);
    CHECK(opaque_draws==6,"textured world geometry keeps its material shader");
    modern_shadow_begin(0,origin,4,0);
-   modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_WORLD);
-   modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_WORLD);
+   modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_WORLD,0.f);
+   modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_WORLD,0.f);
    modern_shadow_end(1);
    CHECK(opaque_draws==12,"only untextured world geometry uses the opaque depth program");
    meshes[0].model=1;
    {
     int direct=2, other=3;
     modern_shadow_begin(0,origin,4,0);
-    modern_shadow_draw(1,bones,2,&direct,uv,MODERN_SHADOW_WORLD);
-    modern_shadow_draw(1,bones,2,&other,uv,MODERN_SHADOW_WORLD);
+    modern_shadow_draw(1,bones,2,&direct,uv,MODERN_SHADOW_WORLD,0.f);
+    modern_shadow_draw(1,bones,2,&other,uv,MODERN_SHADOW_WORLD,0.f);
     CHECK(draws[0].alpha==5 && draws[1].alpha==5,"native and unsupported cutouts skip the MCC mask lookup");
-    modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_WORLD);
+    modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_WORLD,0.f);
     CHECK(!draws[2].alpha && draws[2].opacity_serial==lookup_serial,"a model without an alpha test uses depth-only");
+    modern_shadow_draw(1,bones,2,NULL,uv,MODERN_SHADOW_WORLD,.5f);
+    CHECK(!draws[3].opacity_serial && draws[3].camouflage==.5f,"partial camouflage bypasses opaque depth");
     modern_shadow_clear_draws();
     modern_shadow_end(1);
    }
@@ -747,10 +752,10 @@ int main(int argc,char **argv) {
     int order[4];
     struct shadow_face_draws face;
     modern_shadow_begin(0,origin,4,0);
-    modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_WORLD);
-    modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH);
-    modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_VIEW);
-    modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_VIEW);
+    modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_WORLD,0.f);
+    modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH,0.f);
+    modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_VIEW,0.f);
+    modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_VIEW,0.f);
     CHECK(shadow_draw_order(order,lookup_serial)==2 && order[0]==1 && order[1]==3 &&
           order[2]==0 && order[3]==2,"solid first, stable within both groups");
     CHECK(draws[0].alpha==6 && draws[1].alpha==5 && draws[2].views==MODERN_SHADOW_VIEW,
@@ -791,54 +796,54 @@ int main(int argc,char **argv) {
    for (i=0;i<2;i++) {
     modern_shadow_clear_draws();
     modern_shadow_begin(0,origin,4,0);
-    modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH);
+    modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH,0.f);
     face_clears=0;
     modern_shadow_end(1);
    }
    CHECK(opaque_draws==18 && !face_clears,"an unchanged opaque face retains its depth");
    bones[16+12]+=1;
    modern_shadow_begin(0,origin,4,0);
-   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH);
+   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH,0.f);
    modern_shadow_end(1);
    CHECK(opaque_draws==24,"changing a bone redraws every affected face");
    modern_shadow_begin(0,origin,5,0);
-   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH);
+   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH,0.f);
    modern_shadow_end(1);
    CHECK(opaque_draws==30,"a new light radius changes the projection");
    modern_shadow_begin(0,origin,5,0);
-   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH);
-   modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_BOTH);
+   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH,0.f);
+   modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_BOTH,0.f);
    draws[1].faces=1;
    modern_shadow_end(1);
    CHECK(opaque_draws==31,"a cutout prevents reuse on its face only");
    modern_shadow_begin(0,origin,5,0);
-   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH);
-   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_WORLD);
+   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH,0.f);
+   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_WORLD,0.f);
    draws[1].faces=2;
-   modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_VIEW);
+   modern_shadow_draw(1,bones,2,&cutout,uv,MODERN_SHADOW_VIEW,0.f);
    draws[2].faces=4;
    copied_faces=0;
    modern_shadow_end(1);
    CHECK(opaque_draws==34 && copied_faces==63,"redraw removed cutouts and private bodies before sharing clean faces");
    modern_shadow_begin(0,origin,5,0);
-   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH);
+   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH,0.f);
    modern_shadow_end(1);
    CHECK(opaque_draws==35,"removing a private body invalidates its face");
    origin[1]+=1;
    modern_shadow_begin(0,origin,5,0);
-   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH);
+   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH,0.f);
    modern_shadow_end(1);
    CHECK(opaque_draws==41,"a moving light redraws the same meshes");
    dispose_shadow_meshes();
    mesh_count=1;
    modern_shadow_begin(0,origin,5,0);
-   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH);
+   modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH,0.f);
    modern_shadow_end(1);
    CHECK(opaque_draws==47,"the next BSP can reuse mesh numbers but never their depth");
    for (i=0;i<2;i++) {
     modern_shadow_begin(0,origin,5,0);
     for (int j=0;j<=SHADOW_FACE_NODES/2;j++) {
-     modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH);
+     modern_shadow_draw(1,bones,2,&full,uv,MODERN_SHADOW_BOTH,0.f);
      draws[j].faces=1;
     }
     modern_shadow_end(1);

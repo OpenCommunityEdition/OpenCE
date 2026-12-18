@@ -69,7 +69,7 @@ static int environment_draw_depth(GLuint target) {
 }
 #define SHADOW_NODES 64
 static unsigned long xgpu_texture_lookup_serial(void) { return 5; }
-static struct { unsigned alpha; int mesh,nodes,sun_detail; unsigned long opacity_serial;
+static struct { unsigned alpha; float camouflage; int mesh,nodes,sun_detail; unsigned long opacity_serial;
     float matrices[SHADOW_NODES*16]; } draws[SUN_DRAWS];
 static void order_sun_casters(int *order,int count,const float *frame) {
  CHECK(count>1 && count<=draw_count,"order only the posed solid prefix");
@@ -83,6 +83,11 @@ int main(int argc,char **argv)
  CHECK(!sun_unchanged_object_tiles(),"first pose initializes every map");
  sun.valid_pose_tiles=POSED_ALL;
  CHECK(sun_unchanged_object_tiles()==POSED_ALL,"same projection and opaque pose retains depth");
+ draws[0].camouflage=.5f;
+ CHECK(!(sun_unchanged_object_tiles() & POSED_WIDE) && !(sun_unchanged_object_tiles() & POSED_WIDE),
+       "a stationary fading caster without an alpha texture must redraw");
+ draws[0].camouflage=0;
+ CHECK(!(sun_unchanged_object_tiles() & POSED_WIDE),"solid caster replaces masked depth");
  draws[0].matrices[12]=1;
  CHECK(sun_unchanged_object_tiles()==(POSED_CLOSE|POSED_CONTACT),"moving caster invalidates every occupied tile");
  sun.close_frame[12]=1;

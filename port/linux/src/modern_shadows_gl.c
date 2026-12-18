@@ -24,7 +24,7 @@ static struct
 {
 	int mesh, nodes, views, faces, sun_detail, distant;
 	unsigned long opacity_serial;
-	float sort_depth;
+	float sort_depth, camouflage;
 	float matrices[SHADOW_NODES * 16], uv_transform[8];
 	GLuint alpha;
 } draws[SUN_DRAWS];
@@ -221,8 +221,9 @@ static void bind_caster_draw(int draw, int *previous, GLint bones, GLint uv, GLi
 	if (last < 0 || draws[last].nodes != draws[draw].nodes ||
 		memcmp(draws[last].matrices, draws[draw].matrices, draws[draw].nodes * 16 * sizeof(float)))
 		glUniformMatrix4fv(bones, draws[draw].nodes, GL_FALSE, draws[draw].matrices);
-	if (alpha >= 0 && (last < 0 || !draws[last].alpha != !draws[draw].alpha))
-		glUniform1i(alpha, draws[draw].alpha != 0);
+	if (alpha >= 0 && (last < 0 || !draws[last].alpha != !draws[draw].alpha ||
+		draws[last].camouflage != draws[draw].camouflage))
+		glUniform2f(alpha, draws[draw].alpha != 0, draws[draw].camouflage);
 	if (alpha >= 0 && draws[draw].alpha)
 	{
 		if (last < 0 || draws[last].alpha != draws[draw].alpha)
@@ -353,7 +354,7 @@ static void test_shadow_cutouts(struct shadow_face *saved, const int *order, int
 		if (!saved->query || !glIsQuery(saved->query)) return;
 	}
 	glDepthMask(GL_FALSE);
-	glUniform1i(alpha_uniform, 0);
+	glUniform2f(alpha_uniform, 0.f, 0.f);
 	glBeginQuery(GL_ANY_SAMPLES_PASSED, saved->query);
 	for (i = 0; i < count; i++)
 	{
@@ -463,6 +464,21 @@ static void create_depth_cube(GLuint *texture)
 	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
 }
 
+/* A shared depth map has no per-object colour. An ordered 8x8 mask in
+   light texels keeps all surfaces of the same caster in step as it fades. */
+static const char shadow_caster_fragment[] =
+	"#version 330 core\n"
+	"in vec2 texcoord; uniform sampler2D alpha_map; uniform vec2 coverage;\n"
+	"void main(){\n"
+	" if(coverage.x!=0.0 && texture(alpha_map,texcoord).a<=127.0/255.0) discard;\n"
+	" if(coverage.y>0.0){\n"
+	"  ivec3 shift=ivec3(0,1,2);\n"
+	"  ivec3 x=(ivec3(gl_FragCoord.x)>>shift)&1, y=(ivec3(gl_FragCoord.y)>>shift)&1;\n"
+	"  float rank=dot(vec3((x^y)*2+y),vec3(16,4,1));\n"
+	"  if(rank+0.5<64.0*coverage.y) discard;\n"
+	" }\n"
+	"}\n";
+
 static int create_resources(void)
 {
 	/* Keep the perspective near plane below the receiver tolerance. A 0.005
@@ -493,18 +509,11 @@ static int create_resources(void)
 		" else v=vec3(-d.x,-d.y,-d.z);\n"
 		" float n=0.00001; float f=light.w;\n"
 		" gl_Position=vec4(v.xy,n*(f-v.z)/(f-n),v.z);\n}\n";
-	static const char fragment[] =
-		"#version 330 core\n"
-		"in vec2 texcoord;\n"
-		"uniform sampler2D alpha_map; uniform int alpha_test;\n"
-		"void main() {\n"
-		" if(alpha_test!=0 && texture(alpha_map,texcoord).a <= (127.0/255.0)) discard;\n"
-		"}\n";
 	GLuint vs, fs;
 	GLenum none = GL_NONE;
 	if (program) return 1;
 	vs = xgpu_compile_shader(GL_VERTEX_SHADER, vertex, "modern shadow caster");
-	fs = xgpu_compile_shader(GL_FRAGMENT_SHADER, fragment, "modern shadow depth");
+	fs = xgpu_compile_shader(GL_FRAGMENT_SHADER, shadow_caster_fragment, "modern shadow depth");
 	program = vs && fs ? xgpu_link_program(vs, fs, "modern shadow depth") : 0;
 	if (program)
 	{
@@ -538,7 +547,7 @@ static int create_resources(void)
 	light_uniform = glGetUniformLocation(program, "light");
 	face_uniform = glGetUniformLocation(program, "face");
 	bones_uniform = glGetUniformLocation(program, "bones");
-	alpha_uniform = glGetUniformLocation(program, "alpha_test");
+	alpha_uniform = glGetUniformLocation(program, "coverage");
 	uv_uniform = glGetUniformLocation(program, "uv_transform");
 	glUseProgram(program);
 	glUniform1i(glGetUniformLocation(program, "alpha_map"), 9);
@@ -637,7 +646,7 @@ static int sun_object_batch(void);
 static int flush_spot_batch(void);
 
 int modern_shadow_draw(int mesh, const float *matrices, int node_count,
-	const void *alpha_texture, const float uv_transform[8], int views)
+	const void *alpha_texture, const float uv_transform[8], int views, float camouflage)
 {
 	GLuint alpha = 0;
 	GLenum target;
@@ -656,12 +665,11 @@ int modern_shadow_draw(int mesh, const float *matrices, int node_count,
 		alpha = xgpu_texture_get(alpha_texture, NULL, &target, &description);
 		if (!alpha || target != GL_TEXTURE_2D) { failed = 1; return 0; }
 	}
-	/* With no alpha texture the material shader never discards, including
-	   on posed models. Textured world surfaces keep their material test. */
 	opaque = !alpha_texture || (meshes[mesh - 1].model && description.base_opaque);
 	if (!opaque && meshes[mesh - 1].model && !description.direct && description.format == D3DFMT_A8R8G8B8)
 		alpha = xgpu_mcc_shadow_mask(alpha_texture, alpha);
-	draws[draw_count].opacity_serial = opaque ? xgpu_texture_lookup_serial() : 0;
+	draws[draw_count].camouflage = camouflage;
+	draws[draw_count].opacity_serial = opaque && camouflage == 0.f ? xgpu_texture_lookup_serial() : 0;
 	draws[draw_count].sun_detail = sun_detail_caster;
 	sun_detail_in_batch |= sun_detail_caster;
 	draws[draw_count].mesh = mesh - 1;
@@ -1485,7 +1493,7 @@ void modern_environment_dispose(void) {}
 int modern_environment_begin(const float f[16], float r, int s) { return 0; }
 int modern_environment_end(int c, const float v[16], const float p[16], const float rgb[3], int handoff) { return 0; }
 int modern_shadow_mesh_create(const struct modern_shadow_vertex *v, int nv, const unsigned short *i, int ni, int model) { return 0; }
-int modern_shadow_draw(int mesh, const float *m, int n, const void *a, const float uv[8], int views) { return 0; }
+int modern_shadow_draw(int mesh, const float *m, int n, const void *a, const float uv[8], int views, float camouflage) { return 0; }
 int modern_shadow_begin(int slot, const float p[3], float r, int soft) { return 0; }
 int modern_shadow_end(int view_receiver) { return 0; }
 void modern_shadow_clear_draws(void) {}
