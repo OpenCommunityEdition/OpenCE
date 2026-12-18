@@ -274,7 +274,7 @@ controller for player 1. With the default buttons of the profile:
 | Light, Gren. type | white, black |
 | Pause, Back | start, back |
 | Chat | D-pad Up: in a network game, brings up Android's keyboard for a text chat line |
-| Down, Left, Right | the rest of the D-pad, hidden until "D-pad buttons" in General turns them on |
+| Down, Left, Right | shown for assigned actions (e.g. Left switches grenades with Fishsticks). "D-pad buttons" in General shows all three |
 
 The names on the buttons follow the profile's "Button layout" (Settings >
 Gamepads): with "Swap triggers", the right trigger's button says "Grenade".
@@ -314,9 +314,9 @@ The buttons at the top of the screen:
     (off by default), a floating move stick (off by default: the stick goes
     where your thumb lands in the lower left of the screen), the opacity of
     the controls (5% to 100%), "Held buttons don't aim" (off by default: a finger
-    that swipes from a button only holds it), "D-pad buttons" (off by default:
-    Down, Left and Right around Chat, which is the D-pad's Up; a layout saved
-    by an older version keeps them only if you had moved, sized or copied one),
+    that swipes from a button only holds it), "D-pad buttons" (off by default,
+    unused directions stay hidden unless you moved, resized or copied one
+    in an older layout),
     "Hide or add buttons" (hide a button, add a copy of a
     button) and "Edit buttons size".
   - "Edit buttons layout": drag the controls, and the "Options" button

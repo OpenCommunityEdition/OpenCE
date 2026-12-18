@@ -188,6 +188,29 @@ public final class TouchLayoutTest {
         // Before version 5 every layout had the D-pad: untouched, it goes; placed by the player, it stays.
         TouchLayout old = TouchLayout.importConfiguration(shown.replace("version=5", "version=4")).layout;
         check(!old.dpadShown() && old.shown(TouchLayout.CHAT), "An older layout's untouched D-pad is hidden");
+        // Fishsticks binds grenade switching to Left. Saving while it is bound must not pin it on.
+        old.setDpadBound(14, true);
+        check(old.shown(TouchLayout.CHAT) && old.shown(14) && !old.shown(13) && !old.shown(15),
+              "Chat and the grenade switch must both survive migration");
+        TouchLayout saved = TouchLayout.importConfiguration(old.exportConfiguration(1f)).layout;
+        check(!saved.shown(14), "A binding from another profile must not travel with the layout");
+        saved.setDpadBound(14, true);
+        check(saved.shown(14), "Imported defaults must follow the active profile");
+        saved.setDpadShown(true);
+        saved.setDpadShown(false);
+        check(saved.shown(14) && !saved.dpadShown(), "Turning off extra directions must keep the switch");
+        saved.setShown(14, false);
+        saved = TouchLayout.importConfiguration(saved.exportConfiguration(1f)).layout;
+        saved.setDpadBound(14, true);
+        check(!saved.shown(14), "An explicitly hidden switch must stay hidden");
+        saved.resetDefaults();
+        check(saved.shown(14), "Reset must restore the bound switch");
+        saved.setDpadBound(14, false);
+        check(!saved.shown(14), "Switching profiles must hide unused directions again");
+        TouchLayout hidden = TouchLayout.importConfiguration(shown.replace("version=5", "version=4")
+            .replace("control.14.visible=true", "control.14.visible=false")).layout;
+        hidden.setDpadBound(14, true);
+        check(!hidden.shown(14), "Migration must preserve a hidden direction");
         layout.move(14, 300, 300);
         TouchLayout placed = TouchLayout.importConfiguration(
             layout.exportConfiguration(1f).replace("version=5", "version=4")).layout;

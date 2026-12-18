@@ -18,7 +18,7 @@ final class TouchLayout {
     /**
      * the kinds of control: a button of TouchControls's list, by index. CHAT
      * is the D-pad's Up, which opens the text chat; its Down, Left and Right
-     * are hidden until they are asked for (setDpadShown)
+     * follow the profile's actions unless the player chooses their visibility
      */
     static final int CHAT = 12;
     static final int DPAD_FIRST = 13;
@@ -62,13 +62,15 @@ final class TouchLayout {
         float x;
         float y;
         boolean shown;
+        boolean followsBinding;
         float size = 1f;
 
         Control(int type, float x, float y) {
             this.type = type;
             this.x = x;
             this.y = y;
-            this.shown = !isDpad(type);
+            followsBinding = isDpad(type);
+            shown = !followsBinding;
         }
     }
 
@@ -84,6 +86,8 @@ final class TouchLayout {
     }
 
     private final ArrayList<Control> controls = new ArrayList<>();
+    // The profile can change after loading the layout, or stay active across Reset.
+    private final boolean[] dpadBound = new boolean[BASE_COUNT];
     private float width = GRID_WIDTH;
     private float height = GRID_HEIGHT;
     /** the smallest radius a control is drawn and touched at, in logical units */
@@ -170,18 +174,25 @@ final class TouchLayout {
     }
 
     boolean shown(int control) {
-        return controls.get(control).shown;
+        Control button = controls.get(control);
+        return button.followsBinding ? dpadBound[button.type] : button.shown;
+    }
+
+    void setDpadBound(int type, boolean bound) {
+        dpadBound[type] = bound;
     }
 
     void setShown(int control, boolean shown) {
-        controls.get(control).shown = shown;
+        Control button = controls.get(control);
+        button.followsBinding = false;
+        button.shown = shown;
     }
 
     private static boolean isDpad(int type) {
         return type >= DPAD_FIRST && type <= DPAD_LAST;
     }
 
-    /** whether any of the D-pad's Down, Left and Right shows, a copy too */
+    /** whether the player asked for extra directions, including copies */
     boolean dpadShown() {
         for (Control control : controls) {
             if (isDpad(control.type) && control.shown)
@@ -190,11 +201,18 @@ final class TouchLayout {
         return false;
     }
 
-    /** shows the D-pad's Down, Left and Right, or hides them and their copies */
+    /** turning the group off restores bound actions and hides extra copies */
     void setDpadShown(boolean shown) {
         for (int i = 0; i < size(); i++) {
-            if (isDpad(type(i)) && (i < BASE_COUNT || !shown))
-                setShown(i, shown);
+            Control button = controls.get(i);
+            if (!isDpad(button.type))
+                continue;
+            if (shown && i < BASE_COUNT)
+                setShown(i, true);
+            else if (!shown && button.shown) {
+                button.shown = false;
+                button.followsBinding = i < BASE_COUNT;
+            }
         }
     }
 
@@ -235,9 +253,9 @@ final class TouchLayout {
         float offset = radius(source) * 2 + 12;
         Control added = new Control(type(source), x(source) + offset, y(source));
         added.size = sizeScale(source);
-        added.shown = true;
         controls.add(added);
         int index = size() - 1;
+        setShown(index, true);
         // where there is no room to the right, the copy goes to the left
         if (added.x > width - radius(index))
             added.x = x(source) - offset;
@@ -330,7 +348,10 @@ final class TouchLayout {
             values.setProperty(key + "type", Integer.toString(type(i)));
             values.setProperty(key + "x", Float.toString(savedX(i)));
             values.setProperty(key + "y", Float.toString(savedY(i)));
-            values.setProperty(key + "visible", Boolean.toString(shown(i)));
+            Control control = controls.get(i);
+            values.setProperty(key + "visible", Boolean.toString(control.shown));
+            if (control.followsBinding)
+                values.setProperty(key + "follow-binding", "true");
             values.setProperty(key + "size", Float.toString(sizeScale(i)));
         }
         StringWriter text = new StringWriter();
@@ -416,6 +437,8 @@ final class TouchLayout {
             throw new IllegalArgumentException("Invalid control in layout file");
         Control control = new Control(type, x, y);
         control.shown = Boolean.parseBoolean(shown);
+        control.followsBinding = version >= 5 && index < BASE_COUNT && isDpad(type) && !control.shown
+            && values.containsKey(key + "follow-binding") && readBoolean(values, key + "follow-binding");
         control.size = size;
         return control;
     }
