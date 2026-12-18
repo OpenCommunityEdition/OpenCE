@@ -11,11 +11,18 @@ import java.util.Properties;
  * size and whether it shows, with the settings that go with them, in the
  * overlay's logical units. Places are kept for the display the layout is
  * on and saved on a 960 x 540 grid, so a layout moves between displays of
- * other shapes. A layout file is Java properties text (version 3; 1 and 2
+ * other shapes. A layout file is Java properties text (version 5; 1 to 4
  * are still read).
  */
 final class TouchLayout {
-    /** the kinds of control: a button of TouchControls's list, by index */
+    /**
+     * the kinds of control: a button of TouchControls's list, by index. CHAT
+     * is the D-pad's Up, which opens the text chat; its Down, Left and Right
+     * are hidden until they are asked for (setDpadShown)
+     */
+    static final int CHAT = 12;
+    static final int DPAD_FIRST = 13;
+    static final int DPAD_LAST = 15;
     static final int LEFT = 16;
     static final int FIRE_LEFT = 17;
     static final int BASE_COUNT = 18;
@@ -37,7 +44,7 @@ final class TouchLayout {
     /** the saved grid */
     private static final float GRID_WIDTH = 960;
     private static final float GRID_HEIGHT = 540;
-    private static final int VERSION = 4;
+    private static final int VERSION = 5;
     private static final int MAX_FILE_LENGTH = 65536;
 
     /** each kind's default place on the grid, and its radius */
@@ -54,13 +61,14 @@ final class TouchLayout {
         final int type;
         float x;
         float y;
-        boolean shown = true;
+        boolean shown;
         float size = 1f;
 
         Control(int type, float x, float y) {
             this.type = type;
             this.x = x;
             this.y = y;
+            this.shown = !isDpad(type);
         }
     }
 
@@ -169,6 +177,42 @@ final class TouchLayout {
         controls.get(control).shown = shown;
     }
 
+    private static boolean isDpad(int type) {
+        return type >= DPAD_FIRST && type <= DPAD_LAST;
+    }
+
+    /** whether any of the D-pad's Down, Left and Right shows, a copy too */
+    boolean dpadShown() {
+        for (Control control : controls) {
+            if (isDpad(control.type) && control.shown)
+                return true;
+        }
+        return false;
+    }
+
+    /** shows the D-pad's Down, Left and Right, or hides them and their copies */
+    void setDpadShown(boolean shown) {
+        for (int i = 0; i < size(); i++) {
+            if (isDpad(type(i)) && (i < BASE_COUNT || !shown))
+                setShown(i, shown);
+        }
+    }
+
+    /**
+     * a layout saved while the D-pad showed by default (before version 5)
+     * hides it, unless the player placed, sized or copied one of its buttons
+     */
+    private void hideUntouchedDpad() {
+        for (int i = 0; i < size(); i++) {
+            if (!isDpad(type(i)))
+                continue;
+            if (i >= BASE_COUNT || sizeScale(i) != 1f || Math.abs(x(i) - DEFAULTS[i][0]) > 0.5f
+                    || Math.abs(y(i) - DEFAULTS[i][1]) > 0.5f)
+                return;
+        }
+        setDpadShown(false);
+    }
+
     void setOpacity(float opacity) {
         if (!validOpacity(opacity))
             throw new IllegalArgumentException("Opacity must be between 5% and 100%");
@@ -191,6 +235,7 @@ final class TouchLayout {
         float offset = radius(source) * 2 + 12;
         Control added = new Control(type(source), x(source) + offset, y(source));
         added.size = sizeScale(source);
+        added.shown = true;
         controls.add(added);
         int index = size() - 1;
         // where there is no room to the right, the copy goes to the left
@@ -338,6 +383,8 @@ final class TouchLayout {
             }
             for (int i = 0; i < count; i++)
                 layout.controls.add(readControl(values, i, version));
+            if (version < 5)
+                layout.hideUntouchedDpad();
             return new Configuration(layout, sensitivity);
         } catch (IOException | NullPointerException e) {
             throw new IllegalArgumentException("Incomplete layout file", e);

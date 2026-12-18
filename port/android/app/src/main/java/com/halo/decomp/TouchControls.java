@@ -137,7 +137,8 @@ public final class TouchControls extends View implements SensorEventListener, In
         new Kind(10, -1, 4, "Black", false),
         new Kind(6, -1, 12, "Start", false),
         new Kind(4, -1, 13, "Back", false),
-        new Kind(11, -1, 8, "Up", false),
+        // (the D-pad's Up, which opens the text chat: network_chat.c)
+        new Kind(11, -1, 8, "Chat", false),
         new Kind(12, -1, 9, "Down", false),
         new Kind(13, -1, 10, "Left", false),
         new Kind(14, -1, 11, "Right", false),
@@ -990,6 +991,16 @@ public final class TouchControls extends View implements SensorEventListener, In
         });
         panel.addView(buttonsStill);
 
+        Switch dpad = new Switch(getContext());
+        dpad.setText("D-pad buttons: Down, Left and Right (Chat is Up)");
+        dpad.setChecked(layout.dpadShown());
+        dpad.setOnCheckedChangeListener((view, enabled) -> {
+            layout.setDpadShown(enabled);
+            saveLayout();
+            invalidate();
+        });
+        panel.addView(dpad);
+
         TextView opacityLabel = text("");
         SeekBar opacity = new SeekBar(getContext());
         int steps = Math.round((TouchLayout.MAX_OPACITY - TouchLayout.MIN_OPACITY) * 20);
@@ -1147,7 +1158,7 @@ public final class TouchControls extends View implements SensorEventListener, In
     private void confirmReset(Runnable refresh) {
         new AlertDialog.Builder(getContext())
             .setTitle("Reset the buttons?")
-            .setMessage("This puts every button, Options too, back in its place and size, shows them all and removes the copies.")
+            .setMessage("This puts every button, Options too, back in its place and size, shows them all but the D-pad's and removes the copies.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Reset", (d, which) -> {
                 reset();
