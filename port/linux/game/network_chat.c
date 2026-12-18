@@ -4203,6 +4203,7 @@ static void chat_draw_lines(
 	real_argb_color text_color;
 	short index;
 	short skipped = 0;
+	short message_rows;
 	/* the point the lines are scaled about */
 	short anchor;
 
@@ -4309,6 +4310,7 @@ static void chat_draw_lines(
 		draw_string_set_draw_mode(font_index, NONE, 0 /* left */, 0, &text_color);
 		chat_history_update(left, right, line_height, rows);
 	}
+	message_rows = rows;
 	for (index = lobby ? chat_history.messages : 0; index < chat_line_count && rows > 0; index++)
 	{
 		struct chat_line const *line =
@@ -4349,7 +4351,13 @@ static void chat_draw_lines(
 			first = (short)MAX(0, layout.rows - rows);
 		}
 		else if (layout.rows > rows)
-			break;
+		{
+			/* (a full feed can leave less than one wrapped message on
+			touchscreens. Keep its name and first rows until the feed clears) */
+			if (!down || rows != message_rows)
+				break;
+			layout.rows = rows;
+		}
 		visible = (short)(layout.rows - first);
 		text_filter_suspend();
 		chat_draw_layout(font_index, &layout, first, left, right, down ? edge : (short)(edge - visible * line_height),
@@ -4361,27 +4369,41 @@ static void chat_draw_lines(
 	rasterizer_text_set_scale(1.0f, 0.0f, 0.0f);
 }
 
-/* with the touch controls, whose lines share the top left with the HUD's
-messages (the kills, the pickups, a race's laps: hud_messaging_update, drawn
-just before): the lines go under those drawn now, as many fewer as are above
-their place, so that they stay over the controls; all of them while a line is
-typed, as the controls hide then */
+/* the map places its own messages. Keep the chat above a low feed or
+below a high one, leaving room for the controls unless the player is typing */
 static void chat_clear_of_hud_messages(
-	short *edge,
+	rectangle2d *column,
 	short *rows,
 	short line_height,
 	boolean typing)
 {
-	short bottom = hud_messaging_port_bottom();
+	rectangle2d const *messages = hud_messaging_port_bounds();
+	long above, below, shift;
 
-	if (bottom == NONE || bottom <= *edge)
+	*rows = (short)MIN(*rows, MAX(0, (column->y1 - column->y0) / line_height));
+	if (!messages || messages->x0 >= column->x1 || messages->x1 <= column->x0 ||
+		messages->y1 <= column->y0 || messages->y0 >= column->y0 + *rows * line_height)
 		return;
+
+	above = (messages->y0 - column->y0) / line_height;
+	below = (column->y1 - messages->y1) / line_height;
+	if (above >= CHAT_LINES_SHOWN_ANDROID_LEAST || above >= below)
+	{
+		/* (if neither side fits even one row, keep the prompt in view) */
+		if (above > 0)
+			*rows = (short)above;
+		return;
+	}
+	if (below <= 0)
+		return;
+	shift = messages->y1 - column->y0;
 	if (!typing)
 	{
-		*rows = (short)MAX(*rows - (bottom - *edge + line_height - 1) / line_height,
+		*rows = (short)MAX(*rows - (shift + line_height - 1) / line_height,
 			CHAT_LINES_SHOWN_ANDROID_LEAST);
 	}
-	*edge = bottom;
+	*rows = (short)MIN(*rows, below);
+	column->y0 = messages->y1;
 }
 
 void network_chat_draw(
@@ -4446,10 +4468,17 @@ void network_chat_draw(
 		edge = (short)(window.y0 + CHAT_TOP_UNITS * hud_globals_get_scale(local_player_count() > 1));
 		right = (short)(window.x1 - line_height);
 		rows = CHAT_LINES_SHOWN_ANDROID;
-		chat_clear_of_hud_messages(&edge, &rows, line_height, typing);
 	}
 	right = (short)MIN(right, window.x1);
 	edge = chat_edge_clear_of_letterbox(edge, touch, view_height);
+	if (touch)
+	{
+		rectangle2d column;
+
+		set_rectangle2d(&column, left, edge, right, chat_edge_clear_of_letterbox(window.y1, FALSE, view_height));
+		chat_clear_of_hud_messages(&column, &rows, line_height, typing);
+		edge = column.y0;
+	}
 	chat_draw_lines(font_index, window, view_height, local_player_index, typing, FALSE, touch, left, right, edge, rows, scale,
 		line_height);
 }

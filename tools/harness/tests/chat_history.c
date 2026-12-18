@@ -96,6 +96,11 @@ static void record(short y, wchar_t letter)
 	page[y/10] = (char)letter;
 }
 
+static rectangle2d messages = { 0, 0, 16, 20 };
+static rectangle2d const *hud_messaging_port_bounds(void)
+{
+	return &messages;
+}
 #include "under_test.inc"
 
 static void show(boolean lobby, boolean typing, char const *expected)
@@ -118,6 +123,22 @@ int main(int argc, char **argv)
 {
 	char const *case_name = argv[1];
 
+	CASE("touch-wrapped")
+	{
+		rectangle2d window = { 0, 0, 16, 40 };
+		short rows = CHAT_LINES_SHOWN_ANDROID;
+		rectangle2d column = window;
+
+		say("ABC");
+		strcpy(page, "....");
+		chat_clear_of_hud_messages(&column, &rows, 10, FALSE);
+		chat_draw_lines(0, window, 40, NONE, FALSE, FALSE, TRUE, 0, 16, column.y0, rows, 1.0f, 10);
+		CHECK(!strcmp(page, "..AB"), "newest message lost: %s", page);
+		strcpy(page, "....");
+		chat_draw_lines(0, window, 40, NONE, TRUE, FALSE, TRUE, 0, 16, column.y0, rows, 1.0f, 10);
+		CHECK(!strcmp(page, ".._A"), "typing hid the newest message: %s", page);
+		return 0;
+	}
 	say("A"); say("B"); say("C"); say("D");
 	now = 20000;
 	CASE("follow")

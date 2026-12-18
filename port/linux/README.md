@@ -1166,8 +1166,10 @@ Custom Edition does. A line to the
 team says "(team)" after the name, one to the vehicle "(vehicle)". The
 lines go after ten seconds; while you type, the last six rows show. Where
 the touch controls are (Android, and a browser whose touch controls you
-use), the lines go at the top left, the newest highest, under the HUD's
-messages (the kill feed, pickups, a race's laps) while any show. In split screen,
+use), the lines go at the top left, the newest highest. They move under
+the kill feed, pickups and lap count when these share the corner. If space
+is tight, the newest message shows its first rows until the feed clears.
+In split screen,
 each player's view shows the lines that player hears, and the first player
 types. No line shows, and none can be typed, in a menu, in a cinematic or
 while the HUD is hidden; opening a menu ends the line being typed. In

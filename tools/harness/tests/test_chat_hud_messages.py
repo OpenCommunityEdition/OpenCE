@@ -9,12 +9,12 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, function, mutated, read, run  # noqa: E402
 
-CASES = ["no-messages", "under-them", "never-none", "typing"]
+CASES = ["no-messages", "under-them", "never-none", "typing", "custom-hud"]
 NEGATIVE_CONTROLS = {
-    "over-the-messages": (("*edge = bottom;", ""), "under-them"),
-    "moved-up": ((" || bottom <= *edge", ""), "no-messages"),
+    "over-the-messages": (("column->y0 = messages->y1;", ""), "under-them"),
+    "moved-up": (("messages->y1 <= column->y0 || ", ""), "no-messages"),
     "rows-kept": (("if (!typing)", "if (FALSE)"), "under-them"),
-    "no-row-left": (("CHAT_LINES_SHOWN_ANDROID_LEAST", "0"), "never-none"),
+    "no-row-left": (("CHAT_LINES_SHOWN_ANDROID_LEAST);", "0);"), "never-none"),
     "rows-lost-typing": (("if (!typing)", "if (TRUE)"), "typing"),
 }
 
@@ -44,12 +44,12 @@ def test_negative_control(control):
 
 def test_the_messages_are_drawn_first_and_noted():
     draw = function(read("port/linux/game/network_chat.c"), "network_chat_draw")
-    assert draw.index("if (touch)") < draw.index("chat_clear_of_hud_messages(&edge, &rows, line_height, typing);")
+    assert draw.index("if (touch)") < draw.index("chat_clear_of_hud_messages(&column, &rows, line_height, typing);")
     hud = read("source/interface/hud.c")
     assert hud.index("hud_messaging_update(render.local_player_index);") < \
         hud.index("network_chat_draw(render.local_player_index);")
     # forgotten at the start of every view's drawing, so that no line gone, nor another view's, moves the chat
     update = function(read("source/interface/hud_messaging.c"), "hud_messaging_update")
-    assert update.index("hud_messaging_bottom = NONE;") < update.index("cinematic_in_progress()")
-    assert "hud_messaging_bottom = (short)(line_cursor.y0 + line_height);" in update
-    assert "hud_messaging_bottom = MAX(hud_messaging_bottom, message_bounds.y1);" in update
+    assert update.index("hud_messaging_bounds.y0 = hud_messaging_bounds.y1 = 0;") < update.index("cinematic_in_progress()")
+    assert "hud_messaging_bounds.y1 = (short)(line_cursor.y0 + line_height);" in update
+    assert "hud_messaging_bounds.y1 = MAX(hud_messaging_bounds.y1, message_bounds.y1);" in update
