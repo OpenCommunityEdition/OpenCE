@@ -199,6 +199,8 @@ enum
 	/* with the touch controls: the rows shown at once there, the one being
 	typed among them (a fifth would reach the tops of their Up and Fire) */
 	CHAT_LINES_SHOWN_ANDROID = 4,
+	/* ... and the fewest, where the HUD's messages take the rest's place */
+	CHAT_LINES_SHOWN_ANDROID_LEAST = 2,
 	/* a key's Ctrl (struct key_stroke's modifier_flags: menu_functions.c's) */
 	CHAT_KEY_MODIFIER_CONTROL_BIT = 1,
 	/* the host: its chat settings sent again this often (to a machine that
@@ -4359,6 +4361,29 @@ static void chat_draw_lines(
 	rasterizer_text_set_scale(1.0f, 0.0f, 0.0f);
 }
 
+/* with the touch controls, whose lines share the top left with the HUD's
+messages (the kills, the pickups, a race's laps: hud_messaging_update, drawn
+just before): the lines go under those drawn now, as many fewer as are above
+their place, so that they stay over the controls; all of them while a line is
+typed, as the controls hide then */
+static void chat_clear_of_hud_messages(
+	short *edge,
+	short *rows,
+	short line_height,
+	boolean typing)
+{
+	short bottom = hud_messaging_port_bottom();
+
+	if (bottom == NONE || bottom <= *edge)
+		return;
+	if (!typing)
+	{
+		*rows = (short)MAX(*rows - (bottom - *edge + line_height - 1) / line_height,
+			CHAT_LINES_SHOWN_ANDROID_LEAST);
+	}
+	*edge = bottom;
+}
+
 void network_chat_draw(
 	short local_player_index)
 {
@@ -4421,6 +4446,7 @@ void network_chat_draw(
 		edge = (short)(window.y0 + CHAT_TOP_UNITS * hud_globals_get_scale(local_player_count() > 1));
 		right = (short)(window.x1 - line_height);
 		rows = CHAT_LINES_SHOWN_ANDROID;
+		chat_clear_of_hud_messages(&edge, &rows, line_height, typing);
 	}
 	right = (short)MIN(right, window.x1);
 	edge = chat_edge_clear_of_letterbox(edge, touch, view_height);

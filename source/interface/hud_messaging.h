@@ -44,6 +44,10 @@ void hud_messaging_port_timer_set(
 	struct hud_timer_state const *state);
 short hud_messaging_port_message_count(
 	void);
+/* port: the text chat's place (port/linux/game/network_chat.c): the bottom of
+the lines hud_messaging_update last drew, in the view's units, NONE for none */
+short hud_messaging_port_bottom(
+	void);
 
 void scripted_hud_set_state_message(
 	short message_index);

@@ -505,6 +505,8 @@ static char button_mappings[_icon_custom_1 - _icon_action] =
 long time_code_time = NONE;
 long time_code_stop_time = NONE;
 static long split_screen_hud_message_offset = 17;
+/* port: the bottom of the lines last drawn (hud_messaging_port_bottom) */
+static short hud_messaging_bottom = NONE;
 
 /* ---------- public code */
 
@@ -1389,9 +1391,18 @@ static long compare_messages(
 	return difference;
 }
 
+/* port: the text chat goes under these lines where it shares their corner
+(port/linux/game/network_chat.c) */
+short hud_messaging_port_bottom(
+	void)
+{
+	return hud_messaging_bottom;
+}
+
 void hud_messaging_update(
 	short local_player_index)
 {
+	hud_messaging_bottom = NONE; /* port: nothing drawn yet in this view */
 	if (!cinematic_in_progress() &&
 		local_player_index != NONE &&
 		game_engine_hud_draw_messages(local_player_get_player_index(local_player_index)))
@@ -1838,6 +1849,7 @@ void hud_messaging_update(
 			draw_string_set_indents(0, 0);
 			line_height = first_line_height;
 			line_top = line_cursor.y1;
+			hud_messaging_bottom = (short)(line_cursor.y0 + line_height); /* port */
 		}
 
 		if (!objective_active && !help_active &&
@@ -1895,6 +1907,7 @@ void hud_messaging_update(
 				render.camera.viewport_bounds.x0;
 			message_bounds.y0 = line_top;
 			message_bounds.y1 = line_top + line_height;
+			hud_messaging_bottom = MAX(hud_messaging_bottom, message_bounds.y1); /* port */
 			line_top = (short)(hud_msg_def->spacing * line_height + line_top);
 			draw_string_set_draw_mode(
 				font_index,
