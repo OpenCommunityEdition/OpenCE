@@ -5,7 +5,7 @@
 
 #ifndef HALO_GLES
 int modern_shadows_viewmodel(int hands, long *model_index, long *owner,
-	real_matrix4x3 *nodes)
+	real_matrix4x3 *nodes, float *camouflage)
 {
 	struct first_person_weapon *first;
 	struct weapon_definition const *definition;
@@ -27,6 +27,9 @@ int modern_shadows_viewmodel(int hands, long *model_index, long *owner,
 	/* A map can omit either model. Its hidden world counterpart must still
 	   stay out of the other viewmodel's shadow map. */
 	*owner = hands ? unit_index : first->weapon_index;
+	/* Both poses use the player's effect even when the world weapon overrides it. */
+	*camouflage = unit_get(unit_index)->unit.active_camouflage;
+	if (*camouflage >= 1.f) return 0;
 	if (hands)
 	{
 		struct tag_block const *interfaces = &scenario_get_game_globals()->first_person_interface;

@@ -672,7 +672,7 @@ static int world_casters_clipped(struct structure_bsp const *bsp, real_point3d c
 				if (distance > radius * radius) continue;
 			}
 			if (clipping_spot && !spot_box_visible(parts[part].minimum,parts[part].maximum)) continue;
-			if (!modern_shadow_draw(parts[part].mesh, identity, 1, alpha, uv, MODERN_SHADOW_BOTH)) return 0;
+			if (!modern_shadow_draw(parts[part].mesh, identity, 1, alpha, uv, MODERN_SHADOW_BOTH, 0.f)) return 0;
 			if (sun_clip)
 			{
 				int tile;
@@ -704,7 +704,7 @@ static int world_casters(struct structure_bsp const *bsp, real_point3d const *or
 /* Both model sources share conversion, skinning and material evaluation. */
 static int model_caster(struct model const *model, real_matrix4x3 const *nodes,
 	byte const *permutations, short forced_permutation, real const *values, int views, long flashlight_object,
-	unsigned long team_flags)
+	unsigned long team_flags, real camouflage)
 {
 	short level = 4, rules = _model_detail_rules_outside;
 	float matrices[64 * 16];
@@ -748,10 +748,37 @@ static int model_caster(struct model const *model, real_matrix4x3 const *nodes,
 			if (!type) continue;
 			if (type < 0) return 0;
 			part = mesh_get(&p->vertex_buffer, &p->triangle_buffer, &p->triangle_buffer, NULL, 0, model->nodes.count);
-			if (part == NONE || !modern_shadow_draw(parts[part].mesh, matrices, model->nodes.count, alpha, uv, views)) return 0;
+			if (part == NONE || !modern_shadow_draw(parts[part].mesh, matrices, model->nodes.count, alpha, uv, views, camouflage)) return 0;
 		}
 	}
 	return 1;
+}
+
+/* Follow the model effect up through held gear, stopping where the visible
+   model overrides it. The individual projection already fades its root in
+   render_object_shadow_port_setup. */
+static real caster_camouflage(long index, struct object_datum const *object, long projected_root)
+{
+	int depth;
+	for (depth = 0; object && index != projected_root && depth < MAXIMUM_OBJECTS_PER_MAP; depth++)
+	{
+		if (object->object.parent_object_index == NONE && !TEST_FLAG(_object_mask_unit, object->object.type))
+			break;
+		if (!TEST_FLAG(object->object.flags, _object_invisible_bit))
+		{
+			if (TEST_FLAG(object_definition_get(object->definition_index)->object.flags,
+				_object_transparency_self_occludes_bit)) return 0.f;
+			if (TEST_FLAG(_object_mask_unit, object->object.type))
+			{
+				real amount = unit_get(index)->unit.active_camouflage;
+				if (amount > 0.f) return amount;
+			}
+		}
+		index = object->object.parent_object_index;
+		if (index == NONE) break;
+		object = object_try_and_get(index);
+	}
+	return 0.f;
 }
 
 static int viewmodel_casters(long owners[2], long excluded_caster, long unshadowed_owner, long emitter)
@@ -761,10 +788,10 @@ static int viewmodel_casters(long owners[2], long excluded_caster, long unshadow
 	for (hands = 0; hands < 2; hands++)
 	{
 		real_matrix4x3 nodes[64];
-		real values[NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS];
+		real values[NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS], camouflage;
 		long model_index, owner;
 		unsigned long team_flags = 0;
-		int result = modern_shadows_viewmodel(hands, &model_index, &owner, nodes);
+		int result = modern_shadows_viewmodel(hands, &model_index, &owner, nodes, &camouflage);
 		if (result < 0) return 0;
 		owners[hands] = owner;
 		if (!result || owner == excluded_caster || owner == emitter || unshadowed_object(unshadowed_owner, owner)) continue;
@@ -775,24 +802,26 @@ static int viewmodel_casters(long owners[2], long excluded_caster, long unshadow
 
 			team_flags = model_flag_team_flags(object->definition_index, &object->object);
 		}
-		if (!model_caster(model_definition_get(model_index), nodes, NULL, 0, values, MODERN_SHADOW_VIEW, NONE, team_flags)) return 0;
+		if (!model_caster(model_definition_get(model_index), nodes, NULL, 0, values, MODERN_SHADOW_VIEW, NONE, team_flags, camouflage)) return 0;
 	}
 	return 1;
 }
 
-static int object_model_caster(long object_index, struct object_datum *object, int views, long flashlight_object)
+static int object_model_caster(long object_index, struct object_datum *object, int views, long flashlight_object, long projected_root)
 {
 	struct object_definition const *definition = object_definition_get(object->definition_index);
 	struct model const *model;
-	real values[NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS];
+	real values[NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS], camouflage;
 
 	if (definition->object.model.index == NONE) return 1;
+	camouflage = caster_camouflage(object_index, object, projected_root);
+	if (camouflage >= 1.f) return 1;
 	model = model_definition_get(definition->object.model.index);
 	if (model->nodes.count < 0 || (unsigned long)model->nodes.count > object->object.node_matrices.size / sizeof(real_matrix4x3)) return 0;
 	object_function_values_for_render(object_index, values);
 	return model_caster(model, object_get_node_matrices(object_index), object->object.region_permutations,
 		object->object.forced_shader_permutation_index, values, views, flashlight_object,
-		model_flag_team_flags(object->definition_index, &object->object));
+		model_flag_team_flags(object->definition_index, &object->object), camouflage);
 }
 
 static int object_casters(real_point3d const *origin, real radius, long const owners[2], long unshadowed_owner, long excluded_caster, long emitter)
@@ -815,7 +844,7 @@ static int object_casters(real_point3d const *origin, real radius, long const ow
 		/* the local biped and held weapon cast onto the world but their hidden geometry
 		must not project onto the first-person model */
 		views = iterator.index == owners[0] || iterator.index == owners[1] ? MODERN_SHADOW_WORLD : MODERN_SHADOW_BOTH;
-		if (!object_model_caster(iterator.index, object, views, clipping_spot ? iterator.index : NONE)) return 0;
+		if (!object_model_caster(iterator.index, object, views, clipping_spot ? iterator.index : NONE, NONE)) return 0;
 	}
 	return 1;
 }
@@ -916,18 +945,18 @@ static void select_lights(void)
 
 /* Environmental maps reuse the validated caster conversion, never local-light
    slots. Traversal is bounded even for malformed attachment chains. */
-static int environmental_casters(long object_index, int *remaining)
+static int environmental_casters(long object_index, int *remaining, long projected_root)
 {
     struct object_datum *object;
     long child;
     if (*remaining <= 0 || !(object = object_try_and_get(object_index))) return 0;
     (*remaining)--;
     if (!(object->object.flags & FLAG(_object_invisible_bit)) &&
-        !object_model_caster(object_index, object, MODERN_SHADOW_WORLD, NONE)) return 0;
+        !object_model_caster(object_index, object, MODERN_SHADOW_WORLD, NONE, projected_root)) return 0;
     child = object->object.first_child_object_index;
     while (child != NONE)
     {
-        if (!environmental_casters(child, remaining)) return 0;
+        if (!environmental_casters(child, remaining, projected_root)) return 0;
         child = object_get(child)->object.next_object_index;
     }
     return 1;
@@ -1041,7 +1070,7 @@ static void environment_model_family(const struct rasterizer_model_begin_paramet
     previous_radius = radius;
     memcpy(previous_frames, frames, sizeof(frames));
     if (modern_environment_model_begin(frames, radius, map_soft_filter))
-        modern_environment_model_end(environmental_casters(root, &remaining), mask);
+        modern_environment_model_end(environmental_casters(root, &remaining, NONE), mask);
     return;
 unavailable:
     previous = NONE;
@@ -1064,12 +1093,13 @@ int modern_shadows_environment(long object, const real_matrix4x3 *frame, const f
     int remaining = 128, complete, handoff, mode = setting();
     if (!mode || !cached_bsp || global_window_parameters.rasterizer_target != 0 /* primary, as in the stock shadow pass */ ||
         !rasterizer_debug_options.draw_environment_shadows || !(radius > 0.001f && radius < REAL_MAX)) return 0;
+    if (color[0] == 1.f && color[1] == 1.f && color[2] == 1.f) return 1;
     matrix_to_gl(frame, basis);
     handoff = sun_owns(object);
     if (handoff && modern_environment_sun_interior(basis,radius)) return 1;
     matrix_to_gl(&global_window_parameters.frustum.view_to_world, camera);
     if (!modern_environment_begin(basis, radius, map_soft_filter)) return 0;
-    complete = environmental_casters(object, &remaining);
+    complete = environmental_casters(object, &remaining, object);
     return modern_environment_end(complete, camera, (float const *)global_window_parameters.frustum.projection_matrix, color, handoff);
 }
 

@@ -273,10 +273,6 @@ static int environment_resources_for(int projector)
         "vec3 q=transpose(mat3(frame))*(p-frame[3].xyz)/radius;\n"
         "gl_Position=radius<0.0?frame*vec4(p,1):vec4(q.xy,0.5-0.5*q.z,1);\n"
         "texcoord=vec2(dot(vec4(uv,0,1),uv_transform[0]),dot(vec4(uv,0,1),uv_transform[1]));}\n";
-    static const char caster_fragment[] =
-        "#version 330 core\n"
-        "in vec2 texcoord; uniform sampler2D alpha_map; uniform int alpha_test;\n"
-        "void main(){if(alpha_test!=0 && texture(alpha_map,texcoord).a<=127.0/255.0) discard;}\n";
     /* Rasterize the exit faces of the swept caster bounds. A visible receiver
        must lie between the camera and an exit face. This also holds when the
        camera is inside the volume, and each pixel is covered at most once. */
@@ -345,7 +341,7 @@ static int environment_resources_for(int projector)
     if ((!projector && environment.failed_size) || !create_resources()) return 0;
     if (!environment.caster)
     {
-        environment.caster = environment_program(caster_vertex, caster_fragment);
+        environment.caster = environment_program(caster_vertex, shadow_caster_fragment);
         if (environment.caster)
         {
             environment.caster_frame = glGetUniformLocation(environment.caster, "frame");
@@ -353,7 +349,7 @@ static int environment_resources_for(int projector)
             environment.caster_alpha_map = glGetUniformLocation(environment.caster, "alpha_map");
             environment.caster_bones = glGetUniformLocation(environment.caster, "bones");
             environment.caster_uv = glGetUniformLocation(environment.caster, "uv_transform");
-            environment.caster_alpha = glGetUniformLocation(environment.caster, "alpha_test");
+            environment.caster_alpha = glGetUniformLocation(environment.caster, "coverage");
             environment.opaque_caster = environment_program(caster_vertex, "#version 330 core\nvoid main(){}");
             if (environment.opaque_caster)
             {
@@ -383,8 +379,8 @@ static int environment_resources_for(int projector)
         /* The sign records sky ownership. Both signs block model receivers. */
         static const char sun_fragment[] =
             "#version 330 core\n"
-            "in vec2 texcoord; uniform sampler2D alpha_map; uniform int alpha_test, eligible; out float visibility;\n"
-            "void main(){if(alpha_test!=0 && texture(alpha_map,texcoord).a<=127.0/255.0) discard;"
+            "in vec2 texcoord; uniform sampler2D alpha_map; uniform vec2 coverage; uniform int eligible; out float visibility;\n"
+            "void main(){if(coverage.x!=0.0 && texture(alpha_map,texcoord).a<=127.0/255.0) discard;"
             "visibility=eligible!=0?gl_FragCoord.z:-gl_FragCoord.z;}\n";
         sun.static_caster = environment_program(caster_vertex,sun_fragment);
         if (!sun.static_caster) return 0;
@@ -698,7 +694,7 @@ static int environment_draw_depth(GLuint target)
     {
         frame=glGetUniformLocation(p,"frame"); radius=glGetUniformLocation(p,"radius");
         alpha_map=glGetUniformLocation(p,"alpha_map"); bones=glGetUniformLocation(p,"bones");
-        uv=glGetUniformLocation(p,"uv_transform"); alpha=glGetUniformLocation(p,"alpha_test");
+        uv=glGetUniformLocation(p,"uv_transform"); alpha=glGetUniformLocation(p,"coverage");
         eligible=glGetUniformLocation(p,"eligible");
     }
     int previous = -1;
@@ -1320,7 +1316,8 @@ static unsigned int sun_unchanged_object_tiles(void)
         int detail = draws[i].sun_detail;
         int tiles = POSED_FAR | ((detail & 4) ? 0 : POSED_WIDE) | ((detail & 3) << 1) |
             ((detail & 8) ? POSED_CONTACT : 0);
-        int opaque = !draws[i].alpha || (draws[i].opacity_serial && draws[i].opacity_serial == serial);
+        int opaque = draws[i].camouflage == 0.f &&
+            (!draws[i].alpha || (draws[i].opacity_serial && draws[i].opacity_serial == serial));
         size_t bytes = draws[i].nodes * 16 * sizeof(float);
         /* A GL name cannot establish that a cutout's texels are unchanged. */
         if (i >= last_count || !opaque || !pose->opaque || pose->mesh != draws[i].mesh ||

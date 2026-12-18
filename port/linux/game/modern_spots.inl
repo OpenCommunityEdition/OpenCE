@@ -604,7 +604,7 @@ static void prepare_spots(int filter)
             for (int j=0;ok && j<count;j++)
             {
                 int remaining=128;
-                ok=environmental_casters(families[j],&remaining);
+                ok=environmental_casters(families[j],&remaining,NONE);
             }
             if (ok && s->emitting_area>0.f) modern_spot_fit_objects(crop);
             if (modern_spot_end(ok)) modern_spot_publish(i,frame,s->origin.n,s->emitting_area,s->color,crop,filter);
