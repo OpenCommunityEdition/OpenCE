@@ -14,7 +14,8 @@ def generated(fault=None):
     chat = read("port/linux/game/network_chat.c")
     config = enum_with(read("port/linux/game/network_chat.h"), "_chat_channel_everyone,") + "\n"
     config += enum_with(chat, "_chat_color_red,") + "\n"
-    for name in ("CHAT_MAXIMUM_LINES", "CHAT_LINE_ROWS", "CHAT_NAME_SIZE", "CHAT_TEXT_SIZE", "CHAT_LOBBY_LEFT",
+    for name in ("CHAT_LINES_SHOWN_ANDROID", "CHAT_LINES_SHOWN_ANDROID_LEAST",
+                 "CHAT_MAXIMUM_LINES", "CHAT_LINE_ROWS", "CHAT_NAME_SIZE", "CHAT_TEXT_SIZE", "CHAT_LOBBY_LEFT",
                  "CHAT_LOBBY_TOP", "CHAT_LOBBY_BOTTOM", "CHAT_SCREEN_HEIGHT", "CHAT_CARET_MILLISECONDS", "CHAT_LINE_MILLISECONDS",
                  "CHAT_FADE_MILLISECONDS", "CHAT_LINES_SHOWN_SCREEN", "CHAT_LOBBY_ROW_HEIGHT", "CHAT_SCREEN_BOTTOM"):
         config += f"#define {name} {constant(chat, name)}\n"
@@ -35,12 +36,12 @@ def generated(fault=None):
     for name in ("chat_new_line", "chat_history_scroll", "network_chat_lobby_scroll", "chat_line_alpha",
                  "chat_wrap_row", "chat_line_layout", "chat_draw_layout", "chat_utf8_character", "chat_line_text", "chat_line_name",
                  "chat_message_layout", "chat_history_position", "chat_history_update", "chat_history_draw_scrollbar",
-                 "chat_draw_lines"):
+                 "chat_clear_of_hud_messages", "chat_draw_lines"):
         code += function(chat, name) + "\n"
     return (("config.inc", config), ("under_test.inc", mutated(code, *fault) if fault else code))
 
 
-@pytest.mark.parametrize("case", ["follow", "wrapped", "oldest", "wheel", "nested", "roster", "browser"])
+@pytest.mark.parametrize("case", ["touch-wrapped", "follow", "wrapped", "oldest", "wheel", "nested", "roster", "browser"])
 def test_history(case):
     status, output = run(build("chat_history", generated()), case)
     assert status == 0, output

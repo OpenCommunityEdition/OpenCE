@@ -62,7 +62,7 @@ public final class TouchLayoutTest {
         check(wide.add(4) == 4 && wide.shown(4), "Add must restore a hidden button first");
         wide.setShown(TouchLayout.LEFT, false);
         check(wide.add(TouchLayout.LEFT) == TouchLayout.LEFT, "Hidden move stick must be restorable");
-        reject(exported.replace("version=4", "version=9"));
+        reject(exported.replace("version=5", "version=9"));
         reject(exported.replace("control.18.type=4", "control.18.type=16"));
         reject(exported.replace("control.18.x=240.0", "control.18.x=NaN"));
         reject(exported.replace("count=19", "count=10000"));
@@ -86,7 +86,7 @@ public final class TouchLayoutTest {
         reject(sizedText.replace("control.18.size=1.6", "control.18.size=3.0"));
         reject(sizedText.replace("rumble=false", "rumble=invalid"));
         reject(sizedText.replace("gyroscope=true", "gyroscope=invalid"));
-        String legacy = sizedText.replace("version=4", "version=1").replaceAll("(?m)^.*\\.size=.*\\R", "")
+        String legacy = sizedText.replace("version=5", "version=1").replaceAll("(?m)^.*\\.size=.*\\R", "")
             .replaceAll("(?m)^(rumble|gyroscope|opacity|floating-stick|buttons-aim|options\\.x|options\\.y)=.*\\R", "");
         TouchLayout.Configuration old = TouchLayout.importConfiguration(legacy);
         check(old.layout.sizeScale(copy) == 1 && old.layout.rumbleEnabled && !old.layout.gyroscopeEnabled,
@@ -105,7 +105,7 @@ public final class TouchLayoutTest {
               "The floating stick must survive export/import");
         sized.layout.floatingStick = false;
         reject(translucent.replace("floating-stick=false", "floating-stick=maybe"));
-        String version2 = translucent.replace("version=4", "version=2").replaceAll("(?m)^(opacity|floating-stick|buttons-aim)=.*\\R", "");
+        String version2 = translucent.replace("version=5", "version=2").replaceAll("(?m)^(opacity|floating-stick|buttons-aim)=.*\\R", "");
         check(TouchLayout.importConfiguration(version2).layout.opacity == 1f
               && !TouchLayout.importConfiguration(version2).layout.floatingStick,
               "Version 2 layouts load fully opaque, with the stick in its place");
@@ -136,7 +136,7 @@ public final class TouchLayoutTest {
         reject(movedOptions.replaceAll("(?m)^options\\.x=.*", "options.x=5000"));
         sized.layout.resetDefaults();
         check(!sized.layout.optionsMoved(), "Reset puts Options back in its place");
-        String version3 = buttonsStill.replace("version=4", "version=3").replaceAll("(?m)^buttons-aim=.*\\R", "");
+        String version3 = buttonsStill.replace("version=5", "version=3").replaceAll("(?m)^buttons-aim=.*\\R", "");
         check(TouchLayout.importConfiguration(version3).layout.buttonsAim, "Version 3 layouts' held buttons aim");
         try {
             sized.layout.setOpacity(1.5f);
@@ -162,6 +162,7 @@ public final class TouchLayoutTest {
                       "At the capped minimum radius the D-pad's buttons stay apart");
             }
         }
+        dpadChecks();
         fingers.setMinimumRadius(Float.NaN);
         check(fingers.radius(12) == 25, "An invalid minimum radius is none");
         wide.resetDefaults();
@@ -172,6 +173,54 @@ public final class TouchLayoutTest {
         while (wide.duplicate(4) >= 0) {}
         check(wide.size() == TouchLayout.MAX_CONTROLS, "Duplicate count must be bounded");
         System.out.println("Touch layout, visibility, duplication and import/export checks passed");
+    }
+
+    /** the D-pad's Down, Left and Right are an option, off by default; Chat (its Up) always shows */
+    private static void dpadChecks() {
+        TouchLayout layout = new TouchLayout();
+        for (int i = 0; i < layout.size(); i++)
+            check(layout.shown(i) == (i < 13 || i > 15), "Only the D-pad is hidden by default: control " + i);
+        check(layout.shown(TouchLayout.CHAT) && !layout.dpadShown(), "Only Chat of the D-pad shows by default");
+        layout.setDpadShown(true);
+        check(layout.shown(13) && layout.shown(14) && layout.shown(15), "The option shows the D-pad");
+        String shown = layout.exportConfiguration(1f);
+        check(TouchLayout.importConfiguration(shown).layout.dpadShown(), "The D-pad turned on must survive a reload");
+        // Before version 5 every layout had the D-pad: untouched, it goes; placed by the player, it stays.
+        TouchLayout old = TouchLayout.importConfiguration(shown.replace("version=5", "version=4")).layout;
+        check(!old.dpadShown() && old.shown(TouchLayout.CHAT), "An older layout's untouched D-pad is hidden");
+        // Fishsticks binds grenade switching to Left. Saving while it is bound must not pin it on.
+        old.setDpadBound(14, true);
+        check(old.shown(TouchLayout.CHAT) && old.shown(14) && !old.shown(13) && !old.shown(15),
+              "Chat and the grenade switch must both survive migration");
+        TouchLayout saved = TouchLayout.importConfiguration(old.exportConfiguration(1f)).layout;
+        check(!saved.shown(14), "A binding from another profile must not travel with the layout");
+        saved.setDpadBound(14, true);
+        check(saved.shown(14), "Imported defaults must follow the active profile");
+        saved.setDpadShown(true);
+        saved.setDpadShown(false);
+        check(saved.shown(14) && !saved.dpadShown(), "Turning off extra directions must keep the switch");
+        saved.setShown(14, false);
+        saved = TouchLayout.importConfiguration(saved.exportConfiguration(1f)).layout;
+        saved.setDpadBound(14, true);
+        check(!saved.shown(14), "An explicitly hidden switch must stay hidden");
+        saved.resetDefaults();
+        check(saved.shown(14), "Reset must restore the bound switch");
+        saved.setDpadBound(14, false);
+        check(!saved.shown(14), "Switching profiles must hide unused directions again");
+        TouchLayout hidden = TouchLayout.importConfiguration(shown.replace("version=5", "version=4")
+            .replace("control.14.visible=true", "control.14.visible=false")).layout;
+        hidden.setDpadBound(14, true);
+        check(!hidden.shown(14), "Migration must preserve a hidden direction");
+        layout.move(14, 300, 300);
+        TouchLayout placed = TouchLayout.importConfiguration(
+            layout.exportConfiguration(1f).replace("version=5", "version=4")).layout;
+        check(placed.shown(13) && placed.shown(14) && placed.shown(15), "A D-pad the player placed stays");
+        int copy = layout.duplicate(13);
+        layout.setDpadShown(false);
+        check(!layout.shown(copy) && !layout.dpadShown(), "The option hides the copies too");
+        check(layout.duplicate(13) >= 0 && layout.dpadShown(), "A copy of a hidden button shows");
+        layout.resetDefaults();
+        check(!layout.dpadShown(), "Reset hides the D-pad");
     }
 
     private static void reject(String text) {

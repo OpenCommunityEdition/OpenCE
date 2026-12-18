@@ -238,7 +238,7 @@ Bluetooth or USB keyboard types into the names in the same way, with or
 without Android's keyboard (`port/linux/src/sdl_platform.c`, "the system's
 on-screen keyboard").
 
-In a network game, the touch controls' D-pad Up brings up Android's keyboard
+In a network game, the touch controls' Chat button brings up Android's keyboard
 to type a text chat line to all the players: Enter sends the line, and back
 (or a tap on the game above the keyboard) cancels it. The touch controls
 hide while it is up. As for a name, the line is typed as a visible password
@@ -273,7 +273,8 @@ controller for player 1. With the default buttons of the profile:
 | Crouch, Zoom | left and right stick clicks |
 | Light, Gren. type | white, black |
 | Pause, Back | start, back |
-| Up, Down, Left, Right | D-pad (in a network game, Up brings up Android's keyboard for a text chat line) |
+| Chat | D-pad Up: in a network game, brings up Android's keyboard for a text chat line |
+| Down, Left, Right | shown for assigned actions (e.g. Left switches grenades with Fishsticks). "D-pad buttons" in General shows all three |
 
 The names on the buttons follow the profile's "Button layout" (Settings >
 Gamepads): with "Swap triggers", the right trigger's button says "Grenade".
@@ -313,7 +314,9 @@ The buttons at the top of the screen:
     (off by default), a floating move stick (off by default: the stick goes
     where your thumb lands in the lower left of the screen), the opacity of
     the controls (5% to 100%), "Held buttons don't aim" (off by default: a finger
-    that swipes from a button only holds it),
+    that swipes from a button only holds it), "D-pad buttons" (off by default,
+    unused directions stay hidden unless you moved, resized or copied one
+    in an older layout),
     "Hide or add buttons" (hide a button, add a copy of a
     button) and "Edit buttons size".
   - "Edit buttons layout": drag the controls, and the "Options" button

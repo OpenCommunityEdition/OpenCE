@@ -270,7 +270,7 @@ grenades switched with the left bumper (the flashlight moves to X).
 | vote no in the vote running | F2 (a controller: the D-pad's right, while the vote runs) |
 | while typing a chat line: to everyone, the team or the vehicle, in turn | Tab |
 
-With a controller, or the touch controls' D-pad, D-pad Up opens the text
+With a controller, D-pad Up, or the touch controls' Chat button, opens the text
 chat's on-screen keyboard (on Android's touch controls, Android's own
 keyboard; refer to "Text chat").
 
@@ -1150,9 +1150,9 @@ line is to (all the players, your team, your vehicle), Start sends the
 line, and B closes the keyboard (the button that closed it does nothing in
 the game until you let it go). Its last row has Aa (capitals), #+= (the
 symbols), space, DEL and SEND. In a browser on a phone or tablet, the touch
-controls' D-pad Up opens it, a tap on a key types it, and a tap anywhere
+controls' Chat button opens it, a tap on a key types it, and a tap anywhere
 else closes it: the touch controls hide while it is up. On Android, the
-touch controls' D-pad Up brings up Android's own keyboard instead: Enter
+touch controls' Chat button brings up Android's own keyboard instead: Enter
 sends the line, and back or a tap above the keyboard cancels it (the touch
 controls hide while it is up too). While either keyboard is up the
 controller and the touch controls move nothing in the game. The face buttons are the same places on
@@ -1169,14 +1169,17 @@ Custom Edition does. A line to the
 team says "(team)" after the name, one to the vehicle "(vehicle)". The
 lines go after ten seconds; while you type, the last six rows show. Where
 the touch controls are (Android, and a browser whose touch controls you
-use), the lines go at the top left, the newest highest. In split screen,
+use), the lines go at the top left, the newest highest. They move under
+the kill feed, pickups and lap count when these share the corner. If space
+is tight, the newest message shows its first rows until the feed clears.
+In split screen,
 each player's view shows the lines that player hears, and the first player
 types. No line shows, and none can be typed, in a menu, in a cinematic or
 while the HUD is hidden; opening a menu ends the line being typed. In
 network co-op only a menu hides the chat: the players can talk through the
 cinematics (above the letterbox's bars) and while a level's scripts hide
 the HUD; in split screen, the one view a cinematic shows has the line any
-of its players types. The touch controls hide in a cinematic, so their D-pad Up opens
+of its players types. The touch controls hide in a cinematic, so their Chat button opens
 nothing then; a keyboard's or a controller's does. Joining a network game
 starts with no lines; they stay from a round to its carnage report, the
 lobby and the next round. A line holds up to 63 bytes of UTF-8, or 21
