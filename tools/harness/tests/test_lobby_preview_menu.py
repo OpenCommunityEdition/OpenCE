@@ -17,7 +17,7 @@ def preview(fault=None):
     names = ("descendant", "named", "screen_of", "visible_set", "focus_row", "focus_off_hidden",
              "preview_reset", "lobby_page_counts", "lobby_scroll", "sibling_index", "lobby_page",
              "browser_row_index", "pc_menu_browser_star_click", "lobby_browser_focus_row", "browser_choose", "pc_menu_lobby_scroll", "lobby_page_buttons", "lobby_column",
-             "preview_has_room", "preview_update")
+             "preview_has_room", "preview_update", "focused_leaf", "lobby_focused_row", "lobby_controller_button")
     code = "\n".join(function(menu, name) for name in names)
     if fault:
         code = mutated(code, *fault)
@@ -29,13 +29,15 @@ def preview(fault=None):
     return build("lobby_preview_menu", (("preview.inc", limits + code), ("pages.h", pages)))
 
 
-@pytest.mark.parametrize("case", ["pages", "expired", "party", "teams", "browser"])
+@pytest.mark.parametrize("case", ["pages", "expired", "party", "teams", "browser", "controller", "actions"])
 def test_preview_menu(case):
     status, output = run(preview(), case)
     assert status == 0, output
 
 
 @pytest.mark.parametrize("case, original, broken", [
+    ("actions", "if (controller > 0)", "if (controller > 1)"),
+    ("controller", "pages->first[!column] = pages->first[column];", "pages->first[!column] = 0;"),
     ("browser", "lobby_browser.chosen - steps", "lobby_browser.chosen + steps"),
     ("pages", "direction * LOBBY_ROWS", "direction"),
     ("expired", "focus_off_hidden(list);", "if (list->visible) focus_off_hidden(list);"),

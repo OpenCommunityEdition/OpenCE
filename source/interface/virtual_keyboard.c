@@ -637,12 +637,21 @@ static wchar_t virtual_keyboard_get_current_character(
 		virtual_keyboard_globals.row][virtual_keyboard_globals.column]);
 }
 
+#include "menu_name_entry.inl" /* port: port/linux/game/menu_name_entry.inl */
+
 static void virtual_keyboard_render_internal(
 	void)
 {
 	real_argb_color caption_color;
 	real_argb_color text_color;
 	struct font_header *keyboard_font_header;
+
+	/* port: use the same PC keyboard for every caption, keeping the Xbox fallback */
+	if (name_entry_active())
+	{
+		name_entry_draw();
+		return;
+	}
 
 	text_color.alpha = 1.0f;
 	text_color.red = 0.9f;
@@ -981,11 +990,18 @@ void virtual_keyboard_process(
 
 /* ---------- private code */
 
+/* port: shortcuts press a key without moving the selection */
+static boolean virtual_keyboard_press(short keycode);
+
 static boolean virtual_keyboard_select(
 	void)
 {
-	short keycode = virtual_keyboard_layout_table[virtual_keyboard_globals.row][virtual_keyboard_globals.column];
+	return virtual_keyboard_press(virtual_keyboard_layout_table[virtual_keyboard_globals.row][virtual_keyboard_globals.column]);
+}
 
+/* port: shared by the focused key and the controller shortcuts */
+static boolean virtual_keyboard_press(short keycode)
+{
 	switch (keycode)
 	{
 	case _vkey_done:
@@ -1160,7 +1176,8 @@ static boolean virtual_keyboard_select(
 		break;
 	}
 
-	if (virtual_keyboard_layout_table[virtual_keyboard_globals.row][virtual_keyboard_globals.column] != _vkey_shift)
+	/* port: a shortcut may press Shift while a letter has focus */
+	if (keycode != _vkey_shift)
 		virtual_keyboard_globals.shift_active = FALSE;
 
 	return TRUE;
@@ -1324,6 +1341,18 @@ static void virtual_keyboard_process_internal(
 				}
 				break;
 
+			/* port: the name keyboard's shortcuts keep the highlighted letter */
+			case _gamepad_analog_button_y:
+			case _gamepad_analog_button_white:
+			case _gamepad_analog_button_black:
+				if (event.data.button.value == 1 && name_entry_active() && menu_join_controller(0) != NONE)
+				{
+					short button = event.data.button.index;
+					handled = virtual_keyboard_press(button == _gamepad_analog_button_y ? _vkey_shift :
+						button == _gamepad_analog_button_white ? _vkey_left : _vkey_right);
+				}
+				break;
+
 			case _gamepad_analog_button_left_trigger:
 				if (event.data.button.value == 1)
 				{
@@ -1400,6 +1429,20 @@ long virtual_keyboard_target_rectangles(
 	long count = 0;
 	short key_index;
 
+	/* port: pointer targets and the debug overlay follow the drawn keys */
+	if (name_entry_active())
+	{
+		rectangle2d keys[NUMBER_OF_VIRTUAL_KEYS + 4];
+		short available = name_entry_targets(keys, menu_join_controller(0));
+
+		while (count < maximum && count < available)
+		{
+			rectangles[count] = keys[count];
+			count++;
+		}
+		return count;
+	}
+
 	for (key_index = 0; key_index < NUMBER_OF_VIRTUAL_KEYS && count < maximum; key_index++)
 		rectangles[count++] = keyboard_rect[key_index];
 	if (count < maximum)
@@ -1416,17 +1459,30 @@ boolean virtual_keyboard_click(
 	short y,
 	long *hit)
 {
+	/* port: the PC footer selects the focused key. The original ENTER
+	legend and a keyboard user's Done both finish the name. */
+	rectangle2d keys[NUMBER_OF_VIRTUAL_KEYS + 4];
 	short key_index, row, column;
+	long count;
 
 	if (hit)
 		*hit = NONE;
 	if (!virtual_keyboard_globals.active)
 		return FALSE;
-	if (x >= keyboard_back_legend_rect.x0 && x < keyboard_back_legend_rect.x1 &&
-		y >= keyboard_back_legend_rect.y0 && y < keyboard_back_legend_rect.y1)
+	count = virtual_keyboard_target_rectangles(keys, NUMBEROF(keys));
+	for (key_index = 0; key_index < count; key_index++)
 	{
-		if (hit)
-			*hit = NUMBER_OF_VIRTUAL_KEYS;
+		rectangle2d const *rectangle = &keys[key_index];
+
+		if (x >= rectangle->x0 && x < rectangle->x1 && y >= rectangle->y0 && y < rectangle->y1)
+			break;
+	}
+	if (key_index == count)
+		return FALSE;
+	if (hit)
+		*hit = key_index;
+	if (key_index == count - 2)
+	{
 		if (virtual_keyboard_cancel() == TRUE)
 		{
 			virtual_keyboard_globals.time_of_last_event = system_milliseconds();
@@ -1434,26 +1490,17 @@ boolean virtual_keyboard_click(
 		}
 		return TRUE;
 	}
-	if (x >= keyboard_enter_legend_rect.x0 && x < keyboard_enter_legend_rect.x1 &&
-		y >= keyboard_enter_legend_rect.y0 && y < keyboard_enter_legend_rect.y1)
+	if (key_index >= NUMBER_OF_VIRTUAL_KEYS)
 	{
-		if (hit)
-			*hit = NUMBER_OF_VIRTUAL_KEYS + 1;
-		key_index = virtual_keyboard_layout_table[0][0];
-	}
-	else
-	{
-		for (key_index = 0; key_index < NUMBER_OF_VIRTUAL_KEYS; key_index++)
+		if (count == NUMBER_OF_VIRTUAL_KEYS + 4)
 		{
-			rectangle2d const *rectangle = &keyboard_rect[key_index];
-
-			if (x >= rectangle->x0 && x < rectangle->x1 && y >= rectangle->y0 && y < rectangle->y1)
-				break;
+			if (key_index == count - 1)
+				virtual_keyboard_select();
+			else
+				virtual_keyboard_press(key_index == NUMBER_OF_VIRTUAL_KEYS ? _vkey_backspace : _vkey_shift);
+			return TRUE;
 		}
-		if (key_index == NUMBER_OF_VIRTUAL_KEYS)
-			return FALSE;
-		if (hit)
-			*hit = key_index;
+		key_index = _vkey_done;
 	}
 	for (row = 0; row < VIRTUAL_KEYBOARD_ROW_COUNT; row++)
 	{

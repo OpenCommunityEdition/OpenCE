@@ -19,6 +19,9 @@ typedef struct { short x0, y0, x1, y1; } rectangle2d;
 struct network_player { short machine_index, controller_index, team_index; wchar_t name[16]; };
 #define HALO_PORT_MAXIMUM_NETWORK_PLAYERS 128
 #define LOBBY_ROWS 8
+static boolean navigation;
+#define menu_controller_navigation(port) navigation
+#define controller_of(widget) 0
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 #define MAX(a,b) ((a) > (b) ? (a) : (b))
 #define PIN(x,a,b) ((x) < (a) ? (a) : (x) > (b) ? (b) : (x))
@@ -183,6 +186,14 @@ static void player_order(struct network_game *game)
 	game->players[126].team_index = 1;
 	lobby_refresh_players(&list, game, TRUE);
 	CHECK(multiplayer.lobby_pages.first[1] == 64 && list.row == LOBBY_ROWS, "lost local player after Switch Team");
+	navigation = TRUE;
+	lobby_refresh_players(&list, game, TRUE);
+	CHECK(multiplayer.lobby_pages.first[0] == 64 && multiplayer.lobby_pages.first[1] == 64,
+		"controller page lost the selected player");
+	game->players[126].team_index = 0;
+	lobby_refresh_players(&list, game, TRUE);
+	CHECK(multiplayer.lobby_pages.first[0] == 56 && multiplayer.lobby_pages.first[1] == 56 &&
+		list.row == 6, "team switch did not move both columns to the selected player");
 	game->players[3].machine_index = NONE;
 	lobby_refresh_players(&list, game, FALSE);
 	CHECK(lobby_player_count == 127, "retained a departed player");

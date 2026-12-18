@@ -519,6 +519,15 @@ def test_config_has_each_section_once(tmp_path):
         run("write", key, "false")
         assert run("get", key)[0] == "false"
 
+    # Upgrade older prompt settings once. Reconnecting or restarting must respect a later opt-out.
+    config.write_text("[display]\nmenu_button_glyphs = false # keep this\nkeyboard_glyphs=false\n"
+                      "[input]\nauto_button_detection = false\n")
+    for key in ("input.auto_button_detection", "display.keyboard_glyphs",
+                "display.menu_button_glyphs", "input.controller_navigation"):
+        assert run("get", key)[0] == "true"
+        run("write", key, "false")
+        assert run("get", key)[0] == "false"
+
     # an older version's
     config.write_text("[display]\nvsync = false\n\n[game]\nconsole_log = \"all\"\n\n"
                       "[display]\nfirst_person_legs = true\n")

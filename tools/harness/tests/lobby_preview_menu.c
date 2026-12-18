@@ -41,6 +41,21 @@ static struct network_preview page;
 static struct advertised_game game = { 17, 32, TRUE };
 static short players = 1, requested, blue;
 static boolean gone, ready;
+static boolean navigation, hosting;
+static struct widget_instance *pressed;
+#define global_network_game_server_get() (hosting ? &game : NULL)
+#define menu_controller_navigation(port) navigation
+#define controller_of(widget) 0
+enum { BUTTON_A = 0, BUTTON_B, BUTTON_X, BUTTON_Y, _gamepad_analog_button_left_trigger = 6,
+	_gamepad_analog_button_right_trigger };
+static boolean ui_widget_port_dispatch_event(struct widget_instance *widget, short button, short controller,
+	boolean *deleted)
+{
+	CHECK(button == BUTTON_A && !controller, "dispatch to the wrong player or action");
+	pressed = widget;
+	*deleted = TRUE;
+	return TRUE;
+}
 static struct advertised_game *preview_game(void) { return gone ? NULL : &game; }
 static short lobby_local_player_count(void) { return players; }
 static void preview_direct_update(void) {}
@@ -70,7 +85,7 @@ int main(int argc, char **argv)
 	struct widget_instance prev = { "lobby_previous", &pages };
 
 	CHECK(argc == 2, "case");
-	screen.child = &list;
+	screen.child = screen.focused_child = &list;
 	list.child = list.focused_child = &bar;
 	bar.next = &pages;
 	pages.child = &prev;
@@ -88,7 +103,85 @@ int main(int argc, char **argv)
 	preview_update(&screen);
 	CHECK(multiplayer.preview && pages.visible, "roster arrived");
 
-	if (!strcmp(argv[1], "pages"))
+	if (!strcmp(argv[1], "controller"))
+	{
+		boolean deleted = FALSE;
+
+		navigation = TRUE;
+		list.visible = TRUE;
+		join.visible = add.visible = TRUE;
+		CHECK(lobby_controller_button(&screen, BUTTON_A, 0, &deleted) && pressed == &join && deleted, "join");
+		join.disabled = TRUE;
+		deleted = FALSE;
+		pressed = NULL;
+		CHECK(lobby_controller_button(&screen, BUTTON_A, 0, &deleted) && !pressed && !deleted, "disabled join");
+		CHECK(!lobby_controller_button(&screen, BUTTON_Y, 0, &deleted), "intercepted Add Player");
+		page.game.variant.game_engine_index = page.game.variant.universal_variant.teams = 1;
+		page.game.player_count = 26;
+		page.red = 9;
+		preview_update(&screen);
+		CHECK(prev.horizontal_offset == 77 && next.horizontal_offset == 242, "shared page hit areas");
+		CHECK(lobby_controller_button(&screen, _gamepad_analog_button_right_trigger, 0, &deleted), "right trigger");
+		preview_update(&screen);
+		CHECK(requested == 8 && blue == 8, "did not page both teams");
+		lobby_page(&next);
+		preview_update(&screen);
+		CHECK(requested == 16 && blue == 16, "last player in the larger team");
+		lobby_controller_button(&screen, _gamepad_analog_button_left_trigger, 0, &deleted);
+		preview_update(&screen);
+		CHECK(requested == 8 && blue == 8, "did not return to second page");
+		navigation = FALSE;
+		preview_update(&screen);
+		CHECK(prev.horizontal_offset == 6 && next.horizontal_offset == 127, "restore separate page buttons");
+	}
+	else if (!strcmp(argv[1], "actions"))
+	{
+		struct widget_instance setup = { "lobby_button_setup", &bar };
+		struct widget_instance start = { "lobby_button_host_start", &bar };
+		struct widget_instance clients = { "lobby_client_bar", &list };
+		struct widget_instance now = { "lobby_button_start", &clients };
+		struct widget_instance team = { "lobby_button_team", &list };
+		struct widget_instance first = { "list_item_0", &list };
+		struct widget_instance second = { "list_item_1", &list };
+		boolean deleted = FALSE;
+
+		screen.name = "lobby_screen";
+		list.name = "lobby_list";
+		list.visible = TRUE;
+		bar.name = "lobby_host_bar";
+		bar.child = bar.focused_child = &setup;
+		setup.next = &start;
+		bar.next = &clients;
+		clients.child = &now;
+		setup.visible = start.visible = now.visible = TRUE;
+		hosting = TRUE;
+		screen.focused_child = &status;
+		CHECK(!lobby_controller_button(&screen, BUTTON_A, 0, &deleted), "started behind another screen");
+		screen.focused_child = &list;
+		CHECK(lobby_controller_button(&screen, BUTTON_Y, 1, &deleted) && !pressed, "another player opened setup");
+		CHECK(lobby_controller_button(&screen, BUTTON_Y, 0, &deleted) && pressed == &setup, "host setup");
+		CHECK(lobby_controller_button(&screen, BUTTON_A, 0, &deleted) && pressed == &start, "host start");
+		list.focused_child = &team;
+		CHECK(!lobby_controller_button(&screen, BUTTON_A, 0, &deleted), "intercepted team switch");
+		team.name = "lobby_button_vote";
+		CHECK(!lobby_controller_button(&screen, BUTTON_A, 0, &deleted), "intercepted map vote");
+		team.name = "lobby_button_add";
+		CHECK(!lobby_controller_button(&screen, BUTTON_A, 0, &deleted), "intercepted host Add Player");
+		list.focused_child = &clients;
+		hosting = bar.visible = FALSE;
+		clients.visible = TRUE;
+		CHECK(!lobby_controller_button(&screen, BUTTON_Y, 0, &deleted), "client setup");
+		CHECK(lobby_controller_button(&screen, BUTTON_A, 0, &deleted) && pressed == &now, "client start");
+		CHECK(!lobby_controller_button(&screen, BUTTON_B, 0, &deleted), "intercepted leave");
+		multiplayer.lobby_pages.count[0] = 17;
+		list.child = list.focused_child = &first;
+		first.next = &second;
+		lobby_controller_button(&screen, _gamepad_analog_button_right_trigger, 0, &deleted);
+		CHECK(multiplayer.lobby_pages.first[0] == 8 && list.focused_child == &second, "first row auto-scroll");
+		lobby_controller_button(&screen, _gamepad_analog_button_right_trigger, 0, &deleted);
+		CHECK(multiplayer.lobby_pages.first[0] == 9, "partial last page of the live roster");
+	}
+	else if (!strcmp(argv[1], "pages"))
 	{
 		int i;
 

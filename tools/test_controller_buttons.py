@@ -107,6 +107,7 @@ static struct pc_menu_setting settings[]={
  {3,{"switch_classic","switch_gems","switch_modern"}}};
 static struct widget_instance automatic,keyboard_option,labels[4],styles[4];static int family,keyboard,dualsense;
 static int dualsense_connected(void){return dualsense;}
+static int keyboard_prompt_pad_connected(short port){assert(port==1);return !keyboard;}
 static int keyboard_prompt_active(short port){assert(port==1);return keyboard;}
 static struct pc_menu_setting *pc_menu_setting_get(int id){return &settings[id];}
 static struct widget_instance *named(struct widget_instance *list,char const *name,int n){
@@ -126,10 +127,10 @@ void controller_device_get(short port,struct controller_device *device){assert(p
 ''' + (ROOT / 'port/linux/game/controller_button_menu.inl').read_text() + r'''
 int main(void){
  struct widget_instance list={0},a={0},r[4]={{0}},detected={0},bumper={0},bar={0};int i,j,k,repeat;
- struct widget_instance kb={0},menu={0},triggers={0},strength={0},lightbar={0};
+ struct widget_instance kb={0},menu={0},nav={0},triggers={0},strength={0},lightbar={0};
  char const *names[]={"op_hud_button_style","op_hud_button_style_xbox","op_hud_button_style_ps","op_hud_button_style_switch"};
  list.child=&a;a.next=&kb;a.name="op_auto_button_detection";a.vertical_offset=73;
- kb.name="op_keyboard_glyphs";kb.next=&menu;menu.name="op_menu_button_glyphs";menu.next=&r[0];menu.visible=1;
+ kb.name="op_keyboard_glyphs";kb.next=&menu;menu.name="op_menu_button_glyphs";menu.next=&nav;nav.name="op_controller_navigation";nav.next=&r[0];menu.visible=1;
  a.visible=1;automatic.parent=&a;
  for(i=0;i<4;i++){r[i].name=names[i];r[i].next=i<3?&r[i+1]:&detected;r[i].visible=1;r[i].child=&labels[i];r[i].vertical_offset=103;styles[i].definition_tag_index=i+1;}
  detected.name="op_detected_button_style";detected.next=&bumper;
@@ -141,8 +142,8 @@ int main(void){
   family=k;automatic.parameters.list.selected_index=0;styles[k].parameters.list.selected_index=j;
   list.focused_child=&r[(k+1)%4];controller_button_rows_show(&list);
   for(i=0;i<4;i++)assert(r[i].visible==(i==k));assert(list.focused_child==&r[k]);
-  assert(list.parameters.list.selected_index==3+k);
-  assert(kb.visible && kb.vertical_offset==103 && menu.vertical_offset==133 && r[k].vertical_offset==163);
+  assert(list.parameters.list.selected_index==4+k);
+  assert(!kb.visible && nav.visible && menu.vertical_offset==103 && nav.vertical_offset==133 && r[k].vertical_offset==163);
   assert(bumper.visible==(k<2&&j<3));
   list.focused_child=&bumper;controller_button_rows_show(&list);
   assert(list.focused_child==(bumper.visible?&bumper:&r[k]));
@@ -151,15 +152,15 @@ int main(void){
   assert(r[0].visible && list.focused_child==&r[0]);
   assert(styles[k].parameters.list.selected_index==j);
   assert(bumper.visible==(styles[0].parameters.list.selected_index<3));
-  assert(a.visible && !kb.visible && menu.vertical_offset==103 && r[0].vertical_offset==133);
-  assert((!bumper.visible || bumper.vertical_offset==163) && bar.vertical_offset==414);
+  assert(a.visible && !kb.visible && menu.vertical_offset==103 && nav.visible && nav.vertical_offset==133 && r[0].vertical_offset==163);
+  assert((!bumper.visible || bumper.vertical_offset==193) && bar.vertical_offset==414);
  }
  styles[0].parameters.list.selected_index=-1;controller_button_rows_show(&list);assert(!bumper.visible);
  styles[0].parameters.list.selected_index=12;controller_button_rows_show(&list);assert(!bumper.visible);
  automatic.parameters.list.selected_index=0;family=99;controller_button_rows_show(&list);assert(r[0].visible);
  keyboard=1;keyboard_option.parameters.list.selected_index=1;controller_button_rows_show(&list);assert(r[0].visible&&!detected.visible);
  keyboard_option.parameters.list.selected_index=0;list.focused_child=&r[0];controller_button_rows_show(&list);
- assert(detected.visible&&!bumper.visible&&list.focused_child==&detected);
+ assert(kb.visible&&!nav.visible&&detected.visible&&!bumper.visible&&list.focused_child==&detected);
  for(i=0;i<4;i++)assert(!r[i].visible);
  automatic.parameters.list.selected_index=1;controller_button_rows_show(&list);
  assert(!detected.visible&&r[0].visible&&list.focused_child==&r[0]);
@@ -167,8 +168,8 @@ int main(void){
  keyboard_option.parameters.list.selected_index=1;controller_button_rows_show(&list);assert(r[0].visible&&!detected.visible);
  automatic.parameters.list.selected_index=1;styles[0].parameters.list.selected_index=11;controller_button_rows_show(&list);assert(!bumper.visible);
  dualsense=1;controller_button_rows_show(&list);
- assert(triggers.visible && triggers.vertical_offset==163 && strength.visible && strength.vertical_offset==193);
- assert(lightbar.visible && lightbar.vertical_offset==223);
+ assert(triggers.visible && triggers.vertical_offset==193 && strength.visible && strength.vertical_offset==223);
+ assert(lightbar.visible && lightbar.vertical_offset==253);
  list.focused_child=&strength;dualsense=0;controller_button_rows_show(&list);
  assert(!triggers.visible && !strength.visible && !lightbar.visible && list.focused_child==&r[0]);
  return 0;
@@ -208,7 +209,7 @@ def test_menu_generated_and_default_on():
     assert all('string_list' not in w.attrib and 'string_index' in w.attrib for w in labels)
     rows = port_settings.SCREENS['controller_appearance']['rows']
     assert [row[1] for row in rows] == [
-        'input.auto_button_detection', 'display.keyboard_glyphs', 'display.menu_button_glyphs',
+        'input.auto_button_detection', 'display.keyboard_glyphs', 'display.menu_button_glyphs', 'input.controller_navigation',
         'display.hud_button_style', 'display.hud_button_style_xbox', 'display.hud_button_style_ps',
         'display.hud_button_style_switch', 'display.detected_button_style', 'display.hud_bumper_style',
         'input.adaptive_triggers', 'input.trigger_strength', 'input.lightbar',

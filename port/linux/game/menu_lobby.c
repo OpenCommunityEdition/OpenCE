@@ -228,10 +228,11 @@ static void lobby_team_heading(rectangle2d const *screen, short x, short count, 
 
 static void lobby_roster(rectangle2d const *screen, struct lobby_view const *view, boolean teams)
 {
+	boolean paired = view->pages.paired;
 	short column;
 
 	if (teams)
-		lobby_fill(screen, 203, 85, 204, 394, 0xFF2279BC);
+		lobby_fill(screen, 203, 85, 204, paired ? 362 : 394, 0xFF2279BC);
 	else
 	{
 		lobby_heading(screen);
@@ -244,10 +245,10 @@ static void lobby_roster(rectangle2d const *screen, struct lobby_view const *vie
 	{
 		short first = view->pages.first[column];
 		short count = view->pages.count[column];
-		short shown = (short)MIN(LOBBY_ROWS, count - first);
+		short shown = (short)PIN(count - first, 0, LOBBY_ROWS);
 		short x = 22 + 182 * column;
-		short left = teams ? x + 26 : 119;
-		short right = teams ? x + 147 : 279;
+		short left = teams && !paired ? x + 26 : 119;
+		short right = teams && !paired ? x + 147 : 279;
 		short row;
 		wchar_t text[32];
 
@@ -260,7 +261,15 @@ static void lobby_roster(rectangle2d const *screen, struct lobby_view const *vie
 			if (!view->preview || view->preview->loaded[slot / PREVIEW_ROWS])
 				lobby_row(screen, view, column * LOBBY_ROWS + row, teams);
 		}
-		if (shown == 1)
+		if (paired)
+		{
+			if (column)
+				continue;
+			count = MAX(count, view->pages.count[1]);
+			usnprintf(text, NUMBEROF(text), L"PAGE %d / %d", first / LOBBY_ROWS + 1,
+				MAX(1, (count + LOBBY_ROWS - 1) / LOBBY_ROWS));
+		}
+		else if (shown == 1)
 			usnprintf(text, NUMBEROF(text), L"%d of %d", first + 1, count);
 		else if (shown)
 			usnprintf(text, NUMBEROF(text), L"%d\x2013%d of %d", first + 1, first + shown, count);
@@ -268,6 +277,14 @@ static void lobby_roster(rectangle2d const *screen, struct lobby_view const *vie
 			ustrncpy(text, L"0 players", NUMBEROF(text));
 		lobby_text(screen, left + 13, right - 4, 378, text, FALSE, TRUE, teams ? 0.93f : 1.0f,
 			teams ? LOBBY_LIGHT : 0xFF88C9FF);
+		if (paired || (!teams && menu_controller_navigation(view->port)))
+		{
+			menu_controller_page_glyph(TRUE, FALSE, view->port, screen->x0 + left + 4, screen->y0 + 378,
+				!first ? 0x54FFFFFF : view->page_focus == 0 ? 0xFFFFFFFF : 0xCFFFFFFF);
+			menu_controller_page_glyph(TRUE, TRUE, view->port, screen->x0 + right + 5, screen->y0 + 378,
+				first + LOBBY_ROWS >= count ? 0x54FFFFFF : view->page_focus == 1 ? 0xFFFFFFFF : 0xCFFFFFFF);
+			continue;
+		}
 		lobby_arrow(lobby_box(screen, left, 372, left + 9, 384), FALSE,
 			first ? view->page_focus == column * 2 ? 0xFFFFFFFF : 0xD0FFFFFF : 0xA0FFFFFF);
 		lobby_arrow(lobby_box(screen, right, 372, right + 9, 384), TRUE, first + shown < count ?
@@ -810,11 +827,13 @@ static void browser_row_draw(rectangle2d const *screen, struct browser_view cons
 		row->marked ? BROWSER_GOLD : 0xFF90CDFF);
 }
 
-static void browser_navigation(rectangle2d const *screen, struct browser_view const *view)
+static void browser_navigation(rectangle2d const *screen, struct browser_view const *view, short port)
 {
 	short left = view->margin, right = 640 - left;
 	short page = view->first / BROWSER_ROWS + 1;
 	short pages = MAX(1, (view->count + BROWSER_ROWS - 1) / BROWSER_ROWS);
+	boolean controller = menu_controller_navigation(port);
+	short inset = controller ? 11 : 5;
 	short i;
 	wchar_t text[32];
 
@@ -822,9 +841,12 @@ static void browser_navigation(rectangle2d const *screen, struct browser_view co
 	{
 		short x = i < 2 ? left + 20 + i * 124 : right - 104 + (i - 2) * 84;
 		boolean enabled = i < 2 || (i == 2 ? page > 1 : page < pages);
+		pixel32 color = !enabled ? 0x54FFFFFF : view->nav_focus == i ? 0xFFFFFFFF : 0xCFFFFFFF;
 
-		lobby_arrow(lobby_box(screen, x - 4, 351, x + 4, 363), i % 2,
-			!enabled ? 0x54FFFFFF : view->nav_focus == i ? 0xFFFFFFFF : 0xCFFFFFFF);
+		if (controller)
+			menu_controller_page_glyph(i >= 2, i % 2, port, screen->x0 + x, screen->y0 + 357, color);
+		else
+			lobby_arrow(lobby_box(screen, x - 4, 351, x + 4, 363), i % 2, color);
 	}
 	lobby_text(screen, left + 32, left + 132, 357, view->source, TRUE, TRUE, 0.62f,
 		view->nav_focus >= 0 && view->nav_focus < 2 ? LOBBY_WHITE : BROWSER_ICE);
@@ -836,15 +858,15 @@ static void browser_navigation(rectangle2d const *screen, struct browser_view co
 		short end = 320 - (width + 1) / 2 - 5;
 		rectangle2d icon = lobby_box(screen, end - 14, 348, end, 366);
 
-		if (!menu_button_glyph_legend(3, 0, &icon))
+		if (!menu_button_glyph_legend(3, port, &icon))
 			menu_panel_text(&icon, L"Y", TRUE, TRUE, 1.0f, LOBBY_WHITE);
 	}
 	usnprintf(text, NUMBEROF(text), L"PAGE %d / %d", page, pages);
-	lobby_text(screen, right - 99, right - 25, 357, text, FALSE, TRUE, 0.85f,
+	lobby_text(screen, right - 104 + inset, right - 20 - inset, 357, text, FALSE, TRUE, 0.85f,
 		view->nav_focus >= 2 ? LOBBY_WHITE : BROWSER_ICE);
 }
 
-void menu_browser_draw(rectangle2d const *screen, struct browser_view const *view)
+void menu_browser_draw(rectangle2d const *screen, struct browser_view const *view, short port)
 {
 	short left = view->margin, right = 640 - left;
 	short extra = (short)halo_screen_ui_offset_current();
@@ -861,7 +883,7 @@ void menu_browser_draw(rectangle2d const *screen, struct browser_view const *vie
 	for (i = 0; i < BROWSER_ROWS && view->first + i < view->count; i++)
 		browser_row_draw(screen, view, i);
 	browser_dividers(screen, view);
-	browser_navigation(screen, view);
+	browser_navigation(screen, view, port);
 	box = lobby_box(screen, left - 2, 381, right + 2, 435);
 	menu_panel_draw(&box);
 	if (*view->notice || view->selected == NONE)
