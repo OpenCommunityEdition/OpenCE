@@ -69,6 +69,14 @@ def test_ballot_widgets():
         assert widgets[name].find("on[@event='a']").get("run") == "port map vote choose"
 
 
+def test_preview_button_order():
+    xml = ET.fromstring(read("port/assets/menus/ce/main_menu.multiplayer_type_select.lobby.xml"))
+    widgets = {widget.get("name").split("/")[-1]: widget for widget in xml.findall("widget")}
+    buttons = widgets["preview_button_bar"].findall("child")
+    assert [(item.get("widget").split("/")[-1], int(item.get("x"))) for item in buttons] == [
+        ("preview_button_add", 250), ("preview_button_join", 380), ("preview_button_back", 510)]
+
+
 def test_lobby_client_controls():
     xml = ET.fromstring(read("port/assets/menus/ce/main_menu.multiplayer_type_select.lobby.xml"))
     widgets = {widget.get("name").split("/")[-1]: widget for widget in xml.findall("widget")}

@@ -43,7 +43,9 @@ def test_gamepad_appearance_rows_follow_detection_and_connection(tmp_path):
 #define CONTROLLER_REMAP_ACTIONS 1
 static int pad_action_groups[1], connected, bumper;
 static struct { int value; } gp_options[GP_OPTIONS];
-static struct { short page, group, count[2], rows[2][GP_MAXIMUM_ROWS]; } gp;
+static struct { short page, group, owner, count[2], rows[2][GP_MAXIMUM_ROWS]; } gp;
+static int keyboard_prompt_active(short port) { return !port && !connected; }
+static int keyboard_prompt_pad_connected(short port) { return !port && connected; }
 static short gp_style_option(void) { return GP_STYLE_FIRST; }
 static int gp_bumper_visible(void) { return bumper; }
 static int dualsense_connected(void) { return connected; }
@@ -58,8 +60,9 @@ int main(void) {
                 gp_rows_build();
                 i = 0;
                 assert(gp.rows[0][i++] == GP_AUTO_DETECT);
-                if (automatic) assert(gp.rows[0][i++] == GP_KEYBOARD_GLYPHS);
+                if (automatic && !connected) assert(gp.rows[0][i++] == GP_KEYBOARD_GLYPHS);
                 assert(gp.rows[0][i++] == GP_MENU_GLYPHS);
+                if (!automatic || connected) assert(gp.rows[0][i++] == GP_NAVIGATION);
                 assert(gp.rows[0][i++] == GP_STYLE_FIRST);
                 if (bumper) assert(gp.rows[0][i++] == GP_BUMPER);
                 if (connected) {

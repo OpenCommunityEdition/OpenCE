@@ -260,6 +260,13 @@ static short menu_panel_text(rectangle2d const *box, wchar_t const *text, boolea
 	last_line = *box;
 	return 40;
 }
+static int glowing_names;
+static void menu_panel_name(rectangle2d const *box, wchar_t const *text, short alignment,
+	real scale, pixel32 color, boolean align_capitals, boolean selected)
+{
+	if (selected) glowing_names++;
+	menu_panel_text(box, text, TRUE, alignment == MENU_PANEL_CENTER, scale, color);
+}
 static void menu_panel_prompt(rectangle2d const *box, short button, short port, wchar_t const *before,
 	wchar_t const *after, boolean highlighted) {}
 
@@ -380,9 +387,12 @@ int main(int argc, char **argv)
 			heard.count = count;
 			menu_map_vote_bounds(count, count - 1, &card);
 			arrow_count = 0;
+			glowing_names = 0;
 			menu_map_vote_choice(&card, &heard, count - 1, FALSE);
+			CHECK(!glowing_names, "inactive map name glows");
 			CHECK(!arrow_count, "arrows on inactive choice");
 			menu_map_vote_choice(&card, &heard, count - 1, TRUE);
+			CHECK(glowing_names == 1, "focused map name must glow");
 			CHECK(arrow_count == (count >= 6 ? 6 : 0), "arrows belong on grids only");
 			if (count < 6)
 				continue;

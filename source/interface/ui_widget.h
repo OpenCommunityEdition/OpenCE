@@ -117,6 +117,13 @@ void draw_bitmap_in_rect(
 	pixel32 argb,
 	struct rasterizer_dynamic_screen_geometry_parameters *multitexture_params,
 	boolean no_plasma);
+/* port: the split-screen footer buttons follow their drawn prompts */
+void ui_widget_port_button_target(struct widget_instance *widget, rectangle2d const *bounds, short button);
+/* port: the profile and colour lists' portrait crop */
+void ui_widget_port_draw_portrait(
+	struct bitmap_data *bitmap,
+	rectangle2d *bounds,
+	rectangle2d *source);
 /* port: a section of the lobby's plasma panel */
 void ui_widget_port_draw_panel_section(
 	struct bitmap_data *bitmap,

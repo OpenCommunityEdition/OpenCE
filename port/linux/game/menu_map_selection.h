@@ -1,7 +1,7 @@
 /*
 MENU_MAP_SELECTION.H
 
-The PC menus' Load Level, Select Map and Select Gametype lists.
+The PC menus' selection lists and their previews.
 */
 
 #ifndef MENU_MAP_SELECTION_H
@@ -11,6 +11,21 @@ The PC menus' Load Level, Select Map and Select Gametype lists.
 
 struct widget_instance;
 struct mcc_map_browser;
+
+enum { PLAYER_SELECTION_ROWS = 11, COLOR_COUNT = 18 };
+
+struct player_selection_view
+{
+	boolean profiles;
+	short count, selected;
+	wchar_t const *names[PLAYER_SELECTION_ROWS];
+	short colors[PLAYER_SELECTION_ROWS];
+	wchar_t const *controls, *difficulty, *level;
+};
+
+short menu_player_selection_rows(void);
+void menu_player_selection_bounds(short row, rectangle2d *bounds);
+void menu_player_selection_draw(struct player_selection_view const *view, point2d offset);
 
 short menu_map_selection_rows(void);
 void menu_map_selection_bounds(boolean single_header, boolean difficulty, short row, rectangle2d *bounds);

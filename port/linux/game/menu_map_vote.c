@@ -147,8 +147,40 @@ short menu_panel_width(wchar_t const *text, boolean large, real scale)
 	return (short)((ink.x1 - ink.x0) * scale + 0.5f);
 }
 
+void menu_draw_selected_text(rectangle2d const *bounds, wchar_t const *text, real scale, real x, real y)
+{
+	/* (each shadow supplies the next blur sample one unit down and right) */
+	static struct { short x, y, alpha, shadow; } const blur[] =
+	{
+		{ -2, -2, 3, 24 }, { 1, 1, 24, 3 },
+		{ -1, -2, 8, 34 }, { 1, 0, 34, 8 }, { -2, -1, 8, 34 }, { 0, 1, 34, 8 },
+		{ 0, -2, 12, 12 }, { 1, -1, 12, 12 }, { -2, 0, 12, 12 }, { -1, 1, 12, 12 },
+		{ 1, -2, 8, 8 }, { -2, 1, 8, 8 }
+	};
+	real_argb_color ink_color, saved;
+	short i;
+
+	draw_string_get_color(&saved);
+	pixel32_to_real_argb_color(0xFF168AFF, &ink_color);
+	for (i = 0; i < NUMBEROF(blur); i++)
+	{
+		ink_color.alpha = saved.alpha * blur[i].alpha / 255.0f;
+		draw_string_set_color(&ink_color);
+		rasterizer_text_set_shadow_color(((pixel32)(blur[i].shadow * saved.alpha) << 24) | 0x168AFF);
+		rasterizer_draw_unicode_string_scaled_offset(bounds, text, scale,
+			x + blur[i].x * scale, y + blur[i].y * scale);
+	}
+	rasterizer_text_set_shadow_color(0x00000001);
+	pixel32_to_real_argb_color(0xFFF1F9FF, &ink_color);
+	ink_color.alpha *= saved.alpha;
+	draw_string_set_color(&ink_color);
+	rasterizer_draw_unicode_string_scaled_offset(bounds, text, scale, x, y);
+	rasterizer_text_set_shadow_color(0);
+	draw_string_set_color(&saved);
+}
+
 static short panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, short alignment,
-	real scale, pixel32 color, boolean align_capitals)
+	real scale, pixel32 color, boolean align_capitals, boolean glow)
 {
 	struct panel_text_state saved;
 	rectangle2d measure;
@@ -195,7 +227,10 @@ static short panel_text(rectangle2d const *bounds, wchar_t const *text, boolean 
 			y = (bounds->y0 + bounds->y1 - (ink.y0 + ink.y1) * scale) * 0.5f;
 		if (alignment == MENU_PANEL_RIGHT)
 			x = bounds->x1 - ink.x1 * scale;
-		rasterizer_draw_unicode_string_scaled_offset(&measure, line, scale, x, y);
+		if (glow)
+			menu_draw_selected_text(&measure, line, scale, x, y);
+		else
+			rasterizer_draw_unicode_string_scaled_offset(&measure, line, scale, x, y);
 		drawn = (short)((ink.x1 - ink.x0) * scale + 0.5f);
 	}
 	panel_text_end(&saved);
@@ -205,18 +240,24 @@ static short panel_text(rectangle2d const *bounds, wchar_t const *text, boolean 
 short menu_panel_text(rectangle2d const *bounds, wchar_t const *text, boolean large, boolean centered,
 	real scale, pixel32 color)
 {
-	return panel_text(bounds, text, large, centered ? MENU_PANEL_CENTER : MENU_PANEL_LEFT, scale, color, FALSE);
+	return panel_text(bounds, text, large, centered ? MENU_PANEL_CENTER : MENU_PANEL_LEFT, scale, color, FALSE, FALSE);
+}
+
+void menu_panel_name(rectangle2d const *bounds, wchar_t const *text, short alignment,
+	real scale, pixel32 color, boolean align_capitals, boolean selected)
+{
+	panel_text(bounds, text, TRUE, alignment, scale, color, align_capitals, selected);
 }
 
 void menu_panel_server_text(rectangle2d const *bounds, wchar_t const *text, boolean large, real scale, pixel32 color)
 {
-	panel_text(bounds, text, large, MENU_PANEL_RIGHT, scale, color, FALSE);
+	panel_text(bounds, text, large, MENU_PANEL_RIGHT, scale, color, FALSE, FALSE);
 }
 
 void menu_panel_label(rectangle2d const *bounds, wchar_t const *text, boolean large, short alignment,
 	real scale, pixel32 color)
 {
-	panel_text(bounds, text, large, alignment, scale, color, TRUE);
+	panel_text(bounds, text, large, alignment, scale, color, TRUE, FALSE);
 }
 
 void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before,
@@ -225,6 +266,7 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 	struct panel_text_state saved;
 	real_rectangle2d prefix, suffix, capitals;
 	rectangle2d measure, icon;
+	boolean controller = menu_controller_navigation(port);
 	short width, middle;
 	real gap, x, y, scale, words;
 
@@ -235,7 +277,7 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 	rasterizer_unicode_string_ink_bounds(&measure, after, &suffix);
 	rasterizer_unicode_string_ink_bounds(&measure, L"H", &capitals);
 	words = prefix.x1 - prefix.x0 + suffix.x1 - suffix.x0;
-	width = menu_button_glyph_keyboard_active(port) ? menu_button_glyph_key_width(button) : 26;
+	width = !controller && menu_button_glyph_keyboard_active(port) ? menu_button_glyph_key_width(button) : 26;
 	middle = (short)((bounds->y0 + bounds->y1) / 2);
 	gap = *before ? 10.0f : 5.0f;
 	scale = MIN(1.0f, (bounds->x1 - bounds->x0 - width - gap) / MAX(1.0f, words));
@@ -260,7 +302,8 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 		if (glow)
 			draw_bitmap_in_rect(glow, &box, NULL, NULL, 0xCF66B9FF, NULL, TRUE);
 	}
-	if (!menu_button_glyph_legend(button, port, &icon))
+	if (!(controller ? menu_controller_shortcut(button, port, &icon, 0xFFFFFFFFUL) :
+		menu_button_glyph_legend(button, port, &icon)))
 		menu_panel_text(&icon, button == 0 ? L"A" : L"X", TRUE, TRUE, 1.0f, 0xFFFFFFFFUL);
 	rasterizer_draw_unicode_string_scaled_offset(&measure, after, scale, x - suffix.x0 * scale, y);
 	panel_text_end(&saved);
@@ -716,7 +759,7 @@ void menu_map_vote_choice(rectangle2d const *bounds, struct network_map_vote_sta
 		set_rectangle2d(&type, x + 115, middle, x + 276, middle + (compact ? 20 : 22));
 		set_rectangle2d(&score, x + 278, middle - 12, x + 357, middle + 12);
 	}
-	menu_panel_text(&title, name, TRUE, grid, title_scale, MENU_BLUE);
+	menu_panel_name(&title, name, grid ? MENU_PANEL_CENTER : MENU_PANEL_LEFT, title_scale, MENU_BLUE, FALSE, focused);
 	menu_panel_text(&type, gametype, FALSE, grid, type_scale, MENU_BLUE);
 	tally_width = menu_panel_text(&score, tally, FALSE, TRUE, score_scale, MENU_BLUE);
 	if (grid && focused)

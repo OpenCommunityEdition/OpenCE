@@ -9,7 +9,8 @@ extern struct widget_instance *ui_widget_port_add_spinner(struct widget_instance
 	short x, short y, wchar_t const *const *values, short value_count);
 static boolean profile_settings_save(struct widget_instance *widget);
 
-#define GP_OPTIONS 21
+#define GP_OPTIONS 22
+#define GP_NAVIGATION 21
 #define GP_MENU_GLYPHS 8
 #define GP_KEYBOARD_GLYPHS 9
 #define GP_AUTO_DETECT 10
@@ -100,9 +101,9 @@ static struct gp_option gp_options[GP_OPTIONS] =
 	{ "display.menu_button_glyphs", L"MENU GLYPHS", 2, settings_off_on_names, settings_off_on_values,
 		L"Dark gems for Xbox and PlayStation, gems for Switch,\r\nor keyboard keycaps in PC menus.", 0, 0 },
 	{ "display.keyboard_glyphs", L"KB GLYPHS", 2, settings_off_on_names, settings_off_on_values,
-		L"Opt in to automatic keyboard/mouse keycaps.\r\nRequires Auto Button Detection.", 0, 0 },
+		L"Show keycaps when using a keyboard or mouse.\r\nRequires Auto Button Detection.", 0, 0 },
 	{ "input.auto_button_detection", L"AUTO DETECT", 2, settings_off_on_names, settings_off_on_values,
-		L"Detect controller artwork and, with Keyboard\r\nGlyphs enabled, follow keyboard/mouse activity.", 0, 0 },
+		L"Use controller prompts while a pad is connected.\r\nUnplug it to return to keyboard prompts.", 0, 0 },
 	{ "display.hud_button_style", L"STYLE", 12, gp_manual_names, gp_manual_values,
 		L"Manual style when auto detection is off.\r\nControllers need High-Res HUD.", 0, 0 },
 	{ "display.hud_button_style_xbox", L"STYLE", 4, gp_xbox_names, gp_xbox_values,
@@ -123,6 +124,8 @@ static struct gp_option gp_options[GP_OPTIONS] =
 		L"How far the left stick moves before you move.\r\nDefault: the game's own, 27%.", 0, 0 },
 	{ "input.right_stick_dead_zone", L"RIGHT STICK", 12, gp_dead_names, gp_dead_values,
 		L"How far the right stick moves before the view\r\nturns. Default: the game's own, 27%.", 0, 0 },
+	{ "input.controller_navigation", L"CONTROLLER NAVIGATION", 2, settings_off_on_names, settings_off_on_values,
+		L"Use controller shortcuts in PC menus. With Menu\r\nGlyphs off, prompts use Xbox buttons.", 0, 0 },
 };
 
 static wchar_t const *const gp_player_names[4] = { L"P1", L"P2", L"P3", L"P4" };
@@ -355,9 +358,11 @@ static void gp_rows_build(void)
 	else if (gp.page == 2)
 	{
 		gp_add(0, GP_AUTO_DETECT);
-		if (gp_options[GP_AUTO_DETECT].value)
+		if (gp_options[GP_AUTO_DETECT].value && keyboard_prompt_active(gp.owner))
 			gp_add(0, GP_KEYBOARD_GLYPHS);
 		gp_add(0, GP_MENU_GLYPHS);
+		if (!gp_options[GP_AUTO_DETECT].value || keyboard_prompt_pad_connected(gp.owner))
+			gp_add(0, GP_NAVIGATION);
 		gp_add(0, gp_style_option());
 		if (gp_bumper_visible())
 			gp_add(0, GP_BUMPER);

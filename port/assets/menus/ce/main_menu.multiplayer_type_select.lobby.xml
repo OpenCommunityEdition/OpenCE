@@ -283,8 +283,8 @@
 	<widget name="main_menu/multiplayer_type_select/lobby/preview_status" type="text" controller="1" width="360" height="300" text="The game is gone." text_flags="no_focus_test" font="ui\large_ui" color="#FF2896FF">
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/lobby/preview_button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
-		<child widget="main_menu/multiplayer_type_select/lobby/preview_button_join" x="250" y="1"/>
-		<child widget="main_menu/multiplayer_type_select/lobby/preview_button_add" x="380" y="1"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/preview_button_add" x="250" y="1"/>
+		<child widget="main_menu/multiplayer_type_select/lobby/preview_button_join" x="380" y="1"/>
 		<child widget="main_menu/multiplayer_type_select/lobby/preview_button_back" x="510" y="1"/>
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/lobby/preview_button_join" type="text" width="128" height="24" flags="nifty_fx" bitmap="bitmaps/text_button_background" text="JOIN GAME" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
