@@ -15,10 +15,12 @@ file has inline function assertions.
 /* ---------- constants */
 
 #define MAXIMUM_SQUADS_PER_ENCOUNTER 64
-#define MAXIMUM_SQUADS_PER_MAP 1024
+/* port: room for an MCC scenario's schema (halo_port_capacity.h) */
+#define MAXIMUM_SQUADS_PER_MAP HALO_PORT_MAXIMUM_SQUADS_PER_MAP
 
 #define MAXIMUM_PLATOONS_PER_ENCOUNTER 32
-#define MAXIMUM_PLATOONS_PER_MAP 256
+/* port: room for an MCC scenario's schema (halo_port_capacity.h) */
+#define MAXIMUM_PLATOONS_PER_MAP HALO_PORT_MAXIMUM_PLATOONS_PER_MAP
 
 /* ---------- macros */
 

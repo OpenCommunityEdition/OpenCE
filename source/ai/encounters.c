@@ -2475,7 +2475,8 @@ static void squad_reset_starting_locations(
 map's counts index fixed arrays: squads and platoons an encounter and a map,
 firing positions an encounter, starting locations a squad). The encounter
 plays with its first ones. The tag is cut, so every user of it agrees, and
-it is said once. Every retail encounter fits. */
+it is said once. Every retail map and every MCC map within the tag schema's
+limits fits. */
 static void encounter_definition_fit(
 	struct encounter_definition *encounter_definition,
 	short squad_base,
