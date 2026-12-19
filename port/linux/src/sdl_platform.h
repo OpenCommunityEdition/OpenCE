@@ -65,6 +65,9 @@ struct platform_keystroke
 
 BOOL platform_sdl_initialize(void);
 /* creates the window and makes its OpenGL context current on this thread */
+#ifdef HALO_MACOS
+unsigned int platform_video_native_window(void);
+#endif
 BOOL platform_video_initialize(unsigned long width, unsigned long height);
 #ifndef HALO_ANDROID
 BOOL platform_screen_mode(long *width, long *height);
@@ -141,7 +144,7 @@ BOOL platform_ui_pointer_read(struct platform_ui_pointer *pointer);
 /* returns the window's size in the units that pointer positions come in,
 which differ from the drawable's pixels on displays that scale */
 void platform_video_window_size(int *width, int *height);
-#ifndef HALO_ANDROID
+#if !defined(HALO_ANDROID) || defined(HALO_MACOS)
 /* the open scoreboard's pointer, offered (a network game's) or not: TRUE
 while a right click has freed it, with what it did since the last call */
 BOOL platform_scoreboard_pointer(BOOL offered, struct platform_ui_pointer *pointer);

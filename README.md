@@ -30,6 +30,10 @@ Windows, Android and web browsers.
 
 ## Getting started
 
+On Apple Silicon, [build the macOS client from source](port/macos/README.md).
+It uses Metal and keeps maps and saves in `~/Library/Application Support/OpenCE`.
+
+
 1. Download a [**release build**](https://github.com/OpenCommunityEdition/OpenCE/releases) for your platform. Debug builds are intended for troubleshooting and stop when an assertion fails.
 2. Start `OpenCE.exe` on Windows, `opence` on Linux, or install `OpenCE.apk` on Android. Browser players use the site's import prompt.
 3. Select your Xbox Halo disc image (`.iso` or `.xiso`) when prompted. OpenCE extracts the Xbox maps and starts the game. On Windows and Linux, you can also place the image beside the executable.
