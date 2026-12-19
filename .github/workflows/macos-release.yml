@@ -59,7 +59,7 @@ jobs:
           test -s "$app/Contents/Resources/opence_guest.elf"
           grep -F "$(git rev-parse HEAD)" "$app/Contents/Resources/BuildInfo.txt"
           for file in "$app/Contents/MacOS/OpenCE" "$app/Contents/Frameworks/libSDL3.0.dylib"; do
-            lipo -verify_arch arm64 "$file"
+            lipo "$file" -verify_arch arm64
             if otool -L "$file" | grep -E '^[[:space:]]+/(opt/homebrew|usr/local)/'; then
               echo "::error::The app still depends on Homebrew"
               exit 1
