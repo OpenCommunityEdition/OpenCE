@@ -250,6 +250,15 @@ void encounter_set_blind(
 
 /* ---------- globals */
 
+/* port: only maps that replace an array supply larger bounds.
+The loader withdraws them when it puts the original arrays back. */
+struct encounter_limits
+{
+	short squads;
+	short platoons;
+};
+extern struct encounter_limits const *extended_encounter_limits;
+
 extern struct data_array *encounter_data;
 extern struct platoon_datum *platoon_array;
 extern struct squad_datum *squad_array;
@@ -266,7 +275,9 @@ __inline struct squad_datum *encounter_get_squad(
 	match_assert("c:\\halo\\source\\ai\\encounters.h", 220, squad_index>=0 && squad_index<MAXIMUM_SQUADS_PER_ENCOUNTER && squad_index<encounter->squad_count);
 
 	squad_absolute_index = squad_index + encounter->squad_base;
-	match_assert("c:\\halo\\source\\ai\\encounters.h", 223, squad_absolute_index>=0 && squad_absolute_index<MAXIMUM_SQUADS_PER_MAP);
+	match_assert("c:\\halo\\source\\ai\\encounters.h", 223, squad_absolute_index>=0 &&
+		(squad_absolute_index<MAXIMUM_SQUADS_PER_MAP || /* port: only check for extra room past the native limit. */
+		 (extended_encounter_limits && squad_absolute_index<extended_encounter_limits->squads)));
 
 	return &squad_array[squad_absolute_index];
 }
@@ -280,7 +291,9 @@ __inline struct platoon_datum *encounter_get_platoon(
 	match_assert("c:\\halo\\source\\ai\\encounters.h", 234, platoon_index>=0 && platoon_index<MAXIMUM_PLATOONS_PER_ENCOUNTER && platoon_index<encounter->platoon_count);
 
 	platoon_absolute_index = platoon_index + encounter->platoon_base;
-	match_assert("c:\\halo\\source\\ai\\encounters.h", 237, platoon_absolute_index>=0 && platoon_absolute_index<MAXIMUM_PLATOONS_PER_MAP);
+	match_assert("c:\\halo\\source\\ai\\encounters.h", 237, platoon_absolute_index>=0 &&
+		(platoon_absolute_index<MAXIMUM_PLATOONS_PER_MAP || /* port: only check for extra room past the native limit. */
+		 (extended_encounter_limits && platoon_absolute_index<extended_encounter_limits->platoons)));
 
 	return &platoon_array[platoon_absolute_index];
 }

@@ -1763,14 +1763,15 @@ void encounters_initialize_for_new_map(
 
 	data_make_valid(encounter_data);
 	data_make_valid(pursuit_data);
+	/* port: a map restart must also clear any entries beyond the native arrays. */
 	csmemset(
 		squad_array,
 		0,
-		MAXIMUM_SQUADS_PER_MAP * sizeof(struct squad_datum));
+		(extended_encounter_limits ? extended_encounter_limits->squads : MAXIMUM_SQUADS_PER_MAP) * sizeof(struct squad_datum));
 	csmemset(
 		platoon_array,
 		0,
-		MAXIMUM_PLATOONS_PER_MAP * sizeof(struct platoon_datum));
+		(extended_encounter_limits ? extended_encounter_limits->platoons : MAXIMUM_PLATOONS_PER_MAP) * sizeof(struct platoon_datum));
 
 	for (encounter_index = 0;
 		encounter_index < scenario->ai_encounters.count;
@@ -2483,10 +2484,10 @@ static void encounter_definition_fit(
 {
 	long maximum_squad_count = MIN(
 		MAXIMUM_SQUADS_PER_ENCOUNTER,
-		MAXIMUM_SQUADS_PER_MAP - squad_base);
+		(extended_encounter_limits ? extended_encounter_limits->squads : MAXIMUM_SQUADS_PER_MAP) - squad_base);
 	long maximum_platoon_count = MIN(
 		MAXIMUM_PLATOONS_PER_ENCOUNTER,
-		MAXIMUM_PLATOONS_PER_MAP - platoon_base);
+		(extended_encounter_limits ? extended_encounter_limits->platoons : MAXIMUM_PLATOONS_PER_MAP) - platoon_base);
 	long maximum_starting_location_count =
 		(long)NUMBEROF(squad_array->required_locations) * LONG_BITS;
 	short squad_index;
@@ -2593,11 +2594,12 @@ static void encounter_new(
 		match_vassert(
 			"c:\\halo\\SOURCE\\ai\\encounters.c",
 			1448,
-			*squad_base <= MAXIMUM_SQUADS_PER_MAP,
+			*squad_base <= MAXIMUM_SQUADS_PER_MAP || /* port: a map may supply a larger array. */
+				(extended_encounter_limits && *squad_base <= extended_encounter_limits->squads),
 			csprintf(
 				temporary,
 				"overflowed MAXIMUM_SQUADS_PER_MAP (%d)",
-				MAXIMUM_SQUADS_PER_MAP));
+				extended_encounter_limits ? extended_encounter_limits->squads : MAXIMUM_SQUADS_PER_MAP));
 
 		for (squad_index = 0;
 			squad_index < encounter->squad_count;
@@ -2651,11 +2653,12 @@ static void encounter_new(
 		match_vassert(
 			"c:\\halo\\SOURCE\\ai\\encounters.c",
 			1487,
-			*platoon_base <= MAXIMUM_PLATOONS_PER_MAP,
+			*platoon_base <= MAXIMUM_PLATOONS_PER_MAP || /* port: a map may supply a larger array. */
+				(extended_encounter_limits && *platoon_base <= extended_encounter_limits->platoons),
 			csprintf(
 				temporary,
 				"overflowed MAXIMUM_PLATOONS_PER_MAP (%d)",
-				MAXIMUM_PLATOONS_PER_MAP));
+				extended_encounter_limits ? extended_encounter_limits->platoons : MAXIMUM_PLATOONS_PER_MAP));
 
 		for (platoon_index = 0;
 			platoon_index < encounter->platoon_count;
