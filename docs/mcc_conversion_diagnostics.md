@@ -217,10 +217,10 @@ Locations: model `geometries[g].parts[p] (shader index n)`; BSP `lightmaps[l].ma
 | `mg_float_vertices` | `MCC geometry: model vertices, node indices or hardware buffers could not be converted / invalid BSP vertex payload` | `%s[%lu].component[%lu] is not finite` |
 | `mg_float_vertices` | `MCC geometry: model vertices, node indices or hardware buffers could not be converted / invalid BSP vertex payload` | `%s[%lu].component[%lu]=%g is outside the normal/tangent range -1.005..1.005` |
 | `mg_model_tangents` | `MCC geometry: model vertices, node indices or hardware buffers could not be converted / invalid BSP vertex payload` | `triangle_indices[%lu]=%u exceeds vertex count %lu` |
-| `mg_model_tangents` | `MCC geometry: model vertices, node indices or hardware buffers could not be converted / invalid BSP vertex payload` | `vertices[%lu].%s[%lu]=%g is non-finite or outside the normal range -1.005..1.005` |
-| `mg_model_tangents` | `MCC geometry: model vertices, node indices or hardware buffers could not be converted / invalid BSP vertex payload` | `vertices[%lu].texture_coordinates are not finite` |
-| `mg_model_tangents` | `MCC geometry: model vertices, node indices or hardware buffers could not be converted / invalid BSP vertex payload` | `not enough memory to reconstruct model tangent frames` |
-| `mg_model_tangents` | `MCC geometry: model vertices, node indices or hardware buffers could not be converted / invalid BSP vertex payload` | `vertices[%lu].normal is too short to reconstruct its tangent frame` |
+| `mg_check_tangent_inputs` | `MCC geometry: model vertices, node indices or hardware buffers could not be converted / invalid BSP vertex payload` | `vertices[%lu].%s[%lu]=%g is non-finite or outside the normal range -1.005..1.005` |
+| `mg_check_tangent_inputs` | `MCC geometry: model vertices, node indices or hardware buffers could not be converted / invalid BSP vertex payload` | `vertices[%lu].texture_coordinates are not finite` |
+| `mg_repair_tangents` | `MCC geometry: model vertices, node indices or hardware buffers could not be converted / invalid BSP vertex payload` | `not enough memory to reconstruct %s tangent frames` |
+| `mg_repair_tangents` | `MCC geometry: model vertices, node indices or hardware buffers could not be converted / invalid BSP vertex payload` | `vertices[%lu].normal is too short to reconstruct its tangent frame` |
 | `mg_part` | `MCC geometry: invalid model part descriptor / model vertices, node indices or hardware buffers could not be converted` | `not enough memory for model vertex/index conversion` |
 | `mg_part` | `MCC geometry: invalid model part descriptor / model vertices, node indices or hardware buffers could not be converted` | `vertex count %lu must be 1..65535`; `model strip has %lu triangles (supported range 1..%lu)` (current limit: 1,048,576 triangles) |
 | `mg_part` | `MCC geometry: invalid model part descriptor / model vertices, node indices or hardware buffers could not be converted` | `unsupported part stream types: triangles %u (expected 1), vertices %u (expected 4)` |
@@ -246,6 +246,9 @@ Locations: model `geometries[g].parts[p] (shader index n)`; BSP `lightmaps[l].ma
 | `mcc_geometry_prepare` | `MCC geometry: invalid model parts block` | `invalid model parts block` |
 | `mcc_geometry_prepare` | `MCC geometry: no room for model part descriptors` | `no room for model part descriptors` |
 | `mcc_geometry_prepare` | `(No specific reason, or MCC geometry: BSP material conversion failed.)` | `not enough memory to track converted model ownership` |
+| `mg_bsp_tangents` | `invalid BSP vertex payload` | `invalid BSP surface range for tangent reconstruction` |
+| `mg_bsp_tangents` | `invalid BSP vertex payload` | `BSP surfaces point outside the loaded BSP` |
+| `mg_bsp_tangents` | `invalid BSP vertex payload` | `surfaces[%ld].vertex_indices[%lu]=%u exceeds vertex count %lu` |
 | `mg_bsp_material` | `MCC geometry: invalid BSP material vertex range` | `invalid BSP material vertex range` |
 | `mg_bsp_material` | `(No specific reason, or MCC geometry: BSP material conversion failed.)` | `not enough memory for BSP vertex conversion` |
 | `mg_bsp_material` | `(No specific reason, or MCC geometry: BSP material conversion failed.)` | `BSP vertex payload could not be read from the map` |
