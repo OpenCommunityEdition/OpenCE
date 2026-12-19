@@ -1,10 +1,29 @@
 # OpenCE on Apple Silicon
 
-This is a source build of the OpenCE client for an Apple Silicon Mac with Metal.
-It uses OpenCE's game, menus, server browser, map sharing and network protocol.
-There is no Mac release package or automatic updater on this branch.
+The Apple Silicon client uses Metal and OpenCE's game, menus, server browser,
+map sharing and network protocol.
 
-## Build and play
+## Download and play
+
+Look for `halo-macos-release.zip` on the [release page](https://github.com/OpenCommunityEdition/OpenCE/releases).
+The ZIP targets macOS 26 on Apple Silicon. It can appear after the other downloads.
+It has an ad hoc signature and has not been notarized by Apple. macOS may
+block it on first launch. You can also [build from source](#build-from-source).
+
+To verify the download, put the ZIP, `halo-macos-release.zip.sha256` and
+`halo-macos-release.zip.sha256.sig` in the same folder. From that folder,
+use OpenSSL 3 and a trusted checkout of OpenCE to verify the project's
+signature and then the ZIP.
+
+```sh
+sh /path/to/OpenCE/tools/release_sign.sh verify halo-macos-release.zip.sha256
+shasum -a 256 -c halo-macos-release.zip.sha256
+```
+
+Extract the ZIP, copy `OpenCE.app` to Applications and open it. To update,
+quit the game and replace the app. Your maps and saves are stored separately.
+
+## Build from source
 
 Install the Xcode Command Line Tools and Homebrew. From the repository root, run
 
@@ -18,6 +37,8 @@ The build expects Homebrew in `/opt/homebrew`. The first build fetches the
 same pinned SDL headers and musl sources as OpenCE's ARM client. It needs
 internet access. The build uses the public headers under `port/include/xdk`.
 No Xbox SDK or Android SDK is needed.
+
+## First launch
 
 On first launch, choose your original Xbox Halo disc image (`.iso` or
 `.xiso`). The importer extracts the maps locally. You can also import
@@ -58,6 +79,19 @@ region. The host runs the compiled ARM instructions directly. The guest
 translates Xbox render state and shader programs into Metal commands and
 Metal Shading Language. The native host submits these to the SDL Metal view.
 The Mac target links no ANGLE, EGL or OpenGL renderer.
+
+## Release builds
+
+The [macOS release workflow](../../.github/workflows/macos-release.yml) runs
+after a successful Build of `main` in a public repository. It checks out that
+run's commit on the standard `macos-26` runner and checks the extracted app
+without a game image or GPU test. A separate Linux job signs the checksum
+with the existing release key, checks the tag again and adds the three files
+to the same release. If the Mac job fails, the original downloads stay available.
+
+Use **Actions → macOS release → Run workflow** to build the selected ref
+without publishing. The ZIP is available as a workflow artifact for one day.
+To retry a failed official package, rerun the original macOS release workflow.
 
 ## Check a build
 

@@ -1,0 +1,117 @@
+name: macOS release
+
+# Build publishes with GITHUB_TOKEN, so listen for the workflow finishing.
+# A Mac queue or build failure cannot delay the release or the server image.
+on:
+  workflow_run:
+    workflows: [Build]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-release-${{ github.event.workflow_run.id || github.ref }}
+
+jobs:
+  build:
+    # Only standard runners in public repositories. A manual run just produces a ZIP.
+    if: >-
+      github.event.repository.visibility == 'public' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.path == '.github/workflows/build.yml' &&
+        (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Read the version from the published release
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.workflow_run.run_number }}
+        run: python3 -m tools.macos_release "$NUMBER" "$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Install the Apple Silicon toolchain
+        run: brew install ninja llvm@22 lld@22 sdl3
+
+      - name: Build the Metal client
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '26.0'
+        run: python3 tools/macos_build.py
+
+      - name: Check the app as a player extracts it
+        run: |
+          ditto -c -k --norsrc --keepParent build/macos/OpenCE.app halo-macos-release.zip
+          ditto -x -k halo-macos-release.zip "$RUNNER_TEMP/unpacked"
+          app="$RUNNER_TEMP/unpacked/OpenCE.app"
+          codesign --verify --deep --strict "$app"
+          test -x "$app/Contents/MacOS/OpenCE"
+          test -s "$app/Contents/Resources/opence_guest.elf"
+          grep -F "$(git rev-parse HEAD)" "$app/Contents/Resources/BuildInfo.txt"
+          for file in "$app/Contents/MacOS/OpenCE" "$app/Contents/Frameworks/libSDL3.0.dylib"; do
+            lipo -verify_arch arm64 "$file"
+            if otool -L "$file" | grep -E '^[[:space:]]+/(opt/homebrew|usr/local)/'; then
+              echo "::error::The app still depends on Homebrew"
+              exit 1
+            fi
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: halo-macos-release.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.workflow_run.run_number }}
+      COMMIT: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/macos_release.py
+            tools/release.py
+            tools/release_sign.sh
+            deploy/release-key.pub
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: halo-macos-release.zip
+          skip-decompress: true
+
+      # The main release's signed SHA256SUMS must stay byte-for-byte intact.
+      - name: Sign and verify the Mac checksum
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          sha256sum halo-macos-release.zip > halo-macos-release.zip.sha256
+          sh tools/release_sign.sh sign halo-macos-release.zip.sha256
+          sh tools/release_sign.sh verify halo-macos-release.zip.sha256
+
+      - name: Attach the Mac files to the matching release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m tools.macos_release "$NUMBER" "$COMMIT"
+          gh release upload "build-$NUMBER" halo-macos-release.zip halo-macos-release.zip.sha256 halo-macos-release.zip.sha256.sig

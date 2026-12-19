@@ -11,6 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tools import talking_timer_pack
+from tools.release import version_key
 from tools.linux_build import (MBEDTLS_DIR, MINIUPNPC_DEFINES, MINIUPNPC_DIR, ZLIB_DEFINES, ZLIB_DIR,
                                ZLIB_SOURCES, mbedtls_sources, miniupnpc_sources)
 
@@ -106,14 +107,20 @@ def package(app):
                    Path("LICENSE")]:
         shutil.copy2(source, resources)
     shutil.copy2(talking_timer_pack.NOTICE, resources / "talking-timer-voice-LICENSE.txt")
+    shutil.copy2(SDL / "LICENSE.txt", resources / "SDL3-LICENSE.txt")
     bundle_icon(app, resources)
+    number = os.environ.get("HALO_BUILD_NUMBER", "1")
+    version = os.environ.get("HALO_BUILD_VERSION") or "1.0.0"
+    # The release title can end in a letter. Finder expects three numeric components.
+    short_version = ".".join(map(str, version_key(version)[:3]))
     info = dict(CFBundleIconFile="OpenCE.icns", CFBundleName="OpenCE", CFBundleExecutable="OpenCE", CFBundleIdentifier="local.opence.macos",
-                CFBundlePackageType="APPL", CFBundleVersion="1", CFBundleShortVersionString="1.0",
+                CFBundlePackageType="APPL", CFBundleVersion=number, CFBundleShortVersionString=short_version,
                 NSHighResolutionCapable=True, NSMicrophoneUsageDescription="Use your microphone for voice chat in OpenCE.",
                 NSLocalNetworkUsageDescription="Find and join OpenCE games on your network.")
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    (resources / "BuildInfo.txt").write_text(f"OpenCE {revision}\nApple Silicon, native Metal\n")
+    title = f"OpenCE {version} (build-{number})" if os.environ.get("HALO_BUILD_VERSION") else "OpenCE"
+    (resources / "BuildInfo.txt").write_text(f"{title} {revision}\nApple Silicon, native Metal\n")
     run("codesign", "--force", "-s", "-", app)
     run("codesign", "--verify", "--deep", "--strict", app)
 
