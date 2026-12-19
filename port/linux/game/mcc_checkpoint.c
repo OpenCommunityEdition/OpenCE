@@ -43,6 +43,8 @@ struct mcc_checkpoint_slot {
 };
 
 static struct mcc_checkpoint_slot mcc_checkpoint_owner, mcc_checkpoint_names_owner, mcc_encounters;
+static struct encounter_limits mcc_encounter_limits;
+struct encounter_limits const *extended_encounter_limits;
 static struct squad_datum *native_squads;
 static struct platoon_datum *native_platoons;
 
@@ -124,14 +126,11 @@ int mcc_checkpoint_prepare_encounters(struct tag_block const *block, void *threa
     }
     native_squads = squad_array;
     native_platoons = platoon_array;
-    if (squad_bytes) {
-        squad_array = (struct squad_datum *)mcc_encounters.address;
-        encounter_limits.squads = (short)squads;
-    }
-    if (platoon_bytes) {
-        platoon_array = (struct platoon_datum *)(mcc_encounters.address + squad_bytes);
-        encounter_limits.platoons = (short)platoons;
-    }
+    if (squad_bytes) squad_array = (struct squad_datum *)mcc_encounters.address;
+    if (platoon_bytes) platoon_array = (struct platoon_datum *)(mcc_encounters.address + squad_bytes);
+    mcc_encounter_limits.squads = squad_bytes ? (short)squads : MAXIMUM_SQUADS_PER_MAP;
+    mcc_encounter_limits.platoons = platoon_bytes ? (short)platoons : MAXIMUM_PLATOONS_PER_MAP;
+    extended_encounter_limits = &mcc_encounter_limits;
     return 1;
 }
 
@@ -239,7 +238,7 @@ static uint32_t mcc_checkpoint_payload_checksum(unsigned char const *payload, ui
 {
     uint32_t sum = mcc_checkpoint_checksum(payload, bytes);
     if (encounters) {
-        uint32_t counts = (uint32_t)MAXIMUM_SQUADS_PER_MAP << 16 | MAXIMUM_PLATOONS_PER_MAP;
+        uint32_t counts = (uint32_t)mcc_encounter_limits.squads << 16 | mcc_encounter_limits.platoons;
         sum = crc32(sum, (unsigned char const *)&counts, sizeof(counts));
         sum = crc32(sum, encounters, mcc_encounters.bytes);
     }
@@ -393,7 +392,7 @@ void mcc_checkpoint_dispose(void)
     if (mcc_encounters.bytes) {
         squad_array = native_squads;
         platoon_array = native_platoons;
-        encounter_limits = native_encounter_limits;
+        extended_encounter_limits = NULL;
         mcc_checkpoint_release(&mcc_encounters);
     }
     mcc_checkpoint_release(&mcc_checkpoint_names_owner);

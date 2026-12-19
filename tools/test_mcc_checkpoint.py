@@ -140,7 +140,7 @@ struct encounter_definition {
 ''')
     names = read("source/ai/ai_scenario_definitions.c")
     script = read("source/ai/ai_script.c")
-    ai_globals = re.search(r"^struct encounter_limits const native_encounter_limits\b.*?"
+    ai_globals = re.search(r"^struct data_array \*encounter_data;.*?"
                            r"^struct data_array \*pursuit_data;", encounters, re.M | re.S).group()
     ai = "\n".join([ai_globals, function(native, "game_state_port_cpu_region"),
                     enum_with(encounters, "SQUAD_DELAY_FOREVER_TICKS ="),
@@ -315,8 +315,11 @@ int game_state_image_lruv_cache_valid(void *image,void *address,struct game_stat
 static struct encounter_datum test_encounters[17];
 static int next_encounter;
 static struct scenario test_scenario;
-static struct squad_datum squads[1024];
-static struct platoon_datum platoons[256];
+#if MAXIMUM_SQUADS_PER_MAP != 1024 || MAXIMUM_PLATOONS_PER_MAP != 256
+#error Native encounter limits must remain compile-time constants
+#endif
+static struct squad_datum squads[MAXIMUM_SQUADS_PER_MAP];
+static struct platoon_datum platoons[MAXIMUM_PLATOONS_PER_MAP];
 static struct data_array test_data;
 #define game_state_data_new(name,count,size) (&test_data)
 static void *game_state_malloc(char const *name, char const *type, size_t bytes)
@@ -333,8 +336,10 @@ static void check_encounters(int expand_squads, int expand_platoons)
     struct squad_definition group[64] = {0}, last[23] = {0};
     struct platoon_definition platoon_group[16] = {0}, final[1] = {0};
     unsigned long used = game_state_globals.cpu_allocation_size;
-    unsigned long bytes = (expand_squads ? 1047 * sizeof(*squad_array) : 0) +
-                          (expand_platoons ? 257 * sizeof(*platoon_array) : 0);
+    int squad_count = expand_squads ? 1047 : MAXIMUM_SQUADS_PER_MAP;
+    int platoon_count = expand_platoons ? 257 : MAXIMUM_PLATOONS_PER_MAP;
+    unsigned long bytes = (expand_squads ? squad_count * sizeof(*squad_array) : 0) +
+                          (expand_platoons ? platoon_count * sizeof(*platoon_array) : 0);
     unsigned char *end = live + used + bytes;
     long ref, i;
     encounters_initialize();
@@ -356,19 +361,22 @@ static void check_encounters(int expand_squads, int expand_platoons)
 
     game_state_save();
     if (bytes) assert(!mcc_checkpoint_prepare_encounters(&test_scenario.ai_encounters, end - 1));
-    assert(squad_array == squads && platoon_array == platoons);
+    assert(!extended_encounter_limits && squad_array == squads && platoon_array == platoons);
     assert(mcc_checkpoint_prepare_encounters(&test_scenario.ai_encounters, end));
     assert((squad_array != squads) == expand_squads && (platoon_array != platoons) == expand_platoons);
     assert(game_state_image_accept(saved, sizeof(saved)) == !bytes);
-    assert(MAXIMUM_SQUADS_PER_MAP == (expand_squads ? 1047 : 1024));
-    assert(MAXIMUM_PLATOONS_PER_MAP == (expand_platoons ? 257 : 256));
+    assert((extended_encounter_limits != NULL) == (bytes != 0));
+    if (bytes) {
+        assert(extended_encounter_limits->squads == squad_count);
+        assert(extended_encounter_limits->platoons == platoon_count);
+    }
     /* encounter_new leaves these fields alone, so a short clear would leave them set. */
-    squad_array[MAXIMUM_SQUADS_PER_MAP - 1].original_count = 5;
-    platoon_array[MAXIMUM_PLATOONS_PER_MAP - 1].original_count = 7;
+    squad_array[squad_count - 1].original_count = 5;
+    platoon_array[platoon_count - 1].original_count = 7;
     encounters_initialize_for_new_map();
     assert(next_encounter == 17);
-    assert(!squad_array[MAXIMUM_SQUADS_PER_MAP - 1].original_count);
-    assert(!platoon_array[MAXIMUM_PLATOONS_PER_MAP - 1].original_count);
+    assert(!squad_array[squad_count - 1].original_count);
+    assert(!platoon_array[platoon_count - 1].original_count);
     assert(ai_index_from_string(&test_scenario, "last/reinforcements", &ref) == expand_squads);
     assert(ai_index_from_string(&test_scenario, "last/reserve", &ref) == expand_platoons);
     if (bytes) {
@@ -385,8 +393,7 @@ static void check_encounters(int expand_squads, int expand_platoons)
         if (expand_platoons) assert(platoon_array[256].original_count == 7);
     }
     mcc_checkpoint_dispose();
-    assert(squad_array == squads && platoon_array == platoons);
-    assert(MAXIMUM_SQUADS_PER_MAP == 1024 && MAXIMUM_PLATOONS_PER_MAP == 256);
+    assert(!extended_encounter_limits && squad_array == squads && platoon_array == platoons);
     for (i = 0; i < (long)bytes; ++i) assert(live[used + i] == 0xA5);
     next_encounter = 0;
     encounters_initialize_for_new_map();
