@@ -59,7 +59,19 @@ void text_hires_register_atlas(const unsigned long *texture, unsigned long width
 
 /* the GL texture of the atlas when data (a D3D texture's Data) is its
 placeholder's, its rasterized glyphs uploaded; 0 otherwise */
+#ifdef HALO_MACOS_NATIVE_METAL
+#include <stdint.h>
+struct text_hires_atlas_pixels
+{
+    const unsigned char *rgba;
+    unsigned long width, height;
+    uint64_t revision;
+    unsigned long dirty_top, dirty_bottom;
+};
+int text_hires_atlas_pixels_since(unsigned long data, uint64_t previous, struct text_hires_atlas_pixels *out);
+#else
 unsigned int text_hires_atlas_texture(unsigned long data);
+#endif
 
 /* a function called before the atlas is emptied, which draws what has been
 batched from it (rasterizer_xbox_text.c's rasterizer_text_flush) */

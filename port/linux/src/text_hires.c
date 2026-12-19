@@ -76,7 +76,9 @@ static float atlas_scale;   /* the pixels per unit its glyphs have */
 static int pack_x, pack_y, pack_row_height;
 static int dirty_top = ATLAS_SIZE, dirty_bottom;
 static unsigned long placeholder_data, placeholder_width, placeholder_height;
+#ifndef HALO_MACOS_NATIVE_METAL
 static GLuint atlas_texture;
+#endif
 
 /* tag names compared as the game does, ignoring case (and without the POSIX
 strcasecmp, which the Windows build has not) */
@@ -353,6 +355,32 @@ void text_hires_register_atlas(const unsigned long *texture, unsigned long width
 	placeholder_height = height;
 }
 
+#ifdef HALO_MACOS_NATIVE_METAL
+/* Metal copies changed rows into its submission packet before returning. */
+int text_hires_atlas_pixels_since(unsigned long data, uint64_t previous, struct text_hires_atlas_pixels *out)
+{
+    static unsigned char *rgba;
+    static uint64_t revision;
+    if (!data || data != placeholder_data || !atlas) return 0;
+    if (!rgba) rgba = malloc(ATLAS_SIZE * ATLAS_SIZE * 4);
+    if (!rgba) return 0;
+    if (!previous || previous != revision) {
+        dirty_top = 0;
+        dirty_bottom = ATLAS_SIZE;
+    }
+    if (dirty_top < dirty_bottom) {
+        for (long i = dirty_top * ATLAS_SIZE; i < dirty_bottom * ATLAS_SIZE; i++) {
+            rgba[4*i] = rgba[4*i+1] = rgba[4*i+2] = 255;
+            rgba[4*i+3] = atlas[i];
+        }
+        revision++;
+    }
+    *out = (struct text_hires_atlas_pixels){rgba, ATLAS_SIZE, ATLAS_SIZE, revision, dirty_top, dirty_bottom};
+    dirty_top = ATLAS_SIZE;
+    dirty_bottom = 0;
+    return 1;
+}
+#else
 unsigned int text_hires_atlas_texture(unsigned long data)
 {
 	if (!data || data != placeholder_data || !atlas || !xgpu_gl_ready())
@@ -395,3 +423,5 @@ unsigned int text_hires_atlas_texture(unsigned long data)
 	}
 	return atlas_texture;
 }
+
+#endif

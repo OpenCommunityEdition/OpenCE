@@ -34,7 +34,13 @@ map's checksum when asked (crc32_combine's way), so one entry serves each.
 */
 
 #ifndef HOST_MCC_HASH_TEST
+#ifdef HALO_MACOS
+#include "../../macos/host/host.h"
+#define st_mtim st_mtimespec
+#define st_ctim st_ctimespec
+#else
 #include "host.h"
+#endif
 #endif
 #include "host_mcc_hash.h"
 #include "zlib_prefixed.h"
@@ -62,6 +68,10 @@ map's checksum when asked (crc32_combine's way), so one entry serves each.
 #define hash_log(...) host_logf(HOST_LOG_INFO, __VA_ARGS__)
 #else
 #define hash_log(...) fprintf(stderr, __VA_ARGS__)
+#endif
+
+#ifndef HALO_MACOS
+#define guest_pointer(address) ((void *)(uintptr_t)(address))
 #endif
 
 static unsigned long hash_milliseconds(void)
@@ -939,7 +949,7 @@ static void *job_main(void *parameter)
 
 int host_mcc_hash_start(unsigned int request_address)
 {
-	struct guest_request const *request = (struct guest_request const *)(uintptr_t)request_address;
+	struct guest_request const *request = (struct guest_request const *)guest_pointer(request_address);
 	pthread_t thread;
 	int id, type;
 
@@ -957,11 +967,11 @@ int host_mcc_hash_start(unsigned int request_address)
 	jobs[id].state = JOB_RUNNING;
 	pthread_mutex_unlock(&jobs_lock);
 	if (request->data_root)
-		snprintf(jobs[id].data_root, sizeof(jobs[id].data_root), "%s", (char const *)(uintptr_t)request->data_root);
+		snprintf(jobs[id].data_root, sizeof(jobs[id].data_root), "%s", (char const *)guest_pointer(request->data_root));
 	for (type = 0; type < 3; type++)
 		if (request->paths[type])
 			snprintf(jobs[id].paths[type], sizeof(jobs[id].paths[type]), "%s",
-				(char const *)(uintptr_t)request->paths[type]);
+				(char const *)guest_pointer(request->paths[type]));
 	jobs[id].crc = request->crc;
 	if (pthread_create(&thread, NULL, job_main, &jobs[id]) != 0) {
 		pthread_mutex_lock(&jobs_lock);
@@ -975,7 +985,7 @@ int host_mcc_hash_start(unsigned int request_address)
 
 int host_mcc_hash_wait(int id, int milliseconds, unsigned int result_address)
 {
-	struct guest_result *result = (struct guest_result *)(uintptr_t)result_address;
+	struct guest_result *result = (struct guest_result *)guest_pointer(result_address);
 	struct timespec until;
 	int status;
 
@@ -1050,7 +1060,7 @@ static void *sha_job_main(void *parameter)
 
 int host_sha256_start(unsigned int path_address)
 {
-	char const *path = (char const *)(uintptr_t)path_address;
+	char const *path = (char const *)guest_pointer(path_address);
 	pthread_t thread;
 	int id;
 
@@ -1088,9 +1098,9 @@ int host_sha256_poll(int id, unsigned int digest_address, unsigned int size_addr
 	pthread_mutex_lock(&jobs_lock);
 	status = sha_jobs[id].state == JOB_DONE ? 1 : sha_jobs[id].state == JOB_RUNNING ? 0 : -1;
 	if (status == 1) {
-		memcpy((void *)(uintptr_t)digest_address, sha_jobs[id].digest, 32);
-		((uint32_t *)(uintptr_t)size_address)[0] = (uint32_t)sha_jobs[id].size;
-		((uint32_t *)(uintptr_t)size_address)[1] = (uint32_t)(sha_jobs[id].size >> 32);
+		memcpy((void *)guest_pointer(digest_address), sha_jobs[id].digest, 32);
+		((uint32_t *)guest_pointer(size_address))[0] = (uint32_t)sha_jobs[id].size;
+		((uint32_t *)guest_pointer(size_address))[1] = (uint32_t)(sha_jobs[id].size >> 32);
 	}
 	if (status != 0 && sha_jobs[id].state != JOB_FREE && sha_jobs[id].state != JOB_ABANDONED)
 		sha_jobs[id].state = JOB_FREE;
