@@ -7317,19 +7317,22 @@ keeps it; saving makes it the player's own (player_ui_save_profile), and it
 is edited again from what was saved, for Settings to go on with */
 static boolean profile_settings_save(struct widget_instance *widget)
 {
-	long index = player_ui_get_edit_profile_index();
+	long index;
+	short controller;
 
 	settings_each(screen_of(widget), setting_changed_save);
 	if (!player_ui_get_edit_player_profile() || !player_ui_edit_profile_is_dirty())
 		return TRUE;
+	/* (saving ends the edit and releases the controller that opened Settings) */
+	index = player_ui_get_edit_profile_index();
+	controller = mcc_ui_settings_controller();
 	if (!player_ui_save_profile())
 	{
 		platform_log("menus: could not save the profile's changes");
 		return campaign_fail();
 	}
-	/* Preserve MCC pause ownership when saving and reopening its profile. */
-	if (!mcc_ui_settings_profile_reopen(index))
-		player_ui_begin_editing_profile(index);
+	player_ui_begin_editing_profile(index);
+	mcc_ui_settings_profile_reopen(controller, index);
 	return TRUE;
 }
 
