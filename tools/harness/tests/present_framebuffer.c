@@ -18,7 +18,9 @@ enum
 struct framebuffer_entry
 {
     struct framebuffer_entry *next;
-    GLuint color, depth, framebuffer;
+    GLuint color;
+    unsigned long color_level;
+    GLuint depth, framebuffer;
     BOOL renderbuffers;
 };
 static struct framebuffer_entry *framebuffers;
@@ -120,9 +122,9 @@ int main(int argc, char **argv)
     assert(argc == 2);
     if (!strcmp(argv[1], "depth-views"))
     {
-        GLuint first = framebuffer_find(11, 7, TRUE, 0);
-        GLuint second = framebuffer_find(12, 7, TRUE, 0);
-        GLuint other = framebuffer_find(12, 8, TRUE, 0);
+        GLuint first = framebuffer_find(11, 0, 7, TRUE, 0);
+        GLuint second = framebuffer_find(12, 0, 7, TRUE, 0);
+        GLuint other = framebuffer_find(12, 0, 8, TRUE, 0);
         GLuint regular = framebuffer_get(11, 7);
         GLuint later;
         refuse_new_image_on = first;
@@ -132,7 +134,7 @@ int main(int argc, char **argv)
         assert(depth_types[first] == GL_RENDERBUFFER && depth_images[first] == 7);
         refuse_new_image_on = 0;
         assert(multisample_attach_depth(7, 9));
-        later = framebuffer_find(15, 7, TRUE, 9);
+        later = framebuffer_find(15, 0, 7, TRUE, 9);
         assert(depth_images[first] == 9 && depth_images[second] == 9 && depth_images[later] == 9);
         assert(depth_types[first] == GL_TEXTURE_2D_MULTISAMPLE && depth_types[later] == GL_TEXTURE_2D_MULTISAMPLE);
         assert(depth_types[regular] == GL_TEXTURE_2D && depth_images[regular] == 7);
