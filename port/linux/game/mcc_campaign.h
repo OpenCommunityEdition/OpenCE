@@ -11,6 +11,15 @@ struct hs_function_definition *mcc_campaign_function(short index);
 short mcc_campaign_find(char const *name);
 boolean mcc_campaign_global_settable(short index);
 void mcc_campaign_begin(void);
+struct mcc_runtime;
+/* Room for an MCC map's squads and platoons beyond the native arrays'. */
+int mcc_campaign_encounters_prepare(struct mcc_runtime *runtime);
+void mcc_campaign_encounters_dispose(void);
+/* The storage (its 16-byte header first), or NULL for the native arrays;
+ * counts holds the squads in its high 16 bits and the platoons in its low. */
+void *mcc_campaign_encounter_storage(unsigned long *bytes, unsigned long *counts);
+short mcc_campaign_squads_per_map(void);
+short mcc_campaign_platoons_per_map(void);
 void mcc_campaign_dispose(void);
 void mcc_campaign_reset_model_lighting(void);
 boolean mcc_campaign_fade_active(void);

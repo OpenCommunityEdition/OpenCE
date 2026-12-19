@@ -301,6 +301,7 @@ void mcc_cache_tags_unload(void)
     mcc_hud_glyphs_dispose();
     mcc_campaign_dispose();
     mcc_ui_teams_reset();
+    mcc_campaign_encounters_dispose();
     mcc_script_threads_dispose();
     mcc_checkpoint_dispose();
     mcc_grenades_reset();
@@ -416,6 +417,8 @@ struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header
         mcc_diagnostic_fail(runtime,"not enough memory to allocate script thread state");
         goto failed;
     }
+    problem = "Not enough memory for its AI encounters. See debug.txt for the failing check.";
+    if (!mcc_campaign_encounters_prepare(runtime)) goto failed;
     mcc_loaded = TRUE;
     mcc_loading_stage(MCC_LOADING_SCENARIO);
     mcc_bitmaps_prepare_gpu(runtime);

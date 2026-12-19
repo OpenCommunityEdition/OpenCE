@@ -5,6 +5,12 @@
 #include "mcc_script_effects.h"
 #include "mcc_game_speed.h"
 #include "ai/actor_definitions.h"
+#include "ai/ai_scenario_definitions.h"
+#include "ai/encounters.h"
+#include "mcc_checkpoint.h"
+#include "mcc_runtime.h"
+#include "mcc_script_threads.h"
+#include "saved games/game_state.h"
 #include "mcc_ui_network.h"
 #include "main/main.h"
 #include "errors.h"
@@ -27,7 +33,9 @@
 #include "network_distributed.h"
 #include "network_coop.h"
 #include "effects/player_effects.h"
+#include <limits.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 enum { MCC_NAV_POSITION=1, MCC_NAV_FLAG, MCC_NAV_OBJECT, MCC_NAV_LIMIT=8 };
@@ -739,4 +747,110 @@ static void mcc_nav_evaluate(short function, long thread, boolean initialize)
     case 12: mcc_campaign_nav_change(MCC_NAV_OBJECT,(short)args[0],NONE,args[1],NULL,NULL,0);break;
     }
     hs_return(thread,0);
+}
+
+/* An MCC scenario may hold 128 encounters of 64 squads and 32 platoons each,
+ * more than the native arrays' 1024 squads and 256 platoons. A map that needs
+ * more gets both arrays in otherwise unused CPU-image space below the script
+ * threads', so checkpoints carry them, after a 16-byte header that
+ * mcc_checkpoint.c writes and checks. The native arrays stay allocated and
+ * unused until the map is unloaded. Every other map keeps the native arrays. */
+#define MCC_ENCOUNTERS_HEADER_BYTES 16u
+static struct {
+    unsigned char *storage; /* the header, then the squads, then the platoons */
+    unsigned char *original; /* what the space held before, put back at unload */
+    unsigned long bytes;
+    struct squad_datum *native_squads; /* the arrays to put back at unload */
+    struct platoon_datum *native_platoons;
+    short squads, platoons; /* the arrays' lengths */
+} mcc_encounters;
+
+int mcc_campaign_encounters_prepare(struct mcc_runtime *runtime)
+{
+    uint32_t address;
+    struct scenario *scenario;
+    struct encounter_definition const *encounters;
+    long squads = 0, platoons = 0, i;
+    unsigned long squad_bytes, used, capacity;
+    void *image;
+    unsigned char *storage;
+    if (mcc_encounters.storage) return 0;
+    mcc_diagnostic_tag(runtime, runtime->report.scenario_handle);
+    mcc_diagnostic_at(runtime, "ai encounters");
+    memcpy(&address, runtime->tag_index + (runtime->report.scenario_handle & 0xFFFFu) * 32 + 20, 4);
+    scenario = mcc_runtime_pointer(runtime, address, sizeof(*scenario));
+    if (!scenario) return mcc_diagnostic_fail(runtime, "scenario header is outside loaded data");
+    if (scenario->ai_encounters.count <= 0) return 1;
+    /* encounter_new keeps the squad and platoon bases in shorts. */
+    if (scenario->ai_encounters.count > SHRT_MAX / MAXIMUM_SQUADS_PER_ENCOUNTER)
+        return mcc_diagnostic_fail(runtime, "%ld encounters", (long)scenario->ai_encounters.count);
+    encounters = mcc_runtime_pointer(runtime, (uint32_t)(uintptr_t)scenario->ai_encounters.address,
+        (uint32_t)scenario->ai_encounters.count * sizeof(*encounters));
+    if (!encounters) return mcc_diagnostic_fail(runtime, "encounters are outside loaded data");
+    /* As encounter_new counts them: an encounter keeps at most its own maximum. */
+    for (i = 0; i < scenario->ai_encounters.count; ++i) {
+        squads += MAX(0, MIN(encounters[i].squads.count, MAXIMUM_SQUADS_PER_ENCOUNTER));
+        platoons += MAX(0, MIN(encounters[i].platoons.count, MAXIMUM_PLATOONS_PER_ENCOUNTER));
+    }
+    if (squads <= MAXIMUM_SQUADS_PER_MAP && platoons <= MAXIMUM_PLATOONS_PER_MAP) return 1;
+    /* Both arrays move; the one within its limit keeps the native length.
+     * Each is rounded to 16 bytes, as mcc_checkpoint_encounter_storage needs. */
+    squads = MAX(squads, MAXIMUM_SQUADS_PER_MAP);
+    platoons = MAX(platoons, MAXIMUM_PLATOONS_PER_MAP);
+    squad_bytes = ((unsigned long)squads * sizeof(struct squad_datum) + 15u) & ~15u;
+    mcc_encounters.bytes = MCC_ENCOUNTERS_HEADER_BYTES + squad_bytes +
+        (((unsigned long)platoons * sizeof(struct platoon_datum) + 15u) & ~15u);
+    image = game_state_port_cpu_region(&used, &capacity);
+    storage = mcc_checkpoint_encounter_storage(image, used, capacity,
+        mcc_script_threads_storage_bytes(), mcc_encounters.bytes);
+    mcc_encounters.original = storage ? malloc(mcc_encounters.bytes) : NULL;
+    if (!mcc_encounters.original) {
+        mcc_diagnostic_fail(runtime, "%ld squads and %ld platoons need %lu bytes of unused game-state memory",
+            squads, platoons, mcc_encounters.bytes);
+        memset(&mcc_encounters, 0, sizeof(mcc_encounters));
+        return 0;
+    }
+    /* As the other users of the space do, keep its bytes for the unload. */
+    memcpy(mcc_encounters.original, storage, mcc_encounters.bytes);
+    memset(storage, 0, mcc_encounters.bytes);
+    mcc_encounters.storage = storage;
+    mcc_encounters.native_squads = squad_array;
+    mcc_encounters.native_platoons = platoon_array;
+    mcc_encounters.squads = (short)squads;
+    mcc_encounters.platoons = (short)platoons;
+    /* encounters.c reads squads and platoons through these from here on. */
+    squad_array = (struct squad_datum *)(storage + MCC_ENCOUNTERS_HEADER_BYTES);
+    platoon_array = (struct platoon_datum *)(storage + MCC_ENCOUNTERS_HEADER_BYTES + squad_bytes);
+    error(_error_silent, "mcc: %ld squads and %ld platoons kept in %lu bytes of unused game-state memory (%lu more free)",
+        squads, platoons, mcc_encounters.bytes, (unsigned long)(storage - ((unsigned char *)image + used)));
+    return 1;
+}
+
+void mcc_campaign_encounters_dispose(void)
+{
+    if (mcc_encounters.storage) {
+        squad_array = mcc_encounters.native_squads;
+        platoon_array = mcc_encounters.native_platoons;
+        memcpy(mcc_encounters.storage, mcc_encounters.original, mcc_encounters.bytes);
+        free(mcc_encounters.original);
+    }
+    memset(&mcc_encounters, 0, sizeof(mcc_encounters));
+}
+
+void *mcc_campaign_encounter_storage(unsigned long *bytes, unsigned long *counts)
+{
+    *bytes = mcc_encounters.bytes;
+    *counts = ((unsigned long)(unsigned short)mcc_encounters.squads << 16) | (unsigned short)mcc_encounters.platoons;
+    return mcc_encounters.storage;
+}
+
+/* The arrays' lengths, for encounters.c's clears, cuts and bounds checks. */
+short mcc_campaign_squads_per_map(void)
+{
+    return mcc_encounters.storage ? mcc_encounters.squads : MAXIMUM_SQUADS_PER_MAP;
+}
+
+short mcc_campaign_platoons_per_map(void)
+{
+    return mcc_encounters.storage ? mcc_encounters.platoons : MAXIMUM_PLATOONS_PER_MAP;
 }

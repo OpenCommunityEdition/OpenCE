@@ -25,7 +25,7 @@ window (0x80000000-0xA0000000, Android's to 0x88000000:
 port/linux/src/platform.h) and below everything the window hands out
 top-down (texture and sound caches, Direct3D resources).
 
-The CPU part holds about 21.2 MB of pools at the sizes below (the Xbox pools
+The CPU part holds about 20.9 MB of pools at the sizes below (the Xbox pools
 fill 3,165,260 of its 0x305000 bytes); the GPU part holds only the decal
 vertices, as on the Xbox. A change to a pool's size changes the game state's
 layout: saved games of builds before it no longer load. What the pools leave
@@ -114,14 +114,6 @@ players, more each), have room for several times a level's own. */
 #define HALO_PORT_MAXIMUM_PROPS 8192 /* (768) */
 #define HALO_PORT_MAXIMUM_SWARMS 128 /* (32) */
 #define HALO_PORT_MAXIMUM_SWARM_COMPONENTS 1024 /* (256) */
-
-/* An MCC scenario's schema allows 128 encounters of up to 64 squads and 32
-platoons each. With the Xbox's 1024 squads and 256 platoons, the port cut a
-larger map's encounters to fit (encounter_definition_fit), and scripts naming
-the cut squads or platoons failed to compile; these hold any map the schema
-accepts. */
-#define HALO_PORT_MAXIMUM_SQUADS_PER_MAP 8192 /* (1024) */
-#define HALO_PORT_MAXIMUM_PLATOONS_PER_MAP 4096 /* (256) */
 
 /* ---------- objects */
 

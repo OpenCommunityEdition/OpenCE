@@ -35,6 +35,16 @@ void *mcc_checkpoint_script_storage(void *image, unsigned long used,
     return used<=offset ? (unsigned char *)image+offset : NULL;
 }
 
+/* Encounter storage (mcc_campaign.c) ends where the script threads' begins:
+ * a multiple of 16 bytes keeps that boundary and every other reservation's
+ * offset where it was, so checkpoints of maps without it still load. */
+void *mcc_checkpoint_encounter_storage(void *image, unsigned long used,
+    unsigned long capacity, unsigned long script_bytes, unsigned long bytes)
+{
+    if (!bytes || (bytes & 15u) || script_bytes > (unsigned long)-1 - bytes) return NULL;
+    return mcc_checkpoint_script_storage(image, used, capacity, script_bytes + bytes);
+}
+
 static struct {
     unsigned char *original;
     unsigned char *address;
@@ -61,6 +71,37 @@ static void mcc_checkpoint_put(void *data, uint32_t value)
 static uint32_t mcc_checkpoint_checksum(unsigned char const *data, uint32_t bytes)
 {
     return (uint32_t)crc32(0, data, (uInt)bytes);
+}
+
+/* The encounter storage's header names the squad and platoon counts and the
+ * squads' and platoons' checksum. A checkpoint whose storage is missing, moved
+ * (another build's layout) or damaged is refused, never read as squads. */
+static int mcc_checkpoint_encounters_capture(void)
+{
+    unsigned long bytes, counts;
+    unsigned char *storage = mcc_campaign_encounter_storage(&bytes, &counts);
+    if (!storage) return 1;
+    if (bytes <= 16) return 0;
+    memcpy(storage, "MCCE", 4);
+    mcc_checkpoint_put(storage + 4, 1);
+    mcc_checkpoint_put(storage + 8, (uint32_t)counts);
+    mcc_checkpoint_put(storage + 12, mcc_checkpoint_checksum(storage + 16, (uint32_t)(bytes - 16)));
+    return 1;
+}
+
+static int mcc_checkpoint_encounters_validate(void const *image, void const *current,
+    unsigned long capacity)
+{
+    unsigned long bytes, counts;
+    uintptr_t offset;
+    unsigned char const *storage = mcc_campaign_encounter_storage(&bytes, &counts), *saved;
+    if (!storage) return 1;
+    offset = (uintptr_t)storage - (uintptr_t)current;
+    if (bytes <= 16 || offset > capacity || bytes > capacity - offset) return 0;
+    saved = (unsigned char const *)image + offset;
+    return !memcmp(saved, "MCCE", 4) && mcc_checkpoint_word(saved + 4) == 1 &&
+        mcc_checkpoint_word(saved + 8) == (uint32_t)counts &&
+        mcc_checkpoint_word(saved + 12) == mcc_checkpoint_checksum(saved + 16, (uint32_t)(bytes - 16));
 }
 
 static unsigned char *mcc_checkpoint_tail(void const *image, unsigned long total,
@@ -222,7 +263,8 @@ int mcc_checkpoint_capture(void *image, unsigned long total,
     if (!mcc_cache_tags_loaded()) return 1;
     tail = mcc_checkpoint_tail(image, total, used, capacity);
     if (!tail || !mcc_checkpoint_identity(header) || !mcc_checkpoint_claim(tail) ||
-        !mcc_checkpoint_names_capture(image, used, capacity) || !mcc_script_threads_capture()) goto failed;
+        !mcc_checkpoint_names_capture(image, used, capacity) || !mcc_script_threads_capture() ||
+        !mcc_checkpoint_encounters_capture()) goto failed;
     bytes = mcc_grenades_snapshot(NULL, 0);
     if (bytes < 8 || bytes > MCC_CHECKPOINT_PAYLOAD_LIMIT) goto failed;
     footer = tail + MCC_CHECKPOINT_TOTAL_PAYLOAD;
@@ -288,6 +330,7 @@ int mcc_checkpoint_validate(void const *image, unsigned long total,
         !mcc_checkpoint_units(image, current_image, used, tail) ||
         !mcc_checkpoint_names_validate(image, current_image, used, capacity) ||
         !mcc_script_threads_validate(image,current_image,used,capacity) ||
+        !mcc_checkpoint_encounters_validate(image, current_image, capacity) ||
         !mcc_checkpoint_claim(current_tail)) goto failed;
     return 1;
 failed:

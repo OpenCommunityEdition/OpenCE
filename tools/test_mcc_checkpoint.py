@@ -186,6 +186,10 @@ int mcc_script_threads_restore(void *a,unsigned long b,unsigned long c)
 static int campaign_restores;
 static unsigned long name_bytes;
 static unsigned char name_state[MCC_OBJECT_NAMES_SNAPSHOT_MAXIMUM];
+static unsigned char *encounter_storage;
+static unsigned long encounter_bytes,encounter_counts;
+void *mcc_campaign_encounter_storage(unsigned long *bytes,unsigned long *counts)
+{*bytes=encounter_bytes;*counts=encounter_counts;return encounter_storage;}
 int mcc_object_names_active(void) {return name_bytes!=0;}
 unsigned long mcc_object_names_snapshot(void *out) {if(out)memcpy(out,name_state,name_bytes);return name_bytes;}
 int mcc_object_names_validate(void const *in,unsigned long bytes) {return bytes==name_bytes && (!bytes||in);}
@@ -329,6 +333,21 @@ int main(int argc,char **argv) {
         for(i=0;i<bytes;i++)data[i]=(unsigned char)(i*37+(i>>8)+19);
         printf("%08x\n",mcc_checkpoint_checksum(data,(uint32_t)bytes));free(data);return 0;
     }
+    if(!strcmp(argv[1],"encounter_layout")) {
+        /* An MCC map's extra squads and platoons end where the script threads
+         * begin, and are refused rather than reaching the allocator's high-water mark. */
+        unsigned long script=4100,bytes=37600,room;
+        unsigned char *threads=mcc_checkpoint_script_storage(live,used,GAME_STATE_CPU_SIZE,script);
+        unsigned char *encounters=mcc_checkpoint_encounter_storage(live,used,GAME_STATE_CPU_SIZE,script,bytes);
+        if(!threads||!encounters||encounters+bytes!=threads)return 20;
+        if(mcc_checkpoint_encounter_storage(live,used,GAME_STATE_CPU_SIZE,script,bytes+8))return 21;
+        if(mcc_checkpoint_encounter_storage(live,used,GAME_STATE_CPU_SIZE,script,0))return 22;
+        room=(unsigned long)(threads-(live+used))&~15ul;
+        if(mcc_checkpoint_encounter_storage(live,used,GAME_STATE_CPU_SIZE,script,room)!=live+used+
+            ((unsigned long)(threads-(live+used))&15ul))return 23;
+        if(mcc_checkpoint_encounter_storage(live,used,GAME_STATE_CPU_SIZE,script,room+16))return 24;
+        puts("ok");return 0;
+    }
     memset(live,0xA5,sizeof(live));
     memset(header,0,sizeof(*header));strcpy(header->map_name,"mcc_maps\\one\\a10");
     header->cache_file_checksum=0x12345678;
@@ -367,6 +386,34 @@ int main(int argc,char **argv) {
         if(!mcc_checkpoint_capture(live,sizeof(live),used,GAME_STATE_CPU_SIZE))return 25;
         output=fopen(argv[2],"wb");if(!output)return 26;
         if(fwrite(live,1,sizeof(live),output)!=sizeof(live)||fclose(output))return 27;
+        mcc_checkpoint_dispose();return 0;
+    }
+    if(!strncmp(argv[1],"encounters_",11)) {
+        /* An MCC map's extra squads and platoons come back from a checkpoint
+         * only with their header's counts and checksum intact and in place. */
+        unsigned long i;
+        unsigned char *stored;
+        encounter_bytes=16+1047*32+256*16;encounter_counts=(1047ul<<16)|256;
+        encounter_storage=mcc_checkpoint_encounter_storage(live,used,GAME_STATE_CPU_SIZE,4100,encounter_bytes);
+        if(!encounter_storage)return 30;
+        for(i=16;i<encounter_bytes;i++)encounter_storage[i]=(unsigned char)(i*7+3);
+        if(!mcc_checkpoint_capture(live,sizeof(live),used,GAME_STATE_CPU_SIZE))return 31;
+        memcpy(saved,live,sizeof(live));
+        stored=saved+(encounter_storage-live);
+        if(!strcmp(argv[1],"encounters_roundtrip")) {
+            memset(encounter_storage+16,0,encounter_bytes-16);
+            if(!game_state_image_accept(saved,sizeof(saved)))return 32;
+            for(i=16;i<encounter_bytes;i++)if(encounter_storage[i]!=(unsigned char)(i*7+3))return 33;
+            mcc_checkpoint_dispose();return 0;
+        }
+        if(!strcmp(argv[1],"encounters_crc"))stored[16+100]^=1;
+        else if(!strcmp(argv[1],"encounters_missing"))stored[0]=0;
+        else if(!strcmp(argv[1],"encounters_counts"))encounter_counts=(1048ul<<16)|256;
+        else if(!strcmp(argv[1],"encounters_moved")) {
+            memmove(stored-16,stored,encounter_bytes);memset(stored+encounter_bytes-16,0,16);
+        }
+        else return 34;
+        if(game_state_image_accept(saved,sizeof(saved)))return 35;
         mcc_checkpoint_dispose();return 0;
     }
     if(!strncmp(argv[1],"names_",6)) {
@@ -498,11 +545,13 @@ int main(int argc,char **argv) {
     return output
 
 
-@pytest.mark.parametrize("case", ["stock", "capacity", "capture_fail", "maximum", "oversize",
+@pytest.mark.parametrize("case", ["stock", "capacity", "encounter_layout", "capture_fail", "maximum", "oversize",
                                       "console_capture", "console_core_capture", "console_validate", "console_restore_order",
                                       "roundtrip", "core", "cleanup", "payload", "footer", "version",
                                       "reserved", "ambient_invalid", "footer_crc", "name", "checksum", "highwater", "native", "handles",
-                                      "unit_salt", "unit_type", "unit_pointer", "unit_array", "v1", "campaign", "campaign_v1", "campaign_v4", "campaign_v5", "names_roundtrip", "names_maximum", "names_crc", "names_missing", "names_salt"])
+                                      "unit_salt", "unit_type", "unit_pointer", "unit_array", "v1", "campaign", "campaign_v1", "campaign_v4", "campaign_v5", "names_roundtrip", "names_maximum", "names_crc", "names_missing", "names_salt",
+                                      "encounters_roundtrip", "encounters_crc", "encounters_missing", "encounters_counts",
+                                      "encounters_moved"])
 def test_mcc_checkpoint_and_native_hooks(checkpoint_tool, case):
     result = subprocess.run([str(checkpoint_tool), case], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr + f" ({case}: {result.returncode})"

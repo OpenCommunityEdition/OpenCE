@@ -1763,14 +1763,15 @@ void encounters_initialize_for_new_map(
 
 	data_make_valid(encounter_data);
 	data_make_valid(pursuit_data);
+	/* port: an MCC map may keep more squads and platoons (mcc_campaign.c) */
 	csmemset(
 		squad_array,
 		0,
-		MAXIMUM_SQUADS_PER_MAP * sizeof(struct squad_datum));
+		mcc_campaign_squads_per_map() * sizeof(struct squad_datum));
 	csmemset(
 		platoon_array,
 		0,
-		MAXIMUM_PLATOONS_PER_MAP * sizeof(struct platoon_datum));
+		mcc_campaign_platoons_per_map() * sizeof(struct platoon_datum));
 
 	for (encounter_index = 0;
 		encounter_index < scenario->ai_encounters.count;
@@ -2475,8 +2476,8 @@ static void squad_reset_starting_locations(
 map's counts index fixed arrays: squads and platoons an encounter and a map,
 firing positions an encounter, starting locations a squad). The encounter
 plays with its first ones. The tag is cut, so every user of it agrees, and
-it is said once. Every retail map and every MCC map within the tag schema's
-limits fits. */
+it is said once. Every retail encounter fits, and an MCC map gets room for
+all of its own (mcc_campaign.c). */
 static void encounter_definition_fit(
 	struct encounter_definition *encounter_definition,
 	short squad_base,
@@ -2484,10 +2485,10 @@ static void encounter_definition_fit(
 {
 	long maximum_squad_count = MIN(
 		MAXIMUM_SQUADS_PER_ENCOUNTER,
-		MAXIMUM_SQUADS_PER_MAP - squad_base);
+		mcc_campaign_squads_per_map() - squad_base);
 	long maximum_platoon_count = MIN(
 		MAXIMUM_PLATOONS_PER_ENCOUNTER,
-		MAXIMUM_PLATOONS_PER_MAP - platoon_base);
+		mcc_campaign_platoons_per_map() - platoon_base);
 	long maximum_starting_location_count =
 		(long)NUMBEROF(squad_array->required_locations) * LONG_BITS;
 	short squad_index;
@@ -2594,11 +2595,11 @@ static void encounter_new(
 		match_vassert(
 			"c:\\halo\\SOURCE\\ai\\encounters.c",
 			1448,
-			*squad_base <= MAXIMUM_SQUADS_PER_MAP,
+			*squad_base <= mcc_campaign_squads_per_map(), /* port: mcc_campaign.c */
 			csprintf(
 				temporary,
 				"overflowed MAXIMUM_SQUADS_PER_MAP (%d)",
-				MAXIMUM_SQUADS_PER_MAP));
+				mcc_campaign_squads_per_map()));
 
 		for (squad_index = 0;
 			squad_index < encounter->squad_count;
@@ -2652,11 +2653,11 @@ static void encounter_new(
 		match_vassert(
 			"c:\\halo\\SOURCE\\ai\\encounters.c",
 			1487,
-			*platoon_base <= MAXIMUM_PLATOONS_PER_MAP,
+			*platoon_base <= mcc_campaign_platoons_per_map(), /* port: mcc_campaign.c */
 			csprintf(
 				temporary,
 				"overflowed MAXIMUM_PLATOONS_PER_MAP (%d)",
-				MAXIMUM_PLATOONS_PER_MAP));
+				mcc_campaign_platoons_per_map()));
 
 		for (platoon_index = 0;
 			platoon_index < encounter->platoon_count;

@@ -10,4 +10,6 @@ int mcc_checkpoint_restore(void const *image, unsigned long total_bytes,
 void mcc_checkpoint_dispose(void);
 void *mcc_checkpoint_script_storage(void *image, unsigned long used,
     unsigned long capacity, unsigned long bytes);
+void *mcc_checkpoint_encounter_storage(void *image, unsigned long used,
+    unsigned long capacity, unsigned long script_bytes, unsigned long bytes);
 #endif

@@ -11,16 +11,15 @@ file has inline function assertions.
 /* ---------- headers */
 
 #include "math/real_math.h"
+#include "mcc_campaign.h" /* port: port/linux/game/mcc_campaign.c */
 
 /* ---------- constants */
 
 #define MAXIMUM_SQUADS_PER_ENCOUNTER 64
-/* port: room for an MCC scenario's schema (halo_port_capacity.h) */
-#define MAXIMUM_SQUADS_PER_MAP HALO_PORT_MAXIMUM_SQUADS_PER_MAP
+#define MAXIMUM_SQUADS_PER_MAP 1024
 
 #define MAXIMUM_PLATOONS_PER_ENCOUNTER 32
-/* port: room for an MCC scenario's schema (halo_port_capacity.h) */
-#define MAXIMUM_PLATOONS_PER_MAP HALO_PORT_MAXIMUM_PLATOONS_PER_MAP
+#define MAXIMUM_PLATOONS_PER_MAP 256
 
 /* ---------- macros */
 
@@ -268,7 +267,7 @@ __inline struct squad_datum *encounter_get_squad(
 	match_assert("c:\\halo\\source\\ai\\encounters.h", 220, squad_index>=0 && squad_index<MAXIMUM_SQUADS_PER_ENCOUNTER && squad_index<encounter->squad_count);
 
 	squad_absolute_index = squad_index + encounter->squad_base;
-	match_assert("c:\\halo\\source\\ai\\encounters.h", 223, squad_absolute_index>=0 && squad_absolute_index<MAXIMUM_SQUADS_PER_MAP);
+	match_assert("c:\\halo\\source\\ai\\encounters.h", 223, squad_absolute_index>=0 && squad_absolute_index<mcc_campaign_squads_per_map()); /* port: an MCC map may keep more */
 
 	return &squad_array[squad_absolute_index];
 }
@@ -282,7 +281,7 @@ __inline struct platoon_datum *encounter_get_platoon(
 	match_assert("c:\\halo\\source\\ai\\encounters.h", 234, platoon_index>=0 && platoon_index<MAXIMUM_PLATOONS_PER_ENCOUNTER && platoon_index<encounter->platoon_count);
 
 	platoon_absolute_index = platoon_index + encounter->platoon_base;
-	match_assert("c:\\halo\\source\\ai\\encounters.h", 237, platoon_absolute_index>=0 && platoon_absolute_index<MAXIMUM_PLATOONS_PER_MAP);
+	match_assert("c:\\halo\\source\\ai\\encounters.h", 237, platoon_absolute_index>=0 && platoon_absolute_index<mcc_campaign_platoons_per_map()); /* port: an MCC map may keep more */
 
 	return &platoon_array[platoon_absolute_index];
 }

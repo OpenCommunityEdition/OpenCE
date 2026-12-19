@@ -32,6 +32,11 @@ static unsigned long mcc_threads_checksum(byte const *bytes, unsigned long count
     return (uint32_t)crc32(0, bytes, (uInt)count);
 }
 
+unsigned long mcc_script_threads_storage_bytes(void)
+{
+    return MCC_SCRIPT_THREAD_STORAGE;
+}
+
 int mcc_script_threads_prepare(void)
 {
     unsigned long used,capacity;
