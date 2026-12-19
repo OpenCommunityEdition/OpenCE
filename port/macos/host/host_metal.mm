@@ -3,6 +3,7 @@
  * streams/uploads. Validation precedes mutation. GPU failure poisons the
  * context until shutdown, rather than presenting an incomplete frame.
  */
+#import <CoreGraphics/CGColorSpace.h>
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
@@ -2099,6 +2100,11 @@ extern "C" int host_metal_initialize(uint32_t window,uint32_t flags,uint32_t out
                 context.async_submit_enabled ? "async":"synchronous");
             if (layer) {
                 layer.device = device; layer.pixelFormat = MTLPixelFormatBGRA8Unorm; layer.framebufferOnly = NO;
+                CGColorSpaceRef srgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+                if (srgb) {
+                    layer.colorspace = srgb;
+                    CGColorSpaceRelease(srgb);
+                }
 #ifdef HALO_IOS
                 const char *perf_path = getenv("HALO_PERF_LOG");
                 if (perf_path && *perf_path) {
