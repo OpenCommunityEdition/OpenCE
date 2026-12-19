@@ -49,6 +49,33 @@ POSIX-command incompatibilities. A hidden Windows run loaded Blood Covenant
 Mirrored with its bundled resources and advanced more than 500 simulation
 ticks. It was a direct map-load smoke test, not a multiplayer movement test.
 
+## "Does not hurt players" (flag 15), 19 December 2026
+
+Cursed Halo Again's kicks are effects whose damage (`spin kick`, `jump kick`)
+has flags `0xC000` and not "does not hurt owner". Its area reaches the kicker,
+so without flag 15 a kick killed the player who threw it.
+
+Read-only inspection of the same `halo1.dll` (SHA-256 above):
+
+- At RVA `0xB9E3F6`, area damage to one object loads the damage flags (tag
+  offset `0x1C8`) and tests bit 0 against the damage's owner. This is the
+  check `area_of_effect_cause_damage_to_object` makes.
+- At RVA `0xB9E40D`, bit 15 clears the object's admission when the current
+  game engine (the pointer set from the variant's engine index at RVA
+  `0xA9E3B0`) is null and the object's player index (`0x1F8` in MCC's
+  layout) is not NONE. Bits 3 and 12 follow, as in the Xbox code.
+- This is the only test of bit 15 on the damage flags in the DLL. Direct
+  damage does not read it.
+
+`mcc_damage_spares_player` applies it on MCC maps only: a unit with a player,
+while no game engine runs (campaign and co-op). Multiplayer games, and every
+other map, are unchanged. Bit 14 is set by the kicks too, but no test of it
+was found in the damage code, so the port leaves it alone. Only the host
+deals damage, so the network version is unchanged.
+
+`tools/harness/tests/test_mcc_damage_players.py` runs the predicate and the
+area checks around it from the sources, with the kicks' flags.
+
 ## Historical investigation (superseded coordinate interpretation)
 
 > Component evidence from the source branch the MCC support came from.

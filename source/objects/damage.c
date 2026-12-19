@@ -2548,6 +2548,12 @@ static void area_of_effect_cause_damage_to_object(
 		can_damage = FALSE;
 	}
 
+	/* port: an MCC map's "does not hurt players" flag */
+	if (mcc_damage_spares_player(&damage_effect->damage, object_index))
+	{
+		can_damage = FALSE;
+	}
+
 	if (can_damage &&
 		TEST_FLAG(damage_effect->damage.flags, _damage_infection_form_pop_bit))
 	{
