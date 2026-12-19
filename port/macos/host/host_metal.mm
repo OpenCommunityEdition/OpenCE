@@ -197,6 +197,7 @@ struct Context {
     Metrics metrics;
     uint64_t submitted = 0, completed = 0;
     bool poisoned = false;
+    bool presentation_skipped_logged = false;
     bool fxaa_enabled = false;
     bool compact_vertices_enabled = false;
     bool geometry_cache_enabled = false;
@@ -1236,8 +1237,10 @@ void validate(const HaloMetalPacketView &packet, Prepared &prepared) {
                     check(command.byte_size == sizeof(c) && context.layer && !active_query.id &&
                         i + 1 == header.command_count, HALO_METAL_UNSUPPORTED);
                     auto &t = resource(textures,c.source);
+                    const CGSize layer_size = context.layer.drawableSize;
+                    const bool minimized = layer_size.width <= 0 || layer_size.height <= 0;
                     check(target(t) && (t.initialized & HALO_METAL_COLOR) && t.format == HALO_METAL_BGRA8 &&
-                        context.layer.drawableSize.width == t.width && context.layer.drawableSize.height == t.height, HALO_METAL_UNSUPPORTED);
+                        (minimized || (layer_size.width == t.width && layer_size.height == t.height)), HALO_METAL_UNSUPPORTED);
                     prepared.presented = true; break;
                 }
                 case HALO_METAL_DISPLAY_SETTINGS: {
@@ -1253,8 +1256,7 @@ void validate(const HaloMetalPacketView &packet, Prepared &prepared) {
                         !(c.display_flags & ~HALO_METAL_DISPLAY_VSYNC),HALO_METAL_UNSUPPORTED);
                     auto &t = resource(textures,c.source);
                     check(target(t) && (t.initialized & HALO_METAL_COLOR) && (t.usage & HALO_METAL_SHADER_READ) &&
-                        t.format != HALO_METAL_DEPTH32_STENCIL8 &&
-                        context.layer.drawableSize.width > 0 && context.layer.drawableSize.height > 0,
+                        t.format != HALO_METAL_DEPTH32_STENCIL8,
                         HALO_METAL_UNSUPPORTED);
                     prepared.presented = true;
                     prepared.wait_prior |= display_sync_changes(context.layer, c.display_flags);
@@ -1682,8 +1684,19 @@ void present_drawable(id<MTLCommandBuffer> buffer, id<CAMetalDrawable> drawable)
 #endif
     [buffer presentDrawable:drawable];
 }
-void present_scaled(id<MTLCommandBuffer> buffer, const Texture &t,uint32_t flags,uint32_t index) {
+void log_skipped_present(const char *reason) {
+    if (!context.presentation_skipped_logged) {
+        host_logf(HOST_LOG_INFO, "Native Metal presentation skipped transiently: %s", reason);
+        context.presentation_skipped_logged = true;
+    }
+}
+bool present_scaled(id<MTLCommandBuffer> buffer, const Texture &t,uint32_t flags,uint32_t index) {
     apply_display_sync(context.layer, flags);
+    const CGSize layer_size = context.layer.drawableSize;
+    if (layer_size.width <= 0 || layer_size.height <= 0) {
+        log_skipped_present("zero drawableSize");
+        return false;
+    }
     if (!context.present_pipeline) {
         NSError *error=nil;
         auto options=[MTLCompileOptions new];
@@ -1704,11 +1717,22 @@ void present_scaled(id<MTLCommandBuffer> buffer, const Texture &t,uint32_t flags
     uint64_t drawable_started = metrics_start();
     auto drawable=[context.layer nextDrawable];
     context.metrics.drawable_wait_ns += metrics_elapsed(drawable_started);
-    check(drawable != nil,HALO_METAL_GPU_ERROR,index);
+    if (!drawable) {
+        log_skipped_present("nil nextDrawable");
+        return false;
+    }
     NSUInteger pixel_width=drawable.texture.width,pixel_height=drawable.texture.height;
+    if (!pixel_width || !pixel_height) {
+        log_skipped_present("zero drawable texture size");
+        return false;
+    }
     NSUInteger width=pixel_width,height=pixel_width * t.height / t.width;
     if (height>pixel_height) { height=pixel_height;width=pixel_height * t.width / t.height; }
-    check(width && height,HALO_METAL_GPU_ERROR,index);
+    if (!width || !height) {
+        log_skipped_present("degenerate aspect-scaled viewport");
+        return false;
+    }
+    context.presentation_skipped_logged = false;
     auto pass=[MTLRenderPassDescriptor renderPassDescriptor];
     pass.colorAttachments[0].texture=drawable.texture;
     pass.colorAttachments[0].loadAction=MTLLoadActionClear;
@@ -1720,6 +1744,7 @@ void present_scaled(id<MTLCommandBuffer> buffer, const Texture &t,uint32_t flags
     [encoder setFragmentTexture:t.object atIndex:0];[encoder setFragmentSamplerState:context.present_sampler atIndex:0];
     [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];[encoder endEncoding];
     present_drawable(buffer, drawable);
+    return true;
 }
 void fxaa(id<MTLCommandBuffer> buffer, Texture &source, const halo_metal_fxaa &c,
           const PreparedFxaa &prepared) {
@@ -1865,8 +1890,9 @@ void execute(const HaloMetalPacketView &packet, Prepared &prepared) {
             }
             case HALO_METAL_PRESENT_SCALED: {
                 auto c = record<halo_metal_present_scaled>(packet,position);
-                present_scaled(buffer,resource(context.textures,c.source),c.display_flags,i);
-                if (context.metrics.enabled) context.metrics.frames++;
+                const bool presented = present_scaled(buffer,resource(context.textures,c.source),c.display_flags,i);
+                prepared.presented = presented;
+                if (presented && context.metrics.enabled) context.metrics.frames++;
                 break;
             }
             case HALO_METAL_COPY: {
@@ -1897,10 +1923,22 @@ void execute(const HaloMetalPacketView &packet, Prepared &prepared) {
             }
             case HALO_METAL_PRESENT: {
                 auto c = record<halo_metal_present>(packet,position); auto &t = resource(context.textures,c.source);
+                const CGSize layer_size = context.layer.drawableSize;
+                if (layer_size.width <= 0 || layer_size.height <= 0) {
+                    log_skipped_present("zero drawableSize");
+                    prepared.presented = false;
+                    break;
+                }
                 uint64_t drawable_started = metrics_start();
                 auto drawable = [context.layer nextDrawable];
                 context.metrics.drawable_wait_ns += metrics_elapsed(drawable_started);
-                check(drawable && drawable.texture.width == t.width && drawable.texture.height == t.height && drawable.texture.pixelFormat == t.object.pixelFormat,HALO_METAL_GPU_ERROR,i);
+                if (!drawable || !drawable.texture.width || !drawable.texture.height) {
+                    log_skipped_present(drawable ? "zero drawable texture size" : "nil nextDrawable");
+                    prepared.presented = false;
+                    break;
+                }
+                check(drawable.texture.width == t.width && drawable.texture.height == t.height && drawable.texture.pixelFormat == t.object.pixelFormat,HALO_METAL_GPU_ERROR,i);
+                context.presentation_skipped_logged = false;
                 auto blit = [buffer blitCommandEncoder];
                 check(blit != nil,HALO_METAL_GPU_ERROR,i);
                 [blit copyFromTexture:t.object sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0,0,0)
