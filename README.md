@@ -34,7 +34,7 @@ Windows, macOS on Apple Silicon, Android and web browsers.
 2. Start `OpenCE.exe` on Windows, `opence` on Linux or `OpenCE.app` on an Apple Silicon Mac. On Android, install `OpenCE.apk`. Browser players use the site's import prompt.
 3. Select your Xbox Halo disc image (`.iso` or `.xiso`) when prompted. OpenCE extracts the Xbox maps and starts the game. On Windows and Linux, you can also place the image beside the executable.
 
-The Apple Silicon build (`halo-macos-release.zip`) is added separately and may arrive later.
+For Apple Silicon, download `halo-macos-release.zip`.
 See the [Mac guide](port/macos/README.md) for signature checks, installation and building from source.
 
 **Upgrading an existing installation**
@@ -248,7 +248,7 @@ Use `ninja linux`, `ninja android_apk` or `ninja web` for the other platforms. A
 
 Start with the [code reader's guide](docs/reading/README.md), [repository requirements](AGENTS.md) and [coding standards](CODINGSTANDARDS.md). Platform guides cover build options; the repository requirements list the regression checks.
 
-Release downloads include `SHA256SUMS` for verification. Where signing is configured, verify `SHA256SUMS.sig` with `tools/release_sign.sh verify SHA256SUMS` using OpenSSL 3 and the [release key](deploy/release-key.pub). The [Mac ZIP has its own signed checksum](port/macos/README.md#download-and-play).
+Release downloads include `SHA256SUMS` for verification. Where signing is configured, verify `SHA256SUMS.sig` with `tools/release_sign.sh verify SHA256SUMS` using OpenSSL 3 and the [release key](deploy/release-key.pub).
 
 ### Publishing a release
 
@@ -261,7 +261,7 @@ release notes, put them above a `# Changelog` or `# OpenCE 1.0.9 Changelog` head
 Everything below that heading is published. Without one, the whole description is published.
 
 After the merge, the Build workflow reads the PR once and publishes when Linux, Windows,
-Android and web pass. The [Mac build](port/macos/README.md#release-builds) follows separately.
+[macOS](port/macos/README.md#release-builds), Android and web pass.
 The `build-<number>` tag keeps older installations and dedicated servers updating.
 If a push to `main` has no matching release PR, publication stops. For an emergency release,
 run Build on `main` with both the version and changelog inputs.

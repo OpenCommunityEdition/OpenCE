@@ -6,18 +6,18 @@ map sharing and network protocol.
 ## Download and play
 
 Look for `halo-macos-release.zip` on the [release page](https://github.com/OpenCommunityEdition/OpenCE/releases).
-The ZIP targets macOS 26 on Apple Silicon. It can appear after the other downloads.
+The ZIP targets macOS 26 on Apple Silicon.
 It has an ad hoc signature and has not been notarized by Apple. macOS may
 block it on first launch. You can also [build from source](#build-from-source).
 
-To verify the download, put the ZIP, `halo-macos-release.zip.sha256` and
-`halo-macos-release.zip.sha256.sig` in the same folder. From that folder,
+To verify the download, put the ZIP, `SHA256SUMS` and `SHA256SUMS.sig`
+from the same release in one folder. From that folder,
 use OpenSSL 3 and a trusted checkout of OpenCE to verify the project's
 signature and then the ZIP.
 
 ```sh
-sh /path/to/OpenCE/tools/release_sign.sh verify halo-macos-release.zip.sha256
-shasum -a 256 -c halo-macos-release.zip.sha256
+sh /path/to/OpenCE/tools/release_sign.sh verify SHA256SUMS &&
+  grep '  halo-macos-release\.zip$' SHA256SUMS | shasum -a 256 -c -
 ```
 
 Extract the ZIP, copy `OpenCE.app` to Applications and open it. To update,
@@ -82,16 +82,17 @@ The Mac target links no ANGLE, EGL or OpenGL renderer.
 
 ## Release builds
 
-The [macOS release workflow](../../.github/workflows/macos-release.yml) runs
-after a successful Build of `main` in a public repository. It checks out that
-run's commit on the standard `macos-26` runner and checks the extracted app
-without a game image or GPU test. A separate Linux job signs the checksum
-with the existing release key, checks the tag again and adds the three files
-to the same release. If the Mac job fails, the original downloads stay available.
+In public repositories the [Build workflow](../../.github/workflows/build.yml)
+runs macOS alongside Linux, Windows, Android and web on pushes that change more
+than Markdown and on manual runs. The standard `macos-26` runner builds both
+`halo-macos-debug.zip` and `halo-macos-release.zip`. It extracts each app and
+checks its signature, architecture and dependencies. CI needs no game data
+and does not test gameplay.
 
-Use **Actions → macOS release → Run workflow** to build the selected ref
-without publishing. The ZIP is available as a workflow artifact for one day.
-To retry a failed official package, rerun the original macOS release workflow.
+To try a branch without publishing, use **Actions → Build → Run workflow**
+and select a branch other than `main`. Both ZIPs are available for three days.
+On `main`, publication waits for every platform to pass. Both Mac ZIPs use
+the same build number and `SHA256SUMS` as the other downloads.
 
 ## Check a build
 

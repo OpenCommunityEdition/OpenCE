@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-from tools import release, linux_build, macos_release, windows_build
+from tools import release, linux_build, windows_build
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -86,27 +86,6 @@ def test_release_snapshot(event, tmp_path, monkeypatch):
         notes = Path("notes.md").read_text(encoding="utf-8")
         assert notes.startswith("Network version: 45  \n[Build 601](https://github.com/owner/project/actions/runs/1234)")
         assert "Hold for testing" not in notes and "## Fixes\n\n- A fix — chester\nversion=bad\n" in notes
-
-
-def test_macos_release_matches_build(monkeypatch):
-    commit = "a" * 40
-    published = dict(tag_name="build-622", name="OpenCE 1.1.0a", target_commitish=commit,
-                     draft=False, prerelease=False)
-    tag = {"object": {"sha": commit}}
-    responses = {"releases/tags/build-622": published, "git/ref/tags/build-622": tag}
-    monkeypatch.setattr(macos_release, "github", responses.__getitem__)
-    assert macos_release.release_version("622", commit) == "1.1.0a"
-
-    for change in (dict(target_commitish="b" * 40), dict(draft=True), dict(prerelease=True),
-                   dict(name="OpenCE 1.1.0a\nOTHER=value"), dict(tag_name="build-623")):
-        responses["releases/tags/build-622"] = published | change
-        with pytest.raises(ValueError):
-            macos_release.release_version("622", commit)
-
-    responses["releases/tags/build-622"] = published
-    tag["object"]["sha"] = "b" * 40
-    with pytest.raises(ValueError):
-        macos_release.release_version("622", commit)
 
 
 def test_native_version(monkeypatch, tmp_path):
