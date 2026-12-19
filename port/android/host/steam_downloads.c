@@ -2752,7 +2752,12 @@ int steam_downloads_picture(uint64_t *key, uint32_t *pixels)
 /* ---------- the guest's calls (port/linux/src/steam_screen.c: its
 addresses, 32-bit, are the host's) */
 
+#ifdef HALO_MACOS
+#include "../../macos/host/guest_pointer.h"
+#define GUEST_POINTER(address) guest_pointer(address)
+#else
 #define GUEST_POINTER(address) ((void *)(uintptr_t)(address))
+#endif
 
 void host_steam_open(unsigned int data_root)
 {

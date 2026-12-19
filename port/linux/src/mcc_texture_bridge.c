@@ -16,14 +16,16 @@ struct mcc_gpu_texture {
     DWORD header[5];
     void const *pixels;
     unsigned long bytes;
+#ifndef HALO_MACOS_NATIVE_METAL
     GLuint texture;
+    GLenum target;
+#endif
 #ifndef HALO_GLES
     GLuint shadow_mask;
     BOOL mask_checked;
 #endif
     D3DCOLOR palette[256];
     BOOL palette_present;
-    GLenum target;
     struct xgpu_texture_description description;
     long hud_asset;
 };
@@ -86,7 +88,9 @@ void mcc_texture_bridge_meter(void const *bitmap)
              * bleed into their neighbours. The Xbox meter sampler is point. */
             entry->description.hires=TRUE;
             entry->description.hires_coverage=TRUE;
+#ifndef HALO_MACOS_NATIVE_METAL
             entry->description.hires_point_threshold=TRUE;
+#endif
             return;
         }
 }
@@ -121,8 +125,10 @@ static void *mcc_texture_register(void const *bitmap,unsigned long format,
     entry->bitmap=bitmap;entry->pixels=pixels;entry->bytes=bytes;
     entry->description=description;
     entry->hud_asset=mcc_hud_texture_asset(&description,pixels,bytes);
+#ifndef HALO_MACOS_NATIVE_METAL
     entry->target=description.cube_map ? GL_TEXTURE_CUBE_MAP :
         description.depth>1 ? GL_TEXTURE_3D : GL_TEXTURE_2D;
+#endif
     entry->header[0]=D3DCOMMON_TYPE_TEXTURE|1;
     /* Outside the guest physical arena and never dereferenced. The device
      * requires nonzero Data; the exact header registry resolves this token. */
@@ -159,6 +165,14 @@ BOOL xgpu_mcc_texture_describe(DWORD const *resource,struct xgpu_texture_descrip
     return FALSE;
 }
 
+#ifdef HALO_MACOS_NATIVE_METAL
+const void *metal_mcc_pixels(const DWORD *resource, unsigned long *size)
+{
+    for (struct mcc_gpu_texture *e=mcc_gpu_hardware[mcc_texture_bucket(resource)];e;e=e->hardware_next)
+        if (e->header==resource) { *size=e->bytes;return e->pixels; }
+    return NULL;
+}
+#else
 BOOL xgpu_mcc_texture_get(DWORD const *resource,D3DCOLOR const *palette,
     GLuint *texture,GLenum *target,struct xgpu_texture_description *description)
 {
@@ -229,6 +243,7 @@ GLuint xgpu_mcc_shadow_mask(DWORD const *resource, GLuint texture)
 }
 #endif
 
+#endif
 void mcc_texture_bridge_dispose(void)
 {
     unsigned long bucket;
@@ -247,7 +262,9 @@ void mcc_texture_bridge_dispose(void)
 #ifndef HALO_GLES
             if (entry->shadow_mask) glDeleteTextures(1,&entry->shadow_mask);
 #endif
+#ifndef HALO_MACOS_NATIVE_METAL
             if (entry->texture) {glDeleteTextures(1,&entry->texture);xgpu_gl_state_invalidate();}
+#endif
             free(entry);entry=next;
         }
     }

@@ -297,7 +297,12 @@ int hud_hires_sprites_drawable(long asset, unsigned long address, unsigned long 
 		}
 		return 0;
 	}
-	return hud_hires_override_texture(asset, &levels) != 0;
+#ifdef HALO_MACOS_NATIVE_METAL
+    /* Metal resolves the sprite sheet by asset when the placeholder binds. */
+    return hud_hires_embedded[asset].png_size != 0;
+#else
+    return hud_hires_override_texture(asset, &levels) != 0;
+#endif
 }
 
 /* the placeholder the game draws the texture's sprites from: its D3D
@@ -320,6 +325,16 @@ void hud_hires_register_placeholder(long asset, const unsigned long *texture)
 	placeholder_filter_build();
 }
 
+#ifdef HALO_MACOS_NATIVE_METAL
+long metal_placeholder_asset(unsigned long data)
+{
+    unsigned long bit = placeholder_filter_bit(data);
+    if (data && (placeholder_filter[bit >> 3] & 1 << (bit & 7)))
+        for (long i = 0; i < placeholder_count; i++)
+            if (placeholders[i].data == data) return placeholders[i].asset;
+    return -1;
+}
+#else
 unsigned int hud_hires_placeholder_texture(unsigned long data, unsigned long *levels)
 {
 	unsigned long bit = placeholder_filter_bit(data);
@@ -335,6 +350,7 @@ unsigned int hud_hires_placeholder_texture(unsigned long data, unsigned long *le
 	return 0;
 }
 
+#endif
 int hud_hires_override_point_threshold(long asset)
 {
 	return asset >= 0 && asset < hud_hires_asset_count() && hud_hires_embedded[asset].point_threshold;
@@ -441,6 +457,19 @@ static unsigned char *png_decode(const unsigned char *data, unsigned long size,
 	return pixels;
 }
 
+#ifdef HALO_MACOS_NATIVE_METAL
+unsigned char *metal_art_pixels(long asset, unsigned long *width, unsigned long *height)
+{
+    if (asset < 0) {
+        unsigned long size = 0;
+        const unsigned char *png = metal_menu_png(-1 - asset, &size);
+        return png ? png_decode(png, size, width, height) : NULL;
+    }
+    if (asset >= hud_hires_asset_count()) return NULL;
+    const struct hud_hires_embedded *embedded = &hud_hires_embedded[asset];
+    return png_decode((const unsigned char *)embedded->png, embedded->png_size, width, height);
+}
+#else
 /* a GL texture of a decoded PNG's texels (which it frees), as below */
 static unsigned int png_pixels_texture(unsigned char *pixels, unsigned long width, unsigned long height,
 	unsigned long *levels)
@@ -904,6 +933,7 @@ unsigned int hud_hires_override_texture(long asset, unsigned long *levels)
 	return textures[asset].texture;
 }
 
+#endif
 /* ---------- decoding ahead */
 
 #ifdef HUD_HIRES_DECODE_AHEAD

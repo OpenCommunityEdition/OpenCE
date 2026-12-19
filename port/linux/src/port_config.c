@@ -89,7 +89,7 @@ Ctrl+D, which moving and crouching would press, from the browser) */
 
 /* display.resolution_scaling's default: on Android the Xbox's 480 lines, which
 a phone's GPU draws with time to spare, elsewhere the window's resolution */
-#ifdef HALO_ANDROID
+#if defined(HALO_ANDROID) && !defined(HALO_MACOS)
 #define RESOLUTION_SCALING "\"original\""
 #define MAP_SELECTION_LAYOUT "\"filmstrip\""
 #else
@@ -1543,7 +1543,7 @@ static const struct config_setting config_settings[] =
 
 #define NUMBER_OF_CONFIG_SETTINGS (sizeof(config_settings) / sizeof(config_settings[0]))
 
-#ifdef HALO_ANDROID
+#if defined(HALO_ANDROID) && !defined(HALO_MACOS)
 #define CONFIG_BUILD_PLATFORM _platform_android
 #elif defined(HALO_WEB)
 #define CONFIG_BUILD_PLATFORM (_platform_desktop | _platform_web)

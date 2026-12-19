@@ -4,7 +4,11 @@ XGPU_TEXT.C
 A growable string for the shader translators.
 */
 
+#ifdef XGPU_SHADER_STANDALONE
+#include "xgpu_shader_standalone.h"
+#else
 #include "xgpu.h"
+#endif
 
 #include <stdarg.h>
 #include <stdio.h>
