@@ -580,6 +580,9 @@ static boolean encounter_definition_cluster_index_valid(
 struct data_array *encounter_data;
 struct platoon_datum *platoon_array;
 struct squad_datum *squad_array;
+/* port: a map can supply larger arrays without changing the native allocations. */
+short squad_array_capacity = MAXIMUM_SQUADS_PER_MAP;
+short platoon_array_capacity = MAXIMUM_PLATOONS_PER_MAP;
 struct data_array *pursuit_data;
 
 struct post_combat_possibility const global_empty_possibility =
@@ -1763,14 +1766,15 @@ void encounters_initialize_for_new_map(
 
 	data_make_valid(encounter_data);
 	data_make_valid(pursuit_data);
+	/* port: clear the full active arrays. */
 	csmemset(
 		squad_array,
 		0,
-		MAXIMUM_SQUADS_PER_MAP * sizeof(struct squad_datum));
+		squad_array_capacity * sizeof(struct squad_datum));
 	csmemset(
 		platoon_array,
 		0,
-		MAXIMUM_PLATOONS_PER_MAP * sizeof(struct platoon_datum));
+		platoon_array_capacity * sizeof(struct platoon_datum));
 
 	for (encounter_index = 0;
 		encounter_index < scenario->ai_encounters.count;
@@ -2472,7 +2476,7 @@ static void squad_reset_starting_locations(
 }
 
 /* port: an encounter's counts cut to the room the engine has for them (the
-map's counts index fixed arrays: squads and platoons an encounter and a map,
+map's counts index the active arrays: squads and platoons an encounter and a map,
 firing positions an encounter, starting locations a squad). The encounter
 plays with its first ones. The tag is cut, so every user of it agrees, and
 it is said once. Every retail encounter fits. */
@@ -2483,10 +2487,10 @@ static void encounter_definition_fit(
 {
 	long maximum_squad_count = MIN(
 		MAXIMUM_SQUADS_PER_ENCOUNTER,
-		MAXIMUM_SQUADS_PER_MAP - squad_base);
+		squad_array_capacity - squad_base);
 	long maximum_platoon_count = MIN(
 		MAXIMUM_PLATOONS_PER_ENCOUNTER,
-		MAXIMUM_PLATOONS_PER_MAP - platoon_base);
+		platoon_array_capacity - platoon_base);
 	long maximum_starting_location_count =
 		(long)NUMBEROF(squad_array->required_locations) * LONG_BITS;
 	short squad_index;
@@ -2593,11 +2597,11 @@ static void encounter_new(
 		match_vassert(
 			"c:\\halo\\SOURCE\\ai\\encounters.c",
 			1448,
-			*squad_base <= MAXIMUM_SQUADS_PER_MAP,
+			*squad_base <= squad_array_capacity, /* port: active array */
 			csprintf(
 				temporary,
-				"overflowed MAXIMUM_SQUADS_PER_MAP (%d)",
-				MAXIMUM_SQUADS_PER_MAP));
+				"overflowed squad array (%d)",
+				squad_array_capacity));
 
 		for (squad_index = 0;
 			squad_index < encounter->squad_count;
@@ -2651,11 +2655,11 @@ static void encounter_new(
 		match_vassert(
 			"c:\\halo\\SOURCE\\ai\\encounters.c",
 			1487,
-			*platoon_base <= MAXIMUM_PLATOONS_PER_MAP,
+			*platoon_base <= platoon_array_capacity, /* port: active array */
 			csprintf(
 				temporary,
-				"overflowed MAXIMUM_PLATOONS_PER_MAP (%d)",
-				MAXIMUM_PLATOONS_PER_MAP));
+				"overflowed platoon array (%d)",
+				platoon_array_capacity));
 
 		for (platoon_index = 0;
 			platoon_index < encounter->platoon_count;

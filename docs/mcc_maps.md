@@ -1030,6 +1030,16 @@ effects; thread stacks are not a new network message. This adds no client
 command or permission to execute scripts on the host. Malformed or insufficient
 storage is refused rather than truncated.
 
+MCC maps with more than 1,024 squads or 256 platoons keep the larger array
+immediately below the script threads. Each array that fits stays in place.
+The loader counts the validated encounters once and refuses the map if there
+is too little room. Unload restores both native bounds and the borrowed bytes.
+
+These maps require a new checkpoint. Earlier saves lack the AI state for
+the entries the engine discarded. Only maps using this space write an MCCS
+version 4 footer, whose payload checksum includes both capacities and the
+relocated data. Other maps retain their existing checkpoint format.
+
 Halo Kart C34 also exposed passenger AI entering the native danger-avoidance
 action, whose firing-position selector asserts that the actor is not a
 passenger. `mcc_seat_blocks_avoidance` prevents that action for MCC passengers
