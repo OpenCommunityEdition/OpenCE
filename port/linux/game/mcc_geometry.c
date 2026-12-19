@@ -117,47 +117,74 @@ static int mg_palette_index(unsigned char *palette,unsigned char *count,short no
     return (*count)++;
 }
 
-/* Recover only missing tangent frames. Position, normal, UV and strip
- * indices must be valid first. Use an incident triangle's UV derivative;
- * degenerate UVs get a deterministic perpendicular basis instead. */
-static int mg_model_tangents(struct mcc_runtime *r,struct model_vertex_uncompressed *vertices,
-    uint32_t count,unsigned short const *indices,uint32_t triangles) {
+/* Model and environment vertices share the first 14 floats. Only the
+   binormal and tangent can be recovered from the remaining attributes. */
+static int mg_invalid_tangent_frame(float const *v) {
+    uint32_t j;
+    for (j=6;j<12;j++)
+        if (!__builtin_isfinite(v[j]) || fabsf(v[j])>1.005f) return 1;
+    return 0;
+}
+
+static int mg_check_tangent_inputs(struct mcc_runtime *r,unsigned char const *vertices,
+    uint32_t count,uint32_t stride,int *needed) {
+    uint32_t i,j;
+    *needed=0;
+    for (i=0;i<count;i++) {
+        float const *v=(float const *)(vertices+i*stride);
+        for (j=0;j<6;j++) if (!__builtin_isfinite(v[j]) || (j>=3 && fabsf(v[j])>1.005f))
+            return mcc_diagnostic_fail(r,"vertices[%lu].%s[%lu]=%g is non-finite or outside the normal range -1.005..1.005",
+                (unsigned long)i,j<3 ? "position" : "normal",(unsigned long)(j%3),(double)v[j]);
+        if (!__builtin_isfinite(v[12]) || !__builtin_isfinite(v[13]))
+            return mcc_diagnostic_fail(r,"vertices[%lu].texture_coordinates are not finite",(unsigned long)i);
+        if (mg_invalid_tangent_frame(v)) *needed=1;
+    }
+    return 1;
+}
+
+/* Each model strip advances one index per triangle. BSP surfaces have
+   three independent indices, relative to the material's own vertices. */
+static int mg_repair_tangents(struct mcc_runtime *r,unsigned char *vertices,uint32_t count,
+    uint32_t stride,unsigned char const *indices,uint32_t triangles,uint32_t index_step) {
     uint32_t i,j,k,repaired=0;
     long *heads,*links,link;
-    int needed=0;
-    for (i=0;i<triangles+2;i++) if (indices[i]>=count) return mcc_diagnostic_fail(r,"triangle_indices[%lu]=%u exceeds vertex count %lu",(unsigned long)i,indices[i],(unsigned long)count);
-    for (i=0;i<count;i++) {
-        float const *v=(float const *)&vertices[i];
-        for (j=0;j<6;j++) if (!__builtin_isfinite(v[j]) || (j>=3 && fabsf(v[j])>1.005f)) return mcc_diagnostic_fail(r,"vertices[%lu].%s[%lu]=%g is non-finite or outside the normal range -1.005..1.005",(unsigned long)i,j<3 ? "position" : "normal",(unsigned long)(j%3),(double)v[j]);
-        if (!__builtin_isfinite(v[12]) || !__builtin_isfinite(v[13])) return mcc_diagnostic_fail(r,"vertices[%lu].texture_coordinates are not finite",(unsigned long)i);
-        for (j=6;j<12;j++) if (!__builtin_isfinite(v[j]) || fabsf(v[j])>1.005f) needed=1;
-    }
-    if (!needed) return 1;
-    heads=malloc(count*sizeof(*heads));links=malloc(triangles*3*sizeof(*links));
+    char const *kind=index_step==1 ? "model" : "BSP";
+    heads=malloc(count*sizeof(*heads));
+    links=malloc(triangles*NUMBER_OF_VERTICES_PER_TRIANGLE*sizeof(*links));
     if (!heads || !links) {
         if (heads) free(heads);
         if (links) free(links);
-        return mg_error(r,"not enough memory to reconstruct model tangent frames");
+        return mcc_diagnostic_fail(r,"not enough memory to reconstruct %s tangent frames",kind);
     }
     for (i=0;i<count;i++) heads[i]=-1;
-    for (k=0;k<triangles;k++) for (j=0;j<3;j++) {
-        i=indices[k+j];links[k*3+j]=heads[i];heads[i]=(long)(k*3+j);
+    for (k=0;k<triangles;k++) {
+        for (j=0;j<NUMBER_OF_VERTICES_PER_TRIANGLE;j++) {
+            link=(long)(k*NUMBER_OF_VERTICES_PER_TRIANGLE+j);
+            i=mg_u16(indices+sizeof(word)*(k*index_step+j));
+            links[link]=heads[i];
+            heads[i]=link;
+        }
     }
     for (i=0;i<count;i++) {
-        float *v=(float *)&vertices[i], n[3],t[3]={0,0,0},b[3]={0,0,0};
+        float *v=(float *)(vertices+i*stride), n[3],t[3]={0,0,0},b[3]={0,0,0};
         float length,dot,hand=1.0f;
-        int bad=0;
-        for (j=6;j<12;j++) if (!__builtin_isfinite(v[j]) || fabsf(v[j])>1.005f) bad=1;
-        if (!bad) continue;
+        if (!mg_invalid_tangent_frame(v)) continue;
         length=v[3]*v[3]+v[4]*v[4]+v[5]*v[5];
-        if (!(length>0.000001f)) {free(heads);free(links);return mcc_diagnostic_fail(r,"vertices[%lu].normal is too short to reconstruct its tangent frame",(unsigned long)i);}
+        if (!(length>0.000001f)) {
+            free(heads);
+            free(links);
+            return mcc_diagnostic_fail(r,"vertices[%lu].normal is too short to reconstruct its tangent frame",(unsigned long)i);
+        }
         length=sqrtf(length);
         for (j=0;j<3;j++) n[j]=v[j+3]/length;
         for (link=heads[i];link!=-1;link=links[link]) {
             float const *a,*c,*d;
             float u1,u2,v1,v2,det;
-            k=(uint32_t)link/3;
-            a=(float *)&vertices[indices[k]];c=(float *)&vertices[indices[k+1]];d=(float *)&vertices[indices[k+2]];
+            uint32_t surface=(uint32_t)link/NUMBER_OF_VERTICES_PER_TRIANGLE;
+            unsigned char const *triangle=indices+sizeof(word)*surface*index_step;
+            a=(float const *)(vertices+mg_u16(triangle)*stride);
+            c=(float const *)(vertices+mg_u16(triangle+2)*stride);
+            d=(float const *)(vertices+mg_u16(triangle+4)*stride);
             u1=c[12]-a[12];u2=d[12]-a[12];v1=c[13]-a[13];v2=d[13]-a[13];det=u1*v2-u2*v1;
             if (!__builtin_isfinite(det) || fabsf(det)<0.000001f) continue;
             for (j=0;j<3;j++) {t[j]=((c[j]-a[j])*v2-(d[j]-a[j])*v1)/det;b[j]=((d[j]-a[j])*u1-(c[j]-a[j])*u2)/det;}
@@ -166,6 +193,7 @@ static int mg_model_tangents(struct mcc_runtime *r,struct model_vertex_uncompres
             length=t[0]*t[0]+t[1]*t[1]+t[2]*t[2];
             if (__builtin_isfinite(length) && length>0.000001f) break;
         }
+        /* Collapsed texture coordinates leave no tangent direction. */
         if (link==-1) {
             if (fabsf(n[2])<0.9f) {t[0]=-n[1];t[1]=n[0];t[2]=0;}
             else {t[0]=0;t[1]=-n[2];t[2]=n[1];}
@@ -179,8 +207,20 @@ static int mg_model_tangents(struct mcc_runtime *r,struct model_vertex_uncompres
         ++repaired;
     }
     free(heads);free(links);
-    if (repaired) error(_error_silent,"MCC geometry: reconstructed %lu invalid model tangent frames",(unsigned long)repaired);
-    return mg_float_vertices(r,"vertices",vertices,count,68,14,3,9);
+    if (!mg_float_vertices(r,"vertices",vertices,count,stride,14,3,9)) return 0;
+    error(_error_silent,"MCC geometry: reconstructed %lu invalid %s tangent frames",(unsigned long)repaired,kind);
+    return 1;
+}
+
+static int mg_model_tangents(struct mcc_runtime *r,struct model_vertex_uncompressed *vertices,
+    uint32_t count,unsigned short const *indices,uint32_t triangles) {
+    uint32_t i;
+    int needed;
+    for (i=0;i<triangles+2;i++) if (indices[i]>=count)
+        return mcc_diagnostic_fail(r,"triangle_indices[%lu]=%u exceeds vertex count %lu",(unsigned long)i,indices[i],(unsigned long)count);
+    if (!mg_check_tangent_inputs(r,(unsigned char *)vertices,count,sizeof(*vertices),&needed)) return 0;
+    return !needed || mg_repair_tangents(r,(unsigned char *)vertices,count,sizeof(*vertices),
+        (unsigned char const *)indices,triangles,1);
 }
 
 static int mg_part(struct mcc_runtime *r, struct model const *model, unsigned char const *wire,
@@ -390,8 +430,36 @@ static void *mg_bsp_pointer(void *base,uint32_t size,uint32_t address,uint32_t b
     return (unsigned char *)base+(address-start);
 }
 
+/* BSP schema validation runs after conversion. Check the surface block
+   and every material-local index here before using either for repair. */
+static int mg_bsp_tangents(struct mcc_runtime *r,struct mcc_cache_bsp const *b,
+    struct tag_block const *surfaces,struct structure_material const *m,
+    unsigned char *vertices,uint32_t count) {
+    unsigned char const *indices;
+    uint32_t i,triangles=(uint32_t)m->surface_count;
+    int needed;
+    if (!mg_check_tangent_inputs(r,vertices,count,56,&needed)) return 0;
+    if (!needed) return 1;
+    if (surfaces->count<0 || surfaces->count>MAXIMUM_SURFACES_PER_STRUCTURE ||
+        m->first_surface_index<0 || !triangles || triangles>MAXIMUM_SURFACES_PER_STRUCTURE_MATERIAL ||
+        !mg_range((uint32_t)m->first_surface_index,triangles,(uint32_t)surfaces->count))
+        return mg_error(r,"invalid BSP surface range for tangent reconstruction");
+    indices=mg_bsp_pointer((void *)(uintptr_t)b->address,b->size,(uint32_t)(uintptr_t)surfaces->address,
+        (uint32_t)surfaces->count*sizeof(struct structure_surface));
+    if (!indices) return mg_error(r,"BSP surfaces point outside the loaded BSP");
+    indices+=m->first_surface_index*sizeof(struct structure_surface);
+    for (i=0;i<triangles*NUMBER_OF_VERTICES_PER_TRIANGLE;i++) {
+        unsigned int index=mg_u16(indices+sizeof(word)*i);
+        if (index>=count)
+            return mcc_diagnostic_fail(r,"surfaces[%ld].vertex_indices[%lu]=%u exceeds vertex count %lu",
+                m->first_surface_index+(long)(i/NUMBER_OF_VERTICES_PER_TRIANGLE),
+                (unsigned long)(i%NUMBER_OF_VERTICES_PER_TRIANGLE),index,(unsigned long)count);
+    }
+    return mg_repair_tangents(r,vertices,count,56,indices,triangles,NUMBER_OF_VERTICES_PER_TRIANGLE);
+}
+
 static int mg_bsp_material(struct mcc_runtime *r,struct mcc_cache_bsp const *b,
-    struct structure_material *m) {
+    struct tag_block const *surfaces,struct structure_material *m) {
     uint32_t count=(uint32_t)m->vertices.count, lit=(uint32_t)m->lightmap_vertices.count;
     uint32_t vo=(uint32_t)m->vertices.offset, lo=(uint32_t)m->lightmap_vertices.offset;
     uint32_t raw_bytes,compressed_bytes;
@@ -418,8 +486,8 @@ static int mg_bsp_material(struct mcc_runtime *r,struct mcc_cache_bsp const *b,
         (lit && !mcc_runtime_read(r,b->vertex_file_offset+lo,lit*20,raw+count*56))) {
         free(raw); free(compressed); return mg_error(r,"BSP vertex payload could not be read from the map");
     }
-    if (!mg_float_vertices(r,"vertices",raw,count,56,14,3,9) ||
-        !mg_float_vertices(r,"lightmap_vertices",raw+count*56,lit,20,5,0,3)) {
+    if (!mg_float_vertices(r,"lightmap_vertices",raw+count*56,lit,20,5,0,3) ||
+        !mg_bsp_tangents(r,b,surfaces,m,raw,count)) {
         free(raw); free(compressed); return 0;
     }
     rasterizer_geometry_compress_vertices(_rasterizer_vertex_type_environment_uncompressed,
@@ -531,7 +599,7 @@ int mcc_geometry_bsp_load(struct mcc_runtime *r,uint32_t handle,uint32_t offset,
         if (i && runs[i].materials<runs[i-1].materials+runs[i-1].count) {mg_error(r,"material block partially overlaps another lightmap material block");goto fail;}
         for (m=0;m<runs[i].count;m++) {
             mcc_diagnostic_at(r,"lightmaps[%ld].materials[%ld]",runs[i].lightmap,m);
-            if (!mg_bsp_material(r,b,&runs[i].materials[m])) goto fail;
+            if (!mg_bsp_material(r,b,&structure->surfaces,&runs[i].materials[m])) goto fail;
         }
     }
     /* Empty lightmap tables allocate no runs; debug_free rejects NULL. */

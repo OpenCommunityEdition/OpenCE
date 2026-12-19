@@ -1487,10 +1487,13 @@ Several data corrections are confined to MCC conversion:
 - An animation graph's unused root sibling is cleared only after validating
   the reachable child tree and parent relationships. Orphans and child cycles
   still fail validation. This handles DP's brute graph.
-- Invalid model tangent frames can be reconstructed from valid geometry and
-  UV derivatives. Degenerate UVs use a deterministic perpendicular basis.
-  Invalid positions, normals, UVs, or indices still fail; valid frames are
-  retained. This repairs ML's pelican data without modifying the source map.
+- Models and BSP materials keep valid tangent frames. For non-finite or
+  out-of-range tangents or binormals, the converter checks the vertex data
+  and triangle indices before rebuilding the frame from the normal and
+  texture coordinates. BSPs use the material's own surface range. If no
+  triangle supplies a usable texture direction, a perpendicular basis
+  gives a consistent fallback, though bump lighting may differ. The repair
+  leaves the map file, vertex counts and lightmap data unchanged.
 - Shared-resource lookup can resolve a relocated payload by a unique full
   resource name and exact size in the supplied cache's validated directory.
   Duplicate names, size mismatches, and invalid ranges are refused. This is

@@ -144,6 +144,15 @@ def test_model_conversion_and_dispose(geometry_tool, tmp_path):
     ("sotr", 1, False, 0), ("sotr", 0, True, 0),
 ])
 def test_bsp_group_without_baked_uvs(geometry_tool, tmp_path, group, layers, lit, expected):
+    data = bsp_map(group, layers, lit)
+    path = tmp_path/"unrelated.map"
+    path.write_bytes(data)
+    code, fields = run(geometry_tool, path)
+    assert code == 0
+    assert int(fields["unlightmapped_surfaces"]) == expected
+
+
+def bsp_map(group="sotr", layers=0, lit=True):
     data = geometry_map()
     # Reuse the model's slot for a shader. Append a BSP with two distinct
     # material ranges so one baked stream must preserve the whole group.
@@ -170,11 +179,78 @@ def test_bsp_group_without_baked_uvs(geometry_tool, tmp_path, group, layers, lit
         struct.pack_into("<2I", data, material+0xB4, 3, i*3*56)
     if lit:
         struct.pack_into("<2I", data, material+0xC8, 3, 2*3*56)
-    path = tmp_path/"unrelated.map"
+    return data
+
+
+BSP_OFFSET = 0x1700
+SECOND_MATERIAL = BSP_OFFSET + 0x400
+SECOND_VERTICES = BSP_OFFSET + 0x600 + 3*56
+
+
+def tangent_map(degenerate=False):
+    data = bsp_map()
+    # The second material starts with a degenerate triangle. Treating the
+    # surfaces as a strip would miss the mirrored triangle that follows.
+    struct.pack_into("<I", data, BSP_OFFSET+0x18+0xF8, 3)
+    struct.pack_into("<I", data, SECOND_MATERIAL+24, 2)
+    struct.pack_into("<6H", data, BSP_OFFSET+0x2A0+6, 0, 0, 0, 0, 1, 2)
+    # Preserve the different authored frame on the other two vertices.
+    for i in range(3):
+        x, y = float(i == 1), float(i == 2)
+        struct.pack_into("<14f", data, SECOND_VERTICES+i*56, x, y, 0, 0, 0, 1,
+                         0, 1, 0, 1, 0, 0, 0 if degenerate else -x, y)
+    frame = (1, 0, 0, 0, -1, 0) if degenerate else (0, 1, 0, -1, 0, 0)
+    struct.pack_into("<6f", data, SECOND_VERTICES+24, *frame)
+    return data
+
+
+@pytest.mark.parametrize("degenerate", [False, True])
+@pytest.mark.parametrize("component,value", [(6, float("nan")), (11, 2.82637e23)])
+def test_bsp_reconstructs_only_bad_frames(geometry_tool, tmp_path, degenerate, component, value):
+    data = tangent_map(degenerate)
+    path = tmp_path / "frames.map"
     path.write_bytes(data)
-    code, fields = run(geometry_tool, path)
+    code, expected = run(geometry_tool, path)
     assert code == 0
-    assert int(fields["unlightmapped_surfaces"]) == expected
+    struct.pack_into("<f", data, SECOND_VERTICES+4*component, value)
+    path.write_bytes(data)
+    code, actual = run(geometry_tool, path)
+    assert code == 0
+    assert actual["created_buffers"] == "3"
+    assert actual["bsp_checksum"] == expected["bsp_checksum"]
+
+
+@pytest.mark.parametrize("offset,fmt,value", [
+    (SECOND_VERTICES+56, "f", float("inf")),    # neighbouring position
+    (SECOND_VERTICES+20, "f", 0.),              # zero normal
+    (SECOND_VERTICES+12, "f", 1.1),
+    (SECOND_VERTICES+56+48, "f", float("nan")), # neighbouring UV
+    (SECOND_VERTICES+3*56, "f", float("nan")),  # lightmap
+    (BSP_OFFSET+0x18+0xFC, "I", 0x53FFFFFA),    # truncated surface block
+    (SECOND_MATERIAL+20, "I", 0xFFFFFFFF),
+    (SECOND_MATERIAL+24, "I", 0),
+    (SECOND_MATERIAL+24, "I", 0x7FFFFFFF),
+    (BSP_OFFSET+0x2A0+16, "H", 3),              # last material-local index
+])
+def test_bsp_repair_requires_valid_inputs(geometry_tool, tmp_path, offset, fmt, value):
+    data = tangent_map()
+    struct.pack_into("<6f", data, SECOND_VERTICES+24, *([float("nan")]*6))
+    struct.pack_into("<"+fmt, data, offset, value)
+    path = tmp_path / "bad-input.map"
+    path.write_bytes(data)
+    code, _ = run(geometry_tool, path)
+    assert code == 1
+
+
+@pytest.mark.parametrize("failure_at", [1, 2])
+def test_bsp_repair_upload_failure_cleanup(geometry_tool, tmp_path, failure_at):
+    data = tangent_map()
+    struct.pack_into("<6f", data, SECOND_VERTICES+24, *([float("nan")]*6))
+    path = tmp_path / "upload.map"
+    path.write_bytes(data)
+    code, fields = run(geometry_tool, path, failure_at)
+    assert code == 1
+    assert int(fields["created_buffers"]) == failure_at
 
 
 @pytest.mark.parametrize("failure_at", [0, 1])
