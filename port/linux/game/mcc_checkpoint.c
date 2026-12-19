@@ -126,11 +126,11 @@ int mcc_checkpoint_prepare_encounters(struct tag_block const *block, void *threa
     native_platoons = platoon_array;
     if (squad_bytes) {
         squad_array = (struct squad_datum *)mcc_encounters.address;
-        squad_array_capacity = (short)squads;
+        encounter_limits.squads = (short)squads;
     }
     if (platoon_bytes) {
         platoon_array = (struct platoon_datum *)(mcc_encounters.address + squad_bytes);
-        platoon_array_capacity = (short)platoons;
+        encounter_limits.platoons = (short)platoons;
     }
     return 1;
 }
@@ -239,7 +239,7 @@ static uint32_t mcc_checkpoint_payload_checksum(unsigned char const *payload, ui
 {
     uint32_t sum = mcc_checkpoint_checksum(payload, bytes);
     if (encounters) {
-        uint32_t counts = (uint32_t)squad_array_capacity << 16 | platoon_array_capacity;
+        uint32_t counts = (uint32_t)MAXIMUM_SQUADS_PER_MAP << 16 | MAXIMUM_PLATOONS_PER_MAP;
         sum = crc32(sum, (unsigned char const *)&counts, sizeof(counts));
         sum = crc32(sum, encounters, mcc_encounters.bytes);
     }
@@ -393,8 +393,7 @@ void mcc_checkpoint_dispose(void)
     if (mcc_encounters.bytes) {
         squad_array = native_squads;
         platoon_array = native_platoons;
-        squad_array_capacity = MAXIMUM_SQUADS_PER_MAP;
-        platoon_array_capacity = MAXIMUM_PLATOONS_PER_MAP;
+        encounter_limits = native_encounter_limits;
         mcc_checkpoint_release(&mcc_encounters);
     }
     mcc_checkpoint_release(&mcc_checkpoint_names_owner);

@@ -8,7 +8,7 @@ import sys
 import zlib
 
 import pytest
-from harness import enum_with, function, read, structure
+from harness import enum_with, function, read
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -117,25 +117,40 @@ def checkpoint_tool(tmp_path_factory):
         "uint32_t cache_file_checksum,unused[7],checksum;};\n")
     native = read("source/saved games/game_state.c")
     (work / "ai").mkdir()
-    bounds = read("source/ai/encounters.h")
-    (work / "ai/encounters.h").write_text("\n".join(
-        line for line in bounds.splitlines() if line.startswith(("#define MAXIMUM_SQUADS", "#define MAXIMUM_PLATOONS"))) +
-        "\n" + structure(bounds, "squad_datum") + "\n" + structure(bounds, "platoon_datum") + '''
-static struct squad_datum squads[MAXIMUM_SQUADS_PER_MAP], *squad_array = squads;
-static struct platoon_datum platoons[MAXIMUM_PLATOONS_PER_MAP], *platoon_array = platoons;
-static short squad_array_capacity = MAXIMUM_SQUADS_PER_MAP, platoon_array_capacity = MAXIMUM_PLATOONS_PER_MAP;
-''')
+    encounters = read("source/ai/encounters.c")
+    definitions = read("source/ai/ai_scenario_definitions.h")
+    (work / "math").mkdir()
+    (work / "math/real_math.h").write_text("")
+    (work / "ai/encounters.h").write_text(
+        read("source/ai/encounters.h").replace("__inline ", "static inline "))
     (work / "ai/ai_scenario_definitions.h").write_text('''
 struct tag_block { long count; void *address; };
 struct scenario { struct tag_block ai_encounters; };
-struct squad_definition { char name[32]; struct tag_block starting_locations; };
-struct platoon_definition { char name[32]; };
-struct encounter_definition { char name[32]; struct tag_block squads, platoons, firing_positions; };
+struct squad_definition {
+    char name[32]; struct tag_block starting_locations;
+    unsigned long flags;
+    real squad_delay_timer;
+    short respawn_max_actors, respawn_min_actors, respawn_total_count;
+};
+struct platoon_definition { char name[32]; unsigned long flags; };
+struct encounter_definition {
+    char name[32]; short team_index; unsigned long flags;
+    struct tag_block squads, platoons, firing_positions;
+};
 ''')
     names = read("source/ai/ai_scenario_definitions.c")
     script = read("source/ai/ai_script.c")
-    ai = "\n".join([function(native, "game_state_port_cpu_region"),
-                    function(read("source/ai/encounters.c"), "encounter_definition_fit"),
+    ai_globals = re.search(r"^struct encounter_limits const native_encounter_limits\b.*?"
+                           r"^struct data_array \*pursuit_data;", encounters, re.M | re.S).group()
+    ai = "\n".join([ai_globals, function(native, "game_state_port_cpu_region"),
+                    enum_with(encounters, "SQUAD_DELAY_FOREVER_TICKS ="),
+                    enum_with(encounters, "_encounter_blind_bit"),
+                    enum_with(definitions, "_squad_delay_forever_bit"),
+                    enum_with(definitions, "_platoon_initially_defending_bit"),
+                    function(encounters, "encounters_initialize"),
+                    function(encounters, "encounter_definition_fit"),
+                    function(encounters, "encounter_new"),
+                    function(encounters, "encounters_initialize_for_new_map"),
                     function(names, "scenario_get_encounter_by_name"),
                     function(names, "encounter_definition_get_squad_by_name"),
                     function(names, "encounter_definition_get_platoon_by_name"),
@@ -283,24 +298,48 @@ int game_state_image_lruv_cache_valid(void *image,void *address,struct game_stat
 #endif
 #define MIN(a,b) ((a)<(b)?(a):(b))
 #define LONG_BITS 32
-#define MAXIMUM_FIRING_POSITIONS_PER_ENCOUNTER 512
 #define UNSIGNED_CHAR_MAX 255u
 #define UNSIGNED_SHORT_MAX 65535u
 #define csstrncpy memcpy
 #define ai_script_squad_separator '/'
 #define TAG_BLOCK_GET_ELEMENT(block,i,type) ((type *)(block)->address + (i))
+#define match_vassert(file,line,test,message) match_assert(file,line,test)
+#define csmemset memset
+#define data_make_valid(array) ((void)0)
+#define datum_new(array) (next_encounter++)
+#undef encounter_get
+#define encounter_get(index) (&test_encounters[index])
+#define global_scenario_get() (&test_scenario)
+#define squad_reset_starting_locations(encounter,squad) ((void)0)
+#define TICKS_PER_SECOND 30
+static struct encounter_datum test_encounters[17];
+static int next_encounter;
+static struct scenario test_scenario;
+static struct squad_datum squads[1024];
+static struct platoon_datum platoons[256];
+static struct data_array test_data;
+#define game_state_data_new(name,count,size) (&test_data)
+static void *game_state_malloc(char const *name, char const *type, size_t bytes)
+{
+    (void)type;
+    if (!strcmp(name, "squad") && bytes == sizeof(squads)) return squads;
+    if (!strcmp(name, "platoon") && bytes == sizeof(platoons)) return platoons;
+    abort();
+}
 ''' + ai + r'''
 static void check_encounters(int expand_squads, int expand_platoons)
 {
     struct encounter_definition definitions[17] = {0};
-    struct scenario scenario = {{17, definitions}};
     struct squad_definition group[64] = {0}, last[23] = {0};
     struct platoon_definition platoon_group[16] = {0}, final[1] = {0};
     unsigned long used = game_state_globals.cpu_allocation_size;
     unsigned long bytes = (expand_squads ? 1047 * sizeof(*squad_array) : 0) +
                           (expand_platoons ? 257 * sizeof(*platoon_array) : 0);
     unsigned char *end = live + used + bytes;
-    long ref, i, squad_base = 0, platoon_base = 0;
+    long ref, i;
+    encounters_initialize();
+    test_scenario.ai_encounters.address = definitions;
+    test_scenario.ai_encounters.count = NUMBEROF(definitions);
     for (i = 0; i < 16; ++i) {
         definitions[i].squads.address = group;
         definitions[i].squads.count = 64;
@@ -316,19 +355,22 @@ static void check_encounters(int expand_squads, int expand_platoons)
     strcpy(final[0].name, "reserve");
 
     game_state_save();
-    if (bytes) assert(!mcc_checkpoint_prepare_encounters(&scenario.ai_encounters, end - 1));
+    if (bytes) assert(!mcc_checkpoint_prepare_encounters(&test_scenario.ai_encounters, end - 1));
     assert(squad_array == squads && platoon_array == platoons);
-    assert(mcc_checkpoint_prepare_encounters(&scenario.ai_encounters, end));
+    assert(mcc_checkpoint_prepare_encounters(&test_scenario.ai_encounters, end));
     assert((squad_array != squads) == expand_squads && (platoon_array != platoons) == expand_platoons);
     assert(game_state_image_accept(saved, sizeof(saved)) == !bytes);
-    for (i = 0; i < scenario.ai_encounters.count; ++i) {
-        encounter_definition_fit(&definitions[i], squad_base, platoon_base);
-        squad_base += definitions[i].squads.count;
-        platoon_base += definitions[i].platoons.count;
-    }
-    assert(ai_index_from_string(&scenario, "last/reinforcements", &ref) == expand_squads);
-    assert(ai_index_from_string(&scenario, "last/reserve", &ref) == expand_platoons);
-    assert(squad_base == squad_array_capacity && platoon_base == platoon_array_capacity);
+    assert(MAXIMUM_SQUADS_PER_MAP == (expand_squads ? 1047 : 1024));
+    assert(MAXIMUM_PLATOONS_PER_MAP == (expand_platoons ? 257 : 256));
+    /* encounter_new leaves these fields alone, so a short clear would leave them set. */
+    squad_array[MAXIMUM_SQUADS_PER_MAP - 1].original_count = 5;
+    platoon_array[MAXIMUM_PLATOONS_PER_MAP - 1].original_count = 7;
+    encounters_initialize_for_new_map();
+    assert(next_encounter == 17);
+    assert(!squad_array[MAXIMUM_SQUADS_PER_MAP - 1].original_count);
+    assert(!platoon_array[MAXIMUM_PLATOONS_PER_MAP - 1].original_count);
+    assert(ai_index_from_string(&test_scenario, "last/reinforcements", &ref) == expand_squads);
+    assert(ai_index_from_string(&test_scenario, "last/reserve", &ref) == expand_platoons);
     if (bytes) {
         if (expand_squads) squad_array[1046].original_count = 5;
         if (expand_platoons) platoon_array[256].original_count = 7;
@@ -344,9 +386,10 @@ static void check_encounters(int expand_squads, int expand_platoons)
     }
     mcc_checkpoint_dispose();
     assert(squad_array == squads && platoon_array == platoons);
-    assert(squad_array_capacity == 1024 && platoon_array_capacity == 256);
+    assert(MAXIMUM_SQUADS_PER_MAP == 1024 && MAXIMUM_PLATOONS_PER_MAP == 256);
     for (i = 0; i < (long)bytes; ++i) assert(live[used + i] == 0xA5);
-    encounter_definition_fit(&definitions[16], 1024, 256);
+    next_encounter = 0;
+    encounters_initialize_for_new_map();
     assert(!definitions[16].squads.count && !definitions[16].platoons.count);
 }
 static int check_unit_preflight(char const *test,unsigned long used)
