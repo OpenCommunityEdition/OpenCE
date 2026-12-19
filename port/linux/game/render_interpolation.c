@@ -1069,6 +1069,8 @@ static struct observer_result const *render_interpolation_carried_camera(
 	return carried;
 }
 
+/* port: wrapped by render_interpolation_camera in forge_hooks.c */
+#define render_interpolation_camera orig_render_interpolation_camera
 struct observer_result const *render_interpolation_camera(
 	short local_player_index,
 	struct observer_result const *observer)
@@ -1079,6 +1081,7 @@ struct observer_result const *render_interpolation_camera(
 		render_interpolation_direct_camera(local_player_index,
 			render_interpolation_blended_camera(local_player_index, observer)));
 }
+#undef render_interpolation_camera
 
 /* between two of the observer's results: the position, the axes (up kept
 square to forward) and the field of view */
