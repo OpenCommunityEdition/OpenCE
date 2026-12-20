@@ -1,3 +1,10 @@
+/*
+VEHICLE_UNLOAD.C
+
+A vehicle carries two riders and an attachment with no seat. A rider
+in another vehicle must stay there when the first vehicle unloads.
+*/
+
 #include "harness.h"
 
 struct object_iterator { long index; };
