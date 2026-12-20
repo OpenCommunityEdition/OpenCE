@@ -388,10 +388,12 @@ jobs:
       - name: Install the Apple Silicon toolchain
         run: brew install ninja llvm@22 lld@22 sdl3
 
-      # The Mac and Android builds share the guest's musl and SDL sources.
+      # Cache the archive so configure.py verifies musl again on every runner.
       - uses: actions/cache@v4
         with:
-          path: build/android/third_party
+          path: |
+            build/android/third_party/musl-*.tar.gz
+            build/android/third_party/SDL3
           key: macos-third-party-${{ hashFiles('tools/android_build.py', 'port/android/patches/**') }}
 
       - name: Debug

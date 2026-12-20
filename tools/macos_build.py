@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tools import talking_timer_pack
-from tools.ci_build import copy_licenses
+from tools.ci_build import configure_macos, copy_licenses
 from tools.release import version_key
 from tools.linux_build import (MBEDTLS_DIR, MINIUPNPC_DEFINES, MINIUPNPC_DIR, ZLIB_DEFINES, ZLIB_DIR,
                                ZLIB_SOURCES, mbedtls_sources, miniupnpc_sources)
@@ -128,14 +128,14 @@ def package(app):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--debug", action="store_true", help="Keep game assertions enabled")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--debug", action="store_true", help="Keep game assertions enabled")
+    mode.add_argument("--configured", action="store_true", help="Use the configuration from tools/ci_build.py")
     args = parser.parse_args()
     os.chdir(ROOT)
     run(sys.executable, "tools/macos_setup.py")
-    configure = [sys.executable, "configure.py", "--macos", "--pgo", "off"]
-    if not args.debug:
-        configure.append("--release")
-    run(*configure)
+    if not args.configured:
+        configure_macos(debug=args.debug)
     run("ninja", "-j", str(min(os.cpu_count() or 4, 16)), "macos")
     output = BUILD / "OpenCE.app"
     with tempfile.TemporaryDirectory(dir=BUILD) as tmp:

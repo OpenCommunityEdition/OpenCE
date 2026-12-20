@@ -86,6 +86,14 @@ def write_sums(folder: Path) -> int:
     return 0
 
 
+def configure_macos(*, debug: bool):
+    # The ARM guest uses the Mac LLVM adapter in place of the Android NDK.
+    command = [sys.executable, "configure.py", "--macos", "--android=off", "--pgo=off"]
+    if not debug:
+        command.append("--release")
+    run(command)
+
+
 def main() -> int:
     if len(sys.argv) == 3 and sys.argv[1] == "sums":
         return write_sums(Path(sys.argv[2]))
@@ -93,6 +101,22 @@ def main() -> int:
     parser.add_argument("platform", choices=sorted(OUTPUTS))
     parser.add_argument("config", choices=["debug", "release", "profile"])
     args = parser.parse_args()
+
+    # a build of main knows its number, which names its release (build-<n>),
+    # for the self-updater (port/linux/src/updater.c, and the Android app);
+    # other builds have none, and never look for updates
+    if os.environ.get("GITHUB_REF") == "refs/heads/main" and os.environ.get("GITHUB_RUN_NUMBER", "").isdigit():
+        os.environ["HALO_BUILD_NUMBER"] = os.environ["GITHUB_RUN_NUMBER"]
+        print(f"build number {os.environ['HALO_BUILD_NUMBER']}", flush=True)
+    if args.platform == "macos":
+        if args.config == "profile":
+            parser.error("macOS supports debug and release builds")
+        configure_macos(debug=args.config == "debug")
+        run([sys.executable, "tools/macos_build.py", "--configured"])
+        archive = ROOT / "dist" / f"halo-macos-{args.config}.zip"
+        archive.parent.mkdir(exist_ok=True)
+        run(["ditto", "-c", "-k", "--norsrc", "--keepParent", "build/macos/OpenCE.app", archive])
+        return 0
 
     android = "on" if args.platform == "android" else "off"
     configure = [sys.executable, "configure.py", "--portable", f"--android={android}"]
@@ -105,23 +129,6 @@ def main() -> int:
     launcher = os.environ.get("CI_COMPILER_LAUNCHER")
     if launcher:
         configure += ["--compiler-launcher", launcher]
-    # a build of main knows its number, which names its release (build-<n>),
-    # for the self-updater (port/linux/src/updater.c, and the Android app);
-    # other builds have none, and never look for updates
-    if os.environ.get("GITHUB_REF") == "refs/heads/main" and os.environ.get("GITHUB_RUN_NUMBER", "").isdigit():
-        os.environ["HALO_BUILD_NUMBER"] = os.environ["GITHUB_RUN_NUMBER"]
-        print(f"build number {os.environ['HALO_BUILD_NUMBER']}", flush=True)
-    if args.platform == "macos":
-        if args.config == "profile":
-            parser.error("macOS supports debug and release builds")
-        command = [sys.executable, "tools/macos_build.py"]
-        if args.config == "debug":
-            command.append("--debug")
-        run(command)
-        archive = ROOT / "dist" / f"halo-macos-{args.config}.zip"
-        archive.parent.mkdir(exist_ok=True)
-        run(["ditto", "-c", "-k", "--norsrc", "--keepParent", "build/macos/OpenCE.app", archive])
-        return 0
     run(configure)
 
     if args.platform == "web":
