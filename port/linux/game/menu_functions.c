@@ -73,6 +73,7 @@ their handlers open opens.
 #include "cseries.h"
 #include "memory/byte_swapping.h"
 #include "lighting_menu.h"
+#include "modern_shadows.h"
 #include "cseries/errors.h"
 
 #include "input/input.h"
@@ -431,6 +432,10 @@ static boolean setting_text(char const *name, char *text, unsigned int size, boo
 	{
 		if (!(default_value ? config_default(name, text, size) : config_text(name, text, size)))
 			return FALSE;
+		/* Load Hard as the unchanged selection so OK preserves a saved Soft
+		   preference when the player edits another row. */
+		if (!strcmp(name, "display.modern_shadows") && !strcmp(text, "soft") && !modern_shadows_soft_available())
+			snprintf(text, size, "hard");
 		if (!strcmp(name, "display.shadow_resolution") && !default_value && config_integer(name) > 4096)
 			snprintf(text, size, "4096");
 		/* (display.mode empty: display.fullscreen's, as the window has it:

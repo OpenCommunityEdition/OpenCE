@@ -3505,6 +3505,7 @@ static void gl_initialize(void)
 		config_string("debug.gpu_dump_shaders") : NULL;
 	debug_settings.statistics = config_boolean("debug.gpu_stats");
 #ifndef HALO_GLES
+	modern_shadows_set_renderer((const char *)glGetString(GL_VENDOR), (const char *)glGetString(GL_RENDERER));
 	program_cache_initialize();
 	frame_pacing.limit = config_integer("display.frames_in_flight");
 	if (frame_pacing.limit < 0)

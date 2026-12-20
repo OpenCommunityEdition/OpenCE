@@ -655,7 +655,8 @@ static const struct config_setting config_settings[] =
 		"Detailed sun shadows extend to 4, 8, 12, 16 or 20 world units. Applies on the next map load." },
 	{ "display.modern_shadows", _config_string, "\"off\"", "HALO_MODERN_SHADOWS", _environment_value, _platform_desktop,
 		"Rendered shadows for up to eight enabled dynamic lights: \"off\",\n"
-		"\"hard\" or \"soft\". Changes apply on the next map load. Desktop only." },
+		"\"hard\" or \"soft\". AMD GPUs temporarily use Hard for Soft.\n"
+		"Changes apply on the next map load. Desktop only." },
 	{ "display.soft_shadow_filter", _config_string, "\"pcss\"", "HALO_SOFT_SHADOW_FILTER", _environment_value, _platform_desktop,
 		"Soft shadows use a full blocker search (\"pcss\") or fewer samples (\"fast\"). Applies on map load." },
 	{ "display.plasma_occlusion", _config_boolean, "false", "HALO_PLASMA_OCCLUSION", _environment_value, _platform_desktop,

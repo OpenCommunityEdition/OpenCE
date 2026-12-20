@@ -122,7 +122,7 @@ def check_selection(budget, fault=False):
     source = read('port/linux/game/modern_shadows.c')
     code = source[source.index('static int part_count;'):source.index('static int setting(void)')]
     code += function(read('port/linux/game/plasma_lighting.c'), 'plasma_lighting_selected')
-    for name in ('setting', 'modern_shadows_requested_mode', 'modern_shadows_map_loaded', 'modern_shadows_filter',
+    for name in ('setting', 'modern_shadows_set_renderer', 'modern_shadows_soft_available', 'modern_shadows_requested_mode', 'modern_shadows_map_loaded', 'modern_shadows_filter',
                  'forget_shadow_geometry', 'modern_shadows_reset', 'modern_shadows_window',
                  'modern_shadows_submitted', 'modern_shadows_model_slot',
                  'map_for', 'model_map', 'modern_shadows_map', 'modern_shadows_model_mask', 'modern_shadows_selected',
