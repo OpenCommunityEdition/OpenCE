@@ -23,6 +23,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -42,10 +43,15 @@ BUILD = Path("build/android")
 THIRD_PARTY = BUILD / "third_party"
 MUSL_VERSION = "1.2.5"
 MUSL_DIR = THIRD_PARTY / f"musl-{MUSL_VERSION}"
-MUSL_URL = f"https://musl.libc.org/releases/musl-{MUSL_VERSION}.tar.gz"
-# (as tools/windows_build.py's and tools/linux_sysroot.py's SDL_VERSION)
-# (the download's SHA-256, and the tag's commit, when they were pinned)
+MUSL_ARCHIVE = THIRD_PARTY / f"musl-{MUSL_VERSION}.tar.gz"
+MUSL_URLS = (
+    f"https://musl.libc.org/releases/{MUSL_ARCHIVE.name}",
+    f"https://sources.buildroot.net/musl/{MUSL_ARCHIVE.name}",
+    f"https://distfiles.alpinelinux.org/distfiles/v3.21/{MUSL_ARCHIVE.name}",
+    f"https://distfiles.macports.org/musl/{MUSL_ARCHIVE.name}",
+)
 MUSL_SHA256 = "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4"
+# (as tools/windows_build.py's and tools/linux_sysroot.py's SDL_VERSION)
 SDL_TAG = "release-3.4.16"
 SDL_COMMIT = "fa2c02bb6e21974a89ea9824bc53c9932abe5f9c"
 SDL_DIR = THIRD_PARTY / "SDL3"
@@ -182,19 +188,42 @@ def check_sdl_commit(directory: Path) -> None:
         raise SystemExit(f"SDL3 {SDL_TAG} is {commit}, not the pinned {SDL_COMMIT}")
 
 
+def fetch_musl_archive() -> None:
+    """Check the same pin for the CI cache, upstream and each mirror."""
+    THIRD_PARTY.mkdir(parents=True, exist_ok=True)
+    if MUSL_ARCHIVE.is_file():
+        if hashlib.sha256(MUSL_ARCHIVE.read_bytes()).hexdigest() == MUSL_SHA256:
+            return
+        print(f"{MUSL_ARCHIVE}: cached SHA-256 mismatch, downloading again", file=sys.stderr)
+        MUSL_ARCHIVE.unlink()
+
+    for url in MUSL_URLS:
+        print(f"Downloading {url}", flush=True)
+        with tempfile.TemporaryDirectory(dir=THIRD_PARTY) as directory:
+            download = Path(directory) / MUSL_ARCHIVE.name
+            try:
+                subprocess.run(["curl", "-sSfL", "--proto", "=https", "--connect-timeout", "10",
+                                "--max-time", "60", "-o", str(download), url], check=True)
+            except subprocess.CalledProcessError as error:
+                print(f"{url}: curl exited with {error.returncode}", file=sys.stderr)
+                continue
+            digest = hashlib.sha256(download.read_bytes()).hexdigest()
+            if digest != MUSL_SHA256:
+                print(f"{url}: SHA-256 {digest}, expected {MUSL_SHA256}", file=sys.stderr)
+                continue
+            download.replace(MUSL_ARCHIVE)
+            return
+    raise OSError(f"could not obtain a verified {MUSL_ARCHIVE.name} from any source")
+
+
 def fetch_third_party() -> None:
     """Download musl and SDL3 (configure time, once)."""
-    THIRD_PARTY.mkdir(parents=True, exist_ok=True)
     if not MUSL_DIR.is_dir():
-        print(f"Downloading {MUSL_URL}")
-        archive = THIRD_PARTY / f"musl-{MUSL_VERSION}.tar.gz"
-        subprocess.run(["curl", "-sSfL", "-o", str(archive), MUSL_URL], check=True)
-        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-        if digest != MUSL_SHA256:
-            archive.unlink()
-            raise SystemExit(f"{MUSL_URL}: SHA-256 {digest}, not the pinned {MUSL_SHA256}")
-        subprocess.run(["tar", "xzf", archive.name], cwd=THIRD_PARTY, check=True)
-        archive.unlink()
+        fetch_musl_archive()
+        # A partial extraction must not look like an installed source tree.
+        with tempfile.TemporaryDirectory(dir=THIRD_PARTY) as directory:
+            subprocess.run(["tar", "xzf", str(MUSL_ARCHIVE), "-C", directory], check=True)
+            (Path(directory) / MUSL_DIR.name).rename(MUSL_DIR)
     if not SDL_DIR.is_dir():
         print(f"Cloning SDL3 {SDL_TAG}")
         subprocess.run(["git", "clone", "-q", "--depth", "1", "--branch", SDL_TAG, SDL_URL, str(SDL_DIR)],
@@ -238,17 +267,25 @@ def android_configure_inputs() -> List[Path]:
             LINUX_DIR / "src", *hud_configure_inputs()]
 
 
-def generate_android_build(n: Writer, sln: Any) -> None:
+def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
+    def unavailable(reason: str) -> None:
+        if required:
+            raise SystemExit(f"Android build failed: {reason}")
+        n.comment(f"Android build disabled: {reason}")
+
     config_path = LINUX_DIR / "port.json"
     if not config_path.is_file() or not (PORT_DIR / "host").is_dir():
+        unavailable("missing port configuration or Android host sources")
         return
     ndk = Path(sln.android_ndk) if getattr(sln, "android_ndk", None) else _find_ndk()
     if not ndk or not ndk.is_dir():
-        n.comment("Android build: no NDK found (set ANDROID_NDK_HOME or pass --android-ndk)")
+        unavailable("no NDK found (set ANDROID_NDK_HOME or pass --android-ndk)")
         return
     try:
         fetch_third_party()
     except (subprocess.CalledProcessError, OSError) as error:
+        if required:
+            raise SystemExit(f"Android dependency setup failed: {error}") from error
         print(f"Android build disabled: cannot fetch musl/SDL3 ({error})", file=sys.stderr)
         return
     import json
@@ -267,7 +304,7 @@ def generate_android_build(n: Writer, sln: Any) -> None:
         # an NDK that names its host folder differently: take the one there is
         _tags = sorted(entry.name for entry in prebuilt.iterdir() if entry.is_dir()) if prebuilt.is_dir() else []
         if not _tags:
-            n.comment("Android build: the NDK has no LLVM toolchain")
+            unavailable("the NDK has no LLVM toolchain")
             return
         _host_tag = _tags[0]
     toolchain = prebuilt / _host_tag

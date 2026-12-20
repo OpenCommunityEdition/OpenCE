@@ -84,8 +84,13 @@ ninja) and these items:
   The option `--android-ndk` selects a different NDK.
 - CMake, and a JDK 17 or later for Gradle.
 - A network connection for the first build. `configure.py` downloads musl
-  1.2.5 and SDL 3.4.16 to `build/android/third_party`. Gradle downloads the
-  Android Gradle Plugin.
+  1.2.5 and SDL 3.4.16 to `build/android/third_party`. If the official
+  musl download fails, the build tries Buildroot, Alpine and MacPorts in
+  order. It checks the pinned SHA-256 before extracting a downloaded or
+  cached archive. Gradle downloads the Android Gradle Plugin.
+
+By default, `configure.py` looks for an Android NDK. Use `--android=on`
+to require Android setup to succeed or `--android=off` to skip it.
 
 On Windows, build in WSL2 (Ubuntu 24.04). The Android build does not run
 on Windows itself. Enter
