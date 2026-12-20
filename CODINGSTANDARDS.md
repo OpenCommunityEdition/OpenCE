@@ -48,11 +48,22 @@ trace its callers.
 - Keep compile-time constants intact. For example, if MCC needs more
   storage, manage it in the MCC module. Leave `MAXIMUM_SQUADS_PER_MAP`
   and `MAXIMUM_PLATOONS_PER_MAP` in place for the original engine.
-- When a name, type or behaviour is uncertain, check nearby callers and
-  matching PDB symbols where available. Consult relevant public human-authored
-  source code and documentation, such as format specifications. Identify
-  the build, revision or section used. Say what remains uncertain. Follow
-  the licensing, source provenance and Xbox SDK rules in `AGENTS.md`.
+
+### References and source provenance
+
+When a name, type or behaviour is uncertain, check nearby callers and
+consult the relevant references.
+
+- Use matching program database (PDB) symbols to check original names and
+  types where the build records them.
+- Publicly available human-authored source code can show how a subsystem
+  groups state and how callers use it.
+- Publicly available human-authored documentation, such as a format
+  specification, can explain what a field represents and which units it uses.
+
+Identify the build, source revision or document section you relied on.
+State what remains uncertain. Follow the project's licensing, source
+provenance and Xbox SDK rules in `AGENTS.md`.
 
 ### Plain language and simple code
 
