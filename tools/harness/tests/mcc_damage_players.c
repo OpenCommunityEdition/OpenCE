@@ -1,9 +1,7 @@
 /*
 MCC_DAMAGE_PLAYERS.C
 
-An MCC map's "does not hurt players" damage flag (15): area damage leaves a
-player's unit alone outside multiplayer. The predicate is mcc_damage.c's, and
-the checks around it are area_of_effect_cause_damage_to_object's own.
+MCC area damage, dealt locally or reported to the host.
 */
 
 #include "harness.h"
@@ -45,8 +43,18 @@ static boolean damages(unsigned long flags, long object_index)
 	struct object_datum *object = &target;
 	boolean can_damage = TRUE;
 
-	area_checks(damage_effect, damage, object, object_index, &can_damage);
+#include "area.inc"
 	return can_damage;
+}
+
+static boolean accepts_report(long object_index, boolean area, boolean melee, boolean collision)
+{
+	struct damage_effect_definition effect = { { FLAG(15) } };
+	struct damage_effect_definition *definition = &effect;
+	struct { long object_index; } hit = { object_index }, *report = &hit;
+
+#include "report.inc"
+	return TRUE;
 }
 
 int main(int argc, char **argv)
@@ -65,6 +73,19 @@ int main(int argc, char **argv)
 	{
 		CHECK(!damages(KICK_FLAGS, PLAYER_UNIT), "the kick hurt another player");
 	}
+	else CASE("bit-15")
+	{
+		CHECK(!damages(FLAG(15), OWNER_UNIT), "bit 15 alone hurt the owner");
+		CHECK(!damages(FLAG(15), PLAYER_UNIT), "bit 15 alone hurt another player");
+	}
+	else CASE("reports")
+	{
+		CHECK(!accepts_report(PLAYER_UNIT, TRUE, FALSE, FALSE), "the host accepted a spared player's hit");
+		CHECK(accepts_report(AI_UNIT, TRUE, FALSE, FALSE), "the host spared an enemy");
+		CHECK(accepts_report(PLAYER_UNIT, FALSE, FALSE, FALSE), "the host blocked direct damage");
+		CHECK(accepts_report(PLAYER_UNIT, TRUE, TRUE, FALSE), "the host blocked melee damage");
+		CHECK(accepts_report(PLAYER_UNIT, TRUE, FALSE, TRUE), "the host blocked collision damage");
+	}
 	else CASE("enemy")
 	{
 		CHECK(damages(KICK_FLAGS, AI_UNIT), "the kick spared an enemy without a player");
@@ -76,11 +97,13 @@ int main(int argc, char **argv)
 	else CASE("multiplayer")
 	{
 		engine_running = TRUE;
+		CHECK(accepts_report(PLAYER_UNIT, TRUE, FALSE, FALSE), "the host spared a multiplayer target");
 		CHECK(damages(KICK_FLAGS, OWNER_UNIT), "the flag spared a player in a multiplayer game");
 	}
 	else CASE("other-map")
 	{
 		mcc_map = FALSE;
+		CHECK(accepts_report(PLAYER_UNIT, TRUE, FALSE, FALSE), "the host spared a player outside MCC");
 		CHECK(damages(KICK_FLAGS, OWNER_UNIT), "the flag spared a player on a map that is not MCC's");
 	}
 	else CASE("unflagged")

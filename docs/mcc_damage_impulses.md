@@ -51,9 +51,9 @@ ticks. It was a direct map-load smoke test, not a multiplayer movement test.
 
 ## "Does not hurt players" (flag 15), 19 December 2026
 
-Cursed Halo Again's kicks are effects whose damage (`spin kick`, `jump kick`)
-has flags `0xC000` and not "does not hurt owner". Its area reaches the kicker,
-so without flag 15 a kick killed the player who threw it.
+Cursed Halo Again's spin and jump kicks can hit the player who kicked.
+Both damage effects set bits 14 and 15 (`0xC000`). The barrage area effect
+in Assault on the Control Room sets bit 15 alone (`0x8000`).
 
 Read-only inspection of the same `halo1.dll` (SHA-256 above):
 
@@ -67,14 +67,20 @@ Read-only inspection of the same `halo1.dll` (SHA-256 above):
 - This is the only test of bit 15 on the damage flags in the DLL. Direct
   damage does not read it.
 
-`mcc_damage_spares_player` applies it on MCC maps only: a unit with a player,
-while no game engine runs (campaign and co-op). Multiplayer games, and every
-other map, are unchanged. Bit 14 is set by the kicks too, but no test of it
-was found in the damage code, so the port leaves it alone. Only the host
-deals damage, so the network version is unchanged.
+In MCC campaign and co-op, bit 15 spares every player-controlled unit in
+the area, including the owner. No damage check for bit 14 was found.
+Multiplayer variants, Xbox maps and Custom Edition maps are unchanged.
 
-`tools/harness/tests/test_mcc_damage_players.py` runs the predicate and the
-area checks around it from the sources, with the kicks' flags.
+`area_of_effect_cause_damage_to_object` checks each target before applying
+damage. The MCC module needs that call because the target is only known
+when the engine walks the area. Client hit reports bypass that loop, so
+the host also calls `mcc_damage_spares_player` when validating reported
+area hits. Melee and collisions use direct damage even though the network
+code marks them as area hits.
+
+An updated host can reject hits from older clients using the existing
+report and its own map data. The network format and version are unchanged.
+Older hosts lack this check.
 
 ## Historical investigation (superseded coordinate interpretation)
 

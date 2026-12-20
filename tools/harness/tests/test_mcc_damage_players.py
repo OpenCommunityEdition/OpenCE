@@ -1,25 +1,30 @@
 import pytest
 from tools.harness import build, enum_with, function, mutated, read, run
 
-CASES = ["kicker", "other-player", "enemy", "object", "multiplayer", "other-map", "unflagged", "owner"]
+CASES = ["kicker", "other-player", "bit-15", "reports", "enemy", "object", "multiplayer",
+         "other-map", "unflagged", "owner"]
 
 
 def area_checks(damage_c=None):
-    """area_of_effect_cause_damage_to_object's owner, friends and MCC player checks, as a function."""
     code = function(damage_c or read("source/objects/damage.c"), "area_of_effect_cause_damage_to_object")
-    start = code.index("\tif (TEST_FLAG(damage_effect->damage.flags, _damage_does_not_hurt_owner_bit)")
-    end = code.index("\tif (can_damage &&\n\t\tTEST_FLAG(damage_effect->damage.flags, _damage_infection_form_pop_bit))")
-    body = code[start:end].replace("can_damage = FALSE", "*can_damage = FALSE")
-    return ("static void area_checks(struct damage_effect_definition *damage_effect, struct damage_data *damage,\n"
-            "\tstruct object_datum *object, long object_index, boolean *can_damage)\n{\n" + body + "}\n")
+    start = code.index("if (TEST_FLAG(damage_effect->damage.flags, _damage_does_not_hurt_owner_bit)")
+    end = code.rindex("if (", start, code.index("_damage_infection_form_pop_bit"))
+    return code[start:end]
+
+
+def report_checks():
+    code = function(read("port/linux/game/network_damage.c"), "distributed_report_valid")
+    start = code.index("\n", code.index("definition = damage_effect_definition_get("))
+    return code[start:code.index("reach = target->object.bounding_sphere_radius", start)]
 
 
 def executable(checks=None, predicate=None):
     mcc = read("port/linux/game/mcc_damage.c")
     enums = (enum_with(read("source/objects/damage.c"), "_damage_does_not_hurt_owner_bit") + "\n" +
              enum_with(mcc, "_mcc_damage_does_not_hurt_players_bit") + "\n")
-    code = (predicate or function(mcc, "mcc_damage_spares_player")) + "\n" + (checks or area_checks())
-    return build("mcc_damage_players", (("enums.inc", enums), ("under_test.inc", code)))
+    code = predicate or function(mcc, "mcc_damage_spares_player")
+    return build("mcc_damage_players", (("enums.inc", enums), ("under_test.inc", code),
+                                        ("area.inc", checks or area_checks()), ("report.inc", report_checks())))
 
 
 @pytest.mark.parametrize("case", CASES)

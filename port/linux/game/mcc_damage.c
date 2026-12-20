@@ -1,5 +1,4 @@
-/* MCC damage impulses. Admission, damage ownership and object movement remain
- * with the engine and its existing host-authoritative damage path. */
+/* MCC damage impulses and area damage */
 #include "cseries.h"
 #include "tag_files/tag_groups.h"
 #include "game/game_globals.h"
@@ -61,9 +60,6 @@ invalid:
     return FALSE;
 }
 
-/* MCC damage flag 15, "does not hurt players". MCC's area damage leaves alone
- * a unit with a player while no game engine runs (campaign and co-op); in a
- * multiplayer game the flag does nothing. Area damage alone reads it. */
 enum { _mcc_damage_does_not_hurt_players_bit = 15 };
 
 boolean mcc_damage_spares_player(struct damage_definition const *definition, long object_index)
