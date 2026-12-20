@@ -490,3 +490,50 @@ int main(void){
  return 0;
 }
 """)
+
+
+def test_map_error_uses_the_visible_dismiss_target(tmp_path):
+    draw = function((ROOT/"port/linux/game/menu_functions.c").read_text(), "menu_functions_glyph_text")
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+typedef int boolean;
+typedef struct { short x0,y0,x1,y1; } rectangle2d;
+enum { FALSE, TRUE, BUTTON_A, _error_network_server_shut_down, _error_network_connection_lost };
+struct widget_instance {
+    struct widget_instance *parent, *child, *focused_child;
+    const char *name;
+    int type, widget_is_error_dialog, horizontal_offset;
+    struct { struct { short string_list_index; } text_box; } parameters;
+};
+#define pc_menu_tag(index) FALSE
+#define menu_draw_selected_text(...) ((void)0)
+#define join4_text(...) FALSE
+static int drawn, targets, available, port_message;
+static boolean menu_error_prompt(rectangle2d footer, boolean message) {
+    assert(footer.x0==192 && footer.x1==432 && footer.y0==310 && footer.y1==330);
+    drawn++; port_message=message;
+    return available;
+}
+static void ui_widget_port_button_target(struct widget_instance *widget, rectangle2d *bounds, short button) {
+    assert(button==BUTTON_A && bounds->x0==192 && bounds->x1==432 && bounds->y0==310 && bounds->y1==330);
+    targets++;
+}
+""" + draw + r"""
+int main(void) {
+    struct widget_instance root={0}, dialog={0}, text={0}, dismiss={0};
+    rectangle2d bounds={245,310,445,332};
+    root.widget_is_error_dialog=1;
+    dialog.parent=&root; dialog.child=&text; dialog.name="dialog";
+    dismiss.name="=dismiss"; dismiss.parent=&dialog; dismiss.horizontal_offset=245;
+    text.type=1; text.horizontal_offset=192;
+    assert(!menu_functions_glyph_text(&dismiss,&bounds,NULL) && !drawn);
+    assert(!menu_functions_glyph_text(&dismiss,&bounds,&dialog) && !drawn);
+    assert(!menu_functions_glyph_text(&dismiss,&bounds,&text) && drawn==1 && !targets);
+    available=1;
+    assert(menu_functions_glyph_text(&dismiss,&bounds,&text) && port_message && targets==1);
+    text.parameters.text_box.string_list_index=_error_network_connection_lost;
+    assert(menu_functions_glyph_text(&dismiss,&bounds,NULL) && !port_message && targets==2);
+    return 0;
+}
+""")
