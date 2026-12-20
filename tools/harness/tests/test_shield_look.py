@@ -16,7 +16,7 @@ def generated(fault=None):
         function(look, "shield_stock_plasma"), function(look, "shield_ease"),
         function(look, "shield_recharge_fade"), enum_with(arcs, "SHIELD_ARC_FRAMES"),
         *(function(arcs, name) for name in ("shield_arc_random", "shield_arc_noise",
-                                           "shield_arc_spark", "shield_arc_frame")),
+                                           "shield_arc_spark", "shield_arc_channel", "shield_arc_frame")),
     ])
     if fault:
         code = mutated(code, *fault)
@@ -32,7 +32,9 @@ def test_look(case):
 @pytest.mark.parametrize("case,fault", [
     ("authored", ("p->intensity_exponent == 1.f", "TRUE")),
     ("recharge", ("state->object_index != object_index", "FALSE")),
-    ("arcs", ("real t = step / 32.f;", "real t = 0.f;")),
+    ("arcs", ("if (*pixel)", "if (0)")),
+    ("arcs", ("int key = frame / interval;", "int key = 0; frame = 0;")),
+    ("arcs", ("red / 8 + core * 5 / 4 + flash", "red / 8 + core / 2 + flash")),
 ])
 def test_negative_control(case, fault):
     status, output = run(build("shield_look", generated(fault)), case)

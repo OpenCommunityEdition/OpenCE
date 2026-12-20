@@ -10,7 +10,7 @@ enum
 	SHIELD_ARC_FRAMES = 30,
 	SHIELD_ARC_SIZE = 512,
 	SHIELD_ARC_WIDTH = 100,
-	SHIELD_ARC_HEIGHT = 84
+	SHIELD_ARC_HEIGHT = 77
 };
 
 static struct bitmap_group shield_arcs;
@@ -46,65 +46,112 @@ static real shield_arc_noise(unsigned seed, int frame, int interval)
 	return (a + (b - a) * fraction) / 127.5f - 1.f;
 }
 
+/* The inner filament and its wider glow add at forks. Accumulate light in
+the empty cell first, so two orange strands can meet in a white flash. */
 static void shield_arc_spark(pixel32 *pixels, real x, real y, real brightness)
 {
 	int i, j;
 
-	for (j = (int)y - 2; j <= (int)y + 3; j++)
+	for (j = (int)y - 3; j <= (int)y + 4; j++)
 	{
-		for (i = (int)x - 2; i <= (int)x + 3; i++)
+		for (i = (int)x - 3; i <= (int)x + 4; i++)
 		{
 			real dx = x - i, dy = y - j;
 			real distance_squared = dx * dx + dy * dy;
 			real light;
-			pixel32 *pixel;
-			unsigned red, green, blue;
 
-			if (distance_squared > 7.f || i < 1 || i >= SHIELD_ARC_WIDTH - 1 ||
+			if (distance_squared >= 12.f || i < 1 || i >= SHIELD_ARC_WIDTH - 1 ||
 				j < 1 || j >= SHIELD_ARC_HEIGHT - 1)
 				continue;
-			light = brightness * (1.f - distance_squared / 7.f) / (1.f + distance_squared);
-			red = (unsigned)MIN(255.f, 340.f * light);
-			green = (unsigned)MIN(255.f, light * (110.f + 142.f * light));
-			blue = (unsigned)PIN((light - .38f) * 385.f, 0.f, 255.f);
-			pixel = pixels + j * SHIELD_ARC_SIZE + i;
-			*pixel = MAX(*pixel, (0xff000000u | (red << 16) | (green << 8) | blue));
+			light = (1.f - distance_squared / 12.f) *
+				(1.f / (1.f + 10.f * distance_squared) + .28f / (1.f + .15f * distance_squared));
+			pixels[j * SHIELD_ARC_SIZE + i] += (unsigned)(brightness * light * 120.f);
 		}
+	}
+}
+
+/* Displace the midpoints of each channel at successively finer scales.
+The long bends persist while the shorter segments flicker. */
+static void shield_arc_channel(pixel32 *pixels, unsigned seed, int frame,
+	real x0, real y0, real x1, real y1, real bend, real strength)
+{
+	enum { SEGMENTS = 32 };
+	real x[SEGMENTS + 1], y[SEGMENTS + 1];
+	int step, i, j;
+
+	x[0] = x0;
+	y[0] = y0;
+	x[SEGMENTS] = x1;
+	y[SEGMENTS] = y1;
+	for (step = SEGMENTS / 2; step; step /= 2)
+	{
+		int interval = step >= 8 ? 5 : 3;
+
+		for (i = step; i < SEGMENTS; i += 2 * step)
+		{
+			unsigned key = seed + i * 64;
+
+			x[i] = (x[i - step] + x[i + step]) * .5f + bend * shield_arc_noise(key, frame, interval);
+			y[i] = (y[i - step] + y[i + step]) * .5f + bend * shield_arc_noise(key + 16, frame, interval);
+		}
+		bend *= .60f;
+	}
+	for (i = 0; i < SEGMENTS; i++)
+	{
+		real dx = x[i + 1] - x[i], dy = y[i + 1] - y[i];
+		real length = MAX(ABS(dx), ABS(dy)) + .4f * MIN(ABS(dx), ABS(dy));
+		int count = 1 + (int)length;
+		real taper = MIN(1.f, (SEGMENTS - i) * .16f);
+		real light = strength * taper * (.9f + .72f * shield_arc_noise(seed + 64 * i + 32, frame, 2));
+
+		/* Keep the light per unit length steady as the sample count changes. */
+		for (j = 0; j < count; j++)
+			shield_arc_spark(pixels, x[i] + dx * j / count, y[i] + dy * j / count, light * length / count);
 	}
 }
 
 static void shield_arc_frame(pixel32 *pixels, int frame)
 {
-	int strand, step, i;
+	real pulse = 1.f + .32f * shield_arc_noise(400, frame, 5);
+	real left_x = 20.f + 3.f * shield_arc_noise(44, frame, 5);
+	real right_x = 85.f + 4.f * shield_arc_noise(69, frame, 5);
+	real left_y = 37.f + 13.f * shield_arc_noise(91, frame, 3);
+	real right_y = 31.f + 12.f * shield_arc_noise(131, frame, 5);
+	real split = 15.f * shield_arc_noise(327, frame, 5);
+	real bridge = .61f + 1.1f * shield_arc_noise(440, frame, 5);
+	real left_tip = 40.f + 22.f * shield_arc_noise(261, frame, 5);
+	real right_tip = 53.f + 26.f * shield_arc_noise(295, frame, 6);
+	int i, j;
 
-	for (strand = 0; strand < 3; strand++)
+	/* Two broken sides and their forks flare independently. The strand
+	between them dies away for part of the cycle. */
+	shield_arc_channel(pixels, 4096, frame, left_x, left_y, 51.f + 13.f * shield_arc_noise(201, frame, 5),
+		61.f, 13.f, pulse);
+	shield_arc_channel(pixels, 8192, frame, right_x, right_y, 55.f - split,
+		48.f + split, 10.f, pulse * .92f);
+	shield_arc_channel(pixels, 12288, frame, left_x + 11.f, left_y + split, left_tip,
+		14.f, 11.f, pulse * .77f);
+	shield_arc_channel(pixels, 16384, frame, right_x - 8.f, right_y - split, right_tip,
+		12.f, 12.f, pulse);
+	if (bridge > 0.f)
+		shield_arc_channel(pixels, 20480, frame, left_x, left_y, right_x, right_y + split, 18.f, pulse * bridge);
+
+	for (j = 0; j < SHIELD_ARC_HEIGHT; j++)
 	{
-		unsigned path = 4096 * (strand + 1);
-		real slope = 14.f * shield_arc_noise(37, frame, 6);
-		real height = 42.f + 6.f * shield_arc_noise(path, frame, 5);
-		real span = (strand == 0 ? 14.f : strand == 1 ? -14.f : 0.f) +
-			10.f * shield_arc_noise(path + 8, frame, 6);
-		real x = 12.f, y = height - slope;
-		real strength = strand == 2 ? .48f : 1.f;
-
-		for (step = 1; step <= 32; step++)
+		for (i = 0; i < SHIELD_ARC_WIDTH; i++)
 		{
-			unsigned seed = path + 32 * step;
-			real t = step / 32.f;
-			real width = 4.f * t * (1.f - t);
-			real bend = shield_arc_noise(path + 1024 + step / 4, frame, 5);
-			real kink = shield_arc_noise(seed, frame, 3);
-			real next_x = 12.f + t * 76.f + width * 3.f * shield_arc_noise(seed + 8, frame, 3);
-			real next_y = height + slope * (2.f * t - 1.f) + width * (span + 9.f * bend + 6.f * kink);
-			real intensity = strength * (.84f + .46f * shield_arc_noise(seed + 16, frame, 2)) *
-				MIN(1.f, width * 3.f);
-			real dx = next_x - x, dy = next_y - y;
-			int count = 1 + (int)MAX(ABS(dx), ABS(dy));
+			pixel32 *pixel = pixels + j * SHIELD_ARC_SIZE + i;
 
-			for (i = 0; i < count; i++)
-				shield_arc_spark(pixels, x + dx * i / count, y + dy * i / count, intensity);
-			x = next_x;
-			y = next_y;
+			if (*pixel)
+			{
+				unsigned red = MIN(255u, *pixel + 5u);
+				unsigned core = red > 105 ? red - 105 : 0;
+				unsigned flash = *pixel > 250 ? (*pixel - 250) / 5 : 0;
+				unsigned green = MIN(255u, red / 2 + core * 7 / 10 + flash);
+				unsigned blue = MIN(255u, red / 8 + core * 5 / 4 + flash);
+
+				*pixel = 0xff000000u | (red << 16) | (green << 8) | blue;
+			}
 		}
 	}
 }
@@ -190,7 +237,7 @@ static void shield_arcs_draw(long object_index, long model_index, real_matrix4x3
 			radius = MIN(radius, 16.f * offset);
 		fade = MIN(1.f, MIN(age / .05f, (life - age) / .15f));
 		build_sprite_from_bitmap_group(&shield_arcs, &sprites, _build_sprite_normal, 0,
-			(short)(age * SHIELD_ARC_FRAMES), &position, &direction, (seed >> 24) * (.8f / 255.f) - .4f,
+			(short)(age * SHIELD_ARC_FRAMES), &position, &direction, 0.f,
 			2.f * radius / SHIELD_ARC_WIDTH, global_real_argb_white, fade, 0);
 	}
 	build_sprites_end(&sprites);

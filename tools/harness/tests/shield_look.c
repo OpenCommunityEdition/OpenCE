@@ -13,7 +13,9 @@ struct tag_reference { long index; };
 static void check_arcs(void)
 {
 	static pixel32 sheet[SHIELD_ARC_SIZE][SHIELD_ARC_SIZE];
-	int i, x, y;
+	static pixel32 previous[SHIELD_ARC_HEIGHT][SHIELD_ARC_WIDTH];
+	int i, x, y, cores = 0, glow = 0, changed = 0, shared = 0;
+	int total = SHIELD_ARC_WIDTH * SHIELD_ARC_HEIGHT * SHIELD_ARC_FRAMES;
 
 	for (i = 0; i < SHIELD_ARC_FRAMES; i++)
 	{
@@ -24,15 +26,33 @@ static void check_arcs(void)
 			for (x = 0; x < SHIELD_ARC_SIZE; x++)
 				if (sheet[y][x])
 				{
+					pixel32 pixel = sheet[y][x];
+					unsigned red = (pixel >> 16) & 255, green = (pixel >> 8) & 255, blue = pixel & 255;
+
 					CHECK(x > 1 && x < SHIELD_ARC_WIDTH && y > 1 && y < SHIELD_ARC_HEIGHT,
 						"frame %d bleeds into its neighbour", i);
+					CHECK((pixel >> 24) == 255 && red >= green && green >= blue, "invalid spark color");
 					lit++;
-					if ((sheet[y][x] & 255) > 160)
+					if (blue > 150)
 						white++;
+					if (red > 64)
+						glow++;
+					if (i && previous[y][x])
+						shared++;
+					if (i && previous[y][x] != pixel)
+						changed++;
 				}
 		CHECK(white && lit > 100 && lit < SHIELD_ARC_WIDTH * SHIELD_ARC_HEIGHT / 2,
 			"frame %d missing core or halo", i);
+		cores += white;
+		for (y = 0; y < SHIELD_ARC_HEIGHT; y++)
+			memcpy(previous[y], sheet[y], sizeof(previous[y]));
 	}
+	/* Across a cycle the bright cores occupy about 2.5% of the cell,
+	   the brighter part of the glow about 9%. Leave room for tuning. */
+	CHECK(cores > total / 60 && cores < total / 25, "white core coverage");
+	CHECK(glow > total / 15 && glow < total / 8, "glow coverage");
+	CHECK(shared > total / 12 && changed > total / 10, "arcs must move without jumping between frames");
 }
 
 int main(int argc, char **argv)
