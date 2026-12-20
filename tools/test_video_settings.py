@@ -62,12 +62,19 @@ def test_video_and_mouse_pages(platform):
     assert locations.get("display.direct_camera", []) == ([] if platform == "android" else ["mouse_settings"])
     for key in ("menus", "map_selection_layout", "map_thumbnail_style", "high_res_hud", "high_res_text", "widescreen_loading"):
         assert locations["display." + key] == ["video_settings/user_interface"]
-    for key in ("resolution_scaling", "vsync", "max_fps", "interpolation", "hdr", "hdr_tone_mapping"):
+    for key in ("resolution_scaling", "vsync", "max_fps", "interpolation"):
         assert locations["display." + key] == ["video_settings/display"]
-    for key in ("mode", "resolution", "window_size", "hdr_output", "hdr_paper_white", "hdr_peak_brightness"):
+    for key in ("mode", "resolution", "window_size"):
         expected = ["video_settings/display"] if platform == "desktop" else []
-        if platform == "desktop" and key in ("hdr_paper_white", "hdr_peak_brightness"):
-            expected.append("video_settings/hdr_calibration")
         assert locations.get("display." + key, []) == expected
     for key in ("viewmodel_shield", "first_person_legs", "shield_color"):
         assert locations["display." + key] == ["video_settings/extra_effects"]
+
+
+def test_hdr_controls_are_hidden():
+    menus = ROOT / "port/assets/menus"
+    for name in json.loads((menus / "menus.json").read_text())["files"]:
+        if name.endswith(".xml"):
+            assert "hdr" not in (menus / name).read_text(encoding="utf-8").lower(), name
+    ce = (ROOT / "port/linux/game/custom_edition_menu_settings.inl").read_text()
+    assert "display.hdr" not in ce

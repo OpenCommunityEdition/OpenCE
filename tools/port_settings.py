@@ -39,14 +39,6 @@ SWITCH_BUTTON_STYLES = [("SWITCH CLASSIC", "switch_classic"), ("SWITCH GEMS", "s
                        ("SWITCH MODERN", "switch_modern")]
 SENSITIVITIES = [(f"{value:g}", f"{value:g}") for value in (0.1, 0.15, 0.25, 0.4, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4)]
 VOLUMES = [(str(step), f"{step / 10:g}") for step in range(11)]
-# an HDR display's paper white and peak in nits (display.hdr_paper_white,
-# display.hdr_peak_brightness), in steps fine enough for HDR Calibration's
-# patterns (and BT.2408's reference white, 203); Display's rows have the
-# same, so they show what it chose
-PAPER_WHITES = [("AUTO", "0")] + [(str(nits), str(nits)) for nits in sorted({*range(80, 200, 10), 200, 203, *range(220, 401, 20), 250})]
-PEAK_BRIGHTNESSES = [("AUTO", "0")] + [(str(nits), str(nits)) for nits in
-                                       [*range(250, 600, 25), *range(600, 1200, 50), *range(1200, 2001, 100),
-                                        2500, 3000, 4000, 5000, 6000, 8000, 10000]]
 
 # each screen: its folder below PE, its screen's widget (the name the profile
 # menu opens), its header (widget, bitmap), the row spacing, and its rows:
@@ -63,7 +55,7 @@ SCREENS = {
         "rows": [], "back_only": True,
         "categories": [
             ("DISPLAY:", "video_settings/display",
-             "Resolution, V-Sync, frame rate, Smooth Motion\nand HDR."),
+             "Resolution, V-Sync, frame rate and Smooth Motion."),
             ("GRAPHICS:", "video_settings/graphics",
              "Model detail, draw distance, anti-aliasing,\ndynamic lighting and shadows."),
             ("USER INTERFACE:", "video_settings/user_interface",
@@ -259,7 +251,6 @@ SCREENS["gamepad_setup/dead_zones"] = {
 _video_header = SCREENS["video_settings"]["header"]
 SCREENS["video_settings/display"] = {
     "screen": "display_settings_screen", "header": _video_header, "spacing": 24, "compact": True,
-    # (leave room for the twelfth row, HDR calibration, above two lines of help)
     "platform_places": True, "help_top": 366, "help_height": 46,
     # (video_rows_show switches between resolution and window size with the display mode)
     "same_place": ["display.window_size"],
@@ -291,21 +282,6 @@ SCREENS["video_settings/display"] = {
          "max_fps_android"),
         ("SMOOTH MOTION:", "display.interpolation", ON_OFF,
          "Draw a frame for every display refresh, blending\nbetween the game's 30 ticks a second.", None),
-        ("HDR:", "display.hdr", ON_OFF,
-         "Let explosions, plasma and the sun shine brighter\nthan white, then fit them to the screen.", None),
-        ("HDR DISPLAY:", "display.hdr_output", ON_OFF,
-         "On an HDR display (Windows HDR on), show that\nlight truly brighter. From the next start.", "desktop"),
-        ("TONE CURVE:", "display.hdr_tone_mapping",
-         [("GT7", "gt7"), ("NEUTRAL", "neutral"), ("ACES", "aces"), ("REINHARD", "reinhard")],
-         "GT7: bright light turns white, as on film. Neutral:\nas drawn. ACES: more contrast. Reinhard: softer.", None),
-        ("PAPER WHITE:", "display.hdr_paper_white", PAPER_WHITES,
-         "With HDR Display, how bright white is, in nits.\nAuto: Windows' SDR content brightness.", "desktop"),
-        ("PEAK BRIGHTNESS:", "display.hdr_peak_brightness", PEAK_BRIGHTNESSES,
-         "With HDR Display, your display's brightest, in\nnits. Auto: Windows' HDR calibration.", "desktop"),
-    ],
-    "categories": [
-        ("HDR CALIBRATION:", "video_settings/hdr_calibration",
-         "Set Peak Brightness and Paper White by eye,\nwith patterns brighter than white.", "desktop"),
     ],
 }
 SCREENS["video_settings/user_interface"] = {
@@ -374,20 +350,6 @@ SCREENS["video_settings/extra_effects"] = {
          "Your shield's flare in an armor color, whatever\nyour armor. Only you see it. Default: its own.", None),
     ],
 }
-# HDR Calibration: the peak, then paper white, each row's pattern drawn by
-# the renderer between the rows and the help, at the values shown, which the
-# display takes while the screen is open (menu_functions.c's "port hdr
-# calibration", d3d8_gl.c's hdr_calibration_draw)
-SCREENS["video_settings/hdr_calibration"] = {
-    "screen": "hdr_calibration_settings_screen", "header": _video_header, "spacing": 30,
-    "inputs": ["port hdr calibration"],
-    "rows": [
-        ("PEAK BRIGHTNESS:", "display.hdr_peak_brightness", PEAK_BRIGHTNESSES,
-         "Raise it until the ring just disappears into\nthe square: the brightest your display shows.", None),
-        ("PAPER WHITE:", "display.hdr_paper_white", PAPER_WHITES,
-         "How bright white is (the menus, the HUD, the\ngrey bars), in nits. Choose what looks right.", None),
-    ],
-}
 SCREENS["video_settings/shadows"] = {
     "screen": "shadow_settings_screen", "header": _video_header, "title": "SHADOWS", "spacing": 29,
     "inputs": ["port shadow rows"], "help_font": "ui\\small_ui", "help_top": 368, "help_height": 42,
@@ -446,7 +408,7 @@ SCREENS["video_settings/dynamic_lighting"] = {
 # Android can apply screen bloom but omits the extra light emitters.
 SCREENS["video_settings/dynamic_lighting"]["rows"] = [
     ("BLOOM:", "display.bloom", [("OFF", "off"), ("DEFAULT", "default"), ("STRONG", "strong"), ("STRONGER", "stronger")],
-     "Default is the recommended choice for Bloom\nin SDR and HDR.", None),
+     "Default is the recommended choice for Bloom.", None),
 ] + [
     (*row[:4], row[4] or "desktop web") for row in SCREENS["video_settings/dynamic_lighting"]["rows"]
 ]

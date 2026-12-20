@@ -191,7 +191,7 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
                 android_rows = [c.get('widget').split('/')[-1] for c in options.findall('child')
                                 if 'android' in c.get('platform', 'android').split()]
                 assert android_rows == ['op_bloom', 'button_bar']
-                assert r'Default is the recommended choice for Bloom\nin SDR and HDR.' in [
+                assert r'Default is the recommended choice for Bloom.' in [
                     item.get('text') for item in widgets.iter('string')]
                 spinner = next(w for w in widgets.iter('widget') if w.get('setting') == 'display.bloom')
                 assert list(zip(spinner.get('strings').split('|'), spinner.get('values').split('|'))) == [
