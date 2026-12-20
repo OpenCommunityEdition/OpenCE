@@ -28,9 +28,6 @@ MODS_ITEM_PLACE = (192, 391)
 QUIT_ITEM_PLACE = (192, 427)
 YES_NO = [("YES", "true"), ("NO", "false")]
 ON_OFF = [("ON", "true"), ("OFF", "false")]
-# the multiplayer armor colors, in the profile's order (player_profile.c)
-SHIELD_COLORS = ["white", "black", "red", "blue", "gray", "yellow", "green", "pink", "purple", "cyan", "cobalt",
-                 "orange", "teal", "sage", "brown", "tan", "maroon", "salmon"]
 XBOX_BUTTON_STYLES = [("XBOX CLASSIC", "classic"), ("XBOX GEMS", "gems"),
                      ("XBOX DARK GEMS", "menu_gems"), ("XBOX MODERN", "xbox_modern")]
 PS_BUTTON_STYLES = [("PS CLASSIC", "ps_classic"), ("PS GEMS", "ps_gems"),
@@ -344,10 +341,10 @@ SCREENS["video_settings/extra_effects"] = {
          "The overshield rises up the body and stays lit,\nin its own color. Online: the host's choice.", None),
         ("ARM SHIELDS:", "display.viewmodel_shield", ON_OFF,
          "The energy shield's flare on your first-person\narms too, as on your body.", None),
+        ("SHIELD LOOK:", "display.shield_look", [("CLASSIC", "classic"), ("ENHANCED", "classic_with_sprinkles")],
+         "Enhanced adds arcs and a recharge flare to\nstock shields. Custom shields keep their look.", None),
         ("LEGS:", "display.first_person_legs", ON_OFF,
          "Your legs in first person, seen looking down,\nmoving as you run. Your body as others see it.", None),
-        ("SHIELD COLOR:", "display.shield_color", [("DEFAULT", "default")] + [(c.upper(), c) for c in SHIELD_COLORS],
-         "Your shield's flare in an armor color, whatever\nyour armor. Only you see it. Default: its own.", None),
     ],
 }
 SCREENS["video_settings/shadows"] = {
@@ -1078,13 +1075,13 @@ AIM_ASSIST_HELP = [
 SHIELD_EFFECTS = ['STOCK', 'GLOW', 'LIGHT SHOW', 'OVERSHIELD', 'GLOW+OVERSHIELD', 'SHOW+OVERSHIELD',
                   "PLAYERS' OWN"]
 SHIELD_EFFECTS_HELP = [
-    "Everyone sees the stock game's shields and\\novershield, whatever their own settings.",
+    "Everyone uses the original glow and\\novershield settings.",
     "Everyone's shields light their surroundings as\\nthey flare.",
     "Everyone's shields light their surroundings as\\nthey flare, three times as far (Light Show).",
     "For everyone, the overshield rises up the body\\nand stays lit, in its own color.",
     "For everyone, shields light their surroundings,\\nand the overshield rises and stays lit.",
     "For everyone, Light Show's shield glow, and the\\novershield rising and staying lit.",
-    "Not synced: each player sees the shield effects\\nof their own Video Setup settings.",
+    "Each player chooses their own shield glow\\nand overshield effects.",
 ]
 
 # OpenCE's gametypes' options (port/linux/game/game_modes.c), a screen of the
@@ -1152,8 +1149,8 @@ STRING_INSERTS = {
     # menu_functions.c's playlist_edit_description)
     f"{PLAYLIST_EDIT}/playlist_edit_list_extended_dsc_text": [(8, [
         "Choose the rules of OpenCE's\\ngametypes: SWAT, Infection,\\nGun Game, Headhunter and\\nHardcore. This gametype:"])],
-    f"{PLAYER_EDIT}/player_options_labels": [(8, ["AIM ASSIST:", "SHIELD EFFECTS:"])],
-    f"{PLAYER_EDIT}/cap_player_options": [(28, AIM_ASSIST_HELP + SHIELD_EFFECTS_HELP)],
+    f"{PLAYER_EDIT}/cap_player_options": [(28, AIM_ASSIST_HELP + [
+        "Choose glow, overshield and shield look options."])],
     # (Teamplay Options' voice chat and vote kick rows, after its own:
     # TEAMPLAY_ROWS)
     f"{TEAMPLAY_EDIT}/teamplay_options_labels": [(3, [label for _, label, *_ in TEAMPLAY_EXTRA_ROWS])],
@@ -2594,25 +2591,25 @@ def _player_options_extras() -> list:
     saved gametypes."""
     base = PLAYER_EDIT
     lines = []
-    for key, label_index, words in (("aim_assist", 8, ["ALLOWED", "BLOCK M+KB"]),
-                                    ("shield_effects", 9, SHIELD_EFFECTS)):
-        lines += _widget(f"{base}/op_{key}", [("width", 512), ("height", 28),
-            ("flags", "pass_unhandled_to_focused_child"), ("bitmap", "bitmaps/option_bkds"),
-            ("color", "#FF2896FF")], [f'<child widget="{base}/{key}_label"/>',
-            f'<child widget="{base}/{key}_spinner" x="286" y="1"/>'])
-        lines += _widget(f"{base}/{key}_label", [("type", "text"), ("controller", 1),
-            ("width", 280), ("height", 22), ("string_list", f"{base}/player_options_labels"),
-            ("string_index", label_index), ("font", "ui\\large_ui"), ("color", "#FF2896FF"),
-            ("text_x", 13), ("text_y", 4)], [])
-        lines += _widget(f"{base}/{key}_spinner", [("type", "spinner"), ("top", 2),
-            ("width", 206), ("height", 20), ("flags", "pass_unhandled_to_focused_child left_right_tabs_items"),
-            ("string_list", f"{base}/var_{key}"), ("font", "ui\\large_ui"),
-            ("color", "#FF2896FF"), ("align", "center"), ("text_y", 4),
-            ("list_flags", "items_from_strings"), ("header_bitmap", "bitmaps/arrow_sm_left"),
-            ("footer_bitmap", "bitmaps/arrow_sm_right"), ("header_bounds", "7 -13 19 -7"),
-            ("footer_bounds", "7 208 19 214")], ['<on event="left_mouse" run="mouse spinner 1wide click"/>'])
-    return lines + _strings(f"{base}/var_aim_assist", ["ALLOWED", "BLOCK M+KB"]) + \
-        _strings(f"{base}/var_shield_effects", SHIELD_EFFECTS)
+    lines += _setup_option_rows(base, "host", [
+        ("aim_assist", "AIM ASSIST:", ["ALLOWED", "BLOCK M+KB"], AIM_ASSIST_HELP)], 28)
+    screen = f"{base}/shield"
+    lines += _widget(f"{base}/op_shield_effects", [("type", "text"), ("width", 512), ("height", 28),
+        ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"), ("text", "SHIELD EFFECTS..."),
+        ("font", "ui\\large_ui"), ("text_x", 13), ("text_y", 4)],
+        [f'<on event="a" open="{screen}/shield_screen"/>',
+         f'<on event="start" open="{screen}/shield_screen"/>',
+         '<on event="left_mouse" run="mouse emit accept event"/>'])
+    rows = [
+        ("shield_look", "SHIELD LOOK:", ["FORCED OFF", "PLAYER'S CHOICE"], [
+            "Everyone sees Classic shields. Maps with\\ncustom shields keep their own look.",
+            "Players choose Classic or Enhanced under\\nVideo Setup > Extra Effects."]),
+        ("shield_effects", "GLOW & OVERSHIELD:", SHIELD_EFFECTS, SHIELD_EFFECTS_HELP),
+    ]
+    lines += [line.replace(f'bitmap="{screen}/header_shield"',
+                           'type="text" text="SHIELD EFFECTS" font="ui\\large_ui" color="#FFFFFFFF" text_x="13" text_y="16"')
+              for line in _setup_option_screen(screen, "shield", rows)]
+    return lines
 
 
 def _opence_options() -> list:

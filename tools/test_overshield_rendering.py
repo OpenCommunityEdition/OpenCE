@@ -57,22 +57,14 @@ static struct {real game_time_sec;} global_frame_parameters;
     renderer = (ROOT / "source/rasterizer/xbox/rasterizer_xbox_plasma_energy.c").read_text()
     draw = function(renderer, "rasterizer_plasma_energy_draw")
     colors = draw[draw.index("perpendicular_color = plasma->perpendicular_color;"):draw.index("rasterizer_set_texture(0,")]
-    code += "\n" + function((ROOT / "port/linux/game/shield_color.c").read_text(), "shield_color_apply")
     code += r'''
-static int selected_color;
-static boolean shield_color_override(real_rgb_color const *colors, real_rgb_color *chosen) {
-    if (!selected_color) return FALSE;
-    chosen->red = chosen->green = 0.f;
-    chosen->blue = selected_color == 1 ? 1.f : 0.f;
-    return TRUE;
-}
 static void render_colors(real const *values, real_rgb_color *perpendicular, real_rgb_color *parallel) {
     struct {real_rgb_color perpendicular_color, parallel_color;} authored = {*perpendicular, *parallel};
     struct {real_rgb_color const *colors; real const *exponents;} parameters = {NULL, values};
-    real_rgb_color perpendicular_color, parallel_color, chosen;
+    real_rgb_color perpendicular_color, parallel_color;
     real_rgb_color const *tint, *global_real_rgb_white = NULL;
 '''
-    code += colors.replace("plasma->", "authored.").replace("runtime->", "parameters.").replace("runtime && ", "").replace("runtime ? parameters.colors : NULL", "parameters.colors")
+    code += colors.replace("plasma->", "authored.").replace("runtime->", "parameters.").replace("runtime && ", "")
     code += "*perpendicular = perpendicular_color; *parallel = parallel_color;\n}\n"
     code += r'''
 int main(void) {
@@ -165,25 +157,16 @@ int main(void) {
     CHECK(effect && effect->progress == 0.f && effect->arms_values == NULL);
     CHECK(!overshield_effect_get(8));
     effect = &overshield_effects[0]; effect->unit_index = 7; effect->shield_vitality = 3.f;
-    selected_color = 1;
     perpendicular = original_perpendicular; parallel = original_parallel;
     render_colors(effect->body_values, &perpendicular, &parallel);
     CHECK(near(perpendicular.green, .8f) && near(parallel.green, .3f));
-    /* Ordinary shields still use Shield Color, including its black fallback. */
-    perpendicular = original_perpendicular; parallel = original_parallel;
-    render_colors(own, &perpendicular, &parallel);
-    CHECK(near(perpendicular.blue, .8f) && perpendicular.red == 0.f);
-    selected_color = 2;
-    perpendicular = original_perpendicular; parallel = original_parallel;
-    render_colors(own, &perpendicular, &parallel);
-    CHECK(near(perpendicular.red, .8f * .12f) && near(parallel.blue, .3f * .12f));
-    selected_color = 0;
     perpendicular = original_perpendicular; parallel = original_parallel;
     render_colors(own, &perpendicular, &parallel);
     CHECK(!memcmp(&perpendicular, &original_perpendicular, sizeof(perpendicular)));
-    enabled = FALSE; selected_color = 1;
+    enabled = FALSE;
     render_colors(effect->body_values, &perpendicular, &parallel);
-    CHECK(near(perpendicular.blue, .8f) && perpendicular.green == 0.f);
+    CHECK(!memcmp(&perpendicular, &original_perpendicular, sizeof(perpendicular)));
+    CHECK(!memcmp(&parallel, &original_parallel, sizeof(parallel)));
     return 0;
 }
 '''

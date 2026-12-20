@@ -676,7 +676,7 @@ enum
 {
 	V_MODE, V_RESOLUTION, V_WINDOW, V_SCALING, V_VSYNC, V_FPS, V_SMOOTH, V_MENUS, V_MENU_STYLE, V_THUMBNAIL_STYLE,
 	V_SHOW_FPS, V_HUD, V_TEXT, V_WIDE, V_AA, V_TEXFILTER, V_SHADOW, V_PPL, V_MODEL, V_DRAW,
-	V_FOV, V_RETICLE, V_VMFOV, V_VIEWMODELS, V_PASSENGER, V_ARMSHIELD, V_LEGS, V_SHIELDCOLOR,
+	V_FOV, V_RETICLE, V_VMFOV, V_VIEWMODELS, V_PASSENGER, V_ARMSHIELD, V_SHIELDLOOK, V_LEGS,
 	V_OVERSHIELD, V_GLOW, V_GLOWINT
 };
 
@@ -733,10 +733,10 @@ static struct settings_row const video_rows[VIDEO_CHOICES] =
 		L"Third-person Warthog and Scorpion passengers in\r\nthe campaign and co-op. Weapon zoom is disabled.", VIDEO_VIEW },
 	{ "display.viewmodel_shield", L"ARM SHIELDS:",
 		L"The energy shield's flare on your first-person\r\narms too, as on your body.", VIDEO_EFFECTS },
+	{ "display.shield_look", L"SHIELD LOOK:",
+		L"Enhanced adds arcs and a recharge flare to\r\nstock shields. Custom shields keep their look.", VIDEO_EFFECTS },
 	{ "display.first_person_legs", L"LEGS:",
 		L"Your legs in first person, seen looking down,\r\nmoving as you run. Your body as others see it.", VIDEO_EFFECTS },
-	{ "display.shield_color", L"SHIELD COLOR:",
-		L"Your shield's flare in an armor color, whatever\r\nyour armor. Only you see it. Default: its own.", VIDEO_EFFECTS },
 	{ "display.overshield_effect", L"OVERSHIELD:",
 		L"The overshield rises up the body and stays lit,\r\nin its own color. Online: the host's choice.", VIDEO_EFFECTS },
 	{ "display.shield_glow", L"SHIELD GLOW:",
@@ -878,9 +878,6 @@ static void video_draw_distance_choices(struct video_choice *choice)
 static void video_choices_read(void)
 {
 	static char const on_off[] = "OFF:false;ON:true";
-	static char const colors[] = "DEFAULT:default;WHITE:white;BLACK:black;RED:red;BLUE:blue;GRAY:gray;"
-		"YELLOW:yellow;GREEN:green;PINK:pink;PURPLE:purple;CYAN:cyan;COBALT:cobalt;ORANGE:orange;TEAL:teal;"
-		"SAGE:sage;BROWN:brown;TAN:tan;MAROON:maroon;SALMON:salmon";
 	long widths[VIDEO_MAX], heights[VIDEO_MAX];
 	int sizes;
 	long degrees;
@@ -923,8 +920,8 @@ static void video_choices_read(void)
 	video_choice_list(&video_choices[V_VIEWMODELS], on_off);
 	video_choice_list(&video_choices[V_PASSENGER], on_off);
 	video_choice_list(&video_choices[V_ARMSHIELD], on_off);
+	video_choice_list(&video_choices[V_SHIELDLOOK], "CLASSIC:classic;ENHANCED:classic_with_sprinkles");
 	video_choice_list(&video_choices[V_LEGS], on_off);
-	video_choice_list(&video_choices[V_SHIELDCOLOR], colors);
 	video_choice_list(&video_choices[V_OVERSHIELD], on_off);
 	video_choice_list(&video_choices[V_GLOW], on_off);
 	video_choice_list(&video_choices[V_GLOWINT], "DEFAULT:default;LIGHT SHOW:light_show");

@@ -66,6 +66,7 @@ symbols in this file:
 #include "render_particles.h"
 #include "objects.h"
 #include "render_sprite.h"
+#include "shield_look.h" /* port: port/linux/game/shield_look.c */
 #include "scenario.h"
 #include "structure_bsp_definitions.h"
 #include "effects/player_effects.h"
@@ -641,6 +642,7 @@ void render_frame(
 	/* continuous between ticks (render_interpolation.c) */
 	parameters.game_time_sec = render_interpolation_game_time_sec(game_time_get());
 	rasterizer_frame_begin(&parameters);
+	shield_look_update(); /* port: one shield policy for all views in the frame */
 	rasterizer_windows_begin();
 
 	for (window_index = 0; window_index < window_count; window_index++)

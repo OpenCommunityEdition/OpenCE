@@ -291,6 +291,7 @@ these settings, which `sv_settings` and `GET /api/settings` list:
 `network.map_share_upload`, `network.public_address`,
 `network.coop_friendly_fire`, `network.coop_player_collisions`,
 `network.coop_ally_friendly_fire`, `network.coop_team_wipe`, `network.shield_effects`,
+`network.allow_shield_look`,
 `network.fire_origins` and `network.vehicle_riding`. Of them,
 `server.status_file`, `server.auto_update` and `server.log_addresses` need
 the owner role: from the web's admin, `sv_set` of one of them (`POST
@@ -340,6 +341,7 @@ in either case, and is kept as the table spells it:
 | `network.map_share_upload` | 16 to 256000 |
 | `network.coop_friendly_fire` | `off`, `on`, `shields_only`, `explosives_only` |
 | `network.coop_team_wipe` | `auto`, `revert`, `respawn` (`auto`: a public server, `server.public` with internet play, only respawns the team) |
+| `network.allow_shield_look` | `false` keeps Classic for everyone. `true` allows players to choose Enhanced. Co-op always allows the choice. |
 | `network.shield_effects` | `stock`, `glow`, `light_show`, `overshield`, `glow_overshield`, `light_show_overshield`, `players` |
 | `network.vehicle_riding`, `server.vehicle_riding_override_gametype` | `true`, `false` (from the next map) |
 

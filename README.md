@@ -217,7 +217,7 @@ Settings include display and frame-rate options, FOV, smooth motion, controller 
 | LEGS | See your own legs when you look down in first person | Off |
 | ARM SHIELDS | The energy shield's flare on your first-person arms too | Off |
 | SHIELD GLOW, GLOW INTENSITY | Energy shields light up what is around them as they flare | Off |
-| SHIELD COLOR | Your own shield in a multiplayer armor color, as your machine draws it | Default |
+| SHIELD LOOK | Enhanced adds electrical arcs and a recharge flare to stock player shields | Classic |
 | OVERSHIELD | The overshield's own color, rising up the body as it charges | Off |
 | PASSENGER THIRD PERSON | Third-person view for Warthog and Scorpion passengers (Campaign-only) | Off |
 

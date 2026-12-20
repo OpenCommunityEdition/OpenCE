@@ -58,9 +58,6 @@ static struct overshield_effect *overshield_effect_get(long unit_index) { return
 static short overshield_effect_intensity_source(long unit_index) { (void)unit_index; return 1; }
 /* uncloaked (the cloak's fade is test_overshield_cloak.py's) */
 static real overshield_effect_uncloaked(long unit_index) { (void)unit_index; return 1.f; }
-static int color_setting;
-static real_rgb_color chosen_colors[4];
-static real_rgb_color const *shield_color_colors(long index, real_rgb_color const *colors) { return color_setting ? chosen_colors : colors; }
 #include "under_test.inc"
 
 static struct model_node hand_nodes[3] = {{NONE}, {0}, {1}};
@@ -89,9 +86,7 @@ int main(int argc, char **argv)
 	if (!strcmp(case_name, "color"))
 	{
 		struct render_model_effect effect;
-		setting = color_setting = 1; arms_at(.5f); effect = drawn(0, 0);
-		CHECK(effect.modifier_animation.colors == chosen_colors, "selected shield color reaches arms");
-		color_setting = 0; effect = drawn(0, 0);
+		setting = 1; arms_at(.5f); effect = drawn(0, 0);
 		CHECK(effect.modifier_animation.colors == units[0].object.outgoing_change_colors, "authored color remains default");
 		return 0;
 	}

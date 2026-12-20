@@ -190,6 +190,7 @@ symbols in this file:
 #include "projectile_lighting.h" /* port: port/linux/game/projectile_lighting.c */
 #include "object_emitter_lighting.h" /* port: port/linux/game/object_emitter_lighting.c */
 #include "plasma_lighting.h" /* port: port/linux/game/plasma_lighting.c */
+#include "shield_look.h" /* port: port/linux/game/shield_look.c */
 #include "shield_glow.h" /* port: port/linux/game/shield_glow.c */
 
 /* port: port/linux/src (halo.log) */
@@ -722,6 +723,7 @@ void lights_dispose(
 	projectile_lighting_forget(); /* port: discard render-owned projectile light identities */
 	object_emitter_lighting_forget(); /* port: discard render-owned emitter identities */
 	plasma_falloff_dispose(); /* port: release optional resources on shutdown too */
+	shield_look_reset(); /* port: release the shield sprites with the map */
 	shield_glow_reset(); /* port: discard shield and overshield render state */
 	cluster_partition_delete(&light_cluster_partition);
 
@@ -901,6 +903,7 @@ void lights_initialize_for_new_map(
 	light_port_glow_definition = NONE - 1; /* port: (looked for again) */
 	plasma_lighting_reset(); /* port: discard render-only attachment identities */
 	plasma_falloff_dispose(); /* port: release the previous map's optional texture */
+	shield_look_reset(); /* port: release the shield sprites with the map */
 	shield_glow_reset(); /* port: discard handles from the previous light array */
 	data_make_valid(light_data);
 	lights_game_globals->render_lights = TRUE;
@@ -917,6 +920,7 @@ void lights_dispose_from_old_map(
 	object_emitter_lighting_forget(); /* port: discard render-owned emitter identities */
 	plasma_lighting_reset(); /* port: no attachment identities cross map loads */
 	plasma_falloff_dispose(); /* port: release feature-owned attenuation */
+	shield_look_reset(); /* port: release the shield sprites with the map */
 	shield_glow_reset(); /* port: release feature state before invalidating map lights */
 	data_make_invalid(light_data);
 	cluster_partition_make_invalid(&light_cluster_partition);

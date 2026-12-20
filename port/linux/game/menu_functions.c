@@ -9701,6 +9701,7 @@ static struct gametype_option const gametype_options[] =
 	{ "text_chat_spinner", _option_setting, 0, 0, 3, { 0 }, "network.text_chat", { "on", "links", "off" } },
 	{ "aim_assist_spinner", _option_setting, 0, 0, 2, { 0 }, "network.block_mouse_aim_assist", { "false", "true" } },
 	/* (the shield effects every machine draws: network_host_policy.c) */
+	{ "shield_look_spinner", _option_setting, 0, 0, 2, { 0 }, "network.allow_shield_look", { "false", "true" } },
 	{ "shield_effects_spinner", _option_setting, 0, 0, 7, { 0 }, "network.shield_effects",
 		{ "stock", "glow", "light_show", "overshield", "glow_overshield", "light_show_overshield", "players" } },
 	/* co-op's options (Server Setup's CO-OP OPTIONS: tools/port_settings.py's
@@ -9854,6 +9855,8 @@ static void gametype_options_each(struct widget_instance *list, boolean save)
 	{
 		struct widget_instance *spinner;
 
+		if (!strcmp(row->name, "op_shield_effects"))
+			visible_set(row, gametype_edit.setup);
 		for (spinner = row->child; spinner; spinner = spinner->next)
 		{
 			/* (a spinner: its label's name, cut to 31 characters, can be
@@ -10369,6 +10372,8 @@ static void gametype_option_help(struct widget_instance *list)
 		{
 			if (spinner)
 				description->parameters.text_box.string_list_index = (short)(index + spinner->parameters.list.selected_index);
+			else if (!strcmp(row->name, "op_shield_effects"))
+				description->parameters.text_box.string_list_index = index;
 			return;
 		}
 		if (spinner)

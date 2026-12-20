@@ -581,6 +581,14 @@ A version 46 client can vote on all seven or eight choices from an older
 server. It sends back the original choice index. These ballots carry
 only short scenario names.
 
+Shield Look uses an optional reliable host policy (distributed message 113).
+The host sends it on ready and on change. Its value is 0 for Classic only
+or 1 to allow each player's choice. A client starts with 0 and keeps it
+with a host that sends no policy. Earlier builds discard the unknown
+message. Message 91 still controls glow and overshield independently.
+Co-op uses each player's settings. No arc, shader or simulation state
+crosses the connection.
+
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the
 sources' messages, kinds, bits, structs sent whole or the sizes of their
