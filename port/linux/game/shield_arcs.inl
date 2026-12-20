@@ -20,8 +20,7 @@ static boolean shield_arcs_attempted;
 
 static void shield_arcs_dispose(void)
 {
-	if (shield_arcs.bitmaps.address)
-		bitmap_delete(shield_arcs.bitmaps.address);
+	bitmap_delete(shield_arcs.bitmaps.address);
 	shield_arcs.bitmaps.address = NULL;
 	shield_arcs_attempted = FALSE;
 }
@@ -70,8 +69,6 @@ static void shield_arc_spark(pixel32 *pixels, real x, real y, real brightness)
 	}
 }
 
-/* Displace the midpoints of each channel at successively finer scales.
-The long bends persist while the shorter segments flicker. */
 static void shield_arc_channel(pixel32 *pixels, unsigned seed, int frame,
 	real x0, real y0, real x1, real y1, real bend, real strength)
 {
@@ -123,8 +120,6 @@ static void shield_arc_frame(pixel32 *pixels, int frame)
 	real right_tip = 53.f + 26.f * shield_arc_noise(295, frame, 6);
 	int i, j;
 
-	/* Two broken sides and their forks flare independently. The strand
-	between them dies away for part of the cycle. */
 	shield_arc_channel(pixels, 4096, frame, left_x, left_y, 51.f + 13.f * shield_arc_noise(201, frame, 5),
 		61.f, 13.f, pulse);
 	shield_arc_channel(pixels, 8192, frame, right_x, right_y, 55.f - split,
@@ -165,7 +160,7 @@ static boolean shield_arcs_prepare(void)
 	if (shield_arcs_attempted)
 		return shield_arcs.bitmaps.address != NULL;
 	shield_arcs_attempted = TRUE;
-	bitmap = bitmap_2d_new(SHIELD_ARC_SIZE, SHIELD_ARC_SIZE, 0, 11);
+	bitmap = bitmap_2d_new(SHIELD_ARC_SIZE, SHIELD_ARC_SIZE, 0, _bitmap_format_a8r8g8b8);
 	if (!bitmap || !bitmap->base_address || !rasterizer_bitmap_new(bitmap) || !bitmap->hardware_format)
 	{
 		bitmap_delete(bitmap);
@@ -203,12 +198,12 @@ static void shield_arcs_draw(long object_index, long model_index, real_matrix4x3
 	struct model const *model = model_definition_get(model_index);
 	struct build_sprite_data sprites;
 	short slot, count = arms ? 2 : 6;
+	boolean started = FALSE;
+	real offset = .025f;
 
 	if (!cache_file_tag_cache_contains(model, sizeof(*model)) || model->nodes.count < 2 || model->nodes.count > node_count ||
-		model->nodes.count > MAXIMUM_NODES_PER_MODEL || !shield_arcs_prepare())
+		model->nodes.count > MAXIMUM_NODES_PER_MODEL)
 		return;
-	build_sprites_begin(&sprites, count, NONE, &global_shader_effect_additive,
-		arms ? FLAG(_build_sprites_first_person_bit) : 0);
 	for (slot = 0; slot < count; slot++)
 	{
 		real phase = now + slot * .173f;
@@ -218,7 +213,7 @@ static void shield_arcs_draw(long object_index, long model_index, real_matrix4x3
 		real age = phase - (real)cycle;
 		real_point3d position;
 		real_vector3d direction;
-		real fade, radius, offset;
+		real fade, radius;
 		short node;
 
 		if (age >= life)
@@ -228,11 +223,21 @@ static void shield_arcs_draw(long object_index, long model_index, real_matrix4x3
 		vector_from_points3d(&position, &render.camera.position, &direction);
 		if (normalize3d(&direction) <= 0.f)
 			continue;
-		offset = arms ? viewmodel_shield_offset_amount(values, .03f) : .025f;
+		/* (both hand sprites can expire together. Begin only for a live
+		arc and measure the stand-off under the first-person projection.) */
+		if (!started)
+		{
+			if (!shield_arcs_prepare())
+				return;
+			build_sprites_begin(&sprites, count, NONE, &global_shader_effect_additive,
+				arms ? FLAG(_build_sprites_first_person_bit) : 0);
+			if (arms)
+				offset = viewmodel_shield_offset_amount(values, .03f);
+			started = TRUE;
+		}
 		point_from_line3d(&position, &direction, offset, &position);
 		radius = (arms ? .025f : .05f) * (1.f + ((seed >> 16) & 255) / 255.f);
-		/* Near the eye a world-sized bolt can cover most of the weapon.
-		Limit its radius to the arms' projected stand-off times sixteen. */
+		/* (a world-sized bolt near the eye can cover the weapon) */
 		if (arms)
 			radius = MIN(radius, 16.f * offset);
 		fade = MIN(1.f, MIN(age / .05f, (life - age) / .15f));
@@ -240,5 +245,6 @@ static void shield_arcs_draw(long object_index, long model_index, real_matrix4x3
 			(short)(age * SHIELD_ARC_FRAMES), &position, &direction, 0.f,
 			2.f * radius / SHIELD_ARC_WIDTH, global_real_argb_white, fade, 0);
 	}
-	build_sprites_end(&sprites);
+	if (started)
+		build_sprites_end(&sprites);
 }

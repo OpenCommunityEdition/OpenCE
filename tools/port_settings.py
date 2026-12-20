@@ -1600,9 +1600,14 @@ TITLE_LEFT, TITLE_TOP, TITLE_CAP = 30.68, 33.5, 21.5
 TITLE_COLOR = (0x29, 0x95, 0xFD, 255)
 
 
-def _header(name: str, bitmap: str, platform=None) -> list:
-    return _widget(name, [("controller", 1), ("left", 35), ("top", 11), ("width", 363), ("height", 59),
-                          ("bitmap", bitmap), ("platform", platform)], [])
+def _header(name: str, bitmap: str, platform=None, *, title=None) -> list:
+    fields = [("controller", 1), ("left", 35), ("top", 11), ("width", 363), ("height", 59)]
+    if title is None:
+        fields.append(("bitmap", bitmap))
+    else:
+        fields += [("type", "text"), ("text", title), ("font", "ui\\large_ui"), ("color", "#FFFFFFFF"),
+                   ("text_x", 13), ("text_y", 16)]
+    return _widget(name, fields + [("platform", platform)], [])
 
 
 # a text field's B and Back do nothing of their own (the engine would go
@@ -2097,7 +2102,7 @@ TITLES.update({f"{MT}/server_settings/{key}/header_{key}": title
 SETUP_OPTION_SAME_PLACE = set()
 
 
-def _setup_option_screen(base: str, key: str, rows: list, fit: bool = False) -> list:
+def _setup_option_screen(base: str, key: str, rows: list, fit: bool = False, title=None) -> list:
     """a screen of options laid out as the gametype's are (Teamplay
     Options'), its spinners setting config.toml's settings (menu_functions.c's
     "port setup options init" and "port setup options save", OK), each
@@ -2111,7 +2116,7 @@ def _setup_option_screen(base: str, key: str, rows: list, fit: bool = False) -> 
                                             ("flags", "pass_unhandled_to_focused_child"),
                                             ("bitmap", "bitmaps/gradient")],
                     [f'<child widget="{base}/header_{key}"/>', f'<child widget="{base}/{key}_menu"/>'])
-    lines += _header(f"{base}/header_{key}", f"{base}/header_{key}")
+    lines += _header(f"{base}/header_{key}", f"{base}/header_{key}", title=title)
     lines += _widget(f"{base}/{key}_help", [("type", "text"), ("controller", 1), ("left", 68), ("top", help_top),
                                            ("width", 482), ("height", 414 - help_top if coop else 79), ("string_list", f"{base}/cap_{key}"),
                                            ("font", "ui\\small_ui" if coop else "ui\\large_ui"), ("color", "#FFFFFFFF")], [])
@@ -2606,9 +2611,7 @@ def _player_options_extras() -> list:
             "Players choose Classic or Enhanced under\\nVideo Setup > Extra Effects."]),
         ("shield_effects", "GLOW & OVERSHIELD:", SHIELD_EFFECTS, SHIELD_EFFECTS_HELP),
     ]
-    lines += [line.replace(f'bitmap="{screen}/header_shield"',
-                           'type="text" text="SHIELD EFFECTS" font="ui\\large_ui" color="#FFFFFFFF" text_x="13" text_y="16"')
-              for line in _setup_option_screen(screen, "shield", rows)]
+    lines += _setup_option_screen(screen, "shield", rows, title="SHIELD EFFECTS")
     return lines
 
 

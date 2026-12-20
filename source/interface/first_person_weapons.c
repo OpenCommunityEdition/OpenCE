@@ -126,7 +126,6 @@ symbols in this file:
 #include "sound/sound_manager.h"
 #include "units/units.h"
 #include "view_fov.h" /* port: port/linux/game/view_fov.c */
-#include "shield_look.h" /* port: port/linux/game/shield_look.c */
 #include "viewmodel_shield.h" /* port: port/linux/game/viewmodel_shield.c */
 
 /* ---------- constants */
@@ -575,10 +574,6 @@ void first_person_weapon_draw(
 						/* port: only the posed hands receive the shield modifier (viewmodel_shield.c). */
 						viewmodel_shield_apply(render.local_player_index, unit_index,
 							first_person_interface->hands.index, model_node_matrices, unit_functions, &model_effect);
-						/* port: only the extra pass enabled by Arm Shields */
-						if (model_effect.modifier_shader)
-							shield_look_apply(unit_index, first_person_interface->hands.index,
-								model_node_matrices, &model_effect, TRUE);
 						render_model(
 							first_person_interface->hands.index,
 							0.0f,

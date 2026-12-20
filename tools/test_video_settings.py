@@ -99,11 +99,14 @@ def test_xbox_profile_selection_opens_settings():
 def test_host_shield_look():
     base = port_settings.PLAYER_EDIT
     filename = base.replace("/", ".") + ".port.xml"
-    page = ET.parse(ROOT / "port/assets/menus/ce" / filename)
+    path = ROOT / "port/assets/menus/ce" / filename
+    assert path.read_text() == "\n".join(port_settings.multiplayer_files()[filename])
+    page = ET.parse(path)
     widgets = {w.get("name"): w for w in page.iter("widget")}
     entry = widgets[base + "/op_shield_effects"]
     screen = base + "/shield"
     assert entry.find("on[@event='a']").get("open") == screen + "/shield_screen"
+    assert widgets[screen + "/header_shield"].get("text") == "SHIELD EFFECTS"
     rows = widgets[screen + "/shield_menu"].findall("child")
     assert [row.get("widget") for row in rows[:2]] == [screen + "/op_shield_look", screen + "/op_shield_effects"]
     choices = widgets[screen + "/shield_look_spinner"].get("string_list")

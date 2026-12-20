@@ -14,6 +14,7 @@ drawn as a separate material on the hands, keeps its entire presentation.
 #include "cache/cache_files.h"
 #include "game/game_globals.h"
 #include "game/players.h"
+#include "math/periodic_functions.h"
 #include "models/model_definitions.h"
 #include "objects/object_definitions.h"
 #include "objects/objects.h"
@@ -27,6 +28,7 @@ drawn as a separate material on the hands, keeps its entire presentation.
 #include "tag_files/tag_files.h"
 #include "units/units.h"
 #include "halo_port_limits.h"
+#include "model_geometry_types.h"
 #include "mods.h"
 #include "network_host_policy.h"
 #include "shield_look.h"
@@ -40,8 +42,33 @@ char const *config_string(char const *name);
 unsigned long config_changes(void);
 boolean tag_index_is_group(long tag_index, long group_tag);
 
-/* the plasma fields read by rasterizer_plasma_energy_draw (tag_schema_render.c) */
-struct shield_plasma
+/* bitmaps.c, shaders.c and the Xbox rasterizer keep these enums file-local */
+enum
+{
+	_bitmap_type_3d = 1,
+	_bitmap_format_a8y8 = 3,
+	_bitmap_format_a8r8g8b8 = 11,
+	_bitmap_compressed_bit = 1,
+	_bitmap_palettized_bit = 2,
+	_bitmap_swizzled_bit = 3,
+	_bitmap_linear_bit = 4,
+	_shader_type_transparent_plasma = 10,
+	_shader_model_alpha_blended_decal_bit = 3,
+	_shader_transparent_flag_decal_bit = 1,
+	_shader_framebuffer_blend_function_add = 3
+};
+
+/* tag_schema_render.c, including the shader at the start of the plasma definition */
+struct shader_transparent
+{
+	byte numeric_counter_limit, flags;
+	short first_map_type, framebuffer_blend_function, framebuffer_fade_mode, framebuffer_fade_source, pad32;
+	real lens_flare_spacing;
+	struct tag_reference lens_flare;
+	struct tag_block extra_layers, maps;
+};
+
+struct shader_transparent_plasma_definition
 {
 	struct shader shader;
 	byte reserved28[4];
@@ -56,19 +83,20 @@ struct shield_plasma
 	real_rgb_color parallel_color;
 	short color_source;
 	byte reserved82[0x3E];
-	real primary_period;
-	real_vector3d primary_direction;
-	real primary_scale;
-	struct tag_reference primary_map;
+	real primary_noise_map_animation_period;
+	real_vector3d primary_noise_map_animation_direction;
+	real primary_noise_map_scale;
+	struct tag_reference primary_noise_map;
 	byte reservedE4[0x24];
-	real secondary_period;
-	real_vector3d secondary_direction;
-	real secondary_scale;
-	struct tag_reference secondary_map;
+	real secondary_noise_map_animation_period;
+	real_vector3d secondary_noise_map_animation_direction;
+	real secondary_noise_map_scale;
+	struct tag_reference secondary_noise_map;
 	byte reserved12C[0x20];
 };
 
-typedef char shield_plasma_size_assert[sizeof(struct shield_plasma) == 0x14C ? 1 : -1];
+typedef char shield_plasma_size_assert[
+	sizeof(struct shader_transparent_plasma_definition) == 0x14C ? 1 : -1];
 
 struct shield_recharge
 {
@@ -84,7 +112,7 @@ static struct
 	boolean stock;
 } shield_definitions[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
 static short shield_definition_count;
-static unsigned long shield_changes = (unsigned long)-1;
+static long shield_noise_index = NONE;
 static boolean enhanced;
 
 #include "shield_arcs.inl"
@@ -93,59 +121,66 @@ void shield_look_reset(void)
 {
 	shield_arcs_dispose();
 	shield_definition_count = 0;
+	shield_noise_index = NONE;
 	memset(recharges, 0, sizeof(recharges));
 }
 
 void shield_look_update(void)
 {
-	static unsigned long scans;
+	static unsigned long read_at = (unsigned long)-1, scans;
 	static boolean requested;
+	unsigned long changes = config_changes(), current_scans;
 	boolean enabled;
 
-	if (shield_changes != config_changes())
+	if (read_at != changes)
 	{
-		char const *look = config_string("display.shield_look");
-
-		shield_changes = config_changes();
-		requested = look && !strcmp(look, "classic_with_sprinkles");
+		read_at = changes;
+		requested = !strcmp(config_string("display.shield_look"), "classic_with_sprinkles");
 	}
 	enabled = requested && network_shield_look_allowed();
-	if (enhanced && (!enabled || scans != port_mods_scans()))
+	if (!enabled && !enhanced)
+		return;
+	current_scans = port_mods_scans();
+	if (enhanced && (!enabled || scans != current_scans))
 		shield_look_reset();
-	if (enabled)
-		scans = port_mods_scans();
+	scans = current_scans;
 	enhanced = enabled;
 }
 
 /* ---------- the stock player shield */
 
-static boolean shield_stock_plasma(struct shield_plasma const *p)
+static boolean shield_stock_plasma(struct shader_transparent_plasma_definition const *p)
 {
-	return p->shader.base.type == 10 && p->intensity_exponent_source == 2 &&
-		p->intensity_exponent == 1.f && p->offset_exponent_source == 2 &&
+	return p->shader.base.type == _shader_type_transparent_plasma &&
+		p->intensity_exponent_source == _object_function_reference_b &&
+		p->intensity_exponent == 1.f && p->offset_exponent_source == _object_function_reference_b &&
 		p->offset_amount == .03f && p->offset_exponent == 2.f &&
 		p->perpendicular_alpha == 1.f && p->parallel_alpha == 1.f && p->color_source == 0 &&
 		p->perpendicular_color.red == 1.f && p->perpendicular_color.green == .545098f &&
 		p->perpendicular_color.blue == .243137f && p->parallel_color.red == .0666667f &&
 		p->parallel_color.green == .0666667f && p->parallel_color.blue == 1.f &&
-		p->primary_period == 2.2f && p->primary_scale == 10.f &&
-		p->primary_direction.i == 2.f && p->primary_direction.j == 0.f && p->primary_direction.k == -.3f &&
-		p->secondary_period == 3.f && p->secondary_scale == 6.f &&
-		p->secondary_direction.i == 0.f && p->secondary_direction.j == 2.f && p->secondary_direction.k == .5f &&
-		p->primary_map.index != NONE && p->primary_map.index == p->secondary_map.index;
+		p->primary_noise_map_animation_period == 2.2f && p->primary_noise_map_scale == 10.f &&
+		p->primary_noise_map_animation_direction.i == 2.f && p->primary_noise_map_animation_direction.j == 0.f &&
+		p->primary_noise_map_animation_direction.k == -.3f &&
+		p->secondary_noise_map_animation_period == 3.f && p->secondary_noise_map_scale == 6.f &&
+		p->secondary_noise_map_animation_direction.i == 0.f && p->secondary_noise_map_animation_direction.j == 2.f &&
+		p->secondary_noise_map_animation_direction.k == .5f &&
+		p->primary_noise_map.index != NONE && p->primary_noise_map.index == p->secondary_noise_map.index;
 }
 
-/* A replacement noise volume can keep all the original shader fields.
-Check only the volume the modifier uses, once per definition. */
+/* A replacement volume can keep every shader field. Player definitions
+often share the same noise map, so remember the last one verified. */
 static boolean shield_stock_noise(long index)
 {
 	struct bitmap_group *group;
 	struct bitmap_data *bitmap;
 	boolean complete = FALSE;
-	uint32_t hash = 2166136261u;
+	uint32_t expected, hash = 2166136261u;
 	byte *pixels;
 	long size, i;
 
+	if (index == shield_noise_index && index != NONE)
+		return TRUE;
 	if (!tag_index_is_group(index, BITMAP_GROUP_TAG))
 		return FALSE;
 	group = bitmap_group_get(index);
@@ -154,36 +189,43 @@ static boolean shield_stock_noise(long index)
 		return FALSE;
 	bitmap = group->bitmaps.address;
 	if (mod_bitmaps_contain(bitmap) || bitmap->width != 32 || bitmap->height != 32 || bitmap->depth != 32 ||
-		bitmap->type != 1 || bitmap->mipmap_count != 5 || (bitmap->format != 3 && bitmap->format != 11) ||
-		(bitmap->flags & 0x16) || bitmap->pixels_offset < 0)
+		bitmap->type != _bitmap_type_3d || bitmap->mipmap_count != 5 || bitmap->pixels_offset < 0 ||
+		(bitmap->format != _bitmap_format_a8y8 && bitmap->format != _bitmap_format_a8r8g8b8) ||
+		(bitmap->flags & (FLAG(_bitmap_compressed_bit) | FLAG(_bitmap_palettized_bit) | FLAG(_bitmap_linear_bit))) ||
+		!bitmap_verify(bitmap, FALSE))
 		return FALSE;
-	/* (six levels of A8Y8 or ARGB, with room for the last sector of an Xbox read) */
-	size = bitmap->format == 3 ? 74898 : 149796;
-	if (bitmap->pixels_size < size)
+	if (bitmap->format == _bitmap_format_a8y8)
+	{
+		if (!TEST_FLAG(bitmap->flags, _bitmap_swizzled_bit))
+			return FALSE;
+		expected = 0xf2f70788u;
+	}
+	else
+		expected = TEST_FLAG(bitmap->flags, _bitmap_swizzled_bit) ? 0x18ac1e94u : 0xe7f72da4u;
+	size = bitmap_get_pixel_data_size(bitmap);
+	if (size <= 0 || bitmap->pixels_size < size)
 		return FALSE;
+	/* (Xbox cache reads round up to the end of the sector) */
 	pixels = calloc(1, (size + 511) & ~511);
 	if (!pixels)
 		return FALSE;
 	cache_file_read(index, bitmap->pixels_offset, size, pixels, &complete, TRUE);
 	while (!complete)
 		SwitchToThread();
-	for (i = 0; i < size; i++)
-		hash = (hash ^ pixels[i]) * 16777619u;
+	if (complete == TRUE)
+		for (i = 0; i < size; i++)
+			hash = (hash ^ pixels[i]) * 16777619u;
 	free(pixels);
-	return complete == TRUE && (bitmap->format == 3 ?
-		(bitmap->flags & 8) && hash == 0xf2f70788u :
-		(bitmap->flags & 8) ? hash == 0x18ac1e94u : hash == 0xe7f72da4u);
+	if (complete != TRUE || hash != expected)
+		return FALSE;
+	shield_noise_index = index;
+	return TRUE;
 }
 
 static boolean shield_stock_model(long model_index, boolean hands)
 {
 	struct model *model;
-	struct model_material
-	{
-		struct tag_reference shader;
-		short permutation, pad;
-		long unused[3];
-	} const *materials;
+	struct model_shader_reference const *shaders;
 	long i;
 
 	if (!tag_index_is_group(model_index, MODELS_GROUP_TAG))
@@ -191,12 +233,12 @@ static boolean shield_stock_model(long model_index, boolean hands)
 	model = model_definition_get(model_index);
 	if (!cache_file_tag_cache_contains(model, sizeof(*model)) || model->shaders.count <= 0 ||
 		model->shaders.count > MAXIMUM_SHADERS_PER_MODEL ||
-		!cache_file_tag_cache_contains(model->shaders.address, model->shaders.count * sizeof(*materials)))
+		!cache_file_tag_cache_contains(model->shaders.address, model->shaders.count * sizeof(*shaders)))
 		return FALSE;
-	materials = model->shaders.address;
+	shaders = model->shaders.address;
 	for (i = 0; i < model->shaders.count; i++)
 	{
-		long index = materials[i].shader.index;
+		long index = shaders[i].shader.index;
 		struct shader *shader;
 		word flags;
 
@@ -205,34 +247,30 @@ static boolean shield_stock_model(long model_index, boolean hands)
 		shader = shader_definition_get(index);
 		if (!cache_file_tag_cache_contains(shader, sizeof(*shader) + sizeof(flags)))
 			return FALSE;
-		/* The body has additive generator lights. Hands have no overlays. */
+		/* (the body's additive generator lights have no counterpart on the hands) */
 		if (!hands && tag_get_group_tag(index) == 'schi')
 		{
-			struct generator_light
-			{
-				struct shader shader;
-				byte counter, flags;
-				short map_type, blend, fade, source, pad;
-				real spacing;
-				struct tag_reference lens;
-				struct tag_block layers, maps;
-			} const *light = (struct generator_light const *)shader;
+			struct shader_transparent const *transparent = (struct shader_transparent const *)(shader + 1);
 
-			if (cache_file_tag_cache_contains(light, sizeof(*light)) && light->flags == 2 &&
-				light->map_type == 0 && light->blend == 3 && light->fade == 0 &&
-				light->lens.index == NONE && !light->layers.count && light->maps.count == 1)
-				continue;
-			return FALSE;
+			if (!cache_file_tag_cache_contains(transparent, sizeof(*transparent)) ||
+				transparent->flags != FLAG(_shader_transparent_flag_decal_bit) ||
+				transparent->first_map_type ||
+				transparent->framebuffer_blend_function != _shader_framebuffer_blend_function_add ||
+				transparent->framebuffer_fade_mode || transparent->lens_flare.index != NONE ||
+				transparent->extra_layers.count || transparent->maps.count != 1)
+				return FALSE;
+			continue;
 		}
 		/* (an alpha-blended model decal can itself be a shell) */
 		memcpy(&flags, shader + 1, sizeof(flags));
-		if (tag_get_group_tag(index) != 'soso' || TEST_FLAG(flags, 3))
+		if (tag_get_group_tag(index) != 'soso' || TEST_FLAG(flags, _shader_model_alpha_blended_decal_bit))
 			return FALSE;
 	}
 	return TRUE;
 }
 
-static boolean shield_stock_definition(long index, long hands_index, struct shield_plasma const *plasma)
+static boolean shield_stock_definition(long index, long hands_index,
+	struct shader_transparent_plasma_definition const *plasma)
 {
 	struct _object_definition const *definition = &object_definition_get(index)->object;
 	struct object_function_definition const *hit;
@@ -250,10 +288,12 @@ static boolean shield_stock_definition(long index, long hands_index, struct shie
 		!cache_file_tag_cache_contains(definition->functions.address, 2 * sizeof(*hit)))
 		return FALSE;
 	hit = (struct object_function_definition const *)definition->functions.address + 1;
-	if (hit->flags || hit->function_type || hit->period != 1.f || hit->scale_function_by_function_index != 1 ||
-		hit->map_result_to_transition_function != 2 || hit->wobble_magnitude || hit->step_count ||
+	if (hit->flags || hit->function_type || hit->period != 1.f ||
+		hit->scale_function_by_function_index != _object_function_reference_a ||
+		hit->map_result_to_transition_function != _transition_function_very_early ||
+		hit->wobble_magnitude || hit->square_wave_threshold || hit->step_count ||
 		hit->sawtooth_count || hit->add_function_index || hit->scale_result_by_function_index ||
-		hit->bounds_mode || hit->lower_bound != 0.f || hit->upper_bound != 1.f ||
+		hit->bounds_mode != _object_function_clip_to_bounds || hit->lower_bound != 0.f || hit->upper_bound != 1.f ||
 		hit->turn_off_with_function_index != NONE || hit->scale_by)
 		return FALSE;
 	if (definition->attachments.count < 0 || definition->attachments.count > MAXIMUM_NUMBER_OF_ATTACHMENTS_PER_OBJECT ||
@@ -265,10 +305,11 @@ static boolean shield_stock_definition(long index, long hands_index, struct shie
 		if (attachment[i].type.group_tag != 'ligh')
 			return FALSE;
 	return shield_stock_model(definition->model.index, FALSE) && shield_stock_model(hands_index, TRUE) &&
-		shield_stock_noise(plasma->primary_map.index);
+		shield_stock_noise(plasma->primary_noise_map.index);
 }
 
-static boolean shield_stock(long definition_index, struct shield_plasma const *plasma, long *hands_index)
+static boolean shield_stock(long definition_index,
+	struct shader_transparent_plasma_definition const *plasma, long *hands_index)
 {
 	struct game_globals *globals = scenario_get_game_globals();
 	struct game_globals_first_person_interface *first_person;
@@ -336,7 +377,7 @@ void shield_look_apply(long object_index, long model_index, real_matrix4x3 const
 	struct render_model_effect *effect, boolean arms)
 {
 	struct unit_datum *unit;
-	struct shield_plasma *plasma;
+	struct shader_transparent_plasma_definition *plasma;
 	struct shield_recharge *state;
 	long player, hands_index;
 	real now, vitality, fade, hit;
@@ -347,7 +388,7 @@ void shield_look_apply(long object_index, long model_index, real_matrix4x3 const
 	if (!unit || unit->object.type != _object_type_biped || unit->unit.player_index == NONE)
 		return;
 	player = DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index);
-	plasma = (struct shield_plasma *)effect->modifier_shader;
+	plasma = (struct shader_transparent_plasma_definition *)effect->modifier_shader;
 	if (player < 0 || player >= NUMBEROF(recharges) ||
 		!shield_stock(unit->definition_index, plasma, &hands_index) || (arms && hands_index != model_index))
 		return;
@@ -381,8 +422,7 @@ void shield_look_apply(long object_index, long model_index, real_matrix4x3 const
 		real progress = shield_ease(vitality);
 		real intensity = (.22f + .25f * progress) * fade * (1.f + .75f * (1.f - fade));
 
-		/* A recharge can still be visible when the hit function is zero.
-		Use constant alpha and displacement until the layer retreats. */
+		/* (the hit function can be zero throughout a recharge) */
 		plasma->intensity_exponent_source = 0;
 		plasma->perpendicular_alpha = plasma->parallel_alpha = MAX(hit, intensity);
 		plasma->offset_exponent = 0.f;

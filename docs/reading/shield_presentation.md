@@ -55,7 +55,9 @@ hit can still light the body through the cloak.
 [shield_look.c](../../port/linux/game/shield_look.c) checks the player's
 plasma fields, damage function, attachments, body and hands materials and
 the checksum of the noise volume. Unknown combinations keep the map's
-presentation. The checks run once per definition and hands pair per map.
+presentation. Each map caches the result per definition and hands pair.
+Definitions sharing the last verified noise volume reuse its checksum
+result. A mod rescan or disabling Enhanced clears both caches.
 The name and path of a tag do not establish that its shield is stock.
 
 Enhanced adjusts a copy of the plasma parameters for the queued draw.

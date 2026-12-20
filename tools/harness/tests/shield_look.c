@@ -6,9 +6,164 @@
 #define PIN(x,lo,hi) MIN(MAX(x,lo),hi)
 typedef uint32_t pixel32;
 typedef struct { real red, green, blue; } real_rgb_color;
-struct shader { struct { short type; } base; };
-struct tag_reference { long index; };
+struct shader { struct { byte reserved[36]; short type, pad; } base; };
+struct tag_reference { long group_tag; char *name; long length, index; };
+typedef unsigned short word;
+#define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
+#define TAG_STRING_LENGTH 31
+#define HALO_PORT_MAXIMUM_NETWORK_PLAYERS 8
+#define MAXIMUM_NUMBER_OF_ATTACHMENTS_PER_OBJECT 8
+#define MAXIMUM_SHADERS_PER_MODEL 32
+#define MAXIMUM_NODES_PER_MODEL 64
+#define BITMAP_GROUP_TAG 'bitm'
+#define SHADER_DEFINITION_TAG 'shdr'
+#define MODELS_GROUP_TAG 'mode'
+
+struct tag_block { long count; void *address, *definition; };
+struct model { struct tag_block shaders, nodes; };
+struct bitmap_group { struct tag_block bitmaps; };
+struct bitmap_data { int width, height, depth, type, mipmap_count, format, flags, pixels_offset, pixels_size; };
+struct game_globals { struct tag_block first_person_interface; };
+struct game_globals_first_person_interface { struct tag_reference hands; };
+#include "types.inc"
+
+static struct object_definition biped;
+static struct object_function_definition functions[2];
+static struct game_globals_first_person_interface first_person = { .hands.index = 2 };
+static struct game_globals game_globals = { {1, &first_person} };
+static struct model_shader_reference body = { .shader.index = 3 }, hands = { .shader.index = 4 };
+static struct model models[] = { {0}, {{1, &body}, {2}}, {{1, &hands}, {2}} };
+static struct { struct shader shader; word flags; } materials[2];
+static struct { struct shader shader; struct shader_transparent transparent; } light;
+static struct bitmap_data volume = {32, 32, 32, 1, 5, 11, 0, 0, 149796};
+static struct bitmap_group noise = { {1, &volume} };
+static int reads, replacement, corrupt;
+static unsigned long mod_scans;
+static boolean allowed = TRUE;
+static long const groups[] = {'spla', 'mode', 'mode', 'soso', 'soso', 'schi'};
+
+#define scenario_get_game_globals() (&game_globals)
+#define object_definition_get(i) (&biped)
+#define model_definition_get(i) (&models[i])
+#define shader_definition_get(i) ((i) == 5 ? &light.shader : &materials[(i) - 3].shader)
+#define bitmap_group_get(i) (&noise)
+#define tag_get_group_tag(i) groups[i]
+#define cache_file_tag_cache_contains(p, n) ((p) != NULL && (n) > 0)
+#define mod_bitmaps_contain(b) replacement
+#define bitmap_verify(b, import) TRUE
+#define bitmap_get_pixel_data_size(b) 149796
+#define SwitchToThread() CHECK(FALSE, "unexpected pending read")
+#define config_changes() 1
+#define config_string(key) "classic_with_sprinkles"
+#define port_mods_scans() mod_scans
+#define network_shield_look_allowed() allowed
+static void shield_arcs_dispose(void) {}
+
+static boolean tag_index_is_group(long index, long tag)
+{
+	if (index == 42)
+		return tag == BITMAP_GROUP_TAG;
+	return (unsigned long)index < NUMBEROF(groups) && (groups[index] == tag ||
+		((groups[index] == 'soso' || groups[index] == 'schi') && tag == SHADER_DEFINITION_TAG));
+}
+
+static void cache_file_read(long index, long offset, long size, byte *data, boolean *complete, boolean blocking)
+{
+	CHECK(index == 42 && !offset && size == 149796 && blocking, "wrong noise read");
+	reads++;
+	memset(data, 0, size);
+	data[size - 1] = corrupt;
+	*complete = TRUE;
+}
+
+typedef struct { real_point3d position; } real_matrix4x3;
+struct build_sprite_data { int count; };
+static int begins, ends, offsets;
+static struct { struct { real_point3d position; } camera; } render;
+#define shield_arcs_prepare() TRUE
+#define vector_from_points3d(a, b, out) ((out)->i = 1.f)
+#define normalize3d(v) ((v)->i)
+#define point_from_line3d(a, v, d, p) ((p)->x += (d))
+#define build_sprite_from_bitmap_group(group, data, mode, seq, frame, pos, dir, angle, scale, color, fade, flags) \
+	do { CHECK((scale) > 0.f && (fade) > 0.f, "invisible sprite"); (data)->count++; } while (0)
+
+static void build_sprites_begin(struct build_sprite_data *data, short count, long index, void *shader, long flags)
+{
+	CHECK(count == 2 && flags && begins == ends, "first-person projection");
+	begins++;
+	data->count = 0;
+}
+
+static real viewmodel_shield_offset_amount(real const *values, real amount)
+{
+	CHECK(begins == ends + 1, "offset outside the weapon projection");
+	offsets++;
+	return amount;
+}
+
+static void build_sprites_end(struct build_sprite_data *data)
+{
+	CHECK(data->count, "empty sprite batch");
+	ends++;
+}
+
+enum { _build_sprites_first_person_bit };
+static int global_shader_effect_additive;
 #include "look.inc"
+
+static void check_stock(struct shader_transparent_plasma_definition *p)
+{
+	struct object_function_definition *hit = &functions[1];
+	long model;
+
+	biped.object.model.index = 1;
+	biped.object.function_modes[0] = _object_function_recent_shield_damage;
+	biped.object.function_modes[1] = _object_function_shield_vitality;
+	biped.object.functions.count = 2;
+	biped.object.functions.address = functions;
+	hit->period = hit->upper_bound = 1.f;
+	hit->turn_off_with_function_index = NONE;
+	hit->scale_function_by_function_index = 1;
+	hit->map_result_to_transition_function = 2;
+	shield_look_update();
+	CHECK(shield_stock(0, p, &model) && model == 2, "stock rejected");
+	CHECK(shield_stock(1, p, &model) && reads == 1, "shared noise read twice");
+	hit->square_wave_threshold = .25f;
+	CHECK(!shield_stock(2, p, &model), "custom square-wave hit");
+	hit->square_wave_threshold = 0.f;
+	materials[1].flags = FLAG(_shader_model_alpha_blended_decal_bit);
+	CHECK(!shield_stock(3, p, &model), "hands overlay");
+	materials[1].flags = 0;
+	materials[0].flags = FLAG(_shader_model_alpha_blended_decal_bit);
+	CHECK(!shield_stock(4, p, &model), "body overlay");
+	materials[0].flags = 0;
+	body.shader.index = 5;
+	light.transparent.flags = FLAG(_shader_transparent_flag_decal_bit);
+	light.transparent.framebuffer_blend_function = _shader_framebuffer_blend_function_add;
+	light.transparent.lens_flare.index = NONE;
+	light.transparent.maps.count = 1;
+	CHECK(shield_stock(5, p, &model), "additive generator light");
+	light.transparent.extra_layers.count = 1;
+	CHECK(!shield_stock(6, p, &model), "custom extra layer");
+	body.shader.index = 3;
+	replacement = TRUE;
+	mod_scans++;
+	shield_look_update();
+	CHECK(!shield_stock(0, p, &model), "mod rescan kept stock noise");
+	replacement = FALSE;
+	corrupt = TRUE;
+	shield_look_reset();
+	CHECK(!shield_stock(0, p, &model) && reads == 2, "new map kept old noise");
+	corrupt = FALSE;
+	allowed = FALSE;
+	shield_look_update();
+	allowed = TRUE;
+	shield_look_update();
+	CHECK(shield_stock(0, p, &model) && reads == 3, "permission change kept stale definition");
+	volume.pixels_size--;
+	shield_look_reset();
+	CHECK(!shield_stock(0, p, &model) && reads == 3, "short noise read");
+}
 
 static void check_arcs(void)
 {
@@ -63,24 +218,36 @@ int main(int argc, char **argv)
 		check_arcs();
 	else CASE("authored")
 	{
-		struct shield_plasma p = {
+		struct shader_transparent_plasma_definition p = {
 			.shader.base.type = 10, .intensity_exponent_source = 2, .intensity_exponent = 1.f,
 			.offset_exponent_source = 2, .offset_amount = .03f, .offset_exponent = 2.f,
 			.perpendicular_alpha = 1.f, .perpendicular_color = {1.f, .545098f, .243137f},
 			.parallel_alpha = 1.f, .parallel_color = {.0666667f, .0666667f, 1.f},
-			.primary_period = 2.2f, .primary_scale = 10.f, .primary_direction = {2.f, 0.f, -.3f},
-			.secondary_period = 3.f, .secondary_scale = 6.f, .secondary_direction = {0.f, 2.f, .5f},
-			.primary_map.index = 42, .secondary_map.index = 42
+			.primary_noise_map_animation_period = 2.2f, .primary_noise_map_scale = 10.f,
+			.primary_noise_map_animation_direction = {2.f, 0.f, -.3f},
+			.secondary_noise_map_animation_period = 3.f, .secondary_noise_map_scale = 6.f,
+			.secondary_noise_map_animation_direction = {0.f, 2.f, .5f},
+			.primary_noise_map.index = 42, .secondary_noise_map.index = 42
 		};
-		CHECK(shield_stock_plasma(&p), "stock rejected");
+		check_stock(&p);
 		p.intensity_exponent = .5f;
 		CHECK(!shield_stock_plasma(&p), "custom intensity");
 		p.intensity_exponent = 1.f;
-		p.secondary_map.index++;
+		p.secondary_noise_map.index++;
 		CHECK(!shield_stock_plasma(&p), "custom noise");
-		p.secondary_map.index--;
+		p.secondary_noise_map.index--;
 		p.parallel_color.green = .25f;
 		CHECK(!shield_stock_plasma(&p), "custom color");
+	}
+	else CASE("batch")
+	{
+		real_matrix4x3 nodes[2] = {0};
+
+		/* At tick 20 both hand arcs have expired for this object. */
+		shield_arcs_draw(0xe1740000u, 2, nodes, 2, NULL, TRUE, 20.f / 30.f);
+		CHECK(!begins && !ends, "expired arcs changed projection");
+		shield_arcs_draw(0xe1740000u, 2, nodes, 2, NULL, TRUE, .1f);
+		CHECK(begins == 1 && ends == 1 && offsets == 1, "one offset and projection per batch");
 	}
 	else CASE("recharge")
 	{

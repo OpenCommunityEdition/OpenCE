@@ -17,7 +17,13 @@ static boolean unreliable;
 static boolean coop;
 static boolean network_coop_active(void){return coop;}
 static boolean allow;
-int config_boolean(char const *name){return !strcmp(name,"network.allow_shield_look") && allow;}
+static int look_reads;
+int config_boolean(char const *name)
+{
+ if(strcmp(name,"network.allow_shield_look")) return 0;
+ look_reads++;
+ return allow;
+}
 char const *config_string(char const *name){(void)name;return setting;}
 unsigned long config_changes(void){return changes;}
 static short game_connection(void){return connection;}
@@ -107,17 +113,18 @@ int main(int argc,char **argv)
   CHECK(!network_shield_look_allowed(),"players for glow must not enable enhanced shields");
   network_host_policy_update();
   CHECK(broadcasts==1,"initial policy missing");
-  allow=TRUE;
+  allow=TRUE;changes++;
   CHECK(network_shield_look_allowed(),"host did not allow local choice");
   network_host_policy_update();
   network_host_policy_update();
   CHECK(broadcasts==2,"send on change only");
   memset(wire,0,sizeof(wire));
   network_host_policy_send(7);
+  CHECK(look_reads==2,"host should read the setting once per change");
   CHECK(ready==1 && network_host_policy_handles_message(wire,sizeof(wire)),"late join missing");
   connection=_game_connection_network_client;
   CHECK(!network_shield_look_allowed(),"client trusted local server setting before receipt");
-  allow=FALSE;
+  allow=FALSE;changes++;
   network_host_policy_handle_message(NONE,wire,sizeof(wire));
   CHECK(network_shield_look_allowed(),"client did not receive permission");
   connection=_game_connection_network_server;

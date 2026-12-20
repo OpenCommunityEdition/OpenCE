@@ -174,7 +174,18 @@ boolean network_shield_look_allowed(void)
 	if (network_coop_active())
 		return TRUE;
 	if (game_connection() == _game_connection_network_server)
-		return config_boolean("network.allow_shield_look") != 0;
+	{
+		static unsigned long read_at = (unsigned long)-1;
+		static boolean allowed;
+		unsigned long changes = config_changes();
+
+		if (read_at != changes)
+		{
+			read_at = changes;
+			allowed = config_boolean("network.allow_shield_look") != 0;
+		}
+		return allowed;
+	}
 	if (game_connection() == _game_connection_network_client)
 		return client_allows_shield_look;
 	return TRUE;

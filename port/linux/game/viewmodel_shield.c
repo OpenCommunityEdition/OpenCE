@@ -38,6 +38,7 @@ resolution.
 #include "shaders/shaders.h"
 #include "units/units.h"
 
+#include "shield_look.h"
 #include "viewmodel_shield.h"
 
 #include <math.h>
@@ -153,6 +154,7 @@ void viewmodel_shield_apply(
 	effect->modifier_shader = shader;
 	effect->modifier_animation.colors = unit->object.outgoing_change_colors;
 	effect->modifier_animation.values = viewmodel_shields[local_player_index].values;
+	shield_look_apply(unit_index, hands_model_index, hands_node_matrices, effect, TRUE);
 }
 
 real viewmodel_shield_offset_amount(

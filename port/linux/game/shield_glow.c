@@ -14,6 +14,7 @@
 #include "game/players.h"
 #include "network_host_policy.h"
 #include "shield_glow.h"
+#include "shield_look.h"
 
 #include "overshield_effect.h"
 #include "plasma_occlusion.h"
@@ -68,6 +69,7 @@ void shield_glow_reset(void)
 	for (i = 0; i < SHIELD_GLOW_MAXIMUM; i++)
 		shield_glows[i].unit_index = shield_glows[i].light_index = shield_glows[i].rasterizer = NONE;
 	shield_glow_time = 0.f;
+	shield_look_reset();
 	overshield_effect_reset();
 }
 
