@@ -129,9 +129,6 @@ void rasterizer_set_vertex_shader_permutation(
 void rasterizer_set_pixel_shader(
 	struct pixel_shader_definition const *definition);
 
-/* port: port/linux/game/shield_color.c */
-boolean shield_color_override(real_rgb_color const *colors, real_rgb_color *chosen);
-void shield_color_apply(real_rgb_color const *chosen, real_rgb_color const *original, real_rgb_color *result);
 /* port: port/linux/game/overshield_effect.c */
 boolean overshield_effect_draw(real const *values, real *energy_speed, real *inverse_softness, real *height);
 boolean overshield_effect_color(real const *values, real_rgb_color *perpendicular, real_rgb_color *parallel);
@@ -163,9 +160,8 @@ void rasterizer_plasma_energy_draw(
 	real vertex_constants[6][4];
 	real color_constants[3][4];
 	short source;
-	real_rgb_color perpendicular_color; /* port: (shield_color.c) */
+	real_rgb_color perpendicular_color; /* port: overshield_effect.c */
 	real_rgb_color parallel_color;
-	real_rgb_color chosen;
 	real energy_speed; /* port: (overshield_effect.c) */
 	real fade_inverse_softness;
 	real fade_height;
@@ -209,18 +205,11 @@ void rasterizer_plasma_energy_draw(
 			}
 		}
 
-		/* port: a local player's shield in the color chosen for it
-		(port/linux/game/shield_color.c) */
+		/* port: only the active overshield layer replaces the map's colors */
 		perpendicular_color = plasma->perpendicular_color;
 		parallel_color = plasma->parallel_color;
 		if (runtime && overshield_effect_color(runtime->exponents, &perpendicular_color, &parallel_color))
 		{
-			tint = global_real_rgb_white;
-		}
-		else if (shield_color_override(runtime ? runtime->colors : NULL, &chosen))
-		{
-			shield_color_apply(&chosen, &plasma->perpendicular_color, &perpendicular_color);
-			shield_color_apply(&chosen, &plasma->parallel_color, &parallel_color);
 			tint = global_real_rgb_white;
 		}
 

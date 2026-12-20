@@ -5,25 +5,71 @@
 		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/aim_assist_label"/>
 		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/aim_assist_spinner" x="286" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/aim_assist_label" type="text" controller="1" width="280" height="22" string_list="main_menu/settings_select/multiplayer_setup/player_options_edit/player_options_labels" string_index="8" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/aim_assist_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/multiplayer_setup/player_options_edit/host_labels" string_index="0" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
 	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/aim_assist_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/settings_select/multiplayer_setup/player_options_edit/var_aim_assist" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
-		<on event="left_mouse" run="mouse spinner 1wide click"/>
-	</widget>
-	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/op_shield_effects" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
-		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/shield_effects_label"/>
-		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/shield_effects_spinner" x="286" y="1"/>
-	</widget>
-	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield_effects_label" type="text" controller="1" width="280" height="22" string_list="main_menu/settings_select/multiplayer_setup/player_options_edit/player_options_labels" string_index="9" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
-	</widget>
-	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield_effects_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/settings_select/multiplayer_setup/player_options_edit/var_shield_effects" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
 		<on event="left_mouse" run="mouse spinner 1wide click"/>
 	</widget>
 	<strings name="main_menu/settings_select/multiplayer_setup/player_options_edit/var_aim_assist">
 		<string text="ALLOWED"/>
 		<string text="BLOCK M+KB"/>
 	</strings>
-	<strings name="main_menu/settings_select/multiplayer_setup/player_options_edit/var_shield_effects">
+	<strings name="main_menu/settings_select/multiplayer_setup/player_options_edit/host_labels">
+		<string text="AIM ASSIST:"/>
+	</strings>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/op_shield_effects" type="text" width="512" height="28" bitmap="bitmaps/option_bkds" color="#FF2896FF" text="SHIELD EFFECTS:" font="ui\large_ui" text_x="13" text_y="4">
+		<on event="a" open="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_screen"/>
+		<on event="start" open="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_screen"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">
+		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/header_shield"/>
+		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_menu"/>
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/header_shield" controller="1" left="35" top="11" width="363" height="59" type="text" text="SHIELD EFFECTS" font="ui\large_ui" color="#FFFFFFFF" text_x="13" text_y="16">
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_help" type="text" controller="1" left="68" top="341" width="482" height="79" string_list="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/cap_shield" font="ui\large_ui" color="#FFFFFFFF">
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_menu" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_children" description="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_help">
+		<data input="game settings lists text update"/>
+		<on event="created" run="port setup options init"/>
+		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/op_shield_look" x="54" y="73"/>
+		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/op_shield_effects" x="54" y="103"/>
+		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_button_bar" y="414"/>
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_button_bar" type="column_list" width="640" height="28" flags="pass_unhandled_to_focused_child left_right_tabs_items">
+		<data input="common button bar update"/>
+		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_button_ok" x="380" y="1"/>
+		<child widget="common_button_cancel" x="510" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_button_ok" type="text" width="128" height="24" bitmap="bitmaps/text_button_background" string_list="strings/common_button_captions" string_index="1" font="ui\small_ui" color="#FFFFFFFF" align="center" text_y="2">
+		<on event="a" run="port setup options save" back="true"/>
+		<on event="start" run="port setup options save" back="true"/>
+		<on event="left_mouse" run="mouse emit accept event"/>
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/op_shield_look" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_look_label"/>
+		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_look_spinner" x="286" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_look_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_labels" string_index="0" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_look_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/var_shield_look" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+		<on event="left_mouse" run="mouse spinner 1wide click"/>
+	</widget>
+	<strings name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/var_shield_look">
+		<string text="FORCED OFF"/>
+		<string text="PLAYER'S CHOICE"/>
+	</strings>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/op_shield_effects" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_effects_label"/>
+		<child widget="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_effects_spinner" x="286" y="1"/>
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_effects_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_labels" string_index="1" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	</widget>
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_effects_spinner" type="spinner" top="2" width="206" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" string_list="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/var_shield_effects" font="ui\large_ui" color="#FF2896FF" align="center" text_y="4" list_flags="items_from_strings" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -13 19 -7" footer_bounds="7 208 19 214">
+		<on event="left_mouse" run="mouse spinner 1wide click"/>
+	</widget>
+	<strings name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/var_shield_effects">
 		<string text="STOCK"/>
 		<string text="GLOW"/>
 		<string text="LIGHT SHOW"/>
@@ -31,5 +77,20 @@
 		<string text="GLOW+OVERSHIELD"/>
 		<string text="SHOW+OVERSHIELD"/>
 		<string text="PLAYERS' OWN"/>
+	</strings>
+	<strings name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_labels">
+		<string text="SHIELD LOOK:"/>
+		<string text="GLOW &amp; OVERSHIELD:"/>
+	</strings>
+	<strings name="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/cap_shield">
+		<string text="Everyone sees Classic shields. Maps with\ncustom shields keep their own look."/>
+		<string text="Players choose Classic or Enhanced under\nVideo Setup &gt; Extra Effects."/>
+		<string text="Everyone uses the original glow and\novershield settings."/>
+		<string text="Everyone's shields light their surroundings as\nthey flare."/>
+		<string text="Everyone's shields light their surroundings as\nthey flare, three times as far (Light Show)."/>
+		<string text="For everyone, the overshield rises up the body\nand stays lit, in its own color."/>
+		<string text="For everyone, shields light their surroundings,\nand the overshield rises and stays lit."/>
+		<string text="For everyone, Light Show's shield glow, and the\novershield rising and staying lit."/>
+		<string text="Each player chooses their own shield glow\nand overshield effects."/>
 	</strings>
 </menus>

@@ -38,6 +38,7 @@ resolution.
 #include "shaders/shaders.h"
 #include "units/units.h"
 
+#include "shield_look.h"
 #include "viewmodel_shield.h"
 
 #include <math.h>
@@ -52,9 +53,6 @@ unsigned long config_changes(void);
 
 /* port/linux/game/overshield_effect.c */
 boolean overshield_effect_arms_values(long unit_index, real const *values, real *arms);
-
-/* port/linux/game/shield_color.c */
-real_rgb_color const *shield_color_colors(long unit_index, real_rgb_color const *colors);
 
 /* ---------- globals */
 
@@ -154,8 +152,9 @@ void viewmodel_shield_apply(
 		model_definition_get(hands_model_index), hands_node_matrices, &render.camera.position,
 		rasterizer_globals.first_person_weapon_near_clip_distance);
 	effect->modifier_shader = shader;
-	effect->modifier_animation.colors = shield_color_colors(unit_index, unit->object.outgoing_change_colors);
+	effect->modifier_animation.colors = unit->object.outgoing_change_colors;
 	effect->modifier_animation.values = viewmodel_shields[local_player_index].values;
+	shield_look_apply(unit_index, hands_model_index, hands_node_matrices, effect, TRUE);
 }
 
 real viewmodel_shield_offset_amount(

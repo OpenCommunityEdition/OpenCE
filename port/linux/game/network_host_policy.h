@@ -27,4 +27,5 @@ void network_host_policy_handle_message(long machine_index, word const *message,
 
 boolean network_aim_assist_block_mouse(void);
 short network_shield_effects(void);
+boolean network_shield_look_allowed(void);
 #endif
