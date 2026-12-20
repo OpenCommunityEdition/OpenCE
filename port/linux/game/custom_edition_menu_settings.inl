@@ -659,7 +659,7 @@ int platform_display_resolutions(long *widths, long *heights, int maximum);
 int platform_window_sizes(long *widths, long *heights, int maximum);
 
 #define VIDEO_MAX 64
-#define VIDEO_CHOICES 36
+#define VIDEO_CHOICES 31
 enum
 {
 	VIDEO_MAIN,
@@ -677,7 +677,7 @@ enum
 	V_MODE, V_RESOLUTION, V_WINDOW, V_SCALING, V_VSYNC, V_FPS, V_SMOOTH, V_MENUS, V_MENU_STYLE, V_THUMBNAIL_STYLE,
 	V_SHOW_FPS, V_HUD, V_TEXT, V_WIDE, V_AA, V_TEXFILTER, V_SHADOW, V_PPL, V_MODEL, V_DRAW,
 	V_FOV, V_RETICLE, V_VMFOV, V_VIEWMODELS, V_PASSENGER, V_ARMSHIELD, V_LEGS, V_SHIELDCOLOR,
-	V_OVERSHIELD, V_GLOW, V_GLOWINT, V_HDR, V_HDRDISPLAY, V_TONE, V_PAPER, V_PEAK
+	V_OVERSHIELD, V_GLOW, V_GLOWINT
 };
 
 static struct settings_row const video_rows[VIDEO_CHOICES] =
@@ -743,16 +743,6 @@ static struct settings_row const video_rows[VIDEO_CHOICES] =
 		L"Shields light their surroundings as they flare.\r\nOnline: the host's choice.", VIDEO_EFFECTS },
 	{ "display.shield_glow_intensity", L"GLOW INTENSITY:",
 		L"Light Show: three times as far, at full from a\r\nthird of the flare. Online: the host's choice.", VIDEO_EFFECTS },
-	{ "display.hdr", L"HDR:",
-		L"Let explosions, plasma and the sun shine brighter\r\nthan white, then fit them to the screen.", VIDEO_DISPLAY },
-	{ "display.hdr_output", L"HDR DISPLAY:",
-		L"On an HDR display (Windows HDR on), show that\r\nlight truly brighter. From the next start.", VIDEO_DISPLAY },
-	{ "display.hdr_tone_mapping", L"TONE CURVE:",
-		L"GT7: bright light turns white, as on film. Neutral:\r\nas drawn. ACES: more contrast. Reinhard: softer.", VIDEO_DISPLAY },
-	{ "display.hdr_paper_white", L"PAPER WHITE:",
-		L"With HDR Display, how bright white is, in nits.\r\nAuto: Windows' SDR content brightness.", VIDEO_DISPLAY },
-	{ "display.hdr_peak_brightness", L"PEAK BRIGHTNESS:",
-		L"With HDR Display, your display's brightest, in\r\nnits. Auto: Windows' HDR calibration.", VIDEO_DISPLAY },
 };
 
 /* (each entry opens the page one past its index) */
@@ -760,7 +750,7 @@ static wchar_t const *const video_entry_labels[VIDEO_ENTRIES] =
 	{ L"DISPLAY:", L"GRAPHICS:", L"USER INTERFACE:", L"FOV AND VIEW:", L"EXTRA EFFECTS:" };
 static wchar_t const *const video_entry_helps[VIDEO_ENTRIES] =
 {
-	L"Resolution, V-Sync, frame rate, Smooth Motion\r\nand HDR. Step left or right to open.",
+	L"Resolution, V-Sync, frame rate and Smooth Motion.\r\nStep left or right to open.",
 	L"Model detail, draw distance and lighting.\r\nStep left or right to open.",
 	L"Main menu, HUD, text and loading screens.\r\nStep left or right to open.",
 	L"Field of view, reticle and passenger camera.\r\nStep left or right to open.",
@@ -893,7 +883,7 @@ static void video_choices_read(void)
 		"SAGE:sage;BROWN:brown;TAN:tan;MAROON:maroon;SALMON:salmon";
 	long widths[VIDEO_MAX], heights[VIDEO_MAX];
 	int sizes;
-	long degrees, nits;
+	long degrees;
 
 	memset(video_choices, 0, sizeof(video_choices));
 	video_choice_list(&video_choices[V_MODE], "FULLSCREEN:fullscreen;BORDERLESS:borderless;WINDOWED:windowed");
@@ -938,31 +928,6 @@ static void video_choices_read(void)
 	video_choice_list(&video_choices[V_OVERSHIELD], on_off);
 	video_choice_list(&video_choices[V_GLOW], on_off);
 	video_choice_list(&video_choices[V_GLOWINT], "DEFAULT:default;LIGHT SHOW:light_show");
-	video_choice_list(&video_choices[V_HDR], on_off);
-	video_choice_list(&video_choices[V_HDRDISPLAY], on_off);
-	video_choice_list(&video_choices[V_TONE], "NEUTRAL:neutral;ACES:aces;REINHARD:reinhard;GT7:gt7");
-	/* (as port_settings.py's PAPER_WHITES and PEAK_BRIGHTNESSES) */
-	video_choice_add(&video_choices[V_PAPER], "AUTO", "0");
-	for (nits = 80; nits <= 400; nits++)
-	{
-		if ((nits < 200 && nits % 10 == 0) || nits == 200 || nits == 203 || nits == 250 ||
-			(nits >= 220 && nits % 20 == 0))
-			video_choice_number(&video_choices[V_PAPER], nits);
-	}
-	video_choice_add(&video_choices[V_PEAK], "AUTO", "0");
-	for (nits = 250; nits < 600; nits += 25)
-		video_choice_number(&video_choices[V_PEAK], nits);
-	for (nits = 600; nits < 1200; nits += 50)
-		video_choice_number(&video_choices[V_PEAK], nits);
-	for (nits = 1200; nits <= 2000; nits += 100)
-		video_choice_number(&video_choices[V_PEAK], nits);
-	video_choice_number(&video_choices[V_PEAK], 2500);
-	video_choice_number(&video_choices[V_PEAK], 3000);
-	video_choice_number(&video_choices[V_PEAK], 4000);
-	video_choice_number(&video_choices[V_PEAK], 5000);
-	video_choice_number(&video_choices[V_PEAK], 6000);
-	video_choice_number(&video_choices[V_PEAK], 8000);
-	video_choice_number(&video_choices[V_PEAK], 10000);
 }
 
 /* the spinner of a choice on the page shown, else NULL */

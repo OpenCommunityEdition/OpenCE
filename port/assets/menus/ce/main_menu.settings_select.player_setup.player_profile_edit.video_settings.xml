@@ -72,7 +72,7 @@
 	</strings>
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/help_strings">
 		<string text=""/>
-		<string text="Resolution, V-Sync, frame rate, Smooth Motion\nand HDR."/>
+		<string text="Resolution, V-Sync, frame rate and Smooth Motion."/>
 		<string text="Model detail, draw distance, anti-aliasing,\ndynamic lighting and shadows."/>
 		<string text="Main menu, HUD, text and loading screens."/>
 		<string text="Field of view, reticle, first-person weapon\nand passenger camera."/>
