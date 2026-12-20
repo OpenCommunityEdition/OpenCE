@@ -1504,6 +1504,12 @@ Several data corrections are confined to MCC conversion:
   triangle supplies a usable texture direction, a perpendicular basis
   gives a consistent fallback, though bump lighting may differ. The repair
   leaves the map file, vertex counts and lightmap data unchanged.
+- Some model strips end with a separate run of triangles whose vertices
+  are missing. OpenCE keeps the original strip through its last complete
+  triangle if the join repeats both end indices and the missing vertices
+  run consecutively from the vertex count. It logs the omitted triangles
+  and missing vertex range. That face can be absent in game. Other invalid
+  model indices still fail the geometry check.
 - Shared-resource lookup can resolve a relocated payload by a unique full
   resource name and exact size in the supplied cache's validated directory.
   Duplicate names, size mismatches, and invalid ranges are refused. This is
