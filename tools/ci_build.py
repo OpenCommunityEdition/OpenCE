@@ -89,7 +89,8 @@ def main() -> int:
     parser.add_argument("config", choices=["debug", "release", "profile"])
     args = parser.parse_args()
 
-    configure = [sys.executable, "configure.py", "--portable"]
+    android = "on" if args.platform == "android" else "off"
+    configure = [sys.executable, "configure.py", "--portable", f"--android={android}"]
     if args.config == "release":
         configure.append("--release")
     else:
