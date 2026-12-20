@@ -17,7 +17,7 @@
 	<strings name="main_menu/settings_select/multiplayer_setup/player_options_edit/host_labels">
 		<string text="AIM ASSIST:"/>
 	</strings>
-	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/op_shield_effects" type="text" width="512" height="28" bitmap="bitmaps/option_bkds" color="#FF2896FF" text="SHIELD EFFECTS..." font="ui\large_ui" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/multiplayer_setup/player_options_edit/op_shield_effects" type="text" width="512" height="28" bitmap="bitmaps/option_bkds" color="#FF2896FF" text="SHIELD EFFECTS:" font="ui\large_ui" text_x="13" text_y="4">
 		<on event="a" open="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_screen"/>
 		<on event="start" open="main_menu/settings_select/multiplayer_setup/player_options_edit/shield/shield_screen"/>
 		<on event="left_mouse" run="mouse emit accept event"/>

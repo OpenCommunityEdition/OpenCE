@@ -2600,7 +2600,7 @@ def _player_options_extras() -> list:
         ("aim_assist", "AIM ASSIST:", ["ALLOWED", "BLOCK M+KB"], AIM_ASSIST_HELP)], 28)
     screen = f"{base}/shield"
     lines += _widget(f"{base}/op_shield_effects", [("type", "text"), ("width", 512), ("height", 28),
-        ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"), ("text", "SHIELD EFFECTS..."),
+        ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"), ("text", "SHIELD EFFECTS:"),
         ("font", "ui\\large_ui"), ("text_x", 13), ("text_y", 4)],
         [f'<on event="a" open="{screen}/shield_screen"/>',
          f'<on event="start" open="{screen}/shield_screen"/>',

@@ -104,6 +104,7 @@ def test_host_shield_look():
     page = ET.parse(path)
     widgets = {w.get("name"): w for w in page.iter("widget")}
     entry = widgets[base + "/op_shield_effects"]
+    assert entry.get("text") == "SHIELD EFFECTS:"
     screen = base + "/shield"
     assert entry.find("on[@event='a']").get("open") == screen + "/shield_screen"
     assert widgets[screen + "/header_shield"].get("text") == "SHIELD EFFECTS"
