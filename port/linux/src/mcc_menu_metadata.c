@@ -73,3 +73,26 @@ int mcc_menu_metadata_load(const char *root, int campaign, struct mcc_menu_metad
 done:
     free(item); free(text); return valid;
 }
+
+short mcc_menu_metadata_listed_type(const struct mcc_menu_metadata listing[2], const char *name, short header_type)
+{
+    if (mcc_menu_metadata_find(&listing[1],name)) return 0;
+    if (mcc_menu_metadata_find(&listing[0],name)) return 1;
+    return header_type;
+}
+
+short mcc_menu_metadata_level_type(const char *level, short header_type)
+{
+    struct mcc_menu_metadata *listing;
+    char root[1024];
+    const char *leaf=level ? strrchr(level,'\\') : NULL;
+    short type;
+    if (!leaf || !mcc_manifest_package_root(level,root)) return header_type;
+    listing=malloc(2*sizeof(*listing));
+    if (!listing) return header_type;
+    mcc_menu_metadata_load(root,0,&listing[0]);
+    mcc_menu_metadata_load(root,1,&listing[1]);
+    type=mcc_menu_metadata_listed_type(listing,leaf+1,header_type);
+    free(listing);
+    return type;
+}

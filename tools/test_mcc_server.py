@@ -42,6 +42,12 @@ short mcc_maps_find(char const *level) {
     return !strcmp(level,"mcc_maps\\123\\2") ? 0 : -1;
 }
 wchar_t const *mcc_maps_name(short index) {assert(index==0);return map_title;}
+/* The package's listing (mcc_menu_metadata.c has its own tests): -1 lists
+ * the level nowhere, so the header decides. */
+static short listed_type=-1;
+short mcc_menu_metadata_level_type(char const *level,short header_type) {
+    (void)level;return listed_type>=0 ? listed_type : header_type;
+}
 static void each(void *user,char const *name,char const *level,char const *kind) {
     (void)user;assert(!strcmp(name,listed%2 ? "123\\mission" : "123\\arena"));assert(!strcmp(level+9,name));
     assert(!strcmp(kind,"mcc"));listed++;
@@ -75,6 +81,13 @@ int main(void) {
     e=parse("mcc_maps/a10:slayer");mcc_server_resolve(&e);assert(e.rejected[0]);
     save(13,1);e=parse("mcc_maps/123/arena:slayer");mcc_server_resolve(&e);assert(!e.rejected[0]);
     e=parse("mcc_maps/123/arena:coop");mcc_server_resolve(&e);assert(e.rejected[0]);
+    /* A package that lists a multiplayer-header level as a campaign mission
+     * plays it in co-op, and the reverse. */
+    listed_type=0;e=parse("mcc_maps/123/arena:coop");mcc_server_resolve(&e);assert(!e.rejected[0]);
+    e=parse("mcc_maps/123/arena:slayer");mcc_server_resolve(&e);assert(e.rejected[0]);
+    save(13,0);listed_type=1;e=parse("mcc_maps/123/arena:slayer");mcc_server_resolve(&e);assert(!e.rejected[0]);
+    e=parse("mcc_maps/123/arena:coop");mcc_server_resolve(&e);assert(e.rejected[0]);
+    listed_type=-1;e=parse("mcc_maps/123/arena:coop");mcc_server_resolve(&e);assert(!e.rejected[0]);
     save(5,1);e=parse("mcc_maps/123/arena:slayer");mcc_server_resolve(&e);assert(e.rejected[0]);
     save(609,1);e=parse("mcc_maps/123/arena:slayer");mcc_server_resolve(&e);assert(e.rejected[0]);
     save(13,1);header[0x7fc]=0;

@@ -26,6 +26,11 @@ static boolean mcc_map_workshop_title(struct mcc_menu_map *map)
 	map->titled = TRUE;
 	return TRUE;
 }
+static void mcc_maps_listed_types(struct mcc_menu_map *maps, short count)
+{
+	CHECK(count == 1, "listed more than the playing level");
+	(void)maps;
+}
 static void mcc_maps_campaign_metadata(struct mcc_menu_map *maps, short count)
 {
 	CHECK(count == 1, "read the catalogue for one title");

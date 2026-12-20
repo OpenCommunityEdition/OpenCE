@@ -4,6 +4,7 @@
 #include "mcc_cache_format.h"
 #include "mcc_maps.h"
 #include "../src/server_rotation.h"
+#include "../src/mcc_menu_metadata.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -86,9 +87,13 @@ void mcc_server_resolve(struct server_entry *entry)
     fclose(file);
     if (status!=MCC_CACHE_OK)
         snprintf(entry->rejected,sizeof(entry->rejected),"Invalid MCC map %s: %s",canonical,mcc_cache_status_string(status));
-    else if ((identity.scenario_type==0)!=(!strcmp(entry->gametype,"coop")))
-        snprintf(entry->rejected,sizeof(entry->rejected),"%s requires %s",canonical,
-            identity.scenario_type==0 ? "the coop gametype" : "a multiplayer gametype");
+    else {
+        /* The mode its package lists it in, as the loader plays it. */
+        short type=mcc_menu_metadata_level_type(canonical,identity.scenario_type);
+        if ((type==0)!=(!strcmp(entry->gametype,"coop")))
+            snprintf(entry->rejected,sizeof(entry->rejected),"%s requires %s",canonical,
+                type==0 ? "the coop gametype" : "a multiplayer gametype");
+    }
 }
 
 int mcc_server_maps_each(void (*each)(void *, const char *, const char *, const char *),void *context)
