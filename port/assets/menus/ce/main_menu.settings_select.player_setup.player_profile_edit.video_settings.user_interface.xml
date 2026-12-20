@@ -41,7 +41,7 @@
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/user_interface/map_selection_layout_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/video_settings/user_interface/labels" string_index="1" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/user_interface/map_selection_layout_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="DEFAULT|MODERN" setting="display.map_selection_layout" values="original|filmstrip" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/user_interface/map_selection_layout_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="DEFAULT|MODERN|XBOX" setting="display.map_selection_layout" values="original|filmstrip|xbox" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/user_interface/op_map_thumbnail_style" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
@@ -101,7 +101,7 @@
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/user_interface/help_strings">
 		<string text=""/>
 		<string text="PC: Custom Edition's. Xbox: the original's, without\nthe server browser, internet play or these settings."/>
-		<string text="Default lists names. Modern adds thumbnails to\nlevel, map and gametype lists."/>
+		<string text="Default lists names. Modern adds thumbnails.\nXbox shows three cards side by side."/>
 		<string text="Default fills the panel. Original centres a smaller\npicture with a border."/>
 		<string text="Draw the HUD from the high-res redraws; off\ndraws the game's own pictures."/>
 		<string text="Draw text and titles with high-res fonts; off\ndraws the game's own."/>

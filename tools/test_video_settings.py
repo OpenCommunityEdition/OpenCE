@@ -29,7 +29,7 @@ def test_video_and_mouse_pages(platform):
             spinners = [widget for widget in widgets.values() if widget.get("type") == "spinner"]
             assert [(w.get("setting"), w.get("strings"), w.get("values")) for w in spinners[:3]] == [
                 ("display.menus", "PC|XBOX", "pc|xbox"),
-                ("display.map_selection_layout", "DEFAULT|MODERN", "original|filmstrip"),
+                ("display.map_selection_layout", "DEFAULT|MODERN|XBOX", "original|filmstrip|xbox"),
                 ("display.map_thumbnail_style", "DEFAULT|ORIGINAL", "default|original"),
             ]
         positions = {}
@@ -78,3 +78,15 @@ def test_hdr_controls_are_hidden():
             assert "hdr" not in (menus / name).read_text(encoding="utf-8").lower(), name
     ce = (ROOT / "port/linux/game/custom_edition_menu_settings.inl").read_text()
     assert "display.hdr" not in ce
+
+
+def test_xbox_profile_selection_opens_settings():
+    menus = ROOT / "port/assets/menus"
+    name = "main_menu.settings_select.player_setup.xml"
+    assert "ce/" + name in json.loads((menus / "menus.json").read_text())["files"]
+    xml = (menus / "ce" / name).read_text(encoding="utf-8")
+    assert xml == "\n".join(port_settings.settings_files()[name])
+    select = ET.fromstring(xml).find(".//on[@event='custom_activation']")
+    assert select.get("run") == "profile manager select"
+    assert select.get("open") == port_settings.PE + "/player_profile_edit_screen"
+    assert select.get("back") is None

@@ -292,8 +292,8 @@ SCREENS["video_settings/user_interface"] = {
         ("MAIN MENU:", "display.menus", [("PC", "pc"), ("XBOX", "xbox")],
          "PC: Custom Edition's. Xbox: the original's, without\nthe server browser, internet play or these settings.",
          None),
-        ("MENU STYLE:", "display.map_selection_layout", [("DEFAULT", "original"), ("MODERN", "filmstrip")],
-         "Default lists names. Modern adds thumbnails to\nlevel, map and gametype lists.", None),
+        ("MENU STYLE:", "display.map_selection_layout", [("DEFAULT", "original"), ("MODERN", "filmstrip"), ("XBOX", "xbox")],
+         "Default lists names. Modern adds thumbnails.\nXbox shows three cards side by side.", None),
         ("THUMBNAIL STYLE:", "display.map_thumbnail_style", [("DEFAULT", "default"), ("ORIGINAL", "original")],
          "Default fills the panel. Original centres a smaller\npicture with a border.", None),
         ("HIGH-RES HUD:", "display.high_res_hud", ON_OFF,
@@ -1013,6 +1013,24 @@ def settings_files() -> dict:
     files[f"{PE}/network_setup/mcc_download".replace("/", ".") + ".xml"] = _mcc_download()
     files[STEAM_WORKSHOP.replace("/", ".") + ".xml"] = _steam_workshop()
     files[f"{PE}/controls_setup".replace("/", ".") + ".xml"] = _controls_screen()
+    files["main_menu.settings_select.player_setup.xml"] = _widget(
+        "main_menu/settings_select/player_setup/profile_to_edit_screen",
+        [("width", 640), ("height", 480), ("flags", "pass_unhandled_to_focused_child"), ("bitmap", "bitmaps/gradient")],
+        ['<on event="x" run="request del player profile" open="error/confirm_delete_profile_modal_fullscreen"/>',
+         '<on event="y" run="new campaign chosen" open="main_menu/profile_manager/pm_empty_creating_profile"/>',
+         '<child widget="main_menu/settings_select/player_setup/profile_to_edit_list"/>',
+         '<child widget="main_menu/player_profiles_select/header_select_profile"/>']) + _widget(
+        "main_menu/settings_select/player_setup/profile_to_edit_list",
+        [("type", "column_list"), ("width", 640), ("height", 480),
+         ("flags", "pass_unhandled_to_focused_child up_down_tabs_children"),
+         ("description", "main_menu/profile_manager/player_profile_extended_desc")],
+        ['<data input="3wide player profile list update"/>',
+         '<on event="created" run="player profile list initialize"/>',
+         '<on event="deleted" run="player profile list dispose"/>',
+         f'<on event="custom_activation" run="profile manager select" open="{PE}/player_profile_edit_screen" branch="true"/>',
+         '<conditional widget="main_menu/profile_manager/pm_empty_selected" if_failed="true"/>',
+         *[f'<child widget="main_menu/new_select/list_item_{i}" x="20" y="{73 + i * 30}"/>' for i in range(11)],
+         '<child widget="main_menu/profile_manager/profile_manager_button_bar" y="414"/>'])
     return {name: ['<?xml version="1.0" encoding="UTF-8"?>',
                    "<!-- The port's settings screen, in the PC version's style (tools/port_settings.py) -->",
                    "<menus>", *lines, "</menus>", ""] for name, lines in files.items()}

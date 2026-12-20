@@ -847,7 +847,9 @@ void menu_map_vote_details(rectangle2d const *bounds, struct network_map_vote_st
 		vote_line(bounds, 184, tally, MENU_BLUE);
 		vote_line(bounds, 207, timer, MENU_BLUE);
 		set_rectangle2d(&prompt, bounds->x0 + 10, bounds->y0 + 253, bounds->x1 - 10, bounds->y0 + 279);
-		menu_panel_prompt(&prompt, 0, port, L"Press", change ? L"to change vote" : L"to vote", FALSE);
+		if (!menu_xbox_prompts() || !menu_xbox_prompt(prompt, 0, port, change ? L"CHANGE VOTE" : L"VOTE",
+			FALSE, 1.0f, MENU_PANEL_CENTER))
+			menu_panel_prompt(&prompt, 0, port, L"Press", change ? L"to change vote" : L"to vote", FALSE);
 	}
 	else
 	{

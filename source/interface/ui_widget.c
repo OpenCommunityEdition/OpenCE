@@ -8671,8 +8671,10 @@ static void widget_instance_process_one_event_recursive(
 
 	/* port: a controller shortcut owns the press before the focused child can act on it */
 	if (event_for_this_widget && !widget->parent && event->type == _event_type_button &&
-		event->data.button.value == 1 && event->data.button.physical &&
-		pc_menu_controller_button(widget, event->data.button.index, event->controller_index, return_widget_deleted))
+		event->data.button.value == 1 && (event->data.button.physical ||
+			event->data.button.index == _gamepad_analog_button_y || event->data.button.index == _gamepad_analog_button_x) &&
+		pc_menu_controller_button(widget, event->data.button.index, event->controller_index,
+			event->data.button.physical, return_widget_deleted))
 		return;
 
 	match_assert(
@@ -8844,6 +8846,14 @@ static void widget_instance_process_one_event_recursive(
 		{
 			event_handled = pc_menu_map_selection_button(widget,
 				event->data.stick.y == SHORT_MIN ? _widget_event_dpad_down : _widget_event_dpad_up);
+		}
+		/* port: the Xbox cards scroll horizontally */
+		else if (event_for_this_widget && !event_handled && !widget->parent &&
+			event->type == _event_type_left_stick &&
+			(event->data.stick.x == SHORT_MIN || event->data.stick.x == SHORT_MAX))
+		{
+			event_handled = pc_menu_map_selection_button(widget,
+				event->data.stick.x == SHORT_MIN ? _widget_event_dpad_left : _widget_event_dpad_right);
 		}
 		if (event_for_this_widget && event->type == _event_type_button &&
 			event->data.button.index == _gamepad_analog_button_a && event->data.button.value == 1)

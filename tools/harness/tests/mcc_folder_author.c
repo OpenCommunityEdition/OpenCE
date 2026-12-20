@@ -58,10 +58,11 @@ static void top(void)
 static void expect(short row,char const *author,wchar_t const *help)
 {
  wchar_t text[MCC_FOLDER_HELP_LENGTH];
- browser.chosen=row;
+ /* a neighbouring card can have the focus */
+ browser.chosen=row==1?0:1;
  steam_author=author;
  memset(text,0x55,sizeof(text));
- mcc_folder_help_text(&browser,text,NUMBEROF(text));
+ mcc_folder_help_text(&browser,row,text,NUMBEROF(text));
  CHECK(!wcscmp(text,help),"row %d: \"%ls\", not \"%ls\"",row,text,help);
 }
 
@@ -101,7 +102,7 @@ int main(int argc,char **argv)
   memset(longest,'x',sizeof(longest)-1);
   browser.chosen=1;
   steam_author=longest;
-  mcc_folder_help_text(&browser,text,NUMBEROF(text));
+  mcc_folder_help_text(&browser,browser.chosen,text,NUMBEROF(text));
   CHECK(wcslen(text)==wcslen(L"Open folder to\r\nchoose a map.\r\n\r\nPublisher: ")+sizeof(longest)-1,
    "a name of %d characters made %d: cut short",(int)sizeof(longest)-1,(int)wcslen(text));
  }

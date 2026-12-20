@@ -43,10 +43,31 @@ short menu_map_selection_rows(void)
 	/* (drawing and hit testing ask for the layout for every row and tab) */
 	if (!rows || read_at != changes)
 	{
-		rows = !strcmp(config_string("display.map_selection_layout"), "filmstrip") ? FILMSTRIP_ROWS : 10;
+		char const *layout = config_string("display.map_selection_layout");
+
+		rows = !strcmp(layout, "xbox") ? XBOX_SELECTION_CARDS : !strcmp(layout, "filmstrip") ? FILMSTRIP_ROWS : 10;
 		read_at = changes;
 	}
 	return rows;
+}
+
+boolean menu_xbox_selection(void)
+{
+	return menu_map_selection_rows() == XBOX_SELECTION_CARDS;
+}
+
+void menu_selection_arrow_bounds(boolean right, rectangle2d *bounds)
+{
+	short left = right ? 576 : 49;
+
+	set_rectangle2d(bounds, left, 174, left + 18, 344);
+}
+
+static void selection_card_bounds(short row, rectangle2d *bounds)
+{
+	short left = 75 + row * 167;
+
+	set_rectangle2d(bounds, left, 77, left + 160, 401);
 }
 
 void menu_map_selection_bounds(boolean single_header, boolean difficulty, short row, rectangle2d *bounds)
@@ -63,7 +84,10 @@ void menu_map_selection_bounds(boolean single_header, boolean difficulty, short 
 		set_rectangle2d(bounds, 51, 78 + 33 * row, 283, 110 + 33 * row);
 		return;
 	}
-	set_rectangle2d(bounds, 20, top, strip ? 389 : 400, top + height);
+	if (count == XBOX_SELECTION_CARDS)
+		selection_card_bounds(row, bounds);
+	else
+		set_rectangle2d(bounds, 20, top, strip ? 389 : 400, top + height);
 }
 
 void menu_map_selection_tab(boolean gametype, boolean category, short tab, rectangle2d *bounds)
@@ -75,6 +99,30 @@ void menu_map_selection_tab(boolean gametype, boolean category, short tab, recta
 	short middle = menu_map_selection_rows() == FILMSTRIP_ROWS ? 205 : 210;
 	short y = category ? 99 : 75;
 
+	if (menu_xbox_selection())
+	{
+		static short const sources[] = { 284, 314, 356, 482, 519, 549 };
+		static short const types[] = { 74, 104, 189, 304, 334 };
+
+		if (gametype)
+		{
+			/* (the banks line up with the cards and the bumpers with the arrows) */
+			if (tab < 0 || tab >= XBOX_SELECTION_CARDS)
+			{
+				menu_selection_arrow_bounds(tab >= XBOX_SELECTION_CARDS, bounds);
+				bounds->x0 -= 6;
+				bounds->x1 += 6;
+			}
+			else
+				selection_card_bounds(tab, bounds);
+			bounds->y0 = 11;
+			bounds->y1 = 33;
+			return;
+		}
+		y = category ? 413 : 43;
+		middle = 0;
+		edges = category ? types : sources;
+	}
 	set_rectangle2d(bounds, middle + edges[tab + 1], y, middle + edges[tab + 2], y + 23);
 }
 
@@ -104,6 +152,13 @@ static void selection_tabs(struct map_selection_view const *view, point2d offset
 			continue;
 		}
 		label = view->gametype ? banks[tab] : category ? categories[tab] : formats[tab];
+		if (menu_xbox_selection())
+		{
+			if (category && !view->hosting && tab != selected)
+				color = 0xFF527290;
+			menu_panel_name(&box, label, MENU_PANEL_CENTER, view->gametype ? 0.84f : 0.74f, color, TRUE, tab == selected);
+			continue;
+		}
 		if (tab == selected)
 		{
 			struct bitmap_data *glow = menu_panel_bitmap("pc\\lobby\\highlight", 0);
@@ -123,7 +178,7 @@ static void selection_tabs(struct map_selection_view const *view, point2d offset
 }
 
 static void selection_picture(struct map_selection_view const *view, short index, rectangle2d box,
-	short style, rectangle2d const *join)
+	short style, short join_top, short join_bottom)
 {
 	struct bitmap_data *bitmap = NULL;
 	rectangle2d source;
@@ -144,9 +199,9 @@ static void selection_picture(struct map_selection_view const *view, short index
 	else
 		bitmap = menu_map_picture(frame, &source);
 	if (bitmap)
-		menu_panel_picture(bitmap, source, &box, style, join->y0, join->y1);
+		menu_panel_picture(bitmap, source, &box, style, join_top, join_bottom);
 	else
-		menu_map_thumbnail(NULL, &box, style, join->y0, join->y1);
+		menu_map_thumbnail(NULL, &box, style, join_top, join_bottom);
 	if (!view->solo && !view->gametype)
 		menu_panel_map_glyph(box, view->format, SELECTION_BLUE, TRUE);
 }
@@ -280,7 +335,9 @@ static void selection_details(struct map_selection_view const *view, rectangle2d
 
 short menu_player_selection_rows(void)
 {
-	return menu_map_selection_rows() == FILMSTRIP_ROWS ? FILMSTRIP_ROWS : PLAYER_SELECTION_ROWS;
+	short rows = menu_map_selection_rows();
+
+	return rows == 10 ? PLAYER_SELECTION_ROWS : rows;
 }
 
 void menu_player_selection_bounds(short row, rectangle2d *bounds)
@@ -291,7 +348,10 @@ void menu_player_selection_bounds(short row, rectangle2d *bounds)
 	short travel = PREVIEW_BOTTOM - PREVIEW_TOP - height;
 	short top = PREVIEW_TOP + (row * travel + (rows - 1) / 2) / (rows - 1);
 
-	set_rectangle2d(bounds, 20, top, strip ? 389 : 400, top + height);
+	if (rows == XBOX_SELECTION_CARDS)
+		selection_card_bounds(row, bounds);
+	else
+		set_rectangle2d(bounds, 20, top, strip ? 389 : 400, top + height);
 }
 
 /* the figure occupies the first 143 by 294 texels of each frame,
@@ -334,7 +394,7 @@ static void player_details(struct player_selection_view const *view, rectangle2d
 	if (view->profiles)
 	{
 		wchar_t const *labels[] = { L"Controls:", L"Difficulty:", L"Current Level:" };
-		wchar_t const *values[] = { view->controls, view->difficulty, view->level };
+		wchar_t const *values[] = { view->controls[row], view->difficulty[row], view->level[row] };
 		short i;
 
 		set_rectangle2d(&box, panel.x0 + 8, y + 168, panel.x1 - 8, panel.y1 - 4);
@@ -354,6 +414,250 @@ static void player_details(struct player_selection_view const *view, rectangle2d
 	}
 }
 
+/* ---------- Xbox selection cards */
+
+boolean menu_selection_header(char const *name, point2d offset)
+{
+	struct bitmap_data *header;
+	rectangle2d box, source;
+
+	/* (the PC titles are wider than the Xbox titles. Leave the rest of the
+	header for the format tabs without moving the cards down) */
+	if (!strcmp(name, "header_select_profile"))
+	{
+		header = menu_panel_bitmap("ui\\shell\\main_menu\\settings_select\\player_setup\\header_select_profile_to_edit", 0);
+		if (!header)
+			return FALSE;
+		set_rectangle2d(&source, 0, 0, 470, 59);
+		set_rectangle2d(&box, 35, 11, 505, 70);
+		offset_rectangle2d(&box, offset.x, offset.y);
+		ui_widget_port_draw_portrait(header, &box, &source);
+		return TRUE;
+	}
+	if (!strcmp(name, "header_select_map"))
+		header = menu_panel_bitmap("pc\\main_menu\\multiplayer_type_select\\mp_map_select\\header_select_map", 0);
+	else if (!strcmp(name, "header_replay_level"))
+		header = menu_panel_bitmap("pc\\main_menu\\solo_level_select\\header_load_level", 0);
+	else
+		return FALSE;
+	if (!header)
+		return FALSE;
+	set_rectangle2d(&source, 0, 0, 605, 59);
+	set_rectangle2d(&box, 39, 11, 541, 70);
+	offset_rectangle2d(&box, offset.x, offset.y);
+	ui_widget_port_draw_portrait(header, &box, &source);
+	return TRUE;
+}
+
+static void selection_cards(short selected, point2d offset)
+{
+	short i;
+
+	for (i = 0; i < XBOX_SELECTION_CARDS; i++)
+	{
+		struct bitmap_data *bitmap = menu_panel_bitmap("ui\\shell\\bitmaps\\spinner_list_3_wide_item_background", i == selected);
+		rectangle2d box, source;
+
+		selection_card_bounds(i, &box);
+		offset_rectangle2d(&box, offset.x, offset.y);
+		/* (the stock bitmap includes transparent margins) */
+		box.x0 -= 3;
+		box.y0 -= 2;
+		box.x1 += 2;
+		box.y1 += 4;
+		set_rectangle2d(&source, 0, 0, 165, 330);
+		if (!bitmap)
+			menu_panel_draw(&box);
+		else if (i == selected)
+			ui_widget_port_draw_panel_section(bitmap, &box, &source);
+		else
+			ui_widget_port_draw_portrait(bitmap, &box, &source);
+	}
+	for (i = 0; i < 2; i++)
+	{
+		struct bitmap_data *arrow = menu_panel_bitmap(i ? "ui\\shell\\bitmaps\\arrow_big_right" :
+			"ui\\shell\\bitmaps\\arrow_big_left", 0);
+		rectangle2d box, source;
+
+		menu_selection_arrow_bounds(i, &box);
+		offset_rectangle2d(&box, offset.x, offset.y);
+		set_rectangle2d(&source, 0, 0, 18, 170);
+		if (arrow)
+			ui_widget_port_draw_portrait(arrow, &box, &source);
+	}
+}
+
+static void card_title(rectangle2d box, wchar_t const *title, boolean selected)
+{
+	wchar_t line[128];
+	boolean paragraph;
+
+	if (!title)
+		return;
+	title = selection_line(title, line, TRUE, box.x1 - box.x0, 1.0f, &paragraph);
+	box.y1 = box.y0 + 21;
+	menu_panel_name(&box, line, MENU_PANEL_LEFT, 1.0f, SELECTION_BLUE, TRUE, selected);
+	if (*title)
+	{
+		offset_rectangle2d(&box, 0, 21);
+		menu_panel_name(&box, title, MENU_PANEL_LEFT, 1.0f, SELECTION_BLUE, TRUE, selected);
+	}
+}
+
+void menu_map_card_draw(struct map_selection_view const *view, short row, point2d offset)
+{
+	boolean selected = row == view->selected;
+	boolean inset = view->gametype || menu_original_thumbnails();
+	rectangle2d card, box;
+	short x, i;
+	wchar_t const *text = view->description;
+	pixel32 color = selected ? 0xFFBDDFFF : SELECTION_BLUE;
+
+	selection_card_bounds(row, &card);
+	offset_rectangle2d(&card, offset.x, offset.y);
+	x = card.x0;
+	if (inset)
+		set_rectangle2d(&box, x + 10, card.y0 + 10, x + 150, card.y0 + 124);
+	else
+	{
+		/* (the frame ends one unit short of the card's right edge) */
+		set_rectangle2d(&box, x + 3, card.y0 + 3, card.x1 - 4, card.y0 + 129);
+	}
+	selection_picture(view, row, box, inset ? MENU_THUMBNAIL_BORDERED : MENU_THUMBNAIL_PREVIEW, 0, 0);
+	if (view->locked)
+	{
+		struct bitmap_data *lock = menu_panel_bitmap("pc\\bitmaps\\locked_gametype", 0);
+
+		set_rectangle2d(&box, x + 14, card.y0 + 105, x + 28, card.y0 + 120);
+		if (lock)
+			draw_bitmap_in_rect(lock, &box, NULL, NULL, 0xFFFFFFFF, NULL, TRUE);
+	}
+	set_rectangle2d(&box, x + 12, card.y0 + 127, x + 152, card.y0 + 170);
+	card_title(box, view->names[row], selected);
+	box.y0 = card.y0 + 180;
+	box.y1 = card.y1 - 10;
+	for (i = 0; i < NUMBEROF(view->finished); i++)
+	{
+		struct bitmap_data *bitmap;
+		rectangle2d icon;
+		short left = x + 8 + i * 50;
+
+		if (!view->finished[i])
+			continue;
+		box.y1 = card.y1 - 58;
+		bitmap = menu_panel_bitmap("ui\\shell\\main_menu\\difficulty_select\\difficulty_options_small", i + 1);
+		set_rectangle2d(&icon, left, card.y1 - 57, left + 43, card.y1 - 10);
+		if (bitmap)
+			draw_bitmap_in_rect(bitmap, &icon, NULL, NULL, 0xFFFFFFFF, NULL, TRUE);
+	}
+	if (*view->publisher)
+	{
+		rectangle2d author = box;
+
+		author.y0 = box.y1 - 17;
+		menu_panel_text(&author, view->publisher, FALSE, FALSE, 0.85f, 0xFFBDDFFF);
+		box.y1 -= 20;
+	}
+	while (*text && box.y0 + 19 <= box.y1)
+	{
+		wchar_t line[128];
+		boolean paragraph;
+		rectangle2d bounds = box;
+
+		text = selection_line(text, line, FALSE, box.x1 - box.x0, 1.0f, &paragraph);
+		bounds.y1 = box.y0 + 19;
+		if (*text && box.y0 + 39 > box.y1)
+		{
+			short length = (short)ustrlen(line);
+
+			line[length] = line[length + 1] = line[length + 2] = L'.';
+			line[length + 3] = 0;
+		}
+		menu_panel_text(&bounds, line, FALSE, FALSE, 1.0f, color);
+		box.y0 += 20;
+		if (paragraph)
+		{
+			if (!view->campaign && !view->gametype)
+				box.y0 = MAX(box.y0, box.y1 - 40);
+			color = 0xFFBDDFFF;
+		}
+	}
+}
+
+static void player_cards(struct player_selection_view const *view, point2d offset)
+{
+	short row;
+
+	selection_cards(view->selected, offset);
+	for (row = 0; row < view->count; row++)
+	{
+		boolean selected = row == view->selected;
+		boolean empty = view->colors[row] == NONE;
+		rectangle2d card, box;
+		short x, y;
+
+		selection_card_bounds(row, &card);
+		offset_rectangle2d(&card, offset.x, offset.y);
+		x = card.x0;
+		y = card.y0;
+		if (empty)
+		{
+			/* (only the small profile bitmap has the hollow question-mark figure) */
+			struct bitmap_data *bitmap = menu_panel_bitmap("ui\\shell\\bitmaps\\colors_sm", COLOR_COUNT);
+			rectangle2d source;
+
+			if (bitmap)
+			{
+				set_rectangle2d(&source, 0, 0, 112, 136);
+				set_rectangle2d(&box, x + 48, y + 28, x + 160, y + 164);
+				ui_widget_port_draw_portrait(bitmap, &box, &source);
+			}
+			set_rectangle2d(&box, x + 5, y + 164, x + 155, y + 184);
+			menu_panel_name(&box, L"Create New", MENU_PANEL_CENTER, 0.8f, SELECTION_BLUE, TRUE, selected);
+			offset_rectangle2d(&box, 0, 20);
+			menu_panel_name(&box, L"Player Profile", MENU_PANEL_CENTER, 0.8f, SELECTION_BLUE, TRUE, selected);
+			continue;
+		}
+		set_rectangle2d(&box, x + 6, y + 6, x + 154, y + 29);
+		menu_panel_name(&box, view->names[row], MENU_PANEL_CENTER, 1.0f, SELECTION_BLUE, TRUE, selected);
+		if (view->profiles)
+			set_rectangle2d(&box, x + 48, y + 28, x + 115, y + 166);
+		else
+			set_rectangle2d(&box, x + 13, y + 30, x + 156, y + 324);
+		player_picture(view->colors[row], box, FALSE);
+		if (view->profiles)
+		{
+			wchar_t const *labels[] = { L"Controls:", L"Difficulty:", L"Current Level:" };
+			wchar_t const *values[] = { view->controls[row], view->difficulty[row] ? view->difficulty[row] : L"-",
+				view->level[row] };
+			short i;
+
+			for (i = 0; i < NUMBEROF(labels); i++)
+			{
+				short top = y + 164 + 45 * i;
+
+				if (!values[i])
+					continue;
+				set_rectangle2d(&box, x + 11, top, x + 153, top + 21);
+				menu_panel_label(&box, labels[i], TRUE, MENU_PANEL_LEFT, 0.99f, SELECTION_BLUE);
+				set_rectangle2d(&box, x + 16, top + 21, x + 153, top + 39);
+				if (i == 2)
+				{
+					wchar_t line[128];
+					boolean paragraph;
+					wchar_t const *rest = selection_line(values[i], line, FALSE, box.x1 - box.x0, 1.0f, &paragraph);
+
+					menu_panel_text(&box, line, FALSE, FALSE, 1.0f, 0xFFBDDFFF);
+					offset_rectangle2d(&box, 0, 18);
+					menu_panel_text(&box, rest, FALSE, FALSE, 1.0f, 0xFFBDDFFF);
+				}
+				else
+					menu_panel_text(&box, values[i], FALSE, FALSE, 1.0f, 0xFFBDDFFF);
+			}
+		}
+	}
+}
+
 void menu_player_selection_draw(struct player_selection_view const *view, point2d offset)
 {
 	boolean strip = menu_player_selection_rows() == FILMSTRIP_ROWS;
@@ -361,6 +665,11 @@ void menu_player_selection_draw(struct player_selection_view const *view, point2
 	rectangle2d panel;
 	short row;
 
+	if (menu_xbox_selection())
+	{
+		player_cards(view, offset);
+		return;
+	}
 	set_rectangle2d(&panel, 400, PREVIEW_TOP, 620, PREVIEW_BOTTOM);
 	offset_rectangle2d(&panel, offset.x, offset.y);
 	menu_panel_draw(&panel);
@@ -492,7 +801,7 @@ static void editor_option(struct map_selection_view const *view, short row, rect
 
 void menu_map_selection_draw(struct map_selection_view const *view, point2d offset)
 {
-	short rows = menu_map_selection_rows();
+	short rows = view->editor && menu_xbox_selection() ? NUMBEROF(view->names) : menu_map_selection_rows();
 	boolean strip = rows == FILMSTRIP_ROWS;
 	boolean inset = !strip && menu_original_thumbnails();
 	rectangle2d panel, join = { 0 }, picture;
@@ -502,6 +811,20 @@ void menu_map_selection_draw(struct map_selection_view const *view, point2d offs
 		selection_tabs(view, offset, FALSE);
 	if (!view->solo && !view->gametype)
 		selection_tabs(view, offset, TRUE);
+	if (rows == XBOX_SELECTION_CARDS)
+	{
+		selection_cards(view->selected, offset);
+		if (!view->count)
+		{
+			selection_card_bounds(1, &panel);
+			offset_rectangle2d(&panel, offset.x, offset.y);
+			panel.x0 += 8;
+			panel.x1 -= 8;
+			panel.y0 += 140;
+			selection_lines(panel, view->description, FALSE, 4, 1.0f, 20);
+		}
+		return;
+	}
 	set_rectangle2d(&panel, 400, PREVIEW_TOP, 620, PREVIEW_BOTTOM);
 	offset_rectangle2d(&panel, offset.x, offset.y);
 	menu_panel_draw(&panel);
@@ -536,11 +859,10 @@ void menu_map_selection_draw(struct map_selection_view const *view, point2d offs
 		}
 		if (strip)
 		{
-			rectangle2d gap = { 0 };
 			short width = view->gametype ? 65 : 101;
 
 			set_rectangle2d(&picture, box.x0 + 2, box.y0 + 2, box.x0 + width, box.y1 - 2);
-			selection_picture(view, row, picture, MENU_THUMBNAIL_ROW, &gap);
+			selection_picture(view, row, picture, MENU_THUMBNAIL_ROW, 0, 0);
 			text.x0 += width + 5;
 			text.x1 -= 9;
 		}
@@ -565,7 +887,8 @@ void menu_map_selection_draw(struct map_selection_view const *view, point2d offs
 			set_rectangle2d(&picture, panel.x0 + 40, panel.y0 + 17, panel.x1 - 40, panel.y0 + 131);
 		else
 			set_rectangle2d(&picture, panel.x0 + 2, panel.y0 + 2, panel.x1 - 2, panel.y0 + 178);
-		selection_picture(view, view->selected, picture, inset ? MENU_THUMBNAIL_BORDERED : MENU_THUMBNAIL_PREVIEW, &join);
+		selection_picture(view, view->selected, picture, inset ? MENU_THUMBNAIL_BORDERED : MENU_THUMBNAIL_PREVIEW,
+			join.y0, join.y1);
 	}
 	if (view->locked)
 	{

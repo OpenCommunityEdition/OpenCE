@@ -698,7 +698,7 @@ static struct settings_row const video_rows[VIDEO_CHOICES] =
 	{ "display.menus", L"MAIN MENU:",
 		L"Choose the PC or Xbox menus for the next\r\nreturn to the main menu.", VIDEO_INTERFACE },
 	{ "display.map_selection_layout", L"MENU STYLE:",
-		L"Default lists names. Modern adds thumbnails to\r\nlevel, map and gametype lists.", VIDEO_INTERFACE },
+		L"Default lists names. Modern adds thumbnails.\r\nXbox shows three cards side by side.", VIDEO_INTERFACE },
 	{ "display.map_thumbnail_style", L"THUMBNAIL STYLE:",
 		L"Default fills the panel. Original centres a smaller\r\npicture with a border.", VIDEO_INTERFACE },
 	{ "display.show_fps", L"SHOW FRAMES:",
@@ -899,7 +899,7 @@ static void video_choices_read(void)
 	video_choice_list(&video_choices[V_FPS], "AUTO:0;30:30;60:60;120:120;144:144;165:165;240:240;NONE:-1");
 	video_choice_list(&video_choices[V_SMOOTH], "ON:true;OFF:false");
 	video_choice_list(&video_choices[V_MENUS], "PC:pc;XBOX:xbox");
-	video_choice_list(&video_choices[V_MENU_STYLE], "DEFAULT:original;MODERN:filmstrip");
+	video_choice_list(&video_choices[V_MENU_STYLE], "DEFAULT:original;MODERN:filmstrip;XBOX:xbox");
 	video_choice_list(&video_choices[V_THUMBNAIL_STYLE], "DEFAULT:default;ORIGINAL:original");
 	video_choice_list(&video_choices[V_SHOW_FPS], on_off);
 	video_choice_list(&video_choices[V_HUD], on_off);
