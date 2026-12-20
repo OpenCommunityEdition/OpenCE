@@ -508,6 +508,7 @@ struct widget_instance {
 };
 #define pc_menu_tag(index) FALSE
 #define menu_draw_selected_text(...) ((void)0)
+#define menu_option_label(widget, bounds) FALSE
 #define join4_text(...) FALSE
 static int drawn, targets, available, port_message;
 static boolean menu_error_prompt(rectangle2d footer, boolean message) {
