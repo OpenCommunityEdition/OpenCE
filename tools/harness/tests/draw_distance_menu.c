@@ -1,4 +1,5 @@
 #include "harness.h"
+#define modern_shadows_soft_available() 1
 #include <wchar.h>
 /* Draw Distance's rows, Custom Edition's Video Setup's and the main menu's
 Graphics screen's, with the distance config.toml has: shown, kept by OK, and

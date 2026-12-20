@@ -22,6 +22,7 @@ boolean menu_button_glyph_legend(short button, short port, rectangle2d const *bo
 /* the player's pad, falling back to the first connected pad for empty slots and the footer */
 short menu_join_controller(short player);
 
+boolean menu_postgame_prompts(boolean host, short top, real alpha);
 boolean menu_button_glyph_join_draw(wchar_t const *text, short port, rectangle2d const *bounds);
 
 boolean menu_button_glyph_keyboard_active(short port);

@@ -72,7 +72,42 @@ static boolean main_menu_is_active(void) { return FALSE; }
 #define ui_widget_port_going_back() FALSE
 static boolean network_game_is_active(void) { return FALSE; }
 static void main_goto_main_menu(void) { CHECK(0,"lighting must not reload the frontend"); }
+static int soft_available=1;
+static int modern_shadows_soft_available(void) { return soft_available; }
+struct halo_menu_widget { const char *setting, *strings, *values; };
+#define allocate(size) calloc(1, size)
+#define platform_audio_devices(recording,names,max) 0
+#define platform_window_sizes(widths,heights,max) 0
+#define platform_display_resolutions(widths,heights,max) 0
+#define pc_menu_custom_reticle_size(value,label,size) 0
+#define pc_menu_custom_draw_distance(value,size) 0
 #include "under_test.inc"
+
+static void check_amd_shadow_menu(void)
+{
+ struct halo_menu_widget source={"display.modern_shadows",
+#include "spinner.inc"
+ };
+ struct widget_instance spinner={0};
+ const char *labels[MAXIMUM_STRINGS], *values[MAXIMUM_STRINGS];
+ int before=writes;
+ soft_available=0;
+ CHECK(spinner_split(&source,FALSE,labels)==2 && spinner_split(&source,TRUE,values)==2,
+       "AMD offers only two shadow modes");
+ CHECK(!strcmp(labels[0],"CLASSIC") && !strcmp(values[0],"off") &&
+       !strcmp(labels[1],"MODERN HARD") && !strcmp(values[1],"hard"),"AMD labels match their values");
+ spinner.definition_tag_index=9;
+ shadow_setting.value_count=spinner.parameters.list.number_of_items=2;
+ strcpy(shadow_mode,"soft");
+ CHECK(setting_load(&spinner) && spinner.parameters.list.selected_index==1,"saved Soft displays Hard on AMD");
+ CHECK(setting_save(&spinner) && setting_changed_save(&spinner,&shadow_setting) &&
+       writes==before && !strcmp(shadow_mode,"soft"),"unchanged OK preserves Soft");
+ spinner.parameters.list.selected_index=0;
+ CHECK(setting_changed_save(&spinner,&shadow_setting) && !strcmp(shadow_mode,"off"),"explicit Classic saves");
+ soft_available=1;
+ CHECK(spinner_split(&source,FALSE,labels)==3 && spinner_split(&source,TRUE,values)==3 &&
+       !strcmp(labels[2],"MODERN SOFT") && !strcmp(values[2],"soft"),"other GPUs retain both Soft filters");
+}
 static void check_shadow_rows(void)
 {
 	static const char *names[] = {"op_modern_shadows", "op_shadow_resolution", "op_soft_shadow_filter", "op_environment_sun",
@@ -212,5 +247,6 @@ int main(int argc, char **argv)
 	CHECK(setting_default_show(&spinner,&shadow_setting)&&!strcmp(shadow_mode,"soft"),"shadow defaults are staged");
 	CHECK(setting_load(&spinner)&&spinner.parameters.list.selected_index==2,"Cancel defaults retains saved Soft");
 	CHECK(setting_default_show(&spinner,&shadow_setting)&&setting_changed_save(&spinner,&shadow_setting)&&!strcmp(shadow_mode,"off"),"Save defaults restores Off");
+	check_amd_shadow_menu();
 	return 0;
 }

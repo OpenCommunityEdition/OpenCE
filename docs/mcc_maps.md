@@ -1030,6 +1030,16 @@ effects; thread stacks are not a new network message. This adds no client
 command or permission to execute scripts on the host. Malformed or insufficient
 storage is refused rather than truncated.
 
+MCC maps with more than 1,024 squads or 256 platoons keep the larger array
+immediately below the script threads. Each array that fits stays in place.
+The loader counts the validated encounters once and refuses the map if there
+is too little room. Unload restores both native bounds and the borrowed bytes.
+
+These maps require a new checkpoint. Earlier saves lack the AI state for
+the entries the engine discarded. Only maps using this space write an MCCS
+version 4 footer, whose payload checksum includes both capacities and the
+relocated data. Other maps retain their existing checkpoint format.
+
 Halo Kart C34 also exposed passenger AI entering the native danger-avoidance
 action, whose firing-position selector asserts that the actor is not a
 passenger. `mcc_seat_blocks_avoidance` prevents that action for MCC passengers
@@ -1487,10 +1497,13 @@ Several data corrections are confined to MCC conversion:
 - An animation graph's unused root sibling is cleared only after validating
   the reachable child tree and parent relationships. Orphans and child cycles
   still fail validation. This handles DP's brute graph.
-- Invalid model tangent frames can be reconstructed from valid geometry and
-  UV derivatives. Degenerate UVs use a deterministic perpendicular basis.
-  Invalid positions, normals, UVs, or indices still fail; valid frames are
-  retained. This repairs ML's pelican data without modifying the source map.
+- Models and BSP materials keep valid tangent frames. For non-finite or
+  out-of-range tangents or binormals, the converter checks the vertex data
+  and triangle indices before rebuilding the frame from the normal and
+  texture coordinates. BSPs use the material's own surface range. If no
+  triangle supplies a usable texture direction, a perpendicular basis
+  gives a consistent fallback, though bump lighting may differ. The repair
+  leaves the map file, vertex counts and lightmap data unchanged.
 - Shared-resource lookup can resolve a relocated payload by a unique full
   resource name and exact size in the supplied cache's validated directory.
   Duplicate names, size mismatches, and invalid ranges are refused. This is

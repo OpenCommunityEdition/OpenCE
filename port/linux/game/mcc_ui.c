@@ -49,28 +49,23 @@ void mcc_ui_settings_profile_released(void)
     mcc_settings_controller = NONE;
 }
 
-boolean mcc_ui_settings_profile_reopen(long profile_index)
+short mcc_ui_settings_controller(void)
 {
-    short controller = mcc_settings_controller;
-    if (!mcc_cache_tags_loaded() || controller == NONE ||
-        !player_ui_get_edit_player_profile() ||
-        player_ui_get_edit_profile_index() != profile_index) return FALSE;
-    /* Native Gamepads saves and reopens the same profile. Keep ownership
-     * across that reload, but never claim an unrelated profile editor. */
-    player_ui_begin_editing_profile(profile_index);
-    if (player_ui_get_edit_player_profile() &&
-        player_ui_get_edit_profile_index() == profile_index)
+    return mcc_settings_controller;
+}
+
+void mcc_ui_settings_profile_reopen(short controller, long profile_index)
+{
+    if (controller != NONE && mcc_cache_tags_loaded() &&
+        player_ui_get_edit_player_profile() && player_ui_get_edit_profile_index() == profile_index)
         mcc_settings_controller = controller;
-    return TRUE;
 }
 
 void mcc_ui_settings_close(short controller)
 {
     if (mcc_settings_controller != NONE &&
-        (controller == NONE || controller == mcc_settings_controller)) {
-        mcc_settings_controller = NONE;
+        (controller == NONE || controller == mcc_settings_controller))
         player_ui_end_editing_profile();
-    }
 }
 
 static boolean mcc_ui_settings_begin(short controller)
@@ -78,9 +73,9 @@ static boolean mcc_ui_settings_begin(short controller)
     long index;
     boolean fallback = FALSE;
     struct player_profile *profile;
-    if (controller < 0 || controller >= 4 || local_player_count() != 1 ||
-        player_ui_get_edit_player_profile() || player_ui_get_edit_playlist_profile()) return FALSE;
-    mcc_settings_controller = NONE;
+    if (controller < 0 || controller >= 4 || local_player_count() != 1) return FALSE;
+    /* (closing another map's pause menu can leave its profile being edited) */
+    player_ui_end_editing_profile();
     index = player_ui_get_active_player_profile_index(controller);
     if (index != NONE) player_ui_begin_editing_profile(index);
     /* Retain the native player-1 convenience for console/quickstart games
@@ -327,7 +322,6 @@ boolean mcc_ui_event_function(struct widget_instance *widget,
         break;
     case 137: /* Open trusted native settings, never the map's PC configuration widgets. */
         if ((!mcc_ui_scenario_type(0) && !mcc_ui_scenario_type(1)) ||
-            local_player_count() != 1 ||
             !pc_menu_tag(tag_loaded('DeLa', "pc\\main_menu\\settings_select\\player_setup\\player_profile_edit\\player_profile_edit_screen")) ||
             !mcc_ui_settings_begin(controller)) {
             *result = mcc_ui_failure(controller, L"Settings could not be opened for this player.");

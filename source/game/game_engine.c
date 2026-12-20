@@ -604,6 +604,7 @@ struct network_game *network_game_server_get_game(struct network_game_server *se
 #include "mcc_ui_teams.h" /* port: port/linux/game/mcc_ui_teams.c */
 #include "server_team_switch.h" /* port: port/linux/game/server_team_switch.c */
 #include "latency_meter.h" /* port: port/linux/game/latency_meter.c */
+#include "menu_button_glyphs.h" /* port: port/linux/game/menu_button_glyphs.c */
 #include "touch_postgame.h" /* port: port/linux/game/touch_postgame.c */
 
 /* network_game_globals.c's */
@@ -3033,6 +3034,9 @@ void game_engine_post_rasterize_post_game(
 		/* port: on the touchscreen, buttons for the prompt's A and B
 		(port/linux/game/touch_postgame.c) */
 		if (touch_postgame_draw(font_index, server != NULL, &prompt_color))
+			return;
+		/* port: the PC menu prompts replace the whole line, even on maps that spell out keys */
+		if (menu_postgame_prompts(server != NULL, bounds.y0, prompt_color.alpha))
 			return;
 		if (server)
 		{

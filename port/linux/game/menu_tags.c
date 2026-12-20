@@ -43,6 +43,7 @@ menu gets FRIENDLY FIRE too.
 
 #include "halo_menus.h"
 #include "map_loading.h"
+#include "modern_shadows.h"
 #include "mcc_ui.h"
 #include "mcc_cache.h"
 #include "mcc_menu_preview.h"
@@ -835,6 +836,10 @@ static long spinner_split(struct halo_menu_widget const *widget, boolean values,
 	long widths[MAXIMUM_STRINGS], heights[MAXIMUM_STRINGS];
 	long added, index;
 
+	/* Soft is the last choice. Trim the labels and saved values together. */
+	if (widget->setting && !strcmp(widget->setting, "display.modern_shadows") &&
+		count == 3 && !modern_shadows_soft_available())
+		return 2;
 	if (widget->setting && !strcmp(widget->setting, "display.reticle_scale") && count < MAXIMUM_STRINGS)
 	{
 		char value[24], label[24];

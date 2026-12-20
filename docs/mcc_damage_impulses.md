@@ -49,6 +49,39 @@ POSIX-command incompatibilities. A hidden Windows run loaded Blood Covenant
 Mirrored with its bundled resources and advanced more than 500 simulation
 ticks. It was a direct map-load smoke test, not a multiplayer movement test.
 
+## "Does not hurt players" (flag 15), 19 December 2026
+
+Cursed Halo Again's spin and jump kicks can hit the player who kicked.
+Both damage effects set bits 14 and 15 (`0xC000`). The barrage area effect
+in Assault on the Control Room sets bit 15 alone (`0x8000`).
+
+Read-only inspection of the same `halo1.dll` (SHA-256 above):
+
+- At RVA `0xB9E3F6`, area damage to one object loads the damage flags (tag
+  offset `0x1C8`) and tests bit 0 against the damage's owner. This is the
+  check `area_of_effect_cause_damage_to_object` makes.
+- At RVA `0xB9E40D`, bit 15 clears the object's admission when the current
+  game engine (the pointer set from the variant's engine index at RVA
+  `0xA9E3B0`) is null and the object's player index (`0x1F8` in MCC's
+  layout) is not NONE. Bits 3 and 12 follow, as in the Xbox code.
+- This is the only test of bit 15 on the damage flags in the DLL. Direct
+  damage does not read it.
+
+In MCC campaign and co-op, bit 15 spares every player-controlled unit in
+the area, including the owner. No damage check for bit 14 was found.
+Multiplayer variants, Xbox maps and Custom Edition maps are unchanged.
+
+`area_of_effect_cause_damage_to_object` checks each target before applying
+damage. The MCC module needs that call because the target is only known
+when the engine walks the area. Client hit reports bypass that loop, so
+the host also calls `mcc_damage_spares_player` when validating reported
+area hits. Melee and collisions use direct damage even though the network
+code marks them as area hits.
+
+An updated host can reject hits from older clients using the existing
+report and its own map data. The network format and version are unchanged.
+Older hosts lack this check.
+
 ## Historical investigation (superseded coordinate interpretation)
 
 > Component evidence from the source branch the MCC support came from.

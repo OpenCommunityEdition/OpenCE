@@ -14,7 +14,7 @@ end.
 
 | Path | Contents |
 | --- | --- |
-| `source/` | The game: 466 C files of the decompilation, compiled as they are with few changes (each marked, below) |
+| `source/` | The game's decompiled C sources, compiled as they are with few changes (each marked, below) |
 | `port/linux/src/` | The platform layer the three ports share: Direct3D 8 on OpenGL (`d3d8_gl.c`), DirectSound and XInput on SDL3, files, threads, memory, sockets, settings (`port_config.c`), the mods folder (`port_mods.c`), internet play (`p2p*.c`), the dedicated server's platform side (`server_*.c`: the mode, the log, the rotation's grammar, HTTP, RCON, the master servers' publisher) and the master servers' list (`master_list.c`) |
 | `port/linux/game/` | The port's game-side code, compiled as the game's sources are: the distributed netcode (`network_*.c`), co-op, OpenCE's gametypes (`game_modes.c`, `infection.c`, `gun_game.c`, `headhunter.c`), map sharing (`map_share*.c`), the menus (`menu_tags.c`, `menu_functions.c`), Custom Edition maps (`custom_edition_*.c`, `cache_file_formats.c`), the tag validator (`tag_validate.c`, `tag_schema_*.c`), mods (`mods.c`, `mod_*.c`), streamer mode's word filter (`text_filter*.c`), the dedicated server's director, commands, gametypes and status (`server_*.c`), touch, FOV and more |
 | `port/linux/include/` | The port's headers: the limits (`halo_port_limits.h`, with `HALO_PORT_NETWORK_VERSION`), capacities (`halo_port_capacity.h`), the prefix header, `halo_linux_source_fixups.h` (port functions the game's sources call) |
@@ -127,13 +127,91 @@ Running the game without a person at it:
 
 ### Readability
 
-Before adding engine code, read a nearby implementation and one of its callers.
-Use the subsystem's vocabulary. During review, trace the change from a caller.
-A programmer new to the subsystem should be able to tell what the operation
-does, which state it changes and who owns that state. See the
-[readability guidance](CODINGSTANDARDS.md#readability) for examples and for
-using PDBs, publicly available human-authored source code and publicly
-available human-authored documentation as references.
+Follow the [coding standards](CODINGSTANDARDS.md#readability) for engine
+names and plain language. See [References and source provenance](CODINGSTANDARDS.md#references-and-source-provenance)
+for guidance on PDBs, public human-authored source code and documentation.
+
+Before implementation, identify which parts of the change affect the
+engine, a feature or a map format. Apply the stricter MCC rules to MCC
+work. All changes remain subject to [gameplay and tag restrictions](#gameplay-preservation-tags-and-map-compatibility).
+
+### Engine preservation and module ownership
+
+Preserve the original Xbox engine's behaviour, names, data layouts and
+compile-time limits. Before editing, read a nearby implementation and trace
+a caller to the first point where the result differs from what the game
+expects. Check the actual input and state. A failure on one map alone
+doesn't tell you which code is wrong.
+
+| What needs to change | Where it belongs |
+| --- | --- |
+| An established Xbox engine operation | The original subsystem, when a correction is justified |
+| Custom Edition compatibility | The existing `custom_edition_*` module or Custom Edition reader |
+| MCC compatibility | The existing `mcc_*` module for that operation |
+| A port feature or platform service | The module that already implements it |
+| Behaviour common to several formats | The shared implementation, after checking the affected callers |
+
+Fix the cause for all affected inputs in the responsible module. Preserve
+unrelated behaviour, including the paths used to load each map format.
+Keep format checks where the format is known. Reuse existing functions and
+interfaces wherever possible.
+
+### General feature isolation
+
+- Keep a feature's decisions, storage, limits, validation and conversions
+  together. Extend its existing module first. Add only the registration,
+  settings, menu entries and build changes the feature needs.
+- Preserve the Xbox and Custom Edition implementations. Do not replace,
+  rename, hide, remove or repurpose their code, scripts, variables or load
+  paths to support a feature. Keep original types and function signatures
+  unless the agreed change requires otherwise.
+- Optional features must preserve existing behaviour when off and default
+  to off or stock behaviour unless explicitly agreed otherwise. When on,
+  change only the requested behaviour. Follow [Settings](#settings).
+- Guard feature code and state with the conditions that enable it.
+  Initialise state on entry and clear it on failed loads, unloading,
+  disabling the feature, changing sessions and shutdown as appropriate.
+
+### Changes to shared code
+
+These rules cover both `source/` and shared port code. Before editing
+either, establish which callers rely on the current behaviour, what must
+stay the same and how to check it.
+
+- For a feature, add a call or declaration only when existing interfaces
+  cannot do the job. Keep the addition as small as possible and leave the
+  implementation in the feature module. Avoid copying a whole engine
+  routine to save one necessary call.
+- A shared fix needs evidence that the common operation itself is wrong
+  for supported inputs. Correct it in place. If the cause is uncertain,
+  resolve it before changing shared behaviour.
+- For each shared change, explain in the PR why the existing module
+  couldn't handle it alone, which callers it affects and what you checked.
+  Follow the `port:` rules in [The game's sources](#the-games-sources).
+- Existing calls into the port, refactoring, deduplication and line counts
+  never justify widening the change. If the work conflicts with these
+  rules, explain the conflict and stop that part. Continue independent
+  work. Resume only when the change meets the rules or the relevant
+  constraint has been explicitly changed by those responsible for it.
+
+### MCC isolation
+
+- Implement MCC support independently. Keep Xbox maps in `maps`, Custom
+  Edition maps in `custom_maps` and MCC maps and packages in `mcc_maps`.
+  Never route Xbox or Custom Edition through MCC code to load or interpret
+  their data. Keep their original paths, state, limits and behaviour.
+- Keep MCC logic in the [existing MCC modules](CODINGSTANDARDS.md#scope-and-implementation-boundaries).
+  Use the identity of the map or request being handled. Discovery can
+  precede a load, and cleanup can follow a failed load or unload. Checking
+  only the active map misses those cases.
+- Reuse shared engine services through their existing interfaces. Only a
+  strictly necessary, additive change under [Changes to shared code](#changes-to-shared-code)
+  is allowed for MCC. A bug fix, merge or cleanup gives no permission to
+  rewrite Xbox or Custom Edition code for MCC.
+- Do not copy proprietary MCC code or prohibited SDK material.
+- Verify MCC alongside the affected Xbox and Custom Edition paths. Check
+  transitions in both directions so data from one map cannot affect the next.
+  The SDK, licensing, networking and platform requirements still apply.
 
 ### The game's sources
 
@@ -144,8 +222,10 @@ available human-authored documentation as references.
 - A port function the game's sources call is declared in
   `halo_linux_source_fixups.h` or included with a note naming its file
   (`#include "view_fov.h" /* port: port/linux/game/view_fov.c */`).
-- Notes such as `BUG (original, preserved for exact matching)` mark the
-  original's bugs. Fixing one is allowed; say so in a `port:` comment.
+- Preserve behaviour marked `BUG (original, preserved for exact matching)`.
+  The marker gives no permission to change gameplay. Explain any permitted
+  correction in a `port:` comment.
+  Follow the [gameplay rules](#gameplay-preservation-tags-and-map-compatibility).
 
 ### The Xbox SDK
 
@@ -224,8 +304,8 @@ untrusted input: read them through bounds-checked readers. See
   is first reported in only one map. A map-specific correction can break
   another map that relies on the existing behaviour, while accumulating
   technical debt and making the code harder to maintain, reason about and
-  debug. Fix the underlying shared behaviour in a general way, or do not make
-  the correction.
+  debug. Fix the cause in the responsible module for every affected input.
+  Preserve unrelated maps and formats.
 - Keep the game's intended use in view when making changes: Halo's workflow
   revolves around creating, making and sharing maps. Preserve the structures
   and workflows used to create and share those maps.
@@ -277,6 +357,26 @@ be. Code taken from another project, GPL 3.0 code included, keeps its
 notices and its licence, and says where it came from.
 The decompilation's upstream, punpckhdq/halo, is AGPL 3.0 from 17 October
 2026; bnunu/halo-1 is CC0.
+
+### Final review
+
+Review the design before substantial work and after each meaningful change.
+Resolve problems before more code depends on them. Before the final checks,
+review the whole diff against the target branch, including tests and docs.
+
+- Does the fix address the cause in the right module? Can any shared
+  change be removed or kept inside the feature?
+- Are original names, limits and unrelated behaviour intact? Can a reader
+  follow the change from its caller and see who owns the state?
+- Has the [simplification pass](CODINGSTANDARDS.md#final-pass) been done?
+  Does the regression test exercise the real code and catch the fault?
+- Check affected callers, platforms and map formats, both with the feature
+  off and with it on. Where state survives a map, check changing maps,
+  leaving the game and returning to the menu.
+
+Run the required checks on the final result. If it changes, review and
+recheck the affected paths and their integration. Report the outcome,
+failures and gaps. Documentation-only changes need document checks.
 
 ### Commits and pull requests
 
