@@ -1217,6 +1217,10 @@ boolean cache_files_give_time_to_precache(
 	there yet: precached once it is */
 	if (map_share_downloading(map_name))
 		return FALSE;
+	/* port: a missing Custom Edition file belongs to map admission,
+	   never to the damaged-disc dialog */
+	if (custom_edition_level_name(map_name))
+		return custom_edition_cache_playable(map_name);
 	if (cache_files_precache_map_loaded(map_name))
 	{
 		result = TRUE;

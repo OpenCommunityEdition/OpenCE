@@ -49,6 +49,10 @@ struct custom_edition_load_report;
 struct scenario_object_datum;
 struct structure_bsp;
 
+/* ---------- prototypes/CUSTOM_EDITION_ERRORS.C */
+
+boolean custom_edition_load_failed(char const *name, boolean network);
+
 /* ---------- prototypes/CUSTOM_EDITION_CACHE.C */
 
 /* Whether a tag of the Custom Edition map loaded is one of Halo PC's own, as

@@ -209,6 +209,7 @@ struct custom_edition_load_report
 	a file offset or runtime address as the status describes */
 	int32_t problem_tag_index;
 	uint32_t problem_location;
+	enum resource_map_type problem_resource;
 
 	uint32_t tag_cache_bytes;
 	int32_t tag_count;
@@ -311,6 +312,8 @@ struct custom_edition_conversion_report
 	/* model and animation graph node links cut because they looped back or
 	pointed past the nodes */
 	int32_t node_links_cut;
+	/* incomplete hierarchies recovered from an object's own model */
+	int32_t animation_graphs_restored;
 	/* sounds in a compression this build cannot decode (Ogg Vorbis), made
 	unplayable */
 	int32_t sounds_undecodable;
@@ -410,6 +413,7 @@ enum cache_file_status custom_edition_cache_convert(
 	uint8_t *tag_cache,
 	uint32_t loaded_bytes,
 	char const *map_name,
+	int restore_animation_graphs,
 	struct custom_edition_conversion_report *report,
 	void (*progress)(int32_t done, int32_t total));
 

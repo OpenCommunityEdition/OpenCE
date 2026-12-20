@@ -1524,6 +1524,29 @@ static boolean shader_transparent_plasma_check(
 	return shader_type_check(validation, base, _shader_type_transparent_plasma);
 }
 
+/* The rasterizer falls back to the default cube for each incompatible
+permutation. If none can be used, report it once when loading the map. */
+static void custom_edition_reflection_check(
+	struct tag_validation *validation,
+	struct tag_reference *reflection)
+{
+	struct bitmap_group *group;
+	struct bitmap_data *bitmaps;
+	long i;
+
+	if (!tag_validate_custom_edition(validation) || reflection->index == NONE)
+		return;
+	group = tag_validate_tag_get(validation, reflection->index, 'bitm');
+	if (!group)
+		return;
+	bitmaps = group->bitmaps.address;
+	for (i = 0; i < group->bitmaps.count; i++)
+		if (bitmaps[i].type == _bitmap_type_cube_map)
+			return;
+	tag_validate_correct(validation, "reflection has no cube maps: default cube");
+	reflection->index = NONE;
+}
+
 static boolean shader_environment_check(
 	struct tag_validation *validation,
 	void *base)
@@ -1532,6 +1555,7 @@ static boolean shader_environment_check(
 	struct bitmap_group *base_map = tag_validate_tag_get(validation, environment->base_map.index, 'bitm');
 
 	shader_type_check(validation, base, _shader_type_environment);
+	custom_edition_reflection_check(validation, &environment->reflection_cube_map);
 	/* (lights take a lightmap's permutation modulo its base map's bitmaps,
 	object_lights.c) */
 	if (base_map && base_map->bitmaps.count <= 0)
@@ -1547,6 +1571,9 @@ static boolean shader_model_check(
 	struct tag_validation *validation,
 	void *base)
 {
+	struct shader_model_definition *model = base;
+
+	custom_edition_reflection_check(validation, &model->reflection_cube_map);
 	return shader_type_check(validation, base, _shader_type_model);
 }
 

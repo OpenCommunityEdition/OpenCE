@@ -185,6 +185,7 @@ struct game_options;
 #include "units/vehicles.h"
 #include "units/bipeds.h" /* port: bipeds_riding_latch */
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
+#include "custom_edition_cache.h" /* port: port/linux/game/custom_edition_cache.c */
 #include "mcc_loading.h" /* port: port/linux/game/mcc_loading.c */
 #include "map_loading.h" /* port: port/linux/game/map_loading.c */
 #ifdef HALO_PROFILE
@@ -848,7 +849,11 @@ void game_precache_new_map(
 {
 	long map_status;
 
-	if (!cache_files_precache_map_loaded(map_name))
+	/* port: no disc copy for Custom Edition. Its loader checks the
+	   file even if it disappeared after selection. */
+	boolean custom_edition = custom_edition_level_name(map_name);
+
+	if (!custom_edition && !cache_files_precache_map_loaded(map_name))
 	{
 		if (cache_files_precache_in_progress() &&
 			!cache_files_precache_is_copying_map(map_name))
@@ -932,7 +937,7 @@ void game_precache_new_map(
 		match_assert(
 			"c:\\halo\\SOURCE\\game\\game.c",
 			0x123,
-			cache_files_precache_map_loaded(map_name));
+			custom_edition || cache_files_precache_map_loaded(map_name)); /* port: read in place */
 		main_save_current_solo_map(map_name);
 		main_queue_map_name(NULL);
 		if (cache_files_precache_in_progress())

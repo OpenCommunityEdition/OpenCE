@@ -265,7 +265,7 @@ static int report_custom_edition_cache(
 		{
 			uint32_t loaded_bytes = report.tag_data_bytes + report.resource_tag_bytes;
 			struct custom_edition_conversion_report conversion;
-			enum cache_file_status conversion_status = custom_edition_cache_convert(tag_cache, loaded_bytes, report.identity.name, &conversion, NULL);
+			enum cache_file_status conversion_status = custom_edition_cache_convert(tag_cache, loaded_bytes, report.identity.name, 1, &conversion, NULL);
 			int behaviour;
 
 			printf("convert: %s\n", cache_file_status_describe(conversion_status));
@@ -280,6 +280,7 @@ static int report_custom_edition_cache(
 			printf("bitmaps_made_linear: %" PRId32 "\n", conversion.bitmaps_made_linear);
 			printf("animation_overlays_disabled: %" PRId32 "\n", conversion.animation_overlays_disabled);
 			printf("node_links_cut: %" PRId32 "\n", conversion.node_links_cut);
+			printf("animation_graphs_restored: %" PRId32 "\n", conversion.animation_graphs_restored);
 			printf("sounds_undecodable: %" PRId32 "\n", conversion.sounds_undecodable);
 			printf("hud_placements_rescaled: %" PRId32 "\n", conversion.hud_placements_rescaled);
 			printf("effects_made_deterministic: %" PRId32 "\n", conversion.effects_made_deterministic);
