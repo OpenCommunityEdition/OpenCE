@@ -44,6 +44,23 @@ static real_argb_color current_color={.5f,.2f,.3f,.4f};
 static real bx,by,bw,bh,tx,ty,ts;
 static wchar_t last_text[32];
 static struct dynamic_screen_vertex drawn[4];
+enum { _gamepad_analog_button_a, _gamepad_analog_button_b };
+static int prompts;
+static short right_edge;
+static short menu_panel_width(wchar_t const *text,boolean large,real scale){
+ return (short)(wcslen(text)*8);
+}
+static short menu_panel_text(rectangle2d const *r,wchar_t const *text,boolean large,boolean centered,real scale,pixel32 color){
+ assert(r->x0>244 && r->x1<=610 && (color>>24)==127);
+ if(!wcscmp(text,L"LEAVE")){
+  assert(!prompts && (keyboard ? !wcscmp(last_text,L"Esc") : observed_slot==1));
+  right_edge=r->x0;
+ }else{
+  assert(!wcscmp(text,L"CONTINUE") && prompts==1 && r->x1<right_edge);
+  assert(keyboard ? !wcscmp(last_text,L"Enter") : observed_slot==0);
+ }
+ return ++prompts;
+}
 static int automatic=1,navigation=1,connected,second;
 static unsigned long changes;
 static int reads;
@@ -87,7 +104,7 @@ struct bitmap_data *hud_hires_button_bitmap(short s,short slot){assert(s<3&&slot
 static struct bitmap_data *controller_glyph_bitmap(short s,short slot,real_rectangle2d *uv){
  assert(s>=0&&s<=10&&slot>=0&&slot<8);
  if(s<3){assert(slot==4||slot==5);if(!modern_bumpers)return NULL;}
- observed_slot=slot;legacy_bitmap=0;uv->x0=uv->y0=.25f;uv->x1=.75f;uv->y1=.875f;return fail?NULL:&bitmap;}
+ observed_slot=slot;legacy_bitmap=0;uv->x0=uv->y0=.25f;uv->x1=.75f;uv->y1=.875f;return fail==1 || (fail==4 && slot==0) ? NULL : &bitmap;}
 static void rasterizer_psuedo_dynamic_screen_quad_draw(struct rasterizer_dynamic_screen_geometry_parameters *p,
  struct dynamic_screen_vertex *v){assert(p->map[0]==&bitmap&&!p->framebuffer_blend_function);memcpy(drawn,v,sizeof(drawn));quads++;}
 """ + (ROOT/'port/linux/game/hud_button_layout.h').read_text() + source + r"""
@@ -177,7 +194,20 @@ int main(void){
  }
  assert(!menu_button_glyph_join_draw(L"No icon",0,&box));
  assert(!menu_button_glyph_join_draw(L"Press %a-button %b-button",0,&box));
- menus="xbox";assert(!menu_button_glyph_join_draw(L"Press %a-button to Join",0,&box));restored();
+ keyboard=1;prompts=0;
+ assert(menu_postgame_prompts(TRUE,410,.5f) && prompts==2);restored();
+ enabled=0;assert(!menu_postgame_prompts(TRUE,410,.5f));enabled=1;
+ keyboard=0;navigation=1;automatic=1;connected=0;second=1;changes++;
+ prompts=0;before=quads;
+ assert(menu_postgame_prompts(FALSE,410,.5f) && prompts==1 && observed_port==1);
+ assert(quads==before+1 && drawn[0].color==0x7fffffffUL);restored();
+ prompts=0;assert(menu_postgame_prompts(TRUE,410,.5f) && prompts==2);
+ fail=1;prompts=0;assert(!menu_postgame_prompts(TRUE,410,.5f) && !prompts);
+ fail=4;before=quads;
+ assert(!menu_postgame_prompts(TRUE,410,.5f) && !prompts && quads==before);
+ assert(menu_postgame_prompts(FALSE,410,.5f) && prompts==1);fail=0;
+ menus="xbox";changes++;assert(!menu_postgame_prompts(TRUE,410,.5f));
+ assert(!menu_button_glyph_join_draw(L"Press %a-button to Join",0,&box));restored();
  return 0;
 }
 """)

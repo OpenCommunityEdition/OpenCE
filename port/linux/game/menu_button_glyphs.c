@@ -6,6 +6,8 @@ or the fixed menu keys, independently of gameplay bindings.
 */
 #include "cseries.h"
 #include "menu_button_glyphs.h"
+#include "menu_map_vote.h"
+#include "input/input.h"
 #include "controller_glyphs.h"
 #include "controller_buttons.h"
 #include "keyboard_prompts.h"
@@ -110,6 +112,32 @@ short menu_button_glyph_compact_key_width(short button)
     return (short)(menu_button_key_layout(button, NULL, 0, TRUE) + .999f);
 }
 
+static struct bitmap_data *menu_button_bitmap(short button, short port, boolean styled, boolean shortcut,
+    real_rectangle2d *uv)
+{
+    struct bitmap_data *bitmap;
+    real x, y, art_width, art_height;
+    short style;
+
+    style = styled ? (short)controller_menu_button_style(port) : 2;
+    /* (the menu groups the Xbox styles together, but modern Xbox always uses LB and RB) */
+    if (style < 3 && (button >= 6 || (button >= 4 && (shortcut || controller_button_style_for_port(port) == 3))))
+        style = 3;
+    bitmap = style >= 3 || button >= 4 ? controller_glyph_bitmap(style, button, uv) : NULL;
+    if (!bitmap && style < 3)
+    {
+        bitmap = hud_hires_button_bitmap(style, button);
+        x = y = 0.0f; art_width = 21.0f; art_height = 26.0f;
+        hud_button_face_bounds(style, button, &x, &y, &art_width, &art_height);
+        /* Legacy helper describes the 168x208 sampled portion of its 256px sheet. */
+        uv->x0 = -x / art_width * (168.0f / 256.0f);
+        uv->y0 = -y / art_height * (208.0f / 256.0f);
+        uv->x1 = (21.0f - x) / art_width * (168.0f / 256.0f);
+        uv->y1 = (26.0f - y) / art_height * (208.0f / 256.0f);
+    }
+    return bitmap;
+}
+
 static boolean menu_button_draw(short button, short port, rectangle2d const *bounds,
     rectangle2d const *clip, pixel32 color, boolean styled, boolean shortcut)
 {
@@ -118,7 +146,7 @@ static boolean menu_button_draw(short button, short port, rectangle2d const *bou
     struct dynamic_screen_vertex vertices[4];
     real_rectangle2d uv;
     rectangle2d key_box;
-    short style, i;
+    short i;
     boolean compact;
     real width, height, fit, x, y, art_width, art_height;
     width = bounds->x1 - bounds->x0; height = bounds->y1 - bounds->y0;
@@ -139,22 +167,7 @@ static boolean menu_button_draw(short button, short port, rectangle2d const *bou
         if (key_box.x0 < 0) return FALSE;
         return menu_button_key_layout(button, &key_box, color, compact) > 0.0f;
     }
-    style = styled ? (short)controller_menu_button_style(port) : 2;
-    /* (the menu groups the Xbox styles together, but modern Xbox always uses LB and RB) */
-    if (style < 3 && (button >= 6 || (button >= 4 && (shortcut || controller_button_style_for_port(port) == 3))))
-        style = 3;
-    bitmap = style >= 3 || button >= 4 ? controller_glyph_bitmap(style, button, &uv) : NULL;
-    if (!bitmap && style < 3)
-    {
-        bitmap = hud_hires_button_bitmap(style, button);
-        x = y = 0.0f; art_width = 21.0f; art_height = 26.0f;
-        hud_button_face_bounds(style, button, &x, &y, &art_width, &art_height);
-        /* Legacy helper describes the 168x208 sampled portion of its 256px sheet. */
-        uv.x0 = -x / art_width * (168.0f / 256.0f);
-        uv.y0 = -y / art_height * (208.0f / 256.0f);
-        uv.x1 = (21.0f - x) / art_width * (168.0f / 256.0f);
-        uv.y1 = (26.0f - y) / art_height * (208.0f / 256.0f);
-    }
+    bitmap = menu_button_bitmap(button, port, styled, shortcut, &uv);
     if (!bitmap) return FALSE;
     art_width = uv.x1 - uv.x0; art_height = uv.y1 - uv.y0;
     fit = MIN(width / art_width, height / art_height);
@@ -242,6 +255,54 @@ short menu_join_controller(short player)
     for (port = 0; port < 4; port++)
         if (port != player && menu_controller_navigation(port)) return port;
     return NONE;
+}
+
+/* the carnage report is drawn over the game, without a menu button bar */
+boolean menu_postgame_prompts(boolean host, short top, real alpha)
+{
+    short port = menu_join_controller(0);
+    boolean navigation = port != NONE;
+    boolean styled = menu_button_glyph_enabled(0, 0);
+    boolean keyboard;
+    real_rectangle2d uv;
+    short button, right = 610;
+    pixel32 fade = (pixel32)(alpha * 255.0f) << 24;
+
+    if (!navigation && !styled)
+        return FALSE;
+    if (!navigation)
+        port = 0;
+    keyboard = !navigation && keyboard_prompt_enabled(port);
+
+    /* (check the host's other button before drawing LEAVE: the map's
+    fallback replaces the whole line) */
+    if (host && !keyboard && !menu_button_bitmap(_gamepad_analog_button_a, port, styled, navigation, &uv))
+        return FALSE;
+
+    /* (keep LEAVE in the same place for hosts and clients) */
+    for (button = _gamepad_analog_button_b; button >= _gamepad_analog_button_a; button--)
+    {
+        wchar_t const *caption = button == _gamepad_analog_button_b ? L"LEAVE" : L"CONTINUE";
+        short width = menu_panel_width(caption, FALSE, 1.0f);
+        rectangle2d label, icon;
+
+        if (!width)
+            return FALSE;
+        label.x1 = right;
+        label.x0 = right - width;
+        label.y0 = top + 5;
+        label.y1 = top + 27;
+        icon = label;
+        icon.x1 = label.x0 - 5;
+        icon.x0 = icon.x1 - (keyboard ? menu_button_glyph_key_width(button) : 18);
+        if (!menu_button_draw(button, port, &icon, NULL, fade | 0xFFFFFF, styled, navigation))
+            return FALSE;
+        menu_panel_text(&label, caption, FALSE, TRUE, 1.0f, fade | 0xD4D4D4);
+        if (!host)
+            break;
+        right = icon.x0 - 19;
+    }
+    return TRUE;
 }
 
 /* The stock mixed text/icon routine measures each run separately. For this
