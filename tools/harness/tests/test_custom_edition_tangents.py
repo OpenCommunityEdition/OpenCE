@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, enum_with, function, inline, read, run, structure  # noqa: E402
 
 
-@pytest.mark.parametrize("case", ["strip", "bad-strip", "material", "collapsed", "bad-index", "zero-normal",
+@pytest.mark.parametrize("case", ["strip", "strip-tail", "bad-strip", "material", "collapsed", "bad-index", "zero-normal",
                                   "nonfinite", "out-of-memory", "valid"])
 def test_custom_edition_tangents(case):
     geometry = read("port/linux/game/custom_edition_geometry.c")
@@ -19,6 +19,8 @@ def test_custom_edition_tangents(case):
         enum_with(read("source/rasterizer/rasterizer_geometry.h"), "_rasterizer_vertex_type_environment_uncompressed"),
         structure(geometry, "environment_vertex_uncompressed"),
         structure(geometry, "custom_edition_model_part"),
+        read("port/linux/game/model_strip.h"),
+        function(geometry, "custom_edition_strip_triangle_count"),
         structure(read("port/linux/game/model_geometry_types.h"), "model_geometry_part"),
         structure(model, "model_vertex_uncompressed"),
         structure(model, "model_vertex_compressed"),

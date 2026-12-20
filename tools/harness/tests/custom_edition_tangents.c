@@ -54,6 +54,24 @@ int main(int argc, char **argv)
 	byte compressed[4 * 32];
 	int i;
 
+	CASE("strip-tail")
+	{
+		struct custom_edition_model_part part = {0};
+		word indices[] = {0, 1, 2, 2, 3, 3, 4, 5};
+
+		part.strip_triangle_count = 6;
+		part.vertex_count = 3;
+		CHECK(custom_edition_strip_triangle_count(&part, indices) == 1, "lost the complete triangle");
+		CHECK(indices[7] == 5 && part.strip_triangle_count == 6, "changed source");
+		indices[7] = 0;
+		CHECK(custom_edition_strip_triangle_count(&part, indices) == NONE, "ignored return to part");
+		indices[7] = 5;
+		indices[3] = 1;
+		CHECK(custom_edition_strip_triangle_count(&part, indices) == NONE, "invented join");
+		part.vertex_count = 6;
+		CHECK(custom_edition_strip_triangle_count(&part, indices) == 6, "shortened valid strip");
+		return 0;
+	}
 	for (i = 0; i < 4; i++)
 	{
 		input[i].normal.k = 1.f;

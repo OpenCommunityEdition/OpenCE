@@ -335,7 +335,10 @@ changed:
   parts are repacked in place), its vertices are compressed from the map's
   model data by the game's own `rasterizer_geometry_compress_vertices`, its
   node indices made the model's when its model's parts have local nodes, and
-  its strip copied unchanged; the game's own `rasterizer_vertex_buffer_new`
+  its strip copied unchanged unless a separate final strip names only
+  missing vertices. As for MCC, a repeated pair on each side of the join
+  and consecutive missing indices starting at the vertex count must
+  identify that tail. The game's own `rasterizer_vertex_buffer_new`
   and `rasterizer_triangle_buffer_new` make its buffers, and the tags become
   `mode` tags. Before any of that, every index a part holds is checked
   against what it names (shaders, nodes, parts, vertices). This build's

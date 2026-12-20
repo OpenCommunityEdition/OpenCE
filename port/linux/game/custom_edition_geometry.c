@@ -35,6 +35,7 @@ Edition vertices (docs/custom_edition_caches.md).
 #include "cache_file_formats.h"
 #include "custom_edition_cache.h"
 #include "custom_edition_errors.h"
+#include "model_strip.h"
 #include "model_geometry_types.h"
 #include "mods.h"
 #include "map_loading.h"
@@ -322,21 +323,42 @@ static boolean reconstruct_tangents(
 	return TRUE;
 }
 
+/* The byte range was checked at load. Only a separate, wholly missing
+   strip may be dropped. Leave its bytes alone, as other parts can share them. */
+static long custom_edition_strip_triangle_count(
+	struct custom_edition_model_part const *part,
+	word const *strip)
+{
+	long length = part->strip_triangle_count + 2;
+	long i;
+
+	for (i = 0; i < length; i++)
+	{
+		if (strip[i] >= part->vertex_count)
+		{
+			if (model_strip_missing_vertices(strip, length, i, part->vertex_count))
+				return i - 3;
+			error(_error_silent, "custom edition: strip index %ld is %u, outside %ld vertices",
+				i, (unsigned)strip[i], part->vertex_count);
+			return NONE;
+		}
+	}
+	return part->strip_triangle_count;
+}
+
 /* Whether this build can draw the part `part` of `model` (`part_count`
-parts in its geometry) from `vertices` and `strip`: every index its fields,
-strip and vertices hold names what exists. Tangents are checked on conversion.
+parts in its geometry) from `vertices`: each node, shader and part index
+names what exists. Tangents are checked on conversion.
 Node indices are checked as the model data holds them, local to the part
 when the model's parts have local nodes. */
 static boolean custom_edition_model_part_verify(
 	struct model const *model,
 	struct custom_edition_model_part const *part,
 	long part_count,
-	struct model_vertex_uncompressed const *vertices,
-	word const *strip)
+	struct model_vertex_uncompressed const *vertices)
 {
 	boolean local_nodes = TEST_FLAG(model->flags, _gbxmodel_parts_have_local_nodes_bit);
 	long node_limit = local_nodes ? part->local_node_count : model->nodes.count;
-	long strip_index;
 	long vertex_index;
 	long node_index;
 
@@ -357,13 +379,6 @@ static boolean custom_edition_model_part_verify(
 			{
 				return FALSE;
 			}
-		}
-	}
-	for (strip_index = 0; strip_index < part->strip_triangle_count + 2; strip_index++)
-	{
-		if (strip[strip_index] >= part->vertex_count)
-		{
-			return FALSE;
 		}
 	}
 	for (vertex_index = 0; vertex_index < part->vertex_count; vertex_index++)
@@ -598,7 +613,8 @@ static boolean custom_edition_model_verify(
 
 		for (part_index = 0; part_index < geometry->parts.count; part_index++)
 		{
-			struct custom_edition_model_part const *part = TAG_BLOCK_GET_ELEMENT(
+			long triangles;
+			struct custom_edition_model_part *part = TAG_BLOCK_GET_ELEMENT(
 				&geometry->parts,
 				part_index,
 				struct custom_edition_model_part);
@@ -609,12 +625,13 @@ static boolean custom_edition_model_verify(
 					name, geometry_index, part_index);
 				return custom_edition_load_refuse("A model is missing its materials. Check for an updated map.");
 			}
-			if (!custom_edition_model_part_verify(
+			triangles = custom_edition_strip_triangle_count(part,
+				(word const *)(model_data + report->model_index_data_offset + part->strip_offset));
+			if (triangles == NONE || !custom_edition_model_part_verify(
 				model,
 				part,
 				geometry->parts.count,
-				(struct model_vertex_uncompressed const *)(model_data + part->vertex_offset),
-				(word const *)(model_data + report->model_index_data_offset + part->strip_offset)))
+				(struct model_vertex_uncompressed const *)(model_data + part->vertex_offset)))
 			{
 				error(
 					_error_silent,
@@ -623,6 +640,12 @@ static boolean custom_edition_model_verify(
 					geometry_index,
 					name);
 				return FALSE;
+			}
+			if (triangles != part->strip_triangle_count)
+			{
+				error(_error_silent, "custom edition: model '%s', geometry %ld, part %ld kept %ld triangles before missing vertices",
+					name, geometry_index, part_index, triangles);
+				part->strip_triangle_count = triangles;
 			}
 			if (!geometry_bytes_add(
 				&totals->geometry_bytes,

@@ -11,6 +11,7 @@
 #include "mcc_runtime.h"
 #include "mcc_loading.h"
 #include "model_geometry_types.h"
+#include "model_strip.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -214,28 +215,12 @@ static int mg_repair_tangents(struct mcc_runtime *r,unsigned char *vertices,uint
     return 1;
 }
 
-/* in ... a b c c d d e f ..., the repeated c and d join two strips
-   without drawing a triangle between them. Keep through the first c. */
-static int mg_missing_strip_vertices(unsigned short const *indices,uint32_t length,
-    uint32_t first,uint32_t next_vertex) {
-    unsigned short const *last;
-    uint32_t i;
-    if (first<4 || length-first<4) return 0;
-    last=indices+first-4;
-    if (last[0]==last[1] || last[0]==last[2] || last[1]==last[2]) return 0;
-    if (last[2]!=last[3] || indices[first]!=indices[first+1]) return 0;
-    /* (a gap or a return to the part makes the boundary uncertain) */
-    for (i=first+1;i<length;i++,next_vertex++)
-        if (indices[i]!=next_vertex || indices[i]==0xFFFFu) return 0;
-    return 1;
-}
-
 static uint32_t mg_model_strip_triangle_count(struct mcc_runtime *r,unsigned short const *indices,
     uint32_t count,uint32_t triangles) {
     uint32_t first,omitted,length=triangles+2;
     for (first=0;first<length;first++) {
         if (indices[first]<count) continue;
-        if (!mg_missing_strip_vertices(indices,length,first,count))
+        if (!model_strip_missing_vertices(indices,length,first,count))
             return mcc_diagnostic_fail(r,"triangle_indices[%lu]=%u exceeds vertex count %lu",
                 (unsigned long)first,indices[first],(unsigned long)count);
         /* (exclude both connector indices. Each strip has two more
