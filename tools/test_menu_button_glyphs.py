@@ -71,6 +71,10 @@ static short menu_panel_width(wchar_t const *text,boolean large,real scale){
  return (short)(wcslen(text)*8);
 }
 static short menu_panel_text(rectangle2d const *r,wchar_t const *text,boolean large,boolean centered,real scale,pixel32 color){
+ if(disconnect && r->x0==192){
+  assert(centered && r->x1==432 && r->y0==310 && r->y1==330 && !wcscmp(text,L"CONTINUE"));
+  return ++prompts;
+ }
  assert(r->x0>244 && r->x1<=610 && (color>>24)==127);
  if(!wcscmp(text,L"LEAVE")){
   assert(!prompts && (keyboard ? !wcscmp(last_text,L"Esc") : observed_slot==1));
@@ -245,13 +249,21 @@ int main(void){
   disconnect=1;
   for(cards=0;cards<=1;cards++){
    keyboard=1;second=0;prompts=0;before=backgrounds;
-   assert(menu_disconnect_prompt(dismiss) && prompts==1 && backgrounds==before+1);restored();
+   assert(menu_error_prompt(dismiss,FALSE) && prompts==1 && backgrounds==before+1);restored();
    if(cards)assert(!wcscmp(legend,L"=CONTINUE"));
    keyboard=0;second=1;prompts=0;before=quads;
-   assert(menu_disconnect_prompt(dismiss) && prompts==1 && observed_port==1 && quads==before+1);
+   assert(menu_error_prompt(dismiss,FALSE) && prompts==1 && observed_port==1 && quads==before+1);
    assert(drawn[0].position.y>=310 && drawn[2].position.y<=330);restored();
-   prompts=0;fail=4;assert(!menu_disconnect_prompt(dismiss) && !prompts);fail=0;
-   enabled=0;assert(!menu_disconnect_prompt(dismiss) && !prompts);enabled=1;
+   prompts=0;fail=4;assert(!menu_error_prompt(dismiss,FALSE) && !prompts);fail=0;
+   enabled=0;assert(!menu_error_prompt(dismiss,FALSE) && !prompts);
+   assert(menu_error_prompt(dismiss,TRUE) && prompts==1);enabled=1;
+   for(s=0;s<=10;s++){
+    style_choice=s;prompts=0;before=quads;
+    assert(menu_error_prompt(dismiss,TRUE) && prompts==1 && observed_port==1 && quads==before+1);
+    restored();
+   }
+   menus="xbox";changes++;prompts=0;assert(!menu_error_prompt(dismiss,TRUE)&&!prompts);
+   menus="pc";changes++;
   }
   disconnect=0;cards=1;
  }
@@ -476,5 +488,52 @@ int main(void){
  assert(!menu_functions_glyph_offset(&a)&&!menu_functions_glyph_offset(&b));
  parent.definition_tag_index=5;assert(menu_functions_glyph_button(&a,NONE)==NONE);
  return 0;
+}
+""")
+
+
+def test_map_error_uses_the_visible_dismiss_target(tmp_path):
+    draw = function((ROOT/"port/linux/game/menu_functions.c").read_text(), "menu_functions_glyph_text")
+    run_c(tmp_path, r"""
+#include <assert.h>
+#include <string.h>
+typedef int boolean;
+typedef struct { short x0,y0,x1,y1; } rectangle2d;
+enum { FALSE, TRUE, BUTTON_A, _error_network_server_shut_down, _error_network_connection_lost };
+struct widget_instance {
+    struct widget_instance *parent, *child, *focused_child;
+    const char *name;
+    int type, widget_is_error_dialog, horizontal_offset;
+    struct { struct { short string_list_index; } text_box; } parameters;
+};
+#define pc_menu_tag(index) FALSE
+#define menu_draw_selected_text(...) ((void)0)
+#define join4_text(...) FALSE
+static int drawn, targets, available, port_message;
+static boolean menu_error_prompt(rectangle2d footer, boolean message) {
+    assert(footer.x0==192 && footer.x1==432 && footer.y0==310 && footer.y1==330);
+    drawn++; port_message=message;
+    return available;
+}
+static void ui_widget_port_button_target(struct widget_instance *widget, rectangle2d *bounds, short button) {
+    assert(button==BUTTON_A && bounds->x0==192 && bounds->x1==432 && bounds->y0==310 && bounds->y1==330);
+    targets++;
+}
+""" + draw + r"""
+int main(void) {
+    struct widget_instance root={0}, dialog={0}, text={0}, dismiss={0};
+    rectangle2d bounds={245,310,445,332};
+    root.widget_is_error_dialog=1;
+    dialog.parent=&root; dialog.child=&text; dialog.name="dialog";
+    dismiss.name="=dismiss"; dismiss.parent=&dialog; dismiss.horizontal_offset=245;
+    text.type=1; text.horizontal_offset=192;
+    assert(!menu_functions_glyph_text(&dismiss,&bounds,NULL) && !drawn);
+    assert(!menu_functions_glyph_text(&dismiss,&bounds,&dialog) && !drawn);
+    assert(!menu_functions_glyph_text(&dismiss,&bounds,&text) && drawn==1 && !targets);
+    available=1;
+    assert(menu_functions_glyph_text(&dismiss,&bounds,&text) && port_message && targets==1);
+    text.parameters.text_box.string_list_index=_error_network_connection_lost;
+    assert(menu_functions_glyph_text(&dismiss,&bounds,NULL) && !port_message && targets==2);
+    return 0;
 }
 """)

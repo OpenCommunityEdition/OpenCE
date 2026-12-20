@@ -8223,7 +8223,8 @@ short menu_functions_glyph_button(struct widget_instance *widget, short native)
 static boolean join4_text(struct widget_instance *widget, rectangle2d const *bounds);
 static void join4_footer(struct widget_instance *widget, rectangle2d const *bounds);
 
-boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d const *bounds)
+boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d const *bounds,
+	struct widget_instance const *message)
 {
 	struct widget_instance *parent = widget->parent;
 
@@ -8237,13 +8238,15 @@ boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d co
 		short code = parent->child->parameters.text_box.string_list_index;
 		rectangle2d footer = *bounds;
 
-		if (code != _error_network_server_shut_down && code != _error_network_connection_lost)
+		/* Port messages borrow a saved-game error code. Only the current
+		   message box identifies one. */
+		if (parent->child != message && code != _error_network_server_shut_down && code != _error_network_connection_lost)
 			return FALSE;
 		/* (only 240 units of the padded panel are visible) */
 		footer.x0 += parent->child->horizontal_offset - widget->horizontal_offset;
 		footer.x1 = footer.x0 + 240;
 		footer.y1 -= 2;
-		if (!menu_disconnect_prompt(footer))
+		if (!menu_error_prompt(footer, parent->child == message))
 			return FALSE;
 		ui_widget_port_button_target(widget, &footer, BUTTON_A);
 		return TRUE;

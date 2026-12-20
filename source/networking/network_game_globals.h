@@ -67,6 +67,8 @@ long network_game_get_random_seed(
 	void);
 void network_game_abort(
 	void);
+void network_game_abort_to_main_menu( /* port: request the menu before input */
+	void);
 void network_game_client_all_local_players_have_quit(
 	void);
 void network_game_client_request_immediate_start(

@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, function, read, run
 
 
-@pytest.mark.parametrize("case", ["switch", "recover", "object"])
+@pytest.mark.parametrize("case", ["switch", "recover", "object", "ce-first", "mcc-first", "ce-recover"])
 def test_activation_at_reconnect(case):
     objects = read("source/objects/objects.c")
     code = "\n".join((function(objects, "object_pvs_clear"),

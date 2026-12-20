@@ -1563,8 +1563,9 @@ static void main_new_map(
 	}
 	else
 	{
-		/* port: an MCC map that fails to load goes back to the menus (mcc_main.c) */
-		if (mcc_main_load_failed(options->map_name))
+		/* port: failed imports return to the menus (mcc_main.c, custom_edition_errors.c) */
+		if (mcc_main_load_failed(options->map_name) ||
+			custom_edition_load_failed(options->map_name, FALSE))
 			return;
 		error(_error_immediate, "game_load() failed.");
 	}
@@ -2025,6 +2026,13 @@ void main_roll_credits(
 	/* port: standalone MCC scenarios finish through their own menu transition. */
 	if (mcc_main_map_completed())
 		return;
+	/* port: a standalone Custom Edition level has no Xbox credits.
+	   Leave the menu's pending texture reads alone. */
+	if (custom_edition_cache_tags_loaded())
+	{
+		main_goto_main_menu();
+		return;
+	}
 	error(_error_silent, "congratulations, you won the game!");
 	main_menu_load();
 	game_end_credits_start();

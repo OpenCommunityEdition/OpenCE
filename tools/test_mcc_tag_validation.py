@@ -37,6 +37,7 @@ typedef float real;
 #define TRUE 1
 #define FALSE 0
 #define NONE (-1)
+#define SHORT_MAX 32767
 #define UNSIGNED_SHORT_MAX 65535
 #define FLAG(n) (1UL << (n))
 #define TEST_FLAG(v,n) (((v) & FLAG(n)) != 0)

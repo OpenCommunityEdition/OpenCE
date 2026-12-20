@@ -66,6 +66,8 @@ enum tag_schema_field_type
 	/* a check the schema cannot say: check is called on the element once
 	every tag has been through the schema, so it may look at other tags */
 	_tag_schema_check,
+	/* CE only, before a block index outside its block is made 0 */
+	_tag_schema_custom_edition_prepare,
 	_tag_schema_terminator,
 	NUMBER_OF_TAG_SCHEMA_FIELD_TYPES
 };
@@ -81,6 +83,8 @@ enum tag_schema_field_flags
 	array of the game's: a Custom Edition map's tools went past it, and the
 	game takes the block as long as it is */
 	_tag_schema_tool_maximum_bit,
+	/* A tool limit older network peers still apply to placements. */
+	_tag_schema_local_placement_bit,
 	NUMBER_OF_TAG_SCHEMA_FIELD_FLAGS
 };
 
@@ -135,6 +139,10 @@ TAG_SCHEMA_END */
 
 /* ... whose maximum is the editing kit's (_tag_schema_tool_maximum_bit) */
 #define TAG_SCHEMA_TOOL_BLOCK(type, field, definition, maximum) 	{ _tag_schema_block, sizeof(struct tag_block), 1, FLAG(_tag_schema_tool_maximum_bit), 		TAG_SCHEMA_OFFSET(type, field, struct tag_block), (maximum), 0, 0, &(definition), NULL, #field }
+
+#define TAG_SCHEMA_LOCAL_PLACEMENTS(type, field, definition, maximum) \
+	{ _tag_schema_block, sizeof(struct tag_block), 1, FLAG(_tag_schema_local_placement_bit), \
+		TAG_SCHEMA_OFFSET(type, field, struct tag_block), (maximum), 0, 0, &(definition), NULL, #field }
 
 #define TAG_SCHEMA_DATA(type, field, maximum) \
 	{ _tag_schema_data, sizeof(struct tag_data), 1, 0, \
@@ -209,6 +217,10 @@ target_level names; flags are _tag_schema_none_bit's or 0 */
 
 #define TAG_SCHEMA_CHECK(check) \
 	{ _tag_schema_check, 0, 1, 0, 0, 0, 0, 0, NULL, (check), #check }
+
+/* first field of a block element, after its own block extents are checked */
+#define TAG_SCHEMA_CUSTOM_EDITION_PREPARE(check) \
+	{ _tag_schema_custom_edition_prepare, 0, 1, 0, 0, 0, 0, 0, NULL, (check), #check }
 
 #define TAG_SCHEMA_END \
 	{ _tag_schema_terminator, 0, 0, 0, 0, 0, 0, 0, NULL, NULL, NULL }
@@ -311,6 +323,7 @@ boolean tag_validate_custom_edition_tags(
 	unsigned long tag_cache_size,
 	struct tag_validate_file_range const *file_ranges,
 	short file_range_count,
+	boolean local,
 	char const *map_name);
 	
 /* A protected map's tags have their groups scrambled in the tag table
@@ -341,6 +354,8 @@ boolean tag_validate_structure_bsp(
 	void *base,
 	long size);
 
+/* the group of the refused Custom Edition tag, or zero before a tag was reached */
+long tag_validate_refused_group(void);
 /* how many corrections the last validation made (none for a retail map) */
 long tag_validate_corrections(
 	void);

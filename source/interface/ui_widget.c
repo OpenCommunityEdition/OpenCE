@@ -5606,8 +5606,9 @@ static wchar_t const *const control_labels[] =
 {
 	L"PAUSE MENU", L"VOTE YES", L"VOTE NO"
 };
-/* port: port/linux/game/menu_functions.c; optional centered PC join legends. */
-boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d const *bounds);
+/* port: port/linux/game/menu_functions.c, including the active port message */
+boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d const *bounds,
+	struct widget_instance const *message);
 /* port: port/linux/game/custom_edition_menu_gamepad.inl */
 boolean pc_menu_gamepad_help_bounds(struct widget_instance *widget, point2d offset,
 	rectangle2d *bounds, boolean *center);
@@ -5879,7 +5880,7 @@ static void widget_instance_render_text_box(
 		*text, font_index, justification, &color, &bounds, &clip))
 		return;
 	/* port: the PC menus draw focused labels and the four-player profile prompts. */
-	if (menu_functions_glyph_text(widget, &bounds))
+	if (menu_functions_glyph_text(widget, &bounds, we_are_at_the_main_menu ? ui_widget_port_error_text_box : NULL))
 		return;
 	if (string_has_icons_to_draw(*text))
 		draw_string_and_hack_in_icons(&bounds, &clip, NULL, 0, *text, FALSE);

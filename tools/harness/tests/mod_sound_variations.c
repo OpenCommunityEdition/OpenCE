@@ -24,23 +24,28 @@ typedef void *byte_swap_data_proc;
 
 /* ---------- the game's, faked */
 
-/* (no map's sounds here: custom_edition_sounds_decode is not called) */
+/* One map sound. Neither an empty range nor a refused rate should
+cause a sample read. */
+static void const *map_samples;
+static long map_bytes;
+
 static void custom_edition_cache_read(long tag_index, long offset, long size, void *buffer)
 {
-	(void)tag_index; (void)offset; (void)size; (void)buffer;
-	CHECK(FALSE, "a map read");
+	(void)tag_index;
+	CHECK(map_samples && !offset && size == map_bytes, "unexpected map read");
+	memcpy(buffer, map_samples, size);
 }
 static void *custom_edition_cache_tag_next(byte *tag_cache, unsigned long loaded_bytes, unsigned long group_tag,
 	unsigned long size, int32_t *tag_index)
 {
-	(void)tag_cache; (void)loaded_bytes; (void)group_tag; (void)size; (void)tag_index;
-	return NULL;
+	(void)loaded_bytes; (void)group_tag; (void)size;
+	return ++*tag_index == 0 ? tag_cache : NULL;
 }
 static void *custom_edition_cache_block_element(byte *tag_cache, unsigned long loaded_bytes, struct tag_block *block,
 	long index, unsigned long size)
 {
-	(void)tag_cache; (void)loaded_bytes; (void)block; (void)index; (void)size;
-	return NULL;
+	(void)tag_cache; (void)loaded_bytes;
+	return index >= 0 && index < block->count ? (byte *)block->address + index * size : NULL;
 }
 static char const *custom_edition_cache_tag_name(byte *tag_cache, unsigned long loaded_bytes, int32_t tag_index)
 {
@@ -264,6 +269,46 @@ static struct sound_permutation *permutation_get(struct mod_sound *sound, short 
 
 int main(int argc, char **argv)
 {
+	if (argc == 2 && !strcmp(argv[1], "map-rate"))
+	{
+		struct sound_definition sound = { 0 };
+		struct sound_pitch_range ranges[2] = { 0 };
+		struct sound_permutation sample = { 0 };
+		short frames[64] = { 0 };
+		struct fake_vorbis stream = { frames, 32, 2, 22050, 0 };
+
+		sound.sample_rate = NONE;
+		sound.compression = SOUND_COMPRESSION_XBOX_ADPCM;
+		sound.pitch_ranges.count = 2;
+		sound.pitch_ranges.address = ranges;
+		CHECK(custom_edition_sounds_decode((byte *)&sound, sizeof(sound), 1, 0, 0, NULL), "empty ranges refused");
+		CHECK(sound.sample_rate == RATE_22 && !ranges[0].permutations.count, "empty sound needs a valid header");
+		ranges[1].permutations.count = 1;
+		ranges[1].permutations.address = &sample;
+		sample.compression = SOUND_COMPRESSION_XBOX_ADPCM;
+		sample.samples.size = 72;
+		sound.encoding = STEREO;
+		sound.sample_rate = NONE;
+		CHECK(custom_edition_sounds_decode((byte *)&sound, sizeof(sound), 1, 0, 0, NULL), "map refused");
+		CHECK(!sound.pitch_ranges.count, "raw samples played at a guessed rate");
+		sound.pitch_ranges.count = 2;
+		sound.sample_rate = RATE_44 << 8;
+		CHECK(custom_edition_sounds_decode((byte *)&sound, sizeof(sound), 1, 0, 0, NULL), "swapped rate refused");
+		CHECK(sound.sample_rate == RATE_44 && sound.pitch_ranges.count == 2, "swapped rate lost");
+		sound.sample_rate = RATE_44;
+		CHECK(custom_edition_sounds_decode((byte *)&sound, sizeof(sound), 1, 0, 0, NULL), "known rate refused");
+		CHECK(sound.sample_rate == RATE_44 && sample.samples.size == 72, "known rate or samples changed");
+		sound.sample_rate = NONE;
+		sample.compression = SOUND_COMPRESSION_OGG_VORBIS;
+		map_samples = &stream;
+		sample.samples.size = map_bytes = sizeof(stream);
+		CHECK(custom_edition_sounds_decode((byte *)&sound, sizeof(sound), 1, 0, 1024, NULL), "Vorbis refused");
+		CHECK(sound.sample_rate == RATE_44 && sound.pitch_ranges.count == 2 &&
+			sample.compression == SOUND_COMPRESSION_XBOX_ADPCM && sample.samples.size == 72,
+			"stereo Vorbis lost its stream rate");
+		custom_edition_sounds_dispose();
+		return 0;
+	}
 	{
 		/* a mod's sound of 40 short permutations, not linked (OpenH1 issue 1170): kept, all 40 picked from, and
 		each played once before any repeats, round after round (sound_definitions.c's played bits past 32) */

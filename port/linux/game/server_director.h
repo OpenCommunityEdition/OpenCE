@@ -60,6 +60,8 @@ enum
 
 /* ---------- the director (server_director.c) */
 
+void server_director_map_refused(char const *name, char const *reason);
+
 /* each frame, from the main loop (main.c), beside network_test_update */
 void server_update(boolean main_menu_loaded, real seconds);
 /* (network_server_manager.c) whether the lobby may count down: its entry

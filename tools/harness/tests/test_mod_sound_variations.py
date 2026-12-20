@@ -9,7 +9,7 @@ from harness import (CHECK_FAILED, build, constant, enum_with, function, mutated
                      run, structure)
 from harness.audio import permutation_picker  # noqa: E402
 
-CASES = ["forty-variations", "thirty-two", "maximum", "replaced-ranges"]
+CASES = ["forty-variations", "thirty-two", "maximum", "replaced-ranges", "map-rate"]
 NEGATIVE_CONTROLS = {
     # the old refusal (OpenH1 issue 1170): a mod's sound picking from more than 32 permutations left out
     "refuse-past-32": (("\t\t\t\trange->actual_permutation_count < 1 ||\n",

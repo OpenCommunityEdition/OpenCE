@@ -303,8 +303,8 @@ boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wchar_t c
     return TRUE;
 }
 
-/* the system link alert accepts the menu's confirm button as well as Start */
-boolean menu_disconnect_prompt(rectangle2d bounds)
+/* The alert accepts the menu's confirm button as well as Start. */
+static boolean menu_continue_prompt(rectangle2d bounds)
 {
     short port = menu_join_controller(0);
     short button = _gamepad_analog_button_a;
@@ -334,6 +334,20 @@ boolean menu_disconnect_prompt(rectangle2d bounds)
     bounds.x0 = icon.x1 + 5;
     bounds.x1 = bounds.x0 + text;
     menu_panel_text(&bounds, L"CONTINUE", FALSE, TRUE, 1.0f, fade | 0xD4D4D4);
+    return TRUE;
+}
+
+boolean menu_error_prompt(rectangle2d bounds, boolean port_message)
+{
+    real_argb_color color;
+
+    if (menu_continue_prompt(bounds))
+        return TRUE;
+    /* Keep Continue clickable with glyphs off or the button art missing. */
+    if (!port_message || strcmp(config_string("display.menus"), "pc"))
+        return FALSE;
+    draw_string_get_color(&color);
+    menu_panel_text(&bounds, L"CONTINUE", FALSE, TRUE, 1.0f, ((pixel32)(color.alpha * 255.0f) << 24) | 0xD4D4D4);
     return TRUE;
 }
 

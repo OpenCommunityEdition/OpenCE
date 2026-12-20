@@ -341,6 +341,7 @@ static unsigned long collision_bsp_visited[
 
 /* ---------- prototypes */
 
+static boolean custom_edition_collision_prepare(struct tag_validation *validation, void *base);
 static boolean collision_model_bsp_check(struct tag_validation *validation, void *base);
 static boolean structure_collision_bsp_check(struct tag_validation *validation, void *base);
 static boolean structure_detail_object_data_check(struct tag_validation *validation, void *base);
@@ -448,6 +449,7 @@ static struct tag_schema_definition const collision_vertex_schema =
 
 static struct tag_schema_field const collision_model_bsp_fields[] =
 {
+	TAG_SCHEMA_CUSTOM_EDITION_PREPARE(custom_edition_collision_prepare),
 	COLLISION_BSP_FIELDS(collision_model_surface_schema, collision_model_bsp_check)
 };
 
@@ -1168,6 +1170,8 @@ static void collision_leaves_check(
 
 	return;
 }
+
+#include "custom_edition_collision.inl"
 
 /* each surface's plane, and its edges: a ring from its first edge back to
 it in at most MAXIMUM_EDGES_PER_COLLISION_SURFACE (collision_surface_polygon's

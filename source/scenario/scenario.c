@@ -167,6 +167,8 @@ symbols in this file:
 #include "ai/ai.h"
 #include "bink/bink_playback.h"
 #include "cache/cache_files.h"
+#include "custom_edition_errors.h" /* port: port/linux/game/custom_edition_errors.c */
+#include "custom_edition_cache.h" /* port: port/linux/game/custom_edition_cache.c */
 #include "mcc_cache.h" /* port: port/linux/game/mcc_cache.h */
 #include "cseries/errors.h"
 #include "effects/contrails.h"
@@ -1282,11 +1284,14 @@ boolean scenario_switch_structure_bsp(
 		checked. (A map's first bsp refused refuses the map: scenario_load) */
 		if (!loaded)
 		{
-			/* port: an MCC map's first bsp that is refused goes back to
-			scenario_load, and the menus, without the error's modal loop */
-			if (mcc_cache_tags_loaded() && old_structure_bsp_index == NONE)
+			/* port: return a failed first bsp to the loader before the
+			error's modal loop, while the tags can still be unloaded */
+			if (old_structure_bsp_index == NONE && (mcc_cache_tags_loaded() || custom_edition_cache_tags_loaded()))
 			{
-				error(_error_silent, "mcc: failed to load initial structure bsp #%d", structure_bsp_index);
+				error(_error_silent, "%s: failed to load initial structure bsp #%d",
+					mcc_cache_tags_loaded() ? "mcc" : "custom edition", structure_bsp_index);
+				if (custom_edition_cache_tags_loaded())
+					custom_edition_cache_error(_cache_file_status_bad_structure_bsp_geometry, _resource_map_none);
 				global_structure_bsp = NULL;
 				global_collision_bsp = NULL;
 				global_bsp3d = NULL;
@@ -1398,18 +1403,33 @@ boolean scenario_load(
 		global_scenario = scenario_definition_get(global_scenario_index);
 		if (global_scenario->structure_bsp_references.count > 0)
 		{
-			global_game_globals = game_globals_definition_get(
-				tag_loaded(GAME_GLOBALS_TAG, "globals\\globals"));
-			if (scenario_switch_structure_bsp(0))
-				result = TRUE;
+			/* port: a protected map can omit a required tag's name or data.
+			   Check the lookup before tag_get asserts on it. */
+			extern boolean tag_index_is_group(long tag_index, long group_tag);
+			long globals_index = tag_loaded(GAME_GLOBALS_TAG, "globals\\globals");
+
+			if (custom_edition_cache_tags_loaded() && !tag_index_is_group(globals_index, GAME_GLOBALS_TAG))
+				custom_edition_load_refuse("Required game settings are missing. Check for an updated map.");
+			else
+			{
+				global_game_globals = game_globals_definition_get(globals_index);
+				if (scenario_switch_structure_bsp(0))
+					result = TRUE;
+			}
 		}
 		else
 		{
+			/* port: keep the reason after the tags are gone */
+			if (custom_edition_cache_tags_loaded())
+				custom_edition_load_refuse("The scenario has no level geometry. See debug.txt.");
 			error(_error_delayed, "scenario doesn't have a structure bsp");
 		}
 	}
 	else
 	{
+		/* port: the Custom Edition loader already reported the refusal */
+		if (custom_edition_level_name(name))
+			return FALSE;
 		missing_tag = "";
 		error(_error_delayed, "need to get the following tags:");
 
@@ -1431,9 +1451,8 @@ missing_tag_loop:
 			goto missing_tag_loop;
 	}
 
-	/* port: an MCC map whose first bsp was refused is never loaded: its tags
-	are let go here, for the menus or the next map */
-	if (!result && mcc_cache_tags_loaded())
+	/* port: an import with no first bsp never reaches game_unload */
+	if (!result && (mcc_cache_tags_loaded() || custom_edition_cache_tags_loaded()))
 		scenario_unload();
 
 	return result;

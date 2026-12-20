@@ -134,11 +134,15 @@ Edition caches (environment vertices of 56 bytes, then lightmap vertices of
 20), and it has lightmap vertices exactly when its lightmap has a bitmap
 (every map examined). */
 #define STRUCTURE_BSP_BYTES 0x288
+#define STRUCTURE_BSP_SURFACES_OFFSET 0xF8
+#define STRUCTURE_BSP_SURFACE_BYTES 6
 #define STRUCTURE_BSP_LIGHTMAPS_OFFSET 0x104
 #define STRUCTURE_BSP_LIGHTMAP_BYTES 0x20
 #define STRUCTURE_BSP_LIGHTMAP_BITMAP_INDEX_OFFSET 0x00
 #define STRUCTURE_BSP_LIGHTMAP_MATERIALS_OFFSET 0x14
 #define STRUCTURE_BSP_MATERIAL_BYTES 0x100
+#define STRUCTURE_BSP_MATERIAL_FIRST_SURFACE_OFFSET 0x14
+#define STRUCTURE_BSP_MATERIAL_SURFACE_COUNT_OFFSET 0x18
 #define STRUCTURE_BSP_MATERIAL_VERTEX_TYPE_OFFSET 0xB0
 #define STRUCTURE_BSP_MATERIAL_VERTEX_COUNT_OFFSET 0xB4
 #define STRUCTURE_BSP_MATERIAL_LIGHTMAP_VERTEX_COUNT_OFFSET 0xC8
@@ -167,6 +171,7 @@ MAXIMUM_VERTICES_PER_STRUCTURE_MATERIAL, structures.h): the validator cuts
 a count past it, which would move where the lightmap vertices that follow
 are read from. The most of the maps examined is 9956 */
 #define MAXIMUM_VERTICES_PER_STRUCTURE_MATERIAL 64000
+#define MAXIMUM_SURFACES_PER_STRUCTURE_MATERIAL 20000
 
 /* gbxmodel (OpenSauce model_definitions.hpp: gbxmodel_definition 0xE8, its
 markers 0x40 and their instances 0x20, nodes 0x9C, regions 0x4C,
@@ -234,6 +239,9 @@ MAXIMUM_NODES_PER_ANIMATION), so a graph or animation of more is refused. */
 /* a node's next sibling, first child and parent (shorts), in models and
 animation graphs alike */
 #define NODE_LINKS_OFFSET 0x20
+/* _object_definition in object_definitions.h */
+#define OBJECT_MODEL_OFFSET 0x28
+#define OBJECT_ANIMATION_GRAPH_OFFSET 0x38
 #define MAXIMUM_REPAIRED_NODES 64
 #define ANIMATION_GRAPH_OBJECT_OVERLAY_BYTES 0x14
 #define ANIMATION_GRAPH_OBJECT_OVERLAY_ANIMATION_INDEX_OFFSET 0x00
@@ -470,11 +478,6 @@ struct load_state
 	uint32_t tag_data_bytes;
 	uint32_t instances_end;
 	uint32_t file_length;
-	/* the model data in the file: vertices, then from `index_data_offset`
-	the strips */
-	uint32_t model_data_offset;
-	uint32_t model_index_data_offset;
-	uint32_t model_data_size;
 	int32_t tag_index;
 };
 
@@ -1201,6 +1204,7 @@ static enum cache_file_status bitmap_data_check(
 
 		if (!bitmaps)
 		{
+			state->report->problem_resource = _resource_map_bitmaps;
 			return load_fail(state, _cache_file_status_missing_resource_map, element_offset);
 		}
 		limit = bitmaps->source->size;
@@ -1237,6 +1241,7 @@ static enum cache_file_status sound_permutation_check(
 
 		if (!sounds)
 		{
+			state->report->problem_resource = _resource_map_sounds;
 			return load_fail(state, _cache_file_status_missing_resource_map, element_offset);
 		}
 		limit = sounds->source->size;
@@ -1259,16 +1264,15 @@ within the index and vertex parts of the model data, aligned for reading as
 16-bit indices and floats, and few enough vertices for 16-bit indices. What
 the strip and the vertices hold is checked when they are converted
 (custom_edition_cache.h). */
-static enum cache_file_status gbxmodel_part_check(
-	struct load_state *state,
-	uint32_t element_offset)
+int custom_edition_model_part_valid(
+	uint8_t const *part,
+	struct custom_edition_load_report const *report)
 {
-	uint8_t const *part = state->tag_cache + element_offset;
 	int32_t strip_triangle_count = read_s32(part + GBXMODEL_PART_STRIP_TRIANGLE_COUNT_OFFSET);
 	uint32_t strip_offset = read_u32(part + GBXMODEL_PART_STRIP_OFFSET_OFFSET);
 	int32_t vertex_count = read_s32(part + GBXMODEL_PART_VERTEX_COUNT_OFFSET);
 	uint32_t vertex_offset = read_u32(part + GBXMODEL_PART_VERTEX_OFFSET_OFFSET);
-	uint32_t index_data_bytes = state->model_data_size - state->model_index_data_offset;
+	uint32_t index_data_bytes = report->model_data_bytes - report->model_index_data_offset;
 
 	if (read_s16(part + GBXMODEL_PART_TRIANGLE_BUFFER_TYPE_OFFSET) != TRIANGLE_BUFFER_TYPE_PRECOMPILED_STRIP ||
 		read_s16(part + GBXMODEL_PART_VERTEX_BUFFER_TYPE_OFFSET) != VERTEX_TYPE_MODEL_UNCOMPRESSED ||
@@ -1276,15 +1280,23 @@ static enum cache_file_status gbxmodel_part_check(
 		strip_triangle_count < 1 ||
 		(uint32_t)strip_triangle_count + 2 > index_data_bytes / STRIP_INDEX_BYTES ||
 		!range_fits(strip_offset, ((uint32_t)strip_triangle_count + 2) * STRIP_INDEX_BYTES, index_data_bytes) ||
-		((state->model_index_data_offset + strip_offset) & (STRIP_INDEX_BYTES - 1)) ||
+		((report->model_index_data_offset + strip_offset) & (STRIP_INDEX_BYTES - 1)) ||
 		vertex_count < 1 ||
 		vertex_count > MAXIMUM_VERTICES_PER_BUFFER ||
-		!range_fits(vertex_offset, (uint32_t)vertex_count * GBXMODEL_VERTEX_BYTES, state->model_index_data_offset) ||
+		!range_fits(vertex_offset, (uint32_t)vertex_count * GBXMODEL_VERTEX_BYTES, report->model_index_data_offset) ||
 		(vertex_offset & 3))
 	{
-		return load_fail(state, _cache_file_status_bad_model_part, element_offset);
+		return 0;
 	}
+	return 1;
+}
 
+static enum cache_file_status gbxmodel_part_check(
+	struct load_state *state,
+	uint32_t element_offset)
+{
+	if (!custom_edition_model_part_valid(state->tag_cache + element_offset, state->report))
+		return load_fail(state, _cache_file_status_bad_model_part, element_offset);
 	return _cache_file_status_ok;
 }
 
@@ -1476,11 +1488,21 @@ static enum cache_file_status tag_cache_allocate(
 	return _cache_file_status_ok;
 }
 
+/* Resource directory keys use Windows separators. Compare their full
+bytes without a locale-dependent case conversion on non-ASCII names. */
+static unsigned char resource_key_character(unsigned char c)
+{
+	if (c == '/')
+		return '\\';
+	return c >= 'A' && c <= 'Z' ? (unsigned char)(c + 'a' - 'A') : c;
+}
+
 static struct resource_map_item const *resource_map_find(
 	struct resource_map const *map,
 	char const *name)
 {
 	int32_t item_index;
+	struct resource_map_item const *match = NULL;
 
 	for (item_index = 0; item_index < map->item_count; item_index++)
 	{
@@ -1489,8 +1511,22 @@ static struct resource_map_item const *resource_map_find(
 			return &map->items[item_index];
 		}
 	}
+	/* (an exact match takes precedence over every spelling variant) */
+	for (item_index = 0; name[0] && item_index < map->item_count; item_index++)
+	{
+		char const *key = map->items[item_index].name;
+		int i = 0;
 
-	return NULL;
+		while (name[i] && resource_key_character(name[i]) == resource_key_character(key[i]))
+			i++;
+		if (!name[i] && !key[i])
+		{
+			if (match)
+				return NULL;
+			match = &map->items[item_index];
+		}
+	}
+	return match;
 }
 
 /* Bitmaps, fonts, unicode string lists and HUD message text held by a
@@ -1513,9 +1549,11 @@ static enum cache_file_status resource_tag_load(
 
 	if (!map)
 	{
+		state->report->problem_resource = type;
 		return load_fail(state, _cache_file_status_missing_resource_map, item_index);
 	}
-	if (item_index >= (uint32_t)map->item_count || strcmp(map->items[item_index].name, name))
+	if (item_index >= (uint32_t)map->item_count ||
+		(strcmp(map->items[item_index].name, name) && resource_map_find(map, name) != &map->items[item_index]))
 	{
 		return load_fail(state, _cache_file_status_missing_resource_item, item_index);
 	}
@@ -1594,6 +1632,7 @@ static enum cache_file_status resource_sound_load(
 
 	if (!map)
 	{
+		state->report->problem_resource = _resource_map_sounds;
 		return load_fail(state, _cache_file_status_missing_resource_map, header_address);
 	}
 	/* (in the map's own tag data, after its tag instances: the header is
@@ -1760,6 +1799,67 @@ static int unit_vectors_valid(
 	return 1;
 }
 
+/* The lightmap compressor rounds both texture coordinates to integers. */
+static int structure_lightmap_vertices_valid(
+	uint8_t const *vertex,
+	int32_t count)
+{
+	int32_t i;
+
+	for (i = 0; i < count; i++, vertex += STRUCTURE_BSP_LIGHTMAP_VERTEX_BYTES)
+	{
+		if (!unit_vectors_valid(vertex, 1, 0, STRUCTURE_BSP_LIGHTMAP_VERTEX_VECTORS_OFFSET,
+				STRUCTURE_BSP_LIGHTMAP_VERTEX_VECTOR_COUNT) ||
+			!__builtin_isfinite(read_f32(vertex + 12)) || !__builtin_isfinite(read_f32(vertex + 16)))
+			return 0;
+	}
+	return 1;
+}
+
+/* Only tangents and binormals can be derived from the remaining geometry.
+Check the original indices here, before the schema can replace a bad one
+with zero. The vertices are reconstructed on the copy used for drawing. */
+static int structure_tangents_recoverable(
+	uint8_t const *bsp,
+	uint32_t size,
+	uint32_t address,
+	uint8_t const *structure,
+	uint8_t const *material,
+	uint8_t const *vertices,
+	int32_t vertex_count)
+{
+	int32_t first = read_s32(material + STRUCTURE_BSP_MATERIAL_FIRST_SURFACE_OFFSET);
+	int32_t count = read_s32(material + STRUCTURE_BSP_MATERIAL_SURFACE_COUNT_OFFSET);
+	int32_t surface_count;
+	uint32_t offset;
+	int32_t index;
+
+	if (!loaded_block_get(structure + STRUCTURE_BSP_SURFACES_OFFSET, address, size,
+			STRUCTURE_BSP_SURFACE_BYTES, &surface_count, &offset) ||
+		first < 0 || count <= 0 || count > MAXIMUM_SURFACES_PER_STRUCTURE_MATERIAL || first > surface_count - count)
+		return 0;
+	offset += (uint32_t)first * STRUCTURE_BSP_SURFACE_BYTES;
+	for (index = 0; index < count * 3; index++)
+	{
+		if (read_u16(bsp + offset + (uint32_t)index * 2) >= vertex_count)
+			return 0;
+	}
+	for (index = 0; index < vertex_count; index++)
+	{
+		uint8_t const *vertex = vertices + (uint32_t)index * STRUCTURE_BSP_ENVIRONMENT_VERTEX_BYTES;
+		float x = read_f32(vertex + 12);
+		float y = read_f32(vertex + 16);
+		float z = read_f32(vertex + 20);
+
+		if (!__builtin_isfinite(read_f32(vertex)) || !__builtin_isfinite(read_f32(vertex + 4)) ||
+			!__builtin_isfinite(read_f32(vertex + 8)) || !__builtin_isfinite(read_f32(vertex + 48)) ||
+			!__builtin_isfinite(read_f32(vertex + 52)) || !unit_vectors_valid(vertex, 1, 0, 12, 1) ||
+			(!unit_vectors_valid(vertex, 1, 0, 24, 2) && x*x + y*y + z*z <= 0.000001f))
+			return 0;
+	}
+	return 1;
+}
+
 /* The lightmaps of a structure BSP (`size` bytes read from the file into
 `bsp`, which load at `address`) and their materials, whose vertices are
 converted for this build when the BSP is loaded (custom_edition_cache.h):
@@ -1830,18 +1930,17 @@ static enum cache_file_status structure_bsp_geometry_verify(
 				return load_fail(state, _cache_file_status_bad_structure_bsp_geometry, address + material_offset);
 			}
 			if (vertices_size &&
-				(!unit_vectors_valid(
+				((!unit_vectors_valid(
 					bsp + (vertices_address - address),
 					vertex_count,
 					STRUCTURE_BSP_ENVIRONMENT_VERTEX_BYTES,
 					STRUCTURE_BSP_ENVIRONMENT_VERTEX_VECTORS_OFFSET,
-					STRUCTURE_BSP_ENVIRONMENT_VERTEX_VECTOR_COUNT) ||
-				!unit_vectors_valid(
+					STRUCTURE_BSP_ENVIRONMENT_VERTEX_VECTOR_COUNT) &&
+				!structure_tangents_recoverable(bsp, size, address, bsp + structure_offset, material,
+					bsp + (vertices_address - address), vertex_count)) ||
+				!structure_lightmap_vertices_valid(
 					bsp + (vertices_address - address) + (uint32_t)vertex_count * STRUCTURE_BSP_ENVIRONMENT_VERTEX_BYTES,
-					lightmap_vertex_count,
-					STRUCTURE_BSP_LIGHTMAP_VERTEX_BYTES,
-					STRUCTURE_BSP_LIGHTMAP_VERTEX_VECTORS_OFFSET,
-					STRUCTURE_BSP_LIGHTMAP_VERTEX_VECTOR_COUNT)))
+					lightmap_vertex_count)))
 			{
 				return load_fail(state, _cache_file_status_bad_structure_bsp_geometry, vertices_address);
 			}
@@ -2323,18 +2422,15 @@ enum cache_file_status custom_edition_cache_load(
 
 	/* the model vertex and index data (in the file; the index data offset
 	counts from the vertex data) */
-	state.model_data_offset = read_u32(tag_index + TAG_INDEX_VERTEX_DATA_OFFSET_OFFSET);
-	state.model_index_data_offset = read_u32(tag_index + TAG_INDEX_INDEX_DATA_OFFSET_OFFSET);
-	state.model_data_size = read_u32(tag_index + TAG_INDEX_MODEL_DATA_SIZE_OFFSET);
-	if (state.model_data_offset < CACHE_FILE_HEADER_BYTES ||
-		!range_fits(state.model_data_offset, state.model_data_size, identity->file_length) ||
-		state.model_index_data_offset > state.model_data_size)
+	report->model_data_offset = read_u32(tag_index + TAG_INDEX_VERTEX_DATA_OFFSET_OFFSET);
+	report->model_index_data_offset = read_u32(tag_index + TAG_INDEX_INDEX_DATA_OFFSET_OFFSET);
+	report->model_data_bytes = read_u32(tag_index + TAG_INDEX_MODEL_DATA_SIZE_OFFSET);
+	if (report->model_data_offset < CACHE_FILE_HEADER_BYTES ||
+		!range_fits(report->model_data_offset, report->model_data_bytes, identity->file_length) ||
+		report->model_index_data_offset > report->model_data_bytes)
 	{
-		return load_fail(&state, _cache_file_status_bad_model_data_range, state.model_data_offset);
+		return load_fail(&state, _cache_file_status_bad_model_data_range, report->model_data_offset);
 	}
-	report->model_data_offset = state.model_data_offset;
-	report->model_index_data_offset = state.model_index_data_offset;
-	report->model_data_bytes = state.model_data_size;
 
 	/* every tag instance, and the tags held by resource maps */
 	for (tag_index_value = 0; tag_index_value < tag_count; tag_index_value++)
@@ -2425,10 +2521,10 @@ enum cache_file_status custom_edition_cache_load(
 
 	/* the header checksum covers the structure BSPs, the model data and the
 	tag data as the map holds it, before anything below changes it */
-	status = crc32_update_from_file(map, &checksum, state.model_data_offset, state.model_data_size);
+	status = crc32_update_from_file(map, &checksum, report->model_data_offset, report->model_data_bytes);
 	if (status != _cache_file_status_ok)
 	{
-		return load_fail(&state, status, state.model_data_offset);
+		return load_fail(&state, status, report->model_data_offset);
 	}
 	checksum = crc32_update(checksum, tag_cache, identity->tag_data_size);
 	report->computed_checksum = checksum;
@@ -3076,6 +3172,154 @@ static void animation_graph_overlays_repair(
 	}
 
 	return;
+}
+
+/* An object's model and graph may order siblings differently. Only a
+missing link in a strict subset of the model tree can be filled in. */
+static int animation_graph_restore(
+	struct load_state const *state,
+	uint8_t *graph,
+	uint8_t const *model,
+	uint32_t first_data_offset)
+{
+	int32_t count, model_count;
+	uint32_t offset, model_offset;
+	uint8_t const *source;
+	uint8_t *target;
+	int16_t queue[MAXIMUM_REPAIRED_NODES];
+	uint8_t seen[MAXIMUM_REPAIRED_NODES] = { 0 };
+	int32_t i, end = 1;
+	int parents_omitted = 1;
+	int missing = 0;
+
+	if (!loaded_block_get(graph + ANIMATION_GRAPH_NODES_OFFSET, CUSTOM_EDITION_TAG_CACHE_ADDRESS,
+			state->used_bytes, ANIMATION_GRAPH_NODE_BYTES, &count, &offset) ||
+		count < 2 || count > MAXIMUM_REPAIRED_NODES ||
+		!loaded_block_get(model + GBXMODEL_NODES_OFFSET, CUSTOM_EDITION_TAG_CACHE_ADDRESS,
+			state->used_bytes, GBXMODEL_NODE_BYTES, &model_count, &model_offset) ||
+		model_count != count || offset < first_data_offset || model_offset < first_data_offset ||
+		(offset < model_offset + count * GBXMODEL_NODE_BYTES && model_offset < offset + count * ANIMATION_GRAPH_NODE_BYTES))
+		return 0;
+	source = state->tag_cache + model_offset;
+	target = state->tag_cache + offset;
+	if (read_s16(source + NODE_LINKS_OFFSET) != NO_BLOCK_INDEX ||
+		read_s16(source + NODE_LINKS_OFFSET + 4) != NO_BLOCK_INDEX)
+		return 0;
+	queue[0] = 0;
+	seen[0] = 1;
+	for (i = 0; i < end; i++)
+	{
+		int16_t parent = queue[i];
+		int16_t child = read_s16(source + parent * GBXMODEL_NODE_BYTES + NODE_LINKS_OFFSET + 2);
+
+		while (child != NO_BLOCK_INDEX)
+		{
+			uint8_t const *links;
+
+			if (child < 0 || child >= count || seen[child])
+				return 0;
+			links = source + child * GBXMODEL_NODE_BYTES + NODE_LINKS_OFFSET;
+			if (read_s16(links + 4) != parent)
+				return 0;
+			seen[child] = 1;
+			queue[end++] = child;
+			child = read_s16(links);
+		}
+		if (read_s16(target + parent * ANIMATION_GRAPH_NODE_BYTES + NODE_LINKS_OFFSET + 4))
+			parents_omitted = 0;
+	}
+	if (end != count)
+		return 0;
+	for (i = 0; i < count; i++)
+	{
+		uint8_t const *node = source + i * GBXMODEL_NODE_BYTES;
+		uint8_t const *animation = target + i * ANIMATION_GRAPH_NODE_BYTES;
+		int j;
+
+		if (!node[0] || !memchr(node, 0, NODE_LINKS_OFFSET) ||
+			strncmp((char const *)node, (char const *)animation, NODE_LINKS_OFFSET))
+			return 0;
+		for (j = 0; j < 3; j++)
+		{
+			int16_t link = read_s16(animation + NODE_LINKS_OFFSET + j * 2);
+			int16_t expected = read_s16(node + NODE_LINKS_OFFSET + j * 2);
+
+			if (link == expected || (j == 2 && (!i || parents_omitted)))
+				continue;
+			if (link != NO_BLOCK_INDEX)
+				return 0;
+			if (j < 2)
+				missing = 1;
+		}
+	}
+	if (!missing)
+		return 0;
+	for (i = 0; i < count; i++)
+	{
+		/* (animation graphs keep 0 for the root's unused parent) */
+		memcpy(target + i * ANIMATION_GRAPH_NODE_BYTES + NODE_LINKS_OFFSET,
+			source + i * GBXMODEL_NODE_BYTES + NODE_LINKS_OFFSET, i ? 6 : 4);
+	}
+	return 1;
+}
+
+/* Check associations before the ordinary walk cuts cycles or repairs
+parents. A graph used by different models has no unique source. */
+static enum cache_file_status animation_graphs_restore(
+	struct load_state const *state,
+	uint8_t const *instances,
+	int32_t tag_count,
+	struct custom_edition_conversion_report *report)
+{
+	uint32_t *models = calloc((size_t)tag_count, sizeof(*models));
+	uint32_t first_data_offset = (uint32_t)(instances - state->tag_cache) + tag_count * TAG_INSTANCE_BYTES;
+	int32_t i;
+
+	if (!models)
+		return _cache_file_status_out_of_memory;
+	for (i = 0; i < tag_count; i++)
+	{
+		uint8_t const *instance = instances + i * TAG_INSTANCE_BYTES;
+		uint32_t offset, graph, model, index;
+		uint8_t const *object;
+
+		switch (read_u32(instance + TAG_INSTANCE_GROUP_OFFSET))
+		{
+		case 'obje': case 'unit': case 'bipd': case 'vehi': case 'item': case 'weap':
+		case 'eqip': case 'garb': case 'proj': case 'scen': case 'ssce': case 'plac':
+		case 'devi': case 'mach': case 'ctrl': case 'lifi':
+			break;
+		default:
+			continue;
+		}
+		if (!tag_cache_offset(state, read_u32(instance + TAG_INSTANCE_ADDRESS_OFFSET),
+			OBJECT_ANIMATION_GRAPH_OFFSET + TAG_REFERENCE_BYTES, &offset))
+			continue;
+		object = state->tag_cache + offset;
+		graph = read_u32(object + OBJECT_ANIMATION_GRAPH_OFFSET + TAG_REFERENCE_INDEX_OFFSET);
+		if (graph == (uint32_t)NO_TAG_INDEX || !custom_edition_cache_tag_get(state->tag_cache,
+				state->used_bytes, graph, ANIMATION_GRAPH_GROUP_TAG, ANIMATION_GRAPH_BYTES))
+			continue;
+		model = read_u32(object + OBJECT_MODEL_OFFSET + TAG_REFERENCE_INDEX_OFFSET);
+		index = graph & ABSOLUTE_INDEX_MASK;
+		models[index] = model && (!models[index] || models[index] == model) ? model : (uint32_t)NO_TAG_INDEX;
+	}
+	for (i = 0; i < tag_count; i++)
+	{
+		uint8_t const *instance = instances + i * TAG_INSTANCE_BYTES;
+		uint8_t const *model;
+		uint32_t offset;
+
+		if (!models[i] || models[i] == (uint32_t)NO_TAG_INDEX)
+			continue;
+		model = custom_edition_cache_tag_get(state->tag_cache, state->used_bytes, models[i],
+			GBXMODEL_GROUP_TAG, GBXMODEL_BYTES);
+		if (model && tag_cache_offset(state, read_u32(instance + TAG_INSTANCE_ADDRESS_OFFSET), ANIMATION_GRAPH_BYTES, &offset) &&
+			animation_graph_restore(state, state->tag_cache + offset, model, first_data_offset))
+			report->animation_graphs_restored++;
+	}
+	free(models);
+	return _cache_file_status_ok;
 }
 
 /* Repairs a model's or animation graph's node tree (the nodes block at
@@ -3777,12 +4021,14 @@ enum cache_file_status custom_edition_cache_convert(
 	uint8_t *tag_cache,
 	uint32_t loaded_bytes,
 	char const *map_name,
+	int restore_animation_graphs,
 	struct custom_edition_conversion_report *report,
 	void (*progress)(int32_t done, int32_t total))
 {
 	struct load_state state;
 	uint8_t const *instances;
 	uint8_t *digits;
+	enum cache_file_status status;
 	int32_t tag_count;
 	int32_t tag_index;
 
@@ -3795,6 +4041,12 @@ enum cache_file_status custom_edition_cache_convert(
 		return _cache_file_status_bad_tag_instances_range;
 	}
 	report->behaviours = custom_edition_behaviours_find(map_name, read_u32(tag_cache + TAG_INDEX_CHECKSUM_OFFSET));
+	if (restore_animation_graphs)
+	{
+		status = animation_graphs_restore(&state, instances, tag_count, report);
+		if (status != _cache_file_status_ok)
+			return status;
+	}
 	if (flag_is_set(report->behaviours, _custom_edition_behaviour_disable_bitmap_hud_scale_flags))
 	{
 		bitmap_hud_scale_flags_clear(&state);
