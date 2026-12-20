@@ -9,4 +9,7 @@ union real_vector3d;
 boolean mcc_damage_acceleration(struct damage_definition const *definition,
     real object_scale, union real_vector3d const *direction, union real_vector3d *acceleration);
 
+/* only area damage in MCC campaign and co-op checks this flag */
+boolean mcc_damage_spares_player(struct damage_definition const *definition, long object_index);
+
 #endif
