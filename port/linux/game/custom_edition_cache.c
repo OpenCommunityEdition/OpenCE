@@ -27,9 +27,12 @@ where its offset falls in their combined offset space.
 #include "tag_files/tag_files.h"
 #include "cache/cache_files.h"
 #include "scenario/scenario_definitions.h"
+#include "effects/particle_system_definitions.h"
+#include "game/game.h"
 #include "cache_file_formats.h"
 #include "custom_edition_cache.h"
 #include "map_loading.h"
+#include "custom_edition_errors.h"
 #include "modern_shadows.h"
 #include "tag_schema.h"
 #include "map_share.h"
@@ -72,8 +75,15 @@ struct custom_edition_file
 	struct cache_file_source source;
 };
 
+struct custom_edition_jet
+{
+	struct custom_edition_jet *next;
+	struct particle_system_physics_constant constants[NUMBER_OF_JET_TYPE_DEFINITION_PHYSICS_CONSTANTS];
+};
+
 struct custom_edition_cache_globals
 {
+	struct custom_edition_jet *jets;
 	boolean tags_loaded;
 	/* the loaded map's file (custom_edition_cache_loaded_path), while it
 	is open */
@@ -569,10 +579,12 @@ static boolean custom_edition_cache_models_convert(
 
 	if (!model_data)
 	{
+		custom_edition_cache_error(_cache_file_status_out_of_memory, _resource_map_none);
 		error(_error_silent, "custom edition: out of memory for 0x%lX bytes of model data", (unsigned long)report->model_data_bytes);
 	}
 	else if (!map->source.read(map->source.context, report->model_data_offset, report->model_data_bytes, model_data))
 	{
+		custom_edition_cache_error(_cache_file_status_read_failed, _resource_map_none);
 		error(_error_silent, "custom edition: cannot read the model data");
 	}
 	else
@@ -661,6 +673,7 @@ static boolean custom_edition_cache_tags_validate(
 		report->tag_cache_bytes,
 		ranges,
 		range_count,
+		game_connection() == _game_connection_local,
 		report->identity.name))
 	{
 		return FALSE;
@@ -682,6 +695,80 @@ static void custom_edition_sound_progress(long done, long total)
 static void custom_edition_tag_progress(int32_t done, int32_t total)
 {
 	map_loading_conversion(.55f + .2f * ((float)done / total));
+}
+
+/* Both creation functions read the type's constants, even when a state
+selects the function. The jet's third constant is an optional switch.
+After validation, keep the extended block with the loaded map. */
+static boolean custom_edition_particle_constants(
+	struct particle_system_type *type)
+{
+	struct particle_system_type_state *states = type->type_states.address;
+	struct tag_block *constants = &type->physics_constants;
+	boolean jet = type->initial_particle_creation_physics == _particle_system_type_create_jet;
+	boolean explosion = type->initial_particle_creation_physics == _particle_system_type_create_explosion;
+	long i;
+
+	/* (the particle update skips types disabled by the author or the sprite check) */
+	if (TEST_FLAG(type->flags, _particle_system_type_disabled_bit))
+		return TRUE;
+	for (i = 0; i < type->type_states.count; i++)
+	{
+		if (states[i].particle_creation_physics == _particle_system_type_create_jet)
+			jet = TRUE;
+		if (states[i].particle_creation_physics == _particle_system_type_create_explosion)
+			explosion = TRUE;
+	}
+	if (explosion && constants->count < NUMBER_OF_EXPLOSION_TYPE_DEFINITION_PHYSICS_CONSTANTS)
+		return FALSE;
+	if (jet && constants->count < NUMBER_OF_JET_TYPE_DEFINITION_PHYSICS_CONSTANTS)
+	{
+		struct custom_edition_jet *copy;
+
+		if (constants->count != _jet_type_definition_physics_constant_rotates_up)
+			return FALSE;
+		copy = malloc(sizeof(*copy));
+		if (!copy)
+			return custom_edition_cache_error(_cache_file_status_out_of_memory, _resource_map_none);
+		memcpy(copy->constants, constants->address, constants->count * sizeof(*copy->constants));
+		copy->constants[_jet_type_definition_physics_constant_rotates_up].k = 0.0f;
+		copy->next = custom_edition_cache_globals.jets;
+		custom_edition_cache_globals.jets = copy;
+		constants->address = copy->constants;
+		constants->count = NUMBER_OF_JET_TYPE_DEFINITION_PHYSICS_CONSTANTS;
+	}
+	return TRUE;
+}
+
+static boolean custom_edition_particles_convert(
+	byte *tag_cache,
+	unsigned long loaded_bytes)
+{
+	struct particle_system_definition *system;
+	int32_t tag_index = NONE;
+
+	while ((system = custom_edition_cache_tag_next(tag_cache, loaded_bytes, PARTICLE_SYSTEM_DEFINITION_TAG,
+		sizeof(*system), &tag_index)) != NULL)
+	{
+		struct particle_system_type *types = system->types.address;
+		long i;
+
+		for (i = 0; i < system->types.count; i++)
+		{
+			long count = types[i].physics_constants.count;
+
+			if (!custom_edition_particle_constants(&types[i]))
+			{
+				error(_error_silent, "custom edition: particle system tag %ld type %ld cannot use %ld constants",
+					(long)tag_index, i, count);
+				return custom_edition_load_refuse("Its particle effects are incomplete. Check for an updated map.");
+			}
+			if (types[i].physics_constants.count != count)
+				error(_error_silent, "custom edition: particle system tag %ld type %ld jet defaults rotates-up to false",
+					(long)tag_index, i);
+		}
+	}
+	return TRUE;
 }
 
 /* Makes the tags custom_edition_cache_load loaded into `tag_cache` this
@@ -719,10 +806,14 @@ static boolean custom_edition_cache_tags_convert(
 		COMBINED_BITMAPS_OFFSET,
 		COMBINED_SOUNDS_OFFSET);
 	/* (before the conversion, which silences sounds this build cannot play) */
-	custom_edition_sounds_decode(tag_cache, loaded_bytes, report->tag_count, (long)COMBINED_DECODED_OFFSET,
-		COMBINED_BITMAPS_OFFSET - COMBINED_DECODED_OFFSET, custom_edition_sound_progress);
+	if (!custom_edition_sounds_decode(tag_cache, loaded_bytes, report->tag_count, (long)COMBINED_DECODED_OFFSET,
+		COMBINED_BITMAPS_OFFSET - COMBINED_DECODED_OFFSET, custom_edition_sound_progress))
+		return custom_edition_load_refuse("Its sounds could not be read. Check for an updated map.");
 	map_loading_conversion(.55f);
-	status = custom_edition_cache_convert(tag_cache, loaded_bytes, report->identity.name, &conversion, custom_edition_tag_progress);
+	/* A node's parent affects poses. Keep the same tree as older peers
+	   in network games and their recordings. */
+	status = custom_edition_cache_convert(tag_cache, loaded_bytes, report->identity.name,
+		game_connection() == _game_connection_local, &conversion, custom_edition_tag_progress);
 	if (status != _cache_file_status_ok)
 	{
 		error(
@@ -730,8 +821,11 @@ static boolean custom_edition_cache_tags_convert(
 			"custom edition: cannot convert '%s': %s",
 			custom_edition_cache_tag_name(tag_cache, loaded_bytes, conversion.problem_tag_index),
 			cache_file_status_describe(status));
-		return FALSE;
+		return custom_edition_cache_error(status, _resource_map_none);
 	}
+	if (conversion.animation_graphs_restored)
+		error(_error_silent, "custom edition: %ld animation graphs restored from matching models",
+			(long)conversion.animation_graphs_restored);
 	error(
 		_error_silent,
 		"custom edition: %ld shaders renumbered, %ld transparent chicago extended shaders made transparent chicago shaders, %ld bitmaps prepared",
@@ -787,13 +881,30 @@ static boolean custom_edition_cache_tags_convert(
 	}
 
 	map_loading_conversion(.75f);
-	if (!custom_edition_cache_tags_validate(tag_cache, report)) return FALSE;
+	if (!custom_edition_cache_tags_validate(tag_cache, report))
+	{
+		switch (tag_validate_refused_group())
+		{
+		case 'coll': return custom_edition_load_refuse("Its collision data is unsupported. Check for an updated map.");
+		case 'antr': return custom_edition_load_refuse("Its animations are unsupported. Check for an updated map.");
+		case 'bitm': return custom_edition_load_refuse("Its textures are unsupported. Check for an updated map.");
+		case 'snd!': return custom_edition_load_refuse("Its sounds are unsupported. Check for an updated map.");
+		case 'mod2': return custom_edition_load_refuse("Its models are unsupported. Check for an updated map.");
+		default: return custom_edition_load_refuse("Its map data could not be verified. Check for an updated map.");
+		}
+	}
+	if (!custom_edition_particles_convert(tag_cache, loaded_bytes))
+		return FALSE;
 	map_loading_conversion(.85f);
 	if (!custom_edition_bitmaps_verify(tag_cache, loaded_bytes) ||
-		!custom_edition_reordered_bitmaps_find(tag_cache, loaded_bytes, custom_edition_cache_globals.behaviours) ||
-		!custom_edition_scripts_convert(tag_cache, loaded_bytes)) return FALSE;
+		!custom_edition_reordered_bitmaps_find(tag_cache, loaded_bytes, custom_edition_cache_globals.behaviours))
+		return custom_edition_load_refuse("Its textures could not be loaded. Check for an updated map.");
+	if (!custom_edition_scripts_convert(tag_cache, loaded_bytes))
+		return custom_edition_load_refuse("Its scripts are unsupported. Check for an updated map.");
 	map_loading_conversion(.92f);
-	return custom_edition_cache_models_convert(tag_cache, report);
+	if (!custom_edition_cache_models_convert(tag_cache, report))
+		return custom_edition_cache_error(_cache_file_status_bad_model_part, _resource_map_none);
+	return TRUE;
 }
 
 /* Whether Custom Edition maps may run (game.custom_edition) and the map
@@ -1150,29 +1261,40 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 	struct cache_file_identity identity;
 	char path[MAP_PATH_SIZE];
 	enum cache_file_status status;
+	enum cache_file_status resource_status[NUMBER_OF_RESOURCE_MAP_TYPES] = { _cache_file_status_ok };
 	short type;
 
 	assert(!globals->tags_loaded);
+	custom_edition_load_begin();
 	map_loading_begin(FALSE, modern_shadows_requested_mode());
 	if (!tag_cache)
 	{
 		error(_error_silent, "custom edition: cannot load the map '%s': %s", map_name,
 			custom_edition_unavailable_reason());
+		custom_edition_load_refuse("Custom Edition is unavailable. Check game.custom_edition and debug.txt.");
 		return NULL;
 	}
 	if (!custom_edition_map_path(map_name, path) || !custom_edition_file_open(&globals->map, path))
 	{
 		error(_error_silent, "custom edition: cannot open the map '%s' (it is looked for in the custom_maps folder)",
 			map_name);
+		custom_edition_load_refuse("Could not open this file. Check that it is in custom_maps.");
 		return NULL;
 	}
 	strcpy(globals->map_path, path);
 	status = cache_file_identify(&globals->map.source, &identity);
-	if (status != _cache_file_status_ok ||
-		identity.format != _cache_file_format_custom_edition_cache ||
-		identity.file_size > COMBINED_DECODED_OFFSET ||
-		!globals->map.source.read(globals->map.source.context, 0, CACHE_FILE_HEADER_BYTES, header))
+	if (status == _cache_file_status_ok)
 	{
+		if (identity.format != _cache_file_format_custom_edition_cache)
+			status = _cache_file_status_unsupported_version;
+		else if (identity.file_size > COMBINED_DECODED_OFFSET)
+			status = _cache_file_status_file_too_large;
+		else if (!globals->map.source.read(globals->map.source.context, 0, CACHE_FILE_HEADER_BYTES, header))
+			status = _cache_file_status_read_failed;
+	}
+	if (status != _cache_file_status_ok)
+	{
+		custom_edition_cache_error(status, _resource_map_none);
 		error(_error_silent, "custom edition: '%s' is not a loadable cache (%s)", path, cache_file_status_describe(status));
 		custom_edition_cache_files_close();
 		return NULL;
@@ -1201,6 +1323,8 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 			&globals->resource_map_storage[type]);
 		if (status != _cache_file_status_ok)
 		{
+			/* (the map may never need this resource) */
+			resource_status[type] = status;
 			error(_error_silent, "custom edition: resource map '%s': %s", resource_path, cache_file_status_describe(status));
 			continue;
 		}
@@ -1214,6 +1338,7 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 		(globals->resource_files[_resource_map_sounds].stream &&
 		globals->resource_files[_resource_map_sounds].source.size > COMBINED_OFFSET_LIMIT - COMBINED_SOUNDS_OFFSET))
 	{
+		custom_edition_load_refuse("A resource map exceeds the supported size. See debug.txt.");
 		error(_error_silent, "custom edition: a resource map is too large for this loader");
 		custom_edition_cache_files_close();
 		return NULL;
@@ -1229,6 +1354,9 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 		&report);
 	if (status != _cache_file_status_ok)
 	{
+		if (status == _cache_file_status_missing_resource_map &&
+			resource_status[report.problem_resource] != _cache_file_status_ok)
+			status = resource_status[report.problem_resource];
 		error(
 			_error_silent,
 			"custom edition: cannot load '%s': %s (tag %ld, 0x%08lX)",
@@ -1236,6 +1364,7 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 			cache_file_status_describe(status),
 			(long)report.problem_tag_index,
 			(unsigned long)report.problem_location);
+		custom_edition_cache_error(status, report.problem_resource);
 		custom_edition_cache_files_close();
 		return NULL;
 	}
@@ -1244,10 +1373,7 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 	if (!custom_edition_cache_tags_convert(tag_cache, &report))
 	{
 		error(_error_silent, "custom edition: cannot run '%s'", path);
-		custom_edition_sounds_dispose();
-		custom_edition_models_dispose();
-		custom_edition_bitmaps_dispose();
-		custom_edition_cache_files_close();
+		custom_edition_cache_tags_unload();
 		return NULL;
 	}
 	globals->tag_cache = tag_cache;
@@ -1319,6 +1445,13 @@ void custom_edition_cache_tags_unload(
 	custom_edition_models_dispose();
 	custom_edition_bitmaps_dispose();
 	custom_edition_cache_files_close();
+	while (custom_edition_cache_globals.jets)
+	{
+		struct custom_edition_jet *jet = custom_edition_cache_globals.jets;
+
+		custom_edition_cache_globals.jets = jet->next;
+		free(jet);
+	}
 	custom_edition_cache_globals.tags_loaded = FALSE;
 	custom_edition_cache_globals.behaviours = 0;
 	custom_edition_cache_globals.tag_cache = NULL;

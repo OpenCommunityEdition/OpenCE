@@ -199,7 +199,6 @@ Settings include display and frame-rate options, FOV, smooth motion, controller 
 | TEXTURE FILTERING | Anisotropic filtering, from 2 to 16 - provides sharper floors, walls and terrain at an angle | Off, as on the Xbox |
 | PER-PIXEL LIGHTING | Lights models for each pixel, without the facets of the Xbox's per-vertex lighting | Off |
 | MODEL DETAIL | Keep more model detail at a distance at high resolutions, or always the most detailed | Stock |
-| HDR, HDR DISPLAY | Keeps explosions, plasma and the sun's glare past white and tone maps them; on an HDR monitor, shows them brighter than white | Off |
 | HIGH-RES HUD, HIGH-RES TEXT | The HUD from hand-drawn redraws at 8x the size, and text in the Overpass font, sharp at any resolution | On |
 
 **Dynamic lighting and dynamic shadows**
@@ -218,7 +217,7 @@ Settings include display and frame-rate options, FOV, smooth motion, controller 
 | LEGS | See your own legs when you look down in first person | Off |
 | ARM SHIELDS | The energy shield's flare on your first-person arms too | Off |
 | SHIELD GLOW, GLOW INTENSITY | Energy shields light up what is around them as they flare | Off |
-| SHIELD COLOR | Your own shield in a multiplayer armor color, as your machine draws it | Default |
+| SHIELD LOOK | Enhanced adds electrical arcs and a recharge flare to stock player shields | Classic |
 | OVERSHIELD | The overshield's own color, rising up the body as it charges | Off |
 | PASSENGER THIRD PERSON | Third-person view for Warthog and Scorpion passengers (Campaign-only) | Off |
 

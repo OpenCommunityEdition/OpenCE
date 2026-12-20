@@ -1170,11 +1170,14 @@ static struct
 	short level;
 } map_list;
 
+static void map_difficulty_text(short difficulty, wchar_t *text);
+
 static short map_kind_rows_update(struct widget_instance *list, short *first, short count,
 	void (*entry_text)(short entry, wchar_t *text))
 {
 	boolean own_screen = map_own_list(list);
-	short rows = own_screen ? CUSTOM_MAP_LIST_ROWS : menu_map_selection_rows();
+	short rows = own_screen ? CUSTOM_MAP_LIST_ROWS :
+		entry_text == map_difficulty_text ? NUMBER_OF_GAME_DIFFICULTY_LEVELS : menu_map_selection_rows();
 	short shown = (short)MIN(count, rows);
 	short row = focused_row(list), index = 0;
 	short focused_entry;
@@ -1318,11 +1321,9 @@ static void text_append(wchar_t *text, short size, wchar_t const *word);
 /* the help under a folder in the MCC map lists' panel, in a text box of this length */
 #define MCC_FOLDER_HELP_LENGTH (ROW_TEXT_LENGTH * 3)
 
-/* the help under the chosen folder; a Workshop item's folder's ends with its author, once Steam has said
-(workshop_authors.c). A collection's has none: it holds the items of many */
-static void mcc_folder_help_text(struct mcc_map_browser const *browser, wchar_t *help, short size)
+/* a collection holds items by several authors. Only individual Workshop items have a publisher */
+static void mcc_folder_help_text(struct mcc_map_browser const *browser, short row, wchar_t *help, short size)
 {
-	short row = browser->chosen;
 	char author[WORKSHOP_AUTHORS_NAME_SIZE];
 	/* (one more than the name: mods_wide_text keeps 2 for a line break) */
 	wchar_t wide[WORKSHOP_AUTHORS_NAME_SIZE + 1];
@@ -2467,9 +2468,17 @@ static void profile_list_read(boolean always)
 	profile_list.chosen = (short)PIN(profile_list.chosen, 0, profile_list.count);
 }
 
+/* every empty slot on the first Xbox page can create a profile */
+static short profile_item_count(void)
+{
+	short count = profile_list.count + 1;
+
+	return menu_xbox_selection() ? MAX(count, XBOX_SELECTION_CARDS) : count;
+}
+
 static void profile_list_focus(struct widget_instance *list)
 {
-	profile_list.first = map_kind_first(profile_list.chosen, profile_list.count + 1, menu_player_selection_rows());
+	profile_list.first = map_kind_first(profile_list.chosen, profile_item_count(), menu_player_selection_rows());
 	focus_row(list, (short)(profile_list.chosen - profile_list.first));
 }
 
@@ -2516,18 +2525,21 @@ static void visible_set(struct widget_instance *widget, boolean visible)
 static void profile_list_update(struct widget_instance *list)
 {
 	struct widget_instance *description = list->parameters.list.extended_description;
-	short item, rows = menu_player_selection_rows();
+	short item, count, rows = menu_player_selection_rows();
 
 	profile_list_read(FALSE);
-	rows = MIN(rows, profile_list.count + 1);
+	count = profile_item_count();
+	rows = MIN(rows, count);
 	/* (deleting from the last page can remove the focused row) */
-	profile_list.first = MIN(profile_list.first, profile_list.count + 1 - rows);
+	profile_list.first = MIN(profile_list.first, count - rows);
 	if (focused_row(list) >= rows)
 		focus_row(list, rows - 1);
-	item = list_scroll(list, &profile_list.first, (short)(profile_list.count + 1), rows);
+	item = list_scroll(list, &profile_list.first, count, rows);
 	if (item != NONE)
 		profile_list.chosen = item;
 	rows_update(list, rows, profile_row_text);
+	if (menu_xbox_selection() && list->parent && !strcmp(list->parent->name, "player_profile_manager_screen"))
+		visible_set(named(list, "profile_manager_button_delete", 0), FALSE);
 	visible_set(named(description, "player_profile_right_item", 0), FALSE);
 	profile_name_show(description);
 }
@@ -3573,8 +3585,8 @@ static struct
 	short bank[MAXIMUM_GAMETYPES], bank_count, bank_shown;
 	short gametype_first, gametype_chosen;
 	short gametype_frames[MAXIMUM_GAMETYPES];
-	short rules_entry;
-	wchar_t rules[GAMETYPE_DESCRIPTION_LENGTH];
+	short rules_entry[XBOX_SELECTION_CARDS];
+	wchar_t rules[XBOX_SELECTION_CARDS][GAMETYPE_DESCRIPTION_LENGTH];
 	/* the server settings */
 	wchar_t game_name[16];
 	short maximum_players_index;
@@ -3803,7 +3815,7 @@ static void map_step_open(struct widget_instance *list, short step, short entry)
 	map_list.step = step;
 	count = map_step_count();
 	map_list.chosen = (short)PIN(entry, 0, MAX(count - 1, 0));
-	map_list.first = map_kind_first(map_list.chosen, count, menu_map_selection_rows());
+	map_list.first = step == MAP_STEP_DIFFICULTIES ? 0 : map_kind_first(map_list.chosen, count, menu_map_selection_rows());
 	map_kind_focus(list, map_list.first, map_list.chosen);
 }
 
@@ -4145,8 +4157,50 @@ static boolean map_selection_difficulty(boolean solo)
 static boolean player_selection_screen(struct widget_instance *screen)
 {
 	return screen && screen->name && (!strcmp(screen->name, "color_select_screen") ||
-		!strcmp(screen->name, "player_profile_manager_screen") || !strcmp(screen->name, "player_2_profile_screen") ||
+		!strcmp(screen->name, "player_profile_manager_screen") || !strcmp(screen->name, "profile_to_edit_screen") ||
+		!strcmp(screen->name, "player_2_profile_screen") ||
 		!strcmp(screen->name, "player_profile_screen")) && pc_menu_tag(screen->definition_tag_index);
+}
+
+static boolean xbox_card_screen(struct widget_instance *screen)
+{
+	if (!screen || !screen->name || !menu_xbox_selection())
+		return FALSE;
+	if (!strcmp(screen->name, "player_profile_manager"))
+		screen = screen->focused_child;
+	return player_selection_screen(screen) || (pc_menu_map_selection_active(screen) &&
+		(gametype_selection_screen(screen) || !map_selection_difficulty(!strcmp(screen->name, "solo_level_select_screen"))));
+}
+
+/* the Xbox legends are also the buttons' mouse targets */
+static short xbox_selection_prompt_bounds(struct widget_instance *widget, rectangle2d *bounds)
+{
+	struct widget_instance *bar = widget->parent;
+	char const *name;
+	short button;
+
+	if (!widget->name || !bar || !bar->name || !bar->parent || !xbox_card_screen(bar->parent->parent))
+		return NONE;
+	name = bar->name;
+	if (strcmp(name, "profile_manager_button_bar") && strcmp(name, "playlist_button_bar") &&
+		strcmp(name, "player_2_button_bar") && strcmp(name, "color_select_button_bar") &&
+		strcmp(name, "gametype_select_button_bar") && strcmp(name, "solo_level_select_button_bar") &&
+		strcmp(name, "mp_map_select_button_bar"))
+		return NONE;
+	if (strstr(widget->name, "button_new"))
+		button = BUTTON_Y;
+	else if (strstr(widget->name, "button_delete"))
+		button = BUTTON_X;
+	else
+		button = !strcmp(widget->name, "common_button_back") ? BUTTON_B : BUTTON_A;
+	switch (button)
+	{
+	case BUTTON_Y: set_rectangle2d(bounds, 75, 411, 241, 443); break;
+	case BUTTON_X: set_rectangle2d(bounds, 247, 411, 359, 443); break;
+	case BUTTON_B: set_rectangle2d(bounds, !strcmp(name, "color_select_button_bar") ? 343 : 367, 411, 467, 443); break;
+	case BUTTON_A: set_rectangle2d(bounds, 470, 411, 607, 443); break;
+	}
+	return button;
 }
 
 /* other lists share the item tags but keep their original bounds */
@@ -4154,8 +4208,14 @@ void pc_menu_map_selection_hit_bounds(struct widget_instance *widget, rectangle2
 {
 	struct widget_instance *list = widget->parent;
 
-	if (!list || !list->name || !widget->name || strncmp(widget->name, "list_item_", 10))
+	if (!list || !list->name || !widget->name)
 		return;
+	if (strncmp(widget->name, "list_item_", 10))
+	{
+		if (menu_xbox_selection())
+			xbox_selection_prompt_bounds(widget, bounds);
+		return;
+	}
 	if (player_selection_screen(list->parent))
 		menu_player_selection_bounds(sibling_index(widget), bounds);
 	else if (pc_menu_map_selection_active(list->parent))
@@ -4227,6 +4287,20 @@ boolean pc_menu_map_selection_click(struct widget_instance *screen, short x, sho
 	short category, tab;
 	boolean gametype, categories;
 
+	if (xbox_card_screen(screen))
+	{
+		short side;
+
+		for (side = 0; side < 2; side++)
+		{
+			rectangle2d bounds;
+
+			menu_selection_arrow_bounds(side, &bounds);
+			if (x >= bounds.x0 && x < bounds.x1 && y >= bounds.y0 && y < bounds.y1)
+				return pc_menu_map_selection_scroll(screen, side ? -1 : 1);
+		}
+	}
+
 	if (!pc_menu_map_selection_active(screen))
 		return FALSE;
 	gametype = gametype_selection_screen(screen);
@@ -4291,7 +4365,8 @@ static boolean map_selection_move(struct widget_instance *screen, short delta, b
 	if (!wheel && (chosen + delta < 0 || chosen + delta >= count))
 		return FALSE;
 	chosen = (short)PIN(chosen + delta, 0, count - 1);
-	*first = map_kind_scroll(*first, chosen, count);
+	*first = !gametype_selection_screen(screen) && map_selection_difficulty(solo) ? 0 :
+		map_kind_scroll(*first, chosen, count);
 	map_kind_focus(list, *first, chosen);
 	ui_play_audio_feedback_sound(SOUND_CURSOR);
 	return TRUE;
@@ -4306,7 +4381,7 @@ boolean pc_menu_map_selection_scroll(struct widget_instance *screen, short steps
 		struct widget_instance *list = screen->focused_child;
 		boolean colors = !strcmp(screen->name, "color_select_screen");
 		short *first = colors ? &color_list.first : &profile_list.first;
-		short count = colors ? COLOR_COUNT : profile_list.count + 1;
+		short count = colors ? COLOR_COUNT : profile_item_count();
 		short *chosen = colors ? &color_list.color : &profile_list.chosen;
 
 		if (!list || !list->child)
@@ -4323,6 +4398,9 @@ boolean pc_menu_map_selection_scroll(struct widget_instance *screen, short steps
 
 boolean pc_menu_map_selection_button(struct widget_instance *screen, short button)
 {
+	if ((button == _gamepad_binary_button_dpad_left || button == _gamepad_binary_button_dpad_right) &&
+		xbox_card_screen(screen))
+		return pc_menu_map_selection_scroll(screen, button == _gamepad_binary_button_dpad_left ? 1 : -1);
 	if (!pc_menu_map_selection_active(screen))
 		return FALSE;
 	switch (button)
@@ -4340,16 +4418,17 @@ boolean pc_menu_map_selection_button(struct widget_instance *screen, short butto
 	return FALSE;
 }
 
-static void map_selection_description(struct map_selection_view *view)
+static void map_selection_description(struct map_selection_view *view, short row)
 {
 	wchar_t const *words = NULL;
-	short index = view->selected == NONE ? NONE : view->pictures[view->selected];
+	short index = row == NONE ? NONE : view->pictures[row];
 
 	if (view->browser)
 	{
 		char author[WORKSHOP_AUTHORS_NAME_SIZE];
+		short entry = index;
 
-		index = mcc_map_browser_index(view->browser, index);
+		index = mcc_map_browser_index(view->browser, entry);
 		if (index == NONE)
 		{
 			short length = (short)ustrlen(view->title);
@@ -4359,7 +4438,7 @@ static void map_selection_description(struct map_selection_view *view)
 				memmove(view->title, view->title + 1, (length - 2) * sizeof(wchar_t));
 				view->title[length - 2] = 0;
 			}
-			mcc_folder_help_text(view->browser, view->description, MCC_FOLDER_HELP_LENGTH);
+			mcc_folder_help_text(view->browser, entry, view->description, MCC_FOLDER_HELP_LENGTH);
 			return;
 		}
 		words = mcc_maps_description(index);
@@ -4384,7 +4463,7 @@ static void map_selection_description(struct map_selection_view *view)
 				view->finished[marker] = (flags & (1u << (marker + 1))) != 0;
 		}
 	}
-	else if (view->selected == NONE)
+	else if (row == NONE)
 		words = L"No maps found in this category.";
 	else if (view->format == P2P_MAP_CE)
 		words = custom_edition_maps_description(index);
@@ -4434,6 +4513,7 @@ static void map_selection_draw_list(struct widget_instance *list, point2d offset
 	struct map_selection_view view = { 0 };
 	short kind = solo ? level_list.kind : map_list.kind;
 	short chosen = solo ? level_list.chosen : map_list.chosen;
+	boolean cards = menu_xbox_selection();
 
 	view.solo = solo;
 	view.campaign = map_kind_singleplayer(kind);
@@ -4453,6 +4533,8 @@ static void map_selection_draw_list(struct widget_instance *list, point2d offset
 		menu_map_difficulty_draw(chosen, offset);
 		return;
 	}
+	if (cards)
+		visible_set(named(description, "current_profile_name", 0), FALSE);
 	selection_rows(list, &view, chosen);
 	for (row = 0; row < view.count; row++)
 	{
@@ -4463,8 +4545,19 @@ static void map_selection_draw_list(struct widget_instance *list, point2d offset
 			entry = LEVEL_UNAVAILABLE;
 		view.pictures[row] = map_kind_display_index(kind, entry);
 	}
-	map_selection_description(&view);
+	if (!cards || !view.count)
+		map_selection_description(&view, view.selected);
 	menu_map_selection_draw(&view, offset);
+	if (cards)
+	{
+		for (row = 0; row < view.count; row++)
+		{
+			view.description[0] = view.publisher[0] = 0;
+			memset(view.finished, 0, sizeof(view.finished));
+			map_selection_description(&view, row);
+			menu_map_card_draw(&view, row, offset);
+		}
+	}
 }
 
 static void player_selection_draw(struct widget_instance *list, point2d offset, boolean profiles)
@@ -4472,7 +4565,8 @@ static void player_selection_draw(struct widget_instance *list, point2d offset, 
 	struct player_selection_view view = { 0 };
 	struct widget_instance *row;
 	short first = profiles ? profile_list.first : color_list.first;
-	short rows = menu_player_selection_rows();
+	short i, rows = menu_player_selection_rows();
+	boolean cards = rows == XBOX_SELECTION_CARDS;
 
 	view.profiles = profiles;
 	view.selected = (profiles ? profile_list.chosen : color_list.color) - first;
@@ -4493,20 +4587,24 @@ static void player_selection_draw(struct widget_instance *list, point2d offset, 
 			view.colors[view.count] = NONE;
 		view.count++;
 	}
-	if (profiles && profile_list.chosen < profile_list.count)
+	for (i = 0; profiles && i < view.count && first + i < profile_list.count; i++)
 	{
 		struct widget_instance *description = list->parameters.list.extended_description;
-		struct player_profile *chosen = &profile_list.profiles[profile_list.chosen];
+		struct player_profile *chosen = &profile_list.profiles[first + i];
 		short level, difficulty;
 
-		view.controls = ui_widget_port_editor_text(named(description, "joystick_controls", 0),
+		if (!cards && i != view.selected)
+			continue;
+		view.controls[i] = ui_widget_port_editor_text(named(description, "joystick_controls", 0),
 			chosen->controller_settings.invert_look ? 1 : 0);
-		view.level = ui_widget_port_editor_text(named(description, "current_level", 0),
+		view.level[i] = ui_widget_port_editor_text(named(description, "current_level", 0),
 			(short)PIN(chosen->last_single_player_map_played, 0, NUMBER_OF_SINGLE_PLAYER_LEVELS - 1));
 		player_profile_get_highest_completed_solo_level(chosen, &level, &difficulty);
 		if (level != NONE)
-			view.difficulty = ui_widget_port_editor_text(named(description, "skill_level", 0), difficulty);
+			view.difficulty[i] = ui_widget_port_editor_text(named(description, "skill_level", 0), difficulty);
 	}
+	if (cards)
+		visible_set(named(list->parameters.list.extended_description, "current_profile_name", 0), FALSE);
 	menu_player_selection_draw(&view, offset);
 }
 
@@ -4520,6 +4618,8 @@ boolean pc_menu_map_selection_draw(struct widget_instance *widget, point2d offse
 		return pc_menu_map_selection_active(parent->parent) || player_selection_screen(parent->parent);
 	if (player_selection_screen(parent))
 	{
+		if (!strcmp(parent->name, "profile_to_edit_screen") && !strcmp(widget->name, "header_select_profile"))
+			return menu_selection_header(widget->name, offset);
 		if (widget->child && widget->child->name && !strcmp(widget->child->name, "list_item_0"))
 			player_selection_draw(widget, offset, strcmp(parent->name, "color_select_screen") != 0);
 		return !strcmp(widget->name, "sel_list_desc_bkd");
@@ -4531,7 +4631,7 @@ boolean pc_menu_map_selection_draw(struct widget_instance *widget, point2d offse
 		menu_map_difficulty_header(offset);
 		return TRUE;
 	}
-	if (!strcmp(widget->name, "sel_list_desc_bkd"))
+	if (!strcmp(widget->name, "sel_list_desc_bkd") || (menu_xbox_selection() && menu_selection_header(widget->name, offset)))
 		return TRUE;
 	if (!strcmp(widget->name, "gametype_select_list_2") || !strcmp(widget->name, "playlist_select_list"))
 		gametype_selection_draw(widget, offset);
@@ -4579,7 +4679,7 @@ static void gametype_bank_read(short bank)
 	short index;
 
 	multiplayer.bank_shown = bank;
-	multiplayer.rules_entry = NONE;
+	memset(multiplayer.rules_entry, 0xFF, sizeof(multiplayer.rules_entry));
 	multiplayer.bank_count = 0;
 	for (index = 0; index < multiplayer.gametype_count; index++)
 	{
@@ -4827,12 +4927,13 @@ static boolean gametype_selection_change(struct widget_instance *list, short tab
 }
 
 /* the tag's line breaks within each rule are for the original narrow text box */
-static void gametype_selection_rules(struct map_selection_view *view, wchar_t const *rules)
+static void gametype_selection_rules(struct map_selection_view *view, wchar_t const *name, wchar_t const *rules)
 {
 	short used = 0;
-	size_t title = ustrlen(view->title);
+	size_t title = name ? ustrlen(name) : 0;
 
-	if (title && !memcmp(view->title, rules, title * sizeof(wchar_t)) && rules[title] == L'\r')
+	if (title && title < GAMETYPE_DESCRIPTION_LENGTH && rules[title] == L'\r' &&
+		!memcmp(name, rules, title * sizeof(wchar_t)))
 		rules += title;
 	while (*rules && used < NUMBEROF(view->description) - 3)
 	{
@@ -4855,7 +4956,8 @@ static void gametype_selection_draw(struct widget_instance *list, point2d offset
 {
 	struct map_selection_view view = { 0 };
 	short chosen = multiplayer.gametype_chosen;
-	boolean strip = menu_map_selection_rows() < GAMETYPE_ROWS;
+	short rows = menu_map_selection_rows();
+	boolean cards = rows == XBOX_SELECTION_CARDS;
 	short row;
 
 	view.gametype = TRUE;
@@ -4867,7 +4969,7 @@ static void gametype_selection_draw(struct widget_instance *list, point2d offset
 	{
 		short slot = multiplayer.bank[view.first + row];
 
-		if (multiplayer.gametype_frames[slot] == NONE && (strip || row == view.selected))
+		if (multiplayer.gametype_frames[slot] == NONE && (rows < GAMETYPE_ROWS || row == view.selected))
 		{
 			struct game_variant variant;
 
@@ -4876,24 +4978,35 @@ static void gametype_selection_draw(struct widget_instance *list, point2d offset
 		}
 		view.pictures[row] = multiplayer.gametype_frames[slot];
 	}
-	if (view.selected >= 0 && view.selected < view.count)
-	{
-		if (multiplayer.rules_entry != chosen)
-		{
-			gametype_rules_text(multiplayer.gametypes[multiplayer.bank[chosen]],
-				multiplayer.rules, NUMBEROF(multiplayer.rules));
-			multiplayer.rules_entry = chosen;
-		}
-		view.locked = !strcmp(list->name, "playlist_select_list") &&
-			((unsigned long)multiplayer.gametypes[multiplayer.bank[chosen]] & PLAYLIST_READ_ONLY_BIT) != 0;
-		gametype_selection_rules(&view, multiplayer.rules);
-	}
-	else
+	if (view.selected < 0 || view.selected >= view.count)
 	{
 		view.selected = NONE;
 		ustrncpy(view.description, L"No gametypes in this category.", NUMBEROF(view.description) - 1);
+		menu_map_selection_draw(&view, offset);
+		return;
 	}
-	menu_map_selection_draw(&view, offset);
+	if (cards)
+		menu_map_selection_draw(&view, offset);
+	for (row = cards ? 0 : view.selected; row < view.count; row++)
+	{
+		short entry = view.first + row;
+		short slot = entry % XBOX_SELECTION_CARDS;
+		long profile = multiplayer.gametypes[multiplayer.bank[entry]];
+
+		if (multiplayer.rules_entry[slot] != entry)
+		{
+			gametype_rules_text(profile, multiplayer.rules[slot], GAMETYPE_DESCRIPTION_LENGTH);
+			multiplayer.rules_entry[slot] = entry;
+		}
+		view.locked = !strcmp(list->name, "playlist_select_list") && ((unsigned long)profile & PLAYLIST_READ_ONLY_BIT) != 0;
+		gametype_selection_rules(&view, view.names[row], multiplayer.rules[slot]);
+		if (!cards)
+		{
+			menu_map_selection_draw(&view, offset);
+			return;
+		}
+		menu_map_card_draw(&view, row, offset);
+	}
 }
 
 /* "gt select list update": the bank shown, its rows (from the second), and
@@ -8110,12 +8223,34 @@ short menu_functions_glyph_button(struct widget_instance *widget, short native)
 static boolean join4_text(struct widget_instance *widget, rectangle2d const *bounds);
 static void join4_footer(struct widget_instance *widget, rectangle2d const *bounds);
 
-boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d const *bounds)
+boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d const *bounds,
+	struct widget_instance const *message)
 {
 	struct widget_instance *parent = widget->parent;
 
 	if (!parent || !parent->name)
 		return FALSE;
+	/* (display_error puts the error code in the first text box and
+	places the dismiss label to the right of the dialog) */
+	if (parent->parent && parent->parent->widget_is_error_dialog && widget->name &&
+		!strcmp(widget->name, "=dismiss") && parent->child && parent->child->type == 1)
+	{
+		short code = parent->child->parameters.text_box.string_list_index;
+		rectangle2d footer = *bounds;
+
+		/* Port messages borrow a saved-game error code. Only the current
+		   message box identifies one. */
+		if (parent->child != message && code != _error_network_server_shut_down && code != _error_network_connection_lost)
+			return FALSE;
+		/* (only 240 units of the padded panel are visible) */
+		footer.x0 += parent->child->horizontal_offset - widget->horizontal_offset;
+		footer.x1 = footer.x0 + 240;
+		footer.y1 -= 2;
+		if (!menu_error_prompt(footer, parent->child == message))
+			return FALSE;
+		ui_widget_port_button_target(widget, &footer, BUTTON_A);
+		return TRUE;
+	}
 	if (parent->focused_child == widget && (!strcmp(parent->name, "profile_edit_select_list") ||
 		!strcmp(parent->name, "multiplayer_type_select_list")) && pc_menu_tag(widget->definition_tag_index))
 	{
@@ -9331,7 +9466,7 @@ static void join4_update(struct widget_instance *widget)
 	preview_direct_update();
 	join4_keyboard();
 	if (key)
-		key->visible = menu_join_controller(0) == NONE;
+		key->visible = menu_join_controller(0) == NONE && !menu_xbox_prompts();
 	text_set(named(screen, "join4_hint", 0), system_milliseconds() < join4.notice_until ? join4.notice : L"");
 }
 
@@ -9569,6 +9704,7 @@ static struct gametype_option const gametype_options[] =
 	{ "text_chat_spinner", _option_setting, 0, 0, 3, { 0 }, "network.text_chat", { "on", "links", "off" } },
 	{ "aim_assist_spinner", _option_setting, 0, 0, 2, { 0 }, "network.block_mouse_aim_assist", { "false", "true" } },
 	/* (the shield effects every machine draws: network_host_policy.c) */
+	{ "shield_look_spinner", _option_setting, 0, 0, 2, { 0 }, "network.allow_shield_look", { "false", "true" } },
 	{ "shield_effects_spinner", _option_setting, 0, 0, 7, { 0 }, "network.shield_effects",
 		{ "stock", "glow", "light_show", "overshield", "glow_overshield", "light_show_overshield", "players" } },
 	/* co-op's options (Server Setup's CO-OP OPTIONS: tools/port_settings.py's
@@ -9722,6 +9858,8 @@ static void gametype_options_each(struct widget_instance *list, boolean save)
 	{
 		struct widget_instance *spinner;
 
+		if (!strcmp(row->name, "op_shield_effects"))
+			visible_set(row, gametype_edit.setup);
 		for (spinner = row->child; spinner; spinner = spinner->next)
 		{
 			/* (a spinner: its label's name, cut to 31 characters, can be
@@ -10237,6 +10375,8 @@ static void gametype_option_help(struct widget_instance *list)
 		{
 			if (spinner)
 				description->parameters.text_box.string_list_index = (short)(index + spinner->parameters.list.selected_index);
+			else if (!strcmp(row->name, "op_shield_effects"))
+				description->parameters.text_box.string_list_index = index;
 			return;
 		}
 		if (spinner)
@@ -10291,7 +10431,7 @@ struct widget_instance *pc_menu_gametype_editor_draw(struct widget_instance *lis
 	struct map_selection_view view;
 	struct game_variant *variant;
 	boolean hub, rules;
-	short count = 0, i, length;
+	short count = 0, i, length, capacity;
 
 	if (!gametype_editor_page(list) || !(variant = edit_variant()))
 		return NULL;
@@ -10315,10 +10455,11 @@ struct widget_instance *pc_menu_gametype_editor_draw(struct widget_instance *lis
 	hub = !strcmp(list->name, "edit_playlist_select_list");
 	rules = !strcmp(list->name, "gametype_select_list");
 	gametype_edit.selected = MIN(gametype_edit.selected, count - 1);
-	gametype_edit.first = map_kind_scroll(gametype_edit.first, gametype_edit.selected, count);
+	capacity = menu_xbox_selection() ? NUMBEROF(view.names) : menu_map_selection_rows();
+	gametype_edit.first = selection_first_visible(gametype_edit.first, gametype_edit.selected, count, capacity);
 	memset(&view, 0, sizeof(view));
 	view.gametype = view.editor = TRUE;
-	view.count = MIN(count - gametype_edit.first, menu_map_selection_rows());
+	view.count = MIN(count - gametype_edit.first, capacity);
 	view.selected = gametype_edit.selected - gametype_edit.first;
 	for (i = 0; i < view.count; i++)
 	{
@@ -10451,6 +10592,10 @@ boolean pc_menu_event_function_invoke(
 		}
 		else if (!strcmp(name, "profile set edit begin"))
 		{
+			/* (Xbox settings start by choosing whose profile to edit) */
+			if (menu_xbox_selection() && !strcmp(widget->name, "main_menu_item_settings"))
+				return ui_widget_port_open(widget, "pc\\main_menu\\settings_select\\player_setup\\profile_to_edit_screen",
+					widget_deleted);
 			return profile_edit_begin(widget, event, widget_deleted);
 		}
 		else if (!strcmp(name, "new campaign decision"))
@@ -10789,7 +10934,11 @@ boolean pc_menu_event_function_invoke(
 		}
 		else if (!strcmp(name, "profile manager select"))
 		{
-			return profile_choose(controller);
+			if (!profile_choose(controller))
+				return FALSE;
+			if (!strcmp(widget->name, "profile_to_edit_list"))
+				player_ui_begin_editing_profile(player_ui_get_active_player_profile_index(0));
+			return TRUE;
 		}
 		else if (!strcmp(name, "port lobby open"))
 		{
@@ -10927,6 +11076,8 @@ boolean pc_menu_event_function_invoke(
 		}
 		else if (!strcmp(name, "request del player profile"))
 		{
+			if (menu_xbox_selection() && !strcmp(widget->name, "player_profile_manager_screen"))
+				return FALSE;
 			return profile_delete_request();
 		}
 		else if (!strcmp(name, "final del player profile"))
@@ -11274,21 +11425,37 @@ static struct widget_instance *controller_child(struct widget_instance *parent, 
 	return NULL;
 }
 
-boolean pc_menu_controller_button(struct widget_instance *screen, short button, short port, boolean *deleted)
+boolean pc_menu_controller_button(struct widget_instance *screen, short button, short port, boolean physical, boolean *deleted)
 {
 	struct widget_instance *list = screen->focused_child;
 	struct widget_instance *bar, *action;
 
 	*deleted = FALSE;
-	if (!screen->name || !pc_menu_tag(screen->definition_tag_index) || !menu_controller_navigation(port))
+	if (!screen->name || !pc_menu_tag(screen->definition_tag_index))
 		return FALSE;
+	/* (Tab and Delete post Y and X without a physical pad. Enter
+	and mouse clicks still go to the focused item) */
+	if (!physical || !menu_controller_navigation(port))
+	{
+		if (!menu_xbox_selection() || (button != BUTTON_X && button != BUTTON_Y) || text_field_editing(NULL))
+			return FALSE;
+		/* (the playlist handles Delete itself but needs Y for Create New
+		even when the extra controller shortcuts are off) */
+		if (list && list->name && !strcmp(list->name, "playlist_select_list"))
+		{
+			if (button == BUTTON_X)
+				return FALSE;
+		}
+		else if (physical)
+			return FALSE;
+	}
 	if (button == BUTTON_X || button == BUTTON_Y)
 	{
 		struct widget_instance *manager = !strcmp(screen->name, "player_profile_manager") ? list : screen;
 
 		/* (the PC menu expects X for Delete and Y for Create New.
 		Only physical presses need swapping.) */
-		if (manager && manager->name && !strcmp(manager->name, "player_profile_manager_screen"))
+		if (!menu_xbox_selection() && manager && manager->name && !strcmp(manager->name, "player_profile_manager_screen"))
 		{
 			if (manager->visible && !manager->disabled)
 				ui_widget_port_dispatch_event(manager, button == BUTTON_X ? BUTTON_Y : BUTTON_X, port, deleted);
@@ -11315,7 +11482,8 @@ boolean pc_menu_controller_button(struct widget_instance *screen, short button, 
 			{
 				/* (never let Create New fall through to the original X binding for Delete) */
 				bar = controller_child(list, "playlist_button_bar");
-				action = controller_child(bar, button == BUTTON_X ? "playlist_button_new" : "playlist_button_delete");
+				action = controller_child(bar, button == (menu_xbox_selection() ? BUTTON_Y : BUTTON_X) ?
+					"playlist_button_new" : "playlist_button_delete");
 				if (action)
 					ui_widget_port_dispatch_event(action, BUTTON_A, port, deleted);
 				return TRUE;
@@ -11358,6 +11526,16 @@ boolean pc_menu_controller_button(struct widget_instance *screen, short button, 
 /* Y opens Game Setup for hosts and Add Player for clients */
 static short controller_prompt_button(char const *bar, char const *name, wchar_t const *caption)
 {
+	if (menu_xbox_selection())
+	{
+		if (!strcmp(name, "map_vote_button_lobby"))
+			return BUTTON_B;
+		if (!strcmp(name, "load_level_select_button_delete"))
+			return BUTTON_X;
+		if (!strcmp(name, "direct_ip_button_join") || !strcmp(name, "join_game_button_join") ||
+			!wcscmp(caption, L"JOIN GAME") || !wcscmp(caption, L"CONNECT"))
+			return BUTTON_A;
+	}
 	if (!strcmp(name, "profile_manager_button_new") || !strcmp(name, "playlist_button_new") ||
 		!strcmp(name, "button_down") || (!strcmp(name, "button_ok") && !wcscmp(caption, L"START GAME")))
 		return BUTTON_X;
@@ -11393,6 +11571,9 @@ static boolean controller_caption(rectangle2d bounds, short button, short port, 
 	rectangle2d icon;
 	pixel32 color;
 
+	if (menu_xbox_prompts())
+		return menu_xbox_prompt(bounds, button, port, caption, focused, alpha, MENU_PANEL_CENTER);
+
 	width = menu_panel_width(caption, FALSE, 1.0f);
 	width = MIN(width, bounds.x1 - bounds.x0 - 23);
 	middle = (bounds.y0 + bounds.y1) / 2;
@@ -11425,14 +11606,21 @@ boolean menu_controller_caption(rectangle2d bounds, short button, short port, wc
 static void join4_footer(struct widget_instance *widget, rectangle2d const *bounds)
 {
 	short port = menu_join_controller(0);
+	boolean back_first = menu_xbox_prompts();
 	rectangle2d button;
 
 	if (port == NONE)
-		return;
+	{
+		if (!back_first)
+			return;
+		port = 0;
+	}
 	set_rectangle2d(&button, bounds->x1 + 5, bounds->y0 - 5, bounds->x1 + 133, bounds->y0 + 19);
+	if (back_first)
+		offset_rectangle2d(&button, 130, 0);
 	if (menu_controller_caption(button, BUTTON_A, port, L"SELECT", FALSE, 1.0f))
 		ui_widget_port_button_target(widget, &button, BUTTON_A);
-	offset_rectangle2d(&button, 130, 0);
+	offset_rectangle2d(&button, back_first ? -130 : 130, 0);
 	if (menu_controller_caption(button, BUTTON_B, port, L"BACK", FALSE, 1.0f))
 		ui_widget_port_button_target(widget, &button, BUTTON_B);
 }
@@ -11445,8 +11633,23 @@ boolean pc_menu_controller_prompt(struct widget_instance *widget, rectangle2d bo
 	struct widget_instance *other;
 	rectangle2d bar;
 	wchar_t const *caption;
+	boolean xbox_style = menu_xbox_prompts();
 
-	if (!widget->name || !widget->parent || !widget->parent->name || !menu_controller_navigation(port) ||
+	if (xbox_style && (button = xbox_selection_prompt_bounds(widget, &bounds)) != NONE)
+	{
+		boolean color = !strcmp(widget->parent->name, "color_select_button_bar");
+
+		if (button == BUTTON_A)
+			caption = color ? L"ACCEPT" : L"SELECT";
+		else if (button == BUTTON_B)
+			caption = color ? L"CANCEL" : L"BACK";
+		else
+			caption = button == BUTTON_Y ? L"CREATE NEW" : L"DELETE";
+		focused = focused && widget->parent->parent->focused_child == widget->parent;
+		return menu_xbox_prompt(bounds, button, port, caption, focused, alpha, MENU_PANEL_LEFT);
+	}
+	if (!widget->name || !widget->parent || !widget->parent->name ||
+		(!xbox_style && !menu_controller_navigation(port)) ||
 		!pc_menu_tag(widget->definition_tag_index))
 		return FALSE;
 	if (widget->parameters.text_box.string_list_index != NONE)
@@ -11455,6 +11658,16 @@ boolean pc_menu_controller_prompt(struct widget_instance *widget, rectangle2d bo
 	if (!caption || caption == (wchar_t *)-1 || !*caption)
 		return FALSE;
 	button = controller_prompt_button(widget->parent->name, widget->name, caption);
+	if (xbox_style)
+	{
+		/* (the bar remembers its last item while the list has focus) */
+		struct widget_instance *list = widget->parent->parent;
+
+		if (list && list->type == 3 && list->focused_child != widget->parent)
+			focused = FALSE;
+		if (button == NONE && focused)
+			button = BUTTON_A;
+	}
 	if (button == NONE)
 		return FALSE;
 	if (!strcmp(widget->name, "lobby_button_start"))
@@ -11464,8 +11677,8 @@ boolean pc_menu_controller_prompt(struct widget_instance *widget, rectangle2d bo
 	if (bar.y1 - bar.y0 == 20)
 		bounds.y1 -= 2;
 	/* (Back can precede OK in the child list regardless of its position) */
-	if (button == BUTTON_A || button == BUTTON_B || !strcmp(widget->name, "preview_button_add") ||
-		!strcmp(widget->name, "lobby_button_add"))
+	if (!xbox_style && (button == BUTTON_A || button == BUTTON_B || !strcmp(widget->name, "preview_button_add") ||
+		!strcmp(widget->name, "lobby_button_add")))
 	{
 		for (other = widget->parent->child; other; other = other->next)
 		{

@@ -848,8 +848,9 @@ boolean network_game_create_game_objects(
 	}
 	else
 	{
-		/* port: MCC refusals unwind through the network session lifecycle. */
-		if (mcc_main_network_load_failed(options.map_name))
+		/* port: leave the session after this receive callback returns */
+		if (mcc_main_network_load_failed(options.map_name) ||
+			custom_edition_load_failed(options.map_name, TRUE))
 		{
 			game->local_data.game_objects_loaded = FALSE;
 			return FALSE;

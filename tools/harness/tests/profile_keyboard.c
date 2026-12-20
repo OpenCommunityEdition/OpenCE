@@ -8,6 +8,8 @@ typedef short SHORT;
 typedef struct { short y0, x0, y1, x1; } rectangle2d;
 #include "config.inc"
 static int navigation = TRUE;
+static int xbox_style;
+#define menu_xbox_prompts() xbox_style
 #define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
 #define menu_join_controller(player) (navigation ? 0 : NONE)
 #define set_rectangle2d(r,l,t,h,b) (*(r)=(rectangle2d){(t),(l),(b),(h)})
@@ -128,7 +130,20 @@ int main(int argc, char **argv)
             "Select finished instead of pressing the focused key");
         CHECK(virtual_keyboard_click(580, 427, NULL) && !virtual_keyboard_globals.active, "Back missed");
         launch(name, caption);
+        xbox_style = TRUE;
+        CHECK(virtual_keyboard_click(190, 427, NULL) && virtual_keyboard_globals.shift_active,
+            "Xbox Shift shortcut missed");
+        CHECK(virtual_keyboard_click(480, 367, NULL), "Xbox left bumper missed");
+        CHECK(virtual_keyboard_click(580, 427, NULL) && virtual_keyboard_globals.active,
+            "Xbox Select did not press the focused key");
+        CHECK(virtual_keyboard_click(440, 427, NULL) && !virtual_keyboard_globals.active,
+            "Xbox Back missed");
+        launch(name, caption);
         navigation = FALSE;
+        CHECK(virtual_keyboard_click(445, 427, NULL) && !virtual_keyboard_globals.active &&
+            !virtual_keyboard_globals.last_exit_saved_text, "Xbox keyboard Back did not cancel");
+        launch(name, caption);
+        xbox_style = FALSE;
         CHECK(virtual_keyboard_target_rectangles(keys, 64) == NUMBER_OF_VIRTUAL_KEYS + 2,
             "hidden shortcuts still active");
         CHECK(virtual_keyboard_click(120, 277, NULL) && virtual_keyboard_globals.caps_active,

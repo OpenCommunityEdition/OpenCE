@@ -312,10 +312,11 @@ def default_settings():
     port_config.c's order), as GET /api/settings sends them: typed values,
     and choices, min and max where they are known (null otherwise)"""
     return [
-        _setting("network.shield_effects", "string", "stock", "Host: the shield effects every player of a network "
-                 "game sees, whatever their own.", "HALO_NET_SHIELD_EFFECTS",
+        _setting("network.shield_effects", "string", "stock", "Glow and overshield effects for everyone.", "HALO_NET_SHIELD_EFFECTS",
                  choices=["stock", "glow", "light_show", "overshield", "glow_overshield", "light_show_overshield",
                           "players"]),
+        _setting("network.allow_shield_look", "boolean", False, "Allow each player to choose their shield look.",
+                 "HALO_NET_ALLOW_SHIELD_LOOK"),
         _setting("network.voice_lobby", "boolean", True, "Hosting: voice chat in the lobby, before and after a game.",
                  "HALO_NET_VOICE_LOBBY"),
         _setting("network.voice_mode", "string", "team_global_enemy_proximity", "Hosting: voice chat in a game.",

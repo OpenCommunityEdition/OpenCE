@@ -28,9 +28,6 @@ MODS_ITEM_PLACE = (192, 391)
 QUIT_ITEM_PLACE = (192, 427)
 YES_NO = [("YES", "true"), ("NO", "false")]
 ON_OFF = [("ON", "true"), ("OFF", "false")]
-# the multiplayer armor colors, in the profile's order (player_profile.c)
-SHIELD_COLORS = ["white", "black", "red", "blue", "gray", "yellow", "green", "pink", "purple", "cyan", "cobalt",
-                 "orange", "teal", "sage", "brown", "tan", "maroon", "salmon"]
 XBOX_BUTTON_STYLES = [("XBOX CLASSIC", "classic"), ("XBOX GEMS", "gems"),
                      ("XBOX DARK GEMS", "menu_gems"), ("XBOX MODERN", "xbox_modern")]
 PS_BUTTON_STYLES = [("PS CLASSIC", "ps_classic"), ("PS GEMS", "ps_gems"),
@@ -39,14 +36,6 @@ SWITCH_BUTTON_STYLES = [("SWITCH CLASSIC", "switch_classic"), ("SWITCH GEMS", "s
                        ("SWITCH MODERN", "switch_modern")]
 SENSITIVITIES = [(f"{value:g}", f"{value:g}") for value in (0.1, 0.15, 0.25, 0.4, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4)]
 VOLUMES = [(str(step), f"{step / 10:g}") for step in range(11)]
-# an HDR display's paper white and peak in nits (display.hdr_paper_white,
-# display.hdr_peak_brightness), in steps fine enough for HDR Calibration's
-# patterns (and BT.2408's reference white, 203); Display's rows have the
-# same, so they show what it chose
-PAPER_WHITES = [("AUTO", "0")] + [(str(nits), str(nits)) for nits in sorted({*range(80, 200, 10), 200, 203, *range(220, 401, 20), 250})]
-PEAK_BRIGHTNESSES = [("AUTO", "0")] + [(str(nits), str(nits)) for nits in
-                                       [*range(250, 600, 25), *range(600, 1200, 50), *range(1200, 2001, 100),
-                                        2500, 3000, 4000, 5000, 6000, 8000, 10000]]
 
 # each screen: its folder below PE, its screen's widget (the name the profile
 # menu opens), its header (widget, bitmap), the row spacing, and its rows:
@@ -63,7 +52,7 @@ SCREENS = {
         "rows": [], "back_only": True,
         "categories": [
             ("DISPLAY:", "video_settings/display",
-             "Resolution, V-Sync, frame rate, Smooth Motion\nand HDR."),
+             "Resolution, V-Sync, frame rate and Smooth Motion."),
             ("GRAPHICS:", "video_settings/graphics",
              "Model detail, draw distance, anti-aliasing,\ndynamic lighting and shadows."),
             ("USER INTERFACE:", "video_settings/user_interface",
@@ -259,7 +248,6 @@ SCREENS["gamepad_setup/dead_zones"] = {
 _video_header = SCREENS["video_settings"]["header"]
 SCREENS["video_settings/display"] = {
     "screen": "display_settings_screen", "header": _video_header, "spacing": 24, "compact": True,
-    # (leave room for the twelfth row, HDR calibration, above two lines of help)
     "platform_places": True, "help_top": 366, "help_height": 46,
     # (video_rows_show switches between resolution and window size with the display mode)
     "same_place": ["display.window_size"],
@@ -291,21 +279,6 @@ SCREENS["video_settings/display"] = {
          "max_fps_android"),
         ("SMOOTH MOTION:", "display.interpolation", ON_OFF,
          "Draw a frame for every display refresh, blending\nbetween the game's 30 ticks a second.", None),
-        ("HDR:", "display.hdr", ON_OFF,
-         "Let explosions, plasma and the sun shine brighter\nthan white, then fit them to the screen.", None),
-        ("HDR DISPLAY:", "display.hdr_output", ON_OFF,
-         "On an HDR display (Windows HDR on), show that\nlight truly brighter. From the next start.", "desktop"),
-        ("TONE CURVE:", "display.hdr_tone_mapping",
-         [("GT7", "gt7"), ("NEUTRAL", "neutral"), ("ACES", "aces"), ("REINHARD", "reinhard")],
-         "GT7: bright light turns white, as on film. Neutral:\nas drawn. ACES: more contrast. Reinhard: softer.", None),
-        ("PAPER WHITE:", "display.hdr_paper_white", PAPER_WHITES,
-         "With HDR Display, how bright white is, in nits.\nAuto: Windows' SDR content brightness.", "desktop"),
-        ("PEAK BRIGHTNESS:", "display.hdr_peak_brightness", PEAK_BRIGHTNESSES,
-         "With HDR Display, your display's brightest, in\nnits. Auto: Windows' HDR calibration.", "desktop"),
-    ],
-    "categories": [
-        ("HDR CALIBRATION:", "video_settings/hdr_calibration",
-         "Set Peak Brightness and Paper White by eye,\nwith patterns brighter than white.", "desktop"),
     ],
 }
 SCREENS["video_settings/user_interface"] = {
@@ -316,8 +289,8 @@ SCREENS["video_settings/user_interface"] = {
         ("MAIN MENU:", "display.menus", [("PC", "pc"), ("XBOX", "xbox")],
          "PC: Custom Edition's. Xbox: the original's, without\nthe server browser, internet play or these settings.",
          None),
-        ("MENU STYLE:", "display.map_selection_layout", [("DEFAULT", "original"), ("MODERN", "filmstrip")],
-         "Default lists names. Modern adds thumbnails to\nlevel, map and gametype lists.", None),
+        ("MENU STYLE:", "display.map_selection_layout", [("DEFAULT", "original"), ("MODERN", "filmstrip"), ("XBOX", "xbox")],
+         "Default lists names. Modern adds thumbnails.\nXbox shows three cards side by side.", None),
         ("THUMBNAIL STYLE:", "display.map_thumbnail_style", [("DEFAULT", "default"), ("ORIGINAL", "original")],
          "Default fills the panel. Original centres a smaller\npicture with a border.", None),
         ("HIGH-RES HUD:", "display.high_res_hud", ON_OFF,
@@ -368,24 +341,10 @@ SCREENS["video_settings/extra_effects"] = {
          "The overshield rises up the body and stays lit,\nin its own color. Online: the host's choice.", None),
         ("ARM SHIELDS:", "display.viewmodel_shield", ON_OFF,
          "The energy shield's flare on your first-person\narms too, as on your body.", None),
+        ("SHIELD LOOK:", "display.shield_look", [("CLASSIC", "classic"), ("ENHANCED", "classic_with_sprinkles")],
+         "Enhanced adds arcs and a recharge flare to\nstock shields. Custom shields keep their look.", None),
         ("LEGS:", "display.first_person_legs", ON_OFF,
          "Your legs in first person, seen looking down,\nmoving as you run. Your body as others see it.", None),
-        ("SHIELD COLOR:", "display.shield_color", [("DEFAULT", "default")] + [(c.upper(), c) for c in SHIELD_COLORS],
-         "Your shield's flare in an armor color, whatever\nyour armor. Only you see it. Default: its own.", None),
-    ],
-}
-# HDR Calibration: the peak, then paper white, each row's pattern drawn by
-# the renderer between the rows and the help, at the values shown, which the
-# display takes while the screen is open (menu_functions.c's "port hdr
-# calibration", d3d8_gl.c's hdr_calibration_draw)
-SCREENS["video_settings/hdr_calibration"] = {
-    "screen": "hdr_calibration_settings_screen", "header": _video_header, "spacing": 30,
-    "inputs": ["port hdr calibration"],
-    "rows": [
-        ("PEAK BRIGHTNESS:", "display.hdr_peak_brightness", PEAK_BRIGHTNESSES,
-         "Raise it until the ring just disappears into\nthe square: the brightest your display shows.", None),
-        ("PAPER WHITE:", "display.hdr_paper_white", PAPER_WHITES,
-         "How bright white is (the menus, the HUD, the\ngrey bars), in nits. Choose what looks right.", None),
     ],
 }
 SCREENS["video_settings/shadows"] = {
@@ -446,7 +405,7 @@ SCREENS["video_settings/dynamic_lighting"] = {
 # Android can apply screen bloom but omits the extra light emitters.
 SCREENS["video_settings/dynamic_lighting"]["rows"] = [
     ("BLOOM:", "display.bloom", [("OFF", "off"), ("DEFAULT", "default"), ("STRONG", "strong"), ("STRONGER", "stronger")],
-     "Default is the recommended choice for Bloom\nin SDR and HDR.", None),
+     "Default is the recommended choice for Bloom.", None),
 ] + [
     (*row[:4], row[4] or "desktop web") for row in SCREENS["video_settings/dynamic_lighting"]["rows"]
 ]
@@ -1051,6 +1010,24 @@ def settings_files() -> dict:
     files[f"{PE}/network_setup/mcc_download".replace("/", ".") + ".xml"] = _mcc_download()
     files[STEAM_WORKSHOP.replace("/", ".") + ".xml"] = _steam_workshop()
     files[f"{PE}/controls_setup".replace("/", ".") + ".xml"] = _controls_screen()
+    files["main_menu.settings_select.player_setup.xml"] = _widget(
+        "main_menu/settings_select/player_setup/profile_to_edit_screen",
+        [("width", 640), ("height", 480), ("flags", "pass_unhandled_to_focused_child"), ("bitmap", "bitmaps/gradient")],
+        ['<on event="x" run="request del player profile" open="error/confirm_delete_profile_modal_fullscreen"/>',
+         '<on event="y" run="new campaign chosen" open="main_menu/profile_manager/pm_empty_creating_profile"/>',
+         '<child widget="main_menu/settings_select/player_setup/profile_to_edit_list"/>',
+         '<child widget="main_menu/player_profiles_select/header_select_profile"/>']) + _widget(
+        "main_menu/settings_select/player_setup/profile_to_edit_list",
+        [("type", "column_list"), ("width", 640), ("height", 480),
+         ("flags", "pass_unhandled_to_focused_child up_down_tabs_children"),
+         ("description", "main_menu/profile_manager/player_profile_extended_desc")],
+        ['<data input="3wide player profile list update"/>',
+         '<on event="created" run="player profile list initialize"/>',
+         '<on event="deleted" run="player profile list dispose"/>',
+         f'<on event="custom_activation" run="profile manager select" open="{PE}/player_profile_edit_screen" branch="true"/>',
+         '<conditional widget="main_menu/profile_manager/pm_empty_selected" if_failed="true"/>',
+         *[f'<child widget="main_menu/new_select/list_item_{i}" x="20" y="{73 + i * 30}"/>' for i in range(11)],
+         '<child widget="main_menu/profile_manager/profile_manager_button_bar" y="414"/>'])
     return {name: ['<?xml version="1.0" encoding="UTF-8"?>',
                    "<!-- The port's settings screen, in the PC version's style (tools/port_settings.py) -->",
                    "<menus>", *lines, "</menus>", ""] for name, lines in files.items()}
@@ -1098,13 +1075,13 @@ AIM_ASSIST_HELP = [
 SHIELD_EFFECTS = ['STOCK', 'GLOW', 'LIGHT SHOW', 'OVERSHIELD', 'GLOW+OVERSHIELD', 'SHOW+OVERSHIELD',
                   "PLAYERS' OWN"]
 SHIELD_EFFECTS_HELP = [
-    "Everyone sees the stock game's shields and\\novershield, whatever their own settings.",
+    "Everyone uses the original glow and\\novershield settings.",
     "Everyone's shields light their surroundings as\\nthey flare.",
     "Everyone's shields light their surroundings as\\nthey flare, three times as far (Light Show).",
     "For everyone, the overshield rises up the body\\nand stays lit, in its own color.",
     "For everyone, shields light their surroundings,\\nand the overshield rises and stays lit.",
     "For everyone, Light Show's shield glow, and the\\novershield rising and staying lit.",
-    "Not synced: each player sees the shield effects\\nof their own Video Setup settings.",
+    "Each player chooses their own shield glow\\nand overshield effects.",
 ]
 
 # OpenCE's gametypes' options (port/linux/game/game_modes.c), a screen of the
@@ -1172,8 +1149,8 @@ STRING_INSERTS = {
     # menu_functions.c's playlist_edit_description)
     f"{PLAYLIST_EDIT}/playlist_edit_list_extended_dsc_text": [(8, [
         "Choose the rules of OpenCE's\\ngametypes: SWAT, Infection,\\nGun Game, Headhunter and\\nHardcore. This gametype:"])],
-    f"{PLAYER_EDIT}/player_options_labels": [(8, ["AIM ASSIST:", "SHIELD EFFECTS:"])],
-    f"{PLAYER_EDIT}/cap_player_options": [(28, AIM_ASSIST_HELP + SHIELD_EFFECTS_HELP)],
+    f"{PLAYER_EDIT}/cap_player_options": [(28, AIM_ASSIST_HELP + [
+        "Choose glow, overshield and shield look options."])],
     # (Teamplay Options' voice chat and vote kick rows, after its own:
     # TEAMPLAY_ROWS)
     f"{TEAMPLAY_EDIT}/teamplay_options_labels": [(3, [label for _, label, *_ in TEAMPLAY_EXTRA_ROWS])],
@@ -1623,9 +1600,14 @@ TITLE_LEFT, TITLE_TOP, TITLE_CAP = 30.68, 33.5, 21.5
 TITLE_COLOR = (0x29, 0x95, 0xFD, 255)
 
 
-def _header(name: str, bitmap: str, platform=None) -> list:
-    return _widget(name, [("controller", 1), ("left", 35), ("top", 11), ("width", 363), ("height", 59),
-                          ("bitmap", bitmap), ("platform", platform)], [])
+def _header(name: str, bitmap: str, platform=None, *, title=None) -> list:
+    fields = [("controller", 1), ("left", 35), ("top", 11), ("width", 363), ("height", 59)]
+    if title is None:
+        fields.append(("bitmap", bitmap))
+    else:
+        fields += [("type", "text"), ("text", title), ("font", "ui\\large_ui"), ("color", "#FFFFFFFF"),
+                   ("text_x", 13), ("text_y", 16)]
+    return _widget(name, fields + [("platform", platform)], [])
 
 
 # a text field's B and Back do nothing of their own (the engine would go
@@ -2120,7 +2102,7 @@ TITLES.update({f"{MT}/server_settings/{key}/header_{key}": title
 SETUP_OPTION_SAME_PLACE = set()
 
 
-def _setup_option_screen(base: str, key: str, rows: list, fit: bool = False) -> list:
+def _setup_option_screen(base: str, key: str, rows: list, fit: bool = False, title=None) -> list:
     """a screen of options laid out as the gametype's are (Teamplay
     Options'), its spinners setting config.toml's settings (menu_functions.c's
     "port setup options init" and "port setup options save", OK), each
@@ -2134,7 +2116,7 @@ def _setup_option_screen(base: str, key: str, rows: list, fit: bool = False) -> 
                                             ("flags", "pass_unhandled_to_focused_child"),
                                             ("bitmap", "bitmaps/gradient")],
                     [f'<child widget="{base}/header_{key}"/>', f'<child widget="{base}/{key}_menu"/>'])
-    lines += _header(f"{base}/header_{key}", f"{base}/header_{key}")
+    lines += _header(f"{base}/header_{key}", f"{base}/header_{key}", title=title)
     lines += _widget(f"{base}/{key}_help", [("type", "text"), ("controller", 1), ("left", 68), ("top", help_top),
                                            ("width", 482), ("height", 414 - help_top if coop else 79), ("string_list", f"{base}/cap_{key}"),
                                            ("font", "ui\\small_ui" if coop else "ui\\large_ui"), ("color", "#FFFFFFFF")], [])
@@ -2614,25 +2596,23 @@ def _player_options_extras() -> list:
     saved gametypes."""
     base = PLAYER_EDIT
     lines = []
-    for key, label_index, words in (("aim_assist", 8, ["ALLOWED", "BLOCK M+KB"]),
-                                    ("shield_effects", 9, SHIELD_EFFECTS)):
-        lines += _widget(f"{base}/op_{key}", [("width", 512), ("height", 28),
-            ("flags", "pass_unhandled_to_focused_child"), ("bitmap", "bitmaps/option_bkds"),
-            ("color", "#FF2896FF")], [f'<child widget="{base}/{key}_label"/>',
-            f'<child widget="{base}/{key}_spinner" x="286" y="1"/>'])
-        lines += _widget(f"{base}/{key}_label", [("type", "text"), ("controller", 1),
-            ("width", 280), ("height", 22), ("string_list", f"{base}/player_options_labels"),
-            ("string_index", label_index), ("font", "ui\\large_ui"), ("color", "#FF2896FF"),
-            ("text_x", 13), ("text_y", 4)], [])
-        lines += _widget(f"{base}/{key}_spinner", [("type", "spinner"), ("top", 2),
-            ("width", 206), ("height", 20), ("flags", "pass_unhandled_to_focused_child left_right_tabs_items"),
-            ("string_list", f"{base}/var_{key}"), ("font", "ui\\large_ui"),
-            ("color", "#FF2896FF"), ("align", "center"), ("text_y", 4),
-            ("list_flags", "items_from_strings"), ("header_bitmap", "bitmaps/arrow_sm_left"),
-            ("footer_bitmap", "bitmaps/arrow_sm_right"), ("header_bounds", "7 -13 19 -7"),
-            ("footer_bounds", "7 208 19 214")], ['<on event="left_mouse" run="mouse spinner 1wide click"/>'])
-    return lines + _strings(f"{base}/var_aim_assist", ["ALLOWED", "BLOCK M+KB"]) + \
-        _strings(f"{base}/var_shield_effects", SHIELD_EFFECTS)
+    lines += _setup_option_rows(base, "host", [
+        ("aim_assist", "AIM ASSIST:", ["ALLOWED", "BLOCK M+KB"], AIM_ASSIST_HELP)], 28)
+    screen = f"{base}/shield"
+    lines += _widget(f"{base}/op_shield_effects", [("type", "text"), ("width", 512), ("height", 28),
+        ("bitmap", "bitmaps/option_bkds"), ("color", "#FF2896FF"), ("text", "SHIELD EFFECTS:"),
+        ("font", "ui\\large_ui"), ("text_x", 13), ("text_y", 4)],
+        [f'<on event="a" open="{screen}/shield_screen"/>',
+         f'<on event="start" open="{screen}/shield_screen"/>',
+         '<on event="left_mouse" run="mouse emit accept event"/>'])
+    rows = [
+        ("shield_look", "SHIELD LOOK:", ["FORCED OFF", "PLAYER'S CHOICE"], [
+            "Everyone sees Classic shields. Maps with\\ncustom shields keep their own look.",
+            "Players choose Classic or Enhanced under\\nVideo Setup > Extra Effects."]),
+        ("shield_effects", "GLOW & OVERSHIELD:", SHIELD_EFFECTS, SHIELD_EFFECTS_HELP),
+    ]
+    lines += _setup_option_screen(screen, "shield", rows, title="SHIELD EFFECTS")
+    return lines
 
 
 def _opence_options() -> list:

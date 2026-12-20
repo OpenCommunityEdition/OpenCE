@@ -1285,7 +1285,8 @@ static struct tag_schema_field const scenario_fields[] =
 	TAG_SCHEMA_BLOCK(struct scenario, scenery, scenery_schema, MAXIMUM_SCENERY_DATUMS_PER_SCENARIO),
 	TAG_SCHEMA_BLOCK(struct scenario, scenery_palette, scenery_palette_schema,
 		MAXIMUM_SCENARIO_OBJECT_PALETTE_ENTRIES_PER_BLOCK),
-	TAG_SCHEMA_BLOCK(struct scenario, bipeds, biped_schema, MAXIMUM_BIPED_DATUMS_PER_SCENARIO),
+	/* object_types_place_all walks the placements by short index. */
+	TAG_SCHEMA_LOCAL_PLACEMENTS(struct scenario, bipeds, biped_schema, MAXIMUM_BIPED_DATUMS_PER_SCENARIO),
 	TAG_SCHEMA_BLOCK(struct scenario, biped_palette, biped_palette_schema,
 		MAXIMUM_SCENARIO_OBJECT_PALETTE_ENTRIES_PER_BLOCK),
 	/* (the game places them as many as there are: object_types_place_all) */

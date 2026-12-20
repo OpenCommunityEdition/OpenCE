@@ -49,6 +49,15 @@ static short name_entry_targets(rectangle2d *keys, short port)
 		set_rectangle2d(&keys[count++], 510, 415, 638, 439);
 		set_rectangle2d(&keys[count++], 380, 415, 508, 439);
 	}
+	/* (Back comes first on Xbox but virtual_keyboard_click still
+	uses the original button indices) */
+	if (menu_xbox_prompts())
+	{
+		rectangle2d back = keys[count - 2];
+
+		keys[count - 2] = keys[count - 1];
+		keys[count - 1] = back;
+	}
 	return count;
 }
 
@@ -184,6 +193,9 @@ static void name_entry_draw(void)
 		for (i = 0; i < 2; i++)
 		{
 			box = keys[count - 2 + i];
+			if (menu_xbox_prompts() && menu_controller_caption(box, buttons[i + 2], 0,
+				i ? L"DONE" : L"BACK", FALSE, 1.0f))
+				continue;
 			if (bitmap)
 				draw_bitmap_in_rect(bitmap, &box, &source, NULL, 0xFFFFFFFF, NULL, TRUE);
 			box.y1 -= 2;

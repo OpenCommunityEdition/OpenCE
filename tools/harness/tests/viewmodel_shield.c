@@ -58,9 +58,15 @@ static struct overshield_effect *overshield_effect_get(long unit_index) { return
 static short overshield_effect_intensity_source(long unit_index) { (void)unit_index; return 1; }
 /* uncloaked (the cloak's fade is test_overshield_cloak.py's) */
 static real overshield_effect_uncloaked(long unit_index) { (void)unit_index; return 1.f; }
-static int color_setting;
-static real_rgb_color chosen_colors[4];
-static real_rgb_color const *shield_color_colors(long index, real_rgb_color const *colors) { return color_setting ? chosen_colors : colors; }
+static int look_calls;
+static void shield_look_apply(long unit, long model, real_matrix4x3 const *nodes,
+	struct render_model_effect *effect, boolean arms)
+{
+	CHECK(arms && model == 3 && nodes && effect->modifier_shader == &plasma &&
+		effect->modifier_animation.values && effect->modifier_animation.colors == units[unit].object.outgoing_change_colors,
+		"shield look needs the posed hands and their completed modifier");
+	look_calls++;
+}
 #include "under_test.inc"
 
 static struct model_node hand_nodes[3] = {{NONE}, {0}, {1}};
@@ -89,9 +95,7 @@ int main(int argc, char **argv)
 	if (!strcmp(case_name, "color"))
 	{
 		struct render_model_effect effect;
-		setting = color_setting = 1; arms_at(.5f); effect = drawn(0, 0);
-		CHECK(effect.modifier_animation.colors == chosen_colors, "selected shield color reaches arms");
-		color_setting = 0; effect = drawn(0, 0);
+		setting = 1; arms_at(.5f); effect = drawn(0, 0);
 		CHECK(effect.modifier_animation.colors == units[0].object.outgoing_change_colors, "authored color remains default");
 		return 0;
 	}
@@ -102,7 +106,7 @@ int main(int argc, char **argv)
 		struct render_model_effect effect;
 		setting = 0;
 		effect = drawn(0, 0);
-		CHECK(!effect.modifier_shader && !effect.modifier_animation.values, "off, the hands' effect is untouched");
+		CHECK(!look_calls && !effect.modifier_shader && !effect.modifier_animation.values, "off, the hands' effect is untouched");
 		CHECK(viewmodel_shield_offset_amount(units[0].object.outgoing_function_values, 0.5f) == 0.5f,
 			"anything's offset is its own");
 		CHECK(viewmodel_shield_offset_amount(NULL, 0.25f) == 0.25f, "no values, its own");
@@ -112,6 +116,7 @@ int main(int argc, char **argv)
 		setting = 1;
 		effect = drawn(0, 0);
 		CHECK(effect.modifier_shader == &plasma, "the unit's modifier shader on the hands");
+		CHECK(look_calls == 1, "missing shield look on hands");
 		CHECK(effect.modifier_animation.colors == units[0].object.outgoing_change_colors, "the unit's colors");
 		CHECK(effect.modifier_animation.values != units[0].object.outgoing_function_values, "a copy of its values");
 		CHECK(effect.modifier_animation.values[1] == 0.5f, "the unit's values, copied");
@@ -246,7 +251,7 @@ int main(int argc, char **argv)
 		CHECK(effect.modifier_shader == &plasma, "enabled");
 		setting = 0;
 		effect = drawn(0, 0);
-		CHECK(!effect.modifier_shader && !effect.modifier_animation.values, "disabling stops submission");
+		CHECK(look_calls == 1 && !effect.modifier_shader && !effect.modifier_animation.values, "disabling stops submission");
 		units[0].object.outgoing_function_values[1] = 0.75f;
 		setting = 1;
 		effect = drawn(0, 0);

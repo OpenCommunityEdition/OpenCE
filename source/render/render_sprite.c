@@ -363,8 +363,27 @@ void build_sprite(
 	real fade,
 	unsigned long flags)
 {
-	struct bitmap_group *bitmap_group = bitmap_group_get(data->bitmap_group_index);
+	/* port: generated sprites can supply their bitmap directly */
+	build_sprite_from_bitmap_group(bitmap_group_get(data->bitmap_group_index), data, mode,
+		sequence_index, sprite_index, untransformed_origin, untransformed_direction,
+		rotation, scale, color, fade, flags);
+}
 
+/* port: the same projection, batching and depth rules for a bitmap outside the tag table */
+void build_sprite_from_bitmap_group(
+	struct bitmap_group *bitmap_group,
+	struct build_sprite_data *data,
+	short mode,
+	short sequence_index,
+	short sprite_index,
+	real_point3d const *untransformed_origin,
+	real_vector3d const *untransformed_direction,
+	real rotation,
+	real scale,
+	real_argb_color const *color,
+	real fade,
+	unsigned long flags)
+{
 	match_assert("c:\\halo\\SOURCE\\render\\render_sprite.c", 418, untransformed_origin);
 	match_assert(
 		"c:\\halo\\SOURCE\\render\\render_sprite.c",

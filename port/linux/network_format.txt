@@ -153,6 +153,7 @@ enum _distributed_message_player_prediction 1
 enum _distributed_message_player_statistics 3
 enum _distributed_message_relayed_actions 15
 enum _distributed_message_shield_effects 91
+enum _distributed_message_shield_look 113
 enum _distributed_message_structure_bsp 65
 enum _distributed_message_unit_states 2
 enum _distributed_message_vehicle_prediction 12

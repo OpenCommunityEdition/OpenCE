@@ -1,7 +1,7 @@
 /* Android's stock-lighting implementation of the optional renderer hooks.
    The build excludes the feature modules, so saved settings and host glow
    policy cannot create extra lights, textures, traces or material overrides.
-   Overshield surfaces still follow host policy and keep their map reset. */
+   Shield and overshield surfaces still follow host policy and keep their map reset. */
 #include "cseries.h"
 #include "real_math.h"
 #include "plasma_lighting.h"
@@ -11,6 +11,7 @@
 #include "object_emitter_lighting.h"
 #include "held_weapon_lighting.h"
 #include "shield_glow.h"
+#include "shield_look.h"
 #include "overshield_effect.h"
 
 void plasma_lighting_prepare(long light, long object, long definition) {}
@@ -89,7 +90,11 @@ void needler_lighting_forget(void) {}
 void needler_lighting_transparent(struct shader *shader, struct pixel_shader_definition *pixel, int stages) {}
 
 boolean shield_glow_enabled(void) { return FALSE; }
-void shield_glow_reset(void) { overshield_effect_reset(); }
+void shield_glow_reset(void)
+{
+	shield_look_reset();
+	overshield_effect_reset();
+}
 void shield_glow_update(void) {}
 void shield_glow_frame_end(void) {}
 void shield_glow_window_begin(void) {}

@@ -136,7 +136,7 @@ struct tag_validate_file_range
 	unsigned long size;
 };
 unsigned char tag_validate_custom_edition_tags(void *tag_header, long loaded_size, unsigned long tag_cache_size,
-	struct tag_validate_file_range const *file_ranges, short file_range_count, char const *map_name);
+	struct tag_validate_file_range const *file_ranges, short file_range_count, unsigned char local, char const *map_name);
 
 static int quiet;
 /* (fuzzing: each bsp is checked twice, and whether a second check of one
@@ -680,7 +680,7 @@ static int custom_edition_check(struct memory_file *map, struct custom_edition_r
 	*loaded_bytes = report.tag_data_bytes + report.resource_tag_bytes;
 	custom_edition_cache_combine_resource_offsets(tag_cache, *loaded_bytes, CUSTOM_EDITION_BITMAPS_OFFSET,
 		CUSTOM_EDITION_SOUNDS_OFFSET);
-	status = custom_edition_cache_convert(tag_cache, *loaded_bytes, report.identity.name, &conversion, NULL);
+	status = custom_edition_cache_convert(tag_cache, *loaded_bytes, report.identity.name, 1, &conversion, NULL);
 	if (status != _cache_file_status_ok)
 	{
 		if (!quiet)
@@ -700,7 +700,7 @@ static int custom_edition_check(struct memory_file *map, struct custom_edition_r
 		ranges[range_count++].size = resources->files[_resource_map_sounds].size;
 	}
 	if (!tag_validate_custom_edition_tags(tag_cache, (long)*loaded_bytes, report.tag_cache_bytes, ranges, range_count,
-		name))
+		1, name))
 	{
 		return 1;
 	}
@@ -890,7 +890,7 @@ static int custom_edition_validate(char const *path, unsigned char *tag_cache, l
 				struct tag_validate_file_range everything = { 0, 0xFFFFFFFFUL };
 
 				if (!tag_validate_custom_edition_tags(tag_cache, (long)loaded_bytes, CUSTOM_EDITION_TAG_CACHE_BYTES,
-						&everything, 1, name) ||
+						&everything, 1, 1, name) ||
 					tag_validate_corrections() != 0)
 				{
 					printf("%s: fuzz seed %lu: the corrected tags are not clean when checked again:\n", name, fuzz_seed);
@@ -900,7 +900,7 @@ static int custom_edition_validate(char const *path, unsigned char *tag_cache, l
 					custom_edition_check(&map, &resources, tag_cache, name, corrections, &loaded_bytes);
 					printf("checked again:\n");
 					tag_validate_custom_edition_tags(tag_cache, (long)loaded_bytes, CUSTOM_EDITION_TAG_CACHE_BYTES,
-						&everything, 1, name);
+						&everything, 1, 1, name);
 					quiet = 1;
 				}
 			}

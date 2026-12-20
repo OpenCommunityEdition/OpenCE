@@ -36,10 +36,10 @@ static void edit(boolean hunting, long limit, short choice)
 	struct widget_instance minutes = { "koth_score_to_win_spinner", 2 };
 	struct widget_instance skulls = { "skulls_to_win_spinner", 2 };
 	struct widget_instance radar = { "indicator_options_radar display_spinner", 2 };
-	struct widget_instance markers = { .child = &radar };
+	struct widget_instance markers = { .name = "op_radar display", .child = &radar };
 	struct widget_instance indicators = { .child = &markers };
-	struct widget_instance target = { .child = &skulls };
-	struct widget_instance time = { .child = &minutes, .next = &target };
+	struct widget_instance target = { .name = "op_skulls_to_win", .child = &skulls };
+	struct widget_instance time = { .name = "op_score_to_win", .child = &minutes, .next = &target };
 	struct widget_instance rules = { .child = &time };
 
 	variant.game_engine_index = game_engine_king;

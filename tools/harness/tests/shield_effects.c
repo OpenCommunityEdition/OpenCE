@@ -16,7 +16,14 @@ static short connection = _game_connection_local;
 static boolean unreliable;
 static boolean coop;
 static boolean network_coop_active(void){return coop;}
-int config_boolean(char const *name){(void)name;return 0;}
+static boolean allow;
+static int look_reads;
+int config_boolean(char const *name)
+{
+ if(strcmp(name,"network.allow_shield_look")) return 0;
+ look_reads++;
+ return allow;
+}
 char const *config_string(char const *name){(void)name;return setting;}
 unsigned long config_changes(void){return changes;}
 static short game_connection(void){return connection;}
@@ -28,8 +35,21 @@ static void vehicle_riding_map_received(short map){(void)map;}
 static void vehicle_riding_latched_get(struct distributed_riding_latched *out){memset(out,0,sizeof(*out));}
 static void vehicle_riding_latched_received(struct distributed_riding_latched const *in){(void)in;}
 static void vehicle_riding_latched_forget(void){}
-static void distributed_send(void *data,byte type,int count,word size,int destination){(void)data;(void)type;(void)count;(void)size;(void)destination;}
-static void distributed_send_to_machine_reliably(long machine,void *data,byte type,int count,word size){(void)machine;(void)data;(void)type;(void)count;(void)size;}
+static word wire[6];
+static int broadcasts, ready;
+static void distributed_send(void *data,byte type,int count,word size,int destination)
+{
+ struct distributed_message_header header = { 2<<2, type, (byte)count, 0 };
+ if(type!=_distributed_message_shield_look || size!=sizeof(wire)) return;
+ memcpy(wire,data,size);
+ memcpy(wire,&header,sizeof(header));
+ if(destination==_distributed_to_clients_reliably) broadcasts++;
+}
+static void distributed_send_to_machine_reliably(long machine,void *data,byte type,int count,word size)
+{
+ if(machine==7 && type==_distributed_message_shield_look) ready++;
+ distributed_send(data,type,count,size,NONE);
+}
 #include "under_test.inc"
 
 /* the host's message, as host_policy_send_word makes it, from the host's stream */
@@ -85,6 +105,52 @@ int main(int argc,char **argv)
   message=message_of(_shield_effects_players);
   network_host_policy_handle_message(3,(word const *)&message,sizeof(message));
   CHECK(network_shield_effects()==_shield_effects_glow,"another machine than the host refused");
+ } else CASE("look") {
+  network_host_policy_reset();
+  CHECK(network_shield_look_allowed(),"offline campaign uses the display setting");
+  connection=_game_connection_network_server;
+  setting="players";changes++;
+  CHECK(!network_shield_look_allowed(),"players for glow must not enable enhanced shields");
+  network_host_policy_update();
+  CHECK(broadcasts==1,"initial policy missing");
+  allow=TRUE;changes++;
+  CHECK(network_shield_look_allowed(),"host did not allow local choice");
+  network_host_policy_update();
+  network_host_policy_update();
+  CHECK(broadcasts==2,"send on change only");
+  memset(wire,0,sizeof(wire));
+  network_host_policy_send(7);
+  CHECK(look_reads==2,"host should read the setting once per change");
+  CHECK(ready==1 && network_host_policy_handles_message(wire,sizeof(wire)),"late join missing");
+  connection=_game_connection_network_client;
+  CHECK(!network_shield_look_allowed(),"client trusted local server setting before receipt");
+  allow=FALSE;changes++;
+  network_host_policy_handle_message(NONE,wire,sizeof(wire));
+  CHECK(network_shield_look_allowed(),"client did not receive permission");
+  connection=_game_connection_network_server;
+  network_host_policy_update();
+  connection=_game_connection_network_client;
+  network_host_policy_handle_message(NONE,wire,sizeof(wire));
+  CHECK(!network_shield_look_allowed(),"withdrawn permission survived");
+  coop=TRUE;
+  CHECK(network_shield_look_allowed(),"co-op client blocked");
+  connection=_game_connection_network_server;
+  CHECK(network_shield_look_allowed(),"co-op host blocked");
+ } else CASE("look_untrusted") {
+  struct host_policy_word_message m=message_of(1);
+  connection=_game_connection_network_client;
+  m.header.type=_distributed_message_shield_look;
+  network_host_policy_handle_message(2,(word *)&m,sizeof(m));
+  unreliable=TRUE;take(m);unreliable=FALSE;
+  network_host_policy_handle_message(NONE,(word *)&m,sizeof(m)-1);
+  m.reserved=1;take(m);m.reserved=0;
+  m.header.count=2;take(m);m.header.count=1;
+  m.value=2;take(m);
+  CHECK(!network_shield_look_allowed(),"client accepted an invalid permission");
+  m.value=1;take(m);
+  CHECK(network_shield_look_allowed(),"valid permission rejected");
+  network_host_policy_reset();
+  CHECK(!network_shield_look_allowed(),"permission survived a new session");
  } else CASE("coop") {
   /* an online co-op game: each player's own, whatever the host chose */
   connection=_game_connection_network_server;

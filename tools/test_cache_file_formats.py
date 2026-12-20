@@ -849,6 +849,32 @@ def test_valid_geometry_loads_and_is_counted(report_tool, tmp_path):
     assert report["model_data"] == f"0x400 bytes at {hex(HEADER_BYTES + 0x1000)}, strips from 0x200"
 
 
+@pytest.mark.parametrize("fault", [None, "bad-index", "bad-range", "zero-normal", "bad-position", "bad-uv", "bad-light",
+                                   "light-u", "light-v"])
+def test_bsp_tangent_recovery_requires_valid_source_geometry(report_tool, tmp_path, fault):
+    fixture = Map(bsp_material={})
+    path = fixture.write(tmp_path)
+    data = bytearray(path.read_bytes())
+    bsp, material = fixture.where["bsp"], fixture.where["bsp_material"]
+    address = struct.unpack_from("<I", data, bsp)[0] - 0x18
+    struct.pack_into("<iII", data, bsp + 0x18 + 0xF8, 1, address + 0x600, 0)
+    struct.pack_into("<3H", data, bsp + 0x600, 0, 1, 3 if fault == "bad-index" else 2)
+    struct.pack_into("<ii", data, material + 0x14, 1 if fault == "bad-range" else 0, 1)
+    vertex = bsp + BSP_MATERIAL["vertices_offset"]
+    struct.pack_into("<f", data, vertex + 24, float("nan"))
+    if fault == "zero-normal":
+        struct.pack_into("<f", data, vertex + 20, 0)
+    if fault in ("light-u", "light-v"):
+        struct.pack_into("<f", data, vertex + 3 * 56 + (12 if fault == "light-u" else 16), float("nan"))
+    if fault in ("bad-position", "bad-uv", "bad-light"):
+        offset = {"bad-position": 0, "bad-uv": 48, "bad-light": 3 * 56}[fault]
+        struct.pack_into("<f", data, vertex + offset, float("inf"))
+    path.write_bytes(data)
+    status, report = report_one(report_tool, path)
+    assert status == int(fault is not None)
+    assert report["load"] == (BAD_BSP_GEOMETRY if fault else "ok")
+
+
 def test_a_material_without_a_lightmap_has_no_lightmap_vertices(report_tool, tmp_path):
     material = {"bitmap_index": -1, "lightmap_vertex_count": 0}
     returncode, report, _ = converted(report_tool, Map(bsp_material=material), tmp_path)
@@ -998,6 +1024,58 @@ def sound_parts(tags, cache):
     pitch_ranges = u32_at(tags, header + 0x9C)
     permutation = u32_at(tags, pitch_ranges + 0x40) if pitch_ranges else None
     return header, permutation
+
+
+@pytest.mark.parametrize("case", ["missing", "complete", "conflict", "names", "cycle", "bad handle", "shared"])
+def test_animation_links_require_a_matching_model(report_tool, tmp_path, case):
+    extra = [("scen", "test\\other", False), ("mod2", "test\\other model", False)] if case == "shared" else []
+    cache = Map(name=b"other", model={}, animation_overlay=0, extra_tags=extra)
+    path = cache.write(tmp_path)
+    raw = bytearray(path.read_bytes())
+    start = struct.unpack_from("<I", raw, 0x10)[0]
+    blob = Blob(BASE)
+    blob.bytes = raw[start:]
+    weapon = cache.addresses["test\\weapon"]
+    graph, model = cache.addresses["test\\animations"], cache.addresses["test\\model"]
+    for offset, group, name in [(0x28, "mod2", "model"), (0x38, "antr", "animations")]:
+        index = cache.tag_indices["test\\" + name]
+        salt = cache.salt + index + int(case == "bad handle" and group == "mod2")
+        blob.u32(weapon + offset, code(group))
+        blob.u32(weapon + offset + 12, salt << 16 | index)
+    if case == "shared":
+        second = blob.reserve(0x1FC)
+        other = cache.tag_indices["test\\other"]
+        other_model = cache.tag_indices["test\\other model"]
+        blob.u32(cache.addresses["instances"] + other * 32 + 0x14, second)
+        blob.u32(cache.addresses["instances"] + other_model * 32 + 0x14, add_gbxmodel(blob, {}))
+        blob.put(second + 0x28, blob.bytes[weapon - BASE + 0x28:weapon - BASE + 0x48])
+        blob.u32(second + 0x28 + 12, (cache.salt + other_model) << 16 | other_model)
+    original = [(-1, 1, -1), (-1, 2, 0), (-1, -1, 1)]
+    animation = [(-1, 1, 0), (-1, -1, 0), (-1, -1, 1)]
+    if case == "complete":
+        animation = [(-1, 1, 0), (2, -1, 0), (-1, -1, 0)]
+    if case == "conflict":
+        animation[0] = (-1, 2, 0)
+    if case == "cycle":
+        original[2] = (-1, 1, 1)
+    for field, stride, tree in [(model + 0xB8, 156, original), (graph + 0x68, 64, animation)]:
+        nodes = blob.reserve(stride * 3)
+        blob.block(field, 3, nodes)
+        for i, links in enumerate(tree):
+            name = b"other" if case == "names" and i == 2 and tree is animation else bytes([65 + i])
+            blob.put(nodes + stride * i, struct.pack("<32s3h", name, *links))
+    raw[start:] = blob.bytes
+    struct.pack_into("<I", raw, 8, len(raw))
+    struct.pack_into("<I", raw, 20, len(blob.bytes))
+    path.write_bytes(raw)
+    dump = tmp_path / "converted.bin"
+    result, report = report_one(report_tool, path, "--dump-tags", dump)
+    assert result == 0
+    tags = dump.read_bytes()
+    if case == "missing":
+        animation[1] = original[1]
+    assert [struct.unpack_from("<3h", tags, nodes - BASE + i * 64 + 32) for i in range(3)] == animation
+    assert report["animation_graphs_restored"] == str(int(case == "missing"))
 
 
 def test_sounds_take_what_the_maps_copy_lacks_from_sounds_map(report_tool, tmp_path):
@@ -1449,6 +1527,22 @@ def test_resource_tags_must_fit_below_the_structure_bsp(report_tool, tmp_path):
     # the BSP starts right where the tag data ends: no room for resource tags
     _, report = report_one(report_tool, Map(bsp_gap=tag_data_bytes).write(tmp_path))
     assert report["load"] == "the tag data and the tags held by resource maps do not fit below the structure BSP"
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+def test_resource_keys_allow_only_unambiguous_case_and_separator_changes(report_tool, tmp_path, duplicate):
+    path = Map().write(tmp_path)
+    items = [("data", bytes(32)), ("Test/Sound", sound_item(16, 32))]
+    if duplicate:
+        items.append(("test\\Sound", sound_item(16, 32)))
+    (tmp_path / "sounds.map").write_bytes(resource_map_file(2, items)[0])
+    (tmp_path / "loc.map").write_bytes(resource_map_file(3, [
+        ("Test/strings", string_list_item()), ("TEST\\font", font_item()),
+        ("test\\hud messages", hud_message_text_item()),
+    ])[0])
+    status, report = report_one(report_tool, path)
+    assert status == int(duplicate)
+    assert report["load"] == ("a tag's entry is missing from its resource map" if duplicate else "ok")
 
 
 def test_missing_sound_entry_is_named(report_tool, tmp_path):

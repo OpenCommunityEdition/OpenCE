@@ -421,6 +421,7 @@ symbols in this file:
 #include "memory/data.h"
 #include "scenario/scenario.h"
 #include "scenario/scenario_definitions.h"
+#include "custom_edition_cache.h" /* port: port/linux/game/custom_edition_cache.c */
 #include "mcc_script_parameters.h" /* port: port/linux/game/mcc_script_parameters.h */
 #include "mcc_scripts.h" /* port: port/linux/game/mcc_scripts.h */
 
@@ -1740,6 +1741,13 @@ static boolean hs_parse_object_name(
 			object_name_index,
 			struct scenario_object_name);
 
+		/* port: a Custom Edition name whose placement was cleared is
+		   none, just like a literal none below. Never shift by NONE. */
+		if (object_name->runtime_object_type == NONE && custom_edition_cache_tags_loaded())
+		{
+			expression->data = NONE;
+			return TRUE;
+		}
 		match_assert(
 			"c:\\halo\\SOURCE\\hs\\hs_compile.c",
 			0x77A,

@@ -7,6 +7,7 @@ or the fixed menu keys, independently of gameplay bindings.
 #include "cseries.h"
 #include "menu_button_glyphs.h"
 #include "menu_map_vote.h"
+#include "menu_map_selection.h"
 #include "input/input.h"
 #include "controller_glyphs.h"
 #include "controller_buttons.h"
@@ -257,27 +258,141 @@ short menu_join_controller(short player)
     return NONE;
 }
 
+boolean menu_xbox_prompts(void)
+{
+    return menu_xbox_selection() && !strcmp(config_string("display.menus"), "pc");
+}
+
+/* fit the legend inside the button's hit area even with a wider keycap */
+boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wchar_t const *caption,
+    boolean focused, real alpha, short alignment)
+{
+    wchar_t label[64];
+    rectangle2d icon;
+    pixel32 fade = (pixel32)(alpha * 255.0f) << 24;
+    short height = bounds.y1 - bounds.y0;
+    short middle = (bounds.y0 + bounds.y1) / 2;
+    boolean keyboard = menu_button_glyph_keyboard_active(port);
+    short half = MIN(height / 2, keyboard ? 10 : 13);
+    short width = keyboard ? menu_button_glyph_compact_key_width(button) : MIN(22, half * 2);
+    short text, space;
+    real scale;
+
+    if (!caption || !*caption || wcslen(caption) + 2 > NUMBEROF(label) || width <= 0)
+        return FALSE;
+    label[0] = L'=';
+    wcscpy(label + 1, caption);
+    text = menu_panel_width(label, TRUE, 1.0f);
+    space = bounds.x1 - bounds.x0 - width - 4;
+    if (space <= 0 || text <= 0)
+        return FALSE;
+    scale = MIN(1.0f, (real)space / text);
+    space = MAX(0, space - text);
+    icon.x1 = bounds.x0 + width;
+    if (alignment == MENU_PANEL_CENTER)
+        icon.x1 += space / 2;
+    else if (alignment == MENU_PANEL_RIGHT)
+        icon.x1 += space;
+    icon.x0 = icon.x1 - (keyboard ? 16 : width);
+    icon.y0 = middle - half;
+    icon.y1 = middle + half;
+    if (!menu_button_draw(button, port, &icon, NULL, fade | 0xFFFFFF, menu_button_glyph_enabled(button, port), FALSE))
+        return FALSE;
+    bounds.x0 = icon.x1 + 4;
+    menu_panel_name(&bounds, label, MENU_PANEL_LEFT, scale, fade | 0x2896FF, TRUE, focused);
+    return TRUE;
+}
+
+/* The alert accepts the menu's confirm button as well as Start. */
+static boolean menu_continue_prompt(rectangle2d bounds)
+{
+    short port = menu_join_controller(0);
+    short button = _gamepad_analog_button_a;
+    real_argb_color color;
+    rectangle2d icon;
+    short width, text;
+    pixel32 fade;
+
+    if (port == NONE)
+        port = 0;
+    if (!menu_button_glyph_enabled(button, port))
+        return FALSE;
+    draw_string_get_color(&color);
+    if (menu_xbox_prompts())
+        return menu_xbox_prompt(bounds, button, port, L"CONTINUE", FALSE, color.alpha, MENU_PANEL_CENTER);
+
+    width = keyboard_prompt_enabled(port) ? menu_button_glyph_key_width(button) : 18;
+    text = menu_panel_width(L"CONTINUE", FALSE, 1.0f);
+    if (!width || !text || width + 5 + text > bounds.x1 - bounds.x0)
+        return FALSE;
+    icon = bounds;
+    icon.x0 += (bounds.x1 - bounds.x0 - width - 5 - text) / 2;
+    icon.x1 = icon.x0 + width;
+    fade = (pixel32)(color.alpha * 255.0f) << 24;
+    if (!menu_button_draw(button, port, &icon, NULL, fade | 0xFFFFFF, TRUE, FALSE))
+        return FALSE;
+    bounds.x0 = icon.x1 + 5;
+    bounds.x1 = bounds.x0 + text;
+    menu_panel_text(&bounds, L"CONTINUE", FALSE, TRUE, 1.0f, fade | 0xD4D4D4);
+    return TRUE;
+}
+
+boolean menu_error_prompt(rectangle2d bounds, boolean port_message)
+{
+    real_argb_color color;
+
+    if (menu_continue_prompt(bounds))
+        return TRUE;
+    /* Keep Continue clickable with glyphs off or the button art missing. */
+    if (!port_message || strcmp(config_string("display.menus"), "pc"))
+        return FALSE;
+    draw_string_get_color(&color);
+    menu_panel_text(&bounds, L"CONTINUE", FALSE, TRUE, 1.0f, ((pixel32)(color.alpha * 255.0f) << 24) | 0xD4D4D4);
+    return TRUE;
+}
+
 /* the carnage report is drawn over the game, without a menu button bar */
 boolean menu_postgame_prompts(boolean host, short top, real alpha)
 {
     short port = menu_join_controller(0);
     boolean navigation = port != NONE;
+    boolean xbox_style = menu_xbox_prompts();
     boolean styled = menu_button_glyph_enabled(0, 0);
     boolean keyboard;
     real_rectangle2d uv;
     short button, right = 610;
     pixel32 fade = (pixel32)(alpha * 255.0f) << 24;
 
-    if (!navigation && !styled)
+    if (!navigation && !styled && !xbox_style)
         return FALSE;
     if (!navigation)
         port = 0;
-    keyboard = !navigation && keyboard_prompt_enabled(port);
+    keyboard = xbox_style ? menu_button_glyph_keyboard_active(port) : !navigation && keyboard_prompt_enabled(port);
 
-    /* (check the host's other button before drawing LEAVE: the map's
+    /* (check the second button before drawing the first: the map's
     fallback replaces the whole line) */
-    if (host && !keyboard && !menu_button_bitmap(_gamepad_analog_button_a, port, styled, navigation, &uv))
+    button = xbox_style ? _gamepad_analog_button_b : _gamepad_analog_button_a;
+    if (host && !keyboard && !menu_button_bitmap(button, port, styled, navigation, &uv))
         return FALSE;
+
+    if (xbox_style)
+    {
+        rectangle2d box;
+
+        box.y0 = top;
+        box.y1 = top + 32;
+        box.x1 = right;
+        box.x0 = right - 178;
+        if (host && !menu_xbox_prompt(box, _gamepad_analog_button_a, port, L"CONTINUE",
+            FALSE, alpha, MENU_PANEL_RIGHT))
+            return FALSE;
+        if (host)
+        {
+            box.x1 = box.x0 - 12;
+            box.x0 = box.x1 - 140;
+        }
+        return menu_xbox_prompt(box, _gamepad_analog_button_b, port, L"LEAVE", FALSE, alpha, MENU_PANEL_RIGHT);
+    }
 
     /* (keep LEAVE in the same place for hosts and clients) */
     for (button = _gamepad_analog_button_b; button >= _gamepad_analog_button_a; button--)

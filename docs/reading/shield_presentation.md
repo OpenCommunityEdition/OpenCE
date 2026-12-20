@@ -4,7 +4,7 @@ These optional OpenCE effects change presentation. The existing shield charge,
 damage, pickup and network simulation remain responsible for shield vitality.
 `display.viewmodel_shield` and `display.overshield_effect` default to false.
 The [settings table](../../port/linux/README.md) documents their environment
-variables, Shield Color, Shield Glow and the host's `network.shield_effects`
+variables, Shield Look, Shield Glow and the host's `network.shield_effects`
 policy. A multiplayer test host must choose an overshield policy or `players`
 to see the effect; the default `stock` policy overrides the local setting.
 
@@ -44,19 +44,37 @@ A player picking up an overshield at full ordinary shields sees a two-second
 rise from feet to head. Arms enabled by Arm Shields light up as the rise
 reaches the chest. The completed effect stays green while vitality exceeds
 200 percent, then becomes reddish-pink for the remaining overshield through
-200 percent. Energy moves at 30 percent of its authored speed. These colors
-take precedence over Shield Color only while the overshield effect is active;
-ordinary shields still use OpenCE's existing Shield Color implementation,
-including its faint-gray rendering of black. Shield Glow follows the layer
-when both effects are enabled. As active camouflage strengthens,
+200 percent. Energy moves at 30 percent of its authored speed. Ordinary shields
+retain the map's colors. Shield Glow follows the layer when both effects
+are enabled. As active camouflage strengthens,
 `overshield_effect_intensity` fades the added body and arm flares. A shield
 hit can still light the body through the cloak.
 
-The state belongs to this machine's presentation. It is not replicated and
-does not change protocol data or gameplay. The existing host policy remains
-in [network_host_policy.c](../../port/linux/game/network_host_policy.c).
-The port retains the existing projectile hit-effect eligibility checks.
-There is no Shield Look integration.
+## Shield Look
+
+[shield_look.c](../../port/linux/game/shield_look.c) checks the player's
+plasma fields, damage function, attachments, body and hands materials and
+the checksum of the noise volume. Unknown combinations keep the map's
+presentation. Each map caches the result per definition and hands pair.
+Definitions sharing the last verified noise volume reuse its checksum
+result. A mod rescan or disabling Enhanced clears both caches.
+The name and path of a tag do not establish that its shield is stock.
+
+Enhanced adjusts a copy of the plasma parameters for the queued draw.
+While the shield is down, [shield_arcs.inl](../../port/linux/game/shield_arcs.inl)
+builds sprites at posed model nodes. It generates a 30-frame sheet once,
+using a private deterministic function of frame and strand. The sprite
+renderer accepts this bitmap directly. No map tag is added or modified.
+The frame boundary applies permission changes before any view queues
+sprites. Disabling the effect or unloading the map releases the bitmap.
+
+[network_host_policy.c](../../port/linux/game/network_host_policy.c) sends
+only the host's permission. A client defaults to Classic until permission
+arrives, independently of the glow and overshield choice. The local
+preference remains intact when permission is withdrawn. Co-op and
+single-player use the local preference.
+
+## Overshield lifetime
 
 Model-height caches and associations with queued values are cleared by
 `overshield_effect_reset`, wired to light disposal and new/old-map boundaries
@@ -74,7 +92,7 @@ existing model and shader interfaces.
 [The arm-shield harness](../../tools/harness/tests/test_viewmodel_shield.py)
 compiles the production feature and rasterizer calculation with controlled
 engine inputs. It covers view distance, field of view, final-exponent clamping,
-unrelated geometry, per-view ownership, toggling, reassignment, Shield Color
+unrelated geometry, per-view ownership, toggling, reassignment
 and the actual hands-hook position; negative controls show that the checks
 reject intentionally broken versions.
 [Overshield rendering tests](../../tools/test_overshield_rendering.py) compile
@@ -84,7 +102,7 @@ These are source-level behavioral checks, not GPU or full-game validation.
 
 For runtime validation, use unmodified maps and real pickups. Inspect arms
 and bodies while charging, above and below 200 percent, after exhaustion,
-and with each option disabled. Check ordinary Shield Color and Shield Glow,
+and with each option disabled. Check ordinary shield colors and Shield Glow,
 multiple viewmodel fields of view, and Xbox/Custom Edition/MCC map transitions.
 Use isolated saves and retain logs. A successful map load alone does not
 establish complete map compatibility or multiplayer correctness.

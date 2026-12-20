@@ -528,6 +528,28 @@ def test_config_has_each_section_once(tmp_path):
         run("write", key, "false")
         assert run("get", key)[0] == "false"
 
+    # Upgrade both HDR switches on the first load, keeping calibration and later manual edits.
+    config.write_bytes(b"[display]\r\nhdr_output=true# keep this\r\nhdr = true\r\n"
+                       b"hdr_exposure = 1.5\r\nvsync = false\r\n")
+    assert run("get", "display.hdr")[0] == "false"
+    upgraded = config.read_bytes()
+    assert b"hdr_output=false# keep this\r\nhdr = false\r\n" in upgraded
+    assert b"hdr_exposure = 1.5\r\nvsync = false\r\n" in upgraded
+    assert run("get", "display.hdr_output")[0] == "false"
+    assert config.read_bytes() == upgraded
+    edited = b"# custom settings\r\n" + upgraded.replace(b"hdr = false", b"hdr = true").replace(
+        b"hdr_output=false", b"hdr_output=true")
+    config.write_bytes(edited)
+    assert run("get", "display.hdr")[0] == "true"
+    assert run("get", "display.hdr_output")[0] == "true"
+    assert config.read_bytes() == edited
+
+    # A damaged file starts in SDR too, without saving over the player's edits.
+    damaged = b"[display]\nhdr = true\nvsync = invalid\n"
+    config.write_bytes(damaged)
+    assert run("get", "display.hdr")[0] == "false"
+    assert config.read_bytes() == damaged
+
     # an older version's
     config.write_text("[display]\nvsync = false\n\n[game]\nconsole_log = \"all\"\n\n"
                       "[display]\nfirst_person_legs = true\n")

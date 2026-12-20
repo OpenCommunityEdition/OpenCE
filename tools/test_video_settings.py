@@ -25,11 +25,15 @@ def test_video_and_mouse_pages(platform):
         xml = (menus / "ce" / filename).read_text(encoding="utf-8")
         assert xml == "\n".join(screens[filename])
         widgets = {w.get("name"): w for w in ET.fromstring(xml).iter("widget")}
+        if folder == "video_settings/extra_effects":
+            looks = [w for w in widgets.values() if w.get("setting") == "display.shield_look"]
+            assert [(w.get("strings"), w.get("values")) for w in looks] == [
+                ("CLASSIC|ENHANCED", "classic|classic_with_sprinkles")]
         if folder == "video_settings/user_interface":
             spinners = [widget for widget in widgets.values() if widget.get("type") == "spinner"]
             assert [(w.get("setting"), w.get("strings"), w.get("values")) for w in spinners[:3]] == [
                 ("display.menus", "PC|XBOX", "pc|xbox"),
-                ("display.map_selection_layout", "DEFAULT|MODERN", "original|filmstrip"),
+                ("display.map_selection_layout", "DEFAULT|MODERN|XBOX", "original|filmstrip|xbox"),
                 ("display.map_thumbnail_style", "DEFAULT|ORIGINAL", "default|original"),
             ]
         positions = {}
@@ -62,12 +66,53 @@ def test_video_and_mouse_pages(platform):
     assert locations.get("display.direct_camera", []) == ([] if platform == "android" else ["mouse_settings"])
     for key in ("menus", "map_selection_layout", "map_thumbnail_style", "high_res_hud", "high_res_text", "widescreen_loading"):
         assert locations["display." + key] == ["video_settings/user_interface"]
-    for key in ("resolution_scaling", "vsync", "max_fps", "interpolation", "hdr", "hdr_tone_mapping"):
+    for key in ("resolution_scaling", "vsync", "max_fps", "interpolation"):
         assert locations["display." + key] == ["video_settings/display"]
-    for key in ("mode", "resolution", "window_size", "hdr_output", "hdr_paper_white", "hdr_peak_brightness"):
+    for key in ("mode", "resolution", "window_size"):
         expected = ["video_settings/display"] if platform == "desktop" else []
-        if platform == "desktop" and key in ("hdr_paper_white", "hdr_peak_brightness"):
-            expected.append("video_settings/hdr_calibration")
         assert locations.get("display." + key, []) == expected
-    for key in ("viewmodel_shield", "first_person_legs", "shield_color"):
+    for key in ("viewmodel_shield", "first_person_legs", "shield_look"):
         assert locations["display." + key] == ["video_settings/extra_effects"]
+
+
+def test_hdr_controls_are_hidden():
+    menus = ROOT / "port/assets/menus"
+    for name in json.loads((menus / "menus.json").read_text())["files"]:
+        if name.endswith(".xml"):
+            assert "hdr" not in (menus / name).read_text(encoding="utf-8").lower(), name
+    ce = (ROOT / "port/linux/game/custom_edition_menu_settings.inl").read_text()
+    assert "display.hdr" not in ce
+
+
+def test_xbox_profile_selection_opens_settings():
+    menus = ROOT / "port/assets/menus"
+    name = "main_menu.settings_select.player_setup.xml"
+    assert "ce/" + name in json.loads((menus / "menus.json").read_text())["files"]
+    xml = (menus / "ce" / name).read_text(encoding="utf-8")
+    assert xml == "\n".join(port_settings.settings_files()[name])
+    select = ET.fromstring(xml).find(".//on[@event='custom_activation']")
+    assert select.get("run") == "profile manager select"
+    assert select.get("open") == port_settings.PE + "/player_profile_edit_screen"
+    assert select.get("back") is None
+
+
+def test_host_shield_look():
+    base = port_settings.PLAYER_EDIT
+    filename = base.replace("/", ".") + ".port.xml"
+    path = ROOT / "port/assets/menus/ce" / filename
+    assert path.read_text() == "\n".join(port_settings.multiplayer_files()[filename])
+    page = ET.parse(path)
+    widgets = {w.get("name"): w for w in page.iter("widget")}
+    entry = widgets[base + "/op_shield_effects"]
+    assert entry.get("text") == "SHIELD EFFECTS:"
+    screen = base + "/shield"
+    assert entry.find("on[@event='a']").get("open") == screen + "/shield_screen"
+    assert widgets[screen + "/header_shield"].get("text") == "SHIELD EFFECTS"
+    rows = widgets[screen + "/shield_menu"].findall("child")
+    assert [row.get("widget") for row in rows[:2]] == [screen + "/op_shield_look", screen + "/op_shield_effects"]
+    choices = widgets[screen + "/shield_look_spinner"].get("string_list")
+    words = page.find(f"strings[@name='{choices}']")
+    assert [word.get("text") for word in words] == ["FORCED OFF", "PLAYER'S CHOICE"]
+    config = (ROOT / "port/linux/src/port_config.c").read_text()
+    assert '"network.allow_shield_look", _config_boolean, "false"' in config
+    assert '"display.shield_look", _config_string, "\\"classic\\""' in config

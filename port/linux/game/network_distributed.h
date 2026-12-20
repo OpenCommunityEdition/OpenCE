@@ -194,6 +194,9 @@ enum
 	_distributed_message_lobby_status = 111,
 	_distributed_message_lobby_reply = 112,
 
+	/* Permission to use a local shield look. Older builds ignore it. */
+	_distributed_message_shield_look = 113,
+
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };
 

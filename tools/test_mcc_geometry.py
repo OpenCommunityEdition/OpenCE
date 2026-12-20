@@ -128,6 +128,7 @@ def run(tool, path, *args):
     assert result.returncode in (0, 1), result.stderr
     fields = dict(line.split("=", 1) for line in result.stdout.splitlines() if "=" in line)
     assert fields["active_buffers"] == "0", result.stderr
+    fields["diagnostics"] = result.stderr
     return result.returncode, fields
 
 
@@ -271,8 +272,7 @@ def test_model_material_correction_preserves_geometry(geometry_tool, tmp_path, s
     assert code == 0
     assert fields["created_buffers"] == "2"
     assert fields["shader_sum"] == ("-1" if shader == 0xffff else "0")
-    result = subprocess.run([str(geometry_tool), str(path)], capture_output=True, text=True)
-    assert ("missing material" in result.stderr) == (shader not in (0, 0xffff))
+    assert ("missing material" in fields["diagnostics"]) == (shader not in (0, 0xffff))
 
 
 def test_missing_entire_material_list_is_refused(geometry_tool, tmp_path):
@@ -407,6 +407,80 @@ def test_large_strip_bounds(geometry_tool, tmp_path, fault):
     assert code == 1
 
 
+def model_strip(indices, vertices, repair=False):
+    data = large_strip_map(len(indices) - 2, vertices=vertices, repair=repair)
+    struct.pack_into(f"<{len(indices)}H", data, 0xB00 + vertices * 68, *indices)
+    return data
+
+
+@pytest.mark.parametrize("vertices,kept", [(12, 16), (16, 22)])
+def test_model_strip_missing_last_face(geometry_tool, tmp_path, vertices, kept):
+    indices = [0, 1, 2, 3, 3, 4, 4, 5, 6, 7, 7, 8, 8, 9, 10, 11, 11, 12, 12, 13, 14, 15]
+    path = tmp_path / "panels.map"
+    path.write_bytes(model_strip(indices, vertices, repair=True))
+    code, fields = run(geometry_tool, path)
+    diagnostics = fields["diagnostics"]
+    assert code == 0, diagnostics
+    checksum = 2166136261
+    for index in indices[:kept]:
+        checksum = ((checksum ^ index) * 16777619) & 0xffffffff
+    assert fields["strip_checksum"] == f"{checksum:08x}"
+    assert int(fields["maximum_triangles"]) == kept - 2
+    assert "reconstructed" in diagnostics
+    if vertices == 12:
+        assert "geometries[0].parts[0]" in diagnostics
+        assert "omitted 2 triangles" in diagnostics
+        assert "missing vertices 12..15" in diagnostics
+    else:
+        assert "omitted" not in diagnostics
+
+
+def test_missing_face_still_requires_the_whole_index_stream(geometry_tool, tmp_path):
+    data = model_strip([0, 1, 2, 2, 3, 3, 4, 5], 3)
+    tags = struct.unpack_from("<I", data, 16)[0]
+    struct.pack_into("<I", data, tags + 32, 3 * 68 + 7 * 2)
+    path = tmp_path / "short.map"
+    path.write_bytes(data)
+    code, fields = run(geometry_tool, path)
+    assert code == 1
+    assert "outside the declared data" in fields["diagnostics"]
+
+
+def test_model_strip_single_remaining_triangle(geometry_tool, tmp_path):
+    path = tmp_path / "other.map"
+    path.write_bytes(model_strip([2, 0, 1, 1, 3, 3, 4, 5], 3))
+    code, fields = run(geometry_tool, path)
+    assert code == 0
+    assert fields["maximum_triangles"] == "1"
+    code, fields = run(geometry_tool, path, 1)
+    assert code == 1
+    assert fields["created_buffers"] == "1"
+
+
+@pytest.mark.parametrize("indices", [
+    [0, 1, 2, 0, 3, 3, 4, 5],        # no repeated last vertex
+    [0, 1, 2, 2, 3, 4, 5],           # no repeated first vertex
+    [0, 1, 2, 2, 3, 3, 4],           # incomplete triangle
+    [0, 1, 2, 2, 3, 3, 4, 5, 0],     # valid vertex after the break
+    [0, 1, 2, 2, 3, 3, 4, 7],        # gap in missing vertices
+    [0, 1, 2, 2, 4, 4, 5, 6],        # missing strip starts beyond the next vertex
+    [0, 1, 1, 1, 3, 3, 4, 5],        # no drawable triangle remains
+])
+def test_ambiguous_model_strip_is_refused(geometry_tool, tmp_path, indices):
+    path = tmp_path / "broken.map"
+    path.write_bytes(model_strip(indices, 3))
+    code, fields = run(geometry_tool, path)
+    assert code == 1
+    assert fields["created_buffers"] == "0"
+
+
+def test_model_strip_does_not_treat_none_as_a_missing_vertex(geometry_tool, tmp_path):
+    path = tmp_path / "sentinel.map"
+    path.write_bytes(model_strip([0, 1, 2, 2, 65533, 65533, 65534, 65535], 65533))
+    code, _ = run(geometry_tool, path)
+    assert code == 1
+
+
 def test_large_strip_tangent_repair(geometry_tool, tmp_path):
     path = tmp_path / "repair-large.map"
     path.write_bytes(large_strip_map(70943, repair=True))
@@ -449,9 +523,8 @@ def test_geometry_failure_names_source_model_and_element(geometry_tool, tmp_path
     struct.pack_into("<" + encoding, data, offset, value)
     path = tmp_path / "diagnostic.map"
     path.write_bytes(data)
-    result = subprocess.run([str(geometry_tool), str(path)], capture_output=True, text=True)
-    assert result.returncode == 1
-    assert "'mod.gbxmodel'" in result.stderr
-    assert "geometries[0].parts[0]" in result.stderr
-    assert reason in result.stderr
-    assert "active_buffers=0" in result.stdout
+    code, fields = run(geometry_tool, path)
+    assert code == 1
+    assert "'mod.gbxmodel'" in fields["diagnostics"]
+    assert "geometries[0].parts[0]" in fields["diagnostics"]
+    assert reason in fields["diagnostics"]

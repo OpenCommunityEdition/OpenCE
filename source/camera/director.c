@@ -134,6 +134,7 @@ symbols in this file:
 
 #include "editor/editor_stubs.h"
 #include "game/game.h" /* port: game_connection */
+#include "custom_edition_cache.h" /* port: port/linux/game/custom_edition_cache.c */
 #include "game/game_engine.h"
 #include "game/players.h"
 #include "input/input.h"
@@ -333,6 +334,10 @@ director_perspective director_get_perspective(
 {
 	struct director *camera;
 
+	/* port: a Custom Edition mirror draws the world weapon and its
+	   lights. render_player_frame gives that view no local director. */
+	if (local_player_index == NONE && custom_edition_cache_tags_loaded())
+		return _director_perspective_third_person;
 	camera = director_get(local_player_index);
 
 	if (camera->camera_proc == first_person_camera_update)

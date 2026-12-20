@@ -31,8 +31,11 @@ Edition vertices (docs/custom_edition_caches.md).
 #include "rasterizer/rasterizer_geometry.h"
 #include "rasterizer/rasterizer_model_types.h"
 #include "structures/structure_bsp_definitions.h"
+#include "structures/structures.h"
 #include "cache_file_formats.h"
 #include "custom_edition_cache.h"
+#include "custom_edition_errors.h"
+#include "model_strip.h"
 #include "model_geometry_types.h"
 #include "mods.h"
 #include "map_loading.h"
@@ -70,6 +73,20 @@ what they add up to */
 #define MAXIMUM_GEOMETRY_BYTES 0x8000000
 
 /* ---------- structures */
+
+/* The environment vertex of rasterizer_geometry.c is also the beginning
+of an uncompressed model vertex, up to its skinning data. */
+struct environment_vertex_uncompressed
+{
+	real_point3d position;
+	real_vector3d normal;
+	real_vector3d binormal;
+	real_vector3d tangent;
+	real_point2d texcoord;
+};
+
+typedef char verify_environment_vertex_size[
+	sizeof(struct environment_vertex_uncompressed) == offsetof(struct model_vertex_uncompressed, nodes) ? 1 : -1];
 
 /* A model part as Custom Edition caches hold it (OpenSauce
 model_definitions.hpp, gbxmodel_geometry_part). Where this build keeps its
@@ -174,21 +191,174 @@ static boolean vector_compressible(
 		fabs(vector->k) <= MAXIMUM_COMPRESSIBLE_COMPONENT;
 }
 
+static boolean tangent_frame_valid(
+	struct environment_vertex_uncompressed const *vertex)
+{
+	return vector_compressible(&vertex->binormal) && vector_compressible(&vertex->tangent);
+}
+
+/* NONE for geometry that cannot supply its own tangent frames. */
+static long invalid_tangent_count(
+	byte const *vertices,
+	long count,
+	long stride)
+{
+	long index;
+	long invalid = 0;
+
+	for (index = 0; index < count; index++)
+	{
+		struct environment_vertex_uncompressed const *vertex = (void const *)(vertices + index * stride);
+
+		if (!__builtin_isfinite(vertex->position.x) || !__builtin_isfinite(vertex->position.y) ||
+			!__builtin_isfinite(vertex->position.z) || !vector_compressible(&vertex->normal) ||
+			!__builtin_isfinite(vertex->texcoord.x) || !__builtin_isfinite(vertex->texcoord.y))
+		{
+			error(_error_silent, "custom edition: vertex %ld has invalid position, normal or texture coordinates",
+				index);
+			return NONE;
+		}
+		if (!tangent_frame_valid(vertex))
+		{
+			if (dot_product3d(&vertex->normal, &vertex->normal) <= 0.000001f)
+			{
+				error(_error_silent, "custom edition: vertex %ld's normal is too short to reconstruct its tangents",
+					index);
+				return NONE;
+			}
+			invalid++;
+		}
+	}
+	return invalid;
+}
+
+/* Orthogonalize the triangle's texture derivatives against the smooth
+vertex normal. Mirrored texture coordinates reverse the binormal. */
+static boolean tangent_frame_make(
+	struct environment_vertex_uncompressed *vertex,
+	real_vector3d const *du,
+	real_vector3d const *dv)
+{
+	real_vector3d normal = vertex->normal;
+	real_vector3d tangent;
+	real length;
+
+	scale_vector3d(&normal, 1.f / sqrtf(dot_product3d(&normal, &normal)), &normal);
+	if (du)
+	{
+		scale_vector3d(&normal, dot_product3d(&normal, du), &tangent);
+		subtract_vectors3d(du, &tangent, &tangent);
+	}
+	else
+		perpendicular3d(&normal, &tangent);
+	length = dot_product3d(&tangent, &tangent);
+	if (!__builtin_isfinite(length) || length <= 0.000001f)
+		return FALSE;
+	scale_vector3d(&tangent, 1.f / sqrtf(length), &vertex->tangent);
+	cross_product3d(&normal, &vertex->tangent, &vertex->binormal);
+	if (dv && dot_product3d(&vertex->binormal, dv) < 0.f)
+		scale_vector3d(&vertex->binormal, -1.f, &vertex->binormal);
+	return tangent_frame_valid(vertex);
+}
+
+/* One pass over the strip or material, taking the first usable triangle
+for each bad frame. Collapsed UVs and unused vertices have no texture
+direction, so use a perpendicular to the normal. Only scratch is changed. */
+static boolean reconstruct_tangents(
+	byte *vertices,
+	long count,
+	long stride,
+	word const *strip,
+	struct structure_surface const *surfaces,
+	long triangles)
+{
+	long index;
+
+	for (index = 0; index < triangles; index++)
+	{
+		word const *indices = strip ? strip + index : surfaces[index].vertex_indices;
+		struct environment_vertex_uncompressed *v[NUMBER_OF_VERTICES_PER_TRIANGLE];
+		real_vector3d a, b, du, dv;
+		real u1, u2, v1, v2, determinant;
+		short corner;
+
+		for (corner = 0; corner < NUMBEROF(v); corner++)
+		{
+			if (indices[corner] >= count)
+			{
+				error(_error_silent, "custom edition: triangle %ld names vertex %u of %ld",
+					index, indices[corner], count);
+				return FALSE;
+			}
+			v[corner] = (void *)(vertices + indices[corner] * stride);
+		}
+		if (tangent_frame_valid(v[0]) && tangent_frame_valid(v[1]) && tangent_frame_valid(v[2]))
+			continue;
+		u1 = v[1]->texcoord.x - v[0]->texcoord.x;
+		u2 = v[2]->texcoord.x - v[0]->texcoord.x;
+		v1 = v[1]->texcoord.y - v[0]->texcoord.y;
+		v2 = v[2]->texcoord.y - v[0]->texcoord.y;
+		determinant = u1*v2 - u2*v1;
+		if (!__builtin_isfinite(determinant) || fabs(determinant) < 0.000001f)
+			continue;
+		vector_from_points3d(&v[0]->position, &v[1]->position, &a);
+		vector_from_points3d(&v[0]->position, &v[2]->position, &b);
+		du.i = (a.i*v2 - b.i*v1) / determinant;
+		du.j = (a.j*v2 - b.j*v1) / determinant;
+		du.k = (a.k*v2 - b.k*v1) / determinant;
+		dv.i = (b.i*u1 - a.i*u2) / determinant;
+		dv.j = (b.j*u1 - a.j*u2) / determinant;
+		dv.k = (b.k*u1 - a.k*u2) / determinant;
+		for (corner = 0; corner < NUMBEROF(v); corner++)
+			if (!tangent_frame_valid(v[corner]))
+				tangent_frame_make(v[corner], &du, &dv);
+	}
+	for (index = 0; index < count; index++)
+	{
+		struct environment_vertex_uncompressed *vertex = (void *)(vertices + index * stride);
+
+		if (!tangent_frame_valid(vertex) && !tangent_frame_make(vertex, NULL, NULL))
+			return FALSE;
+	}
+	return TRUE;
+}
+
+/* The byte range was checked at load. Only a separate, wholly missing
+   strip may be dropped. Leave its bytes alone, as other parts can share them. */
+static long custom_edition_strip_triangle_count(
+	struct custom_edition_model_part const *part,
+	word const *strip)
+{
+	long length = part->strip_triangle_count + 2;
+	long i;
+
+	for (i = 0; i < length; i++)
+	{
+		if (strip[i] >= part->vertex_count)
+		{
+			if (model_strip_missing_vertices(strip, length, i, part->vertex_count))
+				return i - 3;
+			error(_error_silent, "custom edition: strip index %ld is %u, outside %ld vertices",
+				i, (unsigned)strip[i], part->vertex_count);
+			return NONE;
+		}
+	}
+	return part->strip_triangle_count;
+}
+
 /* Whether this build can draw the part `part` of `model` (`part_count`
-parts in its geometry) from `vertices` and `strip`: every index its fields,
-strip and vertices hold names what exists, and every vector compresses.
+parts in its geometry) from `vertices`: each node, shader and part index
+names what exists. Tangents are checked on conversion.
 Node indices are checked as the model data holds them, local to the part
 when the model's parts have local nodes. */
 static boolean custom_edition_model_part_verify(
 	struct model const *model,
 	struct custom_edition_model_part const *part,
 	long part_count,
-	struct model_vertex_uncompressed const *vertices,
-	word const *strip)
+	struct model_vertex_uncompressed const *vertices)
 {
 	boolean local_nodes = TEST_FLAG(model->flags, _gbxmodel_parts_have_local_nodes_bit);
 	long node_limit = local_nodes ? part->local_node_count : model->nodes.count;
-	long strip_index;
 	long vertex_index;
 	long node_index;
 
@@ -211,22 +381,14 @@ static boolean custom_edition_model_part_verify(
 			}
 		}
 	}
-	for (strip_index = 0; strip_index < part->strip_triangle_count + 2; strip_index++)
-	{
-		if (strip[strip_index] >= part->vertex_count)
-		{
-			return FALSE;
-		}
-	}
 	for (vertex_index = 0; vertex_index < part->vertex_count; vertex_index++)
 	{
 		struct model_vertex_uncompressed const *vertex = &vertices[vertex_index];
 
 		if (vertex->nodes[0] < 0 || vertex->nodes[0] >= node_limit ||
 			vertex->nodes[1] < 0 || vertex->nodes[1] >= node_limit ||
-			!vector_compressible(&vertex->normal) ||
-			!vector_compressible(&vertex->binormal) ||
-			!vector_compressible(&vertex->tangent))
+			!__builtin_isfinite(vertex->node_weights[0]) ||
+			!__builtin_isfinite(vertex->node_weights[1]))
 		{
 			return FALSE;
 		}
@@ -350,15 +512,14 @@ geometries left from a third shader the tag no longer has, which no region
 permutation draws, beside the same ones drawn with its leaves (its last
 shader). Halo PC reads such a part's shader from past the model's
 shaders. A model with no shaders is refused. */
-static void custom_edition_model_part_shaders_bound(
+static boolean custom_edition_model_prepare(
 	struct model *model,
-	char const *name)
+	char const *name,
+	struct custom_edition_load_report const *report)
 {
 	long bound = 0;
 	long geometry_index;
 
-	if (model->shaders.count < 1)
-		return;
 	for (geometry_index = 0; geometry_index < model->geometries.count; geometry_index++)
 	{
 		struct model_geometry const *geometry = TAG_BLOCK_GET_ELEMENT(
@@ -374,6 +535,20 @@ static void custom_edition_model_part_shaders_bound(
 				part_index,
 				struct custom_edition_model_part);
 
+			if (!model->shaders.count)
+			{
+				error(_error_silent, "custom edition: model '%s', geometry %ld, part %ld needs a shader but the model has none",
+					name, geometry_index, part_index);
+				return custom_edition_load_refuse("A model is missing its materials. Check for an updated map.");
+			}
+			/* (a protected model may have been identified only after the
+			file walk. Even making local nodes reads its vertices.) */
+			if (!custom_edition_model_part_valid((byte const *)part, report))
+			{
+				error(_error_silent, "custom edition: model '%s', geometry %ld, part %ld has invalid model data",
+					name, geometry_index, part_index);
+				return FALSE;
+			}
 			if (part->shader_index < 0 || part->shader_index >= model->shaders.count)
 			{
 				part->shader_index = (short)(model->shaders.count - 1);
@@ -387,7 +562,7 @@ static void custom_edition_model_part_shaders_bound(
 			bound, name);
 	}
 
-	return;
+	return TRUE;
 }
 
 /* Adds to `bytes` the room for `vertex_count` vertices of `vertex_size`
@@ -451,25 +626,33 @@ static boolean custom_edition_model_verify(
 
 		for (part_index = 0; part_index < geometry->parts.count; part_index++)
 		{
-			struct custom_edition_model_part const *part = TAG_BLOCK_GET_ELEMENT(
+			long triangles;
+			struct custom_edition_model_part *part = TAG_BLOCK_GET_ELEMENT(
 				&geometry->parts,
 				part_index,
 				struct custom_edition_model_part);
 
-			if (!custom_edition_model_part_verify(
+			triangles = custom_edition_strip_triangle_count(part,
+				(word const *)(model_data + report->model_index_data_offset + part->strip_offset));
+			if (triangles == NONE || !custom_edition_model_part_verify(
 				model,
 				part,
 				geometry->parts.count,
-				(struct model_vertex_uncompressed const *)(model_data + part->vertex_offset),
-				(word const *)(model_data + report->model_index_data_offset + part->strip_offset)))
+				(struct model_vertex_uncompressed const *)(model_data + part->vertex_offset)))
 			{
 				error(
 					_error_silent,
-					"custom edition: part %ld of geometry %ld of the model '%s' names a node, vertex, shader or part that does not exist, or has a vector this build cannot compress",
+					"custom edition: part %ld of geometry %ld of the model '%s' names a node, vertex, shader or part that does not exist, or has non-finite node weights",
 					part_index,
 					geometry_index,
 					name);
 				return FALSE;
+			}
+			if (triangles != part->strip_triangle_count)
+			{
+				error(_error_silent, "custom edition: model '%s', geometry %ld, part %ld kept %ld triangles before missing vertices",
+					name, geometry_index, part_index, triangles);
+				part->strip_triangle_count = triangles;
 			}
 			if (!geometry_bytes_add(
 				&totals->geometry_bytes,
@@ -484,7 +667,7 @@ static boolean custom_edition_model_verify(
 					geometry_index,
 					name,
 					MAXIMUM_GEOMETRY_BYTES);
-				return FALSE;
+				return custom_edition_load_refuse("The models exceed the geometry size limit. See debug.txt for details.");
 			}
 			totals->part_count++;
 			if (model_has_many_nodes(model))
@@ -529,8 +712,20 @@ static boolean custom_edition_model_part_convert(
 	long vertex_size = rasterizer_geometry_get_vertex_size(_rasterizer_vertex_type_model_compressed);
 	long uncompressed_vertex_size = rasterizer_geometry_get_vertex_size(_rasterizer_vertex_type_model_uncompressed);
 	long strip_index_count = source->strip_triangle_count + 2;
+	long invalid;
 
+	/* A failure here must never release the map's raw offsets as buffers. */
+	csmemset(&part->triangle_buffer, 0, sizeof(part->triangle_buffer));
+	csmemset(&part->vertex_buffer, 0, sizeof(part->vertex_buffer));
 	csmemcpy(scratch, source_vertices, source->vertex_count * uncompressed_vertex_size);
+	invalid = invalid_tangent_count((byte const *)scratch, source->vertex_count, uncompressed_vertex_size);
+	if (invalid)
+	{
+		if (invalid == NONE || !reconstruct_tangents((byte *)scratch, source->vertex_count,
+				uncompressed_vertex_size, source_strip, NULL, source->strip_triangle_count))
+			return custom_edition_load_refuse("A model could not be rebuilt. Check for an updated map.");
+		error(_error_silent, "custom edition: reconstructed %ld model vertex tangent frames", invalid);
+	}
 	if (local_nodes)
 	{
 		long vertex_index;
@@ -566,8 +761,6 @@ static boolean custom_edition_model_part_convert(
 	csmemset(&part->uncompressed_vertices, 0, sizeof(part->uncompressed_vertices));
 	csmemset(&part->compressed_vertices, 0, sizeof(part->compressed_vertices));
 	csmemset(&part->triangles, 0, sizeof(part->triangles));
-	csmemset(&part->triangle_buffer, 0, sizeof(part->triangle_buffer));
-	csmemset(&part->vertex_buffer, 0, sizeof(part->vertex_buffer));
 
 	return rasterizer_vertex_buffer_new(
 			&part->vertex_buffer,
@@ -639,6 +832,8 @@ static boolean custom_edition_model_convert(
 				*vertices,
 				*strips))
 			{
+				error(_error_silent, "custom edition: could not convert geometry %ld, part %ld",
+					geometry_index, part_index);
 				return FALSE;
 			}
 			if (part_palettes)
@@ -724,6 +919,7 @@ static void geometry_free(
 
 static boolean structure_material_convert(
 	struct structure_material *material,
+	struct tag_block const *surfaces,
 	byte *vertices)
 {
 	long vertex_count = material->vertices.count;
@@ -738,13 +934,43 @@ static boolean structure_material_convert(
 	lights and the structure's point queries expect of the compressed ones */
 	if (vertex_count)
 	{
+		long stride = rasterizer_geometry_get_vertex_size(_rasterizer_vertex_type_environment_uncompressed);
+		long invalid = invalid_tangent_count(uncompressed_vertices, vertex_count, stride);
+		byte *scratch = NULL;
+
+		if (invalid)
+		{
+			struct structure_surface const *surface = surfaces->address;
+
+			if (invalid == NONE || !surface || material->surface_count <= 0 ||
+				material->surface_count > MAXIMUM_SURFACES_PER_STRUCTURE_MATERIAL ||
+				material->first_surface_index < 0 ||
+				material->first_surface_index > surfaces->count - material->surface_count)
+				return FALSE;
+			scratch = malloc(vertex_count * stride);
+			if (!scratch)
+			{
+				error(_error_silent, "custom edition: out of memory for structure BSP tangent frames");
+				return custom_edition_cache_error(_cache_file_status_out_of_memory, _resource_map_none);
+			}
+			csmemcpy(scratch, uncompressed_vertices, vertex_count * stride);
+			if (!reconstruct_tangents(scratch, vertex_count, stride, NULL,
+				surface + material->first_surface_index, material->surface_count))
+			{
+				free(scratch);
+				return FALSE;
+			}
+			error(_error_silent, "custom edition: reconstructed %ld structure BSP vertex tangent frames", invalid);
+		}
 		rasterizer_geometry_compress_vertices(
 			_rasterizer_vertex_type_environment_uncompressed,
 			vertex_count,
 			vertices,
 			vertex_count * vertex_size,
-			uncompressed_vertices,
-			vertex_count * rasterizer_geometry_get_vertex_size(_rasterizer_vertex_type_environment_uncompressed));
+			scratch ? scratch : uncompressed_vertices,
+			vertex_count * stride);
+		if (scratch)
+			free(scratch);
 		success = rasterizer_vertex_buffer_new(
 			&material->vertices,
 			_rasterizer_vertex_type_environment_compressed,
@@ -798,17 +1024,20 @@ boolean custom_edition_models_convert(
 	earlier could otherwise be drawn from vertices changed after its check) */
 	while ((model = custom_edition_cache_tag_next(tag_cache, loaded_bytes, GBXMODEL_GROUP_TAG, sizeof(*model), &tag_index)) != NULL)
 	{
+		char const *name = custom_edition_cache_tag_name(tag_cache, loaded_bytes, tag_index);
+
+		if (!custom_edition_model_prepare(model, name, report))
+			return FALSE;
 		if (model_has_many_nodes(model) && !TEST_FLAG(model->flags, _gbxmodel_parts_have_local_nodes_bit) &&
 			model->nodes.count <= MAXIMUM_NODES_PER_MODEL && model_local_nodes_make(model, model_data))
 		{
 			error(_error_silent, "custom edition: the model '%s', of %ld nodes, is drawn a part's nodes at a time",
-				custom_edition_cache_tag_name(tag_cache, loaded_bytes, tag_index), model->nodes.count);
+				name, model->nodes.count);
 		}
 	}
 	tag_index = NONE;
 	while ((model = custom_edition_cache_tag_next(tag_cache, loaded_bytes, GBXMODEL_GROUP_TAG, sizeof(*model), &tag_index)) != NULL)
 	{
-		custom_edition_model_part_shaders_bound(model, custom_edition_cache_tag_name(tag_cache, loaded_bytes, tag_index));
 		if (!custom_edition_model_verify(
 			model,
 			custom_edition_cache_tag_name(tag_cache, loaded_bytes, tag_index),
@@ -832,7 +1061,7 @@ boolean custom_edition_models_convert(
 		/* (the game's free, debug_free, does not take NULL) */
 		if (scratch)
 			free(scratch);
-		return FALSE;
+		return custom_edition_cache_error(_cache_file_status_out_of_memory, _resource_map_none);
 	}
 	vertices = (struct model_vertex_compressed *)globals->model_geometry;
 	strips = (word *)(vertices + totals.vertex_count);
@@ -975,7 +1204,7 @@ boolean custom_edition_structure_bsp_load(
 		error(_error_silent, "custom edition: the structure BSP's materials take more than 0x%X bytes of vertices",
 			MAXIMUM_GEOMETRY_BYTES);
 		custom_edition_structure_bsp_unload();
-		return FALSE;
+		return custom_edition_load_refuse("The level exceeds the geometry size limit. See debug.txt for details.");
 	}
 	/* (in Xbox memory either way: the material points at them by Xbox address) */
 	globals->structure_bsp_vertices = geometry_allocate(vertices_size + 1,
@@ -984,7 +1213,7 @@ boolean custom_edition_structure_bsp_load(
 	{
 		error(_error_silent, "custom edition: out of memory for 0x%lX bytes of structure BSP vertices", vertices_size);
 		custom_edition_structure_bsp_unload();
-		return FALSE;
+		return custom_edition_cache_error(_cache_file_status_out_of_memory, _resource_map_none);
 	}
 	for (lightmap_index = 0; success && lightmap_index < structure_bsp->lightmaps.count; lightmap_index++)
 	{
@@ -1002,8 +1231,13 @@ boolean custom_edition_structure_bsp_load(
 				struct structure_material);
 
 			map_loading_pulse();
-			success = structure_material_convert(material, globals->structure_bsp_vertices + vertices_offset);
-			vertices_offset += material->compressed_vertex_data.size;
+			success = structure_material_convert(material, &structure_bsp->surfaces,
+				globals->structure_bsp_vertices + vertices_offset);
+			if (!success)
+				error(_error_silent, "custom edition: could not convert lightmap %ld, material %ld",
+					lightmap_index, material_index);
+			else
+				vertices_offset += material->compressed_vertex_data.size;
 		}
 	}
 	if (success)
@@ -1018,6 +1252,7 @@ boolean custom_edition_structure_bsp_load(
 	{
 		error(_error_silent, "custom edition: cannot make the buffers of the structure BSP's materials");
 		custom_edition_structure_bsp_unload();
+		return custom_edition_cache_error(_cache_file_status_bad_structure_bsp_geometry, _resource_map_none);
 	}
 
 	return success;

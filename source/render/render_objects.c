@@ -112,6 +112,7 @@ symbols in this file:
 #include "tag_files/tag_files.h"
 #include "saved games/game_state.h"
 #include "rasterizer/rasterizer_console_vars.h"
+#include "shield_look.h" /* port: port/linux/game/shield_look.c */
 #include "model_detail.h" /* port: shared visible-model detail for the flashlight */
 #include "rasterizer/rasterizer_model_types.h"
 
@@ -382,8 +383,6 @@ void render_objects(
 /* port: port/linux/game/first_person_legs.c */
 boolean first_person_legs_wanted(long object_index);
 real_matrix4x3 const *first_person_legs_node_matrices(long object_index, real_matrix4x3 const *nodes);
-/* port: port/linux/game/shield_color.c */
-real_rgb_color const *shield_color_colors(long unit_index, real_rgb_color const *colors);
 /* port: port/linux/game/overshield_effect.c */
 real const *overshield_effect_values(long unit_index, real const *values);
 
@@ -779,18 +778,17 @@ static void render_object_list(
 						if (shader_type_is_valid_for_modifier(
 							model_effect.modifier_shader->base.type))
 						{
-							/* port: a local player's shield in the color
-							chosen for it (port/linux/game/shield_color.c) */
-							model_effect.modifier_animation.colors =
-								TEST_FLAG(_object_mask_unit, object->object.type) ?
-									shield_color_colors(object_index, object->object.outgoing_change_colors) :
-									object->object.outgoing_change_colors;
+							model_effect.modifier_animation.colors = object->object.outgoing_change_colors;
 							/* port: an overshield as it rises and lasts
 							(port/linux/game/overshield_effect.c) */
 							model_effect.modifier_animation.values =
 								TEST_FLAG(_object_mask_unit, object->object.type) ?
 									overshield_effect_values(object_index, shown_functions) :
 									shown_functions;
+							/* port: the body's own modifier, before transparent submission */
+							if (!legs)
+								shield_look_apply(object_index, definition->object.model.index,
+									node_matrices, &model_effect, FALSE);
 						}
 						else
 						{

@@ -239,8 +239,9 @@ static int objects_client_local_free_index=8,objects_client_object_count=3;
 static struct {long unit_index;} objects_client_own_inventories[2];
 static struct {long definition_index;} objects_client_picked_up_weapons[2];
 static struct {long time,vehicle_index;} objects_client_own_vehicles[2][4];
-static int mcc_resets;
+static int mcc_resets,scenery_resets;
 static void mcc_network_new_game(void){mcc_resets++;}
+static void scenery_permutations_new_game(void){scenery_resets++;}
 ''' + definitions + "\n" + function(source, "network_objects_reverted") + function(source, "network_objects_new_game") + r'''
 int main(void){
  int i,j;
@@ -249,6 +250,7 @@ int main(void){
  memset(objects_client_dead,1,sizeof(objects_client_dead));
  memset(objects_client_unsteered_path,1,sizeof(objects_client_unsteered_path));
  network_objects_reverted();
+ assert(!scenery_resets);
  assert(mcc_resets==1 && objects_host_told_count==3 && objects_client_local_allocation);
  assert(objects_host_machines[0].time==99 && objects_host_machines[1].time==88);
  for(i=0;i<3;i++){
@@ -273,6 +275,7 @@ int main(void){
   for(j=0;j<4;j++)assert(objects_client_own_vehicles[i][j].time==NONE && objects_client_own_vehicles[i][j].vehicle_index==NONE);
  }
  network_objects_new_game();assert(mcc_resets==2 && !objects_host_told_count && !objects_client_local_allocation);
+ assert(scenery_resets==1);
  for(i=0;i<3;i++)assert(objects_host_told[i]==NONE && objects_client_has[i]==NONE);
  for(i=0;i<2;i++)assert(objects_host_machines[i].time==NONE);
  return 0;

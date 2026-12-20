@@ -5606,8 +5606,9 @@ static wchar_t const *const control_labels[] =
 {
 	L"PAUSE MENU", L"VOTE YES", L"VOTE NO"
 };
-/* port: port/linux/game/menu_functions.c; optional centered PC join legends. */
-boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d const *bounds);
+/* port: port/linux/game/menu_functions.c, including the active port message */
+boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d const *bounds,
+	struct widget_instance const *message);
 /* port: port/linux/game/custom_edition_menu_gamepad.inl */
 boolean pc_menu_gamepad_help_bounds(struct widget_instance *widget, point2d offset,
 	rectangle2d *bounds, boolean *center);
@@ -5879,7 +5880,7 @@ static void widget_instance_render_text_box(
 		*text, font_index, justification, &color, &bounds, &clip))
 		return;
 	/* port: the PC menus draw focused labels and the four-player profile prompts. */
-	if (menu_functions_glyph_text(widget, &bounds))
+	if (menu_functions_glyph_text(widget, &bounds, we_are_at_the_main_menu ? ui_widget_port_error_text_box : NULL))
 		return;
 	if (string_has_icons_to_draw(*text))
 		draw_string_and_hack_in_icons(&bounds, &clip, NULL, 0, *text, FALSE);
@@ -8671,8 +8672,10 @@ static void widget_instance_process_one_event_recursive(
 
 	/* port: a controller shortcut owns the press before the focused child can act on it */
 	if (event_for_this_widget && !widget->parent && event->type == _event_type_button &&
-		event->data.button.value == 1 && event->data.button.physical &&
-		pc_menu_controller_button(widget, event->data.button.index, event->controller_index, return_widget_deleted))
+		event->data.button.value == 1 && (event->data.button.physical ||
+			event->data.button.index == _gamepad_analog_button_y || event->data.button.index == _gamepad_analog_button_x) &&
+		pc_menu_controller_button(widget, event->data.button.index, event->controller_index,
+			event->data.button.physical, return_widget_deleted))
 		return;
 
 	match_assert(
@@ -8844,6 +8847,14 @@ static void widget_instance_process_one_event_recursive(
 		{
 			event_handled = pc_menu_map_selection_button(widget,
 				event->data.stick.y == SHORT_MIN ? _widget_event_dpad_down : _widget_event_dpad_up);
+		}
+		/* port: the Xbox cards scroll horizontally */
+		else if (event_for_this_widget && !event_handled && !widget->parent &&
+			event->type == _event_type_left_stick &&
+			(event->data.stick.x == SHORT_MIN || event->data.stick.x == SHORT_MAX))
+		{
+			event_handled = pc_menu_map_selection_button(widget,
+				event->data.stick.x == SHORT_MIN ? _widget_event_dpad_left : _widget_event_dpad_right);
 		}
 		if (event_for_this_widget && event->type == _event_type_button &&
 			event->data.button.index == _gamepad_analog_button_a && event->data.button.value == 1)
