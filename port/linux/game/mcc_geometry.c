@@ -212,12 +212,47 @@ static int mg_repair_tangents(struct mcc_runtime *r,unsigned char *vertices,uint
     return 1;
 }
 
+/* A strip can end with a separate face whose vertices are all missing.
+   In ... a b c c d d e f ..., the repeated c and d join the strips
+   without drawing a triangle between them. Keep through the first c. */
+static int mg_missing_strip_vertices(unsigned short const *indices,uint32_t length,
+    uint32_t first,uint32_t next_vertex) {
+    unsigned short const *last;
+    uint32_t i;
+    if (first<4 || length-first<4) return 0;
+    last=indices+first-4;
+    if (last[0]==last[1] || last[0]==last[2] || last[1]==last[2]) return 0;
+    if (last[2]!=last[3] || indices[first]!=indices[first+1]) return 0;
+    /* Only accept an uninterrupted run starting at the first missing
+       vertex. A gap or a return to the part makes the boundary uncertain. */
+    for (i=first+1;i<length;i++,next_vertex++)
+        if (indices[i]!=next_vertex || indices[i]==0xFFFFu) return 0;
+    return 1;
+}
+
+static int mg_model_strip(struct mcc_runtime *r,unsigned short const *indices,
+    uint32_t count,uint32_t *triangles) {
+    uint32_t first,omitted,length=*triangles+2;
+    for (first=0;first<length;first++) {
+        if (indices[first]<count) continue;
+        if (!mg_missing_strip_vertices(indices,length,first,count))
+            return mcc_diagnostic_fail(r,"triangle_indices[%lu]=%u exceeds vertex count %lu",
+                (unsigned long)first,indices[first],(unsigned long)count);
+        /* Exclude both connector indices. Each strip has two more
+           indices than triangles. */
+        *triangles=(first-1)-2;
+        omitted=length-(first+1)-2;
+        error(_error_silent,"MCC geometry: tag %08lx, %s: omitted %lu triangle%s at the end of the strip (missing vertices %u..%u)",
+            (unsigned long)r->diagnostic.handle,r->diagnostic.location,
+            (unsigned long)omitted,omitted==1 ? "" : "s",indices[first],indices[length-1]);
+        break;
+    }
+    return 1;
+}
+
 static int mg_model_tangents(struct mcc_runtime *r,struct model_vertex_uncompressed *vertices,
     uint32_t count,unsigned short const *indices,uint32_t triangles) {
-    uint32_t i;
     int needed;
-    for (i=0;i<triangles+2;i++) if (indices[i]>=count)
-        return mcc_diagnostic_fail(r,"triangle_indices[%lu]=%u exceeds vertex count %lu",(unsigned long)i,indices[i],(unsigned long)count);
     if (!mg_check_tangent_inputs(r,(unsigned char *)vertices,count,sizeof(*vertices),&needed)) return 0;
     return !needed || mg_repair_tangents(r,(unsigned char *)vertices,count,sizeof(*vertices),
         (unsigned char const *)indices,triangles,1);
@@ -267,7 +302,9 @@ static int mg_part(struct mcc_runtime *r, struct model const *model, unsigned ch
     reason="model vertex or triangle stream could not be read from the map";
     if (!mcc_runtime_read(r,r->report.model_file_offset+vertex_offset,raw_bytes,vertices) ||
         !mcc_runtime_read(r,r->report.model_file_offset+r->report.model_vertex_bytes+index_offset,index_bytes,indices)) goto fail;
-    if (!mg_model_tangents(r,vertices,count,indices,triangles)) {reason=NULL;goto fail;}
+    if (!mg_model_strip(r,indices,count,&triangles) ||
+        !mg_model_tangents(r,vertices,count,indices,triangles)) {reason=NULL;goto fail;}
+    index_bytes=(triangles+2)*2;
     for (i=0;i<count;i++) {
         int j;
         if (!__builtin_isfinite(vertices[i].node_weights[0]) || !__builtin_isfinite(vertices[i].node_weights[1])) {
@@ -285,9 +322,6 @@ static int mg_part(struct mcc_runtime *r, struct model const *model, unsigned ch
                 vertices[i].nodes[j]=(short)remap;
             }
         }
-    }
-    for (i=0;i<triangles+2;i++) if (indices[i]>=count) {
-        mcc_diagnostic_fail(r,"triangle_indices[%lu] references vertex %u; vertex count is %lu",(unsigned long)i,indices[i],(unsigned long)count);reason=NULL;goto fail;
     }
     /* Only the common 32-byte material/centroid prefix is shared by the two
      * formats. Blocks and hardware descriptors are new runtime objects. */

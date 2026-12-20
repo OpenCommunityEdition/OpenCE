@@ -5011,7 +5011,8 @@ short vehicle_scripting_unload(
 
 		while ((unit = object_iterator_next(&iterator))!=NULL)
 		{
-			if (unit->object.parent_object_index==vehicle_index)
+			/* port: a unit attached to a marker has no seat to look up */
+			if (unit->object.parent_object_index==vehicle_index && unit->unit.parent_seat_index!=NONE)
 			{
 				struct unit_seat *seat = TAG_BLOCK_GET_ELEMENT(
 					&vehicle_definition->unit.seats,
