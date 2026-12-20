@@ -396,17 +396,26 @@ void shield_look_apply(long object_index, long model_index, real_matrix4x3 const
 	now = global_frame_parameters.game_time_sec;
 	vitality = unit->object.shield_vitality;
 	if (TEST_FLAG(unit->object.damage_flags, _object_dead_bit) || unit->unit.active_camouflage > 0.f ||
-		TEST_FLAG(unit->object.damage_flags, _object_shield_over_charging_bit) || vitality > 1.f ||
 		!(now >= 0.f && now < 10000000.f))
 	{
 		state->charging = state->retreating = FALSE;
 		return;
 	}
-	fade = shield_recharge_fade(state, object_index, now, vitality,
-		TEST_FLAG(unit->object.damage_flags, _object_shield_charging_bit));
-	if (vitality <= 0.f && TEST_FLAG(unit->object.damage_flags, _object_shield_depleted_bit))
-		shield_arcs_draw(object_index, model_index, nodes, arms ? MAXIMUM_NODES_PER_MODEL :
-			unit->object.node_matrices.size / (short)sizeof(*nodes), effect->modifier_animation.values, arms, now);
+	/* The overshield supplies its own rise and intensity. Keep the body's
+	closer stand-off throughout the rise and both layers. */
+	if (TEST_FLAG(unit->object.damage_flags, _object_shield_over_charging_bit) || vitality > 1.f)
+	{
+		state->charging = state->retreating = FALSE;
+		fade = 0.f;
+	}
+	else
+	{
+		fade = shield_recharge_fade(state, object_index, now, vitality,
+			TEST_FLAG(unit->object.damage_flags, _object_shield_charging_bit));
+		if (vitality <= 0.f && TEST_FLAG(unit->object.damage_flags, _object_shield_depleted_bit))
+			shield_arcs_draw(object_index, model_index, nodes, arms ? MAXIMUM_NODES_PER_MODEL :
+				unit->object.node_matrices.size / (short)sizeof(*nodes), effect->modifier_animation.values, arms, now);
+	}
 
 	hit = effect->modifier_animation.values[1];
 	if (!fade && (arms || !(hit > 0.f)))

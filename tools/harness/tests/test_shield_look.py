@@ -32,7 +32,7 @@ def generated(fault=None):
         look[look.index("static struct shield_recharge recharges"):look.index('#include "shield_arcs.inl"')],
         *(function(look, name) for name in ("shield_look_reset", "shield_look_update", "shield_stock_noise",
                                            "shield_stock_model", "shield_stock_definition", "shield_stock")),
-        function(arcs, "shield_arcs_draw"),
+        function(arcs, "shield_arcs_draw"), function(look, "shield_look_apply"),
     ])
     # The fixture's linear ARGB volume is all zeros. Only its expected checksum differs.
     code = mutated(code, "0xe7f72da4u", "0xc6093795u")
@@ -51,6 +51,7 @@ def test_look(case):
     ("authored", ("p->intensity_exponent == 1.f", "TRUE")),
     ("authored", ("hit->square_wave_threshold || ", "")),
     ("authored", ("shield_noise_index = NONE;\n\tmemset", "memset")),
+    ("authored", ("plasma->offset_amount = .0125f;", "plasma->offset_amount = .03f;")),
     ("batch", ("if (age >= life)", "if (FALSE)")),
     ("recharge", ("state->object_index != object_index", "FALSE")),
     ("arcs", ("if (*pixel)", "if (0)")),

@@ -109,7 +109,55 @@ static void build_sprites_end(struct build_sprite_data *data)
 
 enum { _build_sprites_first_person_bit };
 static int global_shader_effect_additive;
+enum { _object_type_biped, _object_dead_bit, _object_shield_over_charging_bit,
+	_object_shield_charging_bit, _object_shield_depleted_bit };
+static struct unit_datum
+{
+	long definition_index;
+	struct { short type, damage_flags; real shield_vitality; struct { short size; } node_matrices; } object;
+	struct { long player_index; real active_camouflage; } unit;
+} test_unit;
+struct render_model_effect
+{
+	struct shader *modifier_shader;
+	struct { real const *values; } modifier_animation;
+};
+static struct { real game_time_sec; } global_frame_parameters;
+#define object_try_and_get(index) (&test_unit)
+static void *rasterizer_memory_alloc(void const *source, unsigned long size);
 #include "look.inc"
+
+static struct shader_transparent_plasma_definition queued;
+
+static void *rasterizer_memory_alloc(void const *source, unsigned long size)
+{
+	CHECK(size == sizeof(queued), "wrong plasma size");
+	return memcpy(&queued, source, size);
+}
+
+static void check_overshield(struct shader_transparent_plasma_definition *p)
+{
+	real values[] = {0.f, 1.f};
+	real_matrix4x3 nodes[2] = {0};
+	struct render_model_effect effect = { &p->shader, {values} };
+
+	recharges[0].charging = TRUE;
+	test_unit.object.damage_flags = FLAG(_object_shield_over_charging_bit) | FLAG(_object_shield_charging_bit);
+	test_unit.object.shield_vitality = .5f;
+	shield_look_apply(0, 1, nodes, &effect, FALSE);
+	CHECK(effect.modifier_shader == &queued.shader && queued.offset_amount == .0125f &&
+		queued.offset_exponent == .5f && !recharges[0].charging, "overshield rise used ordinary recharge");
+	CHECK(effect.modifier_animation.values == values && queued.intensity_exponent_source == 2,
+		"lost the overshield animation");
+	test_unit.object.damage_flags = 0;
+	test_unit.object.shield_vitality = 2.f;
+	effect.modifier_shader = &p->shader;
+	shield_look_apply(0, 1, nodes, &effect, FALSE);
+	CHECK(effect.modifier_shader == &queued.shader && queued.offset_amount == .0125f, "wide overshield");
+	effect.modifier_shader = &p->shader;
+	shield_look_apply(0, 2, nodes, &effect, TRUE);
+	CHECK(effect.modifier_shader == &p->shader && p->offset_amount == .03f, "changed arms or map shader");
+}
 
 static void check_stock(struct shader_transparent_plasma_definition *p)
 {
@@ -127,6 +175,7 @@ static void check_stock(struct shader_transparent_plasma_definition *p)
 	hit->map_result_to_transition_function = 2;
 	shield_look_update();
 	CHECK(shield_stock(0, p, &model) && model == 2, "stock rejected");
+	check_overshield(p);
 	CHECK(shield_stock(1, p, &model) && reads == 1, "shared noise read twice");
 	hit->square_wave_threshold = .25f;
 	CHECK(!shield_stock(2, p, &model), "custom square-wave hit");
