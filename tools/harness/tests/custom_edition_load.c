@@ -135,9 +135,16 @@ int main(int argc, char **argv)
 	custom_edition_load_begin();
 	CASE("caches")
 	{
+		long instances[2] = {0};
+
+		header.tag_instances = instances;
+		header.tag_count = 2;
 		CHECK(scenario_tags_load(map) == NONE && !texture_open && !sound_open, "leaked caches on refusal");
+		CHECK(!global_tag_instances && !global_tag_count && !cache_file_globals.tags_loaded, "published refused tags");
 		ce = 1;
 		CHECK(scenario_tags_load(map) == 0 && texture_open == 1 && sound_open == 1, "closed live caches");
+		CHECK(global_tag_instances == instances && global_tag_count == 2 && cache_file_globals.tags_loaded,
+			"retry did not publish its tag table");
 	}
 	CASE("solo")
 	{
