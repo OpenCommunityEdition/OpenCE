@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, enum_with, function, read, run, structure
 
 
-@pytest.mark.parametrize("case", ["solo", "network", "server", "resources", "statuses", "names",
+@pytest.mark.parametrize("case", ["globals", "caches", "solo", "network", "server", "resources", "statuses", "names",
                                   "completion", "jet", "explosion", "reflection", "orphan", "rotation", "placements"])
 def test_load(case):
     cache = read("port/linux/game/custom_edition_cache.c")
@@ -17,11 +17,20 @@ def test_load(case):
     errors = read("port/linux/game/custom_edition_errors.c")
     particles = read("source/effects/particle_system_definitions.h")
     server = read("port/linux/game/server_director.c")
+    # Exercise the importer up to the return before the original Xbox disc path.
+    load = function(read("source/cache/cache_files.c"), "scenario_tags_load")
+    load = load[:load.index("if (cache_file_open(")] + "return NONE;\n}"
+    network = read("source/networking/network_game_globals.c")
+    abort = function(network, "network_game_client_start_frame")
+    abort = abort[:abort.index("else if (!global_network_game_client)")] + "else return FALSE; return result;\n}"
     code = [
         next(line for line in header.splitlines() if line.startswith("#define CUSTOM_EDITION_LEVEL_NAME_PREFIX")),
         enum_with(formats, "_resource_map_none"),
         enum_with(formats, "_cache_file_status_ok"),
-        function(cache, "custom_edition_level_name"),
+        function(cache, "custom_edition_level_name"), load,
+        function(network, "network_game_abort"), function(network, "network_game_abort_to_main_menu"), abort,
+        function(read("source/scenario/scenario.c"), "scenario_load"),
+        enum_with(particles, "_particle_system_type_disabled_bit"),
         function(read("port/linux/game/map_load_message.h"), "map_load_message"),
         *[function(server, name) for name in ("server_rotation_after", "server_director_next", "server_advance",
                                              "server_director_map_refused")],

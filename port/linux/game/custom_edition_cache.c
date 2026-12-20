@@ -709,6 +709,9 @@ static boolean custom_edition_particle_constants(
 	boolean explosion = type->initial_particle_creation_physics == _particle_system_type_create_explosion;
 	long i;
 
+	/* (the particle update skips types disabled by the author or the sprite check) */
+	if (TEST_FLAG(type->flags, _particle_system_type_disabled_bit))
+		return TRUE;
 	for (i = 0; i < type->type_states.count; i++)
 	{
 		if (states[i].particle_creation_physics == _particle_system_type_create_jet)
@@ -1258,6 +1261,7 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 	struct cache_file_identity identity;
 	char path[MAP_PATH_SIZE];
 	enum cache_file_status status;
+	enum cache_file_status resource_status[NUMBER_OF_RESOURCE_MAP_TYPES] = { _cache_file_status_ok };
 	short type;
 
 	assert(!globals->tags_loaded);
@@ -1319,6 +1323,8 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 			&globals->resource_map_storage[type]);
 		if (status != _cache_file_status_ok)
 		{
+			/* (the map may never need this resource) */
+			resource_status[type] = status;
 			error(_error_silent, "custom edition: resource map '%s': %s", resource_path, cache_file_status_describe(status));
 			continue;
 		}
@@ -1348,6 +1354,9 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 		&report);
 	if (status != _cache_file_status_ok)
 	{
+		if (status == _cache_file_status_missing_resource_map &&
+			resource_status[report.problem_resource] != _cache_file_status_ok)
+			status = resource_status[report.problem_resource];
 		error(
 			_error_silent,
 			"custom edition: cannot load '%s': %s (tag %ld, 0x%08lX)",

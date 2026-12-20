@@ -1,5 +1,10 @@
-/* The two loaders supply their own labels and reasons. The stock
-   dismissible dialog has the same limits for both. */
+/*
+MAP_LOAD_MESSAGE.H
+
+The two loaders supply their own labels and reasons. The stock
+dismissible dialog has the same limits for both.
+*/
+
 #ifndef MAP_LOAD_MESSAGE_H
 #define MAP_LOAD_MESSAGE_H
 

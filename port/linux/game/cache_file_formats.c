@@ -478,11 +478,6 @@ struct load_state
 	uint32_t tag_data_bytes;
 	uint32_t instances_end;
 	uint32_t file_length;
-	/* the model data in the file: vertices, then from `index_data_offset`
-	the strips */
-	uint32_t model_data_offset;
-	uint32_t model_index_data_offset;
-	uint32_t model_data_size;
 	int32_t tag_index;
 };
 
@@ -1269,16 +1264,15 @@ within the index and vertex parts of the model data, aligned for reading as
 16-bit indices and floats, and few enough vertices for 16-bit indices. What
 the strip and the vertices hold is checked when they are converted
 (custom_edition_cache.h). */
-static enum cache_file_status gbxmodel_part_check(
-	struct load_state *state,
-	uint32_t element_offset)
+int custom_edition_model_part_valid(
+	uint8_t const *part,
+	struct custom_edition_load_report const *report)
 {
-	uint8_t const *part = state->tag_cache + element_offset;
 	int32_t strip_triangle_count = read_s32(part + GBXMODEL_PART_STRIP_TRIANGLE_COUNT_OFFSET);
 	uint32_t strip_offset = read_u32(part + GBXMODEL_PART_STRIP_OFFSET_OFFSET);
 	int32_t vertex_count = read_s32(part + GBXMODEL_PART_VERTEX_COUNT_OFFSET);
 	uint32_t vertex_offset = read_u32(part + GBXMODEL_PART_VERTEX_OFFSET_OFFSET);
-	uint32_t index_data_bytes = state->model_data_size - state->model_index_data_offset;
+	uint32_t index_data_bytes = report->model_data_bytes - report->model_index_data_offset;
 
 	if (read_s16(part + GBXMODEL_PART_TRIANGLE_BUFFER_TYPE_OFFSET) != TRIANGLE_BUFFER_TYPE_PRECOMPILED_STRIP ||
 		read_s16(part + GBXMODEL_PART_VERTEX_BUFFER_TYPE_OFFSET) != VERTEX_TYPE_MODEL_UNCOMPRESSED ||
@@ -1286,15 +1280,23 @@ static enum cache_file_status gbxmodel_part_check(
 		strip_triangle_count < 1 ||
 		(uint32_t)strip_triangle_count + 2 > index_data_bytes / STRIP_INDEX_BYTES ||
 		!range_fits(strip_offset, ((uint32_t)strip_triangle_count + 2) * STRIP_INDEX_BYTES, index_data_bytes) ||
-		((state->model_index_data_offset + strip_offset) & (STRIP_INDEX_BYTES - 1)) ||
+		((report->model_index_data_offset + strip_offset) & (STRIP_INDEX_BYTES - 1)) ||
 		vertex_count < 1 ||
 		vertex_count > MAXIMUM_VERTICES_PER_BUFFER ||
-		!range_fits(vertex_offset, (uint32_t)vertex_count * GBXMODEL_VERTEX_BYTES, state->model_index_data_offset) ||
+		!range_fits(vertex_offset, (uint32_t)vertex_count * GBXMODEL_VERTEX_BYTES, report->model_index_data_offset) ||
 		(vertex_offset & 3))
 	{
-		return load_fail(state, _cache_file_status_bad_model_part, element_offset);
+		return 0;
 	}
+	return 1;
+}
 
+static enum cache_file_status gbxmodel_part_check(
+	struct load_state *state,
+	uint32_t element_offset)
+{
+	if (!custom_edition_model_part_valid(state->tag_cache + element_offset, state->report))
+		return load_fail(state, _cache_file_status_bad_model_part, element_offset);
 	return _cache_file_status_ok;
 }
 
@@ -1797,6 +1799,23 @@ static int unit_vectors_valid(
 	return 1;
 }
 
+/* The lightmap compressor rounds both texture coordinates to integers. */
+static int structure_lightmap_vertices_valid(
+	uint8_t const *vertex,
+	int32_t count)
+{
+	int32_t i;
+
+	for (i = 0; i < count; i++, vertex += STRUCTURE_BSP_LIGHTMAP_VERTEX_BYTES)
+	{
+		if (!unit_vectors_valid(vertex, 1, 0, STRUCTURE_BSP_LIGHTMAP_VERTEX_VECTORS_OFFSET,
+				STRUCTURE_BSP_LIGHTMAP_VERTEX_VECTOR_COUNT) ||
+			!__builtin_isfinite(read_f32(vertex + 12)) || !__builtin_isfinite(read_f32(vertex + 16)))
+			return 0;
+	}
+	return 1;
+}
+
 /* Only tangents and binormals can be derived from the remaining geometry.
 Check the original indices here, before the schema can replace a bad one
 with zero. The vertices are reconstructed on the copy used for drawing. */
@@ -1919,12 +1938,9 @@ static enum cache_file_status structure_bsp_geometry_verify(
 					STRUCTURE_BSP_ENVIRONMENT_VERTEX_VECTOR_COUNT) &&
 				!structure_tangents_recoverable(bsp, size, address, bsp + structure_offset, material,
 					bsp + (vertices_address - address), vertex_count)) ||
-				!unit_vectors_valid(
+				!structure_lightmap_vertices_valid(
 					bsp + (vertices_address - address) + (uint32_t)vertex_count * STRUCTURE_BSP_ENVIRONMENT_VERTEX_BYTES,
-					lightmap_vertex_count,
-					STRUCTURE_BSP_LIGHTMAP_VERTEX_BYTES,
-					STRUCTURE_BSP_LIGHTMAP_VERTEX_VECTORS_OFFSET,
-					STRUCTURE_BSP_LIGHTMAP_VERTEX_VECTOR_COUNT)))
+					lightmap_vertex_count)))
 			{
 				return load_fail(state, _cache_file_status_bad_structure_bsp_geometry, vertices_address);
 			}
@@ -2406,18 +2422,15 @@ enum cache_file_status custom_edition_cache_load(
 
 	/* the model vertex and index data (in the file; the index data offset
 	counts from the vertex data) */
-	state.model_data_offset = read_u32(tag_index + TAG_INDEX_VERTEX_DATA_OFFSET_OFFSET);
-	state.model_index_data_offset = read_u32(tag_index + TAG_INDEX_INDEX_DATA_OFFSET_OFFSET);
-	state.model_data_size = read_u32(tag_index + TAG_INDEX_MODEL_DATA_SIZE_OFFSET);
-	if (state.model_data_offset < CACHE_FILE_HEADER_BYTES ||
-		!range_fits(state.model_data_offset, state.model_data_size, identity->file_length) ||
-		state.model_index_data_offset > state.model_data_size)
+	report->model_data_offset = read_u32(tag_index + TAG_INDEX_VERTEX_DATA_OFFSET_OFFSET);
+	report->model_index_data_offset = read_u32(tag_index + TAG_INDEX_INDEX_DATA_OFFSET_OFFSET);
+	report->model_data_bytes = read_u32(tag_index + TAG_INDEX_MODEL_DATA_SIZE_OFFSET);
+	if (report->model_data_offset < CACHE_FILE_HEADER_BYTES ||
+		!range_fits(report->model_data_offset, report->model_data_bytes, identity->file_length) ||
+		report->model_index_data_offset > report->model_data_bytes)
 	{
-		return load_fail(&state, _cache_file_status_bad_model_data_range, state.model_data_offset);
+		return load_fail(&state, _cache_file_status_bad_model_data_range, report->model_data_offset);
 	}
-	report->model_data_offset = state.model_data_offset;
-	report->model_index_data_offset = state.model_index_data_offset;
-	report->model_data_bytes = state.model_data_size;
 
 	/* every tag instance, and the tags held by resource maps */
 	for (tag_index_value = 0; tag_index_value < tag_count; tag_index_value++)
@@ -2508,10 +2521,10 @@ enum cache_file_status custom_edition_cache_load(
 
 	/* the header checksum covers the structure BSPs, the model data and the
 	tag data as the map holds it, before anything below changes it */
-	status = crc32_update_from_file(map, &checksum, state.model_data_offset, state.model_data_size);
+	status = crc32_update_from_file(map, &checksum, report->model_data_offset, report->model_data_bytes);
 	if (status != _cache_file_status_ok)
 	{
-		return load_fail(&state, status, state.model_data_offset);
+		return load_fail(&state, status, report->model_data_offset);
 	}
 	checksum = crc32_update(checksum, tag_cache, identity->tag_data_size);
 	report->computed_checksum = checksum;

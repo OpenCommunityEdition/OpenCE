@@ -6,11 +6,16 @@ Capture the uncompressed vertices used by each converter.
 
 #include "harness.h"
 #include <math.h>
+#include <stdint.h>
 
 typedef struct { real x, y; } real_point2d;
 typedef struct { short x, y; } point2d;
 typedef unsigned short word;
-struct tag_block { long count; void *address; };
+struct tag_block { long count; void *address, *definition; };
+struct custom_edition_load_report { uint32_t model_index_data_offset, model_data_bytes; };
+struct model_geometry { struct tag_block parts; };
+struct model { struct tag_block geometries, shaders; };
+#define TAG_BLOCK_GET_ELEMENT(block, index, type) ((type *)(block)->address + (index))
 struct vertex_buffer { long count; };
 struct triangle_buffer { long count; };
 struct structure_material
@@ -54,6 +59,28 @@ int main(int argc, char **argv)
 	byte compressed[4 * 32];
 	int i;
 
+	CASE("recovered-model")
+	{
+		struct custom_edition_model_part part = {0};
+		struct model_geometry geometry = {{1, &part}};
+		struct model model = {{1, &geometry}, {1, NULL}};
+		struct custom_edition_load_report report = {204, 210};
+
+		part.vertex_count = 3;
+		part.vertex_type = VERTEX_TYPE_MODEL_UNCOMPRESSED;
+		part.strip_type = TRIANGLE_BUFFER_TYPE_PRECOMPILED_STRIP;
+		part.strip_triangle_count = 1;
+		CHECK(custom_edition_model_prepare(&model, "other", &report), "lost a complete part");
+		part.vertex_offset = 4;
+		CHECK(!custom_edition_model_prepare(&model, "other", &report), "vertices crossed into strips");
+		part.vertex_offset = 0;
+		part.strip_offset = 2;
+		CHECK(!custom_edition_model_prepare(&model, "other", &report), "strip crossed the model data");
+		part.strip_offset = 0;
+		part.strip_triangle_count = INT32_MAX;
+		CHECK(!custom_edition_model_prepare(&model, "other", &report), "unchecked strip length");
+		return 0;
+	}
 	CASE("strip-tail")
 	{
 		struct custom_edition_model_part part = {0};

@@ -399,6 +399,11 @@ enum cache_file_status custom_edition_cache_load(
 	uint32_t tag_cache_bytes,
 	struct custom_edition_load_report *report);
 
+/* A protected cache can reveal a model only after the initial range checks. */
+int custom_edition_model_part_valid(
+	uint8_t const *part,
+	struct custom_edition_load_report const *report);
+
 /* Gives the tags of a tag cache custom_edition_cache_load filled
 (`loaded_bytes` of it in use) this build's layouts and values where only
 their bytes need to change: every shader's type as this build numbers them,

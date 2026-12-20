@@ -125,12 +125,12 @@ boolean custom_edition_load_failed(char const *name, boolean network)
 	}
 	load_error = NULL;
 	errors_clear();
-	/* A receive callback still owns the game and connection until it
-	   returns. Queue the abort and menu together before the next input. */
 	if (network)
-		network_game_abort();
-	main_goto_main_menu();
-	if (!network)
+		network_game_abort_to_main_menu();
+	else
+	{
+		main_goto_main_menu();
 		main_menu_load();
+	}
 	return TRUE;
 }

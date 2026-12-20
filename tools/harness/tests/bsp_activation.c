@@ -16,7 +16,11 @@ struct collision_bsp { int unused; };
 #define scenario_call_disconnect_from_structure_bsp_procs() ((void)0)
 #define scenario_structure_bsp_unload(reference) ((void)0)
 #define structure_bsp_port_verify(bsp) TRUE
-#define mcc_cache_tags_loaded() FALSE
+static boolean mcc, ce;
+static int ce_errors;
+#define mcc_cache_tags_loaded() mcc
+#define custom_edition_cache_tags_loaded() ce
+#define custom_edition_cache_error(status, resource) (ce_errors++)
 #define main_goto_main_menu() CHECK(FALSE, "original BSP should recover")
 #define structure_culling_structure_bsp_loaded() ((void)0)
 #define rasterizer_lights_reset_for_new_structure_bsp() ((void)0)
@@ -55,9 +59,23 @@ static void scenario_leaf_cache_clear(void) {}
 int main(int argc, char **argv)
 {
     char const *case_name = argc > 1 ? argv[1] : "";
-    boolean recovering = !strcmp(case_name, "recover");
+    boolean recovering = !strcmp(case_name, "recover") || !strcmp(case_name, "ce-recover");
     short expected = _pvs_activation_normal;
 
+    ce = !strncmp(case_name, "ce-", 3);
+    mcc = !strcmp(case_name, "mcc-first");
+    if (mcc || !strcmp(case_name, "ce-first"))
+    {
+        global_structure_bsp_index = NONE;
+        global_structure_bsp = &bsps[0];
+        global_collision_bsp = &collisions[0];
+        global_bsp3d = (struct bsp3d *)global_collision_bsp;
+        refused = 0;
+        CHECK(!scenario_switch_structure_bsp(0), "accepted a refused first BSP");
+        CHECK(!global_structure_bsp && !global_collision_bsp && !global_bsp3d, "kept stale BSP data");
+        CHECK(reconnect_activation == NONE && ce_errors == ce, "wrong loader handled first BSP");
+        return 0;
+    }
     global_structure_bsp_index = 0;
     activation.pvs_activation_type = _pvs_activation_cluster;
     if (recovering)
@@ -69,6 +87,7 @@ int main(int argc, char **argv)
         activation.pvs_activation_type = expected = _pvs_activation_object;
     CHECK(scenario_switch_structure_bsp(1) == !recovering, "switch result");
     CHECK(global_structure_bsp_index == (recovering ? 0 : 1), "installed BSP");
+    CHECK(!ce_errors, "rollback refused the whole map");
     CHECK(reconnect_activation == expected, "activation at reconnect: %d", reconnect_activation);
     CHECK(activation.pvs_activation_type == expected, "activation after reconnect");
     return 0;

@@ -1487,6 +1487,8 @@ static boolean validate_tag_table(
 			(!region_contains(validation, instance->base_address, group->definition->size) ||
 				!claim(instance->base_address, group->definition->size)))
 		{
+			if (tag_validate_globals.custom_edition)
+				tag_validate_globals.refused_group = instance->group_tag;
 			tag_validate_refuse(validation, "has its data at %08lx, outside the tags or overlapping another's",
 				(unsigned long)instance->base_address);
 			break;

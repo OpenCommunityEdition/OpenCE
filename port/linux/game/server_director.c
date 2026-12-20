@@ -688,8 +688,16 @@ void server_director_map_refused(char const *name, char const *reason)
 	long index = server.current_index;
 
 	server_log(_server_log_error, "game", "cannot load %s: %s", name, reason);
-	if (!server.current_set || _stricmp(name, server.current.level))
+	if (!server.current_set)
 		return;
+	if (_stricmp(name, server.current.level))
+	{
+		/* (map sharing can remove the file's hash suffix from the advertised name) */
+		struct network_game *game = server_game();
+
+		if (!game || _stricmp(name, game->map.name))
+			return;
+	}
 	if (index >= 0 && index < server.rotation.count && !server.current_is_interposed)
 		snprintf(server.rotation.entries[index].rejected, sizeof(server.rotation.entries[index].rejected),
 			"%s", reason);

@@ -1,4 +1,9 @@
-/* A model part's vertex limit and its checked strip of 16-bit indices. */
+/*
+MODEL_STRIP.H
+
+A model part's vertex limit and its checked strip of 16-bit indices.
+*/
+
 #ifndef MODEL_STRIP_H
 #define MODEL_STRIP_H
 

@@ -849,7 +849,8 @@ def test_valid_geometry_loads_and_is_counted(report_tool, tmp_path):
     assert report["model_data"] == f"0x400 bytes at {hex(HEADER_BYTES + 0x1000)}, strips from 0x200"
 
 
-@pytest.mark.parametrize("fault", [None, "bad-index", "bad-range", "zero-normal", "bad-position", "bad-uv", "bad-light"])
+@pytest.mark.parametrize("fault", [None, "bad-index", "bad-range", "zero-normal", "bad-position", "bad-uv", "bad-light",
+                                   "light-u", "light-v"])
 def test_bsp_tangent_recovery_requires_valid_source_geometry(report_tool, tmp_path, fault):
     fixture = Map(bsp_material={})
     path = fixture.write(tmp_path)
@@ -863,6 +864,8 @@ def test_bsp_tangent_recovery_requires_valid_source_geometry(report_tool, tmp_pa
     struct.pack_into("<f", data, vertex + 24, float("nan"))
     if fault == "zero-normal":
         struct.pack_into("<f", data, vertex + 20, 0)
+    if fault in ("light-u", "light-v"):
+        struct.pack_into("<f", data, vertex + 3 * 56 + (12 if fault == "light-u" else 16), float("nan"))
     if fault in ("bad-position", "bad-uv", "bad-light"):
         offset = {"bad-position": 0, "bad-uv": 48, "bad-light": 3 * 56}[fault]
         struct.pack_into("<f", data, vertex + offset, float("inf"))

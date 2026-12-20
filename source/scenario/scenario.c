@@ -1403,10 +1403,19 @@ boolean scenario_load(
 		global_scenario = scenario_definition_get(global_scenario_index);
 		if (global_scenario->structure_bsp_references.count > 0)
 		{
-			global_game_globals = game_globals_definition_get(
-				tag_loaded(GAME_GLOBALS_TAG, "globals\\globals"));
-			if (scenario_switch_structure_bsp(0))
-				result = TRUE;
+			/* port: a protected map can omit a required tag's name or data.
+			   Check the lookup before tag_get asserts on it. */
+			extern boolean tag_index_is_group(long tag_index, long group_tag);
+			long globals_index = tag_loaded(GAME_GLOBALS_TAG, "globals\\globals");
+
+			if (custom_edition_cache_tags_loaded() && !tag_index_is_group(globals_index, GAME_GLOBALS_TAG))
+				custom_edition_load_refuse("Required game settings are missing. Check for an updated map.");
+			else
+			{
+				global_game_globals = game_globals_definition_get(globals_index);
+				if (scenario_switch_structure_bsp(0))
+					result = TRUE;
+			}
 		}
 		else
 		{

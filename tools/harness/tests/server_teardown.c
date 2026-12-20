@@ -24,7 +24,7 @@ static struct
 {
 	struct network_game_server *server;
 	struct network_game_client *client;
-	boolean quickstart_local, client_started;
+	boolean quickstart_local, client_started, abort_menu_requested;
 } bss_004566dc;
 static char network_game_server_cooperative_next_map[128];
 static boolean network_game_server_memory_do_not_use_directly_in_use;
@@ -115,7 +115,7 @@ int main(int argc, char **argv)
 	boolean deleted = FALSE;
 	disposing = &host;
 	bss_004566dc.server = &host; bss_004566dc.client = &client;
-	bss_004566dc.quickstart_local = bss_004566dc.client_started = TRUE;
+	bss_004566dc.quickstart_local = bss_004566dc.client_started = bss_004566dc.abort_menu_requested = TRUE;
 	network_game_server_memory_do_not_use_directly_in_use = TRUE;
 	strcpy(network_game_server_cooperative_next_map, "next-level");
 	expected_message = _message_server_graceful_game_exit_pregame;
@@ -149,7 +149,7 @@ int main(int argc, char **argv)
 	CHECK(!strcmp(order, expected), "cleanup sequence changed: %s != %s", order, expected);
 	if (back || reopen)
 		CHECK(!bss_004566dc.server && !bss_004566dc.client && !bss_004566dc.quickstart_local && !bss_004566dc.client_started &&
-			clients_closed == 1 && new_servers == reopen && joins_cleared == back && variants_cleared == back,
+			!bss_004566dc.abort_menu_requested && clients_closed == 1 && new_servers == reopen && joins_cleared == back && variants_cleared == back,
 			"menu lifecycle state changed");
 	return 0;
 }

@@ -1359,7 +1359,12 @@ long scenario_tags_load(
 			}
 			result = cache_file_globals.tag_header->scenario_tag_index;
 		}
-
+		else
+		{
+			/* port: a refused import never reaches scenario_tags_unload */
+			sound_cache_close();
+			texture_cache_close();
+		}
 		return result;
 	}
 	if (cache_file_open(stripped_scenario_name, &cache_file_globals.header))

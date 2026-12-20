@@ -512,15 +512,14 @@ geometries left from a third shader the tag no longer has, which no region
 permutation draws, beside the same ones drawn with its leaves (its last
 shader). Halo PC reads such a part's shader from past the model's
 shaders. A model with no shaders is refused. */
-static void custom_edition_model_part_shaders_bound(
+static boolean custom_edition_model_prepare(
 	struct model *model,
-	char const *name)
+	char const *name,
+	struct custom_edition_load_report const *report)
 {
 	long bound = 0;
 	long geometry_index;
 
-	if (model->shaders.count < 1)
-		return;
 	for (geometry_index = 0; geometry_index < model->geometries.count; geometry_index++)
 	{
 		struct model_geometry const *geometry = TAG_BLOCK_GET_ELEMENT(
@@ -536,6 +535,20 @@ static void custom_edition_model_part_shaders_bound(
 				part_index,
 				struct custom_edition_model_part);
 
+			if (!model->shaders.count)
+			{
+				error(_error_silent, "custom edition: model '%s', geometry %ld, part %ld needs a shader but the model has none",
+					name, geometry_index, part_index);
+				return custom_edition_load_refuse("A model is missing its materials. Check for an updated map.");
+			}
+			/* (a protected model may have been identified only after the
+			file walk. Even making local nodes reads its vertices.) */
+			if (!custom_edition_model_part_valid((byte const *)part, report))
+			{
+				error(_error_silent, "custom edition: model '%s', geometry %ld, part %ld has invalid model data",
+					name, geometry_index, part_index);
+				return FALSE;
+			}
 			if (part->shader_index < 0 || part->shader_index >= model->shaders.count)
 			{
 				part->shader_index = (short)(model->shaders.count - 1);
@@ -549,7 +562,7 @@ static void custom_edition_model_part_shaders_bound(
 			bound, name);
 	}
 
-	return;
+	return TRUE;
 }
 
 /* Adds to `bytes` the room for `vertex_count` vertices of `vertex_size`
@@ -619,12 +632,6 @@ static boolean custom_edition_model_verify(
 				part_index,
 				struct custom_edition_model_part);
 
-			if (!model->shaders.count)
-			{
-				error(_error_silent, "custom edition: model '%s', geometry %ld, part %ld needs a shader but the model has none",
-					name, geometry_index, part_index);
-				return custom_edition_load_refuse("A model is missing its materials. Check for an updated map.");
-			}
 			triangles = custom_edition_strip_triangle_count(part,
 				(word const *)(model_data + report->model_index_data_offset + part->strip_offset));
 			if (triangles == NONE || !custom_edition_model_part_verify(
@@ -1017,17 +1024,20 @@ boolean custom_edition_models_convert(
 	earlier could otherwise be drawn from vertices changed after its check) */
 	while ((model = custom_edition_cache_tag_next(tag_cache, loaded_bytes, GBXMODEL_GROUP_TAG, sizeof(*model), &tag_index)) != NULL)
 	{
+		char const *name = custom_edition_cache_tag_name(tag_cache, loaded_bytes, tag_index);
+
+		if (!custom_edition_model_prepare(model, name, report))
+			return FALSE;
 		if (model_has_many_nodes(model) && !TEST_FLAG(model->flags, _gbxmodel_parts_have_local_nodes_bit) &&
 			model->nodes.count <= MAXIMUM_NODES_PER_MODEL && model_local_nodes_make(model, model_data))
 		{
 			error(_error_silent, "custom edition: the model '%s', of %ld nodes, is drawn a part's nodes at a time",
-				custom_edition_cache_tag_name(tag_cache, loaded_bytes, tag_index), model->nodes.count);
+				name, model->nodes.count);
 		}
 	}
 	tag_index = NONE;
 	while ((model = custom_edition_cache_tag_next(tag_cache, loaded_bytes, GBXMODEL_GROUP_TAG, sizeof(*model), &tag_index)) != NULL)
 	{
-		custom_edition_model_part_shaders_bound(model, custom_edition_cache_tag_name(tag_cache, loaded_bytes, tag_index));
 		if (!custom_edition_model_verify(
 			model,
 			custom_edition_cache_tag_name(tag_cache, loaded_bytes, tag_index),
