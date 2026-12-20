@@ -80,6 +80,12 @@ parser.add_argument(
     help="profile-guided optimisation from this profile instead",
 )
 parser.add_argument(
+    "--android",
+    choices=("auto", "on", "off"),
+    default="auto",
+    help="detect the Android NDK automatically, require the Android build or skip it",
+)
+parser.add_argument(
     "--android-ndk",
     type=str,
     help="Android NDK for `ninja android` (default: ANDROID_NDK_HOME, or the newest under the Android SDK)",
@@ -170,7 +176,8 @@ n.variable("python", f'"{sys.executable}"')
 n.newline()
 
 generate_linux_build(n, sln)
-generate_android_build(n, sln)
+if args.android != "off":
+    generate_android_build(n, sln, required=args.android == "on")
 generate_windows_build(n, sln)
 generate_web_build(n, sln)
 
