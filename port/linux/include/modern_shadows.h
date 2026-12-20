@@ -4,6 +4,10 @@
 #define MODERN_SHADOWS_H
 
 void modern_shadows_map_loaded(int gameplay);
+#ifndef HALO_GLES
+void modern_shadows_set_renderer(const char *vendor, const char *renderer);
+#endif
+int modern_shadows_soft_available(void);
 int modern_shadows_requested_mode(void);
 int modern_shadows_prepare_loaded_map(void);
 void modern_shadows_prepare(int primary);

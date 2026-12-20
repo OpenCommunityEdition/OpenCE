@@ -1,4 +1,5 @@
 #include "harness.h"
+#define modern_shadows_soft_available() 1
 #include <wchar.h>
 
 #define V_RETICLE 0

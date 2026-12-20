@@ -20,6 +20,7 @@ static int begins, disposals, failed, complete = 1, mode_soft;
 static int rebound_stage, failed_slot = -1;
 static long rebound_light;
 static float captured_radius;
+static void platform_log(const char *format, ...) {}
 static const char *mode = "off";
 static const char *soft_filter = "pcss";
 static struct { struct { real_point3d position; int mirrored; } camera; short local_player_index; } render;
@@ -231,9 +232,41 @@ static int full_budget(void)
  CHECK(!active,"host rejection clears every slot");
  return 0;
 }
+static void check_shadow_modes(void)
+{
+ static const struct { const char *vendor, *renderer; int amd; } cases[] = {
+  {"ATI Technologies Inc.", "AMD Radeon RX 7600", 1},
+  {"AMD", "gfx1102", 1},
+  {"Advanced Micro Devices, Inc.", NULL, 1},
+  {"Mesa", "AMD Radeon RX 7600 (radeonsi, navi33)", 1},
+  {NULL, "Radeon RX 580 Series", 1},
+  {"NVIDIA Corporation", "NVIDIA GeForce RTX 5070 Ti", 0},
+  {"Intel", "Mesa Intel(R) Graphics", 0},
+  {"Mesa", "llvmpipe (LLVM 19.1.1, 256 bits)", 0},
+  {NULL, NULL, 0}
+ };
+ int i;
+ for (i=0; i<(int)(sizeof(cases)/sizeof(cases[0])); i++) {
+  modern_shadows_set_renderer(cases[i].vendor, cases[i].renderer);
+  CHECK(modern_shadows_soft_available()==!cases[i].amd, "active GL device decides availability");
+  mode="off";
+  CHECK(!modern_shadows_requested_mode(), "Classic stays Classic");
+  mode="hard";
+  CHECK(modern_shadows_requested_mode()==1, "Hard stays Hard");
+  mode="soft";
+  CHECK(modern_shadows_requested_mode()==(cases[i].amd ? 1 : 2), "loading and rendering agree");
+  soft_filter="fast"; modern_shadows_map_loaded(1);
+  CHECK(modern_shadows_filter()==(cases[i].amd ? 0 : 1), "Fast falls back only on AMD");
+  soft_filter="pcss"; modern_shadows_map_loaded(1);
+  CHECK(modern_shadows_filter()==(cases[i].amd ? 0 : 2), "PCSS falls back only on AMD");
+ }
+ mode="off";
+ modern_shadows_map_loaded(1);
+}
 int main(int argc,char **argv)
 {
  int i, before;
+ check_shadow_modes();
  rasterizer_lights.light_count=7;
  modern_shadows_window();
  for(i=0;i<7;i++) {

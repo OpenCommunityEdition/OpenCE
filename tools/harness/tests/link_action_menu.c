@@ -1,4 +1,5 @@
 #include "harness.h"
+#define modern_shadows_soft_available() 1
 #ifndef _WIN32
 #include <strings.h>
 #define _stricmp strcasecmp

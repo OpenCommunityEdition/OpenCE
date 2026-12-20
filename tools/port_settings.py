@@ -394,7 +394,7 @@ SCREENS["video_settings/shadows"] = {
     "rows": [
         ("SHADOW MODE:", "display.modern_shadows",
          [("CLASSIC", "off"), ("MODERN HARD", "hard"), ("MODERN SOFT", "soft")],
-         "Choose Classic, Hard or Soft shadows.\nApplies on next map load.", "desktop"),
+         "Choose a shadow mode supported by your GPU.\nApplies on next map load.", "desktop"),
         ("SHADOW RESOLUTION:", "display.shadow_resolution",
          [(str(size), str(size)) for size in (128, 256, 512, 1024, 2048)],
          "Shadow map size. For Modern shadows, use 2048 on\nmid-range or faster GPUs and 1024 on lower-end GPUs.", None),

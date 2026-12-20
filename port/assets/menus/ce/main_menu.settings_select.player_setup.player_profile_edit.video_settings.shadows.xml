@@ -145,7 +145,7 @@
 	</strings>
 	<strings name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/shadows/help_strings">
 		<string text=""/>
-		<string text="Choose Classic, Hard or Soft shadows.\nApplies on next map load."/>
+		<string text="Choose a shadow mode supported by your GPU.\nApplies on next map load."/>
 		<string text="Shadow map size. For Modern shadows, use 2048 on\nmid-range or faster GPUs and 1024 on lower-end GPUs."/>
 		<string text="Fast uses fewer samples. PCSS gives wider, softer\nshadow edges. Applies on next map load."/>
 		<string text="Use the outdoor sky light to cast shadows\nwith the selected Modern shadow mode."/>

@@ -41,6 +41,7 @@
 #include "map_loading.h"
 #include "rasterizer/rasterizer_console_vars.h"
 
+extern void platform_log(char const *format, ...);
 extern char const *config_string(char const *name);
 extern long config_integer(char const *name);
 extern short custom_edition_part_palette(struct vertex_buffer const *, byte const **);
@@ -113,6 +114,7 @@ static struct sun_cutout_list
 } sun_cutouts[3];
 static int part_count;
 static int map_mode, prepare_pending;
+static int amd_renderer;
 /* Receiver filters: 0 bilinear, 1 short blocker search, 2 PCSS. */
 static int map_soft_filter;
 static struct structure_bsp const *cached_bsp;
@@ -139,10 +141,28 @@ static int setting(void)
 	return map_mode;
 }
 
+/* Both Soft filters can speckle lit surfaces on Radeon. Use the active
+   context so a second GPU in the same machine does not affect the choice. */
+void modern_shadows_set_renderer(const char *vendor, const char *renderer)
+{
+	amd_renderer = (vendor && (!strcmp(vendor, "ATI Technologies Inc.") || !strcmp(vendor, "AMD") ||
+		!strncmp(vendor, "Advanced Micro Devices", 22))) ||
+		(renderer && (strstr(renderer, "Radeon") || !strncmp(renderer, "AMD ", 4)));
+	if (amd_renderer)
+		platform_log("GPU: Modern Soft temporarily unavailable on AMD, using Modern Hard for Soft requests");
+}
+
+int modern_shadows_soft_available(void)
+{
+	return !amd_renderer;
+}
+
 int modern_shadows_requested_mode(void)
 {
 	char const *value = config_string("display.modern_shadows");
-	return !strcmp(value, "hard") ? 1 : !strcmp(value, "soft") ? 2 : 0;
+	if (!strcmp(value, "soft"))
+		return modern_shadows_soft_available() ? 2 : 1;
+	return !strcmp(value, "hard") ? 1 : 0;
 }
 
 void modern_shadows_map_loaded(int gameplay)
@@ -1203,6 +1223,7 @@ void modern_shadows_prepare(int primary)
 
 #else
 int modern_shadows_enabled(void) { return 0; }
+int modern_shadows_soft_available(void) { return 0; }
 int modern_shadows_filter(void) { return 0; }
 void modern_shadows_sun_project(void) {}
 void modern_spots_project(void) {}
