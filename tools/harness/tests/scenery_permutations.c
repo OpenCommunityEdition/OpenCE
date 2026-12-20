@@ -76,7 +76,13 @@ int main(int argc, char **argv)
 	}
 	CASE("new-game")
 	{
+		objects_host_told_count = 1;
+		objects_client_creating_index = 7;
+		objects_client_local_allocation = objects_client_creating = objects_client_deleting = TRUE;
 		network_objects_new_game();
+		CHECK(objects_host_told_count == 0, "host kept objects from the previous game");
+		CHECK(objects_client_creating_index == NONE && !objects_client_local_allocation &&
+			!objects_client_creating && !objects_client_deleting, "client kept object state from the previous game");
 		place(0, 0, _object_type_scenery, 4, 4);
 		place(0, 0, _object_type_scenery, 3, 4);
 	}
