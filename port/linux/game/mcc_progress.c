@@ -120,24 +120,35 @@ unsigned mcc_progress_flags(long profile, char const *level)
     return flags;
 }
 
-/* The stock selector updates every frame. Cache one selected mission for a
- * second, keyed by the full profile and level identity, including failed reads.
- * No widget or catalog pointer survives a selection or map change. */
+/* three mission cards can be visible together. Keep their results, including
+failed reads, for a second without retaining catalog pointers */
 unsigned mcc_progress_menu_flags(long profile, char const *level, unsigned long now)
 {
-    static char selected[64];
-    static long selected_profile = NONE;
-    static unsigned long read_time;
-    static unsigned flags;
-    if (profile == NONE || !mcc_progress_level(level)) return 0;
-    if (profile != selected_profile || strcmp(level, selected) || now - read_time >= 1000)
+    static struct
     {
-        flags = mcc_progress_flags(profile, level);
-        strcpy(selected, level);
-        selected_profile = profile;
-        read_time = now;
+        char level[64];
+        long profile;
+        unsigned long read_time;
+        unsigned flags;
+    } missions[3];
+    static unsigned next;
+    unsigned i;
+
+    if (profile == NONE || !mcc_progress_level(level)) return 0;
+    for (i = 0; i < NUMBEROF(missions); i++)
+    {
+        if (missions[i].profile == profile && !strcmp(missions[i].level, level))
+        {
+            if (now - missions[i].read_time < 1000) return missions[i].flags;
+            break;
+        }
     }
-    return flags;
+    if (i == NUMBEROF(missions)) i = next++ % NUMBEROF(missions);
+    missions[i].flags = mcc_progress_flags(profile, level);
+    strcpy(missions[i].level, level);
+    missions[i].profile = profile;
+    missions[i].read_time = now;
+    return missions[i].flags;
 }
 
 static boolean mcc_progress_save(long profile, char const *level, short difficulty)

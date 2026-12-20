@@ -12,7 +12,7 @@ The PC menus' selection lists and their previews.
 struct widget_instance;
 struct mcc_map_browser;
 
-enum { PLAYER_SELECTION_ROWS = 11, COLOR_COUNT = 18 };
+enum { PLAYER_SELECTION_ROWS = 11, COLOR_COUNT = 18, XBOX_SELECTION_CARDS = 3 };
 
 struct player_selection_view
 {
@@ -20,7 +20,7 @@ struct player_selection_view
 	short count, selected;
 	wchar_t const *names[PLAYER_SELECTION_ROWS];
 	short colors[PLAYER_SELECTION_ROWS];
-	wchar_t const *controls, *difficulty, *level;
+	wchar_t const *controls[PLAYER_SELECTION_ROWS], *difficulty[PLAYER_SELECTION_ROWS], *level[PLAYER_SELECTION_ROWS];
 };
 
 short menu_player_selection_rows(void);
@@ -28,6 +28,9 @@ void menu_player_selection_bounds(short row, rectangle2d *bounds);
 void menu_player_selection_draw(struct player_selection_view const *view, point2d offset);
 
 short menu_map_selection_rows(void);
+boolean menu_xbox_selection(void);
+void menu_selection_arrow_bounds(boolean right, rectangle2d *bounds);
+boolean menu_selection_header(char const *name, point2d offset);
 void menu_map_selection_bounds(boolean single_header, boolean difficulty, short row, rectangle2d *bounds);
 void menu_map_selection_tab(boolean gametype, boolean category, short tab, rectangle2d *bounds);
 boolean pc_menu_map_selection_active(struct widget_instance *screen);
@@ -61,5 +64,6 @@ struct map_selection_view
 void menu_map_difficulty_draw(short chosen, point2d offset);
 void menu_map_difficulty_header(point2d offset);
 void menu_map_selection_draw(struct map_selection_view const *view, point2d offset);
+void menu_map_card_draw(struct map_selection_view const *view, short row, point2d offset);
 
 #endif

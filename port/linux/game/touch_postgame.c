@@ -25,6 +25,8 @@ presses no button.
 #include "text/draw_string.h"
 #include "network_chat.h"
 #include "touch_postgame.h"
+#include "menu_button_glyphs.h"
+#include "menu_map_vote.h"
 
 /* ---------- constants */
 
@@ -127,6 +129,11 @@ boolean touch_postgame_draw(
 			-render.camera.viewport_bounds.x0,
 			-render.camera.viewport_bounds.y0);
 		draw_quad(&button, fill);
+		/* (CHAT is touch-only) */
+		if (index != _touch_postgame_chat && menu_xbox_prompts() &&
+			menu_xbox_prompt(button, index == _touch_postgame_continue ? _gamepad_analog_button_a :
+				_gamepad_analog_button_b, 0, labels[index], FALSE, color->alpha, MENU_PANEL_CENTER))
+			continue;
 		text = button;
 		text.y0 = (short)(button.y0 + (button.y1 - button.y0 - TOUCH_POSTGAME_LINE_HEIGHT) / 2);
 		text.y1 = (short)(text.y0 + TOUCH_POSTGAME_LINE_HEIGHT);
