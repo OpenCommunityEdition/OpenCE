@@ -89,6 +89,7 @@ their handlers open opens.
 #include "saved games/player_profile.h"
 #include "bitmaps/bitmap_group.h"
 #include "bitmaps/bitmaps.h"
+#include "rasterizer/rasterizer.h"
 #include "rasterizer/xbox/rasterizer_xbox_hardware_bitmaps.h"
 #include "tag_files/tag_groups.h"
 #include "text/text_group.h"
@@ -8223,6 +8224,32 @@ short menu_functions_glyph_button(struct widget_instance *widget, short native)
 static boolean join4_text(struct widget_instance *widget, rectangle2d const *bounds);
 static void join4_footer(struct widget_instance *widget, rectangle2d const *bounds);
 
+/* the list gives focus to the row. Only its first child is the label */
+static boolean menu_option_label(struct widget_instance *widget, rectangle2d const *bounds)
+{
+	struct widget_instance *parent = widget->parent, *list = parent->parent;
+	rectangle2d label, row;
+	real_rectangle2d capitals;
+	short ignored;
+	real middle, y;
+
+	if (!list || parent->child != widget || strncmp(parent->name, "op_", 3) ||
+		!list->name || !strstr(list->name, "_menu") || !pc_menu_tag(widget->definition_tag_index))
+		return FALSE;
+	/* (the text offset moves only the top of the box. Its bottom
+	still gives the row origin, even for Display's shorter rows) */
+	pc_menu_widget_text_bounds(widget->definition_tag_index, &label, &ignored);
+	pc_menu_widget_text_bounds(parent->definition_tag_index, &row, &ignored);
+	middle = bounds->y1 - label.y1 - widget->vertical_offset + (row.y0 + row.y1) * 0.5f;
+	rasterizer_unicode_string_ink_bounds(bounds, L"H", &capitals);
+	y = middle - (capitals.y0 + capitals.y1) * 0.5f;
+	if (list->focused_child == parent)
+		menu_draw_selected_text(bounds, widget->parameters.text_box.text, 1.0f, 0, y);
+	else
+		rasterizer_draw_unicode_string_offset(bounds, widget->parameters.text_box.text, 0, y);
+	return TRUE;
+}
+
 boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d const *bounds,
 	struct widget_instance const *message)
 {
@@ -8251,6 +8278,8 @@ boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d co
 		ui_widget_port_button_target(widget, &footer, BUTTON_A);
 		return TRUE;
 	}
+	if (menu_option_label(widget, bounds))
+		return TRUE;
 	if (parent->focused_child == widget && (!strcmp(parent->name, "profile_edit_select_list") ||
 		!strcmp(parent->name, "multiplayer_type_select_list")) && pc_menu_tag(widget->definition_tag_index))
 	{
