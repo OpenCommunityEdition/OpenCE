@@ -22,6 +22,7 @@ def test_load(case):
         enum_with(formats, "_resource_map_none"),
         enum_with(formats, "_cache_file_status_ok"),
         function(cache, "custom_edition_level_name"),
+        function(read("port/linux/game/map_load_message.h"), "map_load_message"),
         *[function(server, name) for name in ("server_rotation_after", "server_director_next", "server_advance",
                                              "server_director_map_refused")],
         enum_with(read("port/linux/game/tag_schema.h"), "tag_schema_field_flags"),

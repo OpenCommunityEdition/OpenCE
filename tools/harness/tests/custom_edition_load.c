@@ -94,7 +94,7 @@ int main(int argc, char **argv)
 		CHECK(!custom_edition_load_failed("mcc_maps\\alpha", FALSE) &&
 			!custom_edition_load_failed("levels\\alpha", FALSE), "claimed another family");
 		CHECK(custom_edition_load_failed(map, FALSE), "unhandled");
-		CHECK(prompts == 1 && !strcmp(dialog, "CE alpha - original"), "wrong prompt %s", dialog);
+		CHECK(prompts == 1 && !strcmp(dialog, "CE alpha.map: original"), "wrong prompt %s", dialog);
 		CHECK(cleared == 1 && queued == 1 && loaded == 1 && !aborted && !load_error, "solo cleanup");
 		custom_edition_load_refuse("old");
 		custom_edition_load_begin();
@@ -138,7 +138,7 @@ int main(int argc, char **argv)
 	CASE("names")
 	{
 		custom_edition_load_failed("custom_maps\\a\tb\xff" "cdefghijklmnopqrstuvwxyz-1234567890", FALSE);
-		CHECK(strstr(dialog, "a?b?cdefgh...-1234567890"), "label %s", dialog);
+		CHECK(strstr(dialog, "a?b?cdefgh...4567890.map"), "label %s", dialog);
 	}
 	CASE("completion")
 	{

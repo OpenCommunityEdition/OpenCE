@@ -758,7 +758,7 @@ static boolean custom_edition_particles_convert(
 			{
 				error(_error_silent, "custom edition: particle system tag %ld type %ld cannot use %ld constants",
 					(long)tag_index, i, count);
-				return custom_edition_load_refuse("Incomplete particle effects. See debug.txt for details.");
+				return custom_edition_load_refuse("Its particle effects are incomplete. Check for an updated map.");
 			}
 			if (types[i].physics_constants.count != count)
 				error(_error_silent, "custom edition: particle system tag %ld type %ld jet defaults rotates-up to false",
@@ -805,7 +805,7 @@ static boolean custom_edition_cache_tags_convert(
 	/* (before the conversion, which silences sounds this build cannot play) */
 	if (!custom_edition_sounds_decode(tag_cache, loaded_bytes, report->tag_count, (long)COMBINED_DECODED_OFFSET,
 		COMBINED_BITMAPS_OFFSET - COMBINED_DECODED_OFFSET, custom_edition_sound_progress))
-		return custom_edition_load_refuse("Cannot decode the map's sounds. See debug.txt for details.");
+		return custom_edition_load_refuse("Its sounds could not be read. Check for an updated map.");
 	map_loading_conversion(.55f);
 	/* A node's parent affects poses. Keep the same tree as older peers
 	   in network games and their recordings. */
@@ -882,12 +882,12 @@ static boolean custom_edition_cache_tags_convert(
 	{
 		switch (tag_validate_refused_group())
 		{
-		case 'coll': return custom_edition_load_refuse("Unsupported collision geometry. See debug.txt for details.");
-		case 'antr': return custom_edition_load_refuse("Unsupported animation data. See debug.txt for details.");
-		case 'bitm': return custom_edition_load_refuse("Unsupported texture data. See debug.txt for details.");
-		case 'snd!': return custom_edition_load_refuse("Unsupported sound data. See debug.txt for details.");
-		case 'mod2': return custom_edition_load_refuse("Unsupported model data. See debug.txt for details.");
-		default: return custom_edition_load_refuse("Map tags failed validation. See debug.txt for details.");
+		case 'coll': return custom_edition_load_refuse("Its collision data is unsupported. Check for an updated map.");
+		case 'antr': return custom_edition_load_refuse("Its animations are unsupported. Check for an updated map.");
+		case 'bitm': return custom_edition_load_refuse("Its textures are unsupported. Check for an updated map.");
+		case 'snd!': return custom_edition_load_refuse("Its sounds are unsupported. Check for an updated map.");
+		case 'mod2': return custom_edition_load_refuse("Its models are unsupported. Check for an updated map.");
+		default: return custom_edition_load_refuse("Its map data could not be verified. Check for an updated map.");
 		}
 	}
 	if (!custom_edition_particles_convert(tag_cache, loaded_bytes))
@@ -895,9 +895,9 @@ static boolean custom_edition_cache_tags_convert(
 	map_loading_conversion(.85f);
 	if (!custom_edition_bitmaps_verify(tag_cache, loaded_bytes) ||
 		!custom_edition_reordered_bitmaps_find(tag_cache, loaded_bytes, custom_edition_cache_globals.behaviours))
-		return custom_edition_load_refuse("Cannot prepare textures. See debug.txt for details.");
+		return custom_edition_load_refuse("Its textures could not be loaded. Check for an updated map.");
 	if (!custom_edition_scripts_convert(tag_cache, loaded_bytes))
-		return custom_edition_load_refuse("Unsupported map scripts. See debug.txt for details.");
+		return custom_edition_load_refuse("Its scripts are unsupported. Check for an updated map.");
 	map_loading_conversion(.92f);
 	if (!custom_edition_cache_models_convert(tag_cache, report))
 		return custom_edition_cache_error(_cache_file_status_bad_model_part, _resource_map_none);
@@ -1274,7 +1274,7 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 	{
 		error(_error_silent, "custom edition: cannot open the map '%s' (it is looked for in the custom_maps folder)",
 			map_name);
-		custom_edition_cache_error(_cache_file_status_read_failed, _resource_map_none);
+		custom_edition_load_refuse("Could not open this file. Check that it is in custom_maps.");
 		return NULL;
 	}
 	strcpy(globals->map_path, path);

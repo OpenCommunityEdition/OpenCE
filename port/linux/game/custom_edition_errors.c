@@ -9,6 +9,7 @@ game_load can leave the session. The tag cache can already be gone then.
 #include "errors.h"
 #include "custom_edition_cache.h"
 #include "custom_edition_errors.h"
+#include "map_load_message.h"
 #include "main/main.h"
 #include "interface/ui_widget.h"
 #include "networking/network_game_globals.h"
@@ -28,10 +29,10 @@ static char const *cache_explanation(enum cache_file_status status, enum resourc
 	case _cache_file_status_missing_resource_map:
 		switch (resource)
 		{
-		case _resource_map_bitmaps: return "Install the matching bitmaps.map in custom_maps.";
-		case _resource_map_sounds: return "Install the matching sounds.map in custom_maps.";
-		case _resource_map_locale: return "Install the matching loc.map in custom_maps.";
-		default: return "Install the matching resource maps in custom_maps.";
+		case _resource_map_bitmaps: return "No matching bitmaps.map. Install it in custom_maps.";
+		case _resource_map_sounds: return "No matching sounds.map. Install it in custom_maps.";
+		case _resource_map_locale: return "No matching loc.map. Install it in custom_maps.";
+		default: return "Resource files are missing. Install them in custom_maps.";
 		}
 	case _cache_file_status_bad_resource_map_header:
 	case _cache_file_status_wrong_resource_map_type:
@@ -40,20 +41,20 @@ static char const *cache_explanation(enum cache_file_status status, enum resourc
 	case _cache_file_status_bad_resource_layout:
 	case _cache_file_status_bad_resource_data_range:
 	case _cache_file_status_unexpected_external_tag:
-		return "Check that the map and its resource files belong together.";
+		return "Its resource files do not match. Install the files supplied with the map.";
 	case _cache_file_status_read_failed:
-		return "Check that the complete map is accessible in custom_maps.";
+		return "The file could not be read. Reinstall the complete map.";
 	case _cache_file_status_out_of_memory:
 		return "Not enough memory. Close other applications and try again.";
 	case _cache_file_status_tag_cache_overflow:
 	case _cache_file_status_file_too_large:
-		return "This map exceeds the Custom Edition loader's size limit.";
+		return "This map is too large to load. Check for a smaller version.";
 	case _cache_file_status_opensauce_cache:
 		return "This map requires OpenSauce. Use a standard Custom Edition map.";
 	case _cache_file_status_unsupported_version:
 	case _cache_file_status_compressed_cache:
 	case _cache_file_status_bad_signatures:
-		return "Install an uncompressed Halo Custom Edition map.";
+		return "Unsupported map format. Install an uncompressed Custom Edition version.";
 	case _cache_file_status_bad_file_length:
 	case _cache_file_status_file_too_small:
 		return "The file size is invalid. Reinstall the complete map.";
@@ -61,34 +62,29 @@ static char const *cache_explanation(enum cache_file_status status, enum resourc
 	case _cache_file_status_bad_structure_bsp_range:
 	case _cache_file_status_bad_structure_bsp_header:
 	case _cache_file_status_bad_structure_bsp_geometry:
-		return "Cannot load level geometry. See debug.txt for details.";
+		return "Its level geometry could not be loaded. Check for an updated map.";
 	case _cache_file_status_bad_model_data_range:
 	case _cache_file_status_bad_model_part:
-		return "Cannot load model geometry. See debug.txt for details.";
+		return "Its models could not be loaded. Check for an updated map.";
 	case _cache_file_status_bad_animation_nodes:
-		return "Unsupported animation data. See debug.txt for details.";
+		return "Its animations are unsupported. Check for an updated map.";
 	case _cache_file_status_bad_shader_type:
-		return "Unsupported shader data. See debug.txt for details.";
+		return "Its shaders are unsupported. Check for an updated map.";
 	default:
-		return "Cannot read the map's tags. See debug.txt for details.";
+		return "Its map data could not be read. Check for an updated map.";
 	}
 }
 
-/* The dialog has five short lines. Keep the suffix of a versioned name. */
 static void load_error_text(char const *name, char const *reason, wchar_t *out)
 {
+	char file[128];
 	char text[128];
-	char label[25];
-	size_t length = strlen(name);
 	long i;
 
-	if (length > 24)
-		snprintf(label, sizeof(label), "%.10s...%s", name, name + length - 11);
-	else
-		snprintf(label, sizeof(label), "%s", name);
-	snprintf(text, sizeof(text), "CE %.24s - %.80s", label, reason);
+	snprintf(file, sizeof(file), "%s.map", name);
+	map_load_message("CE", file, reason, text, sizeof(text));
 	for (i = 0; text[i]; i++)
-		out[i] = text[i] >= ' ' && text[i] <= '~' ? text[i] : '?';
+		out[i] = text[i];
 	out[i] = 0;
 }
 
@@ -118,7 +114,7 @@ boolean custom_edition_load_failed(char const *name, boolean network)
 
 	if (!custom_edition_level_name(name))
 		return FALSE;
-	reason = load_error ? load_error : "Cannot prepare the level. See debug.txt for details.";
+	reason = load_error ? load_error : "The level could not be prepared. See debug.txt for details.";
 	error(_error_silent, "custom edition: refused '%s': %s", name, reason);
 	if (halo_server_mode())
 		server_director_map_refused(name, reason);

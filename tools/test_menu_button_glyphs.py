@@ -71,6 +71,10 @@ static short menu_panel_width(wchar_t const *text,boolean large,real scale){
  return (short)(wcslen(text)*8);
 }
 static short menu_panel_text(rectangle2d const *r,wchar_t const *text,boolean large,boolean centered,real scale,pixel32 color){
+ if(disconnect && r->x0==192){
+  assert(centered && r->x1==432 && r->y0==310 && r->y1==330 && !wcscmp(text,L"CONTINUE"));
+  return ++prompts;
+ }
  assert(r->x0>244 && r->x1<=610 && (color>>24)==127);
  if(!wcscmp(text,L"LEAVE")){
   assert(!prompts && (keyboard ? !wcscmp(last_text,L"Esc") : observed_slot==1));
@@ -245,13 +249,21 @@ int main(void){
   disconnect=1;
   for(cards=0;cards<=1;cards++){
    keyboard=1;second=0;prompts=0;before=backgrounds;
-   assert(menu_disconnect_prompt(dismiss) && prompts==1 && backgrounds==before+1);restored();
+   assert(menu_error_prompt(dismiss,FALSE) && prompts==1 && backgrounds==before+1);restored();
    if(cards)assert(!wcscmp(legend,L"=CONTINUE"));
    keyboard=0;second=1;prompts=0;before=quads;
-   assert(menu_disconnect_prompt(dismiss) && prompts==1 && observed_port==1 && quads==before+1);
+   assert(menu_error_prompt(dismiss,FALSE) && prompts==1 && observed_port==1 && quads==before+1);
    assert(drawn[0].position.y>=310 && drawn[2].position.y<=330);restored();
-   prompts=0;fail=4;assert(!menu_disconnect_prompt(dismiss) && !prompts);fail=0;
-   enabled=0;assert(!menu_disconnect_prompt(dismiss) && !prompts);enabled=1;
+   prompts=0;fail=4;assert(!menu_error_prompt(dismiss,FALSE) && !prompts);fail=0;
+   enabled=0;assert(!menu_error_prompt(dismiss,FALSE) && !prompts);
+   assert(menu_error_prompt(dismiss,TRUE) && prompts==1);enabled=1;
+   for(s=0;s<=10;s++){
+    style_choice=s;prompts=0;before=quads;
+    assert(menu_error_prompt(dismiss,TRUE) && prompts==1 && observed_port==1 && quads==before+1);
+    restored();
+   }
+   menus="xbox";changes++;prompts=0;assert(!menu_error_prompt(dismiss,TRUE)&&!prompts);
+   menus="pc";changes++;
   }
   disconnect=0;cards=1;
  }

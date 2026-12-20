@@ -607,7 +607,7 @@ static boolean custom_edition_model_verify(
 			{
 				error(_error_silent, "custom edition: model '%s', geometry %ld, part %ld needs a shader but the model has none",
 					name, geometry_index, part_index);
-				return custom_edition_load_refuse("A model has no shaders. See debug.txt for details.");
+				return custom_edition_load_refuse("A model is missing its materials. Check for an updated map.");
 			}
 			if (!custom_edition_model_part_verify(
 				model,
@@ -693,7 +693,7 @@ static boolean custom_edition_model_part_convert(
 	{
 		if (invalid == NONE || !reconstruct_tangents((byte *)scratch, source->vertex_count,
 				uncompressed_vertex_size, source_strip, NULL, source->strip_triangle_count))
-			return custom_edition_load_refuse("Cannot reconstruct model geometry. See debug.txt for details.");
+			return custom_edition_load_refuse("A model could not be rebuilt. Check for an updated map.");
 		error(_error_silent, "custom edition: reconstructed %ld model vertex tangent frames", invalid);
 	}
 	if (local_nodes)
