@@ -39,6 +39,15 @@ static void fill_information(const struct stat *st, struct posix_file_informatio
 	information->creation_nanoseconds = (posix_ulong)st->st_ctim.tv_nsec;
 }
 
+int posix_plain_entry(const char *path, int directory)
+{
+	struct stat st;
+
+	if (lstat(path, &st) != 0)
+		return 0;
+	return directory ? S_ISDIR(st.st_mode) : S_ISREG(st.st_mode);
+}
+
 int posix_stat(const char *path, struct posix_file_information *information)
 {
 	struct stat st;

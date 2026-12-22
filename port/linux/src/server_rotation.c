@@ -12,6 +12,7 @@ A dedicated server's rotation and gametype rules (server_rotation.h).
 #include <string.h>
 
 #ifndef SERVER_ROTATION_NO_FILES
+#include "custom_edition_folders.h"
 #include "platform.h"
 #include "port_config.h"
 #include "posix.h"
@@ -673,9 +674,21 @@ static void custom_maps_folder(char *folder, int size)
 
 static int custom_map_file(const char *folder, const char *name, char *path, int size)
 {
-	char installed[1024];
+	struct custom_edition_folders folders;
+	char installed[1024], child[1152];
+	int index, found = 0;
 
 	if (map_file(folder, name, path, size))
+		return 1;
+	custom_edition_folders_read(&folders, folder);
+	index = custom_edition_folder_find(&folders, name);
+	if (index >= 0)
+	{
+		snprintf(child, sizeof(child), "%s/%s", folder, folders.maps[index].folder);
+		found = map_file(child, folders.maps[index].name, path, size);
+	}
+	custom_edition_folders_free(&folders);
+	if (found)
 		return 1;
 	if (!platform_custom_edition_root()[0])
 		return 0;
@@ -764,7 +777,8 @@ static int maps_in_folder(const char *folder, int custom,
 		long version, type;
 		size_t index;
 
-		if (length < 5 || length - 4 >= sizeof(map) || strcmp(name + length - 4, ".map"))
+		if (length < 5 || length - 4 >= sizeof(map) ||
+			(custom ? !text_equal_case(name + length - 4, ".map") : strcmp(name + length - 4, ".map")))
 			continue;
 		snprintf(map, sizeof(map), "%.*s", (int)(length - 4), name);
 		for (index = 0; map[index]; index++)
@@ -786,6 +800,38 @@ static int maps_in_folder(const char *folder, int custom,
 	return count;
 }
 
+/* Only the copy that a rotation by this name would select. */
+static int custom_maps_in_folders(const char *root,
+	void (*each)(void *context, const char *name, const char *level, const char *kind), void *context)
+{
+	struct custom_edition_folders folders;
+	int index, count = 0;
+
+	custom_edition_folders_read(&folders, root);
+	for (index = 0; index < folders.count; index++)
+	{
+		struct custom_edition_folder_map *map = &folders.maps[index];
+		char path[1400], child[1152], level[SERVER_MAP_SIZE + 32];
+		long version, type;
+		int i;
+
+		if (custom_edition_folder_find(&folders, map->name) != index ||
+			map_file(root, map->name, path, sizeof(path)))
+			continue;
+		snprintf(child, sizeof(child), "%s/%s", root, map->folder);
+		if (!map_file(child, map->name, path, sizeof(path)) || !server_map_header(path, &version, &type) ||
+			type != 1 || version != 609)
+			continue;
+		for (i = 0; map->name[i]; i++)
+			map->name[i] = (char)tolower((unsigned char)map->name[i]);
+		snprintf(level, sizeof(level), "custom_maps\\%s", map->name);
+		each(context, map->name, level, "custom");
+		count++;
+	}
+	custom_edition_folders_free(&folders);
+	return count;
+}
+
 int server_maps_each(void (*each)(void *context, const char *name, const char *level, const char *kind),
 	void *context)
 {
@@ -796,6 +842,7 @@ int server_maps_each(void (*each)(void *context, const char *name, const char *l
 	count = maps_in_folder(folder, 0, each, context);
 	custom_maps_folder(folder, sizeof(folder));
 	count += maps_in_folder(folder, 1, each, context);
+	count += custom_maps_in_folders(folder, each, context);
 	count += mcc_server_maps_each(each, context);
 	return count;
 }

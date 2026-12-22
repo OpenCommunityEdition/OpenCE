@@ -897,8 +897,11 @@ as any other, with these differences, all on the host's side:
 
 A client may join a game on a Custom Edition map it does not have
 (`port/linux/game/map_share.c`, `map_share_files.c`). A game's level name is
-the map's own (`custom_maps\hugeass`), which every screen and the server
-browser show, and the game record's map version is the first 32 bits of the
+the map's own (`custom_maps\hugeass`). The folder under `custom_maps` is
+local to each machine. A client checks its loose copy, grouped copies
+and installed copy for the host's version before downloading. Downloads
+stay at the root, with a hash suffix if a grouped copy has that name.
+The game record's map version is the first 32 bits of the
 map's hash (`map_share_hash_version`), which says which version of the map it
 is: a client plays its file of that name and version, so two versions never
 meet. A file's hash is BLAKE2b's (32 bytes) of a label, its size and the

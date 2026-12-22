@@ -749,8 +749,9 @@ static const struct config_setting config_settings[] =
 		"folder. Lets the data folder be read-only (a dedicated server's maps\n"
 		"mounted so)." },
 	{ "paths.custom_maps", _config_string, "\"\"", "HALO_CUSTOM_MAPS_ROOT", _environment_value, _platform_desktop,
-		"The custom_maps folder (Custom Edition maps, and their bitmaps.map,\n"
-		"sounds.map and loc.map); empty for the one in the data folder." },
+		"Custom Edition maps, loose or one folder deep. Keep bitmaps.map,\n"
+		"sounds.map and loc.map at the top. Leave empty for custom_maps\n"
+		"in the data folder." },
 	{ "paths.mcc_maps", _config_string, "\"\"", "HALO_MCC_MAPS_ROOT", _environment_value, _platform_desktop,
 		"The folder for local MCC maps, packages, shared resources and downloads.\n"
 		"Leave empty for mcc_maps in the data folder. Steam stays separate." },

@@ -12,7 +12,7 @@ from harness import build, enum_with, function, read, run, structure
                                   "completion", "jet", "explosion", "reflection", "orphan", "rotation", "placements"])
 def test_load(case):
     cache = read("port/linux/game/custom_edition_cache.c")
-    header = read("port/linux/game/custom_edition_cache.h")
+    header = read("port/linux/src/custom_edition_folders.h")
     formats = read("port/linux/game/cache_file_formats.h")
     errors = read("port/linux/game/custom_edition_errors.c")
     particles = read("source/effects/particle_system_definitions.h")

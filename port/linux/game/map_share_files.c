@@ -814,6 +814,9 @@ static void naming_finish(
 		return;
 	csmemcpy(base, naming->name, base_length);
 	base[base_length] = 0;
+	/* A loose copy would hide the player's other version in a folder. */
+	if (custom_edition_folder_find(custom_edition_map_folders(), base) >= 0)
+		return;
 	if (!rename_beside(naming->folder, naming->name, base, ".map"))
 	{
 		error(_error_silent, "map sharing: '%s' was not renamed %s.map (that file exists, or this one is in use)",

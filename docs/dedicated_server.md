@@ -969,7 +969,11 @@ a rotation that long is saved whole and read back after a restart.
 - The map is a multiplayer map's name (`bloodgulch`: the Xbox's
   `maps/<name>.map`, else a Custom Edition map of `custom_maps`),
   `custom_maps\<name>` (a Custom Edition map; `/` is taken for `\`), or a
-  level's path (`levels\test\bloodgulch\bloodgulch`). A campaign level is
+  level's path (`levels\test\bloodgulch\bloodgulch`). Leave out any
+  folder inside `custom_maps`. For example, `custom_maps/Pack/icefields.map`
+  uses `custom_maps\icefields:slayer`. A loose file wins over a grouped
+  copy, then folders are checked alphabetically, one level deep.
+  A campaign level is
   played as co-op only: `<level>:coop`, at `server.coop_difficulty`, or
   at its own with `+difficulty=easy` (`normal`, `hard`, `impossible`).
 - The gametype (`slayer` when there is none) is a built-in's name

@@ -1673,7 +1673,8 @@ static void download_offered(
 		if (file->kind == _map_share_file_map)
 		{
 			snprintf(file->final_path, sizeof(file->final_path), "%s%s.map", CUSTOM_EDITION_MAP_DIRECTORY, name);
-			if (GetFileAttributesA(file->final_path) != (unsigned long)-1)
+			if (GetFileAttributesA(file->final_path) != (unsigned long)-1 ||
+				custom_edition_folder_find(custom_edition_map_folders(), name) >= 0)
 			{
 				snprintf(file->final_path, sizeof(file->final_path), "%s%s_%s.map", CUSTOM_EDITION_MAP_DIRECTORY, name,
 					digits);
@@ -1944,18 +1945,14 @@ static char const *downloaded_maps_file_name(
 	return slash ? slash + 1 : map_path;
 }
 
-/* whether the list beside a map's file names it */
-static boolean downloaded_maps_listed(
-	char const *map_path)
+static boolean downloaded_maps_list_contains(
+	char const *list_path,
+	char const *name)
 {
-	char list_path[MAP_SHARE_PATH_SIZE];
 	char line[MAP_SHARE_PATH_SIZE];
-	char const *name = downloaded_maps_file_name(map_path);
 	boolean listed = FALSE;
 	FILE *stream;
 
-	if (!downloaded_maps_list_path(map_path, list_path, sizeof(list_path)))
-		return FALSE;
 	stream = fopen(list_path, "rb");
 	if (!stream)
 		return FALSE;
@@ -1966,6 +1963,22 @@ static boolean downloaded_maps_listed(
 	}
 	fclose(stream);
 	return listed;
+}
+
+/* Sorting a download into a folder must not lift its script restrictions.
+Keep accepting a list beside the file as well. */
+static boolean downloaded_maps_listed(
+	char const *map_path)
+{
+	char list_path[MAP_SHARE_PATH_SIZE];
+	char const *name = downloaded_maps_file_name(map_path);
+	size_t prefix = sizeof(CUSTOM_EDITION_MAP_DIRECTORY) - 1;
+
+	if (downloaded_maps_list_path(map_path, list_path, sizeof(list_path)) &&
+		downloaded_maps_list_contains(list_path, name))
+		return TRUE;
+	return (size_t)(name - map_path) > prefix && !_strnicmp(map_path, CUSTOM_EDITION_MAP_DIRECTORY, prefix) &&
+		downloaded_maps_list_contains(CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE, name);
 }
 
 /* a map file map sharing downloaded, named in the list beside it */

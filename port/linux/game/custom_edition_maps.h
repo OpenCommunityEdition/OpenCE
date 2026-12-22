@@ -22,6 +22,8 @@ ui_widget.c ask this file for their names, descriptions and pictures.
 #ifndef __CUSTOM_EDITION_MAPS_H
 #define __CUSTOM_EDITION_MAPS_H
 
+#include "../src/custom_edition_folders.h"
+
 /* ---------- constants */
 
 /* the most CE multiplayer maps the level list holds, which every map list
@@ -32,6 +34,23 @@ indices fit before the campaigns' (custom_edition_maps.c) */
 /* ---------- structures */
 
 struct bitmap_data;
+
+/* The menu groups the flat level list. The first folder_count rows each
+refer to a map in that folder, the remaining rows to playable maps. */
+struct custom_edition_map_browser
+{
+	boolean campaign;
+	short count, folder_count, chosen;
+	short entries[CUSTOM_EDITION_MAPS_MAXIMUM];
+	char folder[CUSTOM_EDITION_FOLDER_SIZE];
+	char selected[CUSTOM_EDITION_FOLDER_SIZE];
+};
+
+void custom_edition_browser_open(struct custom_edition_map_browser *browser, boolean campaign, short last_map);
+boolean custom_edition_browser_enter(struct custom_edition_map_browser *browser, short row);
+boolean custom_edition_browser_back(struct custom_edition_map_browser *browser);
+short custom_edition_browser_map(struct custom_edition_map_browser const *browser, short row);
+void custom_edition_browser_text(struct custom_edition_map_browser const *browser, short row, wchar_t *text, short size);
 
 /* ---------- prototypes/CUSTOM_EDITION_MAPS.C */
 

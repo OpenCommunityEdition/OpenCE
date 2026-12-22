@@ -14,6 +14,8 @@ cache_file_formats.c.
 #ifndef __CUSTOM_EDITION_CACHE_H
 #define __CUSTOM_EDITION_CACHE_H
 
+#include "../src/custom_edition_folders.h"
+
 /* ---------- macros */
 
 /* DamnationCE's 64-bit builds keep Xbox addresses apart from pointers; in
@@ -33,14 +35,6 @@ platform's h:\ drive, when an installation is configured or found). */
 #define CUSTOM_EDITION_MAP_DIRECTORY "d:\\custom_maps\\"
 #define CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "h:\\maps\\"
 
-/* A Custom Edition map's level name is this and its file's name
-(custom_maps\a30 for custom_maps\a30.map), which the game's own levels'
-never are: a map named as one of them (a30, bloodgulch) stays apart from it,
-in the menus, the loader and network games. The game engine keeps 63
-characters of a level name (game_engine.c, struct game_engine_stage). */
-#define CUSTOM_EDITION_LEVEL_NAME_PREFIX "custom_maps\\"
-#define CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH 63
-
 /* ---------- structures */
 
 struct bitmap_data;
@@ -54,6 +48,9 @@ struct structure_bsp;
 boolean custom_edition_load_failed(char const *name, boolean network);
 
 /* ---------- prototypes/CUSTOM_EDITION_CACHE.C */
+
+/* The local map listing, valid until custom_edition_map_paths_forget. */
+const struct custom_edition_folders *custom_edition_map_folders(void);
 
 /* Whether a tag of the Custom Edition map loaded is one of Halo PC's own, as
 it shipped: read from bitmaps.map, sounds.map or loc.map. FALSE when no

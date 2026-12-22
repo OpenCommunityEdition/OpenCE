@@ -1262,22 +1262,28 @@ static void multiplayer_map_text(short map, wchar_t *text)
 
 /* a Custom Edition map's name (the menus find its name, picture and
 description by its display index: custom_edition_maps.c) */
-static void custom_map_text(boolean campaign, short map, wchar_t *text)
-{
-	wchar_t const *name = custom_edition_maps_name(custom_edition_maps_display_index_of(campaign, map));
+static struct custom_edition_map_browser custom_solo_browser, custom_host_browsers[2];
 
-	ustrncpy(text, name ? name : L"", ROW_TEXT_LENGTH - 1);
-	text[ROW_TEXT_LENGTH - 1] = 0;
+static struct custom_edition_map_browser *custom_browser(short kind, boolean solo)
+{
+	if (kind == MAP_KIND_CUSTOM_SINGLEPLAYER)
+		return solo ? &custom_solo_browser : &custom_host_browsers[TRUE];
+	return kind == MAP_KIND_CUSTOM_MULTIPLAYER ? &custom_host_browsers[FALSE] : NULL;
 }
 
-static void custom_campaign_map_text(short map, wchar_t *text)
+static void custom_solo_map_text(short row, wchar_t *text)
 {
-	custom_map_text(TRUE, map, text);
+	custom_edition_browser_text(&custom_solo_browser, row, text, ROW_TEXT_LENGTH);
 }
 
-static void custom_multiplayer_map_text(short map, wchar_t *text)
+static void custom_campaign_map_text(short row, wchar_t *text)
 {
-	custom_map_text(FALSE, map, text);
+	custom_edition_browser_text(&custom_host_browsers[TRUE], row, text, ROW_TEXT_LENGTH);
+}
+
+static void custom_multiplayer_map_text(short row, wchar_t *text)
+{
+	custom_edition_browser_text(&custom_host_browsers[FALSE], row, text, ROW_TEXT_LENGTH);
 }
 
 /* the New Game screen supplied by a Custom Edition map has its own description */
@@ -1373,6 +1379,13 @@ static struct
 	short kind, first, chosen;
 } level_list;
 
+static void custom_solo_focus(struct widget_instance *list)
+{
+	level_list.chosen = custom_solo_browser.chosen;
+	level_list.first = map_kind_first(level_list.chosen, custom_solo_browser.count, menu_map_selection_rows());
+	map_kind_focus(list, level_list.first, level_list.chosen);
+}
+
 /* Handle Back explicitly: a failed handler would propagate B to the
 screen's default back action even after returning to the package list. */
 static boolean mcc_solo_back(struct widget_instance *list, boolean *widget_deleted)
@@ -1381,6 +1394,12 @@ static boolean mcc_solo_back(struct widget_instance *list, boolean *widget_delet
 
 	if (child)
 		list = child;
+	if (level_list.kind == MAP_KIND_CUSTOM_SINGLEPLAYER && custom_edition_browser_back(&custom_solo_browser))
+	{
+		custom_solo_focus(list);
+		ui_play_audio_feedback_sound(SOUND_BACK);
+		return TRUE;
+	}
 	if (map_kind_mcc(level_list.kind) && mcc_map_browser_back(&mcc_solo_browser))
 	{
 		mcc_solo_list.first = mcc_solo_list.folder_first;
@@ -1396,7 +1415,7 @@ static boolean mcc_solo_back(struct widget_instance *list, boolean *widget_delet
 }
 
 /* a map list's entries of a kind (the Map screen's difficulties aside) */
-static short map_kind_count(short kind, short multiplayer_map_count)
+static short map_kind_count(short kind, short multiplayer_map_count, boolean solo)
 {
 	switch (kind)
 	{
@@ -1405,35 +1424,24 @@ static short map_kind_count(short kind, short multiplayer_map_count)
 	case MAP_KIND_MULTIPLAYER:
 		return xbox_multiplayer_map_count(multiplayer_map_count);
 	case MAP_KIND_CUSTOM_SINGLEPLAYER:
-		return custom_edition_maps_count(TRUE);
+		return custom_browser(kind, solo)->count;
 	case MAP_KIND_MCC_SINGLEPLAYER:
 		return mcc_maps_type_count(TRUE);
 	case MAP_KIND_MCC_MULTIPLAYER:
 		return mcc_maps_type_count(FALSE);
 	default:
-		return custom_edition_maps_count(FALSE);
+		return custom_host_browsers[FALSE].count;
 	}
 }
 
 /* the display index of a multiplayer or Custom Edition kind's entry, for its
 description and thumbnail */
-static short map_kind_display_index(short kind, short entry)
+static short map_kind_display_index(short kind, short entry, boolean solo)
 {
-	switch (kind)
-	{
-	case MAP_KIND_CUSTOM_SINGLEPLAYER:
-		return custom_edition_maps_display_index_of(TRUE, entry);
-	case MAP_KIND_CUSTOM_MULTIPLAYER:
-		return custom_edition_maps_display_index_of(FALSE, entry);
-	default:
-		return entry;
-	}
-}
+	struct custom_edition_map_browser *browser = custom_browser(kind, solo);
 
-/* the level name of a Custom Edition kind's entry, or NULL */
-static char const *custom_map_level_name(short kind, short entry)
-{
-	return custom_edition_maps_level_name(map_kind_display_index(kind, entry));
+	return browser ? custom_edition_maps_display_index_of(browser->campaign,
+		custom_edition_browser_map(browser, entry)) : entry;
 }
 
 /* "initialize sp level list solo" starts on the level last played */
@@ -1454,8 +1462,13 @@ static boolean level_list_initialize(struct widget_instance *list, short control
 	if (!campaign.levels[level].available)
 		level = 0;
 	campaign.shown_level = level;
-	/* MCC keeps its folder when the difficulty screen recreates this list. */
-	if (level_list.kind == MAP_KIND_MCC_SINGLEPLAYER)
+	/* Keep the folder when the difficulty screen recreates this list. */
+	if (level_list.kind == MAP_KIND_CUSTOM_SINGLEPLAYER && custom_solo_browser.folder[0])
+	{
+		custom_edition_browser_open(&custom_solo_browser, TRUE, NONE);
+		custom_solo_focus(list);
+	}
+	else if (level_list.kind == MAP_KIND_MCC_SINGLEPLAYER)
 	{
 		mcc_map_browser_open(&mcc_solo_browser, TRUE);
 		mcc_browser_focus(list, &mcc_solo_browser, &mcc_solo_list.first, &mcc_solo_list.chosen);
@@ -1486,9 +1499,9 @@ static void level_list_update(struct widget_instance *list)
 		mcc_solo_list_update(list);
 		return;
 	}
-	count = map_kind_count(kind, 0);
+	count = map_kind_count(kind, 0, TRUE);
 	entry = map_kind_rows_update(list, &level_list.first, count,
-		kind == MAP_KIND_SINGLEPLAYER ? level_row_text : custom_campaign_map_text);
+		kind == MAP_KIND_SINGLEPLAYER ? level_row_text : custom_solo_map_text);
 	if (entry != NONE)
 		level_list.chosen = entry;
 	if (kind == MAP_KIND_SINGLEPLAYER)
@@ -1517,7 +1530,15 @@ static boolean level_choose(struct widget_instance *list)
 			map_name = mcc_maps_level_name(index);
 		}
 		else
-			map_name = custom_map_level_name(level_list.kind, level_list.chosen);
+		{
+			if (custom_edition_browser_enter(&custom_solo_browser, level_list.chosen))
+			{
+				custom_solo_focus(list);
+				ui_play_audio_feedback_sound(SOUND_FORWARD);
+				return FALSE;
+			}
+			map_name = custom_edition_maps_level_name(map_kind_display_index(level_list.kind, level_list.chosen, TRUE));
+		}
 		if (!map_name)
 			return campaign_fail();
 		main_set_map_name(map_name);
@@ -3805,7 +3826,7 @@ static short map_step_count(void)
 {
 	if (map_list.step == MAP_STEP_DIFFICULTIES)
 		return NUMBER_OF_GAME_DIFFICULTY_LEVELS;
-	return map_kind_count(map_list.kind, map_list.map_count);
+	return map_kind_count(map_list.kind, map_list.map_count, FALSE);
 }
 
 /* opens a step at the entry given */
@@ -3928,6 +3949,8 @@ static boolean map_list_initialize(struct widget_instance *list)
 	{
 		map_list.kind = MAP_KIND_CUSTOM_MULTIPLAYER;
 		last_used -= xbox_multiplayer_map_count(map_list.map_count);
+		custom_edition_browser_open(&custom_host_browsers[FALSE], FALSE, last_used);
+		last_used = custom_host_browsers[FALSE].chosen;
 	}
 	map_step_open(list, MAP_STEP_MAPS, last_used);
 	if (map_kind_mcc(mcc_kind) && (map_list.hosting || mcc_kind == MAP_KIND_MCC_MULTIPLAYER))
@@ -4061,7 +4084,7 @@ static boolean map_list_choose(struct widget_instance *list, boolean *widget_del
 	if (map_list.step == MAP_STEP_DIFFICULTIES)
 	{
 		char const *map_name = map_list.kind == MAP_KIND_SINGLEPLAYER ? main_get_solo_level_name(map_list.level) :
-			custom_map_level_name(map_list.kind, map_list.level);
+			custom_edition_maps_level_name(map_kind_display_index(map_list.kind, map_list.level, FALSE));
 
 		/* the co-op game set up, then Server Setup in the gametypes' place */
 		if (!ui_widget_port_cooperative_level_choose(map_name, chosen))
@@ -4072,8 +4095,24 @@ static boolean map_list_choose(struct widget_instance *list, boolean *widget_del
 	multiplayer maps) */
 	if (map_list.kind == MAP_KIND_MULTIPLAYER)
 		return forge_sidecar_choose_multiplayer_map(chosen);
-	if (map_list.kind == MAP_KIND_CUSTOM_MULTIPLAYER)
-		return forge_sidecar_choose_multiplayer_map((short)(xbox_multiplayer_map_count(map_list.map_count) + chosen));
+	if (custom_browser(map_list.kind, FALSE))
+	{
+		struct custom_edition_map_browser *browser = custom_browser(map_list.kind, FALSE);
+
+		if (custom_edition_browser_enter(browser, chosen))
+		{
+			map_step_open(list, MAP_STEP_MAPS, browser->chosen);
+			ui_play_audio_feedback_sound(SOUND_FORWARD);
+			return FALSE;
+		}
+		if (map_list.kind == MAP_KIND_CUSTOM_MULTIPLAYER)
+		{
+			short index = custom_edition_browser_map(browser, chosen);
+
+			return index != NONE && forge_sidecar_choose_multiplayer_map(
+				(short)(xbox_multiplayer_map_count(map_list.map_count) + index));
+		}
+	}
 	ui_play_audio_feedback_sound(SOUND_FORWARD);
 	map_list.level = chosen;
 	map_step_open(list, MAP_STEP_DIFFICULTIES, (short)PIN(main_get_difficulty(), 0, NUMBER_OF_GAME_DIFFICULTY_LEVELS - 1));
@@ -4084,6 +4123,8 @@ static boolean map_list_choose(struct widget_instance *list, boolean *widget_del
 level, else out of the Map screen */
 static boolean map_list_back(struct widget_instance *list, boolean *widget_deleted)
 {
+	struct custom_edition_map_browser *custom = custom_browser(map_list.kind, FALSE);
+
 	if (map_kind_mcc(map_list.kind) && mcc_host_list.step == MAP_STEP_DIFFICULTIES)
 	{
 		mcc_host_list.step = MAP_STEP_MAPS;
@@ -4104,6 +4145,11 @@ static boolean map_list_back(struct widget_instance *list, boolean *widget_delet
 	if (map_list.step == MAP_STEP_DIFFICULTIES)
 	{
 		map_step_open(list, MAP_STEP_MAPS, map_list.level);
+		return TRUE;
+	}
+	if (custom && custom_edition_browser_back(custom))
+	{
+		map_step_open(list, MAP_STEP_MAPS, custom->chosen);
 		return TRUE;
 	}
 	ui_widget_port_go_back(list);
@@ -4256,6 +4302,11 @@ static boolean map_selection_change(struct widget_instance *screen, boolean cate
 			mcc_map_browser_open(&mcc_solo_browser, TRUE);
 			mcc_browser_focus(list, &mcc_solo_browser, &mcc_solo_list.first, &mcc_solo_list.chosen);
 		}
+		else if (kind == MAP_KIND_CUSTOM_SINGLEPLAYER)
+		{
+			custom_edition_browser_open(&custom_solo_browser, TRUE, NONE);
+			custom_solo_focus(list);
+		}
 		else
 		{
 			level_list.first = level_list.chosen = 0;
@@ -4274,6 +4325,13 @@ static boolean map_selection_change(struct widget_instance *screen, boolean cate
 			mcc_map_browser_open(&mcc_host_browsers[mcc_host_list.campaign], mcc_host_list.campaign);
 			mcc_browser_focus(list, &mcc_host_browsers[mcc_host_list.campaign],
 				&mcc_host_list.first, &mcc_host_list.chosen);
+		}
+		else if (custom_browser(kind, FALSE))
+		{
+			struct custom_edition_map_browser *browser = custom_browser(kind, FALSE);
+
+			custom_edition_browser_open(browser, kind == MAP_KIND_CUSTOM_SINGLEPLAYER, NONE);
+			map_step_open(list, MAP_STEP_MAPS, browser->chosen);
 		}
 		else
 			map_step_open(list, MAP_STEP_MAPS, 0);
@@ -4344,7 +4402,7 @@ static boolean map_selection_move(struct widget_instance *screen, short delta, b
 
 		first = mcc ? &mcc_solo_list.first : &level_list.first;
 		chosen = mcc ? mcc_solo_list.chosen : level_list.chosen;
-		count = mcc ? mcc_solo_browser.count : map_kind_count(level_list.kind, 0);
+		count = mcc ? mcc_solo_browser.count : map_kind_count(level_list.kind, 0, TRUE);
 	}
 	else if (map_kind_mcc(map_list.kind))
 	{
@@ -4419,7 +4477,19 @@ boolean pc_menu_map_selection_button(struct widget_instance *screen, short butto
 	return FALSE;
 }
 
-static void map_selection_description(struct map_selection_view *view, short row)
+static void map_folder_title(struct map_selection_view *view)
+{
+	short length = (short)ustrlen(view->title);
+
+	if (length >= 2 && view->title[0] == L'[' && view->title[length - 1] == L']')
+	{
+		memmove(view->title, view->title + 1, (length - 2) * sizeof(wchar_t));
+		view->title[length - 2] = 0;
+	}
+}
+
+static void map_selection_description(struct map_selection_view *view, short row,
+	struct custom_edition_map_browser const *custom)
 {
 	wchar_t const *words = NULL;
 	short index = row == NONE ? NONE : view->pictures[row];
@@ -4432,13 +4502,7 @@ static void map_selection_description(struct map_selection_view *view, short row
 		index = mcc_map_browser_index(view->browser, entry);
 		if (index == NONE)
 		{
-			short length = (short)ustrlen(view->title);
-
-			if (length >= 2 && view->title[0] == L'[' && view->title[length - 1] == L']')
-			{
-				memmove(view->title, view->title + 1, (length - 2) * sizeof(wchar_t));
-				view->title[length - 2] = 0;
-			}
+			map_folder_title(view);
 			mcc_folder_help_text(view->browser, entry, view->description, MCC_FOLDER_HELP_LENGTH);
 			return;
 		}
@@ -4466,7 +4530,12 @@ static void map_selection_description(struct map_selection_view *view, short row
 	}
 	else if (row == NONE)
 		words = L"No maps found in this category.";
-	else if (view->format == P2P_MAP_CE)
+	else if (custom && view->first + row < custom->folder_count)
+	{
+		map_folder_title(view);
+		words = L"Open this folder to choose a map.";
+	}
+	else if (custom)
 		words = custom_edition_maps_description(index);
 	else
 	{
@@ -4514,6 +4583,7 @@ static void map_selection_draw_list(struct widget_instance *list, point2d offset
 	struct map_selection_view view = { 0 };
 	short kind = solo ? level_list.kind : map_list.kind;
 	short chosen = solo ? level_list.chosen : map_list.chosen;
+	struct custom_edition_map_browser *custom = custom_browser(kind, solo);
 	boolean cards = menu_xbox_selection();
 
 	view.solo = solo;
@@ -4544,10 +4614,14 @@ static void map_selection_draw_list(struct widget_instance *list, point2d offset
 		if (solo && kind == MAP_KIND_SINGLEPLAYER &&
 			(entry >= NUMBER_OF_SINGLE_PLAYER_LEVELS || !campaign.levels[entry].available))
 			entry = LEVEL_UNAVAILABLE;
-		view.pictures[row] = map_kind_display_index(kind, entry);
+		/* A folder can show its first map's preview without selecting it. */
+		if (custom && entry < custom->folder_count)
+			view.pictures[row] = custom_edition_maps_display_index_of(custom->campaign, custom->entries[entry]);
+		else
+			view.pictures[row] = map_kind_display_index(kind, entry, solo);
 	}
 	if (!cards || !view.count)
-		map_selection_description(&view, view.selected);
+		map_selection_description(&view, view.selected, custom);
 	menu_map_selection_draw(&view, offset);
 	if (cards)
 	{
@@ -4555,7 +4629,7 @@ static void map_selection_draw_list(struct widget_instance *list, point2d offset
 		{
 			view.description[0] = view.publisher[0] = 0;
 			memset(view.finished, 0, sizeof(view.finished));
-			map_selection_description(&view, row);
+			map_selection_description(&view, row, custom);
 			menu_map_card_draw(&view, row, offset);
 		}
 	}

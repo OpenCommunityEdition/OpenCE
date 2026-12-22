@@ -105,6 +105,15 @@ static void fill_information(DWORD attributes, DWORD size_low, DWORD size_high,
 	split_time(creation, &information->creation_seconds, &information->creation_nanoseconds);
 }
 
+int posix_plain_entry(const char *path, int directory)
+{
+	DWORD attributes = GetFileAttributesA(path);
+
+	if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE)))
+		return 0;
+	return !!(attributes & FILE_ATTRIBUTE_DIRECTORY) == !!directory;
+}
+
 int posix_stat(const char *path, struct posix_file_information *information)
 {
 	WIN32_FILE_ATTRIBUTE_DATA data;

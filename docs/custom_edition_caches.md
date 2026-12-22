@@ -19,9 +19,41 @@ Custom Edition maps run when the `game.custom_edition` setting is on, as it
 is by default (`custom_edition = true` under `[game]` in `config.toml`, or
 `HALO_CUSTOM_EDITION`). Put the maps and Custom Edition's `bitmaps.map`,
 `sounds.map` and `loc.map` in the data root's `custom_maps` folder, beside
-its `maps` folder, which holds the game's own maps only. OpenCE looks in
-`custom_maps` first, then in the `maps` folder of a Halo Custom Edition
-installation (the Xbox drive `h:\`). Downloads still go to `custom_maps`.
+its `maps` folder, which holds the game's own maps only. You can also put
+maps one folder deep. Keep the shared resources at the top.
+
+```text
+custom_maps/
+    bitmaps.map
+    sounds.map
+    loc.map
+    timberland.map
+    Friday Night/
+        icefields.map
+        icefields.bmp
+        icefields.txt
+        deathisland.map
+```
+
+Open a bracketed folder in the Custom Edition list to see its maps. Back
+returns to the folder list. A folder appears in each category for which
+it has maps. Its preview comes from the first map in that category.
+Reopen the map list after moving files. Place optional pictures (`.bmp`)
+and descriptions (`.txt`) beside their map. The browser importer still
+stores individual Custom Edition maps at the top level.
+
+OpenCE looks for a map by filename, ignoring case. A loose file wins,
+then the first matching folder in alphabetical order, then the installed
+game's `maps` folder (the Xbox drive `h:\`). Keep distinct filenames for
+maps you want to select separately. A network game also checks the version.
+Folder names can be up to 63 bytes. The scan skips deeper folders, links
+and junctions. These rules also apply when `paths.custom_maps` points to
+a shared library.
+
+Downloads go to the top of `custom_maps`. If a folder already contains a
+different version, the download keeps its hash suffix. The root
+`downloaded_maps.txt` still applies after you move a download into a
+folder, so its scripts keep their restrictions.
 
 Windows and Linux look for an installation automatically with a new
 `config.toml`. To enable this in an older file, set
@@ -54,7 +86,7 @@ only `custom_maps`. Leave the path empty and switch discovery off to use
 only `custom_maps` by choice.
 
 A Custom Edition map's level name is `custom_maps\<name>`
-(`custom_edition_cache.h`, `CUSTOM_EDITION_LEVEL_NAME_PREFIX`), which none
+(`custom_edition_folders.h`, `CUSTOM_EDITION_LEVEL_NAME_PREFIX`), which none
 of the game's own levels has: only such a name is loaded from the Custom
 Edition folders, and never from `maps`. So a map named as one of the game's
 own levels (CMT's `a30.map`, Custom Edition's `bloodgulch.map`) is played as
@@ -86,22 +118,15 @@ which.
 
 ### In the menus
 
-The map lists (New Game's, and the Map screen of Create Game's INTERNET and
-LAN and of split screen) have four kinds in their first row's chooser:
-SINGLEPLAYER (the campaign's levels), MULTIPLAYER (the Xbox's maps), and
-CUSTOM SINGLEPLAYER and CUSTOM MULTIPLAYER, the Custom Edition maps of the
-custom maps folders by the scenario type their files give (solo or
-multiplayer). A map is played as its kind says
-(`port/linux/game/menu_functions.c`):
+Choose CUSTOM EDITION in LOAD LEVEL for solo missions. When hosting a
+network game, choose CAMPAIGN or MULTIPLAYER in SELECT MAP. The scenario
+type in the map file determines which list it joins. Folders only change
+how the maps are shown. For example, `Friday Night/icefields.map` and
+`icefields.map` both use `custom_maps\icefields` in games and rotations.
 
-- **New Game**: a CUSTOM SINGLEPLAYER map is played as the campaign's
-  levels are, at the difficulty chosen next (alone, or with split screen
-  co-op's two players); a CUSTOM MULTIPLAYER map is walked around alone, as
-  MULTIPLAYER's are.
-- **The Map screen**: a CUSTOM SINGLEPLAYER map lists the difficulties and
-  is hosted as a network co-op game (Server Setup, then the lobby), as the
-  campaign's levels are; a CUSTOM MULTIPLAYER map goes on to the gametypes,
-  as MULTIPLAYER's do. Split screen hosts only the multiplayer kinds.
+Choose a campaign map to pick a difficulty. In network co-op, Server
+Setup follows. Choose a multiplayer map to pick a gametype. Split screen
+offers multiplayer maps on this screen.
 
 The Xbox menus' multiplayer level list offers the Custom Edition multiplayer
 maps after the thirteen Xbox levels. The pregame lobby shows a Custom

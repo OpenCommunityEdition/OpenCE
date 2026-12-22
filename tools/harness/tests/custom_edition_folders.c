@@ -1,0 +1,117 @@
+/*
+CUSTOM_EDITION_FOLDERS.C (test)
+
+Real folder listings, with version numbers in place of hashing whole maps.
+The loose and installed files are switched on separately.
+*/
+
+#include "harness.h"
+#include "custom_edition_folders.h"
+
+#ifdef _WIN32
+#define csstrcasecmp _stricmp
+#else
+#include <strings.h>
+#define csstrcasecmp strcasecmp
+#define _strnicmp strncasecmp
+#endif
+#define CUSTOM_EDITION_MAP_DIRECTORY "d:\\custom_maps\\"
+#define CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "h:\\maps\\"
+#define MAP_FILE_EXTENSION ".map"
+#define MAP_SHARE_NAME_DIGITS 8
+#define MAP_PATH_SIZE 256
+#define MAP_SHARE_PATH_SIZE 256
+#define DOWNLOADED_MAPS_FILE "downloaded_maps.txt"
+#define csstrlen strlen
+#define csmemcpy memcpy
+#define csstrncpy strncpy
+#define tag_name_strip_path(name) (strrchr(name, '\\') + 1)
+#define custom_edition_install_present() TRUE
+
+/* No loose files with a hash suffix. */
+typedef struct { char cFileName[256]; int dwFileAttributes; } WIN32_FIND_DATAA;
+typedef int HANDLE;
+#define FILE_ATTRIBUTE_DIRECTORY 16
+#define INVALID_HANDLE_VALUE (-1)
+#define FindFirstFileA(pattern,data) INVALID_HANDLE_VALUE
+#define FindNextFileA(find,data) FALSE
+#define CloseHandle(find) ((void)0)
+
+static boolean loose, map_folders_read;
+static struct custom_edition_folders map_folders;
+static struct { unsigned long looked_at; } custom_edition_version_lookup;
+
+void platform_translate_path(const char *path, char *out, unsigned long size)
+{
+	CHECK(!strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY), "unexpected scan of %s", path);
+	strcpy(out, ".");
+}
+
+static boolean file_path_exists(const char *path)
+{
+	if (!strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY "arena.map"))
+		return loose;
+	return !strcmp(path, CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "arena.map") ||
+		strstr(path, "\\Alpha Pack\\") || strstr(path, "\\Zulu\\");
+}
+
+static boolean map_share_map_version(const char *path, unsigned long *version)
+{
+	/* A misleading suffix must not be enough for a match. */
+	*version = strstr(path, "other_") ? 4 : strstr(path, "Zulu") ? 3 : strstr(path, "Alpha Pack") ? 2 : 1;
+	return TRUE;
+}
+
+static FILE *open_list(const char *path, const char *mode)
+{
+	return !strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE) ? fopen(DOWNLOADED_MAPS_FILE, mode) : NULL;
+}
+
+#define fopen open_list
+#include "under_test.inc"
+#undef fopen
+
+int main(int argc, char **argv)
+{
+	char const *case_name = argv[1];
+	char path[256];
+	const struct custom_edition_folders *folders = custom_edition_map_folders();
+
+	CASE("precedence")
+	{
+		CHECK(map_by_name("arena", 0, path) && strstr(path, "Alpha Pack"), "folder before install");
+		loose = TRUE;
+		CHECK(map_by_name("arena", 0, path) && !strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY "arena.map"), "loose");
+	}
+	CASE("versions")
+	{
+		loose = TRUE;
+		CHECK(custom_edition_map_find_version("custom_maps\\arena", 3, path) && strstr(path, "Zulu"), "other copy");
+		CHECK(custom_edition_map_find_version("custom_maps\\other", 4, path) && strstr(path, "_00000004"), "suffix");
+		CHECK(!custom_edition_map_find_version("custom_maps\\other", 9, path), "trusted suffix alone");
+		CHECK(!map_by_hash("other", 0, path), "ambiguous unversioned choice");
+	}
+	CASE("restrictions")
+	{
+		CHECK(downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\arena.map"), "lost script restrictions");
+		CHECK(!downloaded_maps_listed(CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "arena.map"), "affected installation");
+		CHECK(!downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\other.map"), "unlisted file");
+	}
+	CASE("rescan")
+	{
+		CHECK(!rename("Alpha Pack/arena.map", "Alpha Pack/new.map"), "move fixture");
+		CHECK(custom_edition_folder_find(folders, "new") < 0, "unexpected rescan");
+		custom_edition_map_paths_forget();
+		CHECK(custom_edition_folder_find(custom_edition_map_folders(), "new") >= 0, "stale listing");
+	}
+	CASE("limits")
+	{
+		CHECK(folders->count == 6, "overlong, resource or nested entry admitted (%d)", folders->count);
+		CHECK(custom_edition_folder_find(folders, "wide") < 0 && custom_edition_folder_find(folders, "deep") < 0 &&
+			custom_edition_folder_find(folders, "loc") < 0, "folder limits");
+	}
+	CASE("links")
+		CHECK(folders->count == 6, "followed folder or file link");
+	custom_edition_map_paths_forget();
+	return 0;
+}

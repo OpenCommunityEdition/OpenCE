@@ -51,6 +51,15 @@ const char *platform_custom_edition_root(void)
 }
 
 #ifndef _WIN32
+int posix_plain_entry(const char *path, int directory)
+{
+	struct stat info;
+
+	if (lstat(path, &info))
+		return 0;
+	return directory ? S_ISDIR(info.st_mode) : S_ISREG(info.st_mode);
+}
+
 void *posix_directory_open(const char *path)
 {
 	return opendir(path);
@@ -852,6 +861,34 @@ int main(int argc, char **argv)
 	}
 	/* the multiplayer maps there are: the Xbox's of version 5, Custom
 	Edition's of 609, not the resource maps', the main menu's or a campaign's */
+	CASE("custom-folders")
+	{
+		int told = 0;
+
+		write_maps();
+		make_folder("custom_maps/Zulu");
+		make_folder("custom_maps/Alpha Pack");
+		make_folder("custom_maps/Alpha Pack/sub");
+		write_map("custom_maps/Zulu/arena.map", 609, 0, 0x800, "daeh", "toof");
+		write_map("custom_maps/Alpha Pack/Arena.MAP", 609, 1, 0x800, "daeh", "toof");
+		write_map("custom_maps/Alpha Pack/mission.map", 609, 0, 0x800, "daeh", "toof");
+		write_map("custom_maps/Alpha Pack/hugeass.map", 609, 0, 0x800, "daeh", "toof");
+		write_map("custom_maps/Alpha Pack/loc.map", 609, 1, 0x800, "daeh", "toof");
+		write_map("custom_maps/Alpha Pack/sub/hidden.map", 609, 1, 0x800, "daeh", "toof");
+		CHECK(resolved("arena:ctf") && !strcmp(entry.level, "custom_maps\\arena"), "%s", entry.rejected);
+		CHECK(resolved("custom_maps\\mission:coop"), "%s", entry.rejected);
+		CHECK(resolved("hugeass:slayer"), "loose copy lost precedence");
+		CHECK(!resolved("hidden") && entry.map_missing, "searched nested folders");
+		CHECK(!resolved("custom_maps\\loc") && entry.map_missing, "resolved a resource file");
+		CHECK(server_maps_each(tell_map, &told) == 4 && told == 4, "%s", maps_told);
+		CHECK(strstr(maps_told, "arena custom_maps\\arena custom;"), "%s", maps_told);
+		snprintf(custom_maps_setting, sizeof(custom_maps_setting), "%s/elsewhere", data_root);
+		make_folder("elsewhere");
+		make_folder("elsewhere/Pack");
+		write_map("elsewhere/Pack/redirected.map", 609, 1, 0x800, "daeh", "toof");
+		CHECK(resolved("redirected") && !resolved("arena"), "paths.custom_maps was ignored");
+		return 0;
+	}
 	CASE("maps-each")
 	{
 		int count = 0, told = 0;

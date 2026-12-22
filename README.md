@@ -125,7 +125,9 @@ Campaign Missions is on by default and uses the package's metadata for mission o
 
 ## Custom Edition maps
 
-Copy your Custom Edition maps into `custom_maps`, together with `bitmaps.map`, `sounds.map` and `loc.map` from either your Custom Edition or MCC (halo1/maps/custom_edition) installation. Select them under **Custom Singleplayer** or **Custom Multiplayer**.
+Put maps directly in `custom_maps` or group them one folder deep, such as `custom_maps/Friday Night/icefields.map`. Choose **Custom Edition** in the map list, open a folder to see its maps and press Back to return to the list.
+
+Keep `bitmaps.map`, `sounds.map` and `loc.map` together at the top of `custom_maps` if you supply them yourself. Windows and Linux can also [find the shared files](docs/custom_edition_caches.md) in a Custom Edition or MCC installation.
 
 The Gearbox multiplayer maps, such as Ice Fields and Death Island, can also be copied from your Custom Edition installation. They are not bundled with OpenCE. Maps that require OpenSauce are unsupported.
 

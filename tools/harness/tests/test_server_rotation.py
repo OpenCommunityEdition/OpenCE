@@ -14,7 +14,7 @@ from harness import CHECK_FAILED, ROOT, build, mutated, read, run  # noqa: E402
 CASES = [
     "names", "custom-maps", "paths", "gametypes", "rules", "whitespace-comments", "quotes", "long", "ui",
     "rotation-separators", "rotation-limits", "round-trip", "rule-find", "rule-values", "check-kind", "map-header",
-    "resolve", "maps-each",
+    "resolve", "maps-each", "custom-folders",
     "long-map-level",
     "rotation-cut-entry",
     "resolve-version",
@@ -56,7 +56,7 @@ NEGATIVE_CONTROLS = {
                           "resolve"),
     "missing-unflagged": (("entry->map_name, entry->map_name, entry->map_name);\n\t\tentry->map_missing = 1;",
                            "entry->map_name, entry->map_name, entry->map_name);"), "resolve"),
-    "campaign-listed": (("type != 1 ||", ""), "maps-each"),
+    "campaign-listed": (("type != 1 || (custom ?", "(custom ?"), "maps-each"),
     "coop-difficulty-ignored": (("!strcmp(entry->gametype, \"coop\") && text_equal_case(", "0 && text_equal_case("),
                                 "coop-difficulty"),
     "riding-alias-dropped": (('RULE_BOOLEAN("vehicle_riding", "riding",', 'RULE_BOOLEAN("vehicle_riding", NULL,'),
@@ -75,9 +75,11 @@ def generated(fault=None):
     code = code.replace('#include "../game/mcc_server.h"', '#include "mcc_server.h"')
     if fault:
         code = mutated(code, *fault)
+    code = read("port/linux/src/custom_edition_folders.c") + "\n" + code
     # (the platform's headers: the test's stubs stand for what the file calls)
     stub = "/* (the test's stubs) */\n"
-    return (("server_rotation.h", read("port/linux/src/server_rotation.h")), ("platform.h", stub),
+    return (("custom_edition_folders.h", read("port/linux/src/custom_edition_folders.h")),
+            ("server_rotation.h", read("port/linux/src/server_rotation.h")), ("platform.h", stub),
             ("port_config.h", stub), ("posix.h", read("port/linux/src/posix.h") if WINDOWS else stub),
             ("mcc_server.h", "/* MCC resolution is exercised by test_mcc_server.py. */\n"
              "static void mcc_server_resolve(struct server_entry *entry) {(void)entry;}\n"

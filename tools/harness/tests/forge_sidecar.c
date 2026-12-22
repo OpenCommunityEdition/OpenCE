@@ -78,6 +78,15 @@ static int s_spawn_count, s_flag_count;
 #define CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "h:\\maps\\"
 #define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
 #define custom_edition_install_present() s_install_present
+#define custom_edition_level_name(name) (!strncmp(name, "custom_maps\\", 12))
+static char const *grouped_path;
+static boolean custom_edition_map_file_named(char const *leaf, char *path)
+{
+	if (!grouped_path)
+		return FALSE;
+	strcpy(path, grouped_path);
+	return TRUE;
+}
 #define fopen sidecar_test_fopen
 #include "sidecar_under_test.inc"
 #undef fopen
@@ -394,12 +403,12 @@ int main(int argc, char **argv)
 
 		write_temp_txt(primary_p, bad_v2);
 		write_temp_txt(prev_p, valid_v2);
-		loaded = load_verified_sidecar_for_leaf("arena_prev", &out_sz, &used_prev);
+		loaded = load_verified_sidecar_for_leaf("arena_prev", TRUE, &out_sz, &used_prev);
 		CHECK(loaded != NULL && used_prev == 1, "corrupt primary must fall back to valid .prev");
 		free(loaded);
 
 		write_temp_txt(prev_p, bad_v2);
-		loaded = load_verified_sidecar_for_leaf("arena_prev", &out_sz, &used_prev);
+		loaded = load_verified_sidecar_for_leaf("arena_prev", TRUE, &out_sz, &used_prev);
 		CHECK(loaded == NULL, "both corrupt primary and corrupt .prev must reject cleanly");
 		remove(primary_p);
 		remove(prev_p);
@@ -422,13 +431,25 @@ int main(int argc, char **argv)
 		write_temp_txt(install_map, "[ForgeState]\ninstalled\n");
 		write_temp_txt(stock_map, "[ForgeState]\nstock\n");
 		s_install_present = 1;
-		text = load_verified_sidecar_for_leaf("shared", NULL, NULL);
+		text = load_verified_sidecar_for_leaf("shared", TRUE, NULL, NULL);
 		CHECK(text && strstr(text, "installed"), "the installed sidecar shown in the catalog must win");
 		free(text);
 		s_install_present = 0;
-		text = load_verified_sidecar_for_leaf("shared", NULL, NULL);
+		text = load_verified_sidecar_for_leaf("shared", TRUE, NULL, NULL);
 		CHECK(text && strstr(text, "stock"), "stock sidecar missing without a CE install");
 		free(text);
+		snprintf(folder, sizeof(folder), "%scustom_maps", s_harness_root);
+		harness_mkdir(folder);
+		snprintf(folder, sizeof(folder), "%scustom_maps/Pack", s_harness_root);
+		harness_mkdir(folder);
+		snprintf(path, sizeof(path), "%s/shared.txt", folder);
+		grouped_path = "d:\\custom_maps\\Pack\\shared.map";
+		CHECK(!load_verified_sidecar_for_leaf("shared", TRUE, NULL, NULL), "borrowed an unrelated sidecar");
+		write_temp_txt(path, "[ForgeState]\ngrouped\n");
+		text = load_verified_sidecar_for_leaf("shared", TRUE, NULL, NULL);
+		CHECK(text && strstr(text, "grouped"), "grouped map did not find its own sidecar");
+		free(text);
+		remove(path);
 		remove(install_map);
 		remove(stock_map);
 	}

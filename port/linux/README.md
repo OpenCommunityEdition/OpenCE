@@ -633,7 +633,7 @@ the setting for one start of the game. It has priority over the file.
 | `paths.data` | `""` | `HALO_DATA_ROOT` | The data root. Refer to "Start the game". |
 | `paths.saves` | `""` | `HALO_SAVE_ROOT` | The save root. Refer to "Files and folders". |
 | `paths.logs` | `""` | `HALO_LOG_ROOT` | The folder of `debug.txt`, `bans.txt`, `cheaters.txt` and `ops.txt`. Empty: the data root. With it, the data root can be read-only (a dedicated server's maps mounted so). |
-| `paths.custom_maps` | `""` | `HALO_CUSTOM_MAPS_ROOT` | The `custom_maps` folder (Custom Edition maps, with their `bitmaps.map`, `sounds.map` and `loc.map`). Empty: the one in the data root. |
+| `paths.custom_maps` | `""` | `HALO_CUSTOM_MAPS_ROOT` | The folder for loose Custom Edition maps, map folders, shared resources and downloads. Leave empty for `custom_maps` in the data root. |
 | `paths.mcc_maps` | `""` | `HALO_MCC_MAPS_ROOT` | The folder for local MCC maps, packages, shared resources and downloads. Leave empty for `mcc_maps` in the data root. |
 | `paths.custom_edition` | `""` | `HALO_CUSTOM_EDITION_ROOT` | The Halo Custom Edition installation containing `maps`. OpenCE checks it after `custom_maps`. An explicit path overrides discovery, even when discovery is off. |
 | `game.custom_edition_discovery` | `true` | `HALO_CUSTOM_EDITION_DISCOVERY` | On Windows and Linux, find Halo Custom Edition when `paths.custom_edition` is empty and `game.custom_edition` is on. If absent, use MCC's Custom Edition resources. Off for older configuration files. Restart after changing it. |
@@ -2083,6 +2083,12 @@ an installed copy of Halo Custom Edition. To choose one yourself, set
 `paths.custom_edition` to the folder containing `maps`. If discovery finds
 no installation, OpenCE can read all three resources from a Steam copy of
 MCC in `halo1/maps/custom_edition`. Files in `custom_maps` still win.
+You can keep loose maps and folders together in `custom_maps`. For example,
+`custom_maps/Friday Night/icefields.map` appears in [Friday Night]. Place
+`icefields.bmp` and `icefields.txt` beside the map for its picture and
+description. OpenCE lists one level of folders. Shared resources and
+downloads stay at the top. Use Back to return from a folder.
+
 In LOAD LEVEL, choose CUSTOM EDITION for campaign
 missions. In SELECT MAP, choose CUSTOM EDITION and then CAMPAIGN for network
 co-op or MULTIPLAYER for multiplayer maps. The setting `game.custom_edition =
