@@ -338,8 +338,9 @@ SCREENS["video_settings/graphics"] = {
     ],
     "categories": [
         ("DYNAMIC LIGHTING:", "video_settings/dynamic_lighting",
-         "Bloom and light from weapons, projectiles\nand shields."),
+         "Light from weapons, projectiles, vehicles\nand shields.", "desktop web"),
         ("SHADOWS:", "video_settings/shadows", "Choose the shadow system and shadow map size."),
+        ("SCREEN EFFECTS:", "video_settings/screen_effects", "Adjust the glow around bright highlights\nand sunlit sand."),
     ],
 }
 SCREENS["video_settings/extra_effects"] = {
@@ -410,13 +411,19 @@ SCREENS["video_settings/dynamic_lighting"] = {
          "Light Show: three times as far, at full from a\nthird of the flare. Online: the host's choice.", None),
     ],
 }
-# Android can apply screen bloom but omits the extra light emitters.
+# Android omits the extra light emitters.
 SCREENS["video_settings/dynamic_lighting"]["rows"] = [
-    ("BLOOM:", "display.bloom", [("OFF", "off"), ("DEFAULT", "default"), ("STRONG", "strong"), ("STRONGER", "stronger")],
-     "Default is the recommended choice for Bloom.", None),
-] + [
     (*row[:4], row[4] or "desktop web") for row in SCREENS["video_settings/dynamic_lighting"]["rows"]
 ]
+SCREENS["video_settings/screen_effects"] = {
+    "screen": "screen_effects_settings_screen", "header": _video_header, "spacing": 30,
+    "rows": [
+        ("BLOOM:", "display.bloom", [("OFF", "off"), ("DEFAULT", "default"), ("STRONG", "strong"), ("STRONGER", "stronger")],
+         "Adds a soft glow around bright highlights.\nDefault is the recommended choice for Bloom.", None),
+        ("SURFACE BLOOM:", "display.surface_bloom", ON_OFF,
+         "Give sunlit sand a soft glow at the selected\nBloom strength. Requires Bloom.", None),
+    ],
+}
 SCREENS["video_settings/fov_viewmodels"] = {
     "screen": "fov_viewmodel_settings_screen", "header": _video_header, "spacing": 30,
     "rows": [

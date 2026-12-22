@@ -1005,6 +1005,8 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 		"in float xFog;\n"
 		"layout(location = 0) out vec4 fragment_color;\n"
 		XGPU_PIXEL_UNIFORMS);
+	if (key->surface_bloom)
+		xgpu_text_append(&text, "layout(location = 1) out float surface_light;\n");
 	for (stage = 0; stage < 4; stage++)
 		xgpu_text_append(&text, "uniform %s tex%d;\n", sampler_declaration(key->sampler_type[stage]), stage);
 	if (key->source_blend)
@@ -1197,6 +1199,12 @@ char *nv2a_pixel_shader_to_glsl(const struct nv2a_pixel_shader_key *key)
 	if (key->count_samples)
 		xgpu_text_append(&text, "\tatomicCounterIncrement(visible_samples);\n");
 #endif
+	if (key->surface_bloom)
+	{
+		/* A nearer surface replaces both the colour and the light behind it. */
+		xgpu_text_append(&text, "\tsurface_light = %s;\n", key->surface_bloom == _surface_bloom_sand ?
+			"dot(clamp(result.rgb, 0.0, 1.0), vec3(0.2126, 0.7152, 0.0722))" : "0.0");
+	}
 	/* (display.reversed_depth: turned around, as the device's depth is) */
 	if (replaces_depth(key))
 		xgpu_text_append(&text, "\tgl_FragDepth = %sreplaced_depth;\n", xgpu_reversed_depth ? "1.0 - " : "");

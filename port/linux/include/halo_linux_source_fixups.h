@@ -145,6 +145,8 @@ void halo_vertex_shader_lighting(unsigned long handle);
 /* display.anti_aliasing's pass over a window's 3D view, before the HUD and
 menus (source/render/render.c): the window's bounds on the screen */
 void halo_screen_anti_alias(short x0, short y0, short x1, short y1);
+void halo_surface_bloom_lightmap(int sand);
+void halo_surface_bloom_end(void);
 int halo_screen_bloom_active(void);
 void halo_screen_bloom(short x0, short y0, short x1, short y1);
 /* display.hdr's tone mapping of a window's 3D view, before its

@@ -1,6 +1,6 @@
 """Exercise real shader selection/caching and GPU guards with counted GL calls."""
 import pytest
-from tools.harness import CHECK_FAILED, build, function, mutated, read, run, structure
+from tools.harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure
 
 
 def test_shadow_filter_across_map_loads():
@@ -20,7 +20,9 @@ def executable(android=False, fault=None):
     code += '\n' + structure(renderer, 'vertex_element')
     code += '\n' + structure(renderer, 'vertex_shader_object')
     code += '\nstatic struct { struct vertex_shader_object *vertex_shader; } device;\n'
-    code += '\n'.join(function(renderer, n) for n in ('vertex_shader_get', 'draw_program_get'))
+    code += enum_with(header, '_surface_bloom_sand') + '\n'
+    code += '\n'.join(function(renderer, n) for n in (
+        'vertex_shader_get', 'halo_surface_bloom_end', 'draw_program_link', 'draw_program_get'))
     if not android:
         code += '\n' + function(renderer, 'prepare_shadow_models')
     # Take the integration blocks verbatim, including their platform and
@@ -39,7 +41,7 @@ def executable(android=False, fault=None):
 
 
 @pytest.mark.parametrize('android', [False, True])
-@pytest.mark.parametrize('case', ['toggle', 'failure', 'unmarked', 'gpu', 'shadows', 'unmarked_shadow', 'environment', 'combined'])
+@pytest.mark.parametrize('case', ['toggle', 'failure', 'surface_bloom', 'unmarked', 'gpu', 'shadows', 'unmarked_shadow', 'environment', 'combined'])
 def test_isolation(case, android):
     status, output = run(executable(android), case)
     assert status == 0, output
