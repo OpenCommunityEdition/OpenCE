@@ -120,7 +120,7 @@ static struct bitmap_data *menu_button_bitmap(short button, short port, boolean 
     real x, y, art_width, art_height;
     short style;
 
-    /* Start and Back follow the selected style even when menu faces share Dark Gems. */
+    /* (the shared Dark Gems menu faces do not determine the Start and Back artwork) */
     if (button == CONTROLLER_START_SLOT || button == CONTROLLER_BACK_SLOT)
         return controller_glyph_bitmap((short)controller_button_style_for_port(port), button, uv);
     style = styled ? (short)controller_menu_button_style(port) : 2;

@@ -25,8 +25,7 @@ static void hud_button_face_bounds(short style, short index,
     *height = 208.0f * sy;
 }
 
-/* Slots 8 through 13 hold the stick frames. Keep Start and Back separate
- * from them even though their message indices are 12 and 13. */
+/* stick frames already occupy slots 12 and 13, the message indices for Start and Back */
 enum
 {
     CONTROLLER_START_SLOT = 14,

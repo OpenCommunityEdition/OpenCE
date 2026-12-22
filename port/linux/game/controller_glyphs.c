@@ -101,21 +101,17 @@ static short controller_glyph_asset_index(short style, short slot)
     return (short)(32 + family * 10 + slot - 4);
 }
 
-/* Menu and gameplay draws must share the one placeholder registered per asset. */
-struct bitmap_data *controller_glyph_bitmap(short style, short slot, real_rectangle2d *uv)
+/* the menu and HUD must share one placeholder per asset */
+static struct bitmap_data *controller_glyph_asset_bitmap(short key)
 {
-    short key = controller_glyph_asset_index(style, slot);
-    struct controller_glyph_asset const *entry;
     struct bitmap_data *bitmap;
     long asset;
-    if (key == NONE) return NULL;
-    entry = &controller_glyph_assets[key];
     if (!controller_glyph_cache[key].attempted)
     {
         controller_glyph_cache[key].attempted = TRUE;
         for (asset = 0; asset < hud_hires_asset_count(); asset++)
         {
-            if (strcmp(hud_hires_asset_tag(asset), entry->tag)) continue;
+            if (strcmp(hud_hires_asset_tag(asset), controller_glyph_assets[key].tag)) continue;
             bitmap = bitmap_2d_new(64, 64, 0, 11);
             if (!bitmap) break;
             if (!rasterizer_bitmap_new(bitmap)) {bitmap_delete(bitmap); break;}
@@ -125,12 +121,20 @@ struct bitmap_data *controller_glyph_bitmap(short style, short slot, real_rectan
             break;
         }
     }
-    bitmap = controller_glyph_cache[key].bitmap;
+    return controller_glyph_cache[key].bitmap;
+}
+
+struct bitmap_data *controller_glyph_bitmap(short style, short slot, real_rectangle2d *uv)
+{
+    short key = controller_glyph_asset_index(style, slot);
+    struct controller_glyph_asset const *entry;
+    if (key == NONE) return NULL;
+    entry = &controller_glyph_assets[key];
     uv->x0 = entry->bounds[0] / 512.0f;
     uv->y0 = entry->bounds[1] / 512.0f;
     uv->x1 = entry->bounds[2] / 512.0f;
     uv->y1 = entry->bounds[3] / 512.0f;
-    return bitmap;
+    return controller_glyph_asset_bitmap(key);
 }
 
 boolean controller_glyph_draw_with_release(short style, short index,
@@ -143,7 +147,6 @@ boolean controller_glyph_draw_with_release(short style, short index,
     struct bitmap_data *bitmap;
     short slot, key, i;
     boolean start_back;
-    real_rectangle2d uv;
     real scale, cell_width, cell_height, width, height, fit, x, y, center;
     slot = hud_button_start_back_slot(index);
     start_back = slot != NONE;
@@ -153,12 +156,11 @@ boolean controller_glyph_draw_with_release(short style, short index,
     key = controller_glyph_asset_index(style, slot);
     if (key == NONE) return FALSE;
     entry = &controller_glyph_assets[key];
-    bitmap = controller_glyph_bitmap(style, slot, &uv);
+    bitmap = controller_glyph_asset_bitmap(key);
     if (!bitmap) return FALSE;
     /* Cached artwork can acquire an external binding on a later draw. */
     if (unbind) controller_glyph_cache[key].unbind = unbind;
     scale = local_player_count() > 1 ? 0.75f : 1.0f;
-    /* Start and Back use the face-button cell and text advance. */
     cell_width = (start_back || slot < 6 ? 21.0f : slot < 8 ? 44.0f : 32.0f) * scale;
     cell_height = (start_back || slot < 6 ? 26.0f : slot < 8 ? 33.0f : 34.0f) * scale;
     width = entry->bounds[2] - entry->bounds[0];
