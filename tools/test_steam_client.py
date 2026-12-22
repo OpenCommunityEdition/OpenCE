@@ -26,7 +26,8 @@ MBEDTLS = ROOT / "port/third_party/mbedtls"
 # (as the Android host builds it, and everything that includes it: tools/android_build.py)
 MBEDTLS_DEFINES = ["-DMBEDTLS_THREADING_C", "-DMBEDTLS_THREADING_PTHREAD"]
 HOST = ROOT / "port/android/host"
-STEAM_SOURCES = ["steam_cm.c", "steam_crypto.c", "steam_depot.c", "steam_net.c", "steam_seal.c", "steam_unpack.c",
+SHARED_STEAM_SOURCES = ["steam_crypto.c", "steam_net.c"]
+STEAM_SOURCES = ["steam_cm.c", "steam_depot.c", "steam_seal.c", "steam_unpack.c",
                  # (an installed package's maps fingerprinted: steam_downloads.c)
                  "host_mcc_hash.c"]
 TOKEN = "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiI3NjU2MTE5OTAwMDAwMDAwMSJ9.c2lnbmF0dXJl"
@@ -43,9 +44,10 @@ def client(tmp_path_factory):
         objects.append(work / (source + ".o"))
         subprocess.run([clang, "-std=gnu99", "-w", "-c", str(ROOT / "port/linux/src" / source), "-o", str(objects[-1])],
                        check=True)
+    shared = []
     for source in ["adler32.c", "crc32.c", "inffast.c", "inflate.c", "inftrees.c", "zutil.c"]:
-        objects.append(work / (source + ".o"))
-        subprocess.run([clang, "-std=gnu99", "-w", "-DZ_PREFIX", "-c", str(ZLIB / source), "-o", str(objects[-1])],
+        shared.append(work / (source + ".o"))
+        subprocess.run([clang, "-std=gnu99", "-w", "-DZ_PREFIX", "-c", str(ZLIB / source), "-o", str(shared[-1])],
                        check=True)
     # (Mbed TLS, as the host has it: its crypto, in parallel)
     sources = sorted((MBEDTLS / "library").glob("*.c"))
@@ -53,30 +55,43 @@ def client(tmp_path_factory):
         list(pool.map(lambda source: subprocess.run(
             [clang, "-std=c99", "-O1", "-w", *MBEDTLS_DEFINES, "-I", str(MBEDTLS / "include"), "-I", str(MBEDTLS / "library"),
              "-c", str(source), "-o", str(work / ("mbedtls_" + source.name + ".o"))], check=True), sources))
-    objects += [work / ("mbedtls_" + source.name + ".o") for source in sources]
-    for source in [*(HOST / name for name in STEAM_SOURCES), ROOT / "tools/tests/steam_client_driver.c"]:
-        objects.append(work / (source.name + ".o"))
+    shared += [work / ("mbedtls_" + source.name + ".o") for source in sources]
+
+    def compile_source(source):
+        obj = work / (source.name + ".o")
         # (-Wall -Wextra -Werror, but for the unpacker's third-party decoders; the driver
         # includes steam_downloads.c, so that is held to it too)
         warnings = ["-w"] if source.name == "steam_unpack.c" else ["-Wall", "-Wextra", "-Werror"]
         result = subprocess.run([clang, "-std=c11", "-D_GNU_SOURCE", "-DSTEAM_SEAL_TEST", *MBEDTLS_DEFINES, *warnings,
                                  "-I", str(HOST), "-I", str(ROOT / "port/android/include"),
                                  "-I", str(ROOT / "port/linux/src"), "-I", str(ZLIB), "-I", str(MBEDTLS / "include"),
-                                 "-c", str(source), "-o", str(objects[-1])], capture_output=True, text=True)
+                                 "-c", str(source), "-o", str(obj)], capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
+        return obj
+
+    shared.extend(compile_source(HOST / name) for name in SHARED_STEAM_SOURCES)
+    objects.extend(compile_source(HOST / name) for name in STEAM_SOURCES)
+    objects.append(compile_source(ROOT / "tools/tests/steam_client_driver.c"))
     exe = work / "steam_client"
-    subprocess.run([clang, *map(str, objects), "-lpthread", "-o", str(exe)], check=True)
+    subprocess.run([clang, *objects, *shared, "-lpthread", "-o", exe], check=True)
+    # The handshake test includes steam_cm.c to exercise its static functions.
+    unit = compile_source(ROOT / "tools/tests/steam_cm_handshake.c")
+    subprocess.run([clang, unit, *shared, "-lpthread", "-o", work / "steam_cm_handshake"], check=True)
     return exe
 
 
-def run(client, *arguments, secret=None):
+def run(client, *arguments, secret=None, timeout=None):
     environment = dict(os.environ)
     environment.pop("STEAM_SEAL_TEST_SECRET", None)
     if secret is not None:
         environment["STEAM_SEAL_TEST_SECRET"] = secret
-    result = subprocess.run([str(client), *map(str, arguments)], capture_output=True, env=environment)
+    result = subprocess.run([str(client), *map(str, arguments)], capture_output=True, env=environment, timeout=timeout)
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     return result.stdout
+
+
+def test_handshake_keeps_plaintext_messages_out_of_the_session(client):
+    assert run(client.parent / "steam_cm_handshake", timeout=10) == b"handshake ok\n"
 
 
 def test_crypto_known_answers(client):
