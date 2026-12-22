@@ -96,6 +96,8 @@ int posix_mcc_share_publish(const char *from, const char *to);
 int posix_mcc_share_open(const char *path);
 void posix_mcc_share_close(int descriptor);
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+/* Set once with the desktop data root, before package reads and downloads. */
+void posix_mcc_share_set_maps(const char *folder);
 /* A redirected Custom Edition folder may point into an MCC installation. */
 int posix_custom_edition_shareable(int descriptor, const char *resource, int installed);
 #endif

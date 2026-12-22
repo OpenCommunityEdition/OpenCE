@@ -83,8 +83,11 @@ rotation = 'mcc_maps\2898867177\Lava_Lab:slayer, mcc_maps\a10:coop'
 rotation_fallback = false
 ```
 
-Install local maps/packages under the data root's `mcc_maps`, or enable
-`game.workshop_maps` to discover this machine's installed MCC Workshop items.
+The server reads local MCC maps from the data root's `mcc_maps` by default.
+To share a library with other installations, set `mcc_maps` under `[paths]`
+in the server's config or set `HALO_MCC_MAPS_ROOT` to the folder itself.
+Keep the same rotation names even when the folder is on another drive.
+Enable `game.workshop_maps` to discover this machine's installed MCC Workshop items.
 An intact copied Workshop folder (`mcc_maps/<id>/maps/<level>.map`) and a
 manual package (`mcc_maps/<package>/<level>.map`) both use the rotation name
 `mcc_maps\<package>\<level>`: do not add the physical `maps` subfolder.

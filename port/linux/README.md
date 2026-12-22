@@ -634,6 +634,7 @@ the setting for one start of the game. It has priority over the file.
 | `paths.saves` | `""` | `HALO_SAVE_ROOT` | The save root. Refer to "Files and folders". |
 | `paths.logs` | `""` | `HALO_LOG_ROOT` | The folder of `debug.txt`, `bans.txt`, `cheaters.txt` and `ops.txt`. Empty: the data root. With it, the data root can be read-only (a dedicated server's maps mounted so). |
 | `paths.custom_maps` | `""` | `HALO_CUSTOM_MAPS_ROOT` | The `custom_maps` folder (Custom Edition maps, with their `bitmaps.map`, `sounds.map` and `loc.map`). Empty: the one in the data root. |
+| `paths.mcc_maps` | `""` | `HALO_MCC_MAPS_ROOT` | The folder for local MCC maps, packages, shared resources and downloads. Leave empty for `mcc_maps` in the data root. |
 | `paths.custom_edition` | `""` | `HALO_CUSTOM_EDITION_ROOT` | The Halo Custom Edition installation containing `maps`. OpenCE checks it after `custom_maps`. An explicit path overrides discovery, even when discovery is off. |
 | `game.custom_edition_discovery` | `true` | `HALO_CUSTOM_EDITION_DISCOVERY` | On Windows and Linux, find Halo Custom Edition when `paths.custom_edition` is empty and `game.custom_edition` is on. If absent, use MCC's Custom Edition resources. Off for older configuration files. Restart after changing it. |
 | `game.mcc_campaigns` | `true` | `HALO_MCC_CAMPAIGNS` | Use explicit MCC campaign metadata for discovery, mission titles, authored ordering and progression. In co-op only the host chooses the next mission. Reopen the map list after changing this. |
@@ -794,6 +795,11 @@ With Mesa drivers, the game sends its GL calls through the GL thread of
 Mesa. To stop this, set the environment variable `mesa_glthread=false`.
 
 ## MCC maps
+
+To share one MCC library across desktop installations, set `mcc_maps` in
+each installation's `[paths]` section to the same folder. Downloading or
+removing a package there affects every installation using that folder.
+Steam Workshop discovery still uses `paths.steam`.
 
 Halo 1 MCC packages use a separate `mcc_maps` folder and MCC-owned readers,
 conversion, rendering and script adapters. On desktop, **Steam Discovery** finds

@@ -28,6 +28,38 @@
 #endif
 
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+/* The configured directory can have any name. A package or metadata
+folder named mcc_maps below it must never move the link checks down. */
+static char maps_folder[2048];
+static size_t maps_length;
+
+void posix_mcc_share_set_maps(const char *folder)
+{
+    maps_length=0;
+    if (!folder[0]) return;
+#ifdef _WIN32
+    maps_length=GetFullPathNameA(folder,sizeof(maps_folder),maps_folder,NULL);
+    if (maps_length>=sizeof(maps_folder)) { maps_length=0;return; }
+#else
+    if (strlen(folder)>=sizeof(maps_folder)) return;
+    strcpy(maps_folder,folder);
+    maps_length=strlen(folder);
+#endif
+    while (maps_length && (maps_folder[maps_length-1]=='/' || maps_folder[maps_length-1]=='\\'))
+        maps_folder[--maps_length]=0;
+}
+
+static int under_maps_folder(const char *path)
+{
+    if (!maps_length) return 0;
+#ifdef _WIN32
+    if (_strnicmp(path,maps_folder,maps_length)) return 0;
+#else
+    if (strncmp(path,maps_folder,maps_length)) return 0;
+#endif
+    return !path[maps_length] || path[maps_length]=='/' || path[maps_length]=='\\';
+}
+
 /* Check the open file, since a custom_maps override, junction or symbolic
 link can give an installed MCC resource a second name. A hard-linked
 resource has no unique parent directory to establish that it is shareable. */
@@ -66,7 +98,9 @@ int posix_custom_edition_shareable(int descriptor, const char *resource, int ins
 		else if (*cursor >= 'A' && *cursor <= 'Z')
 			*cursor += 'a' - 'A';
 	}
-	if (strstr(path, "/mcc_maps/_shared/"))
+	/* A separate library need not be named mcc_maps. */
+	if (strstr(path, "/mcc_maps/_shared/") || (maps_length &&
+		(strstr(path, "/_shared/singleplayer/") || strstr(path, "/_shared/multiplayer/"))))
 		return 0;
 	cursor = strstr(path, "/halo1/maps/custom_edition/");
 	if (installed || cursor)
@@ -109,6 +143,7 @@ int posix_mcc_share_path_safe(const char *name)
 {
     char path[2048];
     size_t i,start,length,checked;
+    size_t boundary=0;
     int missing=0;
     if (!name || !*name || strlen(name)>=sizeof(path)) return 0;
 #ifdef _WIN32
@@ -123,10 +158,14 @@ int posix_mcc_share_path_safe(const char *name)
     /* (the data root is "." when the game starts next to maps/) */
     if (path[0]=='.' && path[1]=='/' && path[2]) start=2;
 #endif
-    /* the first managed folder's offset, or the path's first component */
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+    if (under_maps_folder(path)) boundary=maps_length;
+#endif
+    /* Stop at the configured library or the first managed folder above it. */
     checked=start;
     for (i=start;i<=length;i++) {
         if (path[i] && path[i]!='/' && path[i]!='\\') continue;
+        if (i==boundary) break;
         if (i>checked && managed_folder(path+checked,i-checked)) break;
         checked=i+1;
     }

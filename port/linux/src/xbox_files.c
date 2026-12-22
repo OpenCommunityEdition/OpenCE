@@ -128,6 +128,9 @@ const char *platform_data_root(void)
 				platform_log("no maps/ folder found; set paths.data in config.toml to the folder that holds maps/");
 		}
 		trim_separators(root);
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+		posix_mcc_share_set_maps(mcc_local_maps_override());
+#endif
 		platform_log("data root: %s (the game's log: debug.txt there)", root);
 	}
 	return root;
@@ -328,26 +331,53 @@ static BOOL names_match(const char *a, const char *b, unsigned long length)
 	return TRUE;
 }
 
-/* mcc_maps\<Workshop item id>\... where the data root has no such package folder: the item's maps folder in the
-player's Steam library (steam_workshop.h). The rest of the path after the id in rest */
+/* Local packages take precedence over Steam, including when the maps
+folder is somewhere else. Both Xbox paths and drive-less fopen use this. */
 static int translate_workshop(const char *cursor, char *resolved, unsigned long size, const char **rest)
 {
 	char id[STEAM_WORKSHOP_ID_SIZE], package[1024], data_folder[1100], local_name[256];
+	const char *maps;
 	unsigned long length = 0;
+	int staging, redirected;
 
 	while (*cursor == '\\' || *cursor == '/')
 		cursor++;
-	/* MCC-owned local layout resolution is independent of Steam discovery. */
-	if (mcc_local_package_path(cursor, platform_data_root(), resolved, size))
-	{
-		*rest = cursor + strlen(cursor);
-		return 1;
-	}
-	if (!names_match(cursor, "mcc_maps", 8) || (cursor[8] != '\\' && cursor[8] != '/'))
+	staging = names_match(cursor, "mcc_staging", 11) && (!cursor[11] || cursor[11] == '\\' || cursor[11] == '/');
+	if (!staging && (!names_match(cursor, "mcc_maps", 8) || (cursor[8] && cursor[8] != '\\' && cursor[8] != '/')))
 		return 0;
-	cursor += 9;
-	/* MCC-owned resource discovery also serves the virtual fopen path. */
-	if (steam_workshop_resource_path(cursor, platform_data_root(), resolved, size))
+	maps = mcc_local_maps_override();
+	redirected = maps[0] != 0;
+	cursor += staging ? 11 : 8;
+	if (redirected)
+	{
+		/* Publication renames the complete directory without replacement.
+		Keep staging on the same volume even when the data root is elsewhere. */
+		if (strlen(maps) + strlen(cursor) + (staging ? sizeof("/.mcc_staging") : 1) > size)
+		{
+			resolved[0] = 0;
+			*rest = cursor + strlen(cursor);
+			return 1;
+		}
+		strcpy(resolved, maps);
+		trim_separators(resolved);
+		*rest = cursor;
+		if (staging)
+			strcat(resolved, "/.mcc_staging");
+		if (staging || !*cursor)
+			return 1;
+	}
+	else
+	{
+		if (staging || !*cursor)
+			return 0;
+		if (!posix_find_entry_case_insensitive(platform_data_root(), "mcc_maps", local_name, sizeof(local_name)))
+			strcpy(local_name, "mcc_maps");
+		snprintf(data_folder, sizeof(data_folder), "%s/%s", platform_data_root(), local_name);
+		maps = data_folder;
+	}
+	cursor++;
+	if (mcc_local_package_path(cursor, maps, resolved, size) ||
+		steam_workshop_resource_path(cursor, maps, resolved, size))
 	{
 		*rest = cursor + strlen(cursor);
 		return 1;
@@ -359,17 +389,10 @@ static int translate_workshop(const char *cursor, char *resolved, unsigned long 
 	}
 	id[length] = 0;
 	if (!length || (cursor[length] && cursor[length] != '\\' && cursor[length] != '/'))
-		return 0;
-	/* a package folder of that name in the data root wins */
-	if (posix_find_entry_case_insensitive(platform_data_root(), "mcc_maps", local_name, sizeof(local_name)))
-	{
-		snprintf(data_folder, sizeof(data_folder), "%s/%s", platform_data_root(), local_name);
-		if (posix_find_entry_case_insensitive(data_folder, id, local_name, sizeof(local_name)))
-			return 0;
-	}
-	if (!steam_workshop_package_folder(id, package, sizeof(package)) ||
-		strlen(package) >= size)
-		return 0;
+		return redirected;
+	if (posix_find_entry_case_insensitive(maps, id, local_name, sizeof(local_name)) ||
+		!steam_workshop_package_folder(id, package, sizeof(package)) || strlen(package) >= size)
+		return redirected;
 	snprintf(resolved, size, "%s", package);
 	trim_separators(resolved);
 	*rest = cursor + length;

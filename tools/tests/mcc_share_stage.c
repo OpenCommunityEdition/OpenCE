@@ -13,6 +13,7 @@
 #include <unistd.h>
 #endif
 int posix_mcc_share_path_safe(char const *path);
+void posix_mcc_share_set_maps(char const *folder);
 int posix_mcc_share_publish(char const *from,char const *to);
 static int make(char const *p) { return mkdir(p,0700)==0; }
 static int erase_directory(char const *p) { return rmdir(p)==0; }
@@ -65,7 +66,10 @@ int main(int argc,char **argv)
     int result;
     char root[200];
     if (argc<3) return 2;
-    if (!strcmp(argv[1],"safe")) { printf("%d\n",posix_mcc_share_path_safe(argv[2]));return 0; }
+    if (!strcmp(argv[1],"safe")) {
+        if (argc==4) posix_mcc_share_set_maps(argv[3]);
+        printf("%d\n",posix_mcc_share_path_safe(argv[2]));return 0;
+    }
     if (!strcmp(argv[1],"publish") && argc==4) { printf("%d\n",posix_mcc_share_publish(argv[2],argv[3]));return 0; }
     entry(files,MCC_SHARE_FILE_MAP,"m0.map");
     entry(files+1,MCC_SHARE_FILE_JSON,argc>3 ? argv[3] : "metadata/m0.json");

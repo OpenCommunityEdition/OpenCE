@@ -1091,12 +1091,14 @@ header is 12 bytes, including its checkpoint epoch.
   hashed separately from gameplay. Unreferenced files fail validation; invalid
   optional PNGs are discarded before publication, retaining placeholder art.
 - **Staging and identity.** Files are exclusively created in an owned
-  `mcc_staging/dl_<digest>` directory and checked in order. The staged gameplay
-  and required-metadata identities must match the advertised values. Native
-  publication atomically moves the complete directory to a separate
-  `mcc_maps/dl_<digest>` without replacing any destination. The exact installed
-  snapshot is rechecked before successful `DONE` and joining resumes; existing local and Steam
-  packages remain untouched. Cleanup is limited to owned staging entries.
+  `mcc_staging/dl_<digest>` directory and checked in order. With `paths.mcc_maps`
+  set, desktop clients check free space and stage in the selected library
+  (`.mcc_staging/dl_<digest>`) so publication stays on one filesystem.
+  The staged gameplay and required-metadata identities must match the
+  advertised values. Native builds atomically move the complete directory
+  to `mcc_maps/dl_<digest>` without replacing an existing destination.
+  The client rechecks the installed snapshot before sending `DONE` and
+  resuming the join. Cleanup is limited to owned staging entries.
   Native path checks refuse symlinks/reparse points and special files. These
   checks address untrusted remote paths, not concurrent filesystem replacement
   by another process with the same local user's authority.

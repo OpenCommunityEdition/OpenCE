@@ -27,6 +27,7 @@
 #include "mcc_share_package.h"
 #include "mcc_share_storage.h"
 #include "../src/mcc_share_metadata.h"
+#include "../src/mcc_local_package.h"
 #include "../src/posix.h"
 #include "tag_files/tag_groups.h"
 #include <stdlib.h>
@@ -342,9 +343,10 @@ static uint64_t mcc_share_free_bytes(
 	ULARGE_INTEGER available;
 	ULARGE_INTEGER total;
 	ULARGE_INTEGER free_total;
+	char const *directory = mcc_local_maps_override()[0] ? "d:\\mcc_maps" : "d:\\";
 
 	(void)user;
-	if (!GetDiskFreeSpaceExA("d:\\", &available, &total, &free_total))
+	if (!GetDiskFreeSpaceExA(directory, &available, &total, &free_total))
 		return 0;
 	return available.QuadPart;
 #endif
@@ -376,6 +378,10 @@ static int mcc_share_destination(void *user, char const *level,
     char hex[65];
     int i;
     (void)user;
+    /* The player has accepted. The library must exist before checking
+    space on its volume or making the staging folder inside it. */
+    if (mcc_local_maps_override()[0] && (!mcc_share_io_safe("mcc_maps") ||
+        (!mcc_share_io_exists("mcc_maps") && !mcc_share_io_make("mcc_maps")))) return 0;
     sha256_begin(&hash);
     sha256_add(&hash,mcc_share_digest,32);
     sha256_add(&hash,mcc_share_metadata,32);

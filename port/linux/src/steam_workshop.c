@@ -643,7 +643,7 @@ int steam_workshop_package_folder(const char *item_id, char *folder, unsigned lo
 
 /* Only the two resource names in MCC package/shared namespaces are redirected.
  * Keep validation, complete-reference matching and fingerprints in mcc_resources.c. */
-int steam_workshop_resource_path(const char *request, const char *data_root, char *path, unsigned long size)
+int steam_workshop_resource_path(const char *request, const char *maps, char *path, unsigned long size)
 {
 	char relative[128], local[160], package[STEAM_WORKSHOP_PATH_SIZE];
 	char found[STEAM_WORKSHOP_PATH_SIZE], resource[64], *separator;
@@ -653,7 +653,7 @@ int steam_workshop_resource_path(const char *request, const char *data_root, cha
 	int count, library, result = 0;
 
 	if (!discovery_enabled() || strlen(request) >= sizeof(relative) ||
-		strlen(data_root) >= STEAM_WORKSHOP_PATH_SIZE)
+		strlen(maps) + strlen(request) + 2 > STEAM_WORKSHOP_PATH_SIZE)
 		return 0;
 	for (index = 0; request[index]; index++)
 	{
@@ -670,8 +670,7 @@ int steam_workshop_resource_path(const char *request, const char *data_root, cha
 	{
 		/* A manually installed package, or any beside-level resource entry,
 		 * stays authoritative even when incomplete, invalid or unreadable. */
-		snprintf(local, sizeof(local), "mcc_maps/%s", relative);
-		if (resolve(data_root, local, found, sizeof(found)) ||
+		if (resolve(maps, relative, found, sizeof(found)) ||
 			!steam_workshop_package_folder(relative, package, sizeof(package)) ||
 			resolve(package, resource, found, sizeof(found)))
 			return 0;
@@ -688,8 +687,8 @@ int steam_workshop_resource_path(const char *request, const char *data_root, cha
 		installed = MCC_CUSTOM_EDITION;
 	else
 		return 0;
-	snprintf(local, sizeof(local), "mcc_maps/%s/%s", relative, resource);
-	if (resolve(data_root, local, found, sizeof(found)))
+	*separator = '/';
+	if (resolve(maps, relative, found, sizeof(found)))
 		return 0;
 	/* The same ordered Steam libraries as map discovery. An explicit local
 	 * shared file wins; no other Workshop item's resources are searched. */

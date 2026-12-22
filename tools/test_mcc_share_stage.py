@@ -220,6 +220,22 @@ def test_current_directory_prefix_keeps_managed_path_checks(stage_tool, tmp_path
         assert run(stage_tool, "safe", path, cwd=tmp_path) == "0"
 
 
+@pytest.mark.parametrize("parent", [".mcc_staging/dl_0123456789abcdef0123", "dl_0123456789abcdef0123", "My Package"])
+def test_nested_folder_names_do_not_move_the_download_boundary(stage_tool, tmp_path, parent):
+    library = tmp_path / "Shared Library"
+    snapshot = library / parent
+    snapshot.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    (outside / "mcc_maps").mkdir(parents=True)
+    link = snapshot / "assets"
+    make_link(link, outside)
+    try:
+        assert run(stage_tool, "safe", link / "mcc_maps/preview.png", library) == "0"
+        assert run(stage_tool, "safe", snapshot / "mcc_maps/preview.png", library) == "1"
+    finally:
+        remove_link(link)
+
+
 def test_link_below_the_managed_folders_is_refused(stage_tool, tmp_path):
     outside = tmp_path / "outside"
     outside.mkdir()

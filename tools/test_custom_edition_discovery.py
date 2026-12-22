@@ -60,9 +60,9 @@ int win32_custom_edition_root(int view, char *path, unsigned long size)
 '''
     driver += function(source, "trim_separators") + "\n" + source[source.index(first):source.index(last)] + last
     driver += r'''
-int main(void)
+int main(int argc, char **argv)
 {
-    puts(platform_custom_edition_root());
+    puts(argc == 2 ? config_string(argv[1]) : platform_custom_edition_root());
     return 0;
 }
 '''
@@ -75,6 +75,23 @@ int main(void)
     subprocess.run([cc, *flags, "-DHALO_ARM64_GUEST", "-I", work, "-I", SRC, "-I", toml,
                     work / "driver.c", work / "port_config.c", files, toml / "tomlc17.c", "-o", exe], check=True)
     return exe
+
+
+def test_mcc_maps_setting(discovery, tmp_path):
+    config = tmp_path / "config.toml"
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("HALO_")}
+    env["HALO_CONFIG_FILE"] = str(config)
+
+    def read():
+        return subprocess.check_output([discovery, "paths.mcc_maps"], cwd=tmp_path, env=env, text=True).strip()
+
+    assert read() == ""
+    assert 'mcc_maps = ""' in config.read_text()
+    config.write_text("[paths]\nmcc_maps = 'Shared Library'\n")
+    assert read() == "Shared Library"
+    env["HALO_MCC_MAPS_ROOT"] = "Server Library"
+    assert read() == "Server Library"
+    assert "Server Library" not in config.read_text()
 
 
 @pytest.fixture
