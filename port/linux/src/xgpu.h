@@ -151,6 +151,13 @@ enum
 	_xgpu_sampler_cube,
 };
 
+enum
+{
+	_surface_bloom_none = 0,
+	_surface_bloom_occluder,
+	_surface_bloom_sand,
+};
+
 /* everything a translated pixel shader depends on; the GLSL program cache
 is keyed by these bytes */
 struct nv2a_pixel_shader_key
@@ -196,6 +203,8 @@ struct nv2a_pixel_shader_key
 	unsigned char source_blend;
 	/* MCC environment lightmap pass only; part of the compiled shader key. */
 	unsigned char mcc_bump_attenuation;
+	/* the lightmap pass writes a second output after the first sand draw */
+	unsigned char surface_bloom;
 	/* Optional model-light falloff/occlusion, only for selected point lights. */
 	unsigned char plasma_model;
 	/* Desktop prototype: 1 specular / 2 diffuse world attenuation, 3 model. */
@@ -384,6 +393,10 @@ struct xgpu_tone_mapping
 cannot be (once FALSE, it stays so) */
 BOOL xgpu_post_prepare_hdr(void);
 BOOL xgpu_post_prepare_bloom(BOOL hdr, float strength);
+BOOL xgpu_post_prepare_surface_bloom(BOOL hdr);
+BOOL xgpu_post_surface_bloom_begin(GLuint framebuffer, GLsizei width, GLsizei height, int samples);
+void xgpu_post_surface_bloom_end(void);
+void xgpu_post_surface_bloom_dispose(void);
 BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, GLsizei height, const GLint corners[4], BOOL hdr);
 
 /* tone maps the corners (as xgpu_post_anti_alias's) of a GL_RGBA16F target:

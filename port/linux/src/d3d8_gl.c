@@ -3227,6 +3227,41 @@ static void hdr_calibration_draw(const struct render_target_entry *back_buffer, 
 }
 
 static BOOL bloom_active;
+static BOOL surface_bloom_enabled;
+static unsigned char surface_bloom_lightmap;
+
+void halo_surface_bloom_lightmap(int sand)
+{
+	struct render_target_entry *entry;
+	BOOL has_depth;
+
+	if (!surface_bloom_enabled || !bloom_active || material_preparing)
+		return;
+	if (!surface_bloom_lightmap)
+	{
+		/* Don't allocate or clear a mask until the first sand draw in this view. */
+		if (!sand || !device.render_target || device.render_target->Data != device.back_buffer.Data ||
+			!bind_targets(&has_depth) || !has_depth)
+			return;
+		entry = render_target_get(device.render_target);
+		surface_bloom_enabled = entry && xgpu_post_surface_bloom_begin(gl_state.framebuffer,
+			entry->target.gl_width, entry->target.gl_height, entry->target.samples);
+		xgpu_gl_state_invalidate();
+		if (!surface_bloom_enabled)
+			return;
+	}
+	surface_bloom_lightmap = sand ? _surface_bloom_sand : _surface_bloom_occluder;
+}
+
+void halo_surface_bloom_end(void)
+{
+	if (surface_bloom_lightmap)
+	{
+		xgpu_post_surface_bloom_end();
+		xgpu_gl_state_invalidate();
+		surface_bloom_lightmap = _surface_bloom_none;
+	}
+}
 
 /* update the scene's post-processing settings together. With display.hdr
 the back buffer's entries
@@ -3289,6 +3324,10 @@ static void hdr_read(void)
 		bloom_active = xgpu_post_prepare_bloom(active, bloom_strength);
 		xgpu_gl_state_invalidate();
 	}
+	surface_bloom_enabled = bloom_active && config_boolean("display.surface_bloom") &&
+		xgpu_post_prepare_surface_bloom(active);
+	if (!surface_bloom_enabled)
+		xgpu_post_surface_bloom_dispose();
 	/* (logged as it changes) */
 	if (active != hdr.active || wanted != hdr.wanted ||
 		(active && (value != hdr.tone_mapping.curve || (float)exposure != hdr.tone_mapping.exposure)))
@@ -6539,6 +6578,7 @@ static struct program_entry *prepare_draw(BOOL immediate)
 	key.combiner_state[D3DRS_PSFINALCOMBINERCONSTANT1] = 0;
 	key.texture_modes = D3D__RenderState[D3DRS_PSTEXTUREMODES];
 	key.mcc_bump_attenuation = mcc_environment_shader_active();
+	key.surface_bloom = surface_bloom_lightmap;
 	/* the textures before the targets: a render target the draw samples
 	has its multisampled pixels resolved by a blit (render_target_resolve),
 	which binds framebuffers of its own, and the back buffer can be both
