@@ -7,6 +7,7 @@ the host ABI and _FILE_OFFSET_BITS=64.
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
@@ -37,6 +38,33 @@ static void fill_information(const struct stat *st, struct posix_file_informatio
 	/* Linux has no portable creation time; the change time is the closest */
 	information->creation_seconds = (posix_ulong)st->st_ctim.tv_sec;
 	information->creation_nanoseconds = (posix_ulong)st->st_ctim.tv_nsec;
+}
+
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+int posix_open_file_path(int descriptor, char *path, posix_ulong size, int single_link)
+{
+	char link[64];
+	struct stat info;
+	ssize_t length;
+
+	if (fstat(descriptor, &info) || !S_ISREG(info.st_mode) || (single_link && info.st_nlink != 1))
+		return 0;
+	snprintf(link, sizeof(link), "/proc/self/fd/%d", descriptor);
+	length = readlink(link, path, size);
+	if (length <= 0 || (size_t)length >= size)
+		return 0;
+	path[length] = 0;
+	return 1;
+}
+#endif
+
+int posix_plain_entry(const char *path, int directory)
+{
+	struct stat st;
+
+	if (lstat(path, &st) != 0)
+		return 0;
+	return directory ? S_ISDIR(st.st_mode) : S_ISREG(st.st_mode);
 }
 
 int posix_stat(const char *path, struct posix_file_information *information)

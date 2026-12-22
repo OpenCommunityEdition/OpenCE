@@ -10,14 +10,7 @@ in its temporary working directory. test_server_rotation.py takes the code
 */
 
 #include "harness.h"
-
-#ifdef _WIN32
 #include "posix.h"
-#else
-#include <dirent.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
 
 /* the folder that stands for the data root (d:\), and the settings read */
 static char data_root[512] = ".";
@@ -31,6 +24,8 @@ void platform_translate_path(const char *xbox_path, char *host_path, unsigned lo
 		!strncmp(xbox_path, "d:\\", 3) ? xbox_path + 3 : xbox_path);
 	int index;
 
+	if (!strcmp(xbox_path, "h:\\maps"))
+		length = snprintf(host_path, (size_t)host_path_size, "%s/Maps", custom_edition_root);
 	for (index = 0; index < length && host_path[index]; index++)
 	{
 		if (host_path[index] == '\\')
@@ -47,54 +42,6 @@ const char *platform_custom_edition_root(void)
 {
 	return custom_edition_root;
 }
-
-#ifndef _WIN32
-void *posix_directory_open(const char *path)
-{
-	return opendir(path);
-}
-
-int posix_directory_next(void *directory, char *name, unsigned long name_size)
-{
-	struct dirent *entry;
-
-	while ((entry = readdir(directory)))
-	{
-		if (entry->d_name[0] == '.')
-			continue;
-		snprintf(name, (size_t)name_size, "%s", entry->d_name);
-		return 1;
-	}
-	return 0;
-}
-
-void posix_directory_close(void *directory)
-{
-	closedir(directory);
-}
-
-/* the entry of a folder named as name is, in any letters' case */
-int posix_find_entry_case_insensitive(const char *directory, const char *name, char *result,
-	unsigned long result_size)
-{
-	DIR *handle = opendir(directory);
-	struct dirent *found;
-	int matched = 0;
-
-	if (!handle)
-		return 0;
-	while (!matched && (found = readdir(handle)))
-	{
-		if (!strcasecmp(found->d_name, name) && strlen(found->d_name) < result_size)
-		{
-			snprintf(result, (size_t)result_size, "%s", found->d_name);
-			matched = 1;
-		}
-	}
-	closedir(handle);
-	return matched;
-}
-#endif
 
 #include "under_test.inc"
 
@@ -155,11 +102,7 @@ static void make_folder(char const *relative)
 	char path[1024];
 
 	snprintf(path, sizeof(path), "%s/%s", data_root, relative);
-#ifdef _WIN32
 	CHECK(posix_make_directory(path) == 0, "could not create %s", path);
-#else
-	CHECK(mkdir(path, 0755) == 0, "could not create %s", path);
-#endif
 }
 
 /* a cache file's header of size bytes: its signatures, version and
@@ -797,8 +740,8 @@ int main(int argc, char **argv)
 		CHECK(!resolved("custom_maps\\hugeass") && entry.map_missing, "custom_maps was searched past the setting");
 		custom_maps_setting[0] = 0;
 		make_folder("ce");
-		make_folder("ce/maps");
-		write_map("ce/maps/ceonly.map", 609, 1, 0x800, "daeh", "toof");
+		make_folder("ce/Maps");
+		write_map("ce/Maps/ceonly.map", 609, 1, 0x800, "daeh", "toof");
 		CHECK(!resolved("ceonly"), "a map in no folder was found");
 		snprintf(custom_edition_root, sizeof(custom_edition_root), "%s/ce", data_root);
 		CHECK(resolved("ceonly"), "a map in Custom Edition's folder: %s", entry.rejected);
@@ -832,8 +775,8 @@ int main(int argc, char **argv)
 		CHECK(resolved("custom_maps\\other_case"), "a map in paths.custom_maps: %s", entry.rejected);
 		custom_maps_setting[0] = 0;
 		make_folder("ce");
-		make_folder("ce/maps");
-		write_map("ce/maps/CE_Case.map", 609, 1, 0x800, "daeh", "toof");
+		make_folder("ce/Maps");
+		write_map("ce/Maps/CE_Case.map", 609, 1, 0x800, "daeh", "toof");
 		snprintf(custom_edition_root, sizeof(custom_edition_root), "%s/ce", data_root);
 		CHECK(resolved("ce_case"), "a map in Custom Edition's folder: %s", entry.rejected);
 		custom_edition_root[0] = 0;
@@ -850,6 +793,37 @@ int main(int argc, char **argv)
 	}
 	/* the multiplayer maps there are: the Xbox's of version 5, Custom
 	Edition's of 609, not the resource maps', the main menu's or a campaign's */
+	CASE("custom-folders")
+	{
+		int told = 0;
+
+		write_maps();
+		make_folder("custom_maps/Zulu");
+		make_folder("custom_maps/Alpha Pack");
+		make_folder("custom_maps/Alpha Pack/sub");
+		write_map("custom_maps/Zulu/arena.map", 609, 0, 0x800, "daeh", "toof");
+		write_map("custom_maps/Alpha Pack/Arena.MAP", 609, 1, 0x800, "daeh", "toof");
+		write_map("custom_maps/Alpha Pack/mission.map", 609, 0, 0x800, "daeh", "toof");
+		write_map("custom_maps/Alpha Pack/hugeass.map", 609, 0, 0x800, "daeh", "toof");
+		write_map("custom_maps/Alpha Pack/loc.map", 609, 1, 0x800, "daeh", "toof");
+		write_map("custom_maps/Alpha Pack/sub/hidden.map", 609, 1, 0x800, "daeh", "toof");
+		CHECK(resolved("arena:ctf") && !strcmp(entry.level, "custom_maps\\arena"), "%s", entry.rejected);
+		CHECK(resolved("custom_maps\\mission:coop"), "%s", entry.rejected);
+		CHECK(resolved("hugeass:slayer"), "loose copy lost precedence");
+		CHECK(!resolved("hidden") && entry.map_missing, "searched nested folders");
+		CHECK(!resolved("custom_maps\\loc") && entry.map_missing, "resolved a resource file");
+		CHECK(server_maps_each(tell_map, &told) == 4 && told == 4, "%s", maps_told);
+		CHECK(strstr(maps_told, "arena custom_maps\\arena custom;"), "%s", maps_told);
+		write_map("custom_maps/arena.map", 609, 1, 0x400, "daeh", "toof");
+		CHECK(!resolved("arena:ctf"), "selected a hidden copy after a short loose header");
+		CHECK(server_maps_each(tell_map, &told) == 3, "listed a hidden copy");
+		snprintf(custom_maps_setting, sizeof(custom_maps_setting), "%s/elsewhere", data_root);
+		make_folder("elsewhere");
+		make_folder("elsewhere/Pack");
+		write_map("elsewhere/Pack/redirected.map", 609, 1, 0x800, "daeh", "toof");
+		CHECK(resolved("redirected") && !resolved("arena"), "paths.custom_maps was ignored");
+		return 0;
+	}
 	CASE("maps-each")
 	{
 		int count = 0, told = 0;

@@ -68,7 +68,7 @@ def test_early_failure_cancels_no_host_job(tmp_path):
     assert result.stdout == 'none 0\n'
 
 
-@pytest.mark.parametrize('case', ['match', 'mismatch', 'override', 'unused', 'changed', 'cache', 'stage', 'both',
+@pytest.mark.parametrize('case', ['match', 'mismatch', 'override', 'unused', 'changed', 'cache', 'mp_base', 'stage', 'both',
     'owned_mismatch', 'unused_mismatch', 'all_mismatch', 'denied'])
 def test_local_resources(resource_tool, tmp_path, case):
     def resource(value, kind=2):

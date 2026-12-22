@@ -897,8 +897,11 @@ as any other, with these differences, all on the host's side:
 
 A client may join a game on a Custom Edition map it does not have
 (`port/linux/game/map_share.c`, `map_share_files.c`). A game's level name is
-the map's own (`custom_maps\hugeass`), which every screen and the server
-browser show, and the game record's map version is the first 32 bits of the
+the map's own (`custom_maps\hugeass`). The folder under `custom_maps` is
+local to each machine. A client checks its loose copy, grouped copies
+and installed copy for the host's version before downloading. Downloads
+stay at the root, with a hash suffix if a grouped copy has that name.
+The game record's map version is the first 32 bits of the
 map's hash (`map_share_hash_version`), which says which version of the map it
 is: a client plays its file of that name and version, so two versions never
 meet. A file's hash is BLAKE2b's (32 bytes) of a label, its size and the
@@ -926,6 +929,13 @@ its name alone beside it, has its name given back as the map lists find it.
   client told to start before its download is done (by a host of an earlier
   build) puts the start off until the map is there, rather than loading a
   map it does not have yet (the damaged disc error, which stops the game).
+- **Custom Edition resources.** A joiner with MCC's Custom Edition resources
+  omits them from the request. For a Custom Edition level, hosts and
+  seeding peers can supply the required `bitmaps.map`, `sounds.map` and
+  `loc.map` from MCC's `halo1/maps/custom_edition` folder. The catalog
+  identifies these files by kind. The desktop builds check the open file
+  before hashing and sending it. MCC package offers still exclude base
+  resources and copies of them.
 - **The offer.** A host that shares maps (`network.map_share`) hashes the
   map, and the resource maps the map needs (its tag index says which: a tag
   whose entry's word at 0x18 is set is held whole by bitmaps.map for a
@@ -1084,12 +1094,17 @@ header is 12 bytes, including its checkpoint epoch.
   hashed separately from gameplay. Unreferenced files fail validation; invalid
   optional PNGs are discarded before publication, retaining placeholder art.
 - **Staging and identity.** Files are exclusively created in an owned
-  `mcc_staging/dl_<digest>` directory and checked in order. The staged gameplay
-  and required-metadata identities must match the advertised values. Native
-  publication atomically moves the complete directory to a separate
-  `mcc_maps/dl_<digest>` without replacing any destination. The exact installed
-  snapshot is rechecked before successful `DONE` and joining resumes; existing local and Steam
-  packages remain untouched. Cleanup is limited to owned staging entries.
+  `mcc_staging/dl_<digest>` directory and checked in order. With `paths.mcc_maps`
+  set, desktop clients check free space and stage in the selected library
+  (`.mcc_staging/dl_<digest>`) so publication stays on one filesystem.
+  Windows and Linux hold an exclusive lock beside each staging directory
+  through publication or cleanup. Another downloader can reclaim interrupted
+  files once the process exits. The empty lock file stays in place.
+  The staged gameplay and required-metadata identities must match the
+  advertised values. Native builds atomically move the complete directory
+  to `mcc_maps/dl_<digest>` without replacing an existing destination.
+  The client rechecks the installed snapshot before sending `DONE` and
+  resuming the join. Cleanup is limited to owned staging entries.
   Native path checks refuse symlinks/reparse points and special files. These
   checks address untrusted remote paths, not concurrent filesystem replacement
   by another process with the same local user's authority.

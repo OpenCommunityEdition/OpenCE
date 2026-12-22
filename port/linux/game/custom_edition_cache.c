@@ -36,6 +36,7 @@ where its offset falls in their combined offset space.
 #include "modern_shadows.h"
 #include "tag_schema.h"
 #include "map_share.h"
+#include "../src/steam_workshop.h"
 
 #include <stdlib.h>
 #include <xtl.h>
@@ -151,13 +152,13 @@ static int custom_edition_loading_read(
 	return custom_edition_file_read(context, offset, size, buffer);
 }
 
-static boolean custom_edition_file_open(
+static boolean custom_edition_file_from_stream(
 	struct custom_edition_file *file,
-	char const *path)
+	FILE *stream)
 {
 	long size;
 
-	file->stream = fopen(path, "rb");
+	file->stream = stream;
 	if (!file->stream)
 	{
 		return FALSE;
@@ -173,6 +174,13 @@ static boolean custom_edition_file_open(
 	file->source.size = (uint32_t)size;
 
 	return TRUE;
+}
+
+static boolean custom_edition_file_open(
+	struct custom_edition_file *file,
+	char const *path)
+{
+	return custom_edition_file_from_stream(file, fopen(path, "rb"));
 }
 
 static void custom_edition_file_close(
@@ -195,7 +203,7 @@ static boolean file_path_exists(
 	return file_exists(file_reference_create_from_path(&reference, path, FALSE));
 }
 
-/* whether a Halo Custom Edition install is set (paths.custom_edition), the
+/* whether a Halo Custom Edition install was configured or found, the
 platform's h:\ (port/linux/src/xbox_files.c) */
 boolean custom_edition_install_present(
 	void)
@@ -233,52 +241,123 @@ static boolean maps_folder_has(
 	return file_path_exists(path);
 }
 
-/* The custom_maps folder's one map named <name>_<hash>.map, for a name
-without the hash its file has: its file name (without the extension) in
-`hashed` (MAP_PATH_SIZE characters). A download beside another version of
-its name is named so (map_share.c), and a build of before named every map so
-(map_share_map_found gives the names back); FALSE if there are more. */
-static boolean maps_folder_hashed_name(
-	char const *name,
-	char *hashed)
+static struct custom_edition_folders map_folders;
+static boolean map_folders_read;
+
+const struct custom_edition_folders *custom_edition_map_folders(void)
 {
+	extern void platform_translate_path(const char *path, char *host_path, unsigned long size);
+
+	if (!map_folders_read)
+	{
+		char root[1024];
+
+		platform_translate_path(CUSTOM_EDITION_MAP_DIRECTORY, root, sizeof(root));
+		custom_edition_folders_read(&map_folders, root);
+		map_folders_read = TRUE;
+	}
+	return &map_folders;
+}
+
+static boolean map_version_matches(char const *path, unsigned long version)
+{
+	unsigned long found;
+
+	return !version || (map_share_map_version(path, &found) && found == version);
+}
+
+/* Folder names come only from the local listing. A host names a level and
+a version, so a client can keep its copy in a different folder. */
+static boolean map_in_subfolder(char const *name, unsigned long version, char *path)
+{
+	const struct custom_edition_folders *folders = custom_edition_map_folders();
+	int index = custom_edition_folder_find(folders, name);
+
+	for (; index >= 0 && index < folders->count; index++)
+	{
+		const struct custom_edition_folder_map *map = &folders->maps[index];
+
+		if (csstrcasecmp(map->name, name))
+			break;
+		sprintf(path, "%s%s\\%s.map", CUSTOM_EDITION_MAP_DIRECTORY, map->folder, map->name);
+		if (file_path_exists(path) && map_version_matches(path, version))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+static boolean map_by_name(char const *name, unsigned long version, char *path)
+{
+	return (maps_folder_has(maps_folder(0), name, MAP_FILE_EXTENSION, path) && map_version_matches(path, version)) ||
+		map_in_subfolder(name, version, path) ||
+		(maps_folder_has(maps_folder(1), name, MAP_FILE_EXTENSION, path) && map_version_matches(path, version));
+}
+
+/* A download beside another version keeps its hash suffix. Without a
+version, accept only an unambiguous name. With one, check the file itself
+(the digits are only a hint, and 00000000 also denotes version 1). */
+static boolean hashed_map_matches(char const *file, char const *name, unsigned long version)
+{
+	size_t length = strlen(name);
+	char digits[MAP_SHARE_NAME_DIGITS + 1];
+
+	if (!map_share_name_hashed(file) || (size_t)map_share_name_base_length(file) != length ||
+		_strnicmp(file, name, length))
+		return FALSE;
+	if (version <= 1)
+		return TRUE;
+	sprintf(digits, "%08lx", version);
+	return !strcmp(file + length + 1, digits);
+}
+
+static boolean map_by_hash(char const *name, unsigned long version, char *path)
+{
+	const struct custom_edition_folders *folders = custom_edition_map_folders();
 	char pattern[MAP_PATH_SIZE];
 	WIN32_FIND_DATAA data;
 	HANDLE find;
-	short count = 0;
+	int index, count = 0;
 
 	if (map_share_name_hashed(name) ||
 		strlen(CUSTOM_EDITION_MAP_DIRECTORY) + strlen(name) + 1 + MAP_SHARE_NAME_DIGITS + 4 >= MAP_PATH_SIZE)
-	{
 		return FALSE;
-	}
 	sprintf(pattern, "%s%s_*%s", CUSTOM_EDITION_MAP_DIRECTORY, name, MAP_FILE_EXTENSION);
 	find = FindFirstFileA(pattern, &data);
-	if (find == INVALID_HANDLE_VALUE)
-		return FALSE;
-	do
+	if (find != INVALID_HANDLE_VALUE)
 	{
-		char found[sizeof(data.cFileName) + 1];
-		size_t length;
-
-		memcpy(found, data.cFileName, sizeof(data.cFileName));
-		found[sizeof(data.cFileName)] = 0;
-		length = strlen(found);
-		if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || length <= strlen(MAP_FILE_EXTENSION))
-			continue;
-		found[length - strlen(MAP_FILE_EXTENSION)] = 0;
-		/* (the name and a hash: not a longer name that starts the same) */
-		if (!map_share_name_hashed(found) || (size_t)map_share_name_base_length(found) != strlen(name) ||
-			_strnicmp(found, name, strlen(name)))
+		do
 		{
-			continue;
-		}
-		if (count++)
-			break;
-		strcpy(hashed, found);
-	} while (FindNextFileA(find, &data));
-	CloseHandle(find);
+			char file[sizeof(data.cFileName) + 1];
+			size_t length;
 
+			memcpy(file, data.cFileName, sizeof(data.cFileName));
+			file[sizeof(data.cFileName)] = 0;
+			length = strlen(file);
+			if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || length <= 4)
+				continue;
+			file[length - 4] = 0;
+			if (!hashed_map_matches(file, name, version))
+				continue;
+			sprintf(path, "%s%s.map", CUSTOM_EDITION_MAP_DIRECTORY, file);
+			if (map_version_matches(path, version))
+				count++;
+		} while (count < (version ? 1 : 2) && FindNextFileA(find, &data));
+		CloseHandle(find);
+	}
+	for (index = 0; index < folders->count && count < (version ? 1 : 2); index++)
+	{
+		const struct custom_edition_folder_map *map = &folders->maps[index];
+		char candidate[MAP_PATH_SIZE];
+
+		if (!hashed_map_matches(map->name, name, version))
+			continue;
+		sprintf(candidate, "%s%s\\%s.map", CUSTOM_EDITION_MAP_DIRECTORY, map->folder, map->name);
+		if (file_path_exists(candidate) && map_version_matches(candidate, version))
+		{
+			strcpy(path, candidate);
+			count++;
+		}
+	}
 	return count == 1;
 }
 
@@ -289,20 +368,9 @@ static boolean custom_edition_map_named(
 	char *path)
 {
 	char const *name = tag_name_strip_path(map_name);
-	char hashed[MAP_PATH_SIZE];
-	short folder;
 
-	for (folder = 0; folder < NUMBER_OF_MAPS_FOLDERS; folder++)
-	{
-		if (maps_folder_has(maps_folder(folder), name, MAP_FILE_EXTENSION, path))
-		{
-			return TRUE;
-		}
-	}
-	if (maps_folder_hashed_name(name, hashed) && maps_folder_has(maps_folder(0), hashed, MAP_FILE_EXTENSION, path))
-	{
+	if (map_by_name(name, 0, path) || map_by_hash(name, 0, path))
 		return TRUE;
-	}
 	/* (a level name of a build of before, the map named for its hash: the
 	map given its name back, if the hash is still its) */
 	if (map_share_name_hashed(name) && strlen(name) < MAP_PATH_SIZE)
@@ -314,7 +382,8 @@ static boolean custom_edition_map_named(
 
 		memcpy(base, name, (size_t)length);
 		base[length] = 0;
-		if (maps_folder_has(maps_folder(0), base, MAP_FILE_EXTENSION, path) && map_share_map_hash(path, hash))
+		if ((maps_folder_has(maps_folder(0), base, MAP_FILE_EXTENSION, path) || map_in_subfolder(base, 0, path)) &&
+			map_share_map_hash(path, hash))
 		{
 			map_share_hash_digits(hash, digits);
 			if (!strcmp(name + length + 1, digits))
@@ -341,6 +410,8 @@ void custom_edition_map_paths_forget(
 	void)
 {
 	custom_edition_version_lookup.looked_at = 0;
+	custom_edition_folders_free(&map_folders);
+	map_folders_read = FALSE;
 }
 
 /* the file that holds the map `map_name` names (a level name or a file
@@ -378,25 +449,27 @@ static boolean custom_edition_map_path(
 	return custom_edition_map_named(map_name, path);
 }
 
-/* A cache's resource map of `type`, bitmaps.map and so on, in the first maps
-folder that has it; the game's when none does, for the message. */
-static boolean custom_edition_resource_map_path(
-	enum resource_map_type type,
-	char *path)
+/* A joiner, the loader and map sharing all use the same resource order. */
+static boolean custom_edition_resource_map_open(
+	short type,
+	struct custom_edition_file *file,
+	char *description)
 {
-	char const *name = resource_map_type_describe(type);
-	short folder;
+	char const *name = resource_map_type_describe((enum resource_map_type)type);
+	FILE *stream = NULL;
 
-	for (folder = 0; folder < NUMBER_OF_MAPS_FOLDERS; folder++)
+	if (!custom_edition_resource_map_file_path(type, description))
 	{
-		if (maps_folder_has(maps_folder(folder), name, MAP_FILE_EXTENSION, path))
-		{
-			return TRUE;
-		}
+		sprintf(description, "%s%s", name, MAP_FILE_EXTENSION);
+		return FALSE;
 	}
-	sprintf(path, "%s%s%s", maps_folder(0), name, MAP_FILE_EXTENSION);
-
-	return TRUE;
+	if (description[0])
+		return custom_edition_file_open(file, description);
+	sprintf(description, "MCC halo1/maps/custom_edition/%s.map", name);
+	if (!steam_workshop_custom_edition_resource(name, &stream))
+		return FALSE;
+	error(_error_silent, "custom edition: using '%s'", description);
+	return custom_edition_file_from_stream(file, stream);
 }
 
 /* the locale resource map custom_edition_locale_open opened */
@@ -419,17 +492,9 @@ boolean custom_edition_locale_open(
 	void)
 {
 	char path[MAP_PATH_SIZE];
-	short folder;
 
 	custom_edition_locale_close();
-	for (folder = 0; folder < NUMBER_OF_MAPS_FOLDERS; folder++)
-	{
-		if (maps_folder_has(maps_folder(folder), resource_map_type_describe(_resource_map_locale), MAP_FILE_EXTENSION, path))
-		{
-			break;
-		}
-	}
-	if (folder == NUMBER_OF_MAPS_FOLDERS || !custom_edition_file_open(&custom_edition_locale.file, path))
+	if (!custom_edition_resource_map_open(_resource_map_locale, &custom_edition_locale.file, path))
 	{
 		return FALSE;
 	}
@@ -1026,54 +1091,8 @@ boolean custom_edition_map_find_version(
 	char *path)
 {
 	char const *name = tag_name_strip_path(level_name);
-	char pattern[MAP_PATH_SIZE];
-	char digits[MAP_SHARE_NAME_DIGITS + 1];
-	WIN32_FIND_DATAA data;
-	HANDLE find;
-	unsigned long found_version;
-	boolean found = FALSE;
-	short folder;
 
-	for (folder = 0; folder < NUMBER_OF_MAPS_FOLDERS; folder++)
-	{
-		if (maps_folder_has(maps_folder(folder), name, MAP_FILE_EXTENSION, path) &&
-			map_share_map_version(path, &found_version) && found_version == version)
-		{
-			return TRUE;
-		}
-	}
-	/* (custom_maps' other versions of the name: the one whose name ends in
-	the version's digits, if its hash is that) */
-	if (strlen(maps_folder(0)) + strlen(name) + 1 + MAP_SHARE_NAME_DIGITS + strlen(MAP_FILE_EXTENSION) >= MAP_PATH_SIZE)
-		return FALSE;
-	sprintf(digits, "%08lx", version);
-	sprintf(pattern, "%s%s_*%s", maps_folder(0), name, MAP_FILE_EXTENSION);
-	find = FindFirstFileA(pattern, &data);
-	if (find == INVALID_HANDLE_VALUE)
-		return FALSE;
-	do
-	{
-		char file_name[sizeof(data.cFileName) + 1];
-		size_t length;
-
-		memcpy(file_name, data.cFileName, sizeof(data.cFileName));
-		file_name[sizeof(data.cFileName)] = 0;
-		length = strlen(file_name);
-		if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || length <= strlen(MAP_FILE_EXTENSION))
-			continue;
-		file_name[length - strlen(MAP_FILE_EXTENSION)] = 0;
-		/* (version 1 is also a hash's of digits 00000000: map_share_hash_version) */
-		if (!map_share_name_hashed(file_name) || (size_t)map_share_name_base_length(file_name) != strlen(name) ||
-			_strnicmp(file_name, name, strlen(name)) || (version != 1 && strcmp(file_name + strlen(name) + 1, digits)))
-		{
-			continue;
-		}
-		sprintf(path, "%s%s%s", maps_folder(0), file_name, MAP_FILE_EXTENSION);
-		found = map_share_map_version(path, &found_version) && found_version == version;
-	} while (!found && FindNextFileA(find, &data));
-	CloseHandle(find);
-
-	return found;
+	return map_by_name(name, version, path) || map_by_hash(name, version, path);
 }
 
 boolean custom_edition_resource_map_file_path(
@@ -1092,7 +1111,11 @@ boolean custom_edition_resource_map_file_path(
 			return TRUE;
 		}
 	}
-	return FALSE;
+	/* (there is no Xbox path to an installed MCC resource. Open it by
+	type so the installation never becomes a map or download folder) */
+	path[0] = 0;
+	return !custom_edition_install_present() &&
+		steam_workshop_custom_edition_resource(resource_map_type_describe((enum resource_map_type)type), NULL);
 }
 
 unsigned long custom_edition_map_resource_maps_needed(
@@ -1151,7 +1174,6 @@ boolean custom_edition_cache_present(
 	struct cache_file_identity identity;
 	enum cache_file_status status = _cache_file_status_read_failed;
 	uint32_t needed = 0;
-	short folder;
 	short type;
 
 	/* (another version's tags are not the host's: the objects the host sends
@@ -1202,16 +1224,8 @@ boolean custom_edition_cache_present(
 	for (type = _resource_map_bitmaps; type < NUMBER_OF_RESOURCE_MAP_TYPES; type++)
 	{
 		char const *resource_name = resource_map_type_describe((enum resource_map_type)type);
-		char resource_path[MAP_PATH_SIZE];
 
-		if (!(needed & (1u << type)))
-			continue;
-		for (folder = 0; folder < NUMBER_OF_MAPS_FOLDERS; folder++)
-		{
-			if (maps_folder_has(maps_folder(folder), resource_name, MAP_FILE_EXTENSION, resource_path))
-				break;
-		}
-		if (folder == NUMBER_OF_MAPS_FOLDERS)
+		if ((needed & (1u << type)) && !custom_edition_resource_map_file_path(type, path))
 		{
 			error(_error_silent, "custom edition: the map '%s' needs %s.map, which no maps folder has", level_name,
 				resource_name);
@@ -1311,8 +1325,7 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 	{
 		char resource_path[MAP_PATH_SIZE];
 
-		if (!custom_edition_resource_map_path((enum resource_map_type)type, resource_path) ||
-			!custom_edition_file_open(&globals->resource_files[type], resource_path))
+		if (!custom_edition_resource_map_open(type, &globals->resource_files[type], resource_path))
 		{
 			error(_error_silent, "custom edition: no resource map '%s'", resource_path);
 			continue;

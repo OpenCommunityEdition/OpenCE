@@ -10,11 +10,16 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["source-addresses", "hashes-sources", "hashes-frames", "progress-advances", "progress-asked-again",
+CASES = ["ce-resources", "source-addresses", "hashes-sources", "hashes-frames", "progress-advances", "progress-asked-again",
          "progress-other-level-between", "offer-of-the-version", "requests-apart", "requests-apart-after-another-level"]
 
 # a fault in map_share.c, the function it is in, and the case that must catch it
 NEGATIVE_CONTROLS = {
+    "ask-for-present-resources": (("!custom_edition_resource_map_file_path(kind, path)", "TRUE"),
+                                  "files_wanted", "ce-resources"),
+    "seed-unused-resources": (("TEST_FLAG(needed, kind)", "(needed != 0)"), "current_files_update", "ce-resources"),
+    "offer-unused-resources": (("!TEST_FLAG(needed, kind)", "!needed"), "host_request", "ce-resources"),
+    "offer-on-mcc": (("!custom_edition_level_name(request->level_name)", "FALSE"), "host_request", "ce-resources"),
     "any-version-offered": (("(!game || map_share_hash_version(file->hash) != (unsigned long)game->map.version)", "0"),
                             "host_update", "offer-of-the-version"),
     "lan-host-sends-anywhere": (("return !address_private(host_address) || address_private(address);", "return TRUE;"),
@@ -52,7 +57,7 @@ NEGATIVE_CONTROLS = {
 FUNCTIONS = ("get_long", "elapsed", "address_internet", "address_private", "source_address_allowed", "hashes_source",
              "frame_hashes", "host_machine_valid", "host_machine_downloading", "map_share_machine_downloading",
              "map_share_machine_needs_map", "level_name_copy", "host_offer", "host_request", "host_asked",
-             "host_update", "host_progress")
+             "host_update", "host_progress", "current_files_update", "files_wanted")
 
 
 def generated(fault=None, faulty_function=None):
@@ -72,7 +77,9 @@ def generated(fault=None, faulty_function=None):
                  "distributed_map_share_progress", "download_file", "source", "download", "request", "serving",
                  "connection", "host_machine", "map_share_globals"):
         config += structure(source, name) + "\n"
-    text = ""
+    config += enum_with(read("port/linux/game/cache_file_formats.h"), "_resource_map_none") + "\n"
+    cache = read("port/linux/game/custom_edition_cache.c")
+    text = function(cache, "custom_edition_resource_map_file_path") + "\n"
     for name in FUNCTIONS:
         code = function(source, name)
         if fault and name == faulty_function:

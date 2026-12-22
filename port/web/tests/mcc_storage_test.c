@@ -51,7 +51,7 @@ static int verify(void *user,char const *path) {
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"check failed at %d: %s\n",__LINE__,#x);return 1; } } while (0)
 int main(int argc,char **argv) {
     backend_t opfs;
-    struct mcc_share_io io={make,remove_dir,exists,never_move,erase,posix_mcc_share_path_safe,never_move,NULL,NULL};
+    struct mcc_share_io io={make,remove_dir,exists,never_move,erase,posix_mcc_share_path_safe,never_move,NULL,NULL,NULL,NULL};
     struct mcc_share_stage stage;
     struct mcc_share_direct_io failed_io;
     struct mcc_share_file files[4];

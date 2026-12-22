@@ -15,7 +15,7 @@ SOURCES = [ROOT / "tools/tests/mcc_share_session.c", GAME / "mcc_share_stage.c",
            ROOT / "port/linux/src/posix_mcc_share.c"]
 CASES = ["list", "admit", "manifest", "redirect", "stage_cancel", "stage_hash_and_size", "stage_exists",
          "stage_install", "stage_race", "stage_move_failure", "stage_names", "transfer", "rate", "cancel",
-         "bad_hash", "changed_size", "identity", "disk_space", "taken", "exists", "refusals", "busy", "host_requests",
+         "bad_hash", "changed_size", "identity", "disk_space", "stage_busy", "taken", "exists", "refusals", "busy", "host_requests",
          "hostile_manifest", "hostile_chunk", "hashed_once", "names", "timeouts", "aggregate_rate", "offer_accept",
          "offer_expiry", "offer_cancel", "backpressure", "request_fields", "response_fields", "manifest_pages", "clock_zero", "clock_wrap",
          "manifest_rate", "offer_delivery_deadline", "progress_expiry", "terminal_cancel", "terminal_success",

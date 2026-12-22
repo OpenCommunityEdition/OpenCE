@@ -1,8 +1,18 @@
 #include "mcc_local_package.h"
+#include "port_config.h"
 #include "posix.h"
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
+
+const char *mcc_local_maps_override(void)
+{
+#if defined(HALO_ANDROID) || defined(HALO_WEB)
+    return "";
+#else
+    return config_string("paths.mcc_maps");
+#endif
+}
 
 static int same(const char *a, const char *b)
 {
@@ -26,27 +36,23 @@ static int component(const char *name)
     return 1;
 }
 
-int mcc_local_package_path(const char *request, const char *data_root, char *path, unsigned long size)
+int mcc_local_package_path(const char *request, const char *maps, char *path, unsigned long size)
 {
     char relative[128], root[1024], package[1024], folder[1024], candidate[1024];
-    char *separator, *leaf, *extension;
+    char *leaf, *extension;
     struct posix_file_information information;
     unsigned i;
     int resource;
     if (!request || strlen(request)>=sizeof(relative)) return 0;
     for (i=0;request[i];i++) relative[i]=request[i]=='\\' ? '/' : request[i];
     relative[i]=0;
-    separator=strchr(relative,'/');
-    if (!separator) return 0;
-    *separator=0;
-    if (!same(relative,"mcc_maps")) return 0;
-    leaf=strchr(separator+1,'/');
+    leaf=strchr(relative,'/');
     if (!leaf) return 0;
     *leaf++=0;
-    if (!component(separator+1) || !component(leaf) || same(separator+1,"_shared")) return 0;
+    if (!component(relative) || !component(leaf) || same(relative,"_shared")) return 0;
     extension=strrchr(leaf,'.');
     if (!extension || (!same(extension,".map") && !same(extension,".txt"))) return 0;
-    if (!child(data_root,"mcc_maps",root) || !child(root,separator+1,package)) return 0;
+    if (!child(maps,relative,package)) return 0;
     /* Even an invalid direct override stays authoritative. Never borrow a
      * nested replacement for it, or resources from a second installation. */
     if (child(package,leaf,candidate)) return 0;

@@ -83,8 +83,11 @@ rotation = 'mcc_maps\2898867177\Lava_Lab:slayer, mcc_maps\a10:coop'
 rotation_fallback = false
 ```
 
-Install local maps/packages under the data root's `mcc_maps`, or enable
-`game.workshop_maps` to discover this machine's installed MCC Workshop items.
+The server reads local MCC maps from the data root's `mcc_maps` by default.
+To share a library with other installations, set `mcc_maps` under `[paths]`
+in the server's config or set `HALO_MCC_MAPS_ROOT` to the folder itself.
+Keep the same rotation names even when the folder is on another drive.
+Enable `game.workshop_maps` to discover this machine's installed MCC Workshop items.
 An intact copied Workshop folder (`mcc_maps/<id>/maps/<level>.map`) and a
 manual package (`mcc_maps/<package>/<level>.map`) both use the rotation name
 `mcc_maps\<package>\<level>`: do not add the physical `maps` subfolder.
@@ -966,7 +969,11 @@ a rotation that long is saved whole and read back after a restart.
 - The map is a multiplayer map's name (`bloodgulch`: the Xbox's
   `maps/<name>.map`, else a Custom Edition map of `custom_maps`),
   `custom_maps\<name>` (a Custom Edition map; `/` is taken for `\`), or a
-  level's path (`levels\test\bloodgulch\bloodgulch`). A campaign level is
+  level's path (`levels\test\bloodgulch\bloodgulch`). Leave out any
+  folder inside `custom_maps`. For example, `custom_maps/Pack/icefields.map`
+  uses `custom_maps\icefields:slayer`. A loose file wins over a grouped
+  copy, then folders are checked alphabetically, one level deep.
+  A campaign level is
   played as co-op only: `<level>:coop`, at `server.coop_difficulty`, or
   at its own with `+difficulty=easy` (`normal`, `hard`, `impossible`).
 - The gametype (`slayer` when there is none) is a built-in's name

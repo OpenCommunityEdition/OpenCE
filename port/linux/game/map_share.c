@@ -548,7 +548,7 @@ struct map_share_globals
 	serve_blocks runs (it closes them): an open a block held a host to about
 	25 MB/s, its frames' time spent opening */
 	FILE *serving_streams[MAXIMUM_FILES];
-	char serving_paths[MAXIMUM_FILES][MAP_SHARE_PATH_SIZE];
+	struct map_share_file const *serving_files[MAXIMUM_FILES];
 	/* the catalog files of the game's map and its resource maps, which
 	this machine sends (NONE: none), and the level they are of */
 	char current_level[LEVEL_NAME_BYTES];
@@ -759,6 +759,7 @@ static void current_files_update(
 	struct map_share_globals *globals = &map_share_globals;
 	struct network_game *game = map_share_network_game();
 	char const *level_name = game ? game->map.name : "";
+	unsigned long needed;
 	short kind;
 
 	if (csstrncmp(globals->current_level, level_name, LEVEL_NAME_BYTES - 1))
@@ -769,11 +770,12 @@ static void current_files_update(
 	}
 	if (!hash || !custom_edition_level_name(level_name))
 		return;
+	needed = custom_edition_map_resource_maps_needed(level_name) | FLAG(_map_share_file_map);
 	for (kind = 0; kind < MAXIMUM_FILES; kind++)
 	{
 		char path[MAP_SHARE_PATH_SIZE];
-		boolean present = kind == _map_share_file_map ? custom_edition_map_file_path(level_name, path) :
-			custom_edition_resource_map_file_path(kind, path);
+		boolean present = TEST_FLAG(needed, kind) && (kind == _map_share_file_map ?
+			custom_edition_map_file_path(level_name, path) : custom_edition_resource_map_file_path(kind, path));
 
 		globals->current_files[kind] = present ? map_share_file_hash(path, kind) : NONE;
 	}
@@ -1671,7 +1673,8 @@ static void download_offered(
 		if (file->kind == _map_share_file_map)
 		{
 			snprintf(file->final_path, sizeof(file->final_path), "%s%s.map", CUSTOM_EDITION_MAP_DIRECTORY, name);
-			if (GetFileAttributesA(file->final_path) != (unsigned long)-1)
+			if (GetFileAttributesA(file->final_path) != (unsigned long)-1 ||
+				custom_edition_folder_find(custom_edition_map_folders(), name) >= 0)
 			{
 				snprintf(file->final_path, sizeof(file->final_path), "%s%s_%s.map", CUSTOM_EDITION_MAP_DIRECTORY, name,
 					digits);
@@ -1942,50 +1945,83 @@ static char const *downloaded_maps_file_name(
 	return slash ? slash + 1 : map_path;
 }
 
-/* whether the list beside a map's file names it */
-static boolean downloaded_maps_listed(
-	char const *map_path)
+/* An unreadable list cannot establish that the map is local. */
+static int downloaded_maps_list_contains(
+	char const *list_path,
+	char const *name,
+	boolean *needs_newline)
 {
-	char list_path[MAP_SHARE_PATH_SIZE];
 	char line[MAP_SHARE_PATH_SIZE];
-	char const *name = downloaded_maps_file_name(map_path);
 	boolean listed = FALSE;
 	FILE *stream;
 
-	if (!downloaded_maps_list_path(map_path, list_path, sizeof(list_path)))
-		return FALSE;
 	stream = fopen(list_path, "rb");
 	if (!stream)
-		return FALSE;
+		return GetFileAttributesA(list_path) == (unsigned long)-1 ? 0 : -1;
 	while (!listed && fgets(line, sizeof(line), stream))
 	{
+		if (needs_newline)
+			*needs_newline = !strchr(line, '\n');
 		line[strcspn(line, "\r\n")] = 0;
 		listed = line[0] && !csstrcasecmp(line, name);
+	}
+	if (ferror(stream))
+	{
+		fclose(stream);
+		return -1;
 	}
 	fclose(stream);
 	return listed;
 }
 
-/* a map file map sharing downloaded, named in the list beside it */
-static void downloaded_maps_mark(
+/* Sorting a download into a folder must not lift its script restrictions.
+Keep accepting a list beside the file as well. */
+static int downloaded_maps_listed(
 	char const *map_path)
 {
 	char list_path[MAP_SHARE_PATH_SIZE];
-	FILE *stream;
+	char const *name = downloaded_maps_file_name(map_path);
+	size_t prefix = sizeof(CUSTOM_EDITION_MAP_DIRECTORY) - 1;
+	int listed;
 
-	if (downloaded_maps_listed(map_path) ||
+	if (!downloaded_maps_list_path(map_path, list_path, sizeof(list_path)))
+		return -1;
+	listed = downloaded_maps_list_contains(list_path, name, NULL);
+	if (listed || (size_t)(name - map_path) <= prefix || _strnicmp(map_path, CUSTOM_EDITION_MAP_DIRECTORY, prefix))
+		return listed;
+	return downloaded_maps_list_contains(CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE, name, NULL);
+}
+
+static boolean downloaded_maps_mark(
+	char const *map_path)
+{
+	char list_path[MAP_SHARE_PATH_SIZE];
+	char const *name = downloaded_maps_file_name(map_path);
+	FILE *stream;
+	boolean written, needs_newline = FALSE;
+	int listed;
+
+	if (GetFileAttributesA(map_path) != (unsigned long)-1 ||
 		!downloaded_maps_list_path(map_path, list_path, sizeof(list_path)))
-	{
-		return;
-	}
+		return FALSE;
+	listed = downloaded_maps_list_contains(list_path, name, &needs_newline);
+	if (listed)
+		return listed > 0;
 	stream = fopen(list_path, "ab");
 	if (!stream)
-	{
-		error(_error_silent, "map sharing: could not name %s in %s", downloaded_maps_file_name(map_path), list_path);
-		return;
-	}
-	fprintf(stream, "%s\r\n", downloaded_maps_file_name(map_path));
-	fclose(stream);
+		return FALSE;
+	written = fprintf(stream, "%s%s\r\n", needs_newline ? "\r\n" : "", name) > 0;
+	return !fclose(stream) && written && downloaded_maps_listed(map_path) > 0;
+}
+
+/* Record the new name first. A failed move must leave the old name protected. */
+boolean map_share_preserve_download(
+	char const *from,
+	char const *to)
+{
+	int listed = downloaded_maps_listed(from);
+
+	return !listed || (listed > 0 && downloaded_maps_mark(to));
 }
 
 /* (halo_linux_source_fixups.h) */
@@ -2035,6 +2071,12 @@ static void download_finish(
 			fclose(file->stream);
 			file->stream = NULL;
 		}
+		if (file->kind == _map_share_file_map && !downloaded_maps_mark(file->final_path))
+		{
+			download_unfinish(index);
+			download_fail("Could not record the map in downloaded_maps.txt.");
+			return;
+		}
 		if (!MoveFileA(file->part_path, file->final_path))
 		{
 			download_unfinish(index);
@@ -2055,12 +2097,6 @@ static void download_finish(
 		return;
 	}
 	error(_error_silent, "map sharing: downloaded %s (%lu bytes)", download->level_name, download->done_bytes);
-	/* (its scripts held to tighter rules: downloaded_maps_mark) */
-	for (index = 0; index < download->file_count; index++)
-	{
-		if (download->files[index].kind == _map_share_file_map)
-			downloaded_maps_mark(download->files[index].final_path);
-	}
 	download_report(_progress_done);
 	/* (sent on to the others from here, without hashing them again) */
 	for (index = 0; index < download->file_count; index++)
@@ -2866,7 +2902,7 @@ static unsigned long serving_file_size(
 for it, else it opened in a free place (or the first's, more files than its
 kinds being open) */
 static FILE *serving_stream_open(
-	char const *path)
+	struct map_share_file const *file)
 {
 	struct map_share_globals *globals = &map_share_globals;
 	short index;
@@ -2874,7 +2910,7 @@ static FILE *serving_stream_open(
 
 	for (index = 0; index < MAXIMUM_FILES; index++)
 	{
-		if (globals->serving_streams[index] && !csstrcmp(globals->serving_paths[index], path))
+		if (globals->serving_streams[index] && globals->serving_files[index] == file)
 			return globals->serving_streams[index];
 		if (!globals->serving_streams[index] && place == NONE)
 			place = index;
@@ -2884,9 +2920,8 @@ static FILE *serving_stream_open(
 		place = 0;
 		fclose(globals->serving_streams[place]);
 	}
-	globals->serving_streams[place] = fopen(path, "rb");
-	csstrncpy(globals->serving_paths[place], path, MAP_SHARE_PATH_SIZE - 1);
-	globals->serving_paths[place][MAP_SHARE_PATH_SIZE - 1] = 0;
+	globals->serving_streams[place] = map_share_file_open(file->path, file->kind);
+	globals->serving_files[place] = file;
 	return globals->serving_streams[place];
 }
 
@@ -2901,6 +2936,7 @@ static void serving_streams_close(
 		if (globals->serving_streams[index])
 			fclose(globals->serving_streams[index]);
 		globals->serving_streams[index] = NULL;
+		globals->serving_files[index] = NULL;
 	}
 }
 
@@ -2921,7 +2957,7 @@ static boolean serving_range_read(
 	if (catalog_file && catalog_file->ready && map_share_sending())
 	{
 		size = catalog_file->size;
-		stream = serving_stream_open(catalog_file->path);
+		stream = serving_stream_open(catalog_file);
 	}
 	else if (connection->download_file[serving->file] != NONE)
 	{

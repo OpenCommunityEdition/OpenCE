@@ -102,10 +102,12 @@ static struct map_share_file *map_share_file_get(short index)
 	return index == 0 ? &fake_file : NULL;
 }
 
+static unsigned long fallback_files;
+
 static short map_share_file_hash(char const *path, short kind)
 {
-	(void)path;
-	(void)kind;
+	if (!*path)
+		fallback_files |= FLAG(kind);
 	return 0;
 }
 
@@ -122,8 +124,31 @@ static char const *tag_name_strip_path(char const *name)
 #define mcc_share_game_machine_needs_map(machine_index) 0
 #define custom_edition_level_name(level_name) (!strncmp(level_name, "custom_maps\\", 12))
 #define custom_edition_map_file_path(level_name, path) (strcpy(path, "d:\\custom_maps\\hugeass.map"), 1)
-#define custom_edition_resource_map_file_path(kind, path) 0
-#define custom_edition_map_resource_maps_needed(level_name) 0UL
+#define custom_edition_map_file_named(name, path) 0
+#define custom_edition_map_find_version(name, version, path) 0
+static unsigned long needed_resources = FLAG(_map_share_file_bitmaps) | FLAG(_map_share_file_sounds) |
+	FLAG(_map_share_file_locale);
+#define custom_edition_map_resource_maps_needed(level_name) needed_resources
+#define MAP_FILE_EXTENSION ".map"
+#define MAP_PATH_SIZE MAP_SHARE_PATH_SIZE
+#define NUMBER_OF_MAPS_FOLDERS 2
+#define maps_folder(index) (index)
+static int loose_locale, installed, mcc;
+#define custom_edition_install_present() installed
+#define steam_workshop_custom_edition_resource(name, stream) mcc
+static char const *resource_map_type_describe(enum resource_map_type type)
+{
+	static char const *names[] = { "", "bitmaps", "sounds", "loc" };
+	return names[type];
+}
+
+static boolean maps_folder_has(short folder, char const *name, char const *extension, char *path)
+{
+	if (folder ? !installed : !loose_locale || strcmp(name, "loc"))
+		return FALSE;
+	sprintf(path, "%s%s%s", folder ? "h:\\maps\\" : "d:\\custom_maps\\", name, extension);
+	return TRUE;
+}
 /* (map_share_files.c's: the hash's first 32 bits) */
 #define map_share_hash_version(hash) \
 	((unsigned long)(hash)[0] << 24 | (unsigned long)(hash)[1] << 16 | (unsigned long)(hash)[2] << 8 | (hash)[3])
@@ -251,6 +276,57 @@ int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
 
+	CASE("ce-resources")
+	{
+		struct distributed_map_share_request request = { 0 };
+		struct host_machine *machine = &map_share_globals.machines[3];
+		short kind;
+
+		host_setup();
+		strcpy(request.level_name, fake_game.map.name);
+		request.wanted = (1 << MAXIMUM_FILES) - 1;
+		CHECK(files_wanted(request.level_name, 0) == request.wanted, "missing resources not requested");
+		mcc = TRUE;
+		CHECK(files_wanted(request.level_name, 0) == FLAG(_map_share_file_map), "requested MCC resources");
+		host_request(3, &request);
+		CHECK(machine->file_count == 4 && fallback_files == needed_resources, "host omitted MCC's CE resources");
+		fallback_files = 0;
+		current_files_update(TRUE);
+		CHECK(map_share_globals.current_files[0] != NONE, "map unavailable to peers");
+		CHECK(fallback_files == needed_resources, "peer failed to seed all three CE files");
+		for (kind = _map_share_file_bitmaps; kind < MAXIMUM_FILES; kind++)
+			CHECK(map_share_globals.current_files[kind] != NONE, "missing peer resource %d", kind);
+		needed_resources = FLAG(_map_share_file_sounds) | FLAG(_map_share_file_locale);
+		request.wanted = FLAG(_map_share_file_bitmaps) | FLAG(_map_share_file_sounds);
+		fallback_files = 0;
+		host_request(3, &request);
+		CHECK(machine->file_count == 1 && fallback_files == FLAG(_map_share_file_sounds), "wrong resource subset");
+		request.wanted = needed_resources;
+		loose_locale = TRUE;
+		fallback_files = 0;
+		host_request(3, &request);
+		CHECK(machine->file_count == 2 && fallback_files == FLAG(_map_share_file_sounds), "loose loc.map lost");
+		fallback_files = 0;
+		current_files_update(TRUE);
+		CHECK(fallback_files == FLAG(_map_share_file_sounds) &&
+			map_share_globals.current_files[_map_share_file_bitmaps] == NONE, "unused resource seeded");
+		installed = TRUE;
+		fallback_files = 0;
+		host_request(3, &request);
+		CHECK(machine->file_count == 2 && !fallback_files, "installed CE resources lost");
+		current_files_update(TRUE);
+		CHECK(map_share_globals.current_files[_map_share_file_sounds] != NONE, "CE sounds not seeded");
+		installed = loose_locale = FALSE;
+		strcpy(fake_game.map.name, "mcc_maps\\42\\arena");
+		strcpy(request.level_name, fake_game.map.name);
+		host_request(3, &request);
+		CHECK(!machine->file_count && fake_offer_result == _offer_unavailable, "MCC level used CE offer");
+		current_files_update(TRUE);
+		for (kind = 0; kind < MAXIMUM_FILES; kind++)
+			CHECK(map_share_globals.current_files[kind] == NONE, "MCC inherited CE file %d", kind);
+		CHECK(!fallback_files, "MCC package used the CE fallback");
+		return 0;
+	}
 	/* a LAN host names its players' private addresses alone, and never
 	this machine's, nor 0.0.0.0, multicast or internet play's */
 	CASE("source-addresses")

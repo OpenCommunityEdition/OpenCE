@@ -78,6 +78,8 @@ struct mcc_share_io {
      * to the game/guest ABI, not the host side of the Android boundary. */
     FILE *(*open_native_read)(char const *path);
     struct mcc_share_direct_io const *direct;
+    int (*lock_stage)(char const *path);
+    void (*unlock_stage)(int descriptor);
 };
 
 enum mcc_share_stage_state {
@@ -125,6 +127,7 @@ struct mcc_share_stage {
     uint32_t total, done;             /* every file's bytes, and written so far */
     struct sha256 hash;
     FILE *stream;
+    int lock_descriptor;
     /* Optional private identity job; release before any owned file cleanup.
      * The session binds this after begin and retains it through publication. */
     void (*cancel_check)(void *user);

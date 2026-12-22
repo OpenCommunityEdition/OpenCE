@@ -333,7 +333,7 @@ available. On other displays the hint fades after five seconds and Y still works
 menu has the focus again: after User Interface's OK, once Settings is closed.
 
 The menus' text is in the language of the Custom Edition whose `loc.map` is
-in `custom_maps` (French, German, Italian, Spanish and so on), as that
+in `custom_maps`, a Custom Edition installation or MCC (French, German, Italian, Spanish and so on), as that
 edition shows it: each of the PC version's texts is that `loc.map`'s
 (`display.menu_language`). Without one, and for the lines the port adds,
 it is English. The pictures with words in them (the screens' titles, the
@@ -566,7 +566,7 @@ the setting for one start of the game. It has priority over the file.
 | `display.ammo_counter_lighting` | `false` | `HALO_AMMO_COUNTER_LIGHTING` | Enable local blue spill from the assault rifle counter. |
 | `display.needler_lighting` | `false` | `HALO_NEEDLER_LIGHTING` | Soft pink-purple radial spill from held Needler crystals in first and third person, with enhanced masked needle emission. Nearby hands and housing receive light in every direction; farther downward spill fades to avoid a floor pool. Shares the bounded emitter pool; disabled by default. Unavailable on Android; saved values are ignored there. |
 | `display.menus` | `"pc"` | `HALO_MENUS` | `"pc"`: the PC version's menus, from the files in `port/assets/menus` and a `menus` folder next to `config.toml`. Refer to "Menus". `"xbox"`: the Xbox's menus, without the server browser, internet play or the port's settings screens (Y or Tab on their main menu switches back). Video Setup > User Interface > Main Menu. |
-| `display.menu_language` | `"maps"` | `HALO_MENU_LANGUAGE` | The PC menus' language. `"maps"`: the language of the Custom Edition whose `loc.map` is in `custom_maps` (English without one). `"english"`: English. The port's own lines are English. |
+| `display.menu_language` | `"maps"` | `HALO_MENU_LANGUAGE` | The PC menus' language. `"maps"` uses `loc.map` from `custom_maps`, Custom Edition or MCC (English without one). `"english"` uses English. The port's own lines are English. |
 | `display.player_names` | `"all"` | `HALO_PLAYER_NAMES` | In multiplayer, whose names are drawn above their heads: `"all"`, `"allies"`, `"enemies"` or `"none"`. An ally's name is drawn above the triangle the game shows over teammates. An enemy's name shows only within the motion sensor's reach, while the enemy is in sight and not camouflaged, so it never shows where an enemy hides. The gametype's motion tracker setting also applies: no names if it shows no players, only allies' if it shows only friends. |
 | `display.player_name_scale` | `1.0` | `HALO_PLAYER_NAME_SCALE` | How large the players' names are drawn: `1.0` is three quarters of the size of the HUD's text, from `0.25` to `4`. With high-res text, larger names are rasterized at their size, so they stay sharp. |
 | `display.match_timer` | `false` | `HALO_MATCH_TIMER` | `true`: a multiplayer game draws its clock at the bottom right, counting up from the game's first tick, which the items' respawn periods count from too: a weapon is back on the map at every multiple of its period on the clock. Campaign and co-op have none. MATCH TIMER in Settings > Network Setup > Multiplayer HUD. |
@@ -633,11 +633,14 @@ the setting for one start of the game. It has priority over the file.
 | `paths.data` | `""` | `HALO_DATA_ROOT` | The data root. Refer to "Start the game". |
 | `paths.saves` | `""` | `HALO_SAVE_ROOT` | The save root. Refer to "Files and folders". |
 | `paths.logs` | `""` | `HALO_LOG_ROOT` | The folder of `debug.txt`, `bans.txt`, `cheaters.txt` and `ops.txt`. Empty: the data root. With it, the data root can be read-only (a dedicated server's maps mounted so). |
-| `paths.custom_maps` | `""` | `HALO_CUSTOM_MAPS_ROOT` | The `custom_maps` folder (Custom Edition maps, with their `bitmaps.map`, `sounds.map` and `loc.map`). Empty: the one in the data root. |
+| `paths.custom_maps` | `""` | `HALO_CUSTOM_MAPS_ROOT` | The folder for loose Custom Edition maps, map folders, shared resources and downloads. Leave empty for `custom_maps` in the data root. |
+| `paths.mcc_maps` | `""` | `HALO_MCC_MAPS_ROOT` | The folder for local MCC maps, packages, shared resources and downloads. Leave empty for `mcc_maps` in the data root. |
+| `paths.custom_edition` | `""` | `HALO_CUSTOM_EDITION_ROOT` | The Halo Custom Edition installation containing `maps`. OpenCE checks it after `custom_maps`. An explicit path overrides discovery, even when discovery is off. |
+| `game.custom_edition_discovery` | `true` | `HALO_CUSTOM_EDITION_DISCOVERY` | On Windows and Linux, find Halo Custom Edition when `paths.custom_edition` is empty and `game.custom_edition` is on. If absent, use MCC's Custom Edition resources. Off for older configuration files. Restart after changing it. |
 | `game.mcc_campaigns` | `true` | `HALO_MCC_CAMPAIGNS` | Use explicit MCC campaign metadata for discovery, mission titles, authored ordering and progression. In co-op only the host chooses the next mission. Reopen the map list after changing this. |
 | `game.mcc_collections` | `true` | `HALO_MCC_COLLECTIONS` | Group MCC packages by the bundled Workshop collection list, including imported packages identified by a sidecar. Reopen the map list after changing this. |
 | `game.workshop_maps` | `true` | `HALO_WORKSHOP_MAPS` | Discover installed Halo CE Steam Workshop maps on desktop. Local MCC packages take precedence. Android and web use local packages. |
-| `paths.steam` | `""` | `HALO_STEAM_ROOT` | A Steam folder or library to check first for subscribed Halo CE Workshop items. Automatic discovery also checks Windows registry installations; Linux's `STEAM_COMPAT_CLIENT_INSTALL_PATH`, `$XDG_DATA_HOME/Steam` and home-folder locations; and their library lists. Empty: automatic discovery only. |
+| `paths.steam` | `""` | `HALO_STEAM_ROOT` | A Steam folder or library to check first for MCC resources and subscribed Halo CE Workshop items. Automatic discovery also checks Windows registry installations, Linux's `STEAM_COMPAT_CLIENT_INSTALL_PATH`, `$XDG_DATA_HOME/Steam` and home-folder locations, and their library lists. Leave empty for automatic discovery alone. |
 | `network.address` | `""` | `HALO_NET_ADDRESS` | The IPv4 address of this machine for system link. Refer to "Play on one computer". |
 | `network.broadcast` | `""` | `HALO_NET_BROADCAST` | IPv4 addresses, with commas between them, that get the broadcasts of the game. Empty: 255.255.255.255. |
 | `network.online` | `true` | `HALO_NET_ONLINE` | `true`: internet play. `false`: system link on the local network only. |
@@ -674,7 +677,7 @@ the setting for one start of the game. It has priority over the file.
 | `network.fire_origins` | `true` | `HALO_NET_FIRE_ORIGINS` | Host: whether a client's reported hit that the shooter's camera had no line of sight to may still count from where the client says its player's shots leave, when that is not the camera (distributed message 93: a VR build's weapon hand, which may be past a corner the camera is behind). The hand must be within 0.4 world units of the camera, no more than 0.05 behind the eye along the line to the target, 0.2 to its side and 0.1 above it, with the line from the eye to it clear; the host logs how many hits counted only that way. `false`: from the camera and vehicles' guns only (`network_damage.c`). |
 | `network.vehicle_riding` | `false` | `HALO_NET_VEHICLE_RIDING` | Host: with `true`, a player standing on a moving vehicle is carried by it, turns with it, lands back on it after a jump and keeps its motion when stepping or jumping off; the vehicle it stands on does not hurt it. The base setting (co-op's options in Server Setup write it). In multiplayer (online, system link, split screen) the gametype's VEHICLE RIDING rule under Vehicle Options, saved with the gametype, overrides it; a gametype without the rule is off, whatever this setting says (stock gametypes and older saved ones have none). A co-op rotation entry's `riding` rule overrides it for that entry. Changes count from the next map; clients use the host's decision, including when joining mid-map, and its `debug.riding_` values. Film playback and the editor never ride. Saved games of builds before this setting are not offered or loaded. No row in the Settings menu. A map can choose for itself, winning over the base setting, the gametype and the dedicated override until the next map: with `(global boolean vehicle_riding true)` (or `false`; its value at the map's start counts, a later `set` does not), or with `(vehicle_riding true)` or `(vehicle_riding false)` in a startup script, which counts only on the map's first tick and wins over the global. The old `game.vehicle_riding` name is not read. |
 | `network.block_mouse_aim_assist` | `false` | `HALO_NET_BLOCK_MOUSE_AIM_ASSIST` | Host: Player Options > Aim Assist, Allowed or Block M+KB. Block overrides optional mouse magnetism while mouse/keyboard aims, including on the host, without changing the saved preference. Controllers and touch retain their existing behavior; bullet autoaim is unchanged. |
-| `network.map_share` | `true` | `HALO_NET_MAP_SHARE` | When you host: automatically offer CE maps and MCC packages. MCC base resources stay local to each machine; players consent before an MCC download. SHARE MAPS in Server Setup > Map Sharing writes its choice here. Refer to "Map sharing". |
+| `network.map_share` | `true` | `HALO_NET_MAP_SHARE` | Automatically offer CE maps with their required resources, including those found in MCC. MCC packages still require consent and local base resources. SHARE MAPS in Server Setup > Map Sharing writes its choice here. Refer to "Map sharing". |
 | `network.map_share_upload` | `1024` | `HALO_NET_MAP_SHARE_UPLOAD` | When you host: the most kilobytes per second that the game sends of maps (`16` to `256000`, 250 MB/s). UPLOAD LIMIT in Server Setup > Map Sharing writes its choice here. |
 | `network.map_seed` | `true` | `HALO_NET_MAP_SEED` | When you play in the game of another machine: help send its map to players who join without it. HELP SEND MAPS in Settings > Network Setup > Map Sharing. |
 | `network.map_seed_upload` | `256` | `HALO_NET_MAP_SEED_UPLOAD` | When you play in the game of another machine: the most kilobytes per second that the game sends of maps to other players (`16` to `10240`, 10 MB/s). UPLOAD LIMIT in Settings > Network Setup > Map Sharing. |
@@ -792,6 +795,11 @@ With Mesa drivers, the game sends its GL calls through the GL thread of
 Mesa. To stop this, set the environment variable `mesa_glthread=false`.
 
 ## MCC maps
+
+To share one MCC library across desktop installations, set `mcc_maps` in
+each installation's `[paths]` section to the same folder. Downloading or
+removing a package there affects every installation using that folder.
+Steam Workshop discovery still uses `paths.steam`.
 
 Halo 1 MCC packages use a separate `mcc_maps` folder and MCC-owned readers,
 conversion, rendering and script adapters. On desktop, **Steam Discovery** finds
@@ -1573,7 +1581,12 @@ downloads the map from the players of the game, if the host shares its maps
 (SHARE MAPS in Server Setup > Map Sharing, `network.map_share`, on by
 default). This operates on a local network and
 on the internet. It also downloads the resource maps that the map needs
-(`bitmaps.map`, `sounds.map`, `loc.map`) if you do not have them. A line at
+(`bitmaps.map`, `sounds.map`, `loc.map`) if you do not have them and the
+host can share them. For Custom Edition games, hosts and players who
+help send maps can supply those three files from MCC's
+`halo1/maps/custom_edition` folder. MCC games still require each player
+to have matching base resources. Desktop builds keep hard-linked
+resource files local because their source is ambiguous. A line at
 the top of the screen shows the progress. In the lobby, the game starts when
 every player has the map. If the game already operates, you join it when
 the download is complete. If no player sends any of the map for a minute,
@@ -1607,8 +1620,8 @@ an earlier build renamed this way gets its name back, unless you have a map
 of that name. A download that stops leaves a `.part` file in `custom_maps`
 (only of the last map whose download stopped, and only if it holds part of
 the map); the next download of that map continues from it. The host shares
-maps in the folder of a Halo Custom Edition install (`paths.custom_edition`)
-too; downloads go to `custom_maps`.
+maps from the configured or detected Halo Custom Edition installation too.
+Downloads go to `custom_maps`.
 
 Over the internet, the players of a game connect only to the host. To send
 each other a map, a player answers the other players of the game (who have
@@ -2065,8 +2078,18 @@ their tag cache at 0x40440000 and converts what Custom Edition lays out
 differently, then the validator checks their tags and each of their BSPs as
 it checks this build's maps, before the game converts their models, BSP
 geometry and scripts. Put them with `bitmaps.map`, `sounds.map` and
-`loc.map` in `custom_maps`, beside `maps`, or set `paths.custom_edition` to
-a Custom Edition install. In LOAD LEVEL, choose CUSTOM EDITION for campaign
+`loc.map` in `custom_maps`, beside `maps`. Windows and Linux also look for
+an installed copy of Halo Custom Edition. To choose one yourself, set
+`paths.custom_edition` to the folder containing `maps`. If discovery finds
+no installation, OpenCE can read all three resources from a Steam copy of
+MCC in `halo1/maps/custom_edition`. Files in `custom_maps` still win.
+You can keep loose maps and folders together in `custom_maps`. For example,
+`custom_maps/Friday Night/icefields.map` appears in [Friday Night]. Place
+`icefields.bmp` and `icefields.txt` beside the map for its picture and
+description. OpenCE lists one level of folders. Shared resources and
+downloads stay at the top. Use Back to return from a folder.
+
+In LOAD LEVEL, choose CUSTOM EDITION for campaign
 missions. In SELECT MAP, choose CUSTOM EDITION and then CAMPAIGN for network
 co-op or MULTIPLAYER for multiplayer maps. The setting `game.custom_edition =
 false` refuses them. `map_validate` checks them too, with the resource maps

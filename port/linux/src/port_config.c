@@ -255,9 +255,9 @@ static const struct config_setting config_settings[] =
 		"Video Setup > User Interface > Main Menu sets it, and Y (Tab) on the Xbox's main menu\n"
 		"sets \"pc\"; the menus switch at the main menu." },
 	{ "display.menu_language", _config_string, "\"maps\"", "HALO_MENU_LANGUAGE", _environment_value, _platform_all,
-		"The PC menus' language: \"maps\" for the language of the Custom Edition\n"
-		"whose loc.map is in custom_maps (as that edition shows them; English\n"
-		"without one), \"english\" for English. The port's own lines are English." },
+		"The PC menus' language. \"maps\" uses loc.map from custom_maps, Custom\n"
+		"Edition or MCC (English without one). \"english\" uses English. The\n"
+		"port's own lines are English." },
 	{ "display.player_names", _config_string, "\"all\"", "HALO_PLAYER_NAMES", _environment_value, _platform_all,
 		"In multiplayer, whose names are drawn above their heads: \"all\",\n"
 		"\"allies\", \"enemies\" or \"none\". An enemy's shows only within the\n"
@@ -611,12 +611,17 @@ static const struct config_setting config_settings[] =
 		"rider up (the turning, which moves where shots go, stays on in a\n"
 		"network game for every player)." },
 	{ "game.custom_edition", _config_boolean, "true", "HALO_CUSTOM_EDITION", _environment_value, _platform_all,
-		"Load and run Halo Custom Edition maps (not those that need OpenSauce):\n"
-		"put them and Custom Edition's bitmaps.map, sounds.map and loc.map in\n"
-		"the custom_maps folder beside the maps folder; the map lists show them\n"
-		"as CUSTOM SINGLEPLAYER and CUSTOM MULTIPLAYER. Their tags are checked\n"
-		"as the game's own maps' are before they run; false refuses them\n"
-		"(docs/custom_edition_caches.md)." },
+		"Show Halo Custom Edition maps in the Custom Edition tab. Put maps\n"
+		"in custom_maps or one folder below it. Keep bitmaps.map, sounds.map\n"
+		"and loc.map in custom_maps. Maps requiring OpenSauce cannot run.\n"
+		"Set to false to refuse Custom Edition maps (docs/custom_edition_caches.md)." },
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	{ "game.custom_edition_discovery", _config_boolean, "true", "HALO_CUSTOM_EDITION_DISCOVERY",
+		_environment_value, _platform_desktop,
+		"With paths.custom_edition empty, find Halo Custom Edition or, if absent,\n"
+		"use MCC's bitmaps.map, sounds.map and loc.map for CE maps. Restart after\n"
+		"changing this. Off when upgrading an older file." },
+#endif
 	{ "bots.count", _config_integer, "0", "HALO_BOTS", _environment_value, _platform_all,
 		"Computer players (bots) in a local (split screen) Slayer game: 0 to 15\n"
 		"join its lobby with the players, as far as the game has room. Not in\n"
@@ -735,16 +740,21 @@ static const struct config_setting config_settings[] =
 	{ "paths.custom_edition", _config_string, "\"\"", "HALO_CUSTOM_EDITION_ROOT", _environment_value, _platform_desktop,
 		"A Halo Custom Edition install whose maps folder is looked in after the\n"
 		"custom_maps folder for Custom Edition maps and their bitmaps.map,\n"
-		"sounds.map and loc.map (game.custom_edition); empty for none." },
+		"sounds.map and loc.map (game.custom_edition). Set the folder containing\n"
+		"maps. Leave empty to use game.custom_edition_discovery on desktop." },
 	{ "paths.logs", _config_string, "\"\"", "HALO_LOG_ROOT", _environment_value, _platform_desktop,
 		"Where debug.txt, bans.txt, cheaters.txt and ops.txt go; empty for the data\n"
 		"folder. Lets the data folder be read-only (a dedicated server's maps\n"
 		"mounted so)." },
 	{ "paths.custom_maps", _config_string, "\"\"", "HALO_CUSTOM_MAPS_ROOT", _environment_value, _platform_desktop,
-		"The custom_maps folder (Custom Edition maps, and their bitmaps.map,\n"
-		"sounds.map and loc.map); empty for the one in the data folder." },
+		"Custom Edition maps, loose or one folder deep. Keep bitmaps.map,\n"
+		"sounds.map and loc.map at the top. Leave empty for custom_maps\n"
+		"in the data folder." },
+	{ "paths.mcc_maps", _config_string, "\"\"", "HALO_MCC_MAPS_ROOT", _environment_value, _platform_desktop,
+		"The folder for local MCC maps, packages, shared resources and downloads.\n"
+		"Leave empty for mcc_maps in the data folder. Steam stays separate." },
 	{ "paths.steam", _config_string, "\"\"", "HALO_STEAM_ROOT", _environment_value, _platform_desktop,
-		"A Steam folder (or Steam library) to check first for subscribed Halo CE\n"
+		"A Steam folder (or Steam library) to check first for MCC resources and\n"
 		"Workshop items. Empty uses automatic discovery: Windows registry, Linux\n"
 		"Steam/XDG hints, usual folders and their libraries. Windows paths use single\n"
 		"quotes: 'D:\\Steam'." },
@@ -865,12 +875,11 @@ static const struct config_setting config_settings[] =
 		"Hosting: the minutes a player kicked by a vote cannot join again (1 to\n"
 		"1440)." },
 	{ "network.map_share", _config_boolean, "true", "HALO_NET_MAP_SHARE", _environment_value, _platform_all,
-		"Hosting: share CE maps and MCC packages automatically. MCC base\n"
-		"resources are never sent; joiners need matching local copies.\n"
-		"For a player without the game's Custom Edition map, send\n"
-		"the map (from custom_maps), and the resource maps it needs that the\n"
-		"player lacks (bitmaps.map, sounds.map, loc.map). The game's other\n"
-		"players help (network.map_seed)." },
+		"Hosting: share CE maps and MCC packages automatically. For CE maps,\n"
+		"players can download required bitmaps.map, sounds.map and loc.map\n"
+		"from custom_maps, Custom Edition or MCC. Other players can help\n"
+		"(network.map_seed). For MCC maps, joiners must supply matching\n"
+		"base resources locally." },
 	{ "network.map_share_upload", _config_integer, "1024", "HALO_NET_MAP_SHARE_UPLOAD", _environment_value,
 		_platform_all,
 		"Hosting: the most kilobytes a second the host sends of maps (16 to\n"
@@ -1840,6 +1849,7 @@ static char *config_add_missing(const char *text, toml_datum_t table)
 	for (index = 0; index < NUMBER_OF_CONFIG_SETTINGS; index++)
 	{
 		const struct config_setting *setting = &config_settings[index];
+		struct config_setting upgrade;
 		const char *dot = strchr(setting->name, '.');
 		const char *current = result ? result : text;
 		struct config_text block = { NULL, 0, 0 };
@@ -1850,6 +1860,12 @@ static char *config_add_missing(const char *text, toml_datum_t table)
 
 		if (!(setting->platforms & CONFIG_PLATFORM) || !dot || toml_seek(table, setting->name).type != TOML_UNKNOWN)
 			continue;
+		if (!strcmp(setting->name, "game.custom_edition_discovery"))
+		{
+			upgrade = *setting;
+			upgrade.default_value = "false";
+			setting = &upgrade;
+		}
 		snprintf(header, sizeof(header), "[%.*s]", (int)(dot - setting->name), setting->name);
 		/* the end of the section's last line that is not blank */
 		for (line = current; *line; )
@@ -1902,7 +1918,7 @@ static char *config_add_missing(const char *text, toml_datum_t table)
 		{
 			free(result);
 			result = updated.buffer;
-			platform_log("settings: added %s (new in this version) at its default", setting->name);
+			platform_log("settings: added %s (new in this version)", setting->name);
 		}
 	}
 	return result;
@@ -2728,6 +2744,11 @@ static void config_load(void)
 		toml_result_t result;
 		int skipped = 0;
 
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+		/* An older file never opted into searching outside custom_maps.
+		Keep that choice even when config_add_missing cannot write it. */
+		config_values[config_setting_index("game.custom_edition_discovery")].boolean = 0;
+#endif
 		if (joined)
 		{
 			free(text);

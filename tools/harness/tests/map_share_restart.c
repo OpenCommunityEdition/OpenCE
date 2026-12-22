@@ -168,9 +168,11 @@ static void map_share_map_hash_remember(char const *path, byte const *hash)
 }
 
 /* (map_share.c's: a downloaded map named in custom_maps' list of them) */
-static void downloaded_maps_mark(char const *path)
+static boolean marker_failed;
+static boolean downloaded_maps_mark(char const *path)
 {
 	(void)path;
+	return !marker_failed;
 }
 
 static void custom_edition_maps_look_again(void)
@@ -418,6 +420,15 @@ int main(int argc, char **argv)
 		piece_frame(frame_refuse, connection, 100);
 		CHECK(!connection->request_count, "the refused piece is still asked for");
 		CHECK(fake_slack_intact(connection->remote_pieces[0]), "a bit was cleared beyond the bitmap");
+		return 0;
+	}
+	CASE("finish-unmarked")
+	{
+		finish_setup();
+		fake_playable = TRUE;
+		marker_failed = TRUE;
+		download_finish();
+		CHECK(fake_failed && !fake_exists("d:\\custom_maps\\hugeass_0e2b3ee4.map"), "published unmarked map");
 		return 0;
 	}
 	/* a download that can be played is left in custom_maps */

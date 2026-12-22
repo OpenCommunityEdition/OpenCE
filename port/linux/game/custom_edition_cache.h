@@ -14,6 +14,8 @@ cache_file_formats.c.
 #ifndef __CUSTOM_EDITION_CACHE_H
 #define __CUSTOM_EDITION_CACHE_H
 
+#include "../src/custom_edition_folders.h"
+
 /* ---------- macros */
 
 /* DamnationCE's 64-bit builds keep Xbox addresses apart from pointers; in
@@ -29,17 +31,9 @@ this build's they are the same */
 /* Custom Edition maps and their resource maps (bitmaps.map, sounds.map,
 loc.map) are kept apart from the game's own maps: in the data root's
 custom_maps folder, then a Halo Custom Edition install's maps folder (the
-platform's h:\ drive, when paths.custom_edition names one). */
+platform's h:\ drive, when an installation is configured or found). */
 #define CUSTOM_EDITION_MAP_DIRECTORY "d:\\custom_maps\\"
 #define CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "h:\\maps\\"
-
-/* A Custom Edition map's level name is this and its file's name
-(custom_maps\a30 for custom_maps\a30.map), which the game's own levels'
-never are: a map named as one of them (a30, bloodgulch) stays apart from it,
-in the menus, the loader and network games. The game engine keeps 63
-characters of a level name (game_engine.c, struct game_engine_stage). */
-#define CUSTOM_EDITION_LEVEL_NAME_PREFIX "custom_maps\\"
-#define CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH 63
 
 /* ---------- structures */
 
@@ -54,6 +48,9 @@ struct structure_bsp;
 boolean custom_edition_load_failed(char const *name, boolean network);
 
 /* ---------- prototypes/CUSTOM_EDITION_CACHE.C */
+
+/* The local map listing, valid until custom_edition_map_paths_forget. */
+const struct custom_edition_folders *custom_edition_map_folders(void);
 
 /* Whether a tag of the Custom Edition map loaded is one of Halo PC's own, as
 it shipped: read from bitmaps.map, sounds.map or loc.map. FALSE when no
@@ -119,9 +116,8 @@ boolean custom_edition_map_find_version(
 	char const *level_name,
 	unsigned long version,
 	char *path);
-/* The resource map of `type` (enum resource_map_type: bitmaps.map,
-sounds.map, loc.map) in the first maps folder that has it, into `path` (256
-characters); FALSE if none has it. */
+/* On success, an Xbox path (256 characters) or an empty string for an
+installed MCC resource, which can only be opened by its resource type. */
 boolean custom_edition_resource_map_file_path(
 	short type,
 	char *path);
@@ -161,8 +157,7 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 	char const *map_name,
 	void *header);
 
-/* whether a Halo Custom Edition install's maps folder is to be looked in
-(paths.custom_edition) */
+/* whether a Halo Custom Edition install's maps folder is to be looked in */
 boolean custom_edition_install_present(
 	void);
 

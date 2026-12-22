@@ -49,6 +49,13 @@ def test_partial_file_race_does_not_truncate_or_delete(stage_tool, tmp_path):
     assert not (tmp_path / "mcc_maps/snapshot").exists()
 
 
+def test_live_stage_is_exclusive_and_interrupted_stage_can_be_reclaimed(stage_tool, tmp_path):
+    run(stage_tool, "interrupted", tmp_path)
+    assert (tmp_path / "mcc_staging/snapshot/m0.map").read_bytes() == b"x"
+    assert run(stage_tool, "concurrent", tmp_path) == "install 0"
+    assert (tmp_path / "mcc_maps/snapshot/m0.map").read_bytes() == b"x"
+
+
 def test_atomic_nested_install(stage_tool, tmp_path):
     assert run(stage_tool, "install", tmp_path) == "install 0"
     package = tmp_path / "mcc_maps/snapshot"
@@ -218,6 +225,22 @@ def test_current_directory_prefix_keeps_managed_path_checks(stage_tool, tmp_path
     assert run(stage_tool, "safe", "./mcc_maps/package", cwd=tmp_path) == "1"
     for path in ("./mcc_maps/link", "./mcc_maps/./package", "./mcc_maps/../mcc_maps/package"):
         assert run(stage_tool, "safe", path, cwd=tmp_path) == "0"
+
+
+@pytest.mark.parametrize("parent", [".mcc_staging/dl_0123456789abcdef0123", "dl_0123456789abcdef0123", "My Package"])
+def test_nested_folder_names_do_not_move_the_download_boundary(stage_tool, tmp_path, parent):
+    library = tmp_path / "Shared Library"
+    snapshot = library / parent
+    snapshot.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    (outside / "mcc_maps").mkdir(parents=True)
+    link = snapshot / "assets"
+    make_link(link, outside)
+    try:
+        assert run(stage_tool, "safe", link / "mcc_maps/preview.png", library) == "0"
+        assert run(stage_tool, "safe", snapshot / "mcc_maps/preview.png", library) == "1"
+    finally:
+        remove_link(link)
 
 
 def test_link_below_the_managed_folders_is_refused(stage_tool, tmp_path):
