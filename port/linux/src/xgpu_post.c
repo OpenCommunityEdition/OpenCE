@@ -615,7 +615,7 @@ static const char *const bloom_sources[] =
 	bright patch. Isolated highlights already at full contrast stay there. */
 	"#ifdef SURFACE_BLOOM\n"
 	"        float light = texelFetch(surface_texture, pixel, 0).r;\n"
-	"        contrast += (1.0 - contrast) * 0.60 * light;\n"
+	"        contrast += (1.0 - contrast) * 1.20 * light;\n"
 	"#endif\n"
 	"        sum += c * highlight * contrast;\n"
 	"    }\n"
