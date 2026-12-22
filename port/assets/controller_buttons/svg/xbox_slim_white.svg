@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32">
+  <title>OG Xbox Slim White button</title>
+  <defs>
+    <linearGradient id="ogXboxWhiteRim" gradientUnits="userSpaceOnUse" x1="5" y1="5" x2="27" y2="27">
+      <stop offset="0" stop-color="#020204"/>
+      <stop offset="0.25" stop-color="#151415"/>
+      <stop offset="0.5" stop-color="#504d50"/>
+      <stop offset="0.75" stop-color="#77747a"/>
+      <stop offset="1" stop-color="#a19ea5"/>
+    </linearGradient>
+    <radialGradient id="ogXboxWhiteFace" gradientUnits="userSpaceOnUse" cx="9.3" cy="7.6" r="22.65">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.631" stop-color="#ffffff"/>
+      <stop offset="0.7" stop-color="#f3f3f5"/>
+      <stop offset="0.79" stop-color="#d5d4d7"/>
+      <stop offset="0.87" stop-color="#b1b0b4"/>
+      <stop offset="0.945" stop-color="#868287"/>
+      <stop offset="1" stop-color="#555156"/>
+    </radialGradient>
+    <radialGradient id="ogXboxWhiteEdge" gradientUnits="userSpaceOnUse" cx="16" cy="16" r="16">
+      <stop offset="0" stop-color="#121011" stop-opacity="0"/>
+      <stop offset="0.725" stop-color="#121011" stop-opacity="0"/>
+      <stop offset="0.78" stop-color="#151314" stop-opacity="0.05"/>
+      <stop offset="0.813" stop-color="#151314" stop-opacity="0.19"/>
+      <stop offset="0.831" stop-color="#161415" stop-opacity="0.44"/>
+      <stop offset="0.896" stop-color="#161415" stop-opacity="0.035"/>
+      <stop offset="1" stop-color="#181617" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="16" cy="16" r="16" fill="url(#ogXboxWhiteRim)"/>
+  <circle cx="16" cy="16" r="13.27" fill="url(#ogXboxWhiteFace)"/>
+  <circle cx="16" cy="16" r="15.2" fill="url(#ogXboxWhiteEdge)"/>
+</svg>

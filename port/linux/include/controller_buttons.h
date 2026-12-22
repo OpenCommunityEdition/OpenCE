@@ -9,6 +9,14 @@ enum controller_family
     CONTROLLER_SWITCH
 };
 
+enum controller_button_style
+{
+    CONTROLLER_XBOX_FLAT = 3,
+    CONTROLLER_XBOX_360 = 11,
+    CONTROLLER_XBOX_ONE,
+    CONTROLLER_BUTTON_STYLE_COUNT
+};
+
 struct controller_device
 {
     int family;

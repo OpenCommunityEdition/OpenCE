@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32">
+  <title>MCC Y button</title>
+  <defs>
+    <radialGradient id="mccY-shell" gradientUnits="userSpaceOnUse" cx="1" cy="25" r="31">
+      <stop offset="0" stop-color="#000000"/>
+      <stop offset="0.27" stop-color="#000000"/>
+      <stop offset="0.52" stop-color="#090909"/>
+      <stop offset="0.71" stop-color="#222222"/>
+      <stop offset="0.92" stop-color="#383838"/>
+      <stop offset="1" stop-color="#232323"/>
+    </radialGradient>
+    <radialGradient id="mccY-right" gradientUnits="userSpaceOnUse" cx="32" cy="16" r="9">
+      <stop offset="0" stop-color="#999999" stop-opacity="0.74"/>
+      <stop offset="0.42" stop-color="#838383" stop-opacity="0.6"/>
+      <stop offset="1" stop-color="#585858" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="mccY-upper" gradientUnits="userSpaceOnUse" cx="3" cy="2" r="16">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.39"/>
+      <stop offset="0.48" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mccY-ink" gradientUnits="userSpaceOnUse" x1="7" y1="18" x2="26" y2="14">
+      <stop offset="0" stop-color="#ffef00"/>
+      <stop offset="0.48" stop-color="#ffd600"/>
+      <stop offset="0.8" stop-color="#ffd600"/>
+      <stop offset="1" stop-color="#ffe447"/>
+    </linearGradient>
+  </defs>
+  <circle cx="16" cy="16" r="16" fill="url(#mccY-shell)"/>
+  <circle cx="16" cy="16" r="16" fill="url(#mccY-right)"/>
+  <path d="M0 16A16 16 0 0 1 16 0Q13.1 9.3 0 16Z" fill="url(#mccY-upper)"/>
+  <path d="M21 1.98A14.9 14.9 0 0 1 21 30.02Q28.25 16.5 21 1.98Z" fill="#ffffff" opacity=".067"/>
+  <g fill-rule="evenodd">
+    <path d="M5.91 6.16H11.35L16.15 16.89 20.87 6.16H26.14L18.43 21.01V28.1H13.72V21.09Z" fill="url(#mccY-ink)"/>
+  </g>
+</svg>
