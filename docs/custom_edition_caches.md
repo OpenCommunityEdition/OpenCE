@@ -31,6 +31,20 @@ under Program Files. Linux checks `drive_c` in `$WINEPREFIX` and then
 `$HOME/.wine`, under both `Program Files (x86)` and `Program Files`.
 Discovery requires `haloce.exe` and a `maps` directory.
 
+If OpenCE finds no Custom Edition installation, it checks Steam libraries
+for MCC's `halo1/maps/custom_edition` folder. It uses the first folder
+containing all three resource files, so it never assembles a set from
+different MCC installations. Each file in `custom_maps` still takes
+precedence. OpenCE reads only `bitmaps.map`, `sounds.map` and `loc.map`
+from MCC, including `loc.map` for menu text. It never lists levels from
+that folder. When playing a Custom Edition map, hosts and seeding
+players can share the files that map needs from this set. Downloads go
+to `custom_maps`. MCC package sharing still excludes base resources.
+
+Set `paths.steam` to check a particular Steam folder or library first.
+This lookup follows `game.custom_edition_discovery` even when Workshop
+maps are disabled. Restart OpenCE after installing the resources.
+
 To choose a specific installation, set `custom_edition` in the existing
 `[paths]` section to the directory containing `maps`, for example
 `custom_edition = 'D:\Games\Halo Custom Edition'`. This works with a

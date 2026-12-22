@@ -15,6 +15,8 @@ The json files are the item makers' text: too large, deep or odd ones refuse the
 #ifndef __HALO_LINUX_STEAM_WORKSHOP_H
 #define __HALO_LINUX_STEAM_WORKSHOP_H
 
+#include <stdio.h>
+
 enum
 {
 	/* the item folders' names are decimal ids of at most this many digits */
@@ -95,6 +97,9 @@ int steam_workshop_package_folder(const char *item_id, char *folder, unsigned lo
 /* Resolve an MCC-relative package/shared resource in place; zero keeps the existing path.
  * Explicit data-root packages/files and beside-level resources retain precedence. */
 int steam_workshop_resource_path(const char *request, const char *data_root, char *path, unsigned long size);
+/* Test for one of MCC's three Custom Edition resources or open it for
+reading. Neither the loader nor the sender can supply a host path. */
+int steam_workshop_custom_edition_resource(const char *name, FILE **stream);
 /* the item's title; 1 if some scanned map belongs to the id (the title may still be "") */
 int steam_workshop_item_title(const char *item_id, char *title, unsigned long size);
 

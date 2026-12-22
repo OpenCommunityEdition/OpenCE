@@ -36,6 +36,7 @@ where its offset falls in their combined offset space.
 #include "modern_shadows.h"
 #include "tag_schema.h"
 #include "map_share.h"
+#include "../src/steam_workshop.h"
 
 #include <stdlib.h>
 #include <xtl.h>
@@ -151,13 +152,13 @@ static int custom_edition_loading_read(
 	return custom_edition_file_read(context, offset, size, buffer);
 }
 
-static boolean custom_edition_file_open(
+static boolean custom_edition_file_from_stream(
 	struct custom_edition_file *file,
-	char const *path)
+	FILE *stream)
 {
 	long size;
 
-	file->stream = fopen(path, "rb");
+	file->stream = stream;
 	if (!file->stream)
 	{
 		return FALSE;
@@ -173,6 +174,13 @@ static boolean custom_edition_file_open(
 	file->source.size = (uint32_t)size;
 
 	return TRUE;
+}
+
+static boolean custom_edition_file_open(
+	struct custom_edition_file *file,
+	char const *path)
+{
+	return custom_edition_file_from_stream(file, fopen(path, "rb"));
 }
 
 static void custom_edition_file_close(
@@ -378,25 +386,27 @@ static boolean custom_edition_map_path(
 	return custom_edition_map_named(map_name, path);
 }
 
-/* A cache's resource map of `type`, bitmaps.map and so on, in the first maps
-folder that has it; the game's when none does, for the message. */
-static boolean custom_edition_resource_map_path(
-	enum resource_map_type type,
-	char *path)
+/* A joiner, the loader and map sharing all use the same resource order. */
+static boolean custom_edition_resource_map_open(
+	short type,
+	struct custom_edition_file *file,
+	char *description)
 {
-	char const *name = resource_map_type_describe(type);
-	short folder;
+	char const *name = resource_map_type_describe((enum resource_map_type)type);
+	FILE *stream = NULL;
 
-	for (folder = 0; folder < NUMBER_OF_MAPS_FOLDERS; folder++)
+	if (!custom_edition_resource_map_file_path(type, description))
 	{
-		if (maps_folder_has(maps_folder(folder), name, MAP_FILE_EXTENSION, path))
-		{
-			return TRUE;
-		}
+		sprintf(description, "%s%s", name, MAP_FILE_EXTENSION);
+		return FALSE;
 	}
-	sprintf(path, "%s%s%s", maps_folder(0), name, MAP_FILE_EXTENSION);
-
-	return TRUE;
+	if (description[0])
+		return custom_edition_file_open(file, description);
+	sprintf(description, "MCC halo1/maps/custom_edition/%s.map", name);
+	if (!steam_workshop_custom_edition_resource(name, &stream))
+		return FALSE;
+	error(_error_silent, "custom edition: using '%s'", description);
+	return custom_edition_file_from_stream(file, stream);
 }
 
 /* the locale resource map custom_edition_locale_open opened */
@@ -419,17 +429,9 @@ boolean custom_edition_locale_open(
 	void)
 {
 	char path[MAP_PATH_SIZE];
-	short folder;
 
 	custom_edition_locale_close();
-	for (folder = 0; folder < NUMBER_OF_MAPS_FOLDERS; folder++)
-	{
-		if (maps_folder_has(maps_folder(folder), resource_map_type_describe(_resource_map_locale), MAP_FILE_EXTENSION, path))
-		{
-			break;
-		}
-	}
-	if (folder == NUMBER_OF_MAPS_FOLDERS || !custom_edition_file_open(&custom_edition_locale.file, path))
+	if (!custom_edition_resource_map_open(_resource_map_locale, &custom_edition_locale.file, path))
 	{
 		return FALSE;
 	}
@@ -1092,7 +1094,11 @@ boolean custom_edition_resource_map_file_path(
 			return TRUE;
 		}
 	}
-	return FALSE;
+	/* (there is no Xbox path to an installed MCC resource. Open it by
+	type so the installation never becomes a map or download folder) */
+	path[0] = 0;
+	return !custom_edition_install_present() &&
+		steam_workshop_custom_edition_resource(resource_map_type_describe((enum resource_map_type)type), NULL);
 }
 
 unsigned long custom_edition_map_resource_maps_needed(
@@ -1151,7 +1157,6 @@ boolean custom_edition_cache_present(
 	struct cache_file_identity identity;
 	enum cache_file_status status = _cache_file_status_read_failed;
 	uint32_t needed = 0;
-	short folder;
 	short type;
 
 	/* (another version's tags are not the host's: the objects the host sends
@@ -1202,16 +1207,8 @@ boolean custom_edition_cache_present(
 	for (type = _resource_map_bitmaps; type < NUMBER_OF_RESOURCE_MAP_TYPES; type++)
 	{
 		char const *resource_name = resource_map_type_describe((enum resource_map_type)type);
-		char resource_path[MAP_PATH_SIZE];
 
-		if (!(needed & (1u << type)))
-			continue;
-		for (folder = 0; folder < NUMBER_OF_MAPS_FOLDERS; folder++)
-		{
-			if (maps_folder_has(maps_folder(folder), resource_name, MAP_FILE_EXTENSION, resource_path))
-				break;
-		}
-		if (folder == NUMBER_OF_MAPS_FOLDERS)
+		if ((needed & (1u << type)) && !custom_edition_resource_map_file_path(type, path))
 		{
 			error(_error_silent, "custom edition: the map '%s' needs %s.map, which no maps folder has", level_name,
 				resource_name);
@@ -1311,8 +1308,7 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 	{
 		char resource_path[MAP_PATH_SIZE];
 
-		if (!custom_edition_resource_map_path((enum resource_map_type)type, resource_path) ||
-			!custom_edition_file_open(&globals->resource_files[type], resource_path))
+		if (!custom_edition_resource_map_open(type, &globals->resource_files[type], resource_path))
 		{
 			error(_error_silent, "custom edition: no resource map '%s'", resource_path);
 			continue;

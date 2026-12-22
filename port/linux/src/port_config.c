@@ -255,9 +255,9 @@ static const struct config_setting config_settings[] =
 		"Video Setup > User Interface > Main Menu sets it, and Y (Tab) on the Xbox's main menu\n"
 		"sets \"pc\"; the menus switch at the main menu." },
 	{ "display.menu_language", _config_string, "\"maps\"", "HALO_MENU_LANGUAGE", _environment_value, _platform_all,
-		"The PC menus' language. \"maps\" uses loc.map from custom_maps or the\n"
-		"selected Custom Edition installation (English without one). \"english\"\n"
-		"uses English. The port's own lines are English." },
+		"The PC menus' language. \"maps\" uses loc.map from custom_maps, Custom\n"
+		"Edition or MCC (English without one). \"english\" uses English. The\n"
+		"port's own lines are English." },
 	{ "display.player_names", _config_string, "\"all\"", "HALO_PLAYER_NAMES", _environment_value, _platform_all,
 		"In multiplayer, whose names are drawn above their heads: \"all\",\n"
 		"\"allies\", \"enemies\" or \"none\". An enemy's shows only within the\n"
@@ -620,8 +620,9 @@ static const struct config_setting config_settings[] =
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 	{ "game.custom_edition_discovery", _config_boolean, "true", "HALO_CUSTOM_EDITION_DISCOVERY",
 		_environment_value, _platform_desktop,
-		"Look for an installed copy of Halo Custom Edition when paths.custom_edition\n"
-		"is empty. Restart after changing this. Off when upgrading an older file." },
+		"With paths.custom_edition empty, find Halo Custom Edition or, if absent,\n"
+		"use MCC's bitmaps.map, sounds.map and loc.map for CE maps. Restart after\n"
+		"changing this. Off when upgrading an older file." },
 #endif
 	{ "bots.count", _config_integer, "0", "HALO_BOTS", _environment_value, _platform_all,
 		"Computer players (bots) in a local (split screen) Slayer game: 0 to 15\n"
@@ -751,7 +752,7 @@ static const struct config_setting config_settings[] =
 		"The custom_maps folder (Custom Edition maps, and their bitmaps.map,\n"
 		"sounds.map and loc.map); empty for the one in the data folder." },
 	{ "paths.steam", _config_string, "\"\"", "HALO_STEAM_ROOT", _environment_value, _platform_desktop,
-		"A Steam folder (or Steam library) to check first for subscribed Halo CE\n"
+		"A Steam folder (or Steam library) to check first for MCC resources and\n"
 		"Workshop items. Empty uses automatic discovery: Windows registry, Linux\n"
 		"Steam/XDG hints, usual folders and their libraries. Windows paths use single\n"
 		"quotes: 'D:\\Steam'." },
@@ -872,11 +873,11 @@ static const struct config_setting config_settings[] =
 		"Hosting: the minutes a player kicked by a vote cannot join again (1 to\n"
 		"1440)." },
 	{ "network.map_share", _config_boolean, "true", "HALO_NET_MAP_SHARE", _environment_value, _platform_all,
-		"Hosting: share CE maps and MCC packages automatically. MCC base\n"
-		"resources are never sent; joiners need matching local copies.\n"
-		"Players can download the game's Custom Edition map and any required\n"
-		"resource maps they lack (bitmaps.map, sounds.map, loc.map). Other\n"
-		"players help (network.map_seed)." },
+		"Hosting: share CE maps and MCC packages automatically. For CE maps,\n"
+		"players can download required bitmaps.map, sounds.map and loc.map\n"
+		"from custom_maps, Custom Edition or MCC. Other players can help\n"
+		"(network.map_seed). For MCC maps, joiners must supply matching\n"
+		"base resources locally." },
 	{ "network.map_share_upload", _config_integer, "1024", "HALO_NET_MAP_SHARE_UPLOAD", _environment_value,
 		_platform_all,
 		"Hosting: the most kilobytes a second the host sends of maps (16 to\n"

@@ -926,6 +926,13 @@ its name alone beside it, has its name given back as the map lists find it.
   client told to start before its download is done (by a host of an earlier
   build) puts the start off until the map is there, rather than loading a
   map it does not have yet (the damaged disc error, which stops the game).
+- **Custom Edition resources.** A joiner with MCC's Custom Edition resources
+  omits them from the request. For a Custom Edition level, hosts and
+  seeding peers can supply the required `bitmaps.map`, `sounds.map` and
+  `loc.map` from MCC's `halo1/maps/custom_edition` folder. The catalog
+  identifies these files by kind. The desktop builds check the open file
+  before hashing and sending it. MCC package offers still exclude base
+  resources and copies of them.
 - **The offer.** A host that shares maps (`network.map_share`) hashes the
   map, and the resource maps the map needs (its tag index says which: a tag
   whose entry's word at 0x18 is set is held whole by bitmaps.map for a

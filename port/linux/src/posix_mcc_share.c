@@ -1,5 +1,6 @@
-/* MCC download staging only. Remote paths are validated before reaching this
- * boundary; existing links and special files are refused again on the host.
+/* MCC download staging and protection of installed resources during sharing.
+ * Remote paths are validated before reaching this boundary. Staging
+ * refuses existing links and special files again on the host.
  * Exclusive ownership protects against remote senders, not a local process
  * with the same user's authority concurrently replacing the data directory. */
 #ifndef _GNU_SOURCE
@@ -7,6 +8,7 @@
 #endif
 #include "posix.h"
 #include <errno.h>
+#include <stdio.h>
 #include <string.h>
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -23,6 +25,63 @@
 #ifdef __linux__
 #include <sys/syscall.h>
 #endif
+#endif
+
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+/* Check the open file, since a custom_maps override, junction or symbolic
+link can give an installed MCC resource a second name. A hard-linked
+resource has no unique parent directory to establish that it is shareable. */
+int posix_custom_edition_shareable(int descriptor, const char *resource, int installed)
+{
+	char path[2048];
+	char *cursor;
+#ifdef _WIN32
+	HANDLE handle = (HANDLE)_get_osfhandle(descriptor);
+	BY_HANDLE_FILE_INFORMATION info;
+	DWORD length;
+
+	if (handle == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(handle, &info) ||
+		(resource && info.nNumberOfLinks != 1))
+		return 0;
+	length = GetFinalPathNameByHandleA(handle, path, sizeof(path), FILE_NAME_NORMALIZED);
+	if (!length || length >= sizeof(path))
+		return 0;
+#else
+	char link[64];
+	struct stat info;
+	ssize_t length;
+
+	if (fstat(descriptor, &info) || !S_ISREG(info.st_mode) || (resource && info.st_nlink != 1))
+		return 0;
+	snprintf(link, sizeof(link), "/proc/self/fd/%d", descriptor);
+	length = readlink(link, path, sizeof(path));
+	if (length <= 0 || (size_t)length >= sizeof(path))
+		return 0;
+	path[length] = 0;
+#endif
+	for (cursor = path; *cursor; cursor++)
+	{
+		if (*cursor == '\\')
+			*cursor = '/';
+		else if (*cursor >= 'A' && *cursor <= 'Z')
+			*cursor += 'a' - 'A';
+	}
+	if (strstr(path, "/mcc_maps/_shared/"))
+		return 0;
+	cursor = strstr(path, "/halo1/maps/custom_edition/");
+	if (installed || cursor)
+	{
+		if (!cursor || !resource)
+			return 0;
+		cursor += sizeof("/halo1/maps/custom_edition/") - 1;
+		return (!strcmp(resource, "bitmaps") && !strcmp(cursor, "bitmaps.map")) ||
+			(!strcmp(resource, "sounds") && !strcmp(cursor, "sounds.map")) ||
+			(!strcmp(resource, "loc") && !strcmp(cursor, "loc.map"));
+	}
+	cursor = strrchr(path, '/');
+	return cursor && (!strstr(path, "/halo1/maps/") ||
+		(strcmp(cursor, "/bitmaps.map") && strcmp(cursor, "/sounds.map")));
+}
 #endif
 
 /* The folders the MCC code manages or reads packages from: links and special

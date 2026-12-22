@@ -33,13 +33,18 @@ def local_tool(tmp_path_factory):
 typedef int BOOL;
 #define TRUE 1
 #define FALSE 0
-static const char *data_root;
+static const char *data_root, *steam = "", *disabled = "";
 static const char *platform_data_root(void) {return data_root;}
 static const char *platform_save_root(void) {return data_root;}
 static const char *platform_custom_edition_root(void) {return "";}
 static void make_directories(const char *p) {(void)p;}
-int config_boolean(const char *p) {(void)p;return 0;}
-const char *config_string(const char *p) {(void)p;return "";}
+int config_boolean(const char *p) {
+    return strcmp(p,disabled) && (!strcmp(p,"game.custom_edition") || !strcmp(p,"game.custom_edition_discovery"));
+}
+const char *config_string(const char *p) {
+    if(!strcmp(p,"paths.steam"))return steam;
+    return !strcmp(p,disabled) ? "manual" : "";
+}
 #ifdef _WIN32
 int steam_workshop_windows_roots(char paths[][STEAM_WORKSHOP_PATH_SIZE],int n) {(void)paths;(void)n;return 0;}
 #endif
@@ -52,6 +57,29 @@ int main(int argc,char **argv) {
     char path[1024],reason[128];struct mcc_preview_image image;
     static struct mcc_menu_metadata metadata;static struct mcc_manifest campaign;
     const struct steam_workshop_map_text *map;
+    if(argc==5 && !strcmp(argv[1],"share")) {
+        FILE *file=fopen(argv[2],"rb");
+        const char *resource=argv[3][0] ? argv[3] : NULL;
+        if(!file)return 6;
+#ifdef _WIN32
+        printf("%d",posix_custom_edition_shareable(_fileno(file),resource,atoi(argv[4])));
+#else
+        printf("%d",posix_custom_edition_shareable(fileno(file),resource,atoi(argv[4])));
+#endif
+        fclose(file);
+        return 0;
+    }
+    if(argc==5 && !strcmp(argv[1],"ce")) {
+        FILE *file=NULL;
+        steam=argv[2];
+        disabled=argv[4];
+        if(steam_workshop_custom_edition_resource(argv[3],NULL)) {
+            if(!steam_workshop_custom_edition_resource(argv[3],&file))return 5;
+            putchar(fgetc(file));
+            fclose(file);
+        }
+        return 0;
+    }
     if(argc>=5 && !strcmp(argv[1],"png")) {
         FILE *f=fopen(argv[2],"rb"); unsigned char *buf,*rgba; long len;
         unsigned long w=99,h=88,mf=strtoul(argv[3],NULL,10),md=strtoul(argv[4],NULL,10);
@@ -106,6 +134,68 @@ int main(int argc,char **argv) {
                              *map(str, sources), "-o", str(exe)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     return exe
+
+
+def test_only_matching_ce_resources_can_be_shared_from_mcc(local_tool, tmp_path):
+    def shareable(path, kind, fallback=False):
+        return subprocess.check_output([local_tool, "share", path, kind, str(int(fallback))]) == b"1"
+
+    installed = tmp_path / "Halo1/Maps/Custom_Edition/Loc.MAP"
+    installed.parent.mkdir(parents=True)
+    installed.write_bytes(b"MCC")
+    for name in ("bitmaps", "sounds", "loc", "arena"):
+        path = installed.with_name(name.capitalize() + ".MAP")
+        path.write_bytes(b"MCC")
+        assert shareable(path, name, True) == (name != "arena")
+        assert not shareable(path, "")
+    assert shareable(installed, "loc")
+    assert not shareable(installed, "sounds", True)
+    for folder in ("Halo1/Maps", "mcc_maps/_shared/multiplayer"):
+        base = tmp_path / folder / "bitmaps.map"
+        base.parent.mkdir(parents=True, exist_ok=True)
+        base.write_bytes(b"base")
+        assert not shareable(base, "bitmaps", True)
+        assert not shareable(base, "bitmaps")
+    loose = tmp_path / "custom_maps/loc.map"
+    loose.parent.mkdir()
+    loose.write_bytes(b"CE")
+    assert shareable(loose, "loc")
+    assert not shareable(loose, "loc", True)
+    if sys.platform != "win32":
+        link = loose.with_name("bitmaps.map")
+        link.symlink_to(installed)
+        assert not shareable(link, "bitmaps")
+    linked = loose.with_name("sounds.map")
+    linked.hardlink_to(installed)
+    assert not shareable(linked, "sounds")
+
+
+def test_custom_edition_resources(local_tool, tmp_path):
+    second = tmp_path / "library"
+    relative = Path("steamapps/common/Halo The Master Chief Collection/Halo1/Maps/Custom_Edition")
+    first = tmp_path / relative
+    other = second / relative
+    first.mkdir(parents=True)
+    other.mkdir(parents=True)
+    (tmp_path / "steamapps/libraryfolders.vdf").write_text(f'"path" "{second.as_posix()}"')
+    (first / "loc.map").write_bytes(b"A")
+    (first / "sounds.map").write_bytes(b"A")
+    (first / "bitmaps.map").mkdir()
+    for name in ("Loc", "Bitmaps", "Sounds", "arena"):
+        (other / f"{name}.MAP").write_bytes(b"B")
+
+    def read(name, disabled=""):
+        return subprocess.check_output([local_tool, "ce", tmp_path, name, disabled])
+
+    for name in ("loc", "bitmaps", "sounds"):
+        assert read(name) == b"B"
+    for disabled in ("game.custom_edition", "game.custom_edition_discovery", "paths.custom_edition"):
+        assert read("loc", disabled) == b""
+    for name in ("arena", "../bitmaps", "loc.map", "sounds/sub", ""):
+        assert read(name) == b""
+    (first / "bitmaps.map").rmdir()
+    (first / "bitmaps.map").write_bytes(b"A")
+    assert read("loc") == b"A"
 
 
 @pytest.mark.parametrize("nested", [False, True])

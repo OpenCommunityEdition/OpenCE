@@ -17,6 +17,8 @@ The subscribed Steam Workshop items' Halo CE maps, found in place (steam_worksho
 #define STEAM_APP "976730"
 #define CONTENT_FOLDER "steamapps/workshop/content/" STEAM_APP
 #define MAXIMUM_STEAM_ROOTS 10
+#define MCC_MAPS "steamapps/common/Halo The Master Chief Collection/halo1/maps"
+#define MCC_CUSTOM_EDITION MCC_MAPS "/custom_edition"
 
 static struct
 {
@@ -522,6 +524,62 @@ static int libraries(char (*paths)[STEAM_WORKSHOP_PATH_SIZE], int maximum)
 	return count;
 }
 
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+/* Keep the three files together even if several Steam libraries have MCC
+installed in different languages. No Workshop item supplies these files. */
+static void custom_edition_resources(char *folder)
+{
+	char (*paths)[STEAM_WORKSHOP_PATH_SIZE];
+	char candidate[STEAM_WORKSHOP_PATH_SIZE], path[STEAM_WORKSHOP_PATH_SIZE];
+	int count, library;
+
+	paths = malloc(sizeof(*paths) * 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES);
+	if (!paths)
+		return;
+	count = libraries(paths, 2 * STEAM_WORKSHOP_MAXIMUM_LIBRARIES);
+	for (library = 0; library < count; library++)
+	{
+		if (resolve(paths[library], MCC_CUSTOM_EDITION, candidate, sizeof(candidate)) &&
+			resolve(candidate, "bitmaps.map", path, sizeof(path)) && is_file(path) &&
+			resolve(candidate, "sounds.map", path, sizeof(path)) && is_file(path) &&
+			resolve(candidate, "loc.map", path, sizeof(path)) && is_file(path))
+		{
+			strcpy(folder, candidate);
+			break;
+		}
+	}
+	free(paths);
+}
+#endif
+
+int steam_workshop_custom_edition_resource(const char *name, FILE **stream)
+{
+#if defined(HALO_ANDROID) || defined(HALO_WEB)
+	return 0;
+#else
+	static char folder[STEAM_WORKSHOP_PATH_SIZE];
+	static int searched;
+	char file[16], path[STEAM_WORKSHOP_PATH_SIZE];
+
+	if ((strcmp(name, "bitmaps") && strcmp(name, "sounds") && strcmp(name, "loc")) ||
+		!config_boolean("game.custom_edition") || !config_boolean("game.custom_edition_discovery") ||
+		config_string("paths.custom_edition")[0])
+		return 0;
+	if (!searched)
+	{
+		custom_edition_resources(folder);
+		searched = 1;
+	}
+	snprintf(file, sizeof(file), "%s.map", name);
+	if (!folder[0] || !resolve(folder, file, path, sizeof(path)) || !is_file(path))
+		return 0;
+	if (!stream)
+		return 1;
+	*stream = fopen(path, "rb");
+	return *stream != NULL;
+#endif
+}
+
 int steam_workshop_scan(void)
 {
 	char (*paths)[STEAM_WORKSHOP_PATH_SIZE];
@@ -625,9 +683,9 @@ int steam_workshop_resource_path(const char *request, const char *data_root, cha
 		return resolve(package, local, path, size);
 	}
 	if (!strcmp(relative, "_shared/singleplayer"))
-		installed = "steamapps/common/Halo The Master Chief Collection/halo1/maps";
+		installed = MCC_MAPS;
 	else if (!strcmp(relative, "_shared/multiplayer"))
-		installed = "steamapps/common/Halo The Master Chief Collection/halo1/maps/custom_edition";
+		installed = MCC_CUSTOM_EDITION;
 	else
 		return 0;
 	snprintf(local, sizeof(local), "mcc_maps/%s/%s", relative, resource);

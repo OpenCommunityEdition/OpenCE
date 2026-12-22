@@ -23,6 +23,8 @@ pieces' hashes any player sends it, and each piece as it arrives.
 #include "custom_edition_cache.h"
 #include "custom_edition_maps.h"
 #include "map_share.h"
+#include "../src/posix.h"
+#include "../src/steam_workshop.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -81,6 +83,7 @@ enum
 struct hash_job
 {
 	char path[MAP_SHARE_PATH_SIZE];
+	short kind;
 	unsigned long size;
 	long piece_count;
 	byte *piece_hashes;
@@ -281,7 +284,7 @@ static unsigned long __stdcall hash_job_run(
 {
 	struct hash_job *job = input;
 	byte *piece = malloc(MAP_SHARE_PIECE_BYTES);
-	FILE *stream = fopen(job->path, "rb");
+	FILE *stream = job->kind == NONE ? fopen(job->path, "rb") : map_share_file_open(job->path, job->kind);
 	long size = -1;
 	long index;
 
@@ -328,6 +331,7 @@ static boolean hash_job_start(
 	struct map_share_files_globals *globals = &map_share_files_globals;
 
 	csmemset(&globals->job, 0, sizeof(globals->job));
+	globals->job.kind = type == _hash_job_file ? globals->files[owner].kind : NONE;
 	csstrncpy(globals->job.path, path, sizeof(globals->job.path) - 1);
 	if (!create_thread(1, hash_job_run, &globals->job, &globals->thread))
 	{
@@ -356,6 +360,63 @@ static boolean file_stamp(
 
 /* ---------- the catalog */
 
+FILE *map_share_file_open(
+	char const *path,
+	short kind)
+{
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	char const *resource = kind == _map_share_file_map ? NULL : resource_map_type_describe((enum resource_map_type)kind);
+	FILE *stream = NULL;
+
+	if (path[0])
+		stream = fopen(path, "rb");
+	else if (resource)
+		steam_workshop_custom_edition_resource(resource, &stream);
+	if (stream && !posix_custom_edition_shareable(_fileno(stream), resource, !path[0]))
+	{
+		fclose(stream);
+		return NULL;
+	}
+	return stream;
+#else
+	return fopen(path, "rb");
+#endif
+}
+
+/* Check the source before adding it to the catalog. The hashing thread
+and the sender check their own handles again when they open the file. */
+static boolean catalog_file_stamp(
+	char const *path,
+	short kind,
+	unsigned long *size,
+	unsigned long *modified)
+{
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	FILE *stream = map_share_file_open(path, kind);
+
+	if (!stream)
+	{
+		error(_error_silent, "map sharing: cannot verify '%s' is shareable, keeping it local",
+			path[0] ? path : resource_map_type_describe((enum resource_map_type)kind));
+		return FALSE;
+	}
+	if (!path[0])
+	{
+		struct posix_file_information information;
+		int result = posix_fstat(_fileno(stream), &information);
+
+		fclose(stream);
+		if (result || information.size_high)
+			return FALSE;
+		*size = information.size_low;
+		*modified = information.modification_seconds ^ information.modification_nanoseconds;
+		return TRUE;
+	}
+	fclose(stream);
+#endif
+	return path[0] && file_stamp(path, size, modified);
+}
+
 short map_share_file_hash(
 	char const *path,
 	short kind)
@@ -366,11 +427,12 @@ short map_share_file_hash(
 	unsigned long modified;
 	short index;
 
-	if (!file_stamp(path, &size, &modified) || size > MAXIMUM_FILE_BYTES)
+	if (!catalog_file_stamp(path, kind, &size, &modified) || size > MAXIMUM_FILE_BYTES)
 		return NONE;
 	for (index = 0; index < MAXIMUM_SHARE_FILES; index++)
 	{
-		if (globals->files[index].used && !csstrcasecmp(globals->files[index].path, path))
+		if (globals->files[index].used && globals->files[index].kind == kind &&
+			!csstrcasecmp(globals->files[index].path, path))
 		{
 			file = &globals->files[index];
 			break;
@@ -581,6 +643,7 @@ boolean map_share_map_hash(
 	}
 	/* (read here: a map takes a fraction of a second) */
 	csmemset(&job, 0, sizeof(job));
+	job.kind = NONE;
 	csstrncpy(job.path, path, sizeof(job.path) - 1);
 	hash_job_run(&job);
 	free(job.piece_hashes);
@@ -840,7 +903,7 @@ void map_share_files_update(
 			struct map_share_file *file = map_share_file_get((short)globals->job_owner);
 
 			/* (replaced meanwhile: the catalog's file is another's now) */
-			if (file && !csstrcasecmp(file->path, globals->job.path))
+			if (file && file->kind == globals->job.kind && !csstrcasecmp(file->path, globals->job.path))
 			{
 				/* (changed meanwhile: hashed again) */
 				if (globals->job.failed || globals->job.size != file->size)
@@ -854,7 +917,8 @@ void map_share_files_update(
 					file->piece_hashes = globals->job.piece_hashes;
 					csmemcpy(file->hash, globals->job.hash, MAP_SHARE_HASH_BYTES);
 					file->ready = TRUE;
-					map_share_map_hash_remember(file->path, file->hash);
+					if (file->kind == _map_share_file_map)
+						map_share_map_hash_remember(file->path, file->hash);
 				}
 			}
 			else

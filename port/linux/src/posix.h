@@ -95,6 +95,10 @@ int posix_mcc_share_publish(const char *from, const char *to);
  * ABI boundary. The game/guest wraps it with its own fdopen and owns the stream. */
 int posix_mcc_share_open(const char *path);
 void posix_mcc_share_close(int descriptor);
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+/* A redirected Custom Edition folder may point into an MCC installation. */
+int posix_custom_edition_shareable(int descriptor, const char *resource, int installed);
+#endif
 /* Remove one safe native file (directory=0) or empty directory (directory=1). */
 int posix_mcc_share_remove(const char *path, int directory);
 

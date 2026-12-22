@@ -119,9 +119,8 @@ boolean custom_edition_map_find_version(
 	char const *level_name,
 	unsigned long version,
 	char *path);
-/* The resource map of `type` (enum resource_map_type: bitmaps.map,
-sounds.map, loc.map) in the first maps folder that has it, into `path` (256
-characters); FALSE if none has it. */
+/* On success, an Xbox path (256 characters) or an empty string for an
+installed MCC resource, which can only be opened by its resource type. */
 boolean custom_edition_resource_map_file_path(
 	short type,
 	char *path);

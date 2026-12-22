@@ -548,7 +548,7 @@ struct map_share_globals
 	serve_blocks runs (it closes them): an open a block held a host to about
 	25 MB/s, its frames' time spent opening */
 	FILE *serving_streams[MAXIMUM_FILES];
-	char serving_paths[MAXIMUM_FILES][MAP_SHARE_PATH_SIZE];
+	struct map_share_file const *serving_files[MAXIMUM_FILES];
 	/* the catalog files of the game's map and its resource maps, which
 	this machine sends (NONE: none), and the level they are of */
 	char current_level[LEVEL_NAME_BYTES];
@@ -759,6 +759,7 @@ static void current_files_update(
 	struct map_share_globals *globals = &map_share_globals;
 	struct network_game *game = map_share_network_game();
 	char const *level_name = game ? game->map.name : "";
+	unsigned long needed;
 	short kind;
 
 	if (csstrncmp(globals->current_level, level_name, LEVEL_NAME_BYTES - 1))
@@ -769,11 +770,12 @@ static void current_files_update(
 	}
 	if (!hash || !custom_edition_level_name(level_name))
 		return;
+	needed = custom_edition_map_resource_maps_needed(level_name) | FLAG(_map_share_file_map);
 	for (kind = 0; kind < MAXIMUM_FILES; kind++)
 	{
 		char path[MAP_SHARE_PATH_SIZE];
-		boolean present = kind == _map_share_file_map ? custom_edition_map_file_path(level_name, path) :
-			custom_edition_resource_map_file_path(kind, path);
+		boolean present = TEST_FLAG(needed, kind) && (kind == _map_share_file_map ?
+			custom_edition_map_file_path(level_name, path) : custom_edition_resource_map_file_path(kind, path));
 
 		globals->current_files[kind] = present ? map_share_file_hash(path, kind) : NONE;
 	}
@@ -2866,7 +2868,7 @@ static unsigned long serving_file_size(
 for it, else it opened in a free place (or the first's, more files than its
 kinds being open) */
 static FILE *serving_stream_open(
-	char const *path)
+	struct map_share_file const *file)
 {
 	struct map_share_globals *globals = &map_share_globals;
 	short index;
@@ -2874,7 +2876,7 @@ static FILE *serving_stream_open(
 
 	for (index = 0; index < MAXIMUM_FILES; index++)
 	{
-		if (globals->serving_streams[index] && !csstrcmp(globals->serving_paths[index], path))
+		if (globals->serving_streams[index] && globals->serving_files[index] == file)
 			return globals->serving_streams[index];
 		if (!globals->serving_streams[index] && place == NONE)
 			place = index;
@@ -2884,9 +2886,8 @@ static FILE *serving_stream_open(
 		place = 0;
 		fclose(globals->serving_streams[place]);
 	}
-	globals->serving_streams[place] = fopen(path, "rb");
-	csstrncpy(globals->serving_paths[place], path, MAP_SHARE_PATH_SIZE - 1);
-	globals->serving_paths[place][MAP_SHARE_PATH_SIZE - 1] = 0;
+	globals->serving_streams[place] = map_share_file_open(file->path, file->kind);
+	globals->serving_files[place] = file;
 	return globals->serving_streams[place];
 }
 
@@ -2901,6 +2902,7 @@ static void serving_streams_close(
 		if (globals->serving_streams[index])
 			fclose(globals->serving_streams[index]);
 		globals->serving_streams[index] = NULL;
+		globals->serving_files[index] = NULL;
 	}
 }
 
@@ -2921,7 +2923,7 @@ static boolean serving_range_read(
 	if (catalog_file && catalog_file->ready && map_share_sending())
 	{
 		size = catalog_file->size;
-		stream = serving_stream_open(catalog_file->path);
+		stream = serving_stream_open(catalog_file);
 	}
 	else if (connection->download_file[serving->file] != NONE)
 	{
