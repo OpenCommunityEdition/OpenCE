@@ -75,6 +75,19 @@ The game's log is its output: the terminal on Linux, `halo.log` beside
 Limits: 256 mods, folder names of 63 bytes at most, 262144 files in all, 24
 folders deep under `tags`, and 64 maps in a mod's `maps`.
 
+## The Mods menu
+
+In the PC menus, **Mods** opens on **Installed Mods**. Click or tap a tab,
+press Q or E, or use the controller's bumpers to switch tabs. The list
+keeps your place and any changes to the order or to which mods are on.
+**OK** applies those changes. **Cancel** discards them.
+
+**Community Maps** has three categories. Choose **All Maps**,
+**Multiplayer** or **Campaign** with the mouse, touch, Z and C or the
+triggers. The tab remembers the category until you leave Mods. **Back**
+(Esc or B) returns to **Installed Mods**. The catalogue is empty in this
+build. Opening the tab makes no network request.
+
 ## The load order
 
 Every mod in the mods folder is on until you turn it off. The mods load in
@@ -86,8 +99,7 @@ later plays.
   asks to load after, and those that ask to load before it) are taken to
   just before it. Mods that ask in a ring (a after b, b after a) load
   alphabetically, and the game's log says so.
-- The main menu's **Mods** (in the PC version's menus, `display.menus =
-  "pc"`, the default) is laid out as the game lobby is: the mods on the
+- **Installed Mods** is laid out as the game lobby is: the mods on the
   left as a resource pack list has them, the one at the top playing over
   all those below it (the load order upside down: the mod loaded last is at
   the top), and the chosen mod's details in the frame on the right (its

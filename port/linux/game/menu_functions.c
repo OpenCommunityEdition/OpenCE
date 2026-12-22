@@ -119,6 +119,7 @@ their handlers open opens.
 #include "network_map_vote.h"
 #include "menu_map_vote.h"
 #include "menu_map_selection.h"
+#include "menu_mods.h"
 #include "text/draw_string.h"
 /* (internet play's server browser: the platform layer's) */
 #include "../src/p2p.h"
@@ -3272,12 +3273,18 @@ static short mods_wrap(char const *text, char *wrapped, size_t size, short box, 
 	return line;
 }
 
+boolean pc_menu_mods_active(struct widget_instance *screen)
+{
+	return screen && screen->name && !strcmp(screen->name, "mods_screen") && pc_menu_tag(screen->definition_tag_index);
+}
+
 /* "port mods init" (the list's created), and "port mods close" (its
 deleted: what OK has not kept is forgotten) */
 static boolean mods_screen_reset(void)
 {
 	short index;
 
+	menu_mods_reset();
 	port_mods_revert();
 	mods_screen.first = 0;
 	mods_screen.chosen = 0;
@@ -4708,6 +4715,14 @@ boolean pc_menu_map_selection_draw(struct widget_instance *widget, point2d offse
 
 	if (!parent || !widget->name)
 		return FALSE;
+	if (pc_menu_mods_active(parent))
+	{
+		if (!strcmp(widget->name, "mods_list"))
+			menu_mods_draw(widget, offset, controller_of(widget));
+		else if (strcmp(widget->name, "sel_list_desc_bkd"))
+			return FALSE;
+		return menu_mods_community();
+	}
 	if (!strncmp(widget->name, "list_item_", 10))
 		return pc_menu_map_selection_active(parent->parent) || player_selection_screen(parent->parent);
 	if (player_selection_screen(parent))
@@ -11381,7 +11396,7 @@ void pc_menu_game_data_function_invoke(
             (widget->parameters.list.selected_index==3 && !mcc_share_game_has_workshop()))
             focus_row(widget,mcc_share_game_can_download() ? 1 : steam ? 2 : mcc_share_game_has_workshop() ? 3 : 4);
     }
-	else if (!strcmp(name, "port mods update"))
+	else if (!strcmp(name, "port mods update") && !menu_mods_community())
 		mods_update(widget);
 	else if (!strcmp(name, "color picker update"))
 		color_list_update(widget);

@@ -633,6 +633,7 @@ struct widget_instance;
 #include "menu_button_glyphs.h" /* port: port/linux/game/menu_button_glyphs.c */
 #include "menu_switch.h" /* port: port/linux/game/menu_switch.c */
 #include "menu_map_selection.h" /* port: port/linux/game/menu_functions.c */
+#include "menu_mods.h" /* port: port/linux/game/menu_mods.c */
 #include "errors.h"
 #include "bitmaps/bitmap_group.h"
 #include "bitmaps/bitmaps.h"
@@ -7368,11 +7369,15 @@ static struct widget_instance *ui_mouse_menu(
 	return NULL;
 }
 
-/* port: Q/E and Z/C belong to the format and category tabs only here */
+/* port: Q/E and Z/C belong to the tabs on the selection and Mods screens */
 boolean ui_widget_map_selection_active(void)
 {
-	return widget_globals.initialized && !widget_globals.initialization_thread &&
-		pc_menu_map_selection_active(ui_mouse_menu());
+	struct widget_instance *screen;
+
+	if (!widget_globals.initialized || widget_globals.initialization_thread)
+		return FALSE;
+	screen = ui_mouse_menu();
+	return pc_menu_map_selection_active(screen) || pc_menu_mods_active(screen);
 }
 
 /* port: the map vote has only one button to the right of the chat */
@@ -8670,6 +8675,20 @@ static void widget_instance_process_one_event_recursive(
 	boolean event_for_this_widget = widget_takes_events_of_controller(widget, event->controller_index);
 	long audio_feedback = _ui_audio_feedback_none;
 
+	/* port: the Mods list retains focus while Community Maps owns the input */
+	if (event_for_this_widget && !widget->parent &&
+		(event->type == _event_type_button || event->type == _event_type_left_stick) && pc_menu_mods_active(widget))
+	{
+		boolean handled = menu_mods_community();
+
+		if (event->type == _event_type_button && event->data.button.value == 1)
+			handled = menu_mods_button(event->data.button.index);
+		if (handled)
+		{
+			*return_widget_deleted = FALSE;
+			return;
+		}
+	}
 	/* port: a controller shortcut owns the press before the focused child can act on it */
 	if (event_for_this_widget && !widget->parent && event->type == _event_type_button &&
 		event->data.button.value == 1 && (event->data.button.physical ||
