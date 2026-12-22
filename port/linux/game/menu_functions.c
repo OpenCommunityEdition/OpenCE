@@ -148,6 +148,7 @@ int config_default(char const *name, char *text, unsigned int size);
 char const *config_string(char const *name);
 void platform_display_apply(void);
 int halo_hdr_calibration_available(void);
+int platform_ten_bit_color_offered(void);
 void halo_hdr_calibration_show(int pattern, int paper_white, int peak_brightness);
 void platform_binding_capture_begin(void);
 int platform_binding_capture_poll(int *input);
@@ -1917,6 +1918,21 @@ static void video_rows_show(struct widget_instance *list)
 		list->focused_child = shown;
 		list->parameters.list.selected_index = index;
 	}
+}
+
+/* Display's Color Depth, its last row: there only where the display takes 10
+bits a channel, or the setting is 10 (sdl_platform.c) */
+static void color_depth_row_show(struct widget_instance *list)
+{
+	struct widget_instance *row = named(list, "op_color_depth", 0);
+
+	if (!row)
+		return;
+	row->visible = platform_ten_bit_color_offered() != 0;
+	/* (the focus on it, if the window went to another display, to the row
+	before) */
+	if (!row->visible && list->focused_child == row && row->previous)
+		focus_row(list, sibling_index(row->previous));
 }
 
 /* Network Setup's SERVER BROWSER's MASTER SERVERS (tools/port_settings.py:
@@ -11305,6 +11321,7 @@ void pc_menu_game_data_function_invoke(
 	{
 		menu_style_rows_show(widget);
 		video_rows_show(widget);
+		color_depth_row_show(widget);
 		hud_button_style_row_show(widget);
 		master_servers_show(widget);
 		discord_account_show(widget);

@@ -359,6 +359,11 @@ static const struct config_setting config_settings[] =
 		"Gulch's base) stay apart at any distance in place of flickering\n"
 		"through each other. false: 24 bits, as the Xbox's. Taken up when the\n"
 		"game starts." },
+	{ "display.color_depth", _config_integer, "8", "HALO_COLOR_DEPTH", _environment_value, _platform_desktop,
+		"The bits of each colour channel the picture is drawn and shown with: 8\n"
+		"as the Xbox, or 10, for smoother gradients (skies, fog, glows) on a\n"
+		"display that takes 10 (on Windows, its output colour depth). On one\n"
+		"that does not, the game stays at 8. Taken up when the game starts." },
 	{ "display.bloom", _config_string, "\"off\"", "HALO_BLOOM", _environment_value, _platform_all,
 		"Glow around bright highlights in SDR and HDR: off, default, strong or stronger." },
 	{ "display.hdr", _config_boolean, "false", "HALO_HDR", _environment_value, _platform_all,

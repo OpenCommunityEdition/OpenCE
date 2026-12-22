@@ -1003,7 +1003,8 @@ static void bloom_blur(int target, int scratch, GLsizei width, GLsizei height, f
 	bloom_draw(_post_program_bloom_blur, post.bloom_textures[scratch], post.bloom_framebuffers[target], 0, 1, width, height);
 }
 
-BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, GLsizei height, const GLint corners[4], BOOL hdr)
+BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, GLsizei height, const GLint corners[4],
+	GLenum format, BOOL hdr)
 {
 	GLsizei across = (corners[2] - corners[0] + 3) / 4;
 	GLsizei down = (corners[3] - corners[1] + 3) / 4;
@@ -1011,7 +1012,6 @@ BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, G
 	int i;
 
 	int set = hdr ? _post_set_hdr_bloom : _post_set_bloom;
-	GLenum format = hdr ? GL_RGBA16F : GL_RGBA8;
 
 	if (post.failed[set])
 		return FALSE;

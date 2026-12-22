@@ -279,6 +279,10 @@ SCREENS["video_settings/display"] = {
          "max_fps_android"),
         ("SMOOTH MOTION:", "display.interpolation", ON_OFF,
          "Draw a frame for every display refresh, blending\nbetween the game's 30 ticks a second.", None),
+        # (last: port/linux/game/menu_functions.c's color_depth_row_show
+        # hides it where the display takes 8 bits a channel)
+        ("COLOR DEPTH:", "display.color_depth", [("8-BIT", "8"), ("10-BIT", "10")],
+         "10-bit draws smoother skies, fog and glows on a\n10-bit display. From the next start.", "desktop"),
     ],
 }
 SCREENS["video_settings/user_interface"] = {

@@ -657,9 +657,10 @@ port setting behind them, so they are replaced by the port's own, copies of the 
 list). A page replaces the previous page's rows because hidden rows on a map's own list still take focus. */
 int platform_display_resolutions(long *widths, long *heights, int maximum);
 int platform_window_sizes(long *widths, long *heights, int maximum);
+int platform_ten_bit_color_offered(void);
 
 #define VIDEO_MAX 64
-#define VIDEO_CHOICES 31
+#define VIDEO_CHOICES 32
 enum
 {
 	VIDEO_MAIN,
@@ -677,7 +678,7 @@ enum
 	V_MODE, V_RESOLUTION, V_WINDOW, V_SCALING, V_VSYNC, V_FPS, V_SMOOTH, V_MENUS, V_MENU_STYLE, V_THUMBNAIL_STYLE,
 	V_SHOW_FPS, V_HUD, V_TEXT, V_WIDE, V_AA, V_TEXFILTER, V_SHADOW, V_PPL, V_MODEL, V_DRAW,
 	V_FOV, V_RETICLE, V_VMFOV, V_VIEWMODELS, V_PASSENGER, V_ARMSHIELD, V_SHIELDLOOK, V_LEGS,
-	V_OVERSHIELD, V_GLOW, V_GLOWINT
+	V_OVERSHIELD, V_GLOW, V_GLOWINT, V_DEPTH
 };
 
 static struct settings_row const video_rows[VIDEO_CHOICES] =
@@ -743,6 +744,8 @@ static struct settings_row const video_rows[VIDEO_CHOICES] =
 		L"Shields light their surroundings as they flare.\r\nOnline: the host's choice.", VIDEO_EFFECTS },
 	{ "display.shield_glow_intensity", L"GLOW INTENSITY:",
 		L"Light Show: three times as far, at full from a\r\nthird of the flare. Online: the host's choice.", VIDEO_EFFECTS },
+	{ "display.color_depth", L"COLOR DEPTH:",
+		L"10-bit draws smoother skies, fog and glows on a\r\n10-bit display. From the next start.", VIDEO_DISPLAY },
 };
 
 /* (each entry opens the page one past its index) */
@@ -925,6 +928,7 @@ static void video_choices_read(void)
 	video_choice_list(&video_choices[V_OVERSHIELD], on_off);
 	video_choice_list(&video_choices[V_GLOW], on_off);
 	video_choice_list(&video_choices[V_GLOWINT], "DEFAULT:default;LIGHT SHOW:light_show");
+	video_choice_list(&video_choices[V_DEPTH], "8-BIT:8;10-BIT:10");
 }
 
 /* the spinner of a choice on the page shown, else NULL */
@@ -1006,6 +1010,8 @@ static boolean video_build(struct widget_instance *list, short page, short focus
 		if (video_rows[choice].page != page)
 			continue;
 		if ((choice == V_MENU_STYLE || choice == V_THUMBNAIL_STYLE) && video_choices[V_MENUS].value != 0)
+			continue;
+		if (choice == V_DEPTH && !platform_ten_bit_color_offered())
 			continue;
 		places[choice] = nth;
 		row = ui_widget_port_inject_row(&video_template, bar, (short)(73 + (page == VIDEO_DISPLAY ? 23 : 30) * nth),

@@ -34,6 +34,7 @@ and the debug keyboard that the game's console reads.
 #ifdef HALO_WINDOWS
 /* port/windows/src/win32_window.c, compiled with the Windows SDK */
 void win32_window_borderless_apply(SDL_Window *window);
+int win32_display_color_bits(SDL_Window *window);
 #endif
 #if !defined(_WIN32) && !defined(HALO_ANDROID)
 #include <signal.h>
@@ -971,6 +972,11 @@ int platform_window_sizes(long *widths, long *heights, int maximum)
 	return 0;
 }
 
+int platform_ten_bit_color_offered(void)
+{
+	return FALSE;
+}
+
 #endif
 
 /* ---------- audio devices (Settings > Audio: audio.output_device,
@@ -1046,32 +1052,108 @@ static long platform_window_width = -1, platform_window_height = -1;
 /* the last configured mode; F11 can change the window independently */
 static int platform_window_mode = _display_mode_windowed;
 
-/* display.hdr_output: the window's pixels are half floats (scRGB), -1 until
-the window is first made; FALSE once the driver has none */
-static int platform_float_window = -1;
-
-/* the attributes of a window with (or without) floating-point pixels */
-static void platform_float_window_attributes(BOOL floating)
+/* the window's pixels: half floats (scRGB) with display.hdr_output, 10 bits a
+channel with display.color_depth, else 8; NONE until the window is first
+made, and 8 bits once the driver has not got the others */
+enum
 {
-	int size = floating ? 16 : 8;
+	_window_color_none = -1,
+	_window_color_8_bit,
+	_window_color_10_bit,
+	_window_color_float
+};
+static int platform_window_color = _window_color_none;
 
-	SDL_GL_SetAttribute(SDL_GL_FLOATBUFFERS, floating ? 1 : 0);
+/* the bits a channel of the display the window is on (the primary one,
+before there is a window), as the system sends them to it; 0 where it does
+not say (Wayland, and Windows before 10) */
+static int platform_display_color_bits(void)
+{
+#ifdef HALO_WEB
+	/* (a browser's canvas has 8 bits a channel) */
+	return 8;
+#elif defined(HALO_WINDOWS)
+	return win32_display_color_bits(platform_window);
+#else
+	SDL_DisplayID display = platform_window ? SDL_GetDisplayForWindow(platform_window) : SDL_GetPrimaryDisplay();
+	const SDL_DisplayMode *mode = display ? SDL_GetDesktopDisplayMode(display) : NULL;
+	const char *driver = SDL_GetCurrentVideoDriver();
+
+	if (mode && SDL_ISPIXELFORMAT_10BIT(mode->format))
+		return 10;
+	/* (an X11 screen's depth is every window's; SDL gives a Wayland
+	display's as 8 bits whatever it has) */
+	return mode && driver && !strcmp(driver, "x11") ? 8 : 0;
+#endif
+}
+
+int platform_ten_bit_color_offered(void)
+{
+	static Uint64 asked_at;
+	static int bits = -1;
+	Uint64 now;
+
+	/* (so that it can be turned off again on any display) */
+	if (config_integer("display.color_depth") >= 10)
+		return TRUE;
+	/* (the menu asks every frame, the system takes a while to answer) */
+	now = SDL_GetTicks();
+	if (bits < 0 || now - asked_at >= 2000)
+	{
+		bits = platform_display_color_bits();
+		asked_at = now;
+	}
+	return bits == 0 || bits >= 10;
+}
+
+/* the window's pixels, as the settings and the display have them */
+static int platform_window_color_setting(void)
+{
+#ifdef HALO_WEB
+	return _window_color_8_bit;
+#else
+	int bits;
+
+	if (config_boolean("display.hdr") && config_boolean("display.hdr_output"))
+		return _window_color_float;
+	if (config_integer("display.color_depth") < 10)
+		return _window_color_8_bit;
+	bits = platform_display_color_bits();
+	if (bits && bits < 10)
+	{
+		platform_log("display.color_depth: the display takes %d bits a channel, so the window has 8", bits);
+		return _window_color_8_bit;
+	}
+	return _window_color_10_bit;
+#endif
+}
+
+/* the attributes of a window with these pixels */
+static void platform_window_color_attributes(int color)
+{
+	int size = color == _window_color_float ? 16 : color == _window_color_10_bit ? 10 : 8;
+
+	SDL_GL_SetAttribute(SDL_GL_FLOATBUFFERS, color == _window_color_float ? 1 : 0);
 	SDL_GL_SetAttribute(SDL_GL_RED_SIZE, size);
 	SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, size);
 	SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, size);
-	SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, size);
+	/* (10 bits leave alpha 2 at most, and the window's is not used) */
+	SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, color == _window_color_10_bit ? 0 : size);
 }
 
-/* a window with floating-point pixels that cannot be made, or have a
-context made for it: one without them (on Windows a window's pixel format
-is set once, so a new window) */
-static BOOL platform_float_window_refused(void)
+/* a window of more than 8 bits a channel that cannot be made, or have a
+context made for it: one of 8 (on Windows a window's pixel format is set
+once, so a new window) */
+static BOOL platform_window_color_refused(void)
 {
-	if (platform_float_window != TRUE)
+	if (platform_window_color <= _window_color_8_bit)
 		return FALSE;
-	platform_log("HDR output: no floating-point window (%s); the window is SDR", SDL_GetError());
-	platform_float_window = FALSE;
-	platform_float_window_attributes(FALSE);
+	if (platform_window_color == _window_color_float)
+		platform_log("HDR output: no floating-point window (%s); the window is SDR", SDL_GetError());
+	else
+		platform_log("display.color_depth: no 10-bit window (%s); the window has 8 bits a channel", SDL_GetError());
+	platform_window_color = _window_color_8_bit;
+	platform_window_color_attributes(_window_color_8_bit);
 	if (platform_window)
 		SDL_DestroyWindow(platform_window);
 	platform_window = NULL;
@@ -1302,15 +1384,10 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 	if (!platform_sdl_initialize())
 		return FALSE;
 #ifndef HALO_ANDROID
-#ifdef HALO_WEB
-	/* (a browser's canvas has 8 bits a channel) */
-	platform_float_window = FALSE;
-#else
-	if (platform_float_window < 0)
-		platform_float_window = config_boolean("display.hdr") && config_boolean("display.hdr_output");
-#endif
-	if (platform_float_window)
-		platform_float_window_attributes(TRUE);
+	if (platform_window_color == _window_color_none)
+		platform_window_color = platform_window_color_setting();
+	if (platform_window_color != _window_color_8_bit)
+		platform_window_color_attributes(platform_window_color);
 #endif
 
 #ifdef HALO_GLES
@@ -1366,7 +1443,7 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 	if (!platform_window)
 	{
 #ifndef HALO_ANDROID
-		if (platform_float_window_refused())
+		if (platform_window_color_refused())
 			return platform_video_initialize(width, height);
 #endif
 		platform_log("SDL_CreateWindow failed: %s", SDL_GetError());
@@ -1414,7 +1491,7 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 	}
 #endif
 #ifndef HALO_ANDROID
-	if (!platform_gl_context && platform_float_window_refused())
+	if (!platform_gl_context && platform_window_color_refused())
 		return platform_video_initialize(width, height);
 #endif
 	if (!platform_gl_context)
@@ -1457,9 +1534,14 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 	{
 		float sdr_white, headroom;
 		BOOL hdr = platform_video_hdr(&sdr_white, &headroom);
+		int bits = 0;
 
-		platform_log("display: HDR %s (SDR white %.2f, headroom %.2f), %s window", hdr ? "on" : "off", sdr_white,
-			headroom, platform_float_window ? "floating-point" : "8-bit");
+		/* (the driver's, which may not be what was asked for) */
+		if (!SDL_GL_GetAttribute(SDL_GL_RED_SIZE, &bits))
+			bits = 8;
+		platform_log("display: HDR %s (SDR white %.2f, headroom %.2f), %d bits a channel; %s%d-bit window",
+			hdr ? "on" : "off", sdr_white, headroom, platform_display_color_bits(),
+			platform_window_color == _window_color_float ? "floating-point " : "", bits);
 	}
 #endif
 	/* (init.txt can start a map without ever opening a menu) */

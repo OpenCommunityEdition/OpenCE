@@ -343,8 +343,8 @@ cannot be (once FALSE, it stays so) */
 BOOL xgpu_post_prepare(BOOL smaa);
 
 /* FXAA, or SMAA, on the corners x0, y0 to x1, y1 (from row 0) of a render
-target's framebuffer, width by height, of that internal format (GL_RGBA8, or
-GL_RGBA16F with display.hdr); FALSE if its programs do not build */
+target's framebuffer, width by height, of that internal format (GL_RGBA8,
+GL_RGBA16 with display.color_depth, or GL_RGBA16F with display.hdr); FALSE if its programs do not build */
 BOOL xgpu_post_anti_alias(BOOL smaa, GLuint framebuffer, GLenum format, unsigned long width,
 	unsigned long height, const GLint corners[4]);
 
@@ -384,7 +384,9 @@ struct xgpu_tone_mapping
 cannot be (once FALSE, it stays so) */
 BOOL xgpu_post_prepare_hdr(void);
 BOOL xgpu_post_prepare_bloom(BOOL hdr, float strength);
-BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, GLsizei height, const GLint corners[4], BOOL hdr);
+/* format is the target's: the glow is blurred at its precision */
+BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, GLsizei height, const GLint corners[4],
+	GLenum format, BOOL hdr);
 
 /* tone maps the corners (as xgpu_post_anti_alias's) of a GL_RGBA16F target:
 reads its pixels from source_texture (source is its framebuffer), writes the
