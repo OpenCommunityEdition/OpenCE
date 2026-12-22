@@ -3257,7 +3257,7 @@ void halo_surface_bloom_end(void)
 {
 	if (surface_bloom_lightmap)
 	{
-		xgpu_post_surface_bloom_end();
+		xgpu_post_surface_bloom_end(surface_bloom_enabled);
 		xgpu_gl_state_invalidate();
 		surface_bloom_lightmap = _surface_bloom_none;
 	}
@@ -5322,6 +5322,23 @@ static void prepare_shadow_models(struct vertex_shader_object *program,
 }
 #endif
 
+/* A driver can reject the second output. Retry with the same lighting and
+shadows before recording a failure against either of those programs. */
+static struct program_entry *draw_program_link(GLuint vertex, struct nv2a_pixel_shader_key *key, BOOL slots)
+{
+	struct program_entry *entry = program_get(vertex, fragment_shader_get(key), slots, key->modern_shadow != 0, NULL);
+
+	if (!entry && key->surface_bloom)
+	{
+		platform_log("GPU: surface bloom unavailable; retrying the lightmap without its mask");
+		surface_bloom_enabled = FALSE;
+		halo_surface_bloom_end();
+		key->surface_bloom = _surface_bloom_none;
+		entry = program_get(vertex, fragment_shader_get(key), slots, key->modern_shadow != 0, NULL);
+	}
+	return entry;
+}
+
 static BOOL per_pixel_lighting(void);
 static struct program_entry *draw_program_get(struct vertex_shader_object *program, BOOL immediate,
 	struct nv2a_pixel_shader_key *key, unsigned int plasma_mask)
@@ -5368,7 +5385,7 @@ try_shadow_program:
 			if (!(*failures & bit))
 			{
 				key->plasma_model = lit ? (unsigned char)slots : 0;
-				entry = program_get(vertex_shader_get(program, immediate, lit, slots), fragment_shader_get(key), slots, TRUE, NULL);
+				entry = draw_program_link(vertex_shader_get(program, immediate, lit, slots), key, slots);
 				if (entry) return entry;
 				*failures |= bit;
 				platform_log("GPU: modern shadow variant %u failed for vertex shader %lu; retaining existing lighting",
@@ -5392,7 +5409,7 @@ try_shadow_program:
 	{
 		key->per_pixel_lighting = (unsigned char)program->lighting.lights;
 		key->plasma_model = (unsigned char)plasma_model;
-		entry = program_get(vertex_shader_get(program, immediate, TRUE, plasma_model), fragment_shader_get(key), plasma_model, key->modern_shadow != 0, NULL);
+		entry = draw_program_link(vertex_shader_get(program, immediate, TRUE, plasma_model), key, plasma_model);
 		if (!entry)
 		{
 			/* Keep each variant's fallback independent of the other. */
@@ -5404,7 +5421,7 @@ try_shadow_program:
 		}
 	}
 	if (!entry)
-		entry = program_get(vertex_shader_get(program, immediate, FALSE, plasma_model), fragment_shader_get(key), plasma_model, key->modern_shadow != 0, NULL);
+		entry = draw_program_link(vertex_shader_get(program, immediate, FALSE, plasma_model), key, plasma_model);
 	return entry;
 }
 

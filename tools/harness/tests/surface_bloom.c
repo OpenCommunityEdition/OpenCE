@@ -25,7 +25,7 @@ static float gain;
 #define bind_targets(depth) (*(depth) = TRUE)
 #define render_target_get(surface) (&scene)
 #define xgpu_gl_state_invalidate() ((void)0)
-#define xgpu_post_surface_bloom_end() (++ends)
+#define xgpu_post_surface_bloom_end(keep) (++ends)
 
 static int xgpu_post_surface_bloom_begin(unsigned framebuffer, int width, int height, int samples)
 {

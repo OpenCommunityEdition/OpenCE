@@ -1080,13 +1080,13 @@ failed:
 	return FALSE;
 }
 
-void xgpu_post_surface_bloom_end(void)
+void xgpu_post_surface_bloom_end(BOOL keep)
 {
 	GLenum color = GL_COLOR_ATTACHMENT0;
 
 	glBindFramebuffer(GL_FRAMEBUFFER, surface_bloom.framebuffer);
 	glDrawBuffers(1, &color);
-	if (surface_bloom.samples)
+	if (keep && surface_bloom.samples)
 	{
 		GLsizei w = surface_bloom.width, h = surface_bloom.height;
 
@@ -1098,7 +1098,7 @@ void xgpu_post_surface_bloom_end(void)
 		glBindFramebuffer(GL_FRAMEBUFFER, surface_bloom.framebuffer);
 	}
 	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_RENDERBUFFER, 0);
-	surface_bloom.ready = TRUE;
+	surface_bloom.ready = keep;
 }
 
 BOOL xgpu_post_prepare_bloom(BOOL hdr, float strength)
