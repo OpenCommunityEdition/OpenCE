@@ -291,9 +291,10 @@ static const char hdr_bloom_composite[] =
 	"    vec2 p = (gl_FragCoord.xy - bloom_view.xy) * 0.25;\n"
 	"    vec2 near_uv = clamp(p, vec2(0.5), bloom_view.zw - 0.5) / vec2(textureSize(near_texture, 0));\n"
 	"    vec2 wide_uv = clamp(p * 0.25, vec2(0.5), ceil(bloom_view.zw * 0.25) - 0.5) / vec2(textureSize(wide_texture, 0));\n"
-	"    vec3 glow = mix(texture(near_texture, near_uv).rgb, texture(wide_texture, wide_uv).rgb, 0.75);\n"
+	"    vec4 local = texture(near_texture, near_uv);\n"
+	"    vec3 glow = mix(local.rgb, texture(wide_texture, wide_uv).rgb, 0.75);\n"
 	"    float room = 1.0 - smoothstep(0.015, 0.45, brightness(scene));\n"
-	"    return scene + bloom_gain * room * glow;\n"
+	"    return scene + bloom_gain * room * glow + 4.0 * bloom_gain * local.a * scene;\n"
 	"}\n";
 
 static const char tone_map_source[] =
@@ -598,6 +599,7 @@ static const char *const bloom_sources[] =
 	"    vec2 p = clamp(gl_FragCoord.xy * 0.25, vec2(0.5), size - 0.5);\n"
 	"    float surround = brightness(texture(wide_texture, p / vec2(textureSize(wide_texture, 0))).rgb);\n"
 	"    vec3 sum = vec3(0.0);\n"
+	"    float sand = 0.0;\n"
 	"    for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {\n"
 	"        ivec2 pixel = min(start + ivec2(x,y), ivec2(metrics.zw) - 1);\n"
 	"        vec3 c = texelFetch(color_texture, pixel, 0).rgb;\n"
@@ -611,15 +613,16 @@ static const char *const bloom_sources[] =
 	"        float highlight = smoothstep(0.30, 0.90, b);\n"
 	"        float contrast = smoothstep(0.06, 0.41, b - surround);\n"
 	"#endif\n"
-	/* Let the sand's lightmap recover some of the glow lost across a broad
-	bright patch. Isolated highlights already at full contrast stay there. */
+	/* A sunlit patch can be as bright as its surroundings. Carry its light
+	in the near blur's alpha so the contrast and room limits still apply
+	only to ordinary bloom. */
 	"#ifdef SURFACE_BLOOM\n"
 	"        float light = texelFetch(surface_texture, pixel, 0).r;\n"
-	"        contrast += (1.0 - contrast) * 1.20 * light;\n"
+	"        sand += light * highlight;\n"
 	"#endif\n"
 	"        sum += c * highlight * contrast;\n"
 	"    }\n"
-	"    result = vec4(sum / 16.0, 1.0);\n"
+	"    result = vec4(sum, sand) / 16.0;\n"
 	"}\n",
 	"uniform sampler2D color_texture;\n"
 	"uniform vec4 metrics;\n"
@@ -628,16 +631,16 @@ static const char *const bloom_sources[] =
 	"void main() {\n"
 	"    ivec2 p = ivec2(gl_FragCoord.xy), step_texel = ivec2(metrics.xy);\n"
 	"    ivec2 last = ivec2(metrics.zw) - 1;\n"
-	"    vec3 sum = texelFetch(color_texture, p, 0).rgb;\n"
+	"    vec4 sum = texelFetch(color_texture, p, 0);\n"
 	"    float total = 1.0;\n"
 	"    for (int i = 1; i <= int(ceil(3.0 * sigma)); ++i) {\n"
 	"        float d = float(i) / sigma;\n"
 	"        float w = exp(-0.5 * d * d);\n"
-	"        sum += w * (texelFetch(color_texture, max(p - i * step_texel, ivec2(0)), 0).rgb\n"
-	"                  + texelFetch(color_texture, min(p + i * step_texel, last), 0).rgb);\n"
+	"        sum += w * (texelFetch(color_texture, max(p - i * step_texel, ivec2(0)), 0)\n"
+	"                  + texelFetch(color_texture, min(p + i * step_texel, last), 0));\n"
 	"        total += 2.0 * w;\n"
 	"    }\n"
-	"    result = vec4(sum / total, 1.0);\n"
+	"    result = sum / total;\n"
 	"}\n",
 	"uniform float bloom_gain;\n"
 	"uniform sampler2D color_texture, wide_texture, scene_texture;\n"
@@ -647,9 +650,17 @@ static const char *const bloom_sources[] =
 	"    vec2 p = (gl_FragCoord.xy - metrics.xy) * 0.25;\n"
 	"    vec2 near_uv = clamp(p, vec2(0.5), metrics.zw - 0.5) / vec2(textureSize(color_texture, 0));\n"
 	"    vec2 wide_uv = clamp(p * 0.25, vec2(0.5), ceil(metrics.zw * 0.25) - 0.5) / vec2(textureSize(wide_texture, 0));\n"
-	"    vec3 glow = mix(texture(color_texture, near_uv).rgb, texture(wide_texture, wide_uv).rgb, 0.75);\n"
-	"    float room = 1.0 - smoothstep(0.14, 0.69, brightness(texture(scene_texture, near_uv).rgb));\n"
+	"    vec4 local = texture(color_texture, near_uv);\n"
+	"    vec3 glow = mix(local.rgb, texture(wide_texture, wide_uv).rgb, 0.75);\n"
+	"    vec3 scene = texture(scene_texture, near_uv).rgb;\n"
+	"    float room = 1.0 - smoothstep(0.14, 0.69, brightness(scene));\n"
 	"    result = vec4(bloom_gain * room * glow, 1.0);\n"
+	/* Use the local colour for the tint. Roll off bright sand before the
+	blend so its grain remains visible even at the highest gain. */
+	"    if (local.a > 0.0) {\n"
+	"        vec3 sand = 4.0 * bloom_gain * local.a * scene * scene;\n"
+	"        result.rgb += sand / (1.0 + sand);\n"
+	"    }\n"
 	"}\n"
 };
 
@@ -1178,7 +1189,7 @@ BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, G
 		post.bloom_height = height;
 	}
 	pass_state();
-	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 	glViewport(0, 0, across, down);
 	bloom_draw(hdr ? _post_program_hdr_bloom_scene : _post_program_bloom_downsample, source_texture, post.bloom_framebuffers[_bloom_scene],
 		corners[0], corners[1], corners[2], corners[3]);
@@ -1206,12 +1217,10 @@ BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, G
 	bloom_blur(_bloom_highlights, _bloom_near_scratch, across, down, 0.009f * down);
 	/* HDR combines these two textures with the scene inside tone mapping. */
 	if (hdr)
-	{
-		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 		return TRUE;
-	}
 	/* the light uses each channel's remaining SDR headroom; blending into
 	the original target also preserves the individual samples with MSAA */
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
 	glViewport(corners[0], corners[1], corners[2] - corners[0], corners[3] - corners[1]);
 	glEnable(GL_BLEND);
 	glBlendEquation(GL_FUNC_ADD);
