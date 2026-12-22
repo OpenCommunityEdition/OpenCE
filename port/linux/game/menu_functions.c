@@ -123,6 +123,7 @@ their handlers open opens.
 #include "text/draw_string.h"
 /* (internet play's server browser: the platform layer's) */
 #include "../src/p2p.h"
+#include "../src/port_mods.h"
 /* (the server browser's master servers, and Server Setup's publisher key) */
 #include "../src/master_list.h"
 #include "../src/player_link.h" /* port: port/linux/src/player_link.c */
@@ -1326,7 +1327,6 @@ static void mcc_solo_map_text(short row, wchar_t *text)
 	mcc_map_browser_text(&mcc_solo_browser, row, text);
 }
 
-static void mods_wide_text(char const *text, wchar_t *wide, short length);
 static void text_append(wchar_t *text, short size, wchar_t const *word);
 
 /* the help under a folder in the MCC map lists' panel, in a text box of this length */
@@ -3031,18 +3031,10 @@ void pc_menu_controls_update(struct widget_instance *list)
 
 #include "controller_remap_menu.inl"
 
-/* ---------- Mods (the main menu's: tools/port_settings.py's _mods), laid
-out as the lobby is: the mods folder's mods, a row each (op_mod_<n>), as a
-resource pack list is, the one that plays over the others at the top (the
-load order upside down: the mod loaded last first), turned on or off and
-moved up or down there, and in the frame beside them the mod chosen's
-details; OK keeps it (port/linux/src/port_mods.c's load_order.toml) and
-plays them on the map now (mods.c), Cancel forgets it */
+/* ---------- Mods: the one loaded last plays over the others and comes first.
+The list owns edits and focus. menu_mods.c draws the visible rows and cards. */
 
-#define MOD_ROWS 11
 #define MOD_DETAILS_LENGTH 1024
-/* the details' lines: as many as fit down the frame */
-#define MOD_DETAILS_LINES 13
 /* (from the shadow of each box's last character) */
 #define MOD_TEXT_MARGIN 8
 
@@ -3062,25 +3054,6 @@ static char const *const mod_text_box_names[NUMBER_OF_MOD_TEXT_BOXES] = { "mod_d
 	"mod_name" };
 static short const mod_text_box_characters[NUMBER_OF_MOD_TEXT_BOXES] = { 17, 30, 24 };
 
-/* (port/linux/src/port_mods.c, port_mods.h's) */
-enum
-{
-	_port_mod_fine,
-	_port_mod_out_of_order,
-	_port_mod_incompatible,
-	_port_mod_unplayable,
-};
-
-long port_mods_count(void);
-long port_mods_at(long position);
-char const *port_mods_name(long index);
-int port_mods_on(long index);
-int port_mods_status(long index, char *text, unsigned long size);
-int port_mods_details(long index, char *text, unsigned long size);
-long port_mods_move(long position, long places);
-void port_mods_turn(long index, int on);
-int port_mods_save(void);
-void port_mods_revert(void);
 /* (mods.c) */
 void mods_apply(void);
 
@@ -3096,11 +3069,6 @@ static struct
 	NONE before then */
 	long fonts[NUMBER_OF_MOD_TEXT_BOXES];
 	short widths[NUMBER_OF_MOD_TEXT_BOXES];
-	/* what the details show (they are wrapped again when it changes), and
-	the mod each row's name is of, in which font (NONE: none yet) */
-	char shown[128];
-	long row_mods[MOD_ROWS];
-	long row_fonts[MOD_ROWS];
 } mods_screen;
 
 /* the row (op_mod_<n>) a widget is or is in, else NULL */
@@ -3133,7 +3101,7 @@ static long mod_at_place(short place)
 
 /* UTF-8 text (mod.toml's) as the menus' (a line break the game's \r\n; a
 character the menus' UTF-16 cannot hold, or a broken one, a ?) */
-static void mods_wide_text(char const *text, wchar_t *wide, short length)
+void mods_wide_text(char const *text, wchar_t *wide, short length)
 {
 	short index = 0;
 
@@ -3288,14 +3256,11 @@ static boolean mods_screen_reset(void)
 	port_mods_revert();
 	mods_screen.first = 0;
 	mods_screen.chosen = 0;
-	mods_screen.shown[0] = 0;
 	for (index = 0; index < NUMBER_OF_MOD_TEXT_BOXES; index++)
 	{
 		mods_screen.fonts[index] = NONE;
 		mods_screen.widths[index] = 0;
 	}
-	for (index = 0; index < MOD_ROWS; index++)
-		mods_screen.row_mods[index] = NONE;
 	return TRUE;
 }
 
@@ -3331,157 +3296,114 @@ static boolean mods_move(struct widget_instance *widget, short places)
 		return FALSE;
 	moved = (short)(count - 1 - port_mods_move(count - 1 - place, -places));
 	mods_screen.chosen = moved;
-	if (moved < mods_screen.first)
-		mods_screen.first = moved;
-	else if (moved >= mods_screen.first + MOD_ROWS)
-		mods_screen.first = (short)(moved - MOD_ROWS + 1);
+	mods_screen.first = selection_first_visible(mods_screen.first, moved, count, menu_mods_rows());
 	if (row && row->parent)
 		focus_row(row->parent, (short)(moved - mods_screen.first));
 	return TRUE;
 }
 
-/* the details of the mod at `place` on the list, in the frame (the list's
-description): its name; what is wrong with it, beside its icon; whether it
-is on and its priority (1 the top, the mod that wins); and what its
-mod.toml says */
-static void mods_details_show(struct widget_instance *details, short place, short count)
-{
-	long mod = mod_at_place(place);
-	struct widget_instance *icon = named(details, "mod_details_status", 0);
-	char problem[MOD_DETAILS_LENGTH];
-	char about[MOD_DETAILS_LENGTH];
-	char text[MOD_DETAILS_LENGTH];
-	wchar_t wide[MOD_DETAILS_LENGTH];
-	int status;
-	short line;
-	char shown[sizeof(mods_screen.shown)];
-
-	/* (wrapped again only when what they show, or its fonts, change) */
-	snprintf(shown, sizeof(shown), "%ld %d %d %d %d %ld %d %ld %d", mod, port_mods_status(mod, NULL, 0),
-		port_mods_on(mod), place, count, mods_screen.fonts[_mod_details_name],
-		mods_screen.widths[_mod_details_name], mods_screen.fonts[_mod_details_text],
-		mods_screen.widths[_mod_details_text]);
-	if (!strcmp(shown, mods_screen.shown))
-		return;
-	strcpy(mods_screen.shown, shown);
-	if (mod < 0)
-	{
-		/* (no mods: where they go) */
-		mods_wide_text(count ? "" : "No mods", wide, NUMBEROF(wide));
-		text_set_length(named(details, "mod_details_name", 0), wide, NUMBEROF(wide));
-		text[0] = 0;
-		if (!count)
-		{
-			mods_wrap("Each mod is a folder of its own in the mods folder, beside the maps folder.", text,
-				sizeof(text), _mod_details_text, MOD_DETAILS_LINES, 0);
-		}
-		mods_wide_text(text, wide, NUMBEROF(wide));
-		text_set_length(named(details, "mod_details_text", 0), wide, NUMBEROF(wide));
-		visible_set(icon, FALSE);
-		return;
-	}
-	status = port_mods_status(mod, problem, sizeof(problem));
-	text[0] = 0;
-	mods_wrap(port_mods_name(mod), text, sizeof(text), _mod_details_name, 2, 0);
-	mods_wide_text(text, wide, NUMBEROF(wide));
-	text_set_length(named(details, "mod_details_name", 0), wide, NUMBEROF(wide));
-	visible_set(icon, status != _port_mod_fine);
-	if (icon)
-		icon->animation.current_frame_index = status == _port_mod_out_of_order ? 1 : 2;
-	text[0] = 0;
-	line = 0;
-	if (status != _port_mod_fine)
-	{
-		/* (its first line indented, for the icon) */
-		snprintf(text, sizeof(text), "     %s", problem);
-		strcpy(problem, text);
-		text[0] = 0;
-		line = mods_wrap(problem, text, sizeof(text), _mod_details_text, MOD_DETAILS_LINES, line);
-		line = mods_wrap(" ", text, sizeof(text), _mod_details_text, MOD_DETAILS_LINES, line);
-	}
-	snprintf(about, sizeof(about), "%s\nPriority: %d of %d", status == _port_mod_unplayable ? "Cannot be played" :
-		port_mods_on(mod) ? "On" : "Off", place + 1, count);
-	line = mods_wrap(about, text, sizeof(text), _mod_details_text, MOD_DETAILS_LINES, line);
-	line = mods_wrap(" ", text, sizeof(text), _mod_details_text, MOD_DETAILS_LINES, line);
-	port_mods_details(mod, about, sizeof(about));
-	mods_wrap(about, text, sizeof(text), _mod_details_text, MOD_DETAILS_LINES, line);
-	mods_wide_text(text, wide, NUMBEROF(wide));
-	text_set_length(named(details, "mod_details_text", 0), wide, NUMBEROF(wide));
-}
-
-/* "port mods update": the rows (the list moving on at its ends while there
-are more mods past them), each mod's name (cut short where it is too long),
-ON or OFF and its icon (out of the order it asks for; another says it cannot
-be played with it, or it cannot be played), and the details of the mod
-chosen */
+/* The list owns focus even when the selected mod has scrolled.
+The buttons keep the last mod chosen while the player reorders it. */
 static void mods_update(struct widget_instance *list)
 {
 	struct widget_instance *row;
-	struct widget_instance *focused = mod_row(list->focused_child);
+	short rows = menu_mods_rows();
 	short count = (short)port_mods_count();
-	short focused_index = focused ? (short)(atoi(focused->name + 7) - 1) : NONE;
+	short place = mod_row_place(mod_row(list->focused_child));
+	short index = 0;
 
-	if (focused_index == MOD_ROWS - 1 && mods_screen.first + MOD_ROWS < count && list_scrolls_at_end())
-	{
-		mods_screen.first++;
-		focus_row(list, --focused_index);
-	}
-	else if (focused_index == 0 && mods_screen.first > 0 && list_scrolls_at_end())
-	{
-		mods_screen.first--;
-		focus_row(list, ++focused_index);
-	}
-	if (mods_screen.first > 0 && mods_screen.first + MOD_ROWS > count)
-		mods_screen.first = (short)MAX(0, count - MOD_ROWS);
-	if (focused_index != NONE && mods_screen.first + focused_index < count)
-		mods_screen.chosen = (short)(mods_screen.first + focused_index);
+	mods_screen.chosen = count ? (short)PIN(mods_screen.chosen, 0, count - 1) : 0;
+	mods_screen.first = (short)PIN(mods_screen.first, 0, MAX(0, count - rows));
+	if (place != NONE && place < mods_screen.first + rows)
+		mods_screen.chosen = place;
 	for (row = list->child; row; row = row->next)
 	{
-		short place;
-		short row_index;
-		long mod;
-		struct widget_instance *icon;
-		int status;
-
-		if (strncmp(row->name, "op_mod_", 7))
-			continue;
-		/* (its background: the focused one's outlined frame, which the
-		engine shows only on a bitmap of two frames, as the browser's) */
-		row->animation.current_frame_index = row == focused ? 1 : 0;
-		place = mod_row_place(row);
-		row->visible = place != NONE;
-		if (place == NONE)
+		if (!strncmp(row->name, "op_mod_", 7))
 		{
-			if (row == focused)
-				focus_row(list, count ? (short)(count - 1 - mods_screen.first) : NONE);
-			continue;
+			row->visible = index < rows && mods_screen.first + index < count;
+			index++;
 		}
-		mod = mod_at_place(place);
-		status = port_mods_status(mod, NULL, 0);
-		row_index = (short)PIN(atoi(row->name + 7) - 1, 0, MOD_ROWS - 1);
-		if (mods_screen.row_mods[row_index] != mod ||
-			mods_screen.row_fonts[row_index] != mods_screen.fonts[_mod_row_name])
-		{
-			char const *name = port_mods_name(mod);
-			char shortened[MOD_DETAILS_LENGTH];
-			wchar_t wide[ROW_TEXT_LENGTH];
-
-			if (mods_text_fits(_mod_row_name, name, strlen(name)))
-				snprintf(shortened, sizeof(shortened), "%s", name);
-			else
-				mods_text_shorten(_mod_row_name, name, strlen(name), shortened, sizeof(shortened));
-			mods_wide_text(shortened, wide, ROW_TEXT_LENGTH);
-			text_set(named(row, "mod_name", 0), wide);
-			mods_screen.row_mods[row_index] = mod;
-			mods_screen.row_fonts[row_index] = mods_screen.fonts[_mod_row_name];
-		}
-		text_set(named(row, "mod_state", 0), port_mods_on(mod) ? L"ON" : L"OFF");
-		icon = named(row, "mod_status", 0);
-		visible_set(icon, status != _port_mod_fine);
-		if (icon)
-			icon->animation.current_frame_index = status == _port_mod_out_of_order ? 1 : 2;
 	}
-	mods_details_show(list->parameters.list.extended_description, count ? mods_screen.chosen : NONE, count);
+	if (!list->focused_child || !list->focused_child->visible ||
+		(count && menu_xbox_selection() && !mod_row(list->focused_child)))
+		focus_row(list, count ? (short)(mods_screen.chosen - mods_screen.first) : NONE);
+}
+
+static void mods_draw(struct widget_instance *list, point2d offset)
+{
+	struct mods_view view = { 0 };
+	struct widget_instance *row, *bar = named(list, "button_bar", 0);
+	short index = 0;
+
+	view.first = mods_screen.first;
+	view.chosen = mods_screen.chosen;
+	view.count = (short)port_mods_count();
+	view.focused_button = NONE;
+	for (row = list->child; row && index < MOD_ROWS; row = row->next)
+		if (!strncmp(row->name, "op_mod_", 7))
+			view.rows[index++] = row;
+	index = 0;
+	for (row = bar ? bar->child : NULL; row && index < NUMBEROF(view.buttons); row = row->next)
+	{
+		if (list->focused_child == bar && bar->focused_child == row)
+			view.focused_button = index;
+		view.buttons[index++] = row;
+	}
+	menu_mods_draw(list, offset, controller_of(list), &view);
+}
+
+/* Page arrows wrap between groups. Wheel and stick movement keep the
+chosen mod visible, and the PC list can still tab down to its buttons. */
+static boolean mods_scroll(struct widget_instance *screen, long delta, boolean page, boolean wheel)
+{
+	struct widget_instance *list = named(screen, "mods_list", 0);
+	short count = (short)port_mods_count();
+	short rows = menu_mods_rows();
+	long next = mods_screen.chosen + delta;
+
+	if (menu_mods_community() || menu_mods_details() || !list)
+		return TRUE;
+	if (!count || (!wheel && !page && !mod_row(list->focused_child) && !menu_xbox_selection()))
+		return wheel || page;
+	if (page)
+	{
+		next = (mods_screen.chosen / rows + delta) * rows;
+		next = next < 0 ? (count - 1) / rows * rows : next >= count ? 0 : next;
+		mods_screen.first = (short)MIN(next, MAX(0, count - rows));
+	}
+	else if (!wheel && (next < 0 || next >= count))
+	{
+		if (!menu_xbox_selection())
+			return FALSE;
+		next = next < 0 ? count - 1 : 0;
+	}
+	mods_screen.chosen = (short)PIN(next, 0, count - 1);
+	mods_screen.first = selection_first_visible(mods_screen.first, mods_screen.chosen, count, rows);
+	focus_row(list, (short)(mods_screen.chosen - mods_screen.first));
+	ui_play_audio_feedback_sound(SOUND_CURSOR);
+	return TRUE;
+}
+
+static boolean mods_direction(struct widget_instance *screen, short button)
+{
+	switch (button)
+	{
+	case _gamepad_binary_button_dpad_up:
+	case _gamepad_binary_button_dpad_down:
+		return mods_scroll(screen, button == _gamepad_binary_button_dpad_up ? -1 : 1, FALSE, FALSE);
+	case _gamepad_binary_button_dpad_left:
+	case _gamepad_binary_button_dpad_right:
+		return menu_xbox_selection() &&
+			mods_scroll(screen, button == _gamepad_binary_button_dpad_left ? -1 : 1, FALSE, FALSE);
+	case _gamepad_analog_button_left_trigger:
+	case _gamepad_analog_button_right_trigger:
+	{
+		struct widget_instance *list = named(screen, "mods_list", 0);
+
+		return mods_move(list ? list->focused_child : NULL, button == _gamepad_analog_button_left_trigger ? -1 : 1);
+	}
+	}
+	return FALSE;
 }
 
 /* "port mods save" (OK): kept, and played at once (port_mods_save keeps
@@ -4372,6 +4294,13 @@ boolean pc_menu_map_selection_click(struct widget_instance *screen, short x, sho
 	short category, tab;
 	boolean gametype, categories;
 
+	if (pc_menu_mods_active(screen))
+	{
+		short page = menu_mods_page(x, y, (short)port_mods_count());
+
+		return page && mods_scroll(screen, page, TRUE, FALSE);
+	}
+
 	if (xbox_card_screen(screen))
 	{
 		short side;
@@ -4459,6 +4388,8 @@ static boolean map_selection_move(struct widget_instance *screen, short delta, b
 
 boolean pc_menu_map_selection_scroll(struct widget_instance *screen, short steps)
 {
+	if (pc_menu_mods_active(screen))
+		return mods_scroll(screen, -(long)steps, FALSE, TRUE);
 	if (screen && screen->name && !strcmp(screen->name, "player_profile_manager"))
 		screen = screen->focused_child;
 	if (player_selection_screen(screen))
@@ -4483,6 +4414,8 @@ boolean pc_menu_map_selection_scroll(struct widget_instance *screen, short steps
 
 boolean pc_menu_map_selection_button(struct widget_instance *screen, short button)
 {
+	if (pc_menu_mods_active(screen))
+		return mods_direction(screen, button);
 	if ((button == _gamepad_binary_button_dpad_left || button == _gamepad_binary_button_dpad_right) &&
 		xbox_card_screen(screen))
 		return pc_menu_map_selection_scroll(screen, button == _gamepad_binary_button_dpad_left ? 1 : -1);
@@ -4718,10 +4651,10 @@ boolean pc_menu_map_selection_draw(struct widget_instance *widget, point2d offse
 	if (pc_menu_mods_active(parent))
 	{
 		if (!strcmp(widget->name, "mods_list"))
-			menu_mods_draw(widget, offset, controller_of(widget));
-		else if (strcmp(widget->name, "sel_list_desc_bkd"))
-			return FALSE;
-		return menu_mods_community();
+			mods_draw(widget, offset);
+		else if (!strcmp(widget->name, "header_mods"))
+			return menu_mods_header(offset);
+		return TRUE;
 	}
 	if (!strncmp(widget->name, "list_item_", 10))
 		return pc_menu_map_selection_active(parent->parent) || player_selection_screen(parent->parent);
@@ -11573,6 +11506,12 @@ boolean pc_menu_controller_button(struct widget_instance *screen, short button, 
 	*deleted = FALSE;
 	if (!screen->name || !pc_menu_tag(screen->definition_tag_index))
 		return FALSE;
+	if (button == BUTTON_X && menu_xbox_selection() && pc_menu_mods_active(screen))
+	{
+		bar = controller_child(list, "button_bar");
+		action = controller_child(bar, "button_ok");
+		return action && ui_widget_port_dispatch_event(action, BUTTON_A, port, deleted);
+	}
 	/* (Tab and Delete post Y and X without a physical pad. Enter
 	and mouse clicks still go to the focused item) */
 	if (!physical || !menu_controller_navigation(port))

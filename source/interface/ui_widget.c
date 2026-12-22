@@ -8679,7 +8679,7 @@ static void widget_instance_process_one_event_recursive(
 	if (event_for_this_widget && !widget->parent &&
 		(event->type == _event_type_button || event->type == _event_type_left_stick) && pc_menu_mods_active(widget))
 	{
-		boolean handled = menu_mods_community();
+		boolean handled = menu_mods_community() || menu_mods_details();
 
 		if (event->type == _event_type_button && event->data.button.value == 1)
 			handled = menu_mods_button(event->data.button.index);

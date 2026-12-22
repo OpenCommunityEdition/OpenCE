@@ -311,7 +311,8 @@ boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wchar_t c
     icon.x0 = icon.x1 - (keyboard ? 16 : width);
     icon.y0 = middle - half;
     icon.y1 = middle + half;
-    if (!menu_button_draw(button, port, &icon, NULL, fade | 0xFFFFFF, menu_button_glyph_enabled(button, port), FALSE))
+    /* A prompt can also show a trigger. The stock face-button filter stops at Y. */
+    if (!menu_button_draw(button, port, &icon, NULL, fade | 0xFFFFFF, menu_button_glyph_enabled(0, port), FALSE))
         return FALSE;
     bounds.x0 = icon.x1 + 4;
     menu_panel_name(&bounds, label, MENU_PANEL_LEFT, scale, fade | 0x2896FF, TRUE, focused);

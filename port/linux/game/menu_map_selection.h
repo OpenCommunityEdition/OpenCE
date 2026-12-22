@@ -30,6 +30,9 @@ void menu_player_selection_draw(struct player_selection_view const *view, point2
 short menu_map_selection_rows(void);
 boolean menu_xbox_selection(void);
 void menu_selection_arrow_bounds(boolean right, rectangle2d *bounds);
+void menu_selection_cards(short selected, point2d offset, short count, rectangle2d const *arrows);
+wchar_t const *selection_line(wchar_t const *text, wchar_t line[128], boolean title,
+	short width, real scale, boolean *paragraph);
 boolean menu_selection_header(char const *name, point2d offset);
 void menu_map_selection_bounds(boolean single_header, boolean difficulty, short row, rectangle2d *bounds);
 void menu_map_selection_tab(boolean gametype, boolean category, short tab, rectangle2d *bounds);

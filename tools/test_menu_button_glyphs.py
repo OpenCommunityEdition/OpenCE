@@ -275,6 +275,8 @@ int main(void){
   assert(menu_xbox_prompt(footer,1,0,L"CANCEL",TRUE,.5f,MENU_PANEL_CENTER) && !wcscmp(legend,L"=CANCEL"));
   assert(menu_xbox_prompt(footer,2,0,L"BACKSPACE",FALSE,.5f,MENU_PANEL_LEFT) && !wcscmp(legend,L"=BACKSPACE"));
   assert(!wcscmp(last_text,L"Del"));restored();
+  assert(menu_xbox_prompt(footer,6,0,L"MOVE LEFT",FALSE,.5f,MENU_PANEL_LEFT) && !wcscmp(last_text,L"Z"));
+  assert(menu_xbox_prompt(footer,7,0,L"MOVE RIGHT",FALSE,.5f,MENU_PANEL_LEFT) && !wcscmp(last_text,L"C"));restored();
  }
  {
   rectangle2d dismiss={192,310,432,330};
@@ -319,7 +321,7 @@ def test_menu_toggle_defaults_on_and_generator_owns_screens():
 
 def test_controller_shortcuts_use_the_existing_menu_actions(tmp_path):
     source = (ROOT / 'port/linux/game/menu_functions.c').read_text()
-    functions = ('controller_child', 'controller_prompt_button', 'pc_menu_controller_button')
+    functions = ('controller_child', 'controller_prompt_button', 'pc_menu_mods_active', 'pc_menu_controller_button')
     run_c(tmp_path, (ROOT/'port/linux/include/controller_buttons.h').read_text() + r"""
 #include <assert.h>
 #include <string.h>
@@ -441,6 +443,12 @@ int main(void){
  assert(controller_prompt_button("button_bar","button_down",L"MOVE DOWN")==BUTTON_X);
  assert(pc_menu_controller_button(&screen,BUTTON_X,0,TRUE,&deleted)&&pressed==&row&&dispatched==1);
  assert(pc_menu_controller_button(&screen,BUTTON_Y,0,TRUE,&deleted)&&pressed==&row&&dispatched==-1);
+ xbox=1;bar.name="button_bar";bar.child=&ok;ok.name="button_ok";
+ assert(pc_menu_controller_button(&screen,BUTTON_X,0,TRUE,&deleted)&&pressed==&ok&&dispatched==BUTTON_A);
+ assert(pc_menu_controller_button(&screen,BUTTON_X,0,FALSE,&deleted)&&pressed==&ok&&dispatched==BUTTON_A);
+ ok.disabled=1;
+ assert(!pc_menu_controller_button(&screen,BUTTON_X,0,TRUE,&deleted));
+ xbox=0;ok.disabled=0;
  screen.name="player_profile_manager";screen.focused_child=&manager;
  assert(controller_prompt_button("profile_manager_button_bar","profile_manager_button_new",L"CREATE NEW")==BUTTON_X);
  assert(controller_prompt_button("profile_manager_button_bar","profile_manager_button_delete",L"DELETE")==BUTTON_Y);

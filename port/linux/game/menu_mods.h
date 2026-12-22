@@ -11,10 +11,25 @@ The PC main menu's Installed Mods and Community Maps tabs.
 
 struct widget_instance;
 
+#define MOD_ROWS 7
+
+struct mods_view
+{
+	short first, chosen, count;
+	struct widget_instance *rows[MOD_ROWS];
+	struct widget_instance *buttons[4];
+	short focused_button;
+};
+
 boolean pc_menu_mods_active(struct widget_instance *screen);
 void menu_mods_reset(void);
 boolean menu_mods_community(void);
+boolean menu_mods_details(void);
+boolean menu_mods_header(point2d offset);
+short menu_mods_rows(void);
+short menu_mods_page(short x, short y, short count);
 boolean menu_mods_button(short button);
-void menu_mods_draw(struct widget_instance *list, point2d offset, short port);
+void menu_mods_draw(struct widget_instance *list, point2d offset, short port, struct mods_view const *view);
+void mods_wide_text(char const *text, wchar_t *wide, short length);
 
 #endif

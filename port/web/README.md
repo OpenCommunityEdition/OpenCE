@@ -86,10 +86,10 @@ package directory atomically. See the
 [browser import and storage walkthrough](../../docs/reading/browser_imports.md)
 for ownership, recovery, quota and download details.
 
-Mods (`docs/mods.md`): under **Mods**, **Add a mod folder…** copies a mod's
-`mod.toml` and `tags` folder into the browser's storage (`mods/`, which the
-game reads as a native build reads the data root's), replacing a mod of the
-same folder's name, and **Remove** deletes one. The folder's paths are
+Under **Mods**, **Add a mod folder…** copies a [mod's](../../docs/mods.md)
+`mod.toml`, optional `preview.png` and `tags` folder into `mods/` in browser
+storage. Adding a folder with the same name replaces that mod.
+**Remove** deletes the selected mod. The folder's paths are
 checked as it is copied (`mods-worker.js`). Every mod is on; the game's main
 menu, Mods, orders them and turns them off. The game asks in a dialog of the
 page when mods say they cannot be played together (`web_js_ask`).

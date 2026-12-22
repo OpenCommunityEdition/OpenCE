@@ -1,32 +1,45 @@
-"""Keep the mod list alive while Community Maps owns the controls."""
+"""Installed Mods navigation, artwork, edits and focus across tabs."""
 
-import re
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run
+from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure
 
 
 def mods_menu(fault=None):
     menu = read("port/linux/game/menu_functions.c")
     mods = read("port/linux/src/port_mods.c")
     math = read("source/math/integer_math.c")
-    tabs = re.sub(r"^#include .*$", "", read("port/linux/game/menu_mods.c"), flags=re.M)
+    header = read("port/linux/game/menu_mods.h")
+    tabs = read("port/linux/game/menu_mods.c")
+    drawing = read("port/linux/game/menu_map_selection.c")
     end = menu.index("} mods_screen;") + len("} mods_screen;")
     code = "\n".join([
         enum_with(read("source/input/input.h"), "_gamepad_analog_button_white"),
-        enum_with(menu, "NUMBER_OF_MOD_TEXT_BOXES"), enum_with(menu, "_port_mod_unplayable"),
-        f"#define MOD_ROWS {constant(menu, 'MOD_ROWS')}",
+        enum_with(menu, "NUMBER_OF_MOD_TEXT_BOXES"),
+        enum_with(read("port/linux/src/port_mods.h"), "_port_mod_unplayable"),
+        f"#define MOD_ROWS {constant(header, 'MOD_ROWS')}",
+        structure(header, "mods_view"),
         menu[menu.rindex("static struct\n{", 0, end):end],
-        function(math, "set_rectangle2d"), function(math, "offset_rectangle2d"), tabs,
+        *(function(math, f) for f in ("set_rectangle2d", "offset_rectangle2d", "inset_rectangle2d")),
         *(function(mods, f) for f in ("mod_on", "port_mods_on", "port_mods_count", "port_mods_at",
-                                     "port_mods_move", "port_mods_turn")),
+                                     "port_mods_move", "port_mods_turn", "port_mods_changed", "port_mods_preview")),
+        enum_with(read("port/linux/game/menu_map_selection.h"), "XBOX_SELECTION_CARDS"),
+        enum_with(drawing, "FILMSTRIP_ROWS"),
+        function(drawing, "selection_card_bounds"), function(drawing, "menu_selection_arrow_bounds"),
+        function(drawing, "menu_map_selection_bounds"),
+        tabs[tabs.index("static wchar_t const *const categories"):tabs.index("void menu_mods_reset")],
+        function(menu, "mods_wide_text"), function(menu, "selection_first_visible"),
+        *(function(tabs, f) for f in ("menu_mods_reset", "menu_mods_community", "menu_mods_details",
+                                      "menu_mods_rows", "menu_mods_button", "mods_tabs", "mods_back", "mods_box",
+                                      "mods_row_bounds", "mods_arrow", "menu_mods_page", "mods_list", "mods_buttons",
+                                      "mods_xbox_buttons", "mods_footer", "menu_mods_draw")),
         *(function(menu, f) for f in ("pc_menu_mods_active", "pc_menu_map_selection_active", "mod_row",
                                      "mod_row_place", "mod_at_place", "mods_screen_reset", "mods_toggle",
-                                     "mods_move", "mods_save")),
+                                     "mods_move", "mods_save", "mods_scroll", "mods_direction")),
         function(read("source/interface/ui_widget.c"), "ui_widget_map_selection_active"),
     ])
     if fault:
@@ -34,7 +47,7 @@ def mods_menu(fault=None):
     return build("mods_menu", (("under_test.inc", code),))
 
 
-@pytest.mark.parametrize("case", ["switch", "targets", "back", "empty", "keyboard"])
+@pytest.mark.parametrize("case", ["switch", "targets", "back", "empty", "keyboard", "layouts", "cards", "pending", "art"])
 def test_mods_menu(case):
     status, output = run(mods_menu(), case)
     assert status == 0, output

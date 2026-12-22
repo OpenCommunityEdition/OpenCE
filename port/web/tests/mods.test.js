@@ -30,6 +30,16 @@ test('a mod: its mod.toml and its tags folder, the rest left', () => {
   ]);
 });
 
+test('optional artwork beside mod.toml respects the menu preview limit', () => {
+  const files = chosen(['m/mod.toml', 'm/preview.png', 'm/other/preview.png', 'm/screen.png']);
+  for (const size of [0, 1, 4194304, 4194305]) {
+    files[1].size = size;
+    const names = mods.modFiles(files).files.map((entry) => entry.parts.join('/'));
+    assert.deepStrictEqual(names, size === 1 || size === 4194304 ? ['mod.toml', 'preview.png'] : ['mod.toml']);
+  }
+  assert.throws(() => mods.modFiles(files.slice(1)), /no mod\.toml/);
+});
+
 test('a folder without mod.toml is not a mod', () => {
   assert.throws(() => mods.modFiles(chosen(['textures/tags/a.bitmap'])), /no mod\.toml/);
   assert.throws(() => mods.modFiles(chosen(['textures/tags/mod.toml'])), /no mod\.toml/);

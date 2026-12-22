@@ -25,6 +25,7 @@ folder:
 mods/
   hd_audio/
     mod.toml
+    preview.png
     tags/
       sound/sfx/weapons/assault rifle/fire.sound
       sound/dialog/...
@@ -41,6 +42,13 @@ then its group's extension, as the Halo Editing Kit and Invader keep them.
 not case-sensitive. The game only looks up the names of the map's tags among
 a mod's files: a mod cannot add tags, and no tag name of a map makes a path
 outside the mod.
+
+For artwork in **Installed Mods**, put an optional `preview.png` beside
+`mod.toml`. Use a non-interlaced, 8-bit indexed, RGB or RGBA PNG up to
+4 MiB and 2048 pixels on each side. Keep the subject near the centre.
+Cards and wide previews crop the picture to fit. The bordered preview
+shows the whole picture. A missing or unreadable picture gets a package
+icon and leaves the mod playable.
 
 `mod.toml` says what the mod is. Every key is optional:
 
@@ -80,7 +88,26 @@ folders deep under `tags`, and 64 maps in a mod's `maps`.
 In the PC menus, **Mods** opens on **Installed Mods**. Click or tap a tab,
 press Q or E, or use the controller's bumpers to switch tabs. The list
 keeps your place and any changes to the order or to which mods are on.
-**OK** applies those changes. **Cancel** discards them.
+Priority 1 plays over every mod below it. Press Enter or A to turn the
+chosen mod on or off. With a mouse or touchscreen, choose a mod and
+click or tap it again to toggle it.
+
+**Video Setup > User Interface > Menu Style** also sets the Mods layout.
+
+- **Default** lists seven names. **Thumbnail Style** switches between
+  a wide preview and a smaller bordered picture.
+- **Modern** shows five rows with pictures and authors.
+- **Xbox** shows three cards. Use Left and Right to browse and the
+  triggers or Z and C to move a mod left or right. Y (Tab) opens
+  **Details**. B (Esc) returns to the cards.
+
+In the two list styles, use Up and Down to browse. Left and Right or
+**Move Up** and **Move Down** change priority. The scroll wheel moves
+through the list or cards, and the page arrows jump between groups.
+
+**Unsaved** appears when the order or enabled mods differ from the saved
+list. **OK** or Xbox **Save** (X or Delete) applies changes immediately,
+even on a loaded map. **Cancel** (B or Esc) discards them.
 
 **Community Maps** has three categories. Choose **All Maps**,
 **Multiplayer** or **Campaign** with the mouse, touch, Z and C or the
@@ -99,16 +126,8 @@ later plays.
   asks to load after, and those that ask to load before it) are taken to
   just before it. Mods that ask in a ring (a after b, b after a) load
   alphabetically, and the game's log says so.
-- **Installed Mods** is laid out as the game lobby is: the mods on the
-  left as a resource pack list has them, the one at the top playing over
-  all those below it (the load order upside down: the mod loaded last is at
-  the top), and the chosen mod's details in the frame on the right (its
-  name, what is wrong with it, whether it is on, its priority, 1 the top,
-  and its version, authors, folder, maps and description). Choosing a mod
-  (A, or a click on the chosen one: the first click chooses it) turns it on
-  or off (ON, OFF); left and right, or **Move up** and **Move down**, move
-  the chosen mod (up: over one more mod). **OK** keeps the order and plays
-  it at once (on a map that is loaded, too); **Cancel** leaves it as it was.
+- The game loads the mods in reverse priority order. The last one loaded
+  has priority 1 and appears first in **Installed Mods**.
 - A warning sign beside a mod means it is on the wrong side of a mod it
   asks to load before or after (both on): a mod that loads after another is
   above it in the menu. A red cross means a mod that is on says it cannot be

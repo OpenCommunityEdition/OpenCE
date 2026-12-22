@@ -49,6 +49,7 @@ at startup whether to play them anyway, turn those named off, or quit
 #include "platform.h"
 #include "port_config.h"
 #include "port_mods.h"
+#include "png_decode.h"
 #include "posix.h"
 #include "tomlc17.h"
 
@@ -116,6 +117,8 @@ struct port_mod
 	int disabled;
 	/* its place in the load order */
 	long position;
+	long saved_position;
+	int saved_disabled;
 	/* its place in the order its files were listed in (later wins), or -1:
 	not played */
 	long order;
@@ -722,6 +725,8 @@ static void mods_order(const char *root)
 			if (names_equal(mod->folder, disabled.names[other]))
 				mod->disabled = 1;
 		}
+		mod->saved_position = index;
+		mod->saved_disabled = mod->disabled;
 	}
 	names_dispose(&kept);
 	names_dispose(&disabled);
@@ -1219,14 +1224,89 @@ long port_mods_at(long position)
 	return position >= 0 && position < port_mods.mod_count ? port_mods.ordered[position] : -1;
 }
 
-const char *port_mods_name(long index)
-{
-	return index >= 0 && index < port_mods.mod_count ? port_mods.mods[index].name : "";
-}
-
 int port_mods_on(long index)
 {
 	return index >= 0 && index < port_mods.mod_count && mod_on(&port_mods.mods[index]);
+}
+
+int port_mods_info(long index, struct port_mod_info *info)
+{
+	const struct port_mod *mod;
+
+	if (index < 0 || index >= port_mods.mod_count)
+		return 0;
+	mod = &port_mods.mods[index];
+	info->name = mod->name;
+	info->authors = mod->authors;
+	info->version = mod->version;
+	info->description = mod->description;
+	info->folder = mod->folder;
+	info->map_count = mod->map_count;
+	info->first_map = mod->map_count ? mod->maps[0] : NULL;
+	return 1;
+}
+
+/* Moving a mod back or toggling it twice also clears the unsaved indicator. */
+int port_mods_changed(void)
+{
+	long index;
+
+	for (index = 0; index < port_mods.mod_count; index++)
+	{
+		const struct port_mod *mod = &port_mods.mods[index];
+
+		if (mod->saved_position != mod->position || mod->saved_disabled != mod->disabled)
+			return 1;
+	}
+	return 0;
+}
+
+unsigned char *port_mods_preview(long index, unsigned long *width, unsigned long *height)
+{
+	enum { MAX_BYTES = 4 * 1024 * 1024 };
+	char path[MAXIMUM_PATH_LENGTH];
+	int length;
+	struct posix_file_information file;
+	unsigned char *bytes, *pixels = NULL;
+	size_t size, got = 0;
+#ifdef HALO_ARM64_GUEST
+	FILE *stream;
+#else
+	SDL_IOStream *stream;
+#endif
+
+	if (index < 0 || index >= port_mods.mod_count)
+		return NULL;
+	length = snprintf(path, sizeof(path), "%s/mods/%s", platform_data_root(), port_mods.mods[index].folder);
+	if (length < 0 || (size_t)length + sizeof("/preview.png") > sizeof(path) || !posix_plain_entry(path, 1))
+		return NULL;
+	strcat(path, "/preview.png");
+	if (!posix_plain_entry(path, 0) || posix_stat(path, &file) || file.size_high ||
+		!file.size_low || file.size_low > MAX_BYTES)
+		return NULL;
+	size = file.size_low;
+	bytes = malloc(size);
+	if (!bytes)
+		return NULL;
+#ifdef HALO_ARM64_GUEST
+	stream = fopen(path, "rb");
+	if (stream)
+	{
+		got = fread(bytes, 1, size, stream);
+		fclose(stream);
+	}
+#else
+	stream = SDL_IOFromFile(path, "rb");
+	if (stream)
+	{
+		got = SDL_ReadIO(stream, bytes, size);
+		SDL_CloseIO(stream);
+	}
+#endif
+	if (got == size)
+		pixels = png_decode_rgba(bytes, size, MAX_BYTES, 2048, 16 * 1024 * 1024, width, height);
+	free(bytes);
+	return pixels;
 }
 
 int port_mods_status(long index, char *text, unsigned long size)
@@ -1261,43 +1341,6 @@ int port_mods_status(long index, char *text, unsigned long size)
 		return _port_mod_out_of_order;
 	}
 	return _port_mod_fine;
-}
-
-int port_mods_details(long index, char *text, unsigned long size)
-{
-	const struct port_mod *mod;
-	size_t length;
-	long map;
-
-	if (!text || !size)
-		return 0;
-	text[0] = 0;
-	if (index < 0 || index >= port_mods.mod_count)
-		return 0;
-	mod = &port_mods.mods[index];
-	if (mod->version[0])
-		snprintf(text, size, "Version %s\n", mod->version);
-	length = strlen(text);
-	if (mod->authors[0])
-		snprintf(text + length, size - length, "By %s\n", mod->authors);
-	length = strlen(text);
-	snprintf(text + length, size - length, "Folder: %s\n", mod->folder);
-	length = strlen(text);
-	if (mod->maps)
-	{
-		snprintf(text + length, size - length, "For:");
-		for (map = 0; map < mod->map_count; map++)
-		{
-			length = strlen(text);
-			snprintf(text + length, size - length, "%s %s", map ? "," : "", mod->maps[map]);
-		}
-		length = strlen(text);
-		snprintf(text + length, size - length, "\n");
-	}
-	length = strlen(text);
-	if (mod->description[0])
-		snprintf(text + length, size - length, "\n%s", mod->description);
-	return 1;
 }
 
 long port_mods_move(long position, long places)
