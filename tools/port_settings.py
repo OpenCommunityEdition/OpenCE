@@ -379,7 +379,7 @@ SCREENS["video_settings/shadows"] = {
     ],
 }
 SCREENS["video_settings/dynamic_lighting"] = {
-    "screen": "dynamic_lighting_settings_screen", "header": _video_header, "spacing": 26, "compact": True,
+    "screen": "dynamic_lighting_settings_screen", "header": _video_header, "spacing": 28,
     "help_top": 360, "help_height": 46,
     "rows": [
         ("PROJECTILE LIGHTS:", "display.plasma_lighting", ON_OFF,
@@ -406,8 +406,6 @@ SCREENS["video_settings/dynamic_lighting"] = {
 SCREENS["video_settings/dynamic_lighting"]["rows"] = [
     ("BLOOM:", "display.bloom", [("OFF", "off"), ("DEFAULT", "default"), ("STRONG", "strong"), ("STRONGER", "stronger")],
      "Default is the recommended choice for Bloom.", None),
-    ("SURFACE BLOOM:", "display.surface_bloom", ON_OFF,
-     "Bright sand casts a soft glow. Uses the\nstrength selected for Bloom.", None),
 ] + [
     (*row[:4], row[4] or "desktop web") for row in SCREENS["video_settings/dynamic_lighting"]["rows"]
 ]

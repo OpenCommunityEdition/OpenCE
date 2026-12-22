@@ -360,9 +360,7 @@ static const struct config_setting config_settings[] =
 		"through each other. false: 24 bits, as the Xbox's. Taken up when the\n"
 		"game starts." },
 	{ "display.bloom", _config_string, "\"off\"", "HALO_BLOOM", _environment_value, _platform_all,
-		"Glow around bright highlights in SDR and HDR: off, default, strong or stronger." },
-	{ "display.surface_bloom", _config_boolean, "false", "HALO_SURFACE_BLOOM", _environment_value, _platform_all,
-		"Glow from brightly lit sand at the selected Bloom strength. Requires Bloom." },
+		"Glow around highlights and on sunlit sand in SDR and HDR: off, default, strong or stronger." },
 	{ "display.hdr", _config_boolean, "false", "HALO_HDR", _environment_value, _platform_all,
 		"Draw the 3D view into a floating-point back buffer, which keeps what\n"
 		"the game's additive effects (explosions, plasma, lights, the sun's\n"

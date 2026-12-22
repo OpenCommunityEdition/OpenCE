@@ -16,7 +16,12 @@ static struct { unsigned framebuffer; } gl_state;
 static struct render_target_entry { struct { int gl_width, gl_height, samples; } target; } scene;
 static int bloom_active, surface_bloom_enabled, material_preparing;
 static unsigned char surface_bloom_lightmap;
-static int begins, ends, fail;
+static int begins, ends, disposals, fail;
+static float gain;
+#define config_string(name) (!strcmp(name, "display.bloom") ? preset : "")
+#define xgpu_post_prepare_bloom(hdr, strength) (gain = (strength), TRUE)
+#define xgpu_post_prepare_surface_bloom(hdr) (!fail)
+#define xgpu_post_surface_bloom_dispose() (++disposals)
 #define bind_targets(depth) (*(depth) = TRUE)
 #define render_target_get(surface) (&scene)
 #define xgpu_gl_state_invalidate() ((void)0)
@@ -40,12 +45,22 @@ int main(void)
 	scene.target.gl_width = 960;
 	scene.target.gl_height = 540;
 	scene.target.samples = 4;
-	bloom_active = TRUE;
+	set_bloom("strong");
+	CHECK(bloom_active && surface_bloom_enabled && gain == 1.25f, "Strong includes sand");
+	bloom_active = FALSE; /* A failed pass disables bloom until the settings change. */
 	draw(&sand);
-	surface_bloom_enabled = TRUE;
-	bloom_active = FALSE;
+	set_bloom("stronger");
+	CHECK(bloom_active && surface_bloom_enabled && gain == 1.50f, "Stronger includes sand");
+	set_bloom("off");
+	CHECK(!bloom_active && !surface_bloom_enabled && disposals == 1, "Off releases the mask");
 	draw(&sand);
-	bloom_active = TRUE;
+	fail = TRUE;
+	set_bloom("default");
+	CHECK(bloom_active && !surface_bloom_enabled, "ordinary bloom survives shader failure");
+	draw(&sand);
+	fail = FALSE;
+	set_bloom("default");
+	CHECK(bloom_active && surface_bloom_enabled && gain == 1.0f, "Default includes sand");
 	material_preparing = TRUE;
 	draw(&sand);
 	material_preparing = FALSE;

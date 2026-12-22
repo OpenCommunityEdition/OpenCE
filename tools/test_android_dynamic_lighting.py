@@ -160,10 +160,6 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
     assert tint[4] == 'desktop'
     assert re.search(r'\{ "display\.sun_colour_tint", _config_boolean, "true", [^\n]*_platform_desktop,', config)
     for _, setting, _, _, platform in [*spec['rows'], shadow_rows[0]]:
-        if setting == 'display.surface_bloom':
-            assert platform is None
-            assert re.search(r'\{ "display\.surface_bloom", _config_boolean, "false", "HALO_SURFACE_BLOOM", [^\n]*_platform_all,', config)
-            continue
         if setting == 'display.bloom':
             assert platform is None
             assert re.search(r'\{ "display\.bloom", _config_string, "\\"off\\"", [^\n]*_platform_all,', config)
@@ -196,7 +192,7 @@ def test_android_menu_and_default_config_exclude_dynamic_lighting():
                 options = next(w for w in widgets.iter('widget') if w.get('name', '').endswith('/options_menu'))
                 android_rows = [c.get('widget').split('/')[-1] for c in options.findall('child')
                                 if 'android' in c.get('platform', 'android').split()]
-                assert android_rows == ['op_bloom', 'op_surface_bloom', 'button_bar']
+                assert android_rows == ['op_bloom', 'button_bar']
                 assert r'Default is the recommended choice for Bloom.' in [
                     item.get('text') for item in widgets.iter('string')]
                 spinner = next(w for w in widgets.iter('widget') if w.get('setting') == 'display.bloom')
