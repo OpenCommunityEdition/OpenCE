@@ -9,19 +9,21 @@ extern struct widget_instance *ui_widget_port_add_spinner(struct widget_instance
 	short x, short y, wchar_t const *const *values, short value_count);
 static boolean profile_settings_save(struct widget_instance *widget);
 
-#define GP_OPTIONS 22
-#define GP_NAVIGATION 21
+#define GP_OPTIONS 24
+#define GP_NAVIGATION 23
 #define GP_MENU_GLYPHS 8
 #define GP_KEYBOARD_GLYPHS 9
 #define GP_AUTO_DETECT 10
 #define GP_MAXIMUM_ROWS 16
 #define GP_STYLE_FIRST 11
 #define GP_BUMPER 15
-#define GP_ADAPTIVE_TRIGGERS 16
-#define GP_TRIGGER_STRENGTH 17
-#define GP_LIGHTBAR 18
-#define GP_LEFT_DEAD_ZONE 19
-#define GP_RIGHT_DEAD_ZONE 20
+#define GP_BUMPER_360 16
+#define GP_START_BACK_360 17
+#define GP_ADAPTIVE_TRIGGERS 18
+#define GP_TRIGGER_STRENGTH 19
+#define GP_LIGHTBAR 20
+#define GP_LEFT_DEAD_ZONE 21
+#define GP_RIGHT_DEAD_ZONE 22
 #define GP_CATEGORY 100
 #define GP_PLAYER 200
 #define GP_GROUP 201
@@ -52,20 +54,24 @@ static wchar_t const *const gp_dead_names[12] = { L"DEFAULT", L"0%", L"5%", L"10
 	L"30%", L"35%", L"40%", L"45%", L"50%" };
 static char const *const gp_dead_values[12] = { "-1", "0", "5", "10", "15", "20", "25", "30", "35", "40", "45",
 	"50" };
-static wchar_t const *const gp_manual_names[12] = { L"XBOX CLASSIC", L"XBOX GEMS", L"XBOX DARK GEMS",
-	L"XBOX MODERN", L"PS CLASSIC", L"PS GEMS", L"PS DARK GEMS", L"PS MODERN", L"SWITCH CLASSIC",
-	L"SWITCH GEMS", L"SWITCH MODERN", L"KEYBOARD" };
-static char const *const gp_manual_values[12] = { "classic", "gems", "menu_gems", "xbox_modern", "ps_classic",
-	"ps_gems", "ps_dark_gems", "ps_modern", "switch_classic", "switch_gems", "switch_modern", "keyboard" };
-static wchar_t const *const gp_xbox_names[4] = { L"XBOX CLASSIC", L"XBOX GEMS", L"XBOX DARK GEMS",
-	L"XBOX MODERN" };
-static char const *const gp_xbox_values[4] = { "classic", "gems", "menu_gems", "xbox_modern" };
+static wchar_t const *const gp_manual_names[14] = { L"XBOX CLASSIC", L"XBOX GEMS", L"XBOX DARK GEMS",
+	L"XBOX 360", L"XBOX ONE", L"XBOX FLAT", L"PS CLASSIC", L"PS GEMS", L"PS DARK GEMS", L"PS MODERN",
+	L"SWITCH CLASSIC", L"SWITCH GEMS", L"SWITCH MODERN", L"KEYBOARD" };
+static char const *const gp_manual_values[14] = { "classic", "gems", "menu_gems", "xbox_360", "xbox_one", "xbox_modern",
+	"ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", "switch_classic", "switch_gems", "switch_modern", "keyboard" };
+static wchar_t const *const gp_xbox_names[6] = { L"XBOX CLASSIC", L"XBOX GEMS", L"XBOX DARK GEMS",
+	L"XBOX 360", L"XBOX ONE", L"XBOX FLAT" };
+static char const *const gp_xbox_values[6] = { "classic", "gems", "menu_gems", "xbox_360", "xbox_one", "xbox_modern" };
 static wchar_t const *const gp_ps_names[4] = { L"PS CLASSIC", L"PS GEMS", L"PS DARK GEMS", L"PS MODERN" };
 static char const *const gp_ps_values[4] = { "ps_classic", "ps_gems", "ps_dark_gems", "ps_modern" };
 static wchar_t const *const gp_switch_names[3] = { L"SWITCH CLASSIC", L"SWITCH GEMS", L"SWITCH MODERN" };
 static char const *const gp_switch_values[3] = { "switch_classic", "switch_gems", "switch_modern" };
-static wchar_t const *const gp_bumper_names[2] = { L"ORIGINAL XBOX", L"MODERN XBOX" };
-static char const *const gp_bumper_values[2] = { "original", "modern" };
+static wchar_t const *const gp_bumper_names[3] = { L"ORIGINAL XBOX", L"MODERN XBOX", L"OG XBOX SLIM" };
+static char const *const gp_bumper_values[3] = { "original", "modern", "slim" };
+static wchar_t const *const gp_bumper_360_names[2] = { L"LB/RB", L"OG XBOX SLIM" };
+static char const *const gp_bumper_360_values[2] = { "modern", "slim" };
+static wchar_t const *const gp_start_back_360_names[2] = { L"XBOX 360", L"OG XBOX SLIM" };
+static char const *const gp_start_back_360_values[2] = { "xbox_360", "slim" };
 static wchar_t const *const gp_strength_names[3] = { L"LIGHT", L"NORMAL", L"STRONG" };
 static char const *const gp_strength_values[3] = { "light", "normal", "strong" };
 static wchar_t const *const gp_lightbar_names[2] = { L"OFF", L"PLAYER COLOR" };
@@ -99,21 +105,25 @@ static struct gp_option gp_options[GP_OPTIONS] =
 	{ "profile.ingame_help", L"HINTS", 2, settings_off_on_names, settings_off_on_values,
 		L"Show the game's hints about its controls.", 0, 0 },
 	{ "display.menu_button_glyphs", L"MENU GLYPHS", 2, settings_off_on_names, settings_off_on_values,
-		L"Dark gems for Xbox and PlayStation, gems for Switch,\r\nor keyboard keycaps in PC menus.", 0, 0 },
+		L"Show controller buttons or keyboard keycaps\r\nin PC menus.", 0, 0 },
 	{ "display.keyboard_glyphs", L"KB GLYPHS", 2, settings_off_on_names, settings_off_on_values,
 		L"Show keycaps when using a keyboard or mouse.\r\nRequires Auto Button Detection.", 0, 0 },
 	{ "input.auto_button_detection", L"AUTO DETECT", 2, settings_off_on_names, settings_off_on_values,
 		L"Use controller prompts while a pad is connected.\r\nUnplug it to return to keyboard prompts.", 0, 0 },
-	{ "display.hud_button_style", L"STYLE", 12, gp_manual_names, gp_manual_values,
+	{ "display.hud_button_style", L"STYLE", 14, gp_manual_names, gp_manual_values,
 		L"Manual style when auto detection is off.\r\nControllers need High-Res HUD.", 0, 0 },
-	{ "display.hud_button_style_xbox", L"STYLE", 4, gp_xbox_names, gp_xbox_values,
+	{ "display.hud_button_style_xbox", L"STYLE", 6, gp_xbox_names, gp_xbox_values,
 		L"Preferred Xbox artwork for automatic detection.\r\nRequires High-Res HUD in User Interface.", 0, 0 },
 	{ "display.hud_button_style_ps", L"STYLE", 4, gp_ps_names, gp_ps_values,
 		L"Preferred PlayStation artwork for auto detection.\r\nRequires High-Res HUD in User Interface.", 0, 0 },
 	{ "display.hud_button_style_switch", L"STYLE", 3, gp_switch_names, gp_switch_values,
 		L"Preferred Switch artwork for automatic detection.\r\nRequires High-Res HUD in User Interface.", 0, 0 },
-	{ "display.hud_bumper_style", L"BUMPERS", 2, gp_bumper_names, gp_bumper_values,
-		L"Original: black/white buttons. Modern: LB/RB.\r\nKept when automatic detection is on.", 0, 0 },
+	{ "display.hud_bumper_style", L"BUMPERS", 3, gp_bumper_names, gp_bumper_values,
+		L"Original and Slim show black and white buttons.\r\nModern shows LB and RB.", 0, 0 },
+	{ "display.hud_bumper_style_360", L"BUMPERS", 2, gp_bumper_360_names, gp_bumper_360_values,
+		L"Show LB and RB or the slim black and white\r\nbuttons with Xbox 360 prompts.", 0, 0 },
+	{ "display.hud_start_back_style_360", L"START/BACK", 2, gp_start_back_360_names, gp_start_back_360_values,
+		L"Use silver Xbox 360 or dark OG Xbox Slim\r\nbuttons for Start and Back.", 0, 0 },
 	{ "input.adaptive_triggers", L"TRIGGERS", 2, settings_off_on_names, settings_off_on_values,
 		L"DualSense Adaptive Triggers: feel weapon,\r\ngrenade and zoom effects on the triggers.", 0, 0 },
 	{ "input.trigger_strength", L"STRENGTH", 3, gp_strength_names, gp_strength_values,
@@ -205,7 +215,7 @@ short pc_menu_gamepad_arrow_pull(struct widget_instance *spinner)
 	if (index < 0 || index >= gp.built_count[column])
 		return 39;
 	code = gp.built[column][index];
-	if (code == GP_BUMPER || code == GP_LIGHTBAR)
+	if ((code >= GP_BUMPER && code <= GP_START_BACK_360) || code == GP_LIGHTBAR)
 		return 17;
 	if (code == GP_GROUP)
 		return 15;
@@ -215,7 +225,11 @@ short pc_menu_gamepad_arrow_pull(struct widget_instance *spinner)
 /* where a row's slider starts: the style rows' and the bumpers' are wider, so they start further right */
 static short gp_slider_x(short code)
 {
-	return code == GP_BUMPER || code == GP_LIGHTBAR ? 98 : code == GP_GROUP ? 97 : (code >= GP_STYLE_FIRST && code < GP_BUMPER) ? 81 : 120;
+	if ((code >= GP_BUMPER && code <= GP_START_BACK_360) || code == GP_LIGHTBAR)
+		return 98;
+	if (code == GP_GROUP)
+		return 97;
+	return (code >= GP_STYLE_FIRST && code < GP_BUMPER) ? 81 : 120;
 }
 
 static short gp_option_page(short index)
@@ -287,12 +301,12 @@ static short gp_style_option(void)
 	return (short)(GP_STYLE_FIRST + family);
 }
 
-static boolean gp_bumper_visible(void)
+static int gp_button_style(void)
 {
 	struct gp_option const *style = &gp_options[gp_style_option()];
 	char const *value = style->real[style->value];
 
-	return strcmp(value, "keyboard") && controller_button_style_index(value) < 3;
+	return !strcmp(value, "keyboard") ? NONE : controller_button_style_index(value);
 }
 
 /* a row's slider: its value names, how many, and the value (FALSE: not a slider) */
@@ -357,6 +371,8 @@ static void gp_rows_build(void)
 	}
 	else if (gp.page == 2)
 	{
+		int style = gp_button_style();
+
 		gp_add(0, GP_AUTO_DETECT);
 		if (gp_options[GP_AUTO_DETECT].value && keyboard_prompt_active(gp.owner))
 			gp_add(0, GP_KEYBOARD_GLYPHS);
@@ -364,8 +380,13 @@ static void gp_rows_build(void)
 		if (!gp_options[GP_AUTO_DETECT].value || keyboard_prompt_pad_connected(gp.owner))
 			gp_add(0, GP_NAVIGATION);
 		gp_add(0, gp_style_option());
-		if (gp_bumper_visible())
+		if (style >= 0 && style < CONTROLLER_XBOX_FLAT)
 			gp_add(0, GP_BUMPER);
+		if (style == CONTROLLER_XBOX_360)
+		{
+			gp_add(0, GP_BUMPER_360);
+			gp_add(0, GP_START_BACK_360);
+		}
 		if (dualsense_connected())
 		{
 			gp_add(0, GP_ADAPTIVE_TRIGGERS);

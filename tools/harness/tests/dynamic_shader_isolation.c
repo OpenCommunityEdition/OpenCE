@@ -13,6 +13,11 @@ struct modern_shadow_uniforms { int light; };
 struct program_entry { GLuint program; int plasma_model_slots; struct plasma_occlusion_uniforms plasma_occlusion; struct modern_shadow_uniforms modern_shadow; unsigned int uploaded_plasma_mask; };
 static struct { const char *dump_shaders; } debug_settings;
 static int requests, pp = 1, fail_compile, fail_link, last_lit, last_optional;
+static BOOL surface_bloom_enabled;
+static unsigned char surface_bloom_lightmap;
+static int mask_ends, mask_kept;
+#define xgpu_post_surface_bloom_end(keep) (mask_ends++, mask_kept = (keep))
+#define xgpu_gl_state_invalidate() ((void)0)
 static int gpu_calls, bound, looked_up;
 static int shadow_stage, shadow_mask, fail_shadow, shadow_attempts;
 static int prepare_spot_models, spot_active, fail_combined, attempted_shadow;
@@ -52,7 +57,7 @@ static struct program_entry *program_get(GLuint vs, GLuint fs, BOOL optional, BO
  CHECK(!pending, "gameplay draw entered loading");
  last_optional = optional;
  if (modern) { shadow_attempts++; if (fail_shadow || (fail_combined && attempted_shadow==5)) return NULL; }
- if (!vs || (fail_link && last_lit && optional)) return NULL;
+ if (!vs || !fs || (fail_link && last_lit && optional)) return NULL;
  CHECK(vs < 64, "bounded lazy variants"); entries[vs].program = vs;
  return &entries[vs];
 }
@@ -71,6 +76,7 @@ static int modern_environment_model_active(void) { return environment_active; }
 #include "under_test.inc"
 static GLuint fragment_shader_get(const struct nv2a_pixel_shader_key *key)
 {
+ if (key->surface_bloom) return 0;
  attempted_shadow=key->modern_shadow;
  last_lit = key->per_pixel_lighting != 0;
  CHECK(!key->plasma_model || key->per_pixel_lighting==2, "only feature per-pixel sources need a different key");
@@ -91,6 +97,24 @@ int main(int argc, char **argv)
  program.plasma_model=TRUE;
  program.plasma_lighting.lights=2;
 #endif
+ if (!strcmp(argv[1], "surface_bloom"))
+ {
+  for (n=_surface_bloom_occluder; n<=_surface_bloom_sand; n++)
+  {
+   surface_bloom_enabled=TRUE;
+   surface_bloom_lightmap=key.surface_bloom=n;
+   shadow_stage=n==_surface_bloom_occluder ? 1 : 0;
+   mask_ends=0;
+   CHECK(draw_program_get(&program,FALSE,&key,0), "retry the same draw without the mask");
+   CHECK(!surface_bloom_enabled && !surface_bloom_lightmap && !key.surface_bloom, "stop writing the mask");
+   CHECK(mask_ends==1 && !mask_kept, "discard the incomplete mask");
+   CHECK(!program.lighting_failed && key.per_pixel_lighting==2, "preserve lighting");
+#ifndef HALO_GLES
+   CHECK(!program.modern_shadow_failed && key.modern_shadow==shadow_stage, "preserve shadows");
+#endif
+  }
+  return 0;
+ }
  if (!strcmp(argv[1], "unmarked_shadow"))
  {
   program.lighting.lights=0; pp=0;

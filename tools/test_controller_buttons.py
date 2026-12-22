@@ -1,4 +1,5 @@
 """Production controller identity, preferences, pending menu state and glyph layout."""
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -63,6 +64,9 @@ int main(void){
  automatic=1;
  assert(controller_menu_button_style(0)==6 && controller_menu_button_style(1)==2 && controller_menu_button_style(2)==9);
  assert(controller_button_style_for_port(0)==5 && controller_button_style_for_port(1)==2 && controller_button_style_for_port(2)==10);
+ xbox="xbox_360";assert(controller_button_style_for_port(1)==11 && controller_menu_button_style(1)==11);
+ xbox="xbox_one";assert(controller_button_style_for_port(1)==12 && controller_menu_button_style(1)==12);
+ assert(controller_button_style_for_port(0)==5 && controller_button_style_for_port(2)==10);
  ps="ps_dark_gems";assert(controller_button_style_for_port(0)==6);
  automatic=0;assert(controller_button_style_for_port(0)==7);automatic=1;
  controller_device_update(0,NULL);controller_device_get(0,&info);assert(!info.family && !info.name[0] && !info.instance);
@@ -75,7 +79,7 @@ int main(void){
  ps="xbox_modern";a.type=SDL_GAMEPAD_TYPE_PS3;controller_device_update(0,&a);
  assert(controller_button_style_for_port(0)==4);
  assert(controller_button_style_index("dark_gems")==2 && controller_button_style_index("bad")==0);
- assert(controller_button_style_family(-1)==0 && controller_button_style_family(11)==0);
+ assert(controller_button_style_family(-1)==0 && controller_button_style_family(13)==0);
  return 0;
 }
 '''
@@ -98,11 +102,11 @@ struct widget_instance {
  struct widget_instance *child,*next,*parent,*focused_child;
  struct {struct {short selected_index;}list;}parameters;
 };
-struct pc_menu_setting {int value_count;char const *values[12];};
+struct pc_menu_setting {int value_count;char const *values[14];};
 static struct pc_menu_setting settings[]={
  {2,{"true","false"}},
- {12,{"classic","gems","menu_gems","xbox_modern","ps_classic","ps_gems","ps_dark_gems","ps_modern","switch_classic","switch_gems","switch_modern","keyboard"}},
- {4,{"classic","gems","menu_gems","xbox_modern"}},
+ {14,{"classic","gems","menu_gems","xbox_360","xbox_one","xbox_modern","ps_classic","ps_gems","ps_dark_gems","ps_modern","switch_classic","switch_gems","switch_modern","keyboard"}},
+ {6,{"classic","gems","menu_gems","xbox_360","xbox_one","xbox_modern"}},
  {4,{"ps_classic","ps_gems","ps_dark_gems","ps_modern"}},
  {3,{"switch_classic","switch_gems","switch_modern"}}};
 static struct widget_instance automatic,keyboard_option,labels[4],styles[4];static int family,keyboard,dualsense;
@@ -126,7 +130,7 @@ static void text_set(struct widget_instance *w,wchar_t const *s){assert(!wcscmp(
 void controller_device_get(short port,struct controller_device *device){assert(port==1);device->family=family;}
 ''' + (ROOT / 'port/linux/game/controller_button_menu.inl').read_text() + r'''
 int main(void){
- struct widget_instance list={0},a={0},r[4]={{0}},detected={0},bumper={0},bar={0};int i,j,k,repeat;
+ struct widget_instance list={0},a={0},r[4]={{0}},detected={0},bumper={0},b360={0},start={0},bar={0};int i,j,k,repeat;
  struct widget_instance kb={0},menu={0},nav={0},triggers={0},strength={0},lightbar={0};
  char const *names[]={"op_hud_button_style","op_hud_button_style_xbox","op_hud_button_style_ps","op_hud_button_style_switch"};
  list.child=&a;a.next=&kb;a.name="op_auto_button_detection";a.vertical_offset=73;
@@ -134,7 +138,9 @@ int main(void){
  a.visible=1;automatic.parent=&a;
  for(i=0;i<4;i++){r[i].name=names[i];r[i].next=i<3?&r[i+1]:&detected;r[i].visible=1;r[i].child=&labels[i];r[i].vertical_offset=103;styles[i].definition_tag_index=i+1;}
  detected.name="op_detected_button_style";detected.next=&bumper;
- bumper.name="op_hud_bumper_style";bumper.next=&triggers;
+ bumper.name="op_hud_bumper_style";bumper.next=&b360;
+ b360.name="op_hud_bumper_style_360";b360.next=&start;
+ start.name="op_hud_start_back_style_360";start.next=&triggers;
  triggers.name="op_adaptive_triggers";triggers.next=&strength;
  strength.name="op_trigger_strength";strength.next=&lightbar;lightbar.name="op_lightbar";lightbar.next=&bar;
  bar.name="button_bar";bar.vertical_offset=414;bar.visible=1;
@@ -145,6 +151,10 @@ int main(void){
   assert(list.parameters.list.selected_index==4+k);
   assert(!kb.visible && nav.visible && menu.vertical_offset==103 && nav.vertical_offset==133 && r[k].vertical_offset==163);
   assert(bumper.visible==(k<2&&j<3));
+  assert(b360.visible==(k<2&&j==3) && start.visible==b360.visible);
+  if(start.visible)assert(b360.vertical_offset==193 && start.vertical_offset==223);
+  list.focused_child=&start;controller_button_rows_show(&list);
+  assert(list.focused_child==(start.visible?&start:&r[k]));
   list.focused_child=&bumper;controller_button_rows_show(&list);
   assert(list.focused_child==(bumper.visible?&bumper:&r[k]));
   list.focused_child=&r[k];
@@ -152,11 +162,12 @@ int main(void){
   assert(r[0].visible && list.focused_child==&r[0]);
   assert(styles[k].parameters.list.selected_index==j);
   assert(bumper.visible==(styles[0].parameters.list.selected_index<3));
+  assert(b360.visible==(styles[0].parameters.list.selected_index==3) && b360.visible==start.visible);
   assert(a.visible && !kb.visible && menu.vertical_offset==103 && nav.visible && nav.vertical_offset==133 && r[0].vertical_offset==163);
   assert((!bumper.visible || bumper.vertical_offset==193) && bar.vertical_offset==414);
  }
  styles[0].parameters.list.selected_index=-1;controller_button_rows_show(&list);assert(!bumper.visible);
- styles[0].parameters.list.selected_index=12;controller_button_rows_show(&list);assert(!bumper.visible);
+ styles[0].parameters.list.selected_index=14;controller_button_rows_show(&list);assert(!bumper.visible);
  automatic.parameters.list.selected_index=0;family=99;controller_button_rows_show(&list);assert(r[0].visible);
  keyboard=1;keyboard_option.parameters.list.selected_index=1;controller_button_rows_show(&list);assert(r[0].visible&&!detected.visible);
  keyboard_option.parameters.list.selected_index=0;list.focused_child=&r[0];controller_button_rows_show(&list);
@@ -166,7 +177,7 @@ int main(void){
  assert(!detected.visible&&r[0].visible&&list.focused_child==&r[0]);
  automatic.parameters.list.selected_index=0;controller_button_rows_show(&list);assert(detected.visible);
  keyboard_option.parameters.list.selected_index=1;controller_button_rows_show(&list);assert(r[0].visible&&!detected.visible);
- automatic.parameters.list.selected_index=1;styles[0].parameters.list.selected_index=11;controller_button_rows_show(&list);assert(!bumper.visible);
+ automatic.parameters.list.selected_index=1;styles[0].parameters.list.selected_index=13;controller_button_rows_show(&list);assert(!bumper.visible);
  dualsense=1;controller_button_rows_show(&list);
  assert(triggers.visible && triggers.vertical_offset==193 && strength.visible && strength.vertical_offset==223);
  assert(lightbar.visible && lightbar.vertical_offset==253);
@@ -183,7 +194,12 @@ def test_artwork_mapping_transparency_labels_and_regeneration():
     from PIL import Image
     import controller_button_assets as assets
     entries = assets.sources()
-    assert len(entries) == 62
+    assert len(entries) == 82
+    hashes = json.loads((assets.ASSETS / 'source-sha256.json').read_text())
+    for entry in entries[62:]:
+        assert (assets.ASSETS / 'svg' / (entry['name'] + '.svg')).is_file()
+        source = assets.ASSETS / 'source' / entry['source']
+        assert hashlib.sha256(source.read_bytes()).hexdigest() == hashes[entry['source']]
     assert [e['source'] for e in entries[20:24]] == [f'switch/{b}-switch_simple.png' for b in 'BAYX']
     assert [e['label'] for e in entries if e.get('label')][:4] == ['R1','L1','L2','R2']
     for entry in entries:
@@ -212,12 +228,23 @@ def test_menu_generated_and_default_on():
         'input.auto_button_detection', 'display.keyboard_glyphs', 'display.menu_button_glyphs', 'input.controller_navigation',
         'display.hud_button_style', 'display.hud_button_style_xbox', 'display.hud_button_style_ps',
         'display.hud_button_style_switch', 'display.detected_button_style', 'display.hud_bumper_style',
+        'display.hud_bumper_style_360', 'display.hud_start_back_style_360',
         'input.adaptive_triggers', 'input.trigger_strength', 'input.lightbar',
     ]
     assert next(r[2] for r in rows if r[1] == 'input.trigger_strength') == [
         ('LIGHT', 'light'), ('NORMAL', 'normal'), ('STRONG', 'strong')]
-    assert len(next(r[2] for r in rows if r[1] == 'display.hud_button_style')) == 12
-    assert next(r[2] for r in rows if r[1] == 'display.hud_bumper_style') == [('ORIGINAL XBOX', 'original'), ('MODERN XBOX', 'modern')]
+    options = {r[1]: r[2] for r in rows}
+    assert len(options['display.hud_button_style']) == 14
+    assert options['display.hud_button_style'][:6] == options['display.hud_button_style_xbox'] == [
+        ('XBOX CLASSIC', 'classic'), ('XBOX GEMS', 'gems'), ('XBOX DARK GEMS', 'menu_gems'),
+        ('XBOX 360', 'xbox_360'), ('XBOX ONE', 'xbox_one'), ('XBOX FLAT', 'xbox_modern')]
+    slim = ('OG XBOX SLIM', 'slim')
+    assert options['display.hud_bumper_style'] == [('ORIGINAL XBOX', 'original'), ('MODERN XBOX', 'modern'), slim]
+    assert options['display.hud_bumper_style_360'] == [('LB/RB', 'modern'), slim]
+    assert options['display.hud_start_back_style_360'] == [('XBOX 360', 'xbox_360'), slim]
+    fixed = [w for w in menu.getroot().findall('widget')
+             if re.search(r'/hud_(bumper|start_back)_style.*_label$', w.get('name', ''))]
+    assert len(fixed) == 3 and all('string_list' in w.attrib for w in fixed)
     parent = ET.parse(ROOT / f'port/assets/menus/ce/{prefix}.gamepad_setup.xml')
     assert any('controller_appearance_screen' in e.get('open', '') for e in parent.iter('on'))
     assert not any(r[1] in ('input.auto_button_detection', 'display.hud_bumper_style') or r[1].startswith('display.hud_button_style')
@@ -226,6 +253,8 @@ def test_menu_generated_and_default_on():
     config = (ROOT / 'port/linux/src/port_config.c').read_text()
     assert re.search(r'"input.auto_button_detection", _config_boolean, "true"', config)
     assert r'"display.hud_bumper_style", _config_string, "\"original\""' in config
+    assert r'"display.hud_bumper_style_360", _config_string, "\"modern\""' in config
+    assert r'"display.hud_start_back_style_360", _config_string, "\"xbox_360\""' in config
 
 
 def test_real_glyph_geometry_opacity_cache_and_teardown(tmp_path):
@@ -256,9 +285,14 @@ static struct player_datum {short local_player_index;}player;
 static long local_player_get_player_index(short p){return p==2?NONE:123;}
 static struct player_datum *player_get(long p){assert(p==123);return &player;}
 static short observed_port;
-static int controller_button_style_for_port(short p){observed_port=p;return 4;}
+int controller_button_style_for_port(short p){observed_port=p;return 4;}
 static char const *bumper_style="original";
-static char const *config_string(char const *s){assert(!strcmp(s,"display.hud_bumper_style"));return bumper_style;}
+static char const *bumper360="modern",*start360="xbox_360";
+static char const *config_string(char const *s){
+ if(!strcmp(s,"display.hud_bumper_style_360")) return bumper360;
+ if(!strcmp(s,"display.hud_start_back_style_360")) return start360;
+ assert(!strcmp(s,"display.hud_bumper_style"));return bumper_style;
+}
 static int players=1,allocations,live,draws,fail,unbound;static long ticks,last_asset;
 static void unbind(unsigned long const *p){assert(p);unbound++;}
 static struct dynamic_screen_vertex drawn[4];
@@ -274,6 +308,7 @@ static void bitmap_delete(struct bitmap_data *b){free(b);live--;}
 static void rasterizer_psuedo_dynamic_screen_quad_draw(struct rasterizer_dynamic_screen_geometry_parameters *p,
  struct dynamic_screen_vertex *v){assert(p->framebuffer_blend_function==0);memcpy(drawn,v,sizeof(drawn));draws++;}
 '''
+    code = HEADER + code + function((ROOT / 'port/linux/src/controller_buttons.c').read_text(), 'controller_button_style_family') + '\n'
     code += (ROOT / 'port/linux/game/hud_button_layout.h').read_text() + source + r'''
 long hud_hires_asset_count(void){return NUMBEROF(controller_glyph_assets);}
 char const *hud_hires_asset_tag(long a){return controller_glyph_assets[a].tag;}
@@ -285,27 +320,50 @@ int main(void){
  render.local_player_index=0;player.local_player_index=3;assert(controller_glyph_style()==4 && observed_port==3);
  render.local_player_index=2;controller_glyph_style();assert(observed_port==2);
  bumper_style="modern";
- for(players=1;players<=2;players++)for(style=0;style<11;style++)for(index=0;index<18;index++)for(frame=0;frame<3;frame++){
+ for(players=1;players<=2;players++)for(style=0;style<13;style++)for(index=0;index<18;index++)for(frame=0;frame<3;frame++){
+  int center=index==12 || index==13;
   cursor.x0=100;cursor.y0=50;cursor.x1=500;cursor.y1=150;ticks=frame*10;
-  if((style<3 && index!=4 && index!=5) || (index>=8 && index<14)){before=draws;assert(!controller_glyph_draw(style,index,&icon,&cursor,0x7fffffff));assert(draws==before&&cursor.x0==100);continue;}
+  if((style<3 && index!=4 && index!=5 && !center) || (index>=8 && index<12) || (center && style>=4 && style<=10)){before=draws;assert(!controller_glyph_draw(style,index,&icon,&cursor,0x7fffffff));assert(draws==before&&cursor.x0==100);continue;}
   assert(controller_glyph_draw(style,index,&icon,&cursor,0x7fffffff));assert(drawn[0].color==0x7fffffff);
   scale=players==1?1:.75f;
-  bounds=controller_glyph_assets[controller_glyph_asset_index(style,index<6?index:hud_button_control_slot(index,frame))].bounds;
+  bounds=controller_glyph_assets[controller_glyph_asset_index(style,center?index+2:index<6?index:hud_button_control_slot(index,frame))].bounds;
   w=drawn[2].position.x-drawn[0].position.x;h=drawn[2].position.y-drawn[0].position.y;
   x=drawn[0].position.x+(bounds[0]+bounds[2])*w/1024;
   y=drawn[0].position.y+(bounds[1]+bounds[3])*h/1024;
-  cellw=(index<6?21:index<8?44:32)*scale;cellh=(index<6?26:index<8?33:34)*scale;
+  cellw=(center||index<6?21:index<8?44:32)*scale;cellh=(center||index<6?26:index<8?33:34)*scale;
   near(x,104+(scale-1)*4+cellw/2);near(y,100);
   assert((bounds[2]-bounds[0])*w/512<=cellw+.001f && (bounds[3]-bounds[1])*h/512<=cellh+.001f);
-  assert(cursor.x0==100+(short)((index<4?22:index<6?20:index<8?45:33)*scale));
+  assert(cursor.x0==100+(short)((center||index<4?22:index<6?20:index<8?45:33)*scale));
   before=allocations;icon.flags=2;icon.color=0x40123456;
   assert(controller_glyph_draw(style,index,&icon,&cursor,0xffffffff));assert(drawn[0].color==0x40ffffff&&before==allocations);icon.flags=0;
  }
- assert(live==62 && allocations==62);controller_glyphs_dispose();assert(!live);
+ assert(live==78 && allocations==78);
+ for(style=0;style<3;style++){
+  assert(controller_glyph_asset_index(style,14)==GLYPH_XBOX_ORIGINAL_START_BACK);
+  assert(controller_glyph_asset_index(style,15)==GLYPH_XBOX_ORIGINAL_START_BACK+1);
+ }
+ assert(controller_glyph_asset_index(11,0)==GLYPH_XBOX_360_FACES);
+ assert(controller_glyph_asset_index(12,0)==GLYPH_XBOX_ONE_FACES);
+ bumper_style="slim";
+ for(i=0;i<4;i++){
+  bumper360=(i&1)?"slim":"modern";start360=(i&2)?"slim":"xbox_360";
+  for(index=0;index<2;index++){
+   assert(controller_glyph_asset_index(11,4+index)==((i&1)?GLYPH_XBOX_SLIM_BUMPERS:32)+index);
+   assert(controller_glyph_asset_index(11,14+index)==((i&2)?GLYPH_XBOX_SLIM_START_BACK:GLYPH_XBOX_360_START_BACK)+index);
+   assert(controller_glyph_asset_index(3,14+index)==GLYPH_XBOX_FLAT_START_BACK+index);
+   assert(controller_glyph_asset_index(12,14+index)==GLYPH_XBOX_ONE_START_BACK+index);
+   assert(controller_glyph_asset_index(3,4+index)==32+index && controller_glyph_asset_index(12,4+index)==32+index);
+   for(style=0;style<3;style++)assert(controller_glyph_asset_index(style,4+index)==GLYPH_XBOX_SLIM_BUMPERS+index);
+   assert(controller_glyph_draw(11,4+index,&icon,&cursor,0));
+   assert(controller_glyph_draw(11,12+index,&icon,&cursor,0));
+  }
+ }
+ assert(live==82 && allocations==82);controller_glyphs_dispose();assert(!live);
  controller_glyphs_dispose();assert(!live);
  /* Only black/RB and white/LB change. All three styles share the modern
   * artwork cache, including after preference changes and map teardown. */
  for(i=0;i<10;i++)for(style=0;style<3;style++)for(index=0;index<18;index++){
+  if(index==12||index==13)continue;
   bumper_style="original";assert(!controller_glyph_draw(style,index,&icon,&cursor,0));
   bumper_style="modern";before=draws;
   assert(controller_glyph_draw(style,index,&icon,&cursor,0)==(index==4||index==5));
@@ -317,7 +375,7 @@ int main(void){
  for(i=1;i<=2;i++){fail=i;assert(!controller_glyph_draw(4,0,&icon,&cursor,0));assert(!live);controller_glyphs_dispose();}
  fail=0;assert(controller_glyph_draw(4,0,&icon,&cursor,0));assert(drawn[0].color==0xffffff);
  for(style=-1;style<3;style++)assert(!controller_glyph_draw(style,0,&icon,&cursor,0));
- assert(!controller_glyph_draw(11,0,&icon,&cursor,0));controller_glyphs_dispose();assert(!live);
+ assert(!controller_glyph_draw(13,0,&icon,&cursor,0));controller_glyphs_dispose();assert(!live);
  /* A menu can allocate first; MCC's later binding must survive ordinary draws
   * until the shared cache unbinds it before deleting the bitmap. */
  {real_rectangle2d uv;

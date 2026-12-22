@@ -189,12 +189,12 @@ static const struct config_setting config_settings[] =
 		"false draws the maps' own bitmaps." },
 	{ "display.hud_button_style", _config_string, "\"classic\"", "HALO_HUD_BUTTON_STYLE", _environment_value, _platform_all,
 		"Manual high-res gameplay button style, preserved while automatic detection\n"
-		"is on. Xbox: classic, gems, menu_gems (dark gems), xbox_modern.\n"
+		"is on. Xbox: classic, gems, menu_gems (dark gems), xbox_360, xbox_one, xbox_modern (Flat).\n"
 		"PlayStation: ps_classic, ps_gems, ps_dark_gems, ps_modern.\n"
 		"Switch: switch_classic, switch_gems, switch_modern. Controllers require high_res_hud.\n"
 		"keyboard selects binding-aware gameplay keycaps independently of high_res_hud." },
 	{ "display.menu_button_glyphs", _config_boolean, "true", "HALO_MENU_BUTTON_GLYPHS", _environment_value, _platform_all,
-		"Use Xbox or PlayStation dark gems, Switch gems or keyboard keycaps in PC menus." },
+		"Use controller artwork or keyboard keycaps in PC menus." },
 	{ "display.map_selection_layout", _config_string, MAP_SELECTION_LAYOUT, "HALO_MAP_SELECTION_LAYOUT", _environment_value, _platform_all,
 		"Levels, maps, gametypes, profiles and multiplayer colours. original lists names, filmstrip shows five rows with pictures, xbox shows three cards." },
 	{ "display.map_thumbnail_style", _config_string, "\"default\"", "HALO_MAP_THUMBNAIL_STYLE", _environment_value, _platform_all,
@@ -205,9 +205,12 @@ static const struct config_setting config_settings[] =
 		"no controller. With automatic detection off, choose the keyboard style\n"
 		"manually. Menu legends require menu_button_glyphs." },
 	{ "display.hud_bumper_style", _config_string, "\"original\"", "HALO_HUD_BUMPER_STYLE", _environment_value, _platform_all,
-		"Xbox Classic, Gems and Dark Gems bumpers: original (black/white) or modern\n"
-		"(LB/RB). Shared by local players, including automatic button detection.\n"
-		"Requires high_res_hud; other button styles keep their own artwork." },
+		"Xbox Classic, Gems and Dark Gems bumpers: original or slim (black/white),\n"
+		"or modern (LB/RB). Shared by local players, including automatic detection." },
+	{ "display.hud_bumper_style_360", _config_string, "\"modern\"", "HALO_HUD_BUMPER_STYLE_360", _environment_value, _platform_all,
+		"Xbox 360 bumpers: modern (LB/RB) or slim (black/white)." },
+	{ "display.hud_start_back_style_360", _config_string, "\"xbox_360\"", "HALO_HUD_START_BACK_STYLE_360", _environment_value, _platform_all,
+		"Xbox 360 Start and Back: xbox_360 (silver arrows) or slim (dark buttons with white arrows)." },
 	{ "input.auto_button_detection", _config_boolean, "true", "HALO_AUTO_BUTTON_DETECTION", _environment_value, _platform_all,
 		"Limit Button Style to the assigned controller's family. Unknown devices\n"
 		"keep the manual choice. Device detection itself is always available." },
@@ -226,7 +229,7 @@ static const struct config_setting config_settings[] =
 	{ "input.controller_p4", _config_string, "\"\"", "HALO_CONTROLLER_P4", _environment_value, _platform_all,
 		"P4 custom controller buttons, same format as controller_p1. Empty uses the profile." },
 	{ "display.hud_button_style_xbox", _config_string, "\"classic\"", "HALO_HUD_BUTTON_STYLE_XBOX", _environment_value, _platform_all,
-		"Remembered automatic Xbox style: classic, gems, menu_gems, xbox_modern." },
+		"Remembered automatic Xbox style: classic, gems, menu_gems, xbox_360, xbox_one, xbox_modern (Flat)." },
 	{ "display.hud_button_style_ps", _config_string, "\"ps_classic\"", "HALO_HUD_BUTTON_STYLE_PS", _environment_value, _platform_all,
 		"Remembered automatic PlayStation style: ps_classic, ps_gems, ps_dark_gems, ps_modern." },
 	{ "display.hud_button_style_switch", _config_string, "\"switch_classic\"", "HALO_HUD_BUTTON_STYLE_SWITCH", _environment_value, _platform_all,
@@ -366,6 +369,8 @@ static const struct config_setting config_settings[] =
 		"that does not, the game stays at 8. Taken up when the game starts." },
 	{ "display.bloom", _config_string, "\"off\"", "HALO_BLOOM", _environment_value, _platform_all,
 		"Glow around bright highlights in SDR and HDR: off, default, strong or stronger." },
+	{ "display.surface_bloom", _config_boolean, "false", "HALO_SURFACE_BLOOM", _environment_value, _platform_all,
+		"Glow from brightly lit sand at the selected Bloom strength. Requires Bloom." },
 	{ "display.hdr", _config_boolean, "false", "HALO_HDR", _environment_value, _platform_all,
 		"Draw the 3D view into a floating-point back buffer, which keeps what\n"
 		"the game's additive effects (explosions, plasma, lights, the sun's\n"
@@ -2331,10 +2336,12 @@ static const struct
 #endif
 	{ "display.soft_shadow_filter", { "pcss", "fast", NULL }, NULL },
 	{ "display.anti_aliasing", { "off", "fxaa", "smaa", "ssaa2x", "msaa2x", "msaa4x", "msaa8x", NULL }, NULL },
-	{ "display.hud_button_style", { "classic", "gems", "menu_gems", "dark_gems", "xbox_modern",
+	{ "display.hud_button_style", { "classic", "gems", "menu_gems", "dark_gems", "xbox_modern", "xbox_360", "xbox_one",
 		"ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", "switch_classic", "switch_gems", "switch_modern", "keyboard", NULL }, NULL },
-	{ "display.hud_button_style_xbox", { "classic", "gems", "menu_gems", "dark_gems", "xbox_modern", NULL }, NULL },
-	{ "display.hud_bumper_style", { "original", "modern", NULL }, NULL },
+	{ "display.hud_button_style_xbox", { "classic", "gems", "menu_gems", "dark_gems", "xbox_modern", "xbox_360", "xbox_one", NULL }, NULL },
+	{ "display.hud_bumper_style", { "original", "modern", "slim", NULL }, NULL },
+	{ "display.hud_bumper_style_360", { "modern", "slim", NULL }, NULL },
+	{ "display.hud_start_back_style_360", { "xbox_360", "slim", NULL }, NULL },
 	{ "display.map_selection_layout", { "original", "filmstrip", "xbox", NULL }, NULL },
 	{ "display.map_thumbnail_style", { "default", "original", NULL }, NULL },
 	{ "display.hud_button_style_ps", { "ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", NULL }, NULL },

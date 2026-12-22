@@ -25,6 +25,18 @@ static void hud_button_face_bounds(short style, short index,
     *height = 208.0f * sy;
 }
 
+/* stick frames already occupy slots 12 and 13, the message indices for Start and Back */
+enum
+{
+    CONTROLLER_START_SLOT = 14,
+    CONTROLLER_BACK_SLOT
+};
+
+static short hud_button_start_back_slot(short index)
+{
+    return index == 12 ? CONTROLLER_START_SLOT : index == 13 ? CONTROLLER_BACK_SLOT : -1;
+}
+
 /* HUD controller indices 14/15 animate a stick press; 16/17 show a stick.
  * Follow the original three-frame sequence and its authored tick divisor. */
 static short hud_button_control_slot(short index, long frame)

@@ -3246,6 +3246,41 @@ static void hdr_calibration_draw(const struct render_target_entry *back_buffer, 
 }
 
 static BOOL bloom_active;
+static BOOL surface_bloom_enabled;
+static unsigned char surface_bloom_lightmap;
+
+void halo_surface_bloom_lightmap(int sand)
+{
+	struct render_target_entry *entry;
+	BOOL has_depth;
+
+	if (!surface_bloom_enabled || !bloom_active || material_preparing)
+		return;
+	if (!surface_bloom_lightmap)
+	{
+		/* Don't allocate or clear a mask until the first sand draw in this view. */
+		if (!sand || !device.render_target || device.render_target->Data != device.back_buffer.Data ||
+			!bind_targets(&has_depth) || !has_depth)
+			return;
+		entry = render_target_get(device.render_target);
+		surface_bloom_enabled = entry && xgpu_post_surface_bloom_begin(gl_state.framebuffer,
+			entry->target.gl_width, entry->target.gl_height, entry->target.samples);
+		xgpu_gl_state_invalidate();
+		if (!surface_bloom_enabled)
+			return;
+	}
+	surface_bloom_lightmap = sand ? _surface_bloom_sand : _surface_bloom_occluder;
+}
+
+void halo_surface_bloom_end(void)
+{
+	if (surface_bloom_lightmap)
+	{
+		xgpu_post_surface_bloom_end(surface_bloom_enabled);
+		xgpu_gl_state_invalidate();
+		surface_bloom_lightmap = _surface_bloom_none;
+	}
+}
 
 /* update the scene's post-processing settings together. With display.hdr
 the back buffer's entries
@@ -3313,6 +3348,10 @@ static void hdr_read(void)
 		bloom_active = xgpu_post_prepare_bloom(active, bloom_strength);
 		xgpu_gl_state_invalidate();
 	}
+	surface_bloom_enabled = bloom_active && config_boolean("display.surface_bloom") &&
+		xgpu_post_prepare_surface_bloom(active);
+	if (!surface_bloom_enabled)
+		xgpu_post_surface_bloom_dispose();
 	/* (logged as it changes) */
 	if (active != hdr.active || wanted != hdr.wanted ||
 		(active && (value != hdr.tone_mapping.curve || (float)exposure != hdr.tone_mapping.exposure)))
@@ -5308,6 +5347,23 @@ static void prepare_shadow_models(struct vertex_shader_object *program,
 }
 #endif
 
+/* A driver can reject the second output. Retry with the same lighting and
+shadows before recording a failure against either of those programs. */
+static struct program_entry *draw_program_link(GLuint vertex, struct nv2a_pixel_shader_key *key, BOOL slots)
+{
+	struct program_entry *entry = program_get(vertex, fragment_shader_get(key), slots, key->modern_shadow != 0, NULL);
+
+	if (!entry && key->surface_bloom)
+	{
+		platform_log("GPU: surface bloom unavailable; retrying the lightmap without its mask");
+		surface_bloom_enabled = FALSE;
+		halo_surface_bloom_end();
+		key->surface_bloom = _surface_bloom_none;
+		entry = program_get(vertex, fragment_shader_get(key), slots, key->modern_shadow != 0, NULL);
+	}
+	return entry;
+}
+
 static BOOL per_pixel_lighting(void);
 static struct program_entry *draw_program_get(struct vertex_shader_object *program, BOOL immediate,
 	struct nv2a_pixel_shader_key *key, unsigned int plasma_mask)
@@ -5354,7 +5410,7 @@ try_shadow_program:
 			if (!(*failures & bit))
 			{
 				key->plasma_model = lit ? (unsigned char)slots : 0;
-				entry = program_get(vertex_shader_get(program, immediate, lit, slots), fragment_shader_get(key), slots, TRUE, NULL);
+				entry = draw_program_link(vertex_shader_get(program, immediate, lit, slots), key, slots);
 				if (entry) return entry;
 				*failures |= bit;
 				platform_log("GPU: modern shadow variant %u failed for vertex shader %lu; retaining existing lighting",
@@ -5378,7 +5434,7 @@ try_shadow_program:
 	{
 		key->per_pixel_lighting = (unsigned char)program->lighting.lights;
 		key->plasma_model = (unsigned char)plasma_model;
-		entry = program_get(vertex_shader_get(program, immediate, TRUE, plasma_model), fragment_shader_get(key), plasma_model, key->modern_shadow != 0, NULL);
+		entry = draw_program_link(vertex_shader_get(program, immediate, TRUE, plasma_model), key, plasma_model);
 		if (!entry)
 		{
 			/* Keep each variant's fallback independent of the other. */
@@ -5390,7 +5446,7 @@ try_shadow_program:
 		}
 	}
 	if (!entry)
-		entry = program_get(vertex_shader_get(program, immediate, FALSE, plasma_model), fragment_shader_get(key), plasma_model, key->modern_shadow != 0, NULL);
+		entry = draw_program_link(vertex_shader_get(program, immediate, FALSE, plasma_model), key, plasma_model);
 	return entry;
 }
 
@@ -6563,6 +6619,7 @@ static struct program_entry *prepare_draw(BOOL immediate)
 	key.combiner_state[D3DRS_PSFINALCOMBINERCONSTANT1] = 0;
 	key.texture_modes = D3D__RenderState[D3DRS_PSTEXTUREMODES];
 	key.mcc_bump_attenuation = mcc_environment_shader_active();
+	key.surface_bloom = surface_bloom_lightmap;
 	/* the textures before the targets: a render target the draw samples
 	has its multisampled pixels resolved by a blit (render_target_resolve),
 	which binds framebuffers of its own, and the back buffer can be both
