@@ -7,12 +7,12 @@ static void controller_button_rows_show(struct widget_instance *list)
     static char const *spinners[] = {"hud_button_style_spinner", "hud_button_style_xbox_spinner",
         "hud_button_style_ps_spinner", "hud_button_style_switch_spinner"};
     struct widget_instance *automatic = named(list, "auto_button_detection_spinner", 0);
-    struct widget_instance *bumper = named(list, "op_hud_bumper_style", 0);
     struct widget_instance *shown, *row, *child, *label, *spinner;
     struct pc_menu_setting *setting;
     struct controller_device device;
     short top, index, family = 0, selected, port;
-    boolean bumper_visible = FALSE, detect = FALSE;
+    int style = -1;
+    boolean detect = FALSE;
     boolean dualsense;
     wchar_t caption[64];
     if (!automatic) return;
@@ -39,16 +39,17 @@ static void controller_button_rows_show(struct widget_instance *list)
         if (!row) continue;
         row->visible = row == shown;
     }
-    if (bumper)
-    {
-        spinner = family < 4 ? named(list, spinners[family], 0) : NULL;
-        setting = spinner ? pc_menu_setting_get(spinner->definition_tag_index) : NULL;
-        index = spinner ? spinner->parameters.list.selected_index : -1;
-        if (setting && index >= 0 && index < setting->value_count)
-            bumper_visible = strcmp(setting->values[index], "keyboard") &&
-                controller_button_style_index(setting->values[index]) < 3;
-        bumper->visible = bumper_visible;
-    }
+    spinner = family < 4 ? named(list, spinners[family], 0) : NULL;
+    setting = spinner ? pc_menu_setting_get(spinner->definition_tag_index) : NULL;
+    index = spinner ? spinner->parameters.list.selected_index : -1;
+    if (setting && index >= 0 && index < setting->value_count && strcmp(setting->values[index], "keyboard"))
+        style = controller_button_style_index(setting->values[index]);
+    row = named(list, "op_hud_bumper_style", 0);
+    if (row) row->visible = style >= 0 && style < CONTROLLER_XBOX_FLAT;
+    row = named(list, "op_hud_bumper_style_360", 0);
+    if (row) row->visible = style == CONTROLLER_XBOX_360;
+    row = named(list, "op_hud_start_back_style_360", 0);
+    if (row) row->visible = style == CONTROLLER_XBOX_360;
     row = named(list, "op_keyboard_glyphs", 0);
     if (row) row->visible = detect && keyboard_prompt_active(port);
     row = named(list, "op_controller_navigation", 0);

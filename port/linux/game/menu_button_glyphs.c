@@ -120,9 +120,12 @@ static struct bitmap_data *menu_button_bitmap(short button, short port, boolean 
     real x, y, art_width, art_height;
     short style;
 
+    /* (the shared Dark Gems menu faces do not determine the Start and Back artwork) */
+    if (button == CONTROLLER_START_SLOT || button == CONTROLLER_BACK_SLOT)
+        return controller_glyph_bitmap((short)controller_button_style_for_port(port), button, uv);
     style = styled ? (short)controller_menu_button_style(port) : 2;
-    /* (the menu groups the Xbox styles together, but modern Xbox always uses LB and RB) */
-    if (style < 3 && (button >= 6 || (button >= 4 && (shortcut || controller_button_style_for_port(port) == 3))))
+    if (style < 3 && (button >= 6 || (button >= 4 &&
+        ((!styled && shortcut) || controller_button_style_for_port(port) == 3))))
         style = 3;
     bitmap = style >= 3 || button >= 4 ? controller_glyph_bitmap(style, button, uv) : NULL;
     if (!bitmap && style < 3)
@@ -234,16 +237,18 @@ boolean menu_button_glyph_inline(short icon, short port, rectangle2d *cursor)
 {
     rectangle2d box = *cursor;
     real_argb_color color;
-    short middle;
-    /* Literal face-button tokens already have an unambiguous menu meaning. */
-    if (!menu_button_glyph_enabled(icon, port)) return FALSE;
+    short middle, slot = hud_button_start_back_slot(icon);
+    boolean keyboard;
+    if (!menu_button_glyph_enabled(slot == NONE ? icon : 0, port)) return FALSE;
+    keyboard = keyboard_prompt_enabled(port);
+    if (slot != NONE && keyboard) return FALSE;
     middle = draw_unicode_string_capital_middle(cursor, L"");
     box.x0 += 4;
-    box.x1 = box.x0 + (keyboard_prompt_enabled(port) ? menu_button_glyph_key_width(icon) : 26);
+    box.x1 = box.x0 + (keyboard ? menu_button_glyph_key_width(icon) : 26);
     box.y0 = middle - 13; box.y1 = middle + 13;
     draw_string_get_color(&color);
-    if (!menu_button_glyph_draw(icon, port, &box, NULL,
-        ((pixel32)(color.alpha * 255.0f) << 24) | 0xffffffUL)) return FALSE;
+    if (!menu_button_draw(slot == NONE ? icon : slot, port, &box, NULL,
+        ((pixel32)(color.alpha * 255.0f) << 24) | 0xffffffUL, TRUE, FALSE)) return FALSE;
     cursor->x0 = box.x1;
     return TRUE;
 }

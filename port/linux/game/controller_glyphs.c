@@ -69,32 +69,49 @@ void controller_glyphs_dispose(void)
 static short controller_glyph_asset_index(short style, short slot)
 {
     short family;
-    /* Older Xbox styles can use the supplied modern bumpers independently of
-     * their face buttons. The caller has already resolved automatic detection. */
-    if (style >= 0 && style < 3 && (slot == 4 || slot == 5) &&
-        !strcmp(config_string("display.hud_bumper_style"), "modern"))
-        return (short)(32 + slot - 4);
-    if (style < 3 || style >= 11 || slot < 0 || slot >= 14) return NONE;
-    if (slot < 4) return (short)((style - 3) * 4 + slot);
-    family = (short)(style < 4 ? 0 : style < 8 ? 1 : 2);
+    char const *bumper;
+    if (style < 0 || style >= CONTROLLER_BUTTON_STYLE_COUNT || slot < 0 || slot > CONTROLLER_BACK_SLOT)
+        return NONE;
+    if (slot >= CONTROLLER_START_SLOT)
+    {
+        short offset = slot - CONTROLLER_START_SLOT;
+        if (style < CONTROLLER_XBOX_FLAT) return GLYPH_XBOX_ORIGINAL_START_BACK + offset;
+        if (style == CONTROLLER_XBOX_FLAT) return GLYPH_XBOX_FLAT_START_BACK + offset;
+        if (style == CONTROLLER_XBOX_ONE) return GLYPH_XBOX_ONE_START_BACK + offset;
+        if (style != CONTROLLER_XBOX_360) return NONE;
+        return (!strcmp(config_string("display.hud_start_back_style_360"), "slim") ?
+            GLYPH_XBOX_SLIM_START_BACK : GLYPH_XBOX_360_START_BACK) + offset;
+    }
+    if ((slot == 4 || slot == 5) && (style < CONTROLLER_XBOX_FLAT || style == CONTROLLER_XBOX_360))
+    {
+        bumper = config_string(style == CONTROLLER_XBOX_360 ?
+            "display.hud_bumper_style_360" : "display.hud_bumper_style");
+        if (!strcmp(bumper, "slim")) return GLYPH_XBOX_SLIM_BUMPERS + slot - 4;
+        if (style < CONTROLLER_XBOX_FLAT && strcmp(bumper, "modern")) return NONE;
+        style = CONTROLLER_XBOX_FLAT;
+    }
+    if (style < CONTROLLER_XBOX_FLAT) return NONE;
+    if (slot < 4)
+    {
+        if (style == CONTROLLER_XBOX_360) return GLYPH_XBOX_360_FACES + slot;
+        if (style == CONTROLLER_XBOX_ONE) return GLYPH_XBOX_ONE_FACES + slot;
+        return (short)((style - CONTROLLER_XBOX_FLAT) * 4 + slot);
+    }
+    family = (short)(controller_button_style_family(style) - CONTROLLER_XBOX);
     return (short)(32 + family * 10 + slot - 4);
 }
 
-/* Menu and gameplay draws must share the one placeholder registered per asset. */
-struct bitmap_data *controller_glyph_bitmap(short style, short slot, real_rectangle2d *uv)
+/* the menu and HUD must share one placeholder per asset */
+static struct bitmap_data *controller_glyph_asset_bitmap(short key)
 {
-    short key = controller_glyph_asset_index(style, slot);
-    struct controller_glyph_asset const *entry;
     struct bitmap_data *bitmap;
     long asset;
-    if (key == NONE) return NULL;
-    entry = &controller_glyph_assets[key];
     if (!controller_glyph_cache[key].attempted)
     {
         controller_glyph_cache[key].attempted = TRUE;
         for (asset = 0; asset < hud_hires_asset_count(); asset++)
         {
-            if (strcmp(hud_hires_asset_tag(asset), entry->tag)) continue;
+            if (strcmp(hud_hires_asset_tag(asset), controller_glyph_assets[key].tag)) continue;
             bitmap = bitmap_2d_new(64, 64, 0, 11);
             if (!bitmap) break;
             if (!rasterizer_bitmap_new(bitmap)) {bitmap_delete(bitmap); break;}
@@ -104,12 +121,20 @@ struct bitmap_data *controller_glyph_bitmap(short style, short slot, real_rectan
             break;
         }
     }
-    bitmap = controller_glyph_cache[key].bitmap;
+    return controller_glyph_cache[key].bitmap;
+}
+
+struct bitmap_data *controller_glyph_bitmap(short style, short slot, real_rectangle2d *uv)
+{
+    short key = controller_glyph_asset_index(style, slot);
+    struct controller_glyph_asset const *entry;
+    if (key == NONE) return NULL;
+    entry = &controller_glyph_assets[key];
     uv->x0 = entry->bounds[0] / 512.0f;
     uv->y0 = entry->bounds[1] / 512.0f;
     uv->x1 = entry->bounds[2] / 512.0f;
     uv->y1 = entry->bounds[3] / 512.0f;
-    return bitmap;
+    return controller_glyph_asset_bitmap(key);
 }
 
 boolean controller_glyph_draw_with_release(short style, short index,
@@ -121,20 +146,23 @@ boolean controller_glyph_draw_with_release(short style, short index,
     struct controller_glyph_asset const *entry;
     struct bitmap_data *bitmap;
     short slot, key, i;
-    real_rectangle2d uv;
+    boolean start_back;
     real scale, cell_width, cell_height, width, height, fit, x, y, center;
-    slot = index < 6 ? index : hud_button_control_slot(index,
-        icon->frame_rate > 0 ? game_time_get() / icon->frame_rate : 0);
+    slot = hud_button_start_back_slot(index);
+    start_back = slot != NONE;
+    if (!start_back)
+        slot = index < 6 ? index : hud_button_control_slot(index,
+            icon->frame_rate > 0 ? game_time_get() / icon->frame_rate : 0);
     key = controller_glyph_asset_index(style, slot);
     if (key == NONE) return FALSE;
     entry = &controller_glyph_assets[key];
-    bitmap = controller_glyph_bitmap(style, slot, &uv);
+    bitmap = controller_glyph_asset_bitmap(key);
     if (!bitmap) return FALSE;
     /* Cached artwork can acquire an external binding on a later draw. */
     if (unbind) controller_glyph_cache[key].unbind = unbind;
     scale = local_player_count() > 1 ? 0.75f : 1.0f;
-    cell_width = (slot < 6 ? 21.0f : slot < 8 ? 44.0f : 32.0f) * scale;
-    cell_height = (slot < 6 ? 26.0f : slot < 8 ? 33.0f : 34.0f) * scale;
+    cell_width = (start_back || slot < 6 ? 21.0f : slot < 8 ? 44.0f : 32.0f) * scale;
+    cell_height = (start_back || slot < 6 ? 26.0f : slot < 8 ? 33.0f : 34.0f) * scale;
     width = entry->bounds[2] - entry->bounds[0];
     height = entry->bounds[3] - entry->bounds[1];
     fit = MIN(cell_width / width, cell_height / height);
@@ -159,7 +187,7 @@ boolean controller_glyph_draw_with_release(short style, short index,
         vertices[i].color = color;
     }
     rasterizer_psuedo_dynamic_screen_quad_draw(&parameters, vertices);
-    cursor->x0 += (short)((slot < 4 ? 22.0f : slot < 6 ? 20.0f : slot < 8 ? 45.0f : 33.0f) * scale);
+    cursor->x0 += (short)((start_back || slot < 4 ? 22.0f : slot < 6 ? 20.0f : slot < 8 ? 45.0f : 33.0f) * scale);
     return TRUE;
 }
 

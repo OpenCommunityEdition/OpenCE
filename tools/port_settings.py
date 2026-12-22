@@ -29,7 +29,8 @@ QUIT_ITEM_PLACE = (192, 427)
 YES_NO = [("YES", "true"), ("NO", "false")]
 ON_OFF = [("ON", "true"), ("OFF", "false")]
 XBOX_BUTTON_STYLES = [("XBOX CLASSIC", "classic"), ("XBOX GEMS", "gems"),
-                     ("XBOX DARK GEMS", "menu_gems"), ("XBOX MODERN", "xbox_modern")]
+                     ("XBOX DARK GEMS", "menu_gems"), ("XBOX 360", "xbox_360"),
+                     ("XBOX ONE", "xbox_one"), ("XBOX FLAT", "xbox_modern")]
 PS_BUTTON_STYLES = [("PS CLASSIC", "ps_classic"), ("PS GEMS", "ps_gems"),
                    ("PS DARK GEMS", "ps_dark_gems"), ("PS MODERN", "ps_modern")]
 SWITCH_BUTTON_STYLES = [("SWITCH CLASSIC", "switch_classic"), ("SWITCH GEMS", "switch_gems"),
@@ -180,14 +181,15 @@ SCREENS = {
         "screen": "controller_appearance_screen", "spacing": 30,
         "long_labels": ["adaptive_triggers", "trigger_strength", "lightbar"],
         "header": ("header_profile_controller_setting", f"{PE}/controller_edit/header_profile_controller_setting"),
-        "same_place": ["hud_button_style_xbox", "hud_button_style_ps", "hud_button_style_switch", "detected_button_style"],
+        "same_place": ["hud_button_style_xbox", "hud_button_style_ps", "hud_button_style_switch", "detected_button_style",
+                       "hud_bumper_style_360"],
         "rows": [
             ("AUTO BUTTON DETECTION:", "input.auto_button_detection", ON_OFF,
              "Use controller prompts while a pad is connected.\nUnplug it to return to keyboard prompts.", None),
             ("KEYBOARD GLYPHS:", "display.keyboard_glyphs", ON_OFF,
              "Show keycaps when using a keyboard or mouse.\nRequires Auto Button Detection.", None),
             ("MENU GLYPHS:", "display.menu_button_glyphs", ON_OFF,
-             "Use dark gems for Xbox and PlayStation, gems for\nSwitch, or keycaps for keyboard menu controls.", None),
+             "Show controller buttons or keyboard keycaps\nin PC menus.", None),
             ("CONTROLLER NAVIGATION:", "input.controller_navigation", ON_OFF,
              "Use controller shortcuts in PC menus. With Menu\nGlyphs off, prompts use Xbox buttons.", None),
             ("BUTTON STYLE:", "display.hud_button_style", XBOX_BUTTON_STYLES + PS_BUTTON_STYLES + SWITCH_BUTTON_STYLES + [("KEYBOARD", "keyboard")],
@@ -201,8 +203,14 @@ SCREENS = {
             ("BUTTON STYLE:", "display.detected_button_style", None,
              "Keyboard/mouse is active. Prompts use your current\nbindings. Turn detection off to choose a fixed style.", None),
             ("BUMPER STYLE:", "display.hud_bumper_style",
-             [("ORIGINAL XBOX", "original"), ("MODERN XBOX", "modern")],
-             "Original: black/white buttons. Modern: LB/RB.\nKept when automatic detection is on.", None),
+             [("ORIGINAL XBOX", "original"), ("MODERN XBOX", "modern"), ("OG XBOX SLIM", "slim")],
+             "Original and Slim show black and white buttons.\nModern shows LB and RB.", None),
+            ("BUMPER STYLE:", "display.hud_bumper_style_360",
+             [("LB/RB", "modern"), ("OG XBOX SLIM", "slim")],
+             "Show LB and RB or the slim black and white\nbuttons with Xbox 360 prompts.", None),
+            ("START/BACK STYLE:", "display.hud_start_back_style_360",
+             [("XBOX 360", "xbox_360"), ("OG XBOX SLIM", "slim")],
+             "Use silver Xbox 360 or dark OG Xbox Slim\nbuttons for Start and Back.", None),
             ("DUALSENSE ADAPTIVE TRIGGERS:", "input.adaptive_triggers", ON_OFF,
              "Feel weapon, grenade and zoom effects on the\nDualSense triggers.", "desktop"),
             ("DUALSENSE TRIGGER STRENGTH:", "input.trigger_strength",
@@ -826,9 +834,9 @@ def _setting_screen(folder: str, spec: dict) -> list:
         # (a device's name wants the wider spinner Server Setup's co-op rows
         # have: WIDE_SETTINGS)
         wide = setting in WIDE_SETTINGS
-        bumper_style = setting == "display.hud_bumper_style"
-        controller_style = setting.startswith("display.hud_button_style")
-        spinner_x = 240 if controller_style or bumper_style else 286 if wide else 320
+        controller_style = setting.startswith(("display.hud_button_style", "display.hud_bumper_style",
+                                               "display.hud_start_back_style"))
+        spinner_x = 240 if controller_style else 286 if wide else 320
         label_width = 300
         if key in spec.get("long_labels", ()):
             label_width, spinner_x = 346, 350
@@ -840,18 +848,18 @@ def _setting_screen(folder: str, spec: dict) -> list:
                           f'<child{attributes([("widget", f"{base}/{key}_spinner"), ("x", spinner_x), ("y", 1 - inset)])}/>'])
         extra += _widget(f"{base}/{key}_label",
                          [("type", "text"), ("controller", 1), ("width", label_width), ("height", 22),
-                          ("string_list", None if controller_style else f"{base}/labels"),
+                          ("string_list", None if setting.startswith("display.hud_button_style") else f"{base}/labels"),
                           ("string_index", index), ("font", "ui\\large_ui"),
                           ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 4 - inset)], [])
         extra += _widget(f"{base}/{key}_spinner",
-                         [("type", "spinner"), ("left", None if wide else 3), ("top", 2), ("width", 252 if controller_style or bumper_style else 206 if wide else 147),
+                         [("type", "spinner"), ("left", None if wide else 3), ("top", 2), ("width", 252 if controller_style else 206 if wide else 147),
                           ("height", 20), ("flags", "pass_unhandled_to_focused_child left_right_tabs_items"),
                           ("strings", "|".join(shown for shown, _ in choices)), ("setting", setting),
                           ("values", "|".join(value for _, value in choices)), ("font", "ui\\large_ui"),
                           ("color", "#FF2896FF"), ("align", "center"), ("text_y", 4 if wide else 1),
                           ("header_bitmap", "bitmaps/arrow_sm_left"), ("footer_bitmap", "bitmaps/arrow_sm_right"),
                           ("header_bounds", "7 -13 19 -7" if wide else "7 -6 19 0"),
-                          ("footer_bounds", "7 254 19 260" if controller_style or bumper_style else "7 208 19 214" if wide else "7 150 19 156")],
+                          ("footer_bounds", "7 254 19 260" if controller_style else "7 208 19 214" if wide else "7 150 19 156")],
                          ['<on event="created" run="port setting load"/>'])
     # (each category's row: its label, the screen it opens, its help, and the
     # platforms it is for, as a row's: every one's when it names none)
