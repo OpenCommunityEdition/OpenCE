@@ -3324,7 +3324,8 @@ static void hdr_read(void)
 		bloom_active = xgpu_post_prepare_bloom(active, bloom_strength);
 		xgpu_gl_state_invalidate();
 	}
-	surface_bloom_enabled = bloom_active && xgpu_post_prepare_surface_bloom(active);
+	surface_bloom_enabled = bloom_active && config_boolean("display.surface_bloom") &&
+		xgpu_post_prepare_surface_bloom(active);
 	if (!surface_bloom_enabled)
 		xgpu_post_surface_bloom_dispose();
 	/* (logged as it changes) */
