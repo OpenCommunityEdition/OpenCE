@@ -312,8 +312,8 @@ struct xgpu_render_target
 	BOOL depth;
 	GLuint texture;
 	/* the texture's (and the multisampled renderbuffer's) internal format:
-	GL_RGBA8, GL_DEPTH24_STENCIL8, or GL_RGBA16F for the back buffer with
-	display.hdr (d3d8_gl.c) */
+	GL_RGBA8 or GL_RGBA16 for SDR, GL_RGBA16F for HDR, GL_DEPTH24_STENCIL8
+	or GL_DEPTH32F_STENCIL8 for depth (d3d8_gl.c) */
 	GLenum format;
 	/* pixels per unit of width and height: more than 1 for the screen's
 	targets when the game draws at the display's resolution (d3d8_gl.c) */
@@ -352,8 +352,8 @@ cannot be (once FALSE, it stays so) */
 BOOL xgpu_post_prepare(BOOL smaa);
 
 /* FXAA, or SMAA, on the corners x0, y0 to x1, y1 (from row 0) of a render
-target's framebuffer, width by height, of that internal format (GL_RGBA8, or
-GL_RGBA16F with display.hdr); FALSE if its programs do not build */
+target's framebuffer, width by height, of that internal format (GL_RGBA8,
+GL_RGBA16 with display.color_depth, or GL_RGBA16F with display.hdr); FALSE if its programs do not build */
 BOOL xgpu_post_anti_alias(BOOL smaa, GLuint framebuffer, GLenum format, unsigned long width,
 	unsigned long height, const GLint corners[4]);
 
@@ -397,7 +397,9 @@ BOOL xgpu_post_prepare_surface_bloom(BOOL hdr);
 BOOL xgpu_post_surface_bloom_begin(GLuint framebuffer, GLsizei width, GLsizei height, int samples);
 void xgpu_post_surface_bloom_end(BOOL keep);
 void xgpu_post_surface_bloom_dispose(void);
-BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, GLsizei height, const GLint corners[4], BOOL hdr);
+/* format is the target's: the glow is blurred at its precision */
+BOOL xgpu_post_bloom(GLuint source_texture, GLuint destination, GLsizei width, GLsizei height, const GLint corners[4],
+	GLenum format, BOOL hdr);
 
 /* tone maps the corners (as xgpu_post_anti_alias's) of a GL_RGBA16F target:
 reads its pixels from source_texture (source is its framebuffer), writes the

@@ -659,7 +659,7 @@ int platform_display_resolutions(long *widths, long *heights, int maximum);
 int platform_window_sizes(long *widths, long *heights, int maximum);
 
 #define VIDEO_MAX 64
-#define VIDEO_CHOICES 31
+#define VIDEO_CHOICES 32
 enum
 {
 	VIDEO_MAIN,
@@ -677,7 +677,7 @@ enum
 	V_MODE, V_RESOLUTION, V_WINDOW, V_SCALING, V_VSYNC, V_FPS, V_SMOOTH, V_MENUS, V_MENU_STYLE, V_THUMBNAIL_STYLE,
 	V_SHOW_FPS, V_HUD, V_TEXT, V_WIDE, V_AA, V_TEXFILTER, V_SHADOW, V_PPL, V_MODEL, V_DRAW,
 	V_FOV, V_RETICLE, V_VMFOV, V_VIEWMODELS, V_PASSENGER, V_ARMSHIELD, V_SHIELDLOOK, V_LEGS,
-	V_OVERSHIELD, V_GLOW, V_GLOWINT
+	V_OVERSHIELD, V_GLOW, V_GLOWINT, V_DEPTH
 };
 
 static struct settings_row const video_rows[VIDEO_CHOICES] =
@@ -743,6 +743,8 @@ static struct settings_row const video_rows[VIDEO_CHOICES] =
 		L"Shields light their surroundings as they flare.\r\nOnline: the host's choice.", VIDEO_EFFECTS },
 	{ "display.shield_glow_intensity", L"GLOW INTENSITY:",
 		L"Light Show: three times as far, at full from a\r\nthird of the flare. Online: the host's choice.", VIDEO_EFFECTS },
+	{ "display.color_depth", L"COLOR DEPTH:",
+		L"10-bit draws smoother skies, fog and glows on a\r\n10-bit display. From the next start.", VIDEO_DISPLAY },
 };
 
 /* (each entry opens the page one past its index) */
@@ -925,6 +927,7 @@ static void video_choices_read(void)
 	video_choice_list(&video_choices[V_OVERSHIELD], on_off);
 	video_choice_list(&video_choices[V_GLOW], on_off);
 	video_choice_list(&video_choices[V_GLOWINT], "DEFAULT:default;LIGHT SHOW:light_show");
+	video_choice_list(&video_choices[V_DEPTH], "8-BIT:8;10-BIT:10");
 }
 
 /* the spinner of a choice on the page shown, else NULL */
@@ -1007,6 +1010,8 @@ static boolean video_build(struct widget_instance *list, short page, short focus
 			continue;
 		if ((choice == V_MENU_STYLE || choice == V_THUMBNAIL_STYLE) && video_choices[V_MENUS].value != 0)
 			continue;
+		if (choice == V_DEPTH && !video_choices[V_DEPTH].value && !platform_ten_bit_color_offered())
+			continue;
 		places[choice] = nth;
 		row = ui_widget_port_inject_row(&video_template, bar, (short)(73 + (page == VIDEO_DISPLAY ? 23 : 30) * nth),
 			video_rows[choice].label, video_rows[choice].help, video_choices[choice].pointers,
@@ -1039,6 +1044,28 @@ failed:
 	return FALSE;
 }
 
+/* A map's list still tabs to hidden rows. Color Depth is the last
+option, so only it and the buttons need their focus adjusted. */
+static void video_display_update(struct widget_instance *list)
+{
+	boolean shown = video_places[V_DEPTH] != NONE;
+	struct widget_instance *depth;
+	short focus;
+
+	if (shown == platform_ten_bit_color_offered())
+		return;
+	depth = video_choice_spinner(list, V_DEPTH);
+	if (depth && depth->parameters.list.selected_index == 1)
+		return;
+	video_capture(list);
+	focus = list->focused_child ? sibling_index(list->focused_child) : 0;
+	if (shown && focus >= video_places[V_DEPTH])
+		focus--;
+	else if (!shown && list->focused_child && !list->focused_child->next)
+		focus++;
+	video_build(list, VIDEO_DISPLAY, focus);
+}
+
 /* each frame (the description's update): an entry row stepped opens its page */
 static void video_pages_update(struct widget_instance *list)
 {
@@ -1046,6 +1073,11 @@ static void video_pages_update(struct widget_instance *list)
 
 	if (list != ce_video_list)
 		return;
+	if (video_page == VIDEO_DISPLAY)
+	{
+		video_display_update(list);
+		return;
+	}
 	if (video_page == VIDEO_INTERFACE)
 	{
 		struct widget_instance *menus = video_choice_spinner(list, V_MENUS);
