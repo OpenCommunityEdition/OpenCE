@@ -611,12 +611,10 @@ static const struct config_setting config_settings[] =
 		"rider up (the turning, which moves where shots go, stays on in a\n"
 		"network game for every player)." },
 	{ "game.custom_edition", _config_boolean, "true", "HALO_CUSTOM_EDITION", _environment_value, _platform_all,
-		"Load and run Halo Custom Edition maps (not those that need OpenSauce):\n"
-		"put them and Custom Edition's bitmaps.map, sounds.map and loc.map in\n"
-		"the custom_maps folder beside the maps folder; the map lists show them\n"
-		"as CUSTOM SINGLEPLAYER and CUSTOM MULTIPLAYER. Their tags are checked\n"
-		"as the game's own maps' are before they run; false refuses them\n"
-		"(docs/custom_edition_caches.md)." },
+		"Show Halo Custom Edition maps in the Custom Edition tab. Put maps\n"
+		"in custom_maps or one folder below it. Keep bitmaps.map, sounds.map\n"
+		"and loc.map in custom_maps. Maps requiring OpenSauce cannot run.\n"
+		"Set to false to refuse Custom Edition maps (docs/custom_edition_caches.md)." },
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 	{ "game.custom_edition_discovery", _config_boolean, "true", "HALO_CUSTOM_EDITION_DISCOVERY",
 		_environment_value, _platform_desktop,

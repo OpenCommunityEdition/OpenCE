@@ -65,6 +65,10 @@ when it ends in none) */
 short map_share_name_base_length(
 	char const *name);
 
+boolean map_share_preserve_download(
+	char const *from,
+	char const *to);
+
 /* The map lists found the map file <folder><name>.map, a Custom Edition
 map, whose name ends in _ and a hash's first digits, as a build of before
 named every map of the custom_maps folder: if no map there has its name

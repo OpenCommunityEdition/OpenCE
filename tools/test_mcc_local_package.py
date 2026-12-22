@@ -64,6 +64,7 @@ static int GetDiskFreeSpaceExA(const char *name, ULARGE_INTEGER *available, ULAR
     return 1;
 }
 '''
+    driver += function((ROOT / "port/linux/game/map_share_files.c").read_text(), "map_share_file_allowed")
     driver += "\n".join(function(sharing, name) for name in ("mcc_share_io_publish", "mcc_share_free_bytes"))
     driver += r'''
 int main(int argc,char **argv) {
@@ -73,12 +74,12 @@ int main(int argc,char **argv) {
     if(argc==6 && !strcmp(argv[1],"share")) {
         FILE *file=fopen(argv[2],"rb");
         const char *resource=argv[3][0] ? argv[3] : NULL;
-        posix_mcc_share_set_maps(argv[5]);
+        library=argv[5];
         if(!file)return 6;
 #ifdef _WIN32
-        printf("%d",posix_custom_edition_shareable(_fileno(file),resource,atoi(argv[4])));
+        printf("%d",map_share_file_allowed(_fileno(file),resource,atoi(argv[4])));
 #else
-        printf("%d",posix_custom_edition_shareable(fileno(file),resource,atoi(argv[4])));
+        printf("%d",map_share_file_allowed(fileno(file),resource,atoi(argv[4])));
 #endif
         fclose(file);
         return 0;

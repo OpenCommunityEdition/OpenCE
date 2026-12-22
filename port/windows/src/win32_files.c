@@ -105,6 +105,21 @@ static void fill_information(DWORD attributes, DWORD size_low, DWORD size_high,
 	split_time(creation, &information->creation_seconds, &information->creation_nanoseconds);
 }
 
+int posix_open_file_path(int descriptor, char *path, posix_ulong size, int single_link)
+{
+	HANDLE handle = (HANDLE)_get_osfhandle(descriptor);
+	BY_HANDLE_FILE_INFORMATION info;
+	DWORD length;
+
+	if (handle == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(handle, &info) ||
+		(single_link && info.nNumberOfLinks != 1))
+		return 0;
+	length = GetFinalPathNameByHandleA(handle, path, size, FILE_NAME_NORMALIZED);
+	if (!length || length >= size)
+		return 0;
+	return 1;
+}
+
 int posix_plain_entry(const char *path, int directory)
 {
 	DWORD attributes = GetFileAttributesA(path);

@@ -12,6 +12,8 @@
 #else
 #include <unistd.h>
 #endif
+int posix_mcc_share_lock(char const *path);
+void posix_mcc_share_close(int descriptor);
 int posix_mcc_share_path_safe(char const *path);
 void posix_mcc_share_set_maps(char const *folder);
 int posix_mcc_share_publish(char const *from,char const *to);
@@ -21,7 +23,8 @@ static int exists(char const *p) { struct stat s;return !stat(p,&s) && S_ISDIR(s
 static int move(char const *a,char const *b) { return posix_mcc_share_publish(a,b); }
 static int erase(char const *p) { return remove(p)==0; }
 static int verified(void *user,char const *path) { (void)user;(void)path;return 1; }
-static struct mcc_share_io io={make,erase_directory,exists,move,erase,posix_mcc_share_path_safe,posix_mcc_share_publish,NULL,NULL};
+static struct mcc_share_io io={make,erase_directory,exists,move,erase,posix_mcc_share_path_safe,posix_mcc_share_publish,
+    NULL,NULL,posix_mcc_share_lock,posix_mcc_share_close};
 static char const *direct_mode;
 static int direct_pending,direct_committed,direct_flushes;
 static int direct_begin(char const *directory,struct mcc_share_file const *files,int count)
@@ -110,6 +113,18 @@ int main(int argc,char **argv)
         printf("write %d pending %d committed %d\n",result,direct_pending,direct_committed);return 0;
     }
     if (result!=MCC_SHARE_STAGE_FILE_DONE) { printf("write %d\n",result);return 0; }
+    if (!strcmp(argv[1],"interrupted")) return 0;
+    if (!strcmp(argv[1],"concurrent")) {
+        struct mcc_share_stage second;
+        result=mcc_share_stage_begin(&second,&io,root,"snapshot","m0",files,3);
+        if (result==MCC_SHARE_STAGE_OK) { printf("second took over\n");return 0; }
+        result=mcc_share_stage_begin(&second,&io,root,"other","m0",files,3);
+        if (result!=MCC_SHARE_STAGE_OK) return 17;
+        mcc_share_stage_cancel(&second);
+        result=mcc_share_stage_begin(&second,&io,root,"other","m0",files,3);
+        if (result!=MCC_SHARE_STAGE_OK) return 18;
+        mcc_share_stage_cancel(&second);
+    }
     result=mcc_share_stage_write(&stage,"x",1);
     if (result!=MCC_SHARE_STAGE_FILE_DONE) { printf("write %d\n",result);return 0; }
     result=mcc_share_stage_write(&stage,"x",1);

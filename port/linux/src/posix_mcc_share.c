@@ -1,4 +1,4 @@
-/* MCC download staging and protection of installed resources during sharing.
+/* MCC download staging and package file checks.
  * Remote paths are validated before reaching this boundary. Staging
  * refuses existing links and special files again on the host.
  * Exclusive ownership protects against remote senders, not a local process
@@ -19,6 +19,9 @@
 #include <fcntl.h>
 #include <stdint.h>
 #else
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+#include <sys/file.h>
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -60,62 +63,6 @@ static int under_maps_folder(const char *path)
     return !path[maps_length] || path[maps_length]=='/' || path[maps_length]=='\\';
 }
 
-/* Check the open file, since a custom_maps override, junction or symbolic
-link can give an installed MCC resource a second name. A hard-linked
-resource has no unique parent directory to establish that it is shareable. */
-int posix_custom_edition_shareable(int descriptor, const char *resource, int installed)
-{
-	char path[2048];
-	char *cursor;
-#ifdef _WIN32
-	HANDLE handle = (HANDLE)_get_osfhandle(descriptor);
-	BY_HANDLE_FILE_INFORMATION info;
-	DWORD length;
-
-	if (handle == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(handle, &info) ||
-		(resource && info.nNumberOfLinks != 1))
-		return 0;
-	length = GetFinalPathNameByHandleA(handle, path, sizeof(path), FILE_NAME_NORMALIZED);
-	if (!length || length >= sizeof(path))
-		return 0;
-#else
-	char link[64];
-	struct stat info;
-	ssize_t length;
-
-	if (fstat(descriptor, &info) || !S_ISREG(info.st_mode) || (resource && info.st_nlink != 1))
-		return 0;
-	snprintf(link, sizeof(link), "/proc/self/fd/%d", descriptor);
-	length = readlink(link, path, sizeof(path));
-	if (length <= 0 || (size_t)length >= sizeof(path))
-		return 0;
-	path[length] = 0;
-#endif
-	for (cursor = path; *cursor; cursor++)
-	{
-		if (*cursor == '\\')
-			*cursor = '/';
-		else if (*cursor >= 'A' && *cursor <= 'Z')
-			*cursor += 'a' - 'A';
-	}
-	/* A separate library need not be named mcc_maps. */
-	if (strstr(path, "/mcc_maps/_shared/") || (maps_length &&
-		(strstr(path, "/_shared/singleplayer/") || strstr(path, "/_shared/multiplayer/"))))
-		return 0;
-	cursor = strstr(path, "/halo1/maps/custom_edition/");
-	if (installed || cursor)
-	{
-		if (!cursor || !resource)
-			return 0;
-		cursor += sizeof("/halo1/maps/custom_edition/") - 1;
-		return (!strcmp(resource, "bitmaps") && !strcmp(cursor, "bitmaps.map")) ||
-			(!strcmp(resource, "sounds") && !strcmp(cursor, "sounds.map")) ||
-			(!strcmp(resource, "loc") && !strcmp(cursor, "loc.map"));
-	}
-	cursor = strrchr(path, '/');
-	return cursor && (!strstr(path, "/halo1/maps/") ||
-		(strcmp(cursor, "/bitmaps.map") && strcmp(cursor, "/sounds.map")));
-}
 #endif
 
 /* The folders the MCC code manages or reads packages from: links and special
@@ -215,6 +162,40 @@ int posix_mcc_share_publish(const char *from, const char *to)
     return 0;
 #endif
 }
+
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+/* Keep the empty file beside the staging directory. Unlinking a lock file
+would let another downloader lock a different inode for the same package. */
+int posix_mcc_share_lock(const char *path)
+{
+    int descriptor;
+#ifdef _WIN32
+    HANDLE handle;
+    BY_HANDLE_FILE_INFORMATION info;
+#else
+    struct stat status;
+#endif
+
+    if (!posix_mcc_share_path_safe(path)) return -1;
+#ifdef _WIN32
+    handle=CreateFileA(path,GENERIC_READ|GENERIC_WRITE,0,NULL,OPEN_ALWAYS,FILE_FLAG_OPEN_REPARSE_POINT,NULL);
+    if (handle==INVALID_HANDLE_VALUE) return -1;
+    if (GetFileType(handle)!=FILE_TYPE_DISK || !GetFileInformationByHandle(handle,&info) ||
+        info.nNumberOfLinks!=1 || (info.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT|FILE_ATTRIBUTE_DEVICE))) {
+        CloseHandle(handle); return -1;
+    }
+    descriptor=_open_osfhandle((intptr_t)handle,_O_RDWR|_O_BINARY|_O_NOINHERIT);
+    if (descriptor<0) CloseHandle(handle);
+#else
+    descriptor=open(path,O_CREAT|O_RDWR|O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC,0600);
+    if (descriptor>=0 && (fstat(descriptor,&status) || !S_ISREG(status.st_mode) ||
+        status.st_nlink!=1 || flock(descriptor,LOCK_EX|LOCK_NB))) {
+        close(descriptor); descriptor=-1;
+    }
+#endif
+    return descriptor;
+}
+#endif
 
 int posix_mcc_share_open(const char *path)
 {

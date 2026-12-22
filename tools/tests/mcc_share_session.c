@@ -51,7 +51,7 @@ static FILE *io_open_native(char const *path) {
 int posix_mcc_share_path_safe(char const *path);
 int posix_mcc_share_publish(char const *from,char const *to);
 static struct mcc_share_io const real_io={io_make,io_remove,io_exists,io_move,io_delete,
-    posix_mcc_share_path_safe,posix_mcc_share_publish,io_open_native,NULL};
+    posix_mcc_share_path_safe,posix_mcc_share_publish,io_open_native,NULL,NULL,NULL};
 static int stage_test_verified(void *user,char const *path) { (void)user;(void)path;return 1; }
 /* a folder check that misses a package folder made meanwhile (another process) */
 static int io_exists_late(char const *path)
@@ -61,7 +61,7 @@ static int io_exists_late(char const *path)
     return io_exists(path);
 }
 static struct mcc_share_io const late_io={io_make,io_remove,io_exists_late,io_move,io_delete,
-    posix_mcc_share_path_safe,posix_mcc_share_publish,io_open_native,NULL};
+    posix_mcc_share_path_safe,posix_mcc_share_publish,io_open_native,NULL,NULL,NULL};
 
 static int file_exists(char const *path) { struct stat s; return stat(path,&s)==0 && S_ISREG(s.st_mode); }
 
@@ -317,6 +317,8 @@ static int env_hash_poll(void *u, int job, uint8_t digest[32], uint64_t *size)
     return 1;
 }
 static void env_hash_cancel(void *u, int job) { (void)u;(void)job; W.hash_cancels++; }
+static int lock_busy(char const *path) { (void)path;return -1; }
+static void unexpected_unlock(int descriptor) { (void)descriptor;abort(); }
 static void env_finished(void *u, int ok, char const *text)
 {
     (void)u;
@@ -1537,6 +1539,16 @@ int main(int argc,char **argv)
         CHECK(run_until_finished(2000));
         CHECK(!W.finished_ok);
         CHECK(staging_gone() && package_absent());
+        return 0;
+    }
+
+    CASE("stage_busy") {
+        W.join.env.io.lock_stage=lock_busy;
+        W.join.env.io.unlock_stage=unexpected_unlock;
+        CHECK(mcc_share_client_begin(&W.join,LEVEL,W.digest));
+        CHECK(run_until_finished(200));
+        CHECK(!W.finished_ok && strstr(W.finished_text,"another copy of OpenCE"));
+        CHECK(staging_gone() && package_absent() && !mcc_share_client_busy(&W.join));
         return 0;
     }
 

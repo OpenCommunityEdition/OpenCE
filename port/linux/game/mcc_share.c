@@ -156,6 +156,15 @@ static int mcc_share_io_safe(char const *path)
     platform_translate_path(path,native,sizeof(native));
     return posix_mcc_share_path_safe(native);
 }
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+static int mcc_share_io_lock(char const *path)
+{
+    char native[1024];
+    platform_translate_path(path,native,sizeof(native));
+    return posix_mcc_share_lock(native);
+}
+#endif
+
 static int mcc_share_io_publish(char const *from,char const *to)
 {
     char a[1024],b[1024];
@@ -1017,6 +1026,10 @@ void mcc_share_game_update(
 		env.io.delete_file = mcc_share_io_delete;
 		env.io.path_safe = mcc_share_io_safe;
 		env.io.publish_directory = mcc_share_io_publish;
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+		env.io.lock_stage = mcc_share_io_lock;
+		env.io.unlock_stage = posix_mcc_share_close;
+#endif
         env.io.open_native_read = mcc_share_open_native_said;
 #ifdef HALO_WEB
         web_mcc_share_io(&env.io);

@@ -49,6 +49,13 @@ def test_partial_file_race_does_not_truncate_or_delete(stage_tool, tmp_path):
     assert not (tmp_path / "mcc_maps/snapshot").exists()
 
 
+def test_live_stage_is_exclusive_and_interrupted_stage_can_be_reclaimed(stage_tool, tmp_path):
+    run(stage_tool, "interrupted", tmp_path)
+    assert (tmp_path / "mcc_staging/snapshot/m0.map").read_bytes() == b"x"
+    assert run(stage_tool, "concurrent", tmp_path) == "install 0"
+    assert (tmp_path / "mcc_maps/snapshot/m0.map").read_bytes() == b"x"
+
+
 def test_atomic_nested_install(stage_tool, tmp_path):
     assert run(stage_tool, "install", tmp_path) == "install 0"
     package = tmp_path / "mcc_maps/snapshot"

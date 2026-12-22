@@ -360,6 +360,46 @@ static boolean file_stamp(
 
 /* ---------- the catalog */
 
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+const char *config_string(const char *name);
+
+/* Check the open file, since a custom_maps override, junction or symbolic
+link can give an installed MCC resource a second name. A hard-linked
+resource has no unique parent directory to establish that it is shareable. */
+static int map_share_file_allowed(int descriptor, const char *resource, int installed)
+{
+	char path[2048];
+	char *cursor;
+
+	if (!posix_open_file_path(descriptor, path, sizeof(path), resource != NULL))
+		return 0;
+	for (cursor = path; *cursor; cursor++)
+	{
+		if (*cursor == '\\')
+			*cursor = '/';
+		else if (*cursor >= 'A' && *cursor <= 'Z')
+			*cursor += 'a' - 'A';
+	}
+	/* A separate library need not be named mcc_maps. */
+	if (strstr(path, "/mcc_maps/_shared/") || (config_string("paths.mcc_maps")[0] &&
+		(strstr(path, "/_shared/singleplayer/") || strstr(path, "/_shared/multiplayer/"))))
+		return 0;
+	cursor = strstr(path, "/halo1/maps/custom_edition/");
+	if (installed || cursor)
+	{
+		if (!cursor || !resource)
+			return 0;
+		cursor += sizeof("/halo1/maps/custom_edition/") - 1;
+		return (!strcmp(resource, "bitmaps") && !strcmp(cursor, "bitmaps.map")) ||
+			(!strcmp(resource, "sounds") && !strcmp(cursor, "sounds.map")) ||
+			(!strcmp(resource, "loc") && !strcmp(cursor, "loc.map"));
+	}
+	cursor = strrchr(path, '/');
+	return cursor && (!strstr(path, "/halo1/maps/") ||
+		(strcmp(cursor, "/bitmaps.map") && strcmp(cursor, "/sounds.map")));
+}
+#endif
+
 FILE *map_share_file_open(
 	char const *path,
 	short kind)
@@ -372,7 +412,7 @@ FILE *map_share_file_open(
 		stream = fopen(path, "rb");
 	else if (resource)
 		steam_workshop_custom_edition_resource(resource, &stream);
-	if (stream && !posix_custom_edition_shareable(_fileno(stream), resource, !path[0]))
+	if (stream && !map_share_file_allowed(_fileno(stream), resource, !path[0]))
 	{
 		fclose(stream);
 		return NULL;
@@ -777,6 +817,11 @@ static boolean rename_beside(
 	}
 	csprintf(from_path, "%s%s%s", folder, from, extension);
 	csprintf(to_path, "%s%s%s", folder, to, extension);
+	if (!csstrcmp(extension, ".map") && !map_share_preserve_download(from_path, to_path))
+	{
+		error(_error_silent, "map sharing: could not preserve the download record for %s", from_path);
+		return FALSE;
+	}
 	return MoveFileA(from_path, to_path) != 0;
 }
 
@@ -819,7 +864,7 @@ static void naming_finish(
 		return;
 	if (!rename_beside(naming->folder, naming->name, base, ".map"))
 	{
-		error(_error_silent, "map sharing: '%s' was not renamed %s.map (that file exists, or this one is in use)",
+		error(_error_silent, "map sharing: '%s' was not renamed %s.map",
 			path, base);
 		return;
 	}

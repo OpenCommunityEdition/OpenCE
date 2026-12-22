@@ -611,34 +611,33 @@ int server_map_header(const char *path, long *version, long *scenario_type)
 	return 1;
 }
 
-/* the map file of a name in a folder (d:\maps, an absolute folder): the
-first of its spellings found, into path */
-static int map_file(const char *folder, const char *name, char *path, int size)
+static int xbox_map_header(const char *name, long *version, long *type)
 {
-	char xbox_path[512];
-	char file_name[300];
-	char on_disk[300];
-	long version, type;
+	char xbox_path[512], path[1024];
 
-	if (!strcmp(folder, "d:\\maps"))
-	{
-		snprintf(xbox_path, sizeof(xbox_path), "%s\\%s.map", folder, name);
-		platform_translate_path(xbox_path, path, (unsigned long)size);
-	}
-	else
-	{
-		snprintf(path, (size_t)size, "%s/%s.map", folder, name);
-		/* (a file named in other letters' case, cmt_Snow_Grove.map: the maps'
-		list names each in lower case, and the game finds it in any case, as
-		platform_translate_path does) */
-		snprintf(file_name, sizeof(file_name), "%s.map", name);
-		if (!server_map_header(path, &version, &type) &&
-			posix_find_entry_case_insensitive(folder, file_name, on_disk, sizeof(on_disk)))
-		{
-			snprintf(path, (size_t)size, "%s/%s", folder, on_disk);
-		}
-	}
-	return server_map_header(path, &version, &type);
+	snprintf(xbox_path, sizeof(xbox_path), "d:\\maps\\%s.map", name);
+	platform_translate_path(xbox_path, path, sizeof(path));
+	return server_map_header(path, version, type);
+}
+
+/* Match the loader's choice of file before checking its header. A short
+or unreadable file still hides another copy of the same name. */
+static int custom_map_path(const char *folder, const char *name, char *path, int size)
+{
+	struct posix_file_information information;
+	char file_name[300], on_disk[300];
+	int length;
+
+	length = snprintf(path, (size_t)size, "%s/%s.map", folder, name);
+	if (length < 0 || length >= size)
+		return 0;
+	if (!posix_stat(path, &information))
+		return 1;
+	snprintf(file_name, sizeof(file_name), "%s.map", name);
+	if (!posix_find_entry_case_insensitive(folder, file_name, on_disk, sizeof(on_disk)))
+		return 0;
+	length = snprintf(path, (size_t)size, "%s/%s", folder, on_disk);
+	return length >= 0 && length < size;
 }
 
 /* a campaign level plays only as co-op, a multiplayer map never so, and
@@ -672,34 +671,33 @@ static void custom_maps_folder(char *folder, int size)
 		platform_translate_path("d:\\custom_maps", folder, (unsigned long)size);
 }
 
-static int custom_map_file(const char *folder, const char *name, char *path, int size)
+static int custom_map_header(const char *folder, const char *name, long *version, long *type)
 {
 	struct custom_edition_folders folders;
-	char installed[1024], child[1152];
+	char installed[1024], child[1152], path[1400];
 	int index, found = 0;
 
-	if (map_file(folder, name, path, size))
-		return 1;
+	if (custom_map_path(folder, name, path, sizeof(path)))
+		return server_map_header(path, version, type);
 	custom_edition_folders_read(&folders, folder);
 	index = custom_edition_folder_find(&folders, name);
 	if (index >= 0)
 	{
 		snprintf(child, sizeof(child), "%s/%s", folder, folders.maps[index].folder);
-		found = map_file(child, folders.maps[index].name, path, size);
+		found = custom_map_path(child, folders.maps[index].name, path, sizeof(path));
 	}
 	custom_edition_folders_free(&folders);
 	if (found)
-		return 1;
+		return server_map_header(path, version, type);
 	if (!platform_custom_edition_root()[0])
 		return 0;
 	/* Wine can preserve a different spelling of the maps directory. */
 	platform_translate_path("h:\\maps", installed, sizeof(installed));
-	return map_file(installed, name, path, size);
+	return custom_map_path(installed, name, path, sizeof(path)) && server_map_header(path, version, type);
 }
 
 void server_rotation_resolve(struct server_entry *entry)
 {
-	char path[1024];
 	char folder[1024];
 	long version, type;
 
@@ -714,17 +712,15 @@ void server_rotation_resolve(struct server_entry *entry)
 	/* a name: the Xbox's map of it, else Custom Edition's */
 	if (entry->map_kind == _server_map_name)
 	{
-		if (map_file("d:\\maps", entry->map_name, path, sizeof(path)))
+		if (xbox_map_header(entry->map_name, &version, &type))
 		{
-			server_map_header(path, &version, &type);
 			server_rotation_check_kind(entry, type, version);
 			return;
 		}
-		if (custom_map_file(folder, entry->map_name, path, sizeof(path)))
+		if (custom_map_header(folder, entry->map_name, &version, &type))
 		{
 			entry->map_kind = _server_map_custom;
 			snprintf(entry->level, sizeof(entry->level), "custom_maps\\%s", entry->map_name);
-			server_map_header(path, &version, &type);
 			server_rotation_check_kind(entry, type, version);
 			return;
 		}
@@ -735,9 +731,8 @@ void server_rotation_resolve(struct server_entry *entry)
 	}
 	if (entry->map_kind == _server_map_custom)
 	{
-		if (custom_map_file(folder, entry->map_name, path, sizeof(path)))
+		if (custom_map_header(folder, entry->map_name, &version, &type))
 		{
-			server_map_header(path, &version, &type);
 			server_rotation_check_kind(entry, type, version);
 			return;
 		}
@@ -747,19 +742,18 @@ void server_rotation_resolve(struct server_entry *entry)
 		return;
 	}
 	/* a path: the maps folder's file of its last part */
-	if (!map_file("d:\\maps", entry->map_name, path, sizeof(path)))
+	if (!xbox_map_header(entry->map_name, &version, &type))
 	{
 		snprintf(entry->rejected, sizeof(entry->rejected), "there is no map file maps/%s.map for %s", entry->map_name,
 			entry->level);
 		entry->map_missing = 1;
 		return;
 	}
-	server_map_header(path, &version, &type);
 	server_rotation_check_kind(entry, type, version);
 }
 
 /* the multiplayer maps of a folder (an absolute one), each told; how many */
-static int maps_in_folder(const char *folder, int custom,
+static int maps_in_folder(const char *folder, struct custom_edition_folders *custom,
 	void (*each)(void *context, const char *name, const char *level, const char *kind), void *context)
 {
 	void *directory = posix_directory_open(folder);
@@ -786,6 +780,13 @@ static int maps_in_folder(const char *folder, int custom,
 		/* (the resource maps, and the main menu's) */
 		if (!strcmp(map, "bitmaps") || !strcmp(map, "sounds") || !strcmp(map, "loc") || !strcmp(map, "ui"))
 			continue;
+		if (custom)
+		{
+			int hidden = custom_edition_folder_find(custom, map);
+
+			if (hidden >= 0)
+				custom->maps[hidden].folder[0] = 0;
+		}
 		snprintf(path, sizeof(path), "%s/%s", folder, name);
 		if (!server_map_header(path, &version, &type) || type != 1 || (custom ? version != 609 : version != 5))
 			continue;
@@ -808,6 +809,7 @@ static int custom_maps_in_folders(const char *root,
 	int index, count = 0;
 
 	custom_edition_folders_read(&folders, root);
+	count = maps_in_folder(root, &folders, each, context);
 	for (index = 0; index < folders.count; index++)
 	{
 		struct custom_edition_folder_map *map = &folders.maps[index];
@@ -815,11 +817,10 @@ static int custom_maps_in_folders(const char *root,
 		long version, type;
 		int i;
 
-		if (custom_edition_folder_find(&folders, map->name) != index ||
-			map_file(root, map->name, path, sizeof(path)))
+		if (!map->folder[0] || (index && text_equal_case(map->name, folders.maps[index - 1].name)))
 			continue;
 		snprintf(child, sizeof(child), "%s/%s", root, map->folder);
-		if (!map_file(child, map->name, path, sizeof(path)) || !server_map_header(path, &version, &type) ||
+		if (!custom_map_path(child, map->name, path, sizeof(path)) || !server_map_header(path, &version, &type) ||
 			type != 1 || version != 609)
 			continue;
 		for (i = 0; map->name[i]; i++)
@@ -839,9 +840,8 @@ int server_maps_each(void (*each)(void *context, const char *name, const char *l
 	int count;
 
 	platform_translate_path("d:\\maps", folder, sizeof(folder));
-	count = maps_in_folder(folder, 0, each, context);
+	count = maps_in_folder(folder, NULL, each, context);
 	custom_maps_folder(folder, sizeof(folder));
-	count += maps_in_folder(folder, 1, each, context);
 	count += custom_maps_in_folders(folder, each, context);
 	count += mcc_server_maps_each(each, context);
 	return count;

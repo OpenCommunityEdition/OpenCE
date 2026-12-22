@@ -23,6 +23,12 @@ The loose and installed files are switched on separately.
 #define MAP_SHARE_PATH_SIZE 256
 #define DOWNLOADED_MAPS_FILE "downloaded_maps.txt"
 #define csstrlen strlen
+#define csstrcmp strcmp
+#define csprintf sprintf
+#define error(...) ((void)0)
+static boolean read_only, moved;
+#define GetFileAttributesA(path) (!strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE) ? 0 : (unsigned long)-1)
+#define MoveFileA(from, to) (moved = TRUE)
 #define csmemcpy memcpy
 #define csstrncpy strncpy
 #define tag_name_strip_path(name) (strrchr(name, '\\') + 1)
@@ -64,6 +70,8 @@ static boolean map_share_map_version(const char *path, unsigned long *version)
 
 static FILE *open_list(const char *path, const char *mode)
 {
+	if (read_only && !strcmp(mode, "ab"))
+		return NULL;
 	return !strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE) ? fopen(DOWNLOADED_MAPS_FILE, mode) : NULL;
 }
 
@@ -96,6 +104,20 @@ int main(int argc, char **argv)
 		CHECK(downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\arena.map"), "lost script restrictions");
 		CHECK(!downloaded_maps_listed(CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "arena.map"), "affected installation");
 		CHECK(!downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\other.map"), "unlisted file");
+	}
+	CASE("rename")
+	{
+		CHECK(rename_beside(CUSTOM_EDITION_MAP_DIRECTORY, "other_12345678", "other", ".map"), "restore name");
+		CHECK(downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "other.map"), "lost marker");
+		CHECK(downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "other_12345678.map"), "old marker lost");
+		CHECK(rename_beside(CUSTOM_EDITION_MAP_DIRECTORY, "own_12345678", "own", ".map"), "local map");
+		CHECK(!downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "own.map"), "restricted local map");
+	}
+	CASE("read-only")
+	{
+		read_only = TRUE;
+		CHECK(!rename_beside(CUSTOM_EDITION_MAP_DIRECTORY, "other_12345678", "other", ".map") && !moved,
+			"renamed despite failed marker");
 	}
 	CASE("rescan")
 	{

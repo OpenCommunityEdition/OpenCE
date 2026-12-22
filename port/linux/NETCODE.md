@@ -1097,6 +1097,9 @@ header is 12 bytes, including its checkpoint epoch.
   `mcc_staging/dl_<digest>` directory and checked in order. With `paths.mcc_maps`
   set, desktop clients check free space and stage in the selected library
   (`.mcc_staging/dl_<digest>`) so publication stays on one filesystem.
+  Windows and Linux hold an exclusive lock beside each staging directory
+  through publication or cleanup. Another downloader can reclaim interrupted
+  files once the process exits. The empty lock file stays in place.
   The staged gameplay and required-metadata identities must match the
   advertised values. Native builds atomically move the complete directory
   to `mcc_maps/dl_<digest>` without replacing an existing destination.

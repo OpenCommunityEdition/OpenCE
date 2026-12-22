@@ -51,6 +51,14 @@ const char *platform_custom_edition_root(void)
 }
 
 #ifndef _WIN32
+int posix_stat(const char *path, struct posix_file_information *information)
+{
+	struct stat info;
+
+	(void)information;
+	return stat(path, &info);
+}
+
 int posix_plain_entry(const char *path, int directory)
 {
 	struct stat info;
@@ -882,6 +890,9 @@ int main(int argc, char **argv)
 		CHECK(!resolved("custom_maps\\loc") && entry.map_missing, "resolved a resource file");
 		CHECK(server_maps_each(tell_map, &told) == 4 && told == 4, "%s", maps_told);
 		CHECK(strstr(maps_told, "arena custom_maps\\arena custom;"), "%s", maps_told);
+		write_map("custom_maps/arena.map", 609, 1, 0x400, "daeh", "toof");
+		CHECK(!resolved("arena:ctf"), "selected a hidden copy after a short loose header");
+		CHECK(server_maps_each(tell_map, &told) == 3, "listed a hidden copy");
 		snprintf(custom_maps_setting, sizeof(custom_maps_setting), "%s/elsewhere", data_root);
 		make_folder("elsewhere");
 		make_folder("elsewhere/Pack");

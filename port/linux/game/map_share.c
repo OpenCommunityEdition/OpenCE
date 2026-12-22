@@ -1945,9 +1945,11 @@ static char const *downloaded_maps_file_name(
 	return slash ? slash + 1 : map_path;
 }
 
-static boolean downloaded_maps_list_contains(
+/* An unreadable list cannot establish that the map is local. */
+static int downloaded_maps_list_contains(
 	char const *list_path,
-	char const *name)
+	char const *name,
+	boolean *needs_newline)
 {
 	char line[MAP_SHARE_PATH_SIZE];
 	boolean listed = FALSE;
@@ -1955,11 +1957,18 @@ static boolean downloaded_maps_list_contains(
 
 	stream = fopen(list_path, "rb");
 	if (!stream)
-		return FALSE;
+		return GetFileAttributesA(list_path) == (unsigned long)-1 ? 0 : -1;
 	while (!listed && fgets(line, sizeof(line), stream))
 	{
+		if (needs_newline)
+			*needs_newline = !strchr(line, '\n');
 		line[strcspn(line, "\r\n")] = 0;
 		listed = line[0] && !csstrcasecmp(line, name);
+	}
+	if (ferror(stream))
+	{
+		fclose(stream);
+		return -1;
 	}
 	fclose(stream);
 	return listed;
@@ -1967,40 +1976,52 @@ static boolean downloaded_maps_list_contains(
 
 /* Sorting a download into a folder must not lift its script restrictions.
 Keep accepting a list beside the file as well. */
-static boolean downloaded_maps_listed(
+static int downloaded_maps_listed(
 	char const *map_path)
 {
 	char list_path[MAP_SHARE_PATH_SIZE];
 	char const *name = downloaded_maps_file_name(map_path);
 	size_t prefix = sizeof(CUSTOM_EDITION_MAP_DIRECTORY) - 1;
+	int listed;
 
-	if (downloaded_maps_list_path(map_path, list_path, sizeof(list_path)) &&
-		downloaded_maps_list_contains(list_path, name))
-		return TRUE;
-	return (size_t)(name - map_path) > prefix && !_strnicmp(map_path, CUSTOM_EDITION_MAP_DIRECTORY, prefix) &&
-		downloaded_maps_list_contains(CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE, name);
+	if (!downloaded_maps_list_path(map_path, list_path, sizeof(list_path)))
+		return -1;
+	listed = downloaded_maps_list_contains(list_path, name, NULL);
+	if (listed || (size_t)(name - map_path) <= prefix || _strnicmp(map_path, CUSTOM_EDITION_MAP_DIRECTORY, prefix))
+		return listed;
+	return downloaded_maps_list_contains(CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE, name, NULL);
 }
 
-/* a map file map sharing downloaded, named in the list beside it */
-static void downloaded_maps_mark(
+static boolean downloaded_maps_mark(
 	char const *map_path)
 {
 	char list_path[MAP_SHARE_PATH_SIZE];
+	char const *name = downloaded_maps_file_name(map_path);
 	FILE *stream;
+	boolean written, needs_newline = FALSE;
+	int listed;
 
-	if (downloaded_maps_listed(map_path) ||
+	if (GetFileAttributesA(map_path) != (unsigned long)-1 ||
 		!downloaded_maps_list_path(map_path, list_path, sizeof(list_path)))
-	{
-		return;
-	}
+		return FALSE;
+	listed = downloaded_maps_list_contains(list_path, name, &needs_newline);
+	if (listed)
+		return listed > 0;
 	stream = fopen(list_path, "ab");
 	if (!stream)
-	{
-		error(_error_silent, "map sharing: could not name %s in %s", downloaded_maps_file_name(map_path), list_path);
-		return;
-	}
-	fprintf(stream, "%s\r\n", downloaded_maps_file_name(map_path));
-	fclose(stream);
+		return FALSE;
+	written = fprintf(stream, "%s%s\r\n", needs_newline ? "\r\n" : "", name) > 0;
+	return !fclose(stream) && written && downloaded_maps_listed(map_path) > 0;
+}
+
+/* Record the new name first. A failed move must leave the old name protected. */
+boolean map_share_preserve_download(
+	char const *from,
+	char const *to)
+{
+	int listed = downloaded_maps_listed(from);
+
+	return !listed || (listed > 0 && downloaded_maps_mark(to));
 }
 
 /* (halo_linux_source_fixups.h) */
@@ -2050,6 +2071,12 @@ static void download_finish(
 			fclose(file->stream);
 			file->stream = NULL;
 		}
+		if (file->kind == _map_share_file_map && !downloaded_maps_mark(file->final_path))
+		{
+			download_unfinish(index);
+			download_fail("Could not record the map in downloaded_maps.txt.");
+			return;
+		}
 		if (!MoveFileA(file->part_path, file->final_path))
 		{
 			download_unfinish(index);
@@ -2070,12 +2097,6 @@ static void download_finish(
 		return;
 	}
 	error(_error_silent, "map sharing: downloaded %s (%lu bytes)", download->level_name, download->done_bytes);
-	/* (its scripts held to tighter rules: downloaded_maps_mark) */
-	for (index = 0; index < download->file_count; index++)
-	{
-		if (download->files[index].kind == _map_share_file_map)
-			downloaded_maps_mark(download->files[index].final_path);
-	}
 	download_report(_progress_done);
 	/* (sent on to the others from here, without hashing them again) */
 	for (index = 0; index < download->file_count; index++)

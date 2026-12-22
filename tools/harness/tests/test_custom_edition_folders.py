@@ -21,7 +21,9 @@ def folder_tool():
             "map_version_matches", "map_in_subfolder", "map_by_name", "hashed_map_matches", "map_by_hash",
             "custom_edition_map_find_version")),
         *(function(share, name) for name in ("downloaded_maps_list_path", "downloaded_maps_file_name",
-                                             "downloaded_maps_list_contains", "downloaded_maps_listed")),
+                                             "downloaded_maps_list_contains", "downloaded_maps_listed",
+                                             "downloaded_maps_mark", "map_share_preserve_download")),
+        function(files, "rename_beside"),
     ])
     platform = "port/windows/src/win32_files.c" if sys.platform == "win32" else "port/linux/src/posix_files.c"
     return build("custom_edition_folders", (("under_test.inc", code), ("posix.h", read("port/linux/src/posix.h")),
@@ -29,7 +31,7 @@ def folder_tool():
                  (str(ROOT / "port/linux/src/custom_edition_folders.c"), str(ROOT / platform)))
 
 
-@pytest.mark.parametrize("case", ["precedence", "versions", "restrictions", "rescan", "limits", "links"])
+@pytest.mark.parametrize("case", ["precedence", "versions", "restrictions", "rename", "read-only", "rescan", "limits", "links"])
 def test_folder(case, tmp_path):
     for folder in ("Zulu", "Alpha Pack", "Alpha Pack/Nested", "z" * 63, "a" * 64):
         (tmp_path / folder).mkdir()
@@ -44,6 +46,6 @@ def test_folder(case, tmp_path):
         else:
             (tmp_path / "Alias").symlink_to(tmp_path / "Zulu", target_is_directory=True)
             (tmp_path / "Zulu/alias.map").symlink_to(tmp_path / "Zulu/arena.map")
-    (tmp_path / "downloaded_maps.txt").write_text("arena.map\n")
+    (tmp_path / "downloaded_maps.txt").write_text("arena.map\nother_12345678.map")
     status, output = run(folder_tool(), case, cwd=tmp_path)
     assert status == 0, output

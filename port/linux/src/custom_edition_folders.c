@@ -13,6 +13,8 @@ game's maps have their own searches, before and after these respectively.
 #include <stdlib.h>
 #include <string.h>
 
+#define MAXIMUM_CUSTOM_EDITION_FOLDER_MAPS 16384
+
 static int compare_names(const char *a, const char *b)
 {
 	while (*a && tolower((unsigned char)*a) == tolower((unsigned char)*b))
@@ -99,9 +101,13 @@ void custom_edition_folders_read(struct custom_edition_folders *folders, const c
 				continue;
 			if (folders->count == capacity)
 			{
-				/* Bound the listing even for a tree of unrelated files. */
-				if (capacity == 16384)
-					break;
+				if (capacity == MAXIMUM_CUSTOM_EDITION_FOLDER_MAPS)
+				{
+					fprintf(stderr, "Custom Edition: listing only the first %d maps in folders under %s\n",
+						capacity, root);
+					posix_directory_close(files);
+					goto done;
+				}
 				capacity = capacity ? capacity * 2 : 64;
 				map = realloc(folders->maps, capacity * sizeof(*map));
 				if (!map)
@@ -119,6 +125,7 @@ void custom_edition_folders_read(struct custom_edition_folders *folders, const c
 		}
 		posix_directory_close(files);
 	}
+done:
 	posix_directory_close(directory);
 	if (folders->count)
 		qsort(folders->maps, folders->count, sizeof(*folders->maps), compare_maps);

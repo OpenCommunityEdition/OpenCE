@@ -46,14 +46,17 @@ OpenCE looks for a map by filename, ignoring case. A loose file wins,
 then the first matching folder in alphabetical order, then the installed
 game's `maps` folder (the Xbox drive `h:\`). Keep distinct filenames for
 maps you want to select separately. A network game also checks the version.
-Folder names can be up to 63 bytes. The scan skips deeper folders, links
+Folder names can be up to 63 bytes. OpenCE indexes up to 16,384 maps
+in folders per scan. It skips deeper folders, links
 and junctions. These rules also apply when `paths.custom_maps` points to
 a shared library.
 
 Downloads go to the top of `custom_maps`. If a folder already contains a
 different version, the download keeps its hash suffix. The root
 `downloaded_maps.txt` still applies after you move a download into a
-folder, so its scripts keep their restrictions.
+folder, so its scripts keep their restrictions. When OpenCE restores a
+download's original name, it records that name before moving the file.
+If the list cannot be updated, the download keeps its suffix.
 
 Windows and Linux look for an installation automatically with a new
 `config.toml`. To enable this in an older file, set

@@ -4071,6 +4071,7 @@ difficulties, or the level at the difficulty chosen. FALSE stays on the Map
 screen (the gametypes open on TRUE). */
 static boolean map_list_choose(struct widget_instance *list, boolean *widget_deleted)
 {
+	struct custom_edition_map_browser *browser;
 	short chosen;
 
 	map_list_update(list);
@@ -4095,10 +4096,9 @@ static boolean map_list_choose(struct widget_instance *list, boolean *widget_del
 	multiplayer maps) */
 	if (map_list.kind == MAP_KIND_MULTIPLAYER)
 		return forge_sidecar_choose_multiplayer_map(chosen);
-	if (custom_browser(map_list.kind, FALSE))
+	browser = custom_browser(map_list.kind, FALSE);
+	if (browser)
 	{
-		struct custom_edition_map_browser *browser = custom_browser(map_list.kind, FALSE);
-
 		if (custom_edition_browser_enter(browser, chosen))
 		{
 			map_step_open(list, MAP_STEP_MAPS, browser->chosen);
@@ -4316,6 +4316,8 @@ static boolean map_selection_change(struct widget_instance *screen, boolean cate
 	}
 	else
 	{
+		struct custom_edition_map_browser *browser = custom_browser(kind, FALSE);
+
 		map_list.kind = kind;
 		map_list.step = MAP_STEP_MAPS;
 		if (map_kind_mcc(kind))
@@ -4326,10 +4328,8 @@ static boolean map_selection_change(struct widget_instance *screen, boolean cate
 			mcc_browser_focus(list, &mcc_host_browsers[mcc_host_list.campaign],
 				&mcc_host_list.first, &mcc_host_list.chosen);
 		}
-		else if (custom_browser(kind, FALSE))
+		else if (browser)
 		{
-			struct custom_edition_map_browser *browser = custom_browser(kind, FALSE);
-
 			custom_edition_browser_open(browser, kind == MAP_KIND_CUSTOM_SINGLEPLAYER, NONE);
 			map_step_open(list, MAP_STEP_MAPS, browser->chosen);
 		}
