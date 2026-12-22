@@ -255,9 +255,9 @@ static const struct config_setting config_settings[] =
 		"Video Setup > User Interface > Main Menu sets it, and Y (Tab) on the Xbox's main menu\n"
 		"sets \"pc\"; the menus switch at the main menu." },
 	{ "display.menu_language", _config_string, "\"maps\"", "HALO_MENU_LANGUAGE", _environment_value, _platform_all,
-		"The PC menus' language: \"maps\" for the language of the Custom Edition\n"
-		"whose loc.map is in custom_maps (as that edition shows them; English\n"
-		"without one), \"english\" for English. The port's own lines are English." },
+		"The PC menus' language. \"maps\" uses loc.map from custom_maps or the\n"
+		"selected Custom Edition installation (English without one). \"english\"\n"
+		"uses English. The port's own lines are English." },
 	{ "display.player_names", _config_string, "\"all\"", "HALO_PLAYER_NAMES", _environment_value, _platform_all,
 		"In multiplayer, whose names are drawn above their heads: \"all\",\n"
 		"\"allies\", \"enemies\" or \"none\". An enemy's shows only within the\n"
@@ -617,6 +617,12 @@ static const struct config_setting config_settings[] =
 		"as CUSTOM SINGLEPLAYER and CUSTOM MULTIPLAYER. Their tags are checked\n"
 		"as the game's own maps' are before they run; false refuses them\n"
 		"(docs/custom_edition_caches.md)." },
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	{ "game.custom_edition_discovery", _config_boolean, "true", "HALO_CUSTOM_EDITION_DISCOVERY",
+		_environment_value, _platform_desktop,
+		"Look for an installed copy of Halo Custom Edition when paths.custom_edition\n"
+		"is empty. Restart after changing this. Off when upgrading an older file." },
+#endif
 	{ "bots.count", _config_integer, "0", "HALO_BOTS", _environment_value, _platform_all,
 		"Computer players (bots) in a local (split screen) Slayer game: 0 to 15\n"
 		"join its lobby with the players, as far as the game has room. Not in\n"
@@ -735,7 +741,8 @@ static const struct config_setting config_settings[] =
 	{ "paths.custom_edition", _config_string, "\"\"", "HALO_CUSTOM_EDITION_ROOT", _environment_value, _platform_desktop,
 		"A Halo Custom Edition install whose maps folder is looked in after the\n"
 		"custom_maps folder for Custom Edition maps and their bitmaps.map,\n"
-		"sounds.map and loc.map (game.custom_edition); empty for none." },
+		"sounds.map and loc.map (game.custom_edition). Set the folder containing\n"
+		"maps. Leave empty to use game.custom_edition_discovery on desktop." },
 	{ "paths.logs", _config_string, "\"\"", "HALO_LOG_ROOT", _environment_value, _platform_desktop,
 		"Where debug.txt, bans.txt, cheaters.txt and ops.txt go; empty for the data\n"
 		"folder. Lets the data folder be read-only (a dedicated server's maps\n"
@@ -867,9 +874,8 @@ static const struct config_setting config_settings[] =
 	{ "network.map_share", _config_boolean, "true", "HALO_NET_MAP_SHARE", _environment_value, _platform_all,
 		"Hosting: share CE maps and MCC packages automatically. MCC base\n"
 		"resources are never sent; joiners need matching local copies.\n"
-		"For a player without the game's Custom Edition map, send\n"
-		"the map (from custom_maps), and the resource maps it needs that the\n"
-		"player lacks (bitmaps.map, sounds.map, loc.map). The game's other\n"
+		"Players can download the game's Custom Edition map and any required\n"
+		"resource maps they lack (bitmaps.map, sounds.map, loc.map). Other\n"
 		"players help (network.map_seed)." },
 	{ "network.map_share_upload", _config_integer, "1024", "HALO_NET_MAP_SHARE_UPLOAD", _environment_value,
 		_platform_all,
@@ -1840,6 +1846,7 @@ static char *config_add_missing(const char *text, toml_datum_t table)
 	for (index = 0; index < NUMBER_OF_CONFIG_SETTINGS; index++)
 	{
 		const struct config_setting *setting = &config_settings[index];
+		struct config_setting upgrade;
 		const char *dot = strchr(setting->name, '.');
 		const char *current = result ? result : text;
 		struct config_text block = { NULL, 0, 0 };
@@ -1850,6 +1857,12 @@ static char *config_add_missing(const char *text, toml_datum_t table)
 
 		if (!(setting->platforms & CONFIG_PLATFORM) || !dot || toml_seek(table, setting->name).type != TOML_UNKNOWN)
 			continue;
+		if (!strcmp(setting->name, "game.custom_edition_discovery"))
+		{
+			upgrade = *setting;
+			upgrade.default_value = "false";
+			setting = &upgrade;
+		}
 		snprintf(header, sizeof(header), "[%.*s]", (int)(dot - setting->name), setting->name);
 		/* the end of the section's last line that is not blank */
 		for (line = current; *line; )
@@ -1902,7 +1915,7 @@ static char *config_add_missing(const char *text, toml_datum_t table)
 		{
 			free(result);
 			result = updated.buffer;
-			platform_log("settings: added %s (new in this version) at its default", setting->name);
+			platform_log("settings: added %s (new in this version)", setting->name);
 		}
 	}
 	return result;
@@ -2728,6 +2741,11 @@ static void config_load(void)
 		toml_result_t result;
 		int skipped = 0;
 
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+		/* An older file never opted into searching outside custom_maps.
+		Keep that choice even when config_add_missing cannot write it. */
+		config_values[config_setting_index("game.custom_edition_discovery")].boolean = 0;
+#endif
 		if (joined)
 		{
 			free(text);

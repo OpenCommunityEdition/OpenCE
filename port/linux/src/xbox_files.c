@@ -7,7 +7,7 @@ Xbox paths are translated below two roots. d:\ is the data root, the
 directory holding the game's maps/ folder: paths.data (port_config.c), else the current
 directory when it has maps/, else assets/ in the current directory or two
 levels above the executable (the repository root for build/linux/opence).
-h:\ is the Halo Custom Edition install paths.custom_edition names, if any
+h:\ is the configured or detected Halo Custom Edition install, if any
 (its maps folder holds the resource maps Custom Edition maps need, and more
 maps).
 Every other drive letter X:\ is the subdirectory X/ of the save root (z:\ holds the persistent cache and saves,
@@ -185,6 +185,99 @@ const char *platform_save_root(void)
 	return root;
 }
 
+/* append a component with its on-disk spelling (Wine preserves case) */
+static int custom_edition_child(char *path, const char *name, int directory)
+{
+	struct posix_file_information information;
+	char entry[256];
+	size_t length = strlen(path);
+
+	if (!posix_find_entry_case_insensitive(path, name, entry, sizeof(entry)) ||
+		length + 1 + strlen(entry) >= MAX_PATH)
+		return 0;
+	path[length] = '/';
+	strcpy(path + length + 1, entry);
+	if (posix_stat(path, &information))
+		return 0;
+	return ((information.flags & _posix_file_is_directory) != 0) == directory;
+}
+
+static int custom_edition_install(const char *root, int automatic)
+{
+	char path[MAX_PATH];
+
+	if (!root[0] || strlen(root) >= sizeof(path))
+		return 0;
+	/* An explicit path can name a maps-only installation. */
+	if (automatic)
+	{
+		strcpy(path, root);
+		if (!custom_edition_child(path, "haloce.exe", 0))
+			return 0;
+	}
+	strcpy(path, root);
+	return custom_edition_child(path, "maps", 1);
+}
+
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+static int custom_edition_in_program_files(char *root)
+{
+	return custom_edition_child(root, "Microsoft Games", 1) &&
+		custom_edition_child(root, "Halo Custom Edition", 1) && custom_edition_install(root, 1);
+}
+
+#ifdef _WIN32
+static int custom_edition_absolute_path(const char *path)
+{
+	return path && isalpha((unsigned char)path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/');
+}
+#endif
+
+static int custom_edition_discover(char *root)
+{
+#ifdef _WIN32
+	const char *programs[] = { getenv("ProgramFiles(x86)"), getenv("ProgramFiles"), getenv("ProgramW6432") };
+	int view;
+	size_t index;
+
+	for (view = 32; view <= 64; view += 32)
+	{
+		if (win32_custom_edition_root(view, root, MAX_PATH) && custom_edition_absolute_path(root) &&
+			custom_edition_install(root, 1))
+			return 1;
+	}
+	for (index = 0; index < sizeof(programs) / sizeof(programs[0]); index++)
+	{
+		if (!custom_edition_absolute_path(programs[index]) || strlen(programs[index]) >= MAX_PATH)
+			continue;
+		strcpy(root, programs[index]);
+		if (custom_edition_in_program_files(root))
+			return 1;
+	}
+#else
+	const char *prefixes[] = { getenv("WINEPREFIX"), getenv("HOME") };
+	const char *programs[] = { "Program Files (x86)", "Program Files" };
+	size_t prefix, index;
+
+	for (prefix = 0; prefix < sizeof(prefixes) / sizeof(prefixes[0]); prefix++)
+	{
+		if (!prefixes[prefix] || prefixes[prefix][0] != '/' || strlen(prefixes[prefix]) >= MAX_PATH)
+			continue;
+		for (index = 0; index < sizeof(programs) / sizeof(programs[0]); index++)
+		{
+			strcpy(root, prefixes[prefix]);
+			trim_separators(root);
+			if ((!prefix || custom_edition_child(root, ".wine", 1)) &&
+				custom_edition_child(root, "drive_c", 1) && custom_edition_child(root, programs[index], 1) &&
+				custom_edition_in_program_files(root))
+				return 1;
+		}
+	}
+#endif
+	return 0;
+}
+#endif
+
 const char *platform_custom_edition_root(void)
 {
 	static char root[MAX_PATH];
@@ -192,18 +285,26 @@ const char *platform_custom_edition_root(void)
 
 	if (!found)
 	{
-		char maps[MAX_PATH + 8];
-		struct posix_file_information information;
+		const char *setting = config_string("paths.custom_edition");
 
-		found = 1;
-		snprintf(root, sizeof(root), "%s", config_string("paths.custom_edition"));
-		trim_separators(root);
-		snprintf(maps, sizeof(maps), "%s/maps", root);
-		if (root[0] && posix_stat(maps, &information) != 0)
+		if (setting[0])
 		{
-			platform_log("Halo Custom Edition: %s has no maps folder; not using it", root);
-			root[0] = 0;
+			if (custom_edition_install(setting, 0))
+				strcpy(root, setting);
+			else
+				platform_log("Halo Custom Edition: cannot find a maps folder in paths.custom_edition (%s)", setting);
 		}
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+		else if (config_boolean("game.custom_edition") && config_boolean("game.custom_edition_discovery"))
+		{
+			char candidate[MAX_PATH];
+
+			if (custom_edition_discover(candidate))
+				strcpy(root, candidate);
+		}
+#endif
+		trim_separators(root);
+		found = 1;
 		if (root[0])
 			platform_log("Halo Custom Edition: using the install at %s", root);
 	}

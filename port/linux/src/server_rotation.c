@@ -619,7 +619,7 @@ static int map_file(const char *folder, const char *name, char *path, int size)
 	char on_disk[300];
 	long version, type;
 
-	if (folder[0] == 'd' && folder[1] == ':')
+	if (!strcmp(folder, "d:\\maps"))
 	{
 		snprintf(xbox_path, sizeof(xbox_path), "%s\\%s.map", folder, name);
 		platform_translate_path(xbox_path, path, (unsigned long)size);
@@ -671,6 +671,19 @@ static void custom_maps_folder(char *folder, int size)
 		platform_translate_path("d:\\custom_maps", folder, (unsigned long)size);
 }
 
+static int custom_map_file(const char *folder, const char *name, char *path, int size)
+{
+	char installed[1024];
+
+	if (map_file(folder, name, path, size))
+		return 1;
+	if (!platform_custom_edition_root()[0])
+		return 0;
+	/* Wine can preserve a different spelling of the maps directory. */
+	platform_translate_path("h:\\maps", installed, sizeof(installed));
+	return map_file(installed, name, path, size);
+}
+
 void server_rotation_resolve(struct server_entry *entry)
 {
 	char path[1024];
@@ -694,10 +707,7 @@ void server_rotation_resolve(struct server_entry *entry)
 			server_rotation_check_kind(entry, type, version);
 			return;
 		}
-		if (map_file(folder, entry->map_name, path, sizeof(path)) ||
-			(platform_custom_edition_root()[0] &&
-				(snprintf(folder, sizeof(folder), "%s/maps", platform_custom_edition_root()),
-				map_file(folder, entry->map_name, path, sizeof(path)))))
+		if (custom_map_file(folder, entry->map_name, path, sizeof(path)))
 		{
 			entry->map_kind = _server_map_custom;
 			snprintf(entry->level, sizeof(entry->level), "custom_maps\\%s", entry->map_name);
@@ -712,10 +722,7 @@ void server_rotation_resolve(struct server_entry *entry)
 	}
 	if (entry->map_kind == _server_map_custom)
 	{
-		if (map_file(folder, entry->map_name, path, sizeof(path)) ||
-			(platform_custom_edition_root()[0] &&
-				(snprintf(folder, sizeof(folder), "%s/maps", platform_custom_edition_root()),
-				map_file(folder, entry->map_name, path, sizeof(path)))))
+		if (custom_map_file(folder, entry->map_name, path, sizeof(path)))
 		{
 			server_map_header(path, &version, &type);
 			server_rotation_check_kind(entry, type, version);

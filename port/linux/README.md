@@ -333,7 +333,7 @@ available. On other displays the hint fades after five seconds and Y still works
 menu has the focus again: after User Interface's OK, once Settings is closed.
 
 The menus' text is in the language of the Custom Edition whose `loc.map` is
-in `custom_maps` (French, German, Italian, Spanish and so on), as that
+in `custom_maps` or the selected installation (French, German, Italian, Spanish and so on), as that
 edition shows it: each of the PC version's texts is that `loc.map`'s
 (`display.menu_language`). Without one, and for the lines the port adds,
 it is English. The pictures with words in them (the screens' titles, the
@@ -566,7 +566,7 @@ the setting for one start of the game. It has priority over the file.
 | `display.ammo_counter_lighting` | `false` | `HALO_AMMO_COUNTER_LIGHTING` | Enable local blue spill from the assault rifle counter. |
 | `display.needler_lighting` | `false` | `HALO_NEEDLER_LIGHTING` | Soft pink-purple radial spill from held Needler crystals in first and third person, with enhanced masked needle emission. Nearby hands and housing receive light in every direction; farther downward spill fades to avoid a floor pool. Shares the bounded emitter pool; disabled by default. Unavailable on Android; saved values are ignored there. |
 | `display.menus` | `"pc"` | `HALO_MENUS` | `"pc"`: the PC version's menus, from the files in `port/assets/menus` and a `menus` folder next to `config.toml`. Refer to "Menus". `"xbox"`: the Xbox's menus, without the server browser, internet play or the port's settings screens (Y or Tab on their main menu switches back). Video Setup > User Interface > Main Menu. |
-| `display.menu_language` | `"maps"` | `HALO_MENU_LANGUAGE` | The PC menus' language. `"maps"`: the language of the Custom Edition whose `loc.map` is in `custom_maps` (English without one). `"english"`: English. The port's own lines are English. |
+| `display.menu_language` | `"maps"` | `HALO_MENU_LANGUAGE` | The PC menus' language. `"maps"` uses `loc.map` from `custom_maps` or the selected Custom Edition installation (English without one). `"english"` uses English. The port's own lines are English. |
 | `display.player_names` | `"all"` | `HALO_PLAYER_NAMES` | In multiplayer, whose names are drawn above their heads: `"all"`, `"allies"`, `"enemies"` or `"none"`. An ally's name is drawn above the triangle the game shows over teammates. An enemy's name shows only within the motion sensor's reach, while the enemy is in sight and not camouflaged, so it never shows where an enemy hides. The gametype's motion tracker setting also applies: no names if it shows no players, only allies' if it shows only friends. |
 | `display.player_name_scale` | `1.0` | `HALO_PLAYER_NAME_SCALE` | How large the players' names are drawn: `1.0` is three quarters of the size of the HUD's text, from `0.25` to `4`. With high-res text, larger names are rasterized at their size, so they stay sharp. |
 | `display.match_timer` | `false` | `HALO_MATCH_TIMER` | `true`: a multiplayer game draws its clock at the bottom right, counting up from the game's first tick, which the items' respawn periods count from too: a weapon is back on the map at every multiple of its period on the clock. Campaign and co-op have none. MATCH TIMER in Settings > Network Setup > Multiplayer HUD. |
@@ -634,6 +634,8 @@ the setting for one start of the game. It has priority over the file.
 | `paths.saves` | `""` | `HALO_SAVE_ROOT` | The save root. Refer to "Files and folders". |
 | `paths.logs` | `""` | `HALO_LOG_ROOT` | The folder of `debug.txt`, `bans.txt`, `cheaters.txt` and `ops.txt`. Empty: the data root. With it, the data root can be read-only (a dedicated server's maps mounted so). |
 | `paths.custom_maps` | `""` | `HALO_CUSTOM_MAPS_ROOT` | The `custom_maps` folder (Custom Edition maps, with their `bitmaps.map`, `sounds.map` and `loc.map`). Empty: the one in the data root. |
+| `paths.custom_edition` | `""` | `HALO_CUSTOM_EDITION_ROOT` | The Halo Custom Edition installation containing `maps`. OpenCE checks it after `custom_maps`. An explicit path overrides discovery, even when discovery is off. |
+| `game.custom_edition_discovery` | `true` | `HALO_CUSTOM_EDITION_DISCOVERY` | On Windows and Linux, find an installed copy of Halo Custom Edition when `paths.custom_edition` is empty and `game.custom_edition` is on. Off for older configuration files. Restart after changing it. |
 | `game.mcc_campaigns` | `true` | `HALO_MCC_CAMPAIGNS` | Use explicit MCC campaign metadata for discovery, mission titles, authored ordering and progression. In co-op only the host chooses the next mission. Reopen the map list after changing this. |
 | `game.mcc_collections` | `true` | `HALO_MCC_COLLECTIONS` | Group MCC packages by the bundled Workshop collection list, including imported packages identified by a sidecar. Reopen the map list after changing this. |
 | `game.workshop_maps` | `true` | `HALO_WORKSHOP_MAPS` | Discover installed Halo CE Steam Workshop maps on desktop. Local MCC packages take precedence. Android and web use local packages. |
@@ -1607,8 +1609,8 @@ an earlier build renamed this way gets its name back, unless you have a map
 of that name. A download that stops leaves a `.part` file in `custom_maps`
 (only of the last map whose download stopped, and only if it holds part of
 the map); the next download of that map continues from it. The host shares
-maps in the folder of a Halo Custom Edition install (`paths.custom_edition`)
-too; downloads go to `custom_maps`.
+maps from the configured or detected Halo Custom Edition installation too.
+Downloads go to `custom_maps`.
 
 Over the internet, the players of a game connect only to the host. To send
 each other a map, a player answers the other players of the game (who have
@@ -2065,8 +2067,9 @@ their tag cache at 0x40440000 and converts what Custom Edition lays out
 differently, then the validator checks their tags and each of their BSPs as
 it checks this build's maps, before the game converts their models, BSP
 geometry and scripts. Put them with `bitmaps.map`, `sounds.map` and
-`loc.map` in `custom_maps`, beside `maps`, or set `paths.custom_edition` to
-a Custom Edition install. In LOAD LEVEL, choose CUSTOM EDITION for campaign
+`loc.map` in `custom_maps`, beside `maps`. Windows and Linux also look for
+an installed copy of Halo Custom Edition. To choose one yourself, set
+`paths.custom_edition` to the folder containing `maps`. In LOAD LEVEL, choose CUSTOM EDITION for campaign
 missions. In SELECT MAP, choose CUSTOM EDITION and then CAMPAIGN for network
 co-op or MULTIPLAYER for multiplayer maps. The setting `game.custom_edition =
 false` refuses them. `map_validate` checks them too, with the resource maps

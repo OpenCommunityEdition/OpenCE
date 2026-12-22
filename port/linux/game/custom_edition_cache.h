@@ -29,7 +29,7 @@ this build's they are the same */
 /* Custom Edition maps and their resource maps (bitmaps.map, sounds.map,
 loc.map) are kept apart from the game's own maps: in the data root's
 custom_maps folder, then a Halo Custom Edition install's maps folder (the
-platform's h:\ drive, when paths.custom_edition names one). */
+platform's h:\ drive, when an installation is configured or found). */
 #define CUSTOM_EDITION_MAP_DIRECTORY "d:\\custom_maps\\"
 #define CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "h:\\maps\\"
 
@@ -161,8 +161,7 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 	char const *map_name,
 	void *header);
 
-/* whether a Halo Custom Edition install's maps folder is to be looked in
-(paths.custom_edition) */
+/* whether a Halo Custom Edition install's maps folder is to be looked in */
 boolean custom_edition_install_present(
 	void);
 

@@ -195,7 +195,7 @@ static boolean file_path_exists(
 	return file_exists(file_reference_create_from_path(&reference, path, FALSE));
 }
 
-/* whether a Halo Custom Edition install is set (paths.custom_edition), the
+/* whether a Halo Custom Edition install was configured or found, the
 platform's h:\ (port/linux/src/xbox_files.c) */
 boolean custom_edition_install_present(
 	void)

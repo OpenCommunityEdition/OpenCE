@@ -19,9 +19,25 @@ Custom Edition maps run when the `game.custom_edition` setting is on, as it
 is by default (`custom_edition = true` under `[game]` in `config.toml`, or
 `HALO_CUSTOM_EDITION`). Put the maps and Custom Edition's `bitmaps.map`,
 `sounds.map` and `loc.map` in the data root's `custom_maps` folder, beside
-its `maps` folder, which holds the game's own maps only; or set
-`paths.custom_edition` to a Halo Custom Edition install, whose `maps` folder
-(the Xbox drive `h:\`) is looked in after `custom_maps`.
+its `maps` folder, which holds the game's own maps only. OpenCE looks in
+`custom_maps` first, then in the `maps` folder of a Halo Custom Edition
+installation (the Xbox drive `h:\`). Downloads still go to `custom_maps`.
+
+Windows and Linux look for an installation automatically with a new
+`config.toml`. To enable this in an older file, set
+`game.custom_edition_discovery = true` and restart OpenCE. Windows checks
+the registered installation, then `Microsoft Games\Halo Custom Edition`
+under Program Files. Linux checks `drive_c` in `$WINEPREFIX` and then
+`$HOME/.wine`, under both `Program Files (x86)` and `Program Files`.
+Discovery requires `haloce.exe` and a `maps` directory.
+
+To choose a specific installation, set `custom_edition` in the existing
+`[paths]` section to the directory containing `maps`, for example
+`custom_edition = 'D:\Games\Halo Custom Edition'`. This works with a
+maps-only installation and takes precedence even if discovery is off.
+If that directory has no `maps` folder, OpenCE logs the problem and uses
+only `custom_maps`. Leave the path empty and switch discovery off to use
+only `custom_maps` by choice.
 
 A Custom Edition map's level name is `custom_maps\<name>`
 (`custom_edition_cache.h`, `CUSTOM_EDITION_LEVEL_NAME_PREFIX`), which none

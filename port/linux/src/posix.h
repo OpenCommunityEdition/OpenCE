@@ -78,6 +78,9 @@ void posix_directory_close(void *directory);
 copies the on-disk spelling into result and returns nonzero if found */
 int posix_find_entry_case_insensitive(const char *directory, const char *name,
 	char *result, posix_ulong result_size);
+#ifdef _WIN32
+int win32_custom_edition_root(int view, char *path, unsigned long size);
+#endif
 
 /* MCC-owned bounded package reads (posix_mcc_preview.c). Returns bytes read,
  * or zero; metadata paths cannot escape root or traverse links. */

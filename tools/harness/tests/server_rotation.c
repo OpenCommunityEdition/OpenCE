@@ -31,6 +31,8 @@ void platform_translate_path(const char *xbox_path, char *host_path, unsigned lo
 		!strncmp(xbox_path, "d:\\", 3) ? xbox_path + 3 : xbox_path);
 	int index;
 
+	if (!strcmp(xbox_path, "h:\\maps"))
+		length = snprintf(host_path, (size_t)host_path_size, "%s/Maps", custom_edition_root);
 	for (index = 0; index < length && host_path[index]; index++)
 	{
 		if (host_path[index] == '\\')
@@ -797,8 +799,8 @@ int main(int argc, char **argv)
 		CHECK(!resolved("custom_maps\\hugeass") && entry.map_missing, "custom_maps was searched past the setting");
 		custom_maps_setting[0] = 0;
 		make_folder("ce");
-		make_folder("ce/maps");
-		write_map("ce/maps/ceonly.map", 609, 1, 0x800, "daeh", "toof");
+		make_folder("ce/Maps");
+		write_map("ce/Maps/ceonly.map", 609, 1, 0x800, "daeh", "toof");
 		CHECK(!resolved("ceonly"), "a map in no folder was found");
 		snprintf(custom_edition_root, sizeof(custom_edition_root), "%s/ce", data_root);
 		CHECK(resolved("ceonly"), "a map in Custom Edition's folder: %s", entry.rejected);
@@ -832,8 +834,8 @@ int main(int argc, char **argv)
 		CHECK(resolved("custom_maps\\other_case"), "a map in paths.custom_maps: %s", entry.rejected);
 		custom_maps_setting[0] = 0;
 		make_folder("ce");
-		make_folder("ce/maps");
-		write_map("ce/maps/CE_Case.map", 609, 1, 0x800, "daeh", "toof");
+		make_folder("ce/Maps");
+		write_map("ce/Maps/CE_Case.map", 609, 1, 0x800, "daeh", "toof");
 		snprintf(custom_edition_root, sizeof(custom_edition_root), "%s/ce", data_root);
 		CHECK(resolved("ce_case"), "a map in Custom Edition's folder: %s", entry.rejected);
 		custom_edition_root[0] = 0;
