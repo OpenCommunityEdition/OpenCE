@@ -1,11 +1,15 @@
-/* The Steam connection's plaintext handshake (port/android/host/steam_cm.c), for tools/test_steam_client.py: a server
- * played over a socket pair. What such a server says before the channel is encrypted must never be read as a message of
- * the encrypted session, on that connection or on the next one. Nothing here reaches Steam. */
+/*
+STEAM_CM_HANDSHAKE.C
+
+An offline server on a socket pair for tools/test_steam_client.py.
+Messages received before encryption must stay out of the encrypted
+session, even when the client retries on another connection.
+*/
+
 #include "../../port/android/host/steam_cm.c"
 #include "../../port/linux/src/update.h"
 
 #include <poll.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <sys/random.h>
 #include <sys/socket.h>
@@ -45,9 +49,17 @@ int posix_socket_select(int *read, int *read_count, int *write, int *write_count
 	posix_long seconds, posix_long microseconds, int infinite)
 {
 	struct pollfd entry = { write ? write[0] : read[0], (short)(write ? POLLOUT : POLLIN), 0 };
+	int ready = poll(&entry, 1, infinite ? -1 : (int)(seconds * 1000 + microseconds / 1000));
 
-	(void)read_count; (void)write_count; (void)error; (void)error_count; (void)infinite;
-	return poll(&entry, 1, (int)(seconds * 1000 + microseconds / 1000));
+	(void)error;
+	(void)error_count;
+	if (ready < 0 || (entry.revents & POLLNVAL))
+		return -1;
+	if (write)
+		*write_count = ready;
+	else
+		*read_count = ready;
+	return ready;
 }
 posix_ulong posix_resolve_ipv4(const char *host) { (void)host; return 0; }
 void posix_random_bytes(void *buffer, posix_ulong size)
@@ -76,7 +88,7 @@ static void packet(int s, unsigned char const *data, size_t size)
 		abort();
 }
 
-/* cm on a new connection whose server has already asked for the channel: the server's end */
+/* the server end of a socket pair with the channel request already sent */
 static int connection(struct steam_cm *cm)
 {
 	int pair[2];
@@ -132,15 +144,17 @@ int main(void)
 	int server;
 
 	cm->socket = -1;
-	/* (the forged Multi is one the client would take, were it read as a message) */
+	/* (check that the ordinary parser would queue this reply) */
 	copy = malloc(size);
 	memcpy(copy, multi, size);
 	check(cm_parse(cm, copy, size, 0) == NULL && cm->queued && !cm->queued->next &&
 		cm->queued->emsg == EMSG_CLIENT_LOGON_RESPONSE, "the forged Multi holds a logon answer");
 	cm_drop_connection(cm);
-	check(!cm->queued, "a dropped connection's messages are let go");
+	check(!cm->queued, "dropping the connection clears its queue");
 
 	server = connection(cm);
+	check(socket_wait(server, 0, 0) == 0, "an empty socket times out");
+	check(socket_wait(cm->socket, 0, 0) == 1, "the channel request is ready to read");
 	packet(server, multi, size);
 	check(!cm_handshake(cm) && !cm->encrypted, "a Multi in place of the channel's result is refused");
 	check(!cm->queued, "a Multi before the channel is encrypted queues nothing");
@@ -159,14 +173,14 @@ int main(void)
 	cm_drop_connection(cm);
 	close(server);
 
-	/* the next, good server: its session starts with nothing said before it, even were a message left waiting */
+	/* (leave a message queued to check the handshake independently of disconnect) */
 	server = connection(cm);
 	copy = malloc(size);
 	memcpy(copy, multi, size);
-	check(cm_parse(cm, copy, size, 0) == NULL && cm->queued != NULL, "a message waits before the good server's channel");
+	check(cm_parse(cm, copy, size, 0) == NULL && cm->queued != NULL, "a message is queued before the retry");
 	result_packet(server, EMSG_CHANNEL_ENCRYPT_RESULT, STEAM_RESULT_OK);
-	check(cm_handshake(cm) && cm->encrypted, "a good server's channel is made");
-	check(!cm->queued, "the encrypted session starts with no message waiting");
+	check(cm_handshake(cm) && cm->encrypted, "a successful handshake enables encryption");
+	check(!cm->queued, "the encrypted session starts with an empty queue");
 	steam_cm_close(cm);
 	close(server);
 	puts(failed ? "failed" : "handshake ok");

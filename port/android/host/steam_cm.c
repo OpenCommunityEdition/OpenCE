@@ -127,8 +127,7 @@ static void message_free(struct cm_message *message)
 	}
 }
 
-/* the messages queued, let go: they are of one connection, and none may be
-read as another's */
+/* queued messages belong to one connection and must not survive a retry */
 static void cm_queue_clear(struct steam_cm *cm)
 {
 	while (cm->queued)
@@ -762,9 +761,8 @@ static int cm_handshake(struct steam_cm *cm)
 	steam_wipe(session_key, sizeof(session_key));
 	if (cm_receive_packet(cm, ANSWER_MILLISECONDS, &bytes, &size) <= 0)
 		return 0;
-	/* (read as it is, never as a message: what comes before the channel is
-	encrypted is anyone's, and a Multi's messages would wait in the queue for
-	the encrypted session) */
+	/* (cm_parse could queue an unauthenticated Multi's messages for the
+	encrypted session) */
 	accepted = size >= 24 && read32(bytes) == EMSG_CHANNEL_ENCRYPT_RESULT && read32(bytes + 20) == STEAM_RESULT_OK;
 	free(bytes);
 	if (!accepted)
