@@ -368,6 +368,10 @@ static const struct config_setting config_settings[] =
 		"and glows. If the launch display only takes 8 bits, place the pointer\n"
 		"on a 10-bit display before starting to use it instead. Otherwise the\n"
 		"game falls back to 8 bits." },
+	{ "display.dithering", _config_boolean, "false", "HALO_DITHERING", _environment_value, _platform_desktop,
+		"Draw the picture in 16 bits a channel and hide the steps between the\n"
+		"window's shades in a fine, still grain: smoother skies, fog and glows on\n"
+		"any display. Twice the back buffer's memory at 8 bits." },
 #endif
 	{ "display.bloom", _config_string, "\"off\"", "HALO_BLOOM", _environment_value, _platform_all,
 		"Glow around bright highlights in SDR and HDR: off, default, strong or stronger." },
