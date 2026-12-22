@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, function, mutated, read, run
+from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 
-CASES = ["window", "refused", "offered", "format"]
+CASES = ["window", "displays", "refused", "offered", "format", "menu", "web"]
 CONTROLS = {
-    "display-ignored": ("window.inc", ("if (bits && bits < 10)", "if (bits && bits < 0)"), "window"),
+    "display-ignored": ("window.inc", ("if (!bits || bits >= 10)", "if (bits >= 0)"), "window"),
     "refused-for-ever": ("window.inc", ("\tplatform_window_color = _window_color_8_bit;\n", ""), "refused"),
     "cannot-turn-off": ("window.inc", ("if (config_integer(\"display.color_depth\") >= 10)\n\t\treturn TRUE;", ""),
                         "offered"),
@@ -19,16 +19,24 @@ CONTROLS = {
 }
 
 
-def generated(control=None):
-    platform = read("port/linux/src/sdl_platform.c").replace("\r\n", "\n")
-    # (Android's half has a platform_ten_bit_color_offered of its own)
-    platform = platform[platform.index("/* the window's pixels: half floats"):]
+def generated(control=None, web=False):
+    platform = read("port/linux/src/sdl_platform.c")
+    desktop = platform[platform.index("static int platform_window_color ="):]
+    menu = read("port/linux/game/menu_functions.c")
     files = {
-        "window.inc": platform[platform.index("enum\n"):platform.index("/* the bits a channel of the display")] +
-        "\n".join(function(platform, name) for name in (
+        "window.inc": "\n".join([
+            "#define HALO_WEB 1" if web else "",
+            enum_with(platform, "_window_color_none"),
+            desktop.splitlines()[0],
+            function(platform, "platform_fullscreen_kind_apply"),
+            function(desktop, "platform_ten_bit_window_place"),
+        ] + [function(desktop, name) for name in (
             "platform_ten_bit_color_offered", "platform_window_color_setting", "platform_window_color_attributes",
-            "platform_window_color_refused")),
-        "format.inc": function(read("port/linux/src/d3d8_gl.c").replace("\r\n", "\n"), "back_buffer_format"),
+            "platform_window_color_refused")]),
+        "menu.inc": "\n".join(function(menu, name) for name in (
+            "descendant", "named", "focus_row", "sibling_index", "color_depth_row_show")),
+        "ce.inc": function(read("port/linux/game/custom_edition_menu_settings.inl"), "video_display_update"),
+        "format.inc": function(read("port/linux/src/d3d8_gl.c"), "back_buffer_format"),
     }
     if control:
         name, change, _ = CONTROLS[control]
@@ -38,7 +46,7 @@ def generated(control=None):
 
 @pytest.mark.parametrize("case", CASES)
 def test_case(case):
-    status, output = run(build("color_depth", generated()), case)
+    status, output = run(build("color_depth", generated(web=case == "web")), case)
     assert status == 0, output
 
 
@@ -56,4 +64,5 @@ def test_menu_rows():
     assert rows[-1][4] == "desktop"
     custom_edition = read("port/linux/game/custom_edition_menu_settings.inl")
     assert '"8-BIT:8;10-BIT:10"' in custom_edition
-    assert re.search(r"choice == V_DEPTH && !platform_ten_bit_color_offered\(\)", function(custom_edition, "video_build"))
+    assert re.search(r'"display.color_depth", L"COLOR DEPTH:",\s+L"[^"]+", VIDEO_DISPLAY', custom_edition)
+    assert "platform_ten_bit_color_offered()" in function(custom_edition, "video_build")

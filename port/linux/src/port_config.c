@@ -362,11 +362,13 @@ static const struct config_setting config_settings[] =
 		"Gulch's base) stay apart at any distance in place of flickering\n"
 		"through each other. false: 24 bits, as the Xbox's. Taken up when the\n"
 		"game starts." },
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 	{ "display.color_depth", _config_integer, "8", "HALO_COLOR_DEPTH", _environment_value, _platform_desktop,
-		"The bits of each colour channel the picture is drawn and shown with: 8\n"
-		"as the Xbox, or 10, for smoother gradients (skies, fog, glows) on a\n"
-		"display that takes 10 (on Windows, its output colour depth). On one\n"
-		"that does not, the game stays at 8. Taken up when the game starts." },
+		"Colour depth at startup. 8 as on Xbox, or 10 for smoother skies, fog\n"
+		"and glows. If the launch display only takes 8 bits, place the pointer\n"
+		"on a 10-bit display before starting to use it instead. Otherwise the\n"
+		"game falls back to 8 bits." },
+#endif
 	{ "display.bloom", _config_string, "\"off\"", "HALO_BLOOM", _environment_value, _platform_all,
 		"Glow around bright highlights in SDR and HDR: off, default, strong or stronger." },
 	{ "display.surface_bloom", _config_boolean, "false", "HALO_SURFACE_BLOOM", _environment_value, _platform_all,

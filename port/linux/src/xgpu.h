@@ -312,8 +312,8 @@ struct xgpu_render_target
 	BOOL depth;
 	GLuint texture;
 	/* the texture's (and the multisampled renderbuffer's) internal format:
-	GL_RGBA8, GL_DEPTH24_STENCIL8, or GL_RGBA16F for the back buffer with
-	display.hdr (d3d8_gl.c) */
+	GL_RGBA8 or GL_RGBA16 for SDR, GL_RGBA16F for HDR, GL_DEPTH24_STENCIL8
+	or GL_DEPTH32F_STENCIL8 for depth (d3d8_gl.c) */
 	GLenum format;
 	/* pixels per unit of width and height: more than 1 for the screen's
 	targets when the game draws at the display's resolution (d3d8_gl.c) */

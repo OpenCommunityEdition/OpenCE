@@ -1920,17 +1920,17 @@ static void video_rows_show(struct widget_instance *list)
 	}
 }
 
-/* Display's Color Depth, its last row: there only where the display takes 10
-bits a channel, or the setting is 10 (sdl_platform.c) */
+/* (OK saves hidden spinners too, so keep an unsaved choice in reach
+when the window moves to an 8-bit display) */
 static void color_depth_row_show(struct widget_instance *list)
 {
-	struct widget_instance *row = named(list, "op_color_depth", 0);
+	struct widget_instance *spinner = named(list, "color_depth_spinner", 0);
+	struct widget_instance *row;
 
-	if (!row)
+	if (!spinner)
 		return;
-	row->visible = platform_ten_bit_color_offered() != 0;
-	/* (the focus on it, if the window went to another display, to the row
-	before) */
+	row = spinner->parent;
+	row->visible = spinner->parameters.list.selected_index == 1 || platform_ten_bit_color_offered();
 	if (!row->visible && list->focused_child == row && row->previous)
 		focus_row(list, sibling_index(row->previous));
 }

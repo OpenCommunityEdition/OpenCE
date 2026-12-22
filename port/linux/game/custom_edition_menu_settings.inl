@@ -657,7 +657,6 @@ port setting behind them, so they are replaced by the port's own, copies of the 
 list). A page replaces the previous page's rows because hidden rows on a map's own list still take focus. */
 int platform_display_resolutions(long *widths, long *heights, int maximum);
 int platform_window_sizes(long *widths, long *heights, int maximum);
-int platform_ten_bit_color_offered(void);
 
 #define VIDEO_MAX 64
 #define VIDEO_CHOICES 32
@@ -1011,7 +1010,7 @@ static boolean video_build(struct widget_instance *list, short page, short focus
 			continue;
 		if ((choice == V_MENU_STYLE || choice == V_THUMBNAIL_STYLE) && video_choices[V_MENUS].value != 0)
 			continue;
-		if (choice == V_DEPTH && !platform_ten_bit_color_offered())
+		if (choice == V_DEPTH && !video_choices[V_DEPTH].value && !platform_ten_bit_color_offered())
 			continue;
 		places[choice] = nth;
 		row = ui_widget_port_inject_row(&video_template, bar, (short)(73 + (page == VIDEO_DISPLAY ? 23 : 30) * nth),
@@ -1045,6 +1044,28 @@ failed:
 	return FALSE;
 }
 
+/* A map's list still tabs to hidden rows. Color Depth is the last
+option, so only it and the buttons need their focus adjusted. */
+static void video_display_update(struct widget_instance *list)
+{
+	boolean shown = video_places[V_DEPTH] != NONE;
+	struct widget_instance *depth;
+	short focus;
+
+	if (shown == platform_ten_bit_color_offered())
+		return;
+	depth = video_choice_spinner(list, V_DEPTH);
+	if (depth && depth->parameters.list.selected_index == 1)
+		return;
+	video_capture(list);
+	focus = list->focused_child ? sibling_index(list->focused_child) : 0;
+	if (shown && focus >= video_places[V_DEPTH])
+		focus--;
+	else if (!shown && list->focused_child && !list->focused_child->next)
+		focus++;
+	video_build(list, VIDEO_DISPLAY, focus);
+}
+
 /* each frame (the description's update): an entry row stepped opens its page */
 static void video_pages_update(struct widget_instance *list)
 {
@@ -1052,6 +1073,11 @@ static void video_pages_update(struct widget_instance *list)
 
 	if (list != ce_video_list)
 		return;
+	if (video_page == VIDEO_DISPLAY)
+	{
+		video_display_update(list);
+		return;
+	}
 	if (video_page == VIDEO_INTERFACE)
 	{
 		struct widget_instance *menus = video_choice_spinner(list, V_MENUS);

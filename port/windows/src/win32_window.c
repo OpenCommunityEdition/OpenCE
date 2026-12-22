@@ -12,24 +12,22 @@ Also the bits a channel Windows sends a display (display.color_depth).
 
 #define MAXIMUM_DISPLAY_PATHS 32
 
-/* the bits a channel of the window's display (the primary one for NULL) as
+/* the bits a channel of the selected display as
 Windows drives it: 10 only where its output is set so, whatever the monitor
 could take; the fewest of displays that show the same. 0 where Windows does
 not say (before Windows 10). */
-int win32_display_color_bits(SDL_Window *window)
+int win32_display_color_bits(SDL_DisplayID display)
 {
 	static DISPLAYCONFIG_PATH_INFO paths[MAXIMUM_DISPLAY_PATHS];
 	static DISPLAYCONFIG_MODE_INFO modes[MAXIMUM_DISPLAY_PATHS * 3];
 	UINT32 path_count = MAXIMUM_DISPLAY_PATHS, mode_count = MAXIMUM_DISPLAY_PATHS * 3, index;
-	POINT origin = { 0, 0 };
 	MONITORINFOEXW monitor;
-	HWND handle = window ? SDL_GetPointerProperty(SDL_GetWindowProperties(window),
-		SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL) : NULL;
+	HMONITOR handle = display ? SDL_GetPointerProperty(SDL_GetDisplayProperties(display),
+		SDL_PROP_DISPLAY_WINDOWS_HMONITOR_POINTER, NULL) : NULL;
 	int bits = 0;
 
 	monitor.cbSize = sizeof(monitor);
-	if (!GetMonitorInfoW(handle ? MonitorFromWindow(handle, MONITOR_DEFAULTTOPRIMARY) :
-		MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY), (MONITORINFO *)&monitor))
+	if (!handle || !GetMonitorInfoW(handle, (MONITORINFO *)&monitor))
 		return 0;
 	if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count, paths, &mode_count, modes, NULL) != ERROR_SUCCESS)
 		return 0;

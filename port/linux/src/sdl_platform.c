@@ -34,7 +34,7 @@ and the debug keyboard that the game's console reads.
 #ifdef HALO_WINDOWS
 /* port/windows/src/win32_window.c, compiled with the Windows SDK */
 void win32_window_borderless_apply(SDL_Window *window);
-int win32_display_color_bits(SDL_Window *window);
+int win32_display_color_bits(SDL_DisplayID display);
 #endif
 #if !defined(_WIN32) && !defined(HALO_ANDROID)
 #include <signal.h>
@@ -735,8 +735,10 @@ display taken at display.resolution's mode (the one nearest it), else at its
 desktop one. F11 switches to the kind set. */
 static void platform_fullscreen_kind_apply(void)
 {
+	static SDL_WindowID applied_window;
 	static int applied = -1;
 	static long applied_width, applied_height;
+	SDL_WindowID window;
 	int exclusive = platform_display_mode() == _display_mode_fullscreen ? 1 : 0;
 	long width = 0, height = 0;
 	SDL_DisplayID display;
@@ -747,8 +749,11 @@ static void platform_fullscreen_kind_apply(void)
 		return;
 	if (exclusive)
 		platform_resolution_setting(&width, &height);
-	if (exclusive == applied && width == applied_width && height == applied_height)
+	/* (a replacement window after a failed GL context has no fullscreen mode yet) */
+	window = SDL_GetWindowID(platform_window);
+	if (applied_window == window && exclusive == applied && width == applied_width && height == applied_height)
 		return;
+	applied_window = window;
 	applied = exclusive;
 	applied_width = width;
 	applied_height = height;
@@ -1064,18 +1069,15 @@ enum
 };
 static int platform_window_color = _window_color_none;
 
-/* the bits a channel of the display the window is on (the primary one,
-before there is a window), as the system sends them to it; 0 where it does
-not say (Wayland, and Windows before 10) */
-static int platform_display_color_bits(void)
+/* the bits a channel of the display's output, or 0 when unknown */
+static int platform_display_color_bits(SDL_DisplayID display)
 {
 #ifdef HALO_WEB
-	/* (a browser's canvas has 8 bits a channel) */
+	(void)display;
 	return 8;
 #elif defined(HALO_WINDOWS)
-	return win32_display_color_bits(platform_window);
+	return win32_display_color_bits(display);
 #else
-	SDL_DisplayID display = platform_window ? SDL_GetDisplayForWindow(platform_window) : SDL_GetPrimaryDisplay();
 	const SDL_DisplayMode *mode = display ? SDL_GetDesktopDisplayMode(display) : NULL;
 	const char *driver = SDL_GetCurrentVideoDriver();
 
@@ -1089,21 +1091,29 @@ static int platform_display_color_bits(void)
 
 int platform_ten_bit_color_offered(void)
 {
+#ifdef HALO_WEB
+	return FALSE;
+#else
+	static SDL_DisplayID last_display;
 	static Uint64 asked_at;
 	static int bits = -1;
+	SDL_DisplayID display;
 	Uint64 now;
 
 	/* (so that it can be turned off again on any display) */
 	if (config_integer("display.color_depth") >= 10)
 		return TRUE;
 	/* (the menu asks every frame, the system takes a while to answer) */
+	display = SDL_GetDisplayForWindow(platform_window);
 	now = SDL_GetTicks();
-	if (bits < 0 || now - asked_at >= 2000)
+	if (display != last_display || bits < 0 || now - asked_at >= 2000)
 	{
-		bits = platform_display_color_bits();
+		bits = platform_display_color_bits(display);
+		last_display = display;
 		asked_at = now;
 	}
 	return bits == 0 || bits >= 10;
+#endif
 }
 
 /* the window's pixels, as the settings and the display have them */
@@ -1112,21 +1122,41 @@ static int platform_window_color_setting(void)
 #ifdef HALO_WEB
 	return _window_color_8_bit;
 #else
-	int bits;
-
 	if (config_boolean("display.hdr") && config_boolean("display.hdr_output"))
 		return _window_color_float;
-	if (config_integer("display.color_depth") < 10)
-		return _window_color_8_bit;
-	bits = platform_display_color_bits();
-	if (bits && bits < 10)
-	{
-		platform_log("display.color_depth: the display takes %d bits a channel, so the window has 8", bits);
-		return _window_color_8_bit;
-	}
-	return _window_color_10_bit;
+	return config_integer("display.color_depth") >= 10 ? _window_color_10_bit : _window_color_8_bit;
 #endif
 }
+
+#ifndef HALO_WEB
+/* SDL chooses the launch display. Only move the hidden window if that
+display cannot show 10 bits and the one under the pointer can. */
+static BOOL platform_ten_bit_window_place(void)
+{
+	SDL_DisplayID display = SDL_GetDisplayForWindow(platform_window);
+	int bits = platform_display_color_bits(display);
+	SDL_Point point;
+	float x = 0, y = 0;
+	SDL_DisplayID pointer;
+
+	if (!bits || bits >= 10)
+		return TRUE;
+	SDL_GetGlobalMouseState(&x, &y);
+	point.x = (int)x;
+	point.y = (int)y;
+	pointer = SDL_GetDisplayForPoint(&point);
+	if (pointer && pointer != display && platform_display_color_bits(pointer) >= 10)
+	{
+		int position = SDL_WINDOWPOS_CENTERED_DISPLAY(pointer);
+
+		if (SDL_SetWindowPosition(platform_window, position, position) && SDL_SyncWindow(platform_window) &&
+			SDL_GetDisplayForWindow(platform_window) == pointer)
+			return TRUE;
+	}
+	SDL_SetError("the display takes %d bits a channel", bits);
+	return FALSE;
+}
+#endif
 
 /* the attributes of a window with these pixels */
 static void platform_window_color_attributes(int color)
@@ -1437,7 +1467,7 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 	platform_window_size_setting(&platform_window_width, &platform_window_height);
 	platform_window = SDL_CreateWindow("Halo", (int)platform_window_width, (int)platform_window_height,
 		SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
-		(config_boolean("debug.hidden_window") ? SDL_WINDOW_HIDDEN : 0) |
+		(config_boolean("debug.hidden_window") || platform_window_color == _window_color_10_bit ? SDL_WINDOW_HIDDEN : 0) |
 		(platform_fullscreen_setting() ? SDL_WINDOW_FULLSCREEN : 0));
 #endif
 	if (!platform_window)
@@ -1452,6 +1482,12 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 	}
 #ifndef HALO_ANDROID
 #ifndef HALO_GLES
+	if (platform_window_color == _window_color_10_bit &&
+		(!platform_ten_bit_window_place() || (!config_boolean("debug.hidden_window") && !SDL_ShowWindow(platform_window))))
+	{
+		platform_window_color_refused();
+		return platform_video_initialize(width, height);
+	}
 	/* the game's icon, which the desktop shows for the window (on Windows
 	also OpenCE.exe's own, port/windows/halo.rc; a web page has its own) */
 	if (platform_window_icon_size)
@@ -1540,7 +1576,7 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 		if (!SDL_GL_GetAttribute(SDL_GL_RED_SIZE, &bits))
 			bits = 8;
 		platform_log("display: HDR %s (SDR white %.2f, headroom %.2f), %d bits a channel; %s%d-bit window",
-			hdr ? "on" : "off", sdr_white, headroom, platform_display_color_bits(),
+			hdr ? "on" : "off", sdr_white, headroom, platform_display_color_bits(SDL_GetDisplayForWindow(platform_window)),
 			platform_window_color == _window_color_float ? "floating-point " : "", bits);
 	}
 #endif
