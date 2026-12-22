@@ -66,8 +66,8 @@ NEGATIVE_CONTROLS = {
 }
 # (controls a case-insensitive file system cannot see: it finds Mixed_Case.map by any spelling)
 CASE_CONTROLS = {"custom-maps-case-sensitive"}
-WINDOWS = sys.platform == "win32"
-PLATFORM_FILES = (str(ROOT / "port/windows/src/win32_files.c"),) if WINDOWS else ()
+FILES = "port/windows/src/win32_files.c" if sys.platform == "win32" else "port/linux/src/posix_files.c"
+PLATFORM_FILES = (str(ROOT / FILES),)
 
 
 def generated(fault=None):
@@ -80,7 +80,7 @@ def generated(fault=None):
     stub = "/* (the test's stubs) */\n"
     return (("custom_edition_folders.h", read("port/linux/src/custom_edition_folders.h")),
             ("server_rotation.h", read("port/linux/src/server_rotation.h")), ("platform.h", stub),
-            ("port_config.h", stub), ("posix.h", read("port/linux/src/posix.h") if WINDOWS else stub),
+            ("port_config.h", stub), ("posix.h", read("port/linux/src/posix.h")),
             ("mcc_server.h", "/* MCC resolution is exercised by test_mcc_server.py. */\n"
              "static void mcc_server_resolve(struct server_entry *entry) {(void)entry;}\n"
              "static int mcc_server_maps_each(void (*each)(void *, const char *, const char *, const char *),"

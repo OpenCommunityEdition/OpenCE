@@ -10,14 +10,7 @@ in its temporary working directory. test_server_rotation.py takes the code
 */
 
 #include "harness.h"
-
-#ifdef _WIN32
 #include "posix.h"
-#else
-#include <dirent.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#endif
 
 /* the folder that stands for the data root (d:\), and the settings read */
 static char data_root[512] = ".";
@@ -49,71 +42,6 @@ const char *platform_custom_edition_root(void)
 {
 	return custom_edition_root;
 }
-
-#ifndef _WIN32
-int posix_stat(const char *path, struct posix_file_information *information)
-{
-	struct stat info;
-
-	(void)information;
-	return stat(path, &info);
-}
-
-int posix_plain_entry(const char *path, int directory)
-{
-	struct stat info;
-
-	if (lstat(path, &info))
-		return 0;
-	return directory ? S_ISDIR(info.st_mode) : S_ISREG(info.st_mode);
-}
-
-void *posix_directory_open(const char *path)
-{
-	return opendir(path);
-}
-
-int posix_directory_next(void *directory, char *name, unsigned long name_size)
-{
-	struct dirent *entry;
-
-	while ((entry = readdir(directory)))
-	{
-		if (entry->d_name[0] == '.')
-			continue;
-		snprintf(name, (size_t)name_size, "%s", entry->d_name);
-		return 1;
-	}
-	return 0;
-}
-
-void posix_directory_close(void *directory)
-{
-	closedir(directory);
-}
-
-/* the entry of a folder named as name is, in any letters' case */
-int posix_find_entry_case_insensitive(const char *directory, const char *name, char *result,
-	unsigned long result_size)
-{
-	DIR *handle = opendir(directory);
-	struct dirent *found;
-	int matched = 0;
-
-	if (!handle)
-		return 0;
-	while (!matched && (found = readdir(handle)))
-	{
-		if (!strcasecmp(found->d_name, name) && strlen(found->d_name) < result_size)
-		{
-			snprintf(result, (size_t)result_size, "%s", found->d_name);
-			matched = 1;
-		}
-	}
-	closedir(handle);
-	return matched;
-}
-#endif
 
 #include "under_test.inc"
 
@@ -174,11 +102,7 @@ static void make_folder(char const *relative)
 	char path[1024];
 
 	snprintf(path, sizeof(path), "%s/%s", data_root, relative);
-#ifdef _WIN32
 	CHECK(posix_make_directory(path) == 0, "could not create %s", path);
-#else
-	CHECK(mkdir(path, 0755) == 0, "could not create %s", path);
-#endif
 }
 
 /* a cache file's header of size bytes: its signatures, version and
