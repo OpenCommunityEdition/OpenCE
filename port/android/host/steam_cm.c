@@ -127,8 +127,21 @@ static void message_free(struct cm_message *message)
 	}
 }
 
+/* queued messages belong to one connection and must not survive a retry */
+static void cm_queue_clear(struct steam_cm *cm)
+{
+	while (cm->queued)
+	{
+		struct cm_message *next = cm->queued->next;
+
+		message_free(cm->queued);
+		cm->queued = next;
+	}
+}
+
 static void cm_drop_connection(struct steam_cm *cm)
 {
+	cm_queue_clear(cm);
 	if (cm->socket >= 0)
 		posix_socket_close(cm->socket);
 	cm->socket = -1;
@@ -704,7 +717,7 @@ static int cm_handshake(struct steam_cm *cm)
 	unsigned char session_key[32];
 	unsigned char blob[48];
 	unsigned char response[20 + 8 + 128 + 8];
-	struct cm_message *result;
+	int accepted;
 
 	if (cm_receive_packet(cm, ANSWER_MILLISECONDS, &bytes, &size) <= 0)
 		return 0;
@@ -748,15 +761,16 @@ static int cm_handshake(struct steam_cm *cm)
 	steam_wipe(session_key, sizeof(session_key));
 	if (cm_receive_packet(cm, ANSWER_MILLISECONDS, &bytes, &size) <= 0)
 		return 0;
-	result = cm_parse(cm, bytes, size, 0);
-	if (!result || result->emsg != EMSG_CHANNEL_ENCRYPT_RESULT || result->body_size < 4 ||
-		read32(result->body) != STEAM_RESULT_OK)
+	/* (cm_parse could queue an unauthenticated Multi's messages for the
+	encrypted session) */
+	accepted = size >= 24 && read32(bytes) == EMSG_CHANNEL_ENCRYPT_RESULT && read32(bytes + 20) == STEAM_RESULT_OK;
+	free(bytes);
+	if (!accepted)
 	{
-		message_free(result);
 		cm_fail(cm, "Steam did not accept the channel's key%s", NULL);
 		return 0;
 	}
-	message_free(result);
+	cm_queue_clear(cm);
 	cm->encrypted = 1;
 	return 1;
 }
@@ -807,13 +821,6 @@ void steam_cm_close(struct steam_cm *cm)
 	if (!cm)
 		return;
 	cm_drop_connection(cm);
-	while (cm->queued)
-	{
-		struct cm_message *next = cm->queued->next;
-
-		message_free(cm->queued);
-		cm->queued = next;
-	}
 	/* (the channel's key with it) */
 	wipe_free(cm, sizeof(*cm));
 }
