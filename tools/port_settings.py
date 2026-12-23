@@ -146,6 +146,8 @@ SCREENS = {
              "How large the players' names are drawn.", None),
             ("SCOREBOARD LAYOUT:", "display.scoreboard_team_layout", [("TEAMS", "teams"), ("BY SCORE", "score")],
              "A team game's scoreboard: a column for each team,\nor every player in order of score.", None),
+            ("KILLS AND DEATHS:", "display.scoreboard_stats", ON_OFF,
+             "Show kills and deaths on the full-screen\nmultiplayer scoreboard.", None),
             ("SCOREBOARD PANEL:", "display.scoreboard_background", ON_OFF,
              "Draw a panel behind the scoreboard, for clearer\ntext.", None),
         ],
@@ -480,7 +482,7 @@ _network = SCREENS["network_setup"]
 # (and the multiplayer HUD's rows, and streamer mode, screens of their own:
 # Network Setup has room for ten places, at its spacing of 27)
 _hud_settings = ("display.player_names", "display.player_name_scale", "display.scoreboard_team_layout",
-                 "display.scoreboard_background")
+                 "display.scoreboard_stats", "display.scoreboard_background")
 _hud_rows = [row for row in _network["rows"] if row[1] in _hud_settings]
 _network["rows"] = [row for row in _network["rows"] if row[1] not in _hud_settings]
 _network["categories"] = [
@@ -597,8 +599,7 @@ SCREENS["network_setup/discord_account"] = {
 # Network Setup's multiplayer HUD: its rows, moved from Network Setup, and the
 # text chat's (port/linux/game/network_chat.c)
 SCREENS["network_setup/multiplayer_hud"] = {
-    # (27: ten rows, the last clear of the help at 350, as Network Setup's)
-    "screen": "multiplayer_hud_settings_screen", "header": _network["header"], "spacing": 27,
+    "screen": "multiplayer_hud_settings_screen", "header": _network["header"], "spacing": 25, "compact": True,
     "rows": _hud_rows + [
         ("TEXT CHAT:", "display.text_chat", [("SHOW", "true"), ("HIDE", "false")],
          "SHOW the text chat, or HIDE it: no lines, and\nits keys and D-pad Up open nothing.", None),

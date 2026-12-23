@@ -289,6 +289,8 @@ static const struct config_setting config_settings[] =
 		"How the scoreboard lists a team game's players: \"teams\" in a column for\n"
 		"each team (red on the left, blue on the right), \"score\" all in order of\n"
 		"score." },
+	{ "display.scoreboard_stats", _config_boolean, "false", "HALO_SCOREBOARD_STATS", _environment_value,
+		_platform_all, "Show kills and deaths on the full-screen multiplayer scoreboard." },
 	{ "display.scoreboard_background", _config_boolean, "true", "HALO_SCOREBOARD_BACKGROUND", _environment_value,
 		_platform_all,
 		"Draw a panel behind the multiplayer scoreboard, for clearer text." },
