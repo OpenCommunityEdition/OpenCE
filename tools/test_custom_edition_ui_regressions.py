@@ -51,24 +51,52 @@ static int keyboard_prompt_active(short port) { return !port && !connected; }
 static int keyboard_prompt_pad_connected(short port) { return !port && connected; }
 static short gp_style_option(void) { return GP_STYLE_FIRST; }
 static int dualsense_connected(void) { return connected; }
-""" + function(source, "gp_button_style") + function(source, "gp_add") + function(source, "gp_rows_build") + r"""
+static int text_is_number(const char *text, double *n) { return 0; }
+static int setting_text(const char *key, char *text, int size, int defaults) {
+    assert(defaults);
+    strcpy(text, strstr(key, "_duke") ? "original" : strstr(key, "_slim") ? "slim" :
+        strstr(key, "bumper") ? "modern" : "xbox_360");
+    return 1;
+}
+""" + function(source, "gp_value_find") + function(source, "gp_slider_set") + function(source, "gp_button_style") + function(source, "gp_add") + function(source, "gp_rows_build") + r"""
 int main(void) {
     short automatic, i, choice;
     gp.page = 2;
-    assert(gp_options[GP_STYLE_FIRST].count == 14 && gp_options[GP_STYLE_FIRST + 1].count == 6);
+    assert(gp_options[GP_STYLE_FIRST].count == 15 && gp_options[GP_STYLE_FIRST + 1].count == 7);
     assert(!strcmp(gp_options[GP_BUMPER].key, "display.hud_bumper_style"));
-    assert(!strcmp(gp_options[GP_BUMPER_360].key, "display.hud_bumper_style_360"));
-    assert(!strcmp(gp_options[GP_START_BACK_360].key, "display.hud_start_back_style_360"));
-    assert(gp_options[GP_BUMPER].count == 3 && gp_options[GP_BUMPER_360].count == 2);
-    assert(gp_options[GP_START_BACK_360].count == 2);
+    assert(gp_options[GP_BUMPER].count == 3);
+    for (choice = 0; choice < 3; choice++) {
+        static const char *bumper[] = {"display.hud_bumper_style_duke", "display.hud_bumper_style_slim", "display.hud_bumper_style_360"};
+        static const char *center[] = {"display.hud_start_back_style_duke", "display.hud_start_back_style_slim", "display.hud_start_back_style_360"};
+        int row = GP_PRESET_FIRST + choice * 2;
+        assert(!strcmp(gp_options[row].key, bumper[choice]) && gp_options[row].count == 3);
+        assert(!strcmp(gp_options[row+1].key, center[choice]) && gp_options[row+1].count == 3);
+    }
+    for (i = GP_STYLE_FIRST; i <= GP_STYLE_FIRST + CONTROLLER_XBOX; i++) {
+        short *value = &gp_options[i].value;
+        for (choice = 0; choice < 3; choice++) {
+            int row = GP_PRESET_FIRST + 2 * choice;
+            gp_slider_set(i, value, choice + 2);
+            assert(gp_options[row].value == choice && gp_options[row+1].value == choice);
+            gp_slider_set(row, &gp_options[row].value, (choice + 1) % 3);
+            gp_slider_set(row+1, &gp_options[row+1].value, (choice + 2) % 3);
+            gp_slider_set(i, value, choice + 2);
+            assert(gp_options[row].value == (choice + 1) % 3 && gp_options[row+1].value == (choice + 2) % 3);
+            gp_slider_set(i, value, 0);
+            gp_slider_set(i, value, choice + 2);
+            assert(gp_options[row].value == choice && gp_options[row+1].value == choice);
+        }
+    }
     for (automatic = 0; automatic <= 1; automatic++)
         for (connected = 0; connected <= 1; connected++)
             for (choice = 0; choice < gp_options[GP_STYLE_FIRST].count; choice++) {
                 gp_options[GP_AUTO_DETECT].value = automatic;
                 gp_options[GP_STYLE_FIRST].value = choice;
                 style = gp_button_style();
-                assert((style == CONTROLLER_XBOX_360) == (choice == 3));
-                assert((style >= 0 && style < 3) == (choice < 3));
+                assert((style == CONTROLLER_XBOX_DUKE) == (choice == 2));
+                assert((style == CONTROLLER_XBOX_SLIM) == (choice == 3));
+                assert((style == CONTROLLER_XBOX_360) == (choice == 4));
+                assert((style >= 0 && style < 3) == (choice < 2));
                 gp_rows_build();
                 i = 0;
                 assert(gp.rows[0][i++] == GP_AUTO_DETECT);
@@ -77,9 +105,9 @@ int main(void) {
                 if (!automatic || connected) assert(gp.rows[0][i++] == GP_NAVIGATION);
                 assert(gp.rows[0][i++] == GP_STYLE_FIRST);
                 if (style >= 0 && style < 3) assert(gp.rows[0][i++] == GP_BUMPER);
-                if (style == CONTROLLER_XBOX_360) {
-                    assert(gp.rows[0][i++] == GP_BUMPER_360);
-                    assert(gp.rows[0][i++] == GP_START_BACK_360);
+                if (choice >= 2 && choice <= 4) {
+                    assert(gp.rows[0][i++] == GP_PRESET_FIRST + 2 * (choice - 2));
+                    assert(gp.rows[0][i++] == GP_PRESET_FIRST + 2 * (choice - 2) + 1);
                 }
                 if (connected) {
                     assert(gp.rows[0][i++] == GP_ADAPTIVE_TRIGGERS);

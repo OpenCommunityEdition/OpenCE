@@ -62,12 +62,11 @@ void controller_device_read(void *handle, struct controller_device *device)
 
 int controller_button_style_index(char const *name)
 {
-    static char const *names[] = {"classic", "gems", "menu_gems", "xbox_modern",
+    static char const *names[] = {"classic", "gems", NULL, "xbox_modern",
         "ps_classic", "ps_gems", "ps_dark_gems", "ps_modern",
-        "switch_classic", "switch_gems", "switch_modern", "xbox_360", "xbox_one"};
+        "switch_classic", "switch_gems", "switch_modern", "xbox_360", "xbox_one", "xbox_duke", "xbox_slim"};
     int i;
-    if (!strcmp(name, "dark_gems")) return 2;
-    for (i = 0; i < CONTROLLER_BUTTON_STYLE_COUNT; i++) if (!strcmp(name, names[i])) return i;
+    for (i = 0; i < CONTROLLER_BUTTON_STYLE_COUNT; i++) if (names[i] && !strcmp(name, names[i])) return i;
     return 0;
 }
 
@@ -105,11 +104,11 @@ int controller_button_style_for_port(short port)
 int controller_menu_button_style(short port)
 {
     int style = controller_button_style_for_port(port);
-    if (style == CONTROLLER_XBOX_360 || style == CONTROLLER_XBOX_ONE) return style;
+    if (style >= CONTROLLER_XBOX_360) return style;
     switch (controller_button_style_family(style))
     {
     case CONTROLLER_PLAYSTATION: return controller_button_style_index("ps_dark_gems");
     case CONTROLLER_SWITCH: return controller_button_style_index("switch_gems");
-    default: return controller_button_style_index("menu_gems");
+    default: return CONTROLLER_XBOX_MENU_GEMS;
     }
 }

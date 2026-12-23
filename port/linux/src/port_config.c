@@ -189,7 +189,7 @@ static const struct config_setting config_settings[] =
 		"false draws the maps' own bitmaps." },
 	{ "display.hud_button_style", _config_string, "\"classic\"", "HALO_HUD_BUTTON_STYLE", _environment_value, _platform_all,
 		"Manual high-res gameplay button style, preserved while automatic detection\n"
-		"is on. Xbox: classic, gems, menu_gems (dark gems), xbox_360, xbox_one, xbox_modern (Flat).\n"
+		"is on. Xbox: classic, gems, xbox_duke, xbox_slim, xbox_360, xbox_one, xbox_modern (Flat).\n"
 		"PlayStation: ps_classic, ps_gems, ps_dark_gems, ps_modern.\n"
 		"Switch: switch_classic, switch_gems, switch_modern. Controllers require high_res_hud.\n"
 		"keyboard selects binding-aware gameplay keycaps independently of high_res_hud." },
@@ -205,12 +205,20 @@ static const struct config_setting config_settings[] =
 		"no controller. With automatic detection off, choose the keyboard style\n"
 		"manually. Menu legends require menu_button_glyphs." },
 	{ "display.hud_bumper_style", _config_string, "\"original\"", "HALO_HUD_BUMPER_STYLE", _environment_value, _platform_all,
-		"Xbox Classic, Gems and Dark Gems bumpers: original or slim (black/white),\n"
+		"Xbox Classic and Classic Gems bumpers: original or slim (black/white),\n"
 		"or modern (LB/RB). Shared by local players, including automatic detection." },
+	{ "display.hud_bumper_style_duke", _config_string, "\"original\"", "HALO_HUD_BUMPER_STYLE_DUKE", _environment_value, _platform_all,
+		"Xbox Duke bumpers: original or slim (black/white), or modern (LB/RB)." },
+	{ "display.hud_start_back_style_duke", _config_string, "\"original\"", "HALO_HUD_START_BACK_STYLE_DUKE", _environment_value, _platform_all,
+		"Xbox Duke Start and Back: original (labels), slim (dark arrows) or xbox_360 (silver arrows)." },
+	{ "display.hud_bumper_style_slim", _config_string, "\"slim\"", "HALO_HUD_BUMPER_STYLE_SLIM", _environment_value, _platform_all,
+		"Xbox Slim bumpers: original or slim (black/white), or modern (LB/RB)." },
+	{ "display.hud_start_back_style_slim", _config_string, "\"slim\"", "HALO_HUD_START_BACK_STYLE_SLIM", _environment_value, _platform_all,
+		"Xbox Slim Start and Back: original (labels), slim (dark arrows) or xbox_360 (silver arrows)." },
 	{ "display.hud_bumper_style_360", _config_string, "\"modern\"", "HALO_HUD_BUMPER_STYLE_360", _environment_value, _platform_all,
-		"Xbox 360 bumpers: modern (LB/RB) or slim (black/white)." },
+		"Xbox 360 bumpers: original or slim (black/white), or modern (LB/RB)." },
 	{ "display.hud_start_back_style_360", _config_string, "\"xbox_360\"", "HALO_HUD_START_BACK_STYLE_360", _environment_value, _platform_all,
-		"Xbox 360 Start and Back: xbox_360 (silver arrows) or slim (dark buttons with white arrows)." },
+		"Xbox 360 Start and Back: original (labels), slim (dark arrows) or xbox_360 (silver arrows)." },
 	{ "input.auto_button_detection", _config_boolean, "true", "HALO_AUTO_BUTTON_DETECTION", _environment_value, _platform_all,
 		"Limit Button Style to the assigned controller's family. Unknown devices\n"
 		"keep the manual choice. Device detection itself is always available." },
@@ -229,7 +237,7 @@ static const struct config_setting config_settings[] =
 	{ "input.controller_p4", _config_string, "\"\"", "HALO_CONTROLLER_P4", _environment_value, _platform_all,
 		"P4 custom controller buttons, same format as controller_p1. Empty uses the profile." },
 	{ "display.hud_button_style_xbox", _config_string, "\"classic\"", "HALO_HUD_BUTTON_STYLE_XBOX", _environment_value, _platform_all,
-		"Remembered automatic Xbox style: classic, gems, menu_gems, xbox_360, xbox_one, xbox_modern (Flat)." },
+		"Remembered automatic Xbox style: classic, gems, xbox_duke, xbox_slim, xbox_360, xbox_one, xbox_modern (Flat)." },
 	{ "display.hud_button_style_ps", _config_string, "\"ps_classic\"", "HALO_HUD_BUTTON_STYLE_PS", _environment_value, _platform_all,
 		"Remembered automatic PlayStation style: ps_classic, ps_gems, ps_dark_gems, ps_modern." },
 	{ "display.hud_button_style_switch", _config_string, "\"switch_classic\"", "HALO_HUD_BUTTON_STYLE_SWITCH", _environment_value, _platform_all,
@@ -2396,12 +2404,16 @@ static const struct
 #endif
 	{ "display.soft_shadow_filter", { "pcss", "fast", NULL }, NULL },
 	{ "display.anti_aliasing", { "off", "fxaa", "smaa", "ssaa2x", "msaa2x", "msaa4x", "msaa8x", NULL }, NULL },
-	{ "display.hud_button_style", { "classic", "gems", "menu_gems", "dark_gems", "xbox_modern", "xbox_360", "xbox_one",
+	{ "display.hud_button_style", { "classic", "gems", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one", "xbox_modern",
 		"ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", "switch_classic", "switch_gems", "switch_modern", "keyboard", NULL }, NULL },
-	{ "display.hud_button_style_xbox", { "classic", "gems", "menu_gems", "dark_gems", "xbox_modern", "xbox_360", "xbox_one", NULL }, NULL },
+	{ "display.hud_button_style_xbox", { "classic", "gems", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one", "xbox_modern", NULL }, NULL },
 	{ "display.hud_bumper_style", { "original", "modern", "slim", NULL }, NULL },
-	{ "display.hud_bumper_style_360", { "modern", "slim", NULL }, NULL },
-	{ "display.hud_start_back_style_360", { "xbox_360", "slim", NULL }, NULL },
+	{ "display.hud_bumper_style_duke", { "original", "slim", "modern", NULL }, NULL },
+	{ "display.hud_start_back_style_duke", { "original", "slim", "xbox_360", NULL }, NULL },
+	{ "display.hud_bumper_style_slim", { "original", "slim", "modern", NULL }, NULL },
+	{ "display.hud_start_back_style_slim", { "original", "slim", "xbox_360", NULL }, NULL },
+	{ "display.hud_bumper_style_360", { "original", "slim", "modern", NULL }, NULL },
+	{ "display.hud_start_back_style_360", { "original", "slim", "xbox_360", NULL }, NULL },
 	{ "display.map_selection_layout", { "original", "filmstrip", "xbox", NULL }, NULL },
 	{ "display.map_thumbnail_style", { "default", "original", NULL }, NULL },
 	{ "display.hud_button_style_ps", { "ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", NULL }, NULL },
@@ -2459,6 +2471,15 @@ static void config_check_words(void)
 		if (index < 0 || !(config_settings[index].platforms & CONFIG_PLATFORM))
 			continue;
 		value = &config_values[index];
+		/* (old Xbox Dark Gems preferences now use Classic Gems in play) */
+		if ((!strcmp(config_settings[index].name, "display.hud_button_style") ||
+			!strcmp(config_settings[index].name, "display.hud_button_style_xbox")) &&
+			(config_word_is(value->string, strlen(value->string), "menu_gems") ||
+			 config_word_is(value->string, strlen(value->string), "dark_gems")))
+		{
+			free(value->string);
+			value->string = strdup("gems");
+		}
 		for (word = 0; words[word] && !config_word_is(value->string, strlen(value->string), words[word]); word++)
 		{
 		}

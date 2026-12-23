@@ -3,10 +3,10 @@
 Gamepads > Button Appearance contains AUTO BUTTON DETECTION, enabled by default for new configurations.
 Saved choices are preserved. Detection limits Button
 Style to the controller assigned to the menu's player. Turning it off exposes all
-thirteen controller styles plus Keyboard; unknown or disconnected devices retain the saved manual choice.
+fourteen controller styles plus Keyboard; unknown or disconnected devices retain the saved manual choice.
 Device detection always runs, including when the option is off.
 
-Xbox offers Classic, Gems, Dark Gems, 360, One and Flat (formerly Modern). PlayStation offers Classic, Gems,
+Xbox offers Classic, Classic Gems, Duke, Slim, 360, One and Flat (formerly Modern). PlayStation offers Classic, Gems,
 Dark Gems and Modern; Switch offers Classic, Gems and Modern. Each family remembers
 its preferred style. Labels use the detected family independently of artwork.
 For example, P2's DualSense exposes PlayStation styles while P1's Xbox controller
@@ -14,15 +14,25 @@ continues using the Xbox preference. Steam Input may expose an Xbox identity.
 
 | Xbox style | Bumper Style | Start/Back Style |
 | --- | --- | --- |
-| Classic, Gems, Dark Gems | Original Xbox (default), Modern Xbox (LB/RB), OG Xbox Slim | Fixed Original Xbox with labels over white ovals |
-| 360 | LB/RB (default), OG Xbox Slim | Xbox 360 (default, silver arrows), OG Xbox Slim (dark arrow buttons) |
-| One | Fixed LB/RB | Fixed Menu and View |
-| Flat | Fixed LB/RB | Fixed flat Menu and View |
+| Classic, Classic Gems | Original Xbox (default), Modern Xbox (LB/RB), OG Xbox Slim | Original Xbox only |
+| Duke | Original Xbox by default | Original Xbox by default |
+| Slim | OG Xbox Slim by default | OG Xbox Slim by default |
+| 360 | Xbox 360 by default | Xbox 360 by default |
+| One | LB/RB only | Menu and View only |
+| Flat | LB/RB only | Flat Menu and View only |
 
-The menus hide fixed choices. The Xbox 360 settings are independent of each
-other and of the shared Classic and Gems bumper choice. Local players share
-these preferences, which persist across controller changes and automatic
-detection. They only affect artwork.
+Duke, Slim and 360 offer Original Xbox, OG Xbox Slim and Xbox 360 on both
+selectors. Original Xbox pairs black and white buttons with labelled Start
+and Back ovals. Slim pairs its black and white buttons with dark arrow buttons.
+Xbox 360 pairs LB/RB with silver arrow buttons. Mix the two choices freely.
+Selecting the style again resets both choices. OK saves your choices across
+restarts. Local players share these settings.
+
+Duke uses slanted gem lettering. Slim shares the 360 face buttons. PC menus
+show the selected faces for Duke, Slim, 360 and One. Classic, Classic Gems and
+Flat use Dark Gems in PC menus. Saved Xbox Dark Gems preferences (`menu_gems`
+and `dark_gems`) now use Classic Gems in gameplay.
+
 Appearance settings remain available with High-Res HUD off; the artwork changes
 apply when High-Res HUD is enabled in Graphics. Keyboard keycaps work independently.
 

@@ -82,6 +82,10 @@ static struct controller_glyph_asset const controller_glyph_assets[] = {
     {"ui\\controller_buttons\\xbox_one_back", {176, 176, 336, 336}},
     {"ui\\controller_buttons\\xbox_flat_start", {176, 176, 336, 336}},
     {"ui\\controller_buttons\\xbox_flat_back", {176, 176, 336, 336}},
+    {"ui\\controller_buttons\\xbox_duke_0", {176, 165, 336, 347}},
+    {"ui\\controller_buttons\\xbox_duke_1", {176, 165, 336, 347}},
+    {"ui\\controller_buttons\\xbox_duke_2", {176, 165, 336, 347}},
+    {"ui\\controller_buttons\\xbox_duke_3", {176, 165, 336, 347}},
 };
 
 enum controller_glyph_group
@@ -94,4 +98,5 @@ enum controller_glyph_group
     GLYPH_XBOX_360_START_BACK = 76,
     GLYPH_XBOX_ONE_START_BACK = 78,
     GLYPH_XBOX_FLAT_START_BACK = 80,
+    GLYPH_XBOX_DUKE_FACES = 82,
 };

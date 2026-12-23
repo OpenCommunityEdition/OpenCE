@@ -28,9 +28,9 @@ MODS_ITEM_PLACE = (192, 391)
 QUIT_ITEM_PLACE = (192, 427)
 YES_NO = [("YES", "true"), ("NO", "false")]
 ON_OFF = [("ON", "true"), ("OFF", "false")]
-XBOX_BUTTON_STYLES = [("XBOX CLASSIC", "classic"), ("XBOX GEMS", "gems"),
-                     ("XBOX DARK GEMS", "menu_gems"), ("XBOX 360", "xbox_360"),
-                     ("XBOX ONE", "xbox_one"), ("XBOX FLAT", "xbox_modern")]
+XBOX_BUTTON_STYLES = [("XBOX CLASSIC", "classic"), ("XBOX CLASSIC GEMS", "gems"),
+                      ("XBOX DUKE", "xbox_duke"), ("XBOX SLIM", "xbox_slim"),
+                      ("XBOX 360", "xbox_360"), ("XBOX ONE", "xbox_one"), ("XBOX FLAT", "xbox_modern")]
 PS_BUTTON_STYLES = [("PS CLASSIC", "ps_classic"), ("PS GEMS", "ps_gems"),
                    ("PS DARK GEMS", "ps_dark_gems"), ("PS MODERN", "ps_modern")]
 SWITCH_BUTTON_STYLES = [("SWITCH CLASSIC", "switch_classic"), ("SWITCH GEMS", "switch_gems"),
@@ -184,7 +184,8 @@ SCREENS = {
         "long_labels": ["adaptive_triggers", "trigger_strength", "lightbar"],
         "header": ("header_profile_controller_setting", f"{PE}/controller_edit/header_profile_controller_setting"),
         "same_place": ["hud_button_style_xbox", "hud_button_style_ps", "hud_button_style_switch", "detected_button_style",
-                       "hud_bumper_style_360"],
+                       "hud_bumper_style_duke", "hud_bumper_style_slim", "hud_start_back_style_slim",
+                       "hud_bumper_style_360", "hud_start_back_style_360"],
         "rows": [
             ("AUTO BUTTON DETECTION:", "input.auto_button_detection", ON_OFF,
              "Use controller prompts while a pad is connected.\nUnplug it to return to keyboard prompts.", None),
@@ -207,12 +208,13 @@ SCREENS = {
             ("BUMPER STYLE:", "display.hud_bumper_style",
              [("ORIGINAL XBOX", "original"), ("MODERN XBOX", "modern"), ("OG XBOX SLIM", "slim")],
              "Original and Slim show black and white buttons.\nModern shows LB and RB.", None),
-            ("BUMPER STYLE:", "display.hud_bumper_style_360",
-             [("LB/RB", "modern"), ("OG XBOX SLIM", "slim")],
-             "Show LB and RB or the slim black and white\nbuttons with Xbox 360 prompts.", None),
-            ("START/BACK STYLE:", "display.hud_start_back_style_360",
-             [("XBOX 360", "xbox_360"), ("OG XBOX SLIM", "slim")],
-             "Use silver Xbox 360 or dark OG Xbox Slim\nbuttons for Start and Back.", None),
+            *(row for preset in ("duke", "slim", "360") for row in (
+                ("BUMPER STYLE:", f"display.hud_bumper_style_{preset}",
+                 [("ORIGINAL XBOX", "original"), ("OG XBOX SLIM", "slim"), ("XBOX 360", "modern")],
+                 "Original and Slim show black and white buttons.\nXbox 360 shows LB and RB.", None),
+                ("START/BACK STYLE:", f"display.hud_start_back_style_{preset}",
+                 [("ORIGINAL XBOX", "original"), ("OG XBOX SLIM", "slim"), ("XBOX 360", "xbox_360")],
+                 "Original shows labels. Slim uses dark buttons\nwith arrows. Xbox 360 uses silver buttons.", None))),
             ("DUALSENSE ADAPTIVE TRIGGERS:", "input.adaptive_triggers", ON_OFF,
              "Feel weapon, grenade and zoom effects on the\nDualSense triggers.", "desktop"),
             ("DUALSENSE TRIGGER STRENGTH:", "input.trigger_strength",

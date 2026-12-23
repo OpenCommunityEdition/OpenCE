@@ -261,11 +261,12 @@ def test_supplied_controls_and_animation():
         assert abs(y + bottom - height * 8) <= 1
 
 
-def test_dark_gems_label_keeps_existing_saved_value():
+def test_xbox_dark_gems_are_menu_only():
     import port_settings
     output = '\n'.join('\n'.join(lines) for lines in port_settings.settings_files().values())
     assert 'DARK GEMS' in output and 'MENU GEMS' not in output
-    assert 'menu_gems' in output
+    assert 'XBOX DARK GEMS' not in output and 'menu_gems' not in output
+    assert 'PS DARK GEMS' in output and 'ps_dark_gems' in output
 
 
 def test_control_visible_bounds_and_animation_slots(tmp_path):

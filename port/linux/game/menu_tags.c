@@ -286,6 +286,7 @@ struct pc_menu_setting
 	short loaded_index;
 	/* the value to show when the screen is gone back to, else NONE */
 	short kept_index;
+	short previous_index;
 };
 
 /* ---------- globals */

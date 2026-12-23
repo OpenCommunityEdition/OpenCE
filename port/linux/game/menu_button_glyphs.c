@@ -128,6 +128,9 @@ static struct bitmap_data *menu_button_bitmap(short button, short port, boolean 
         ((!styled && shortcut) || controller_button_style_for_port(port) == 3))))
         style = 3;
     bitmap = style >= 3 || button >= 4 ? controller_glyph_bitmap(style, button, uv) : NULL;
+    /* (Original Xbox black and white use the legacy HUD bitmaps) */
+    if (!bitmap && (button == 4 || button == 5) && controller_xbox_preset(style) >= 0)
+        style = CONTROLLER_XBOX_CLASSIC;
     if (!bitmap && style < 3)
     {
         bitmap = hud_hires_button_bitmap(style, button);

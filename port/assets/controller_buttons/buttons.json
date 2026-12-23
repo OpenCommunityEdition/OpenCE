@@ -819,6 +819,46 @@
    "format": "a8r8g8b8",
    "scale": 8,
    "crc": 0
+  },
+  {
+   "name": "xbox_duke_0",
+   "tag": "ui\\controller_buttons\\xbox_duke_0",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_duke_1",
+   "tag": "ui\\controller_buttons\\xbox_duke_1",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_duke_2",
+   "tag": "ui\\controller_buttons\\xbox_duke_2",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_duke_3",
+   "tag": "ui\\controller_buttons\\xbox_duke_3",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
   }
  ]
 }
