@@ -597,19 +597,51 @@ struct preview_request
 	struct map_preview result;
 };
 
+static unsigned char *preview_pixels(unsigned char const *bytes, unsigned long size,
+	unsigned long *width, unsigned long *height)
+{
+	if (size >= 2 && bytes[0] == 255 && bytes[1] == 216)
+		return map_jpeg_decode(bytes, size, width, height);
+	return png_decode_rgba(bytes, size, MAP_JPEG_BYTES, MAP_JPEG_SIDE, 4 * MAP_JPEG_SIDE * MAP_JPEG_SIDE,
+		width, height);
+}
+
 static int preview_read(struct preview_request *request, char const *data, unsigned long size)
 {
 	struct map_preview *result = &request->result;
-	unsigned char const *bytes = (unsigned char const *)data;
 
 	if (result->details)
 		return map_archive_description(data, size, request->id, result->description, sizeof(result->description));
-	if (size >= 2 && bytes[0] == 255 && bytes[1] == 216)
-		result->rgba = map_jpeg_decode(bytes, size, &result->width, &result->height);
-	else
-		result->rgba = png_decode_rgba(bytes, size, MAP_JPEG_BYTES, MAP_JPEG_SIDE, 4 * MAP_JPEG_SIDE * MAP_JPEG_SIDE,
-			&result->width, &result->height);
+	result->rgba = preview_pixels((unsigned char const *)data, size, &result->width, &result->height);
 	return result->rgba != NULL;
+}
+
+/* Image slots follow the version, even without its listing. The browser
+also checks the URL so a changed archive image can replace an older one. */
+struct picture_key
+{
+	unsigned char version[32], source[32];
+};
+
+static void picture_path(char path[1080], char const *digest, unsigned char key[32])
+{
+	p2p_blake2b_256(digest, strlen(digest), key);
+	if (snprintf(path, 1080, "%s/community-image-%02x.cache", platform_save_root(), key[0] % 128) >= 1080)
+		path[0] = 0;
+}
+
+unsigned char *map_repository_cached_picture(char const *digest, unsigned long *width, unsigned long *height)
+{
+	char path[1080], *saved;
+	unsigned char checksum[32], key[32], *pixels = NULL;
+	unsigned long size, prefix = sizeof(struct picture_key);
+
+	picture_path(path, digest, key);
+	saved = cache_read(path, MAP_JPEG_BYTES + prefix, checksum, &size);
+	if (saved && size > prefix && !memcmp(key, saved, sizeof(key)))
+		pixels = preview_pixels((unsigned char const *)saved + prefix, size - prefix, width, height);
+	free(saved);
+	return pixels;
 }
 
 static void *preview_thread(void *argument)
@@ -618,31 +650,33 @@ static void *preview_thread(void *argument)
 	int status, details = request->result.details;
 	unsigned long maximum = details ? 128 * 1024 : MAP_JPEG_BYTES, size;
 	char path[1080], identity[320], *saved, *text = NULL;
-	unsigned char digest[32], key[32];
+	struct picture_key picture;
+	unsigned char digest[32], *key = details ? picture.source : (unsigned char *)&picture;
+	unsigned long prefix = details ? sizeof(picture.source) : sizeof(picture);
 
-	/* A fixed number of slots bounds disk use. Compare the full key,
-	including the map digest, even when two requests share a slot. */
 	snprintf(identity, sizeof(identity), "%s/%s", request->result.digest, request->url);
-	p2p_blake2b_256(identity, strlen(identity), key);
-	if (snprintf(path, sizeof(path), "%s/community-%s-%02x.cache", platform_save_root(),
-		details ? "details" : "image", key[0] % 128) >= (int)sizeof(path))
+	p2p_blake2b_256(identity, strlen(identity), picture.source);
+	if (!details)
+		picture_path(path, request->result.digest, picture.version);
+	else if (snprintf(path, sizeof(path), "%s/community-details-%02x.cache", platform_save_root(),
+		key[0] % 128) >= (int)sizeof(path))
 		path[0] = 0;
-	saved = cache_read(path, maximum + sizeof(key), digest, &size);
-	if (saved && size > sizeof(key) && !memcmp(saved, key, sizeof(key)) &&
-		preview_read(request, saved + sizeof(key), size - sizeof(key)))
+	saved = cache_read(path, maximum + prefix, digest, &size);
+	if (saved && size > prefix && !memcmp(saved, key, prefix) &&
+		preview_read(request, saved + prefix, size - prefix))
 		goto done;
 	if (request->online && current(request->generation) &&
 		platform_https_get(request->url, maximum, 1, &status, &text, &size) &&
 		status == 200 && size && size <= maximum && current(request->generation) && preview_read(request, text, size))
 	{
-		char *record = malloc(size + sizeof(key));
+		char *record = malloc(size + prefix);
 
 		if (record)
 		{
-			memcpy(record, key, sizeof(key));
-			memcpy(record + sizeof(key), text, size);
-			p2p_blake2b_256(record, size + sizeof(key), digest);
-			cache_write(path, digest, record, size + sizeof(key));
+			memcpy(record, key, prefix);
+			memcpy(record + prefix, text, size);
+			p2p_blake2b_256(record, size + prefix, digest);
+			cache_write(path, digest, record, size + prefix);
 			free(record);
 		}
 	}

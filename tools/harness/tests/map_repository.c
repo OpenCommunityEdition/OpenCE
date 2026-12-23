@@ -27,6 +27,7 @@ static unsigned char catalogue_keys[2][32], signing_keys[3][64];
 static void *job;
 static char const *requested_url;
 static int maximum_bytes;
+static unsigned long image_bytes;
 static char const *archive;
 static char const *halonet;
 struct posix_file_information { unsigned long size_low, size_high; };
@@ -114,9 +115,10 @@ static int platform_https_get(char const *url, int maximum, int fixed_origin, in
 	if (!body)
 		return 0;
 	*status = 200;
-	*size = strlen(body);
+	*size = image_bytes ? image_bytes : strlen(body);
 	*text = malloc(*size + 1);
-	strcpy(*text, body);
+	memcpy(*text, body, *size);
+	(*text)[*size] = 0;
 	return 1;
 }
 
@@ -200,6 +202,47 @@ int main(int argc, char **argv)
 		list = map_repository_take(&status);
 		CHECK(list && list->authenticated && list->serial == 1795803150, "unsigned serial pinned the browser");
 		free(list);
+		return 0;
+	}
+	else CASE("picture")
+	{
+		struct map_listing listing = { 0 };
+		struct map_preview preview;
+		unsigned char encoded[256], *pixels, id[32];
+		char path[1080], other[1080];
+		unsigned long width, height;
+		int before, n;
+
+		map_repository_open(TRUE);
+		finish();
+		free(map_repository_take(&status));
+		listing.archived = 1;
+		listing.halomaps = 5;
+		strcpy(listing.digest, "version");
+		strcpy(listing.image, "preview.jpg");
+		requested_url = "https://halomaps.fractumseraph.net/img/lg/preview.jpg";
+		maximum_bytes = MAP_JPEG_BYTES;
+		image_bytes = solid(encoded, 3);
+		answer = (char *)encoded;
+		CHECK(map_repository_request(&listing, 0), "request image");
+		finish();
+		CHECK(map_repository_take_preview(&preview) && preview.rgba, "browser preview");
+		free(preview.rgba);
+		map_repository_close();
+		before = requests;
+		pixels = map_repository_cached_picture(listing.digest, &width, &height);
+		CHECK(pixels && pixels[0] == 128 && width == 7 && height == 5, "offline picture");
+		free(pixels);
+		picture_path(path, listing.digest, id);
+		for (n = 0; n < 4096; n++)
+		{
+			snprintf(listing.digest, sizeof(listing.digest), "other%d", n);
+			picture_path(other, listing.digest, id);
+			if (!strcmp(path, other))
+				break;
+		}
+		CHECK(n < 4096 && !map_repository_cached_picture(listing.digest, &width, &height), "slot collision");
+		CHECK(requests == before && !worker, "ballot made a request");
 		return 0;
 	}
 	else CASE("preview")

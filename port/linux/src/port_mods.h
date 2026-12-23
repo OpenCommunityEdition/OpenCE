@@ -80,7 +80,7 @@ struct port_mod_info
 
 int port_mods_info(long index, struct port_mod_info *info);
 int port_mods_changed(void);
-/* RGBA pixels owned by the caller, or NULL if preview.png is unavailable. */
+/* RGBA pixels owned by the caller, or NULL if no preview could be read. */
 unsigned char *port_mods_preview(long index, unsigned long *width, unsigned long *height);
 /* what is wrong with a mod, and a line saying so into text (else empty) */
 int port_mods_status(long index, char *text, unsigned long size);

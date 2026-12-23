@@ -7703,6 +7703,9 @@ static void ui_widgets_process_mouse(
 			ui_mouse_hover_pending = FALSE;
 			previous_hover = ui_mouse_hover_row;
 			ui_mouse_hover_row = NULL;
+			/* port: the Mods tabs also draw buttons without a widget of their own */
+			if (!ui_mouse_pointer_is_touch && pc_menu_mods_active(ui_mouse_menu()))
+				menu_mods_hover(ui_mouse_hover_x, ui_mouse_hover_y);
 			target = ui_mouse_target_at(ui_mouse_hover_x, ui_mouse_hover_y);
 			if (target)
 			{

@@ -3,7 +3,7 @@ MODS-WORKER.JS
 
 Copies a mod into the site's Origin Private File System, where the game
 finds it (/data/mods/<its folder>: port/linux/src/port_mods.c, docs/mods.md),
-from the folder the player chose: its mod.toml, optional preview.png and its
+from the folder the player chose: its mod.toml, optional artwork and its
 tags folder of Halo PC tag files. It runs in a Worker,
 which can write with synchronous OPFS access handles, and replaces a mod of
 the same folder's name. The folder is the player's, so its paths are
@@ -44,7 +44,7 @@ function modFiles(list) {
   let name = null;
   const files = [];
   let toml = false;
-  let preview = null;
+  const previews = new Map();
   for (const file of list) {
     const parts = (file.webkitRelativePath || file.name).split('/');
     if (!parts.every(plainPart)) continue;
@@ -53,8 +53,9 @@ function modFiles(list) {
     if (parts.length === 2 && parts[1] === 'mod.toml') {
       toml = true;
       files.push({ parts: parts.slice(1), file });
-    } else if (parts.length === 2 && parts[1] === 'preview.png' && file.size > 0 && file.size <= MAXIMUM_PREVIEW_BYTES) {
-      preview = file;
+    } else if (parts.length === 2 && ['preview.png', 'preview.jpg', 'preview.jpeg', 'preview.bmp'].includes(parts[1]) &&
+               file.size > 0 && file.size <= MAXIMUM_PREVIEW_BYTES) {
+      previews.set(parts[1], file);
     } else if (parts.length >= 3 && parts.length <= MAXIMUM_DEPTH + 3 && parts[1] === 'tags') {
       files.push({ parts: parts.slice(1), file });
     }
@@ -63,7 +64,7 @@ function modFiles(list) {
   if (!plainFolder(name)) throw new Error(`"${name}" cannot be a mod's folder name: it must not be hidden, and be ${MAXIMUM_FOLDER_LENGTH} bytes at most.`);
   if (!toml) throw new Error(`${name} has no mod.toml: it is not a mod.`);
   if (files.length > MAXIMUM_FILES) throw new Error(`${name} has more files than the game reads.`);
-  if (preview) files.push({ parts: ['preview.png'], file: preview });
+  for (const [picture, file] of previews) files.push({ parts: [picture], file });
   return { name, files };
 }
 

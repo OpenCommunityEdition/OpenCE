@@ -1,7 +1,7 @@
 /*
 MAP_JPEG.C
 
-The archive's baseline 8-bit JPEG previews (ITU-T T.81, annexes B, C
+The archive's and local mods' baseline 8-bit JPEG previews (ITU-T T.81, annexes B, C
 and F). Accept only one complete interleaved scan in frame order. Other
 formats and progressive scans keep the menu's missing-picture artwork.
 */
@@ -26,7 +26,7 @@ struct jpeg
 {
 	unsigned char const *next, *end;
 	unsigned int bits;
-	int remaining, width, height, count;
+	int remaining, width, height, count, side;
 	unsigned char quant[4][64];
 	struct codes huffman[2][4];
 	struct component channels[3];
@@ -92,7 +92,7 @@ static int frame(struct jpeg *image, unsigned char const *p, int length)
 	image->height = word(p + 1);
 	image->width = word(p + 3);
 	image->count = p[5];
-	if (!image->width || !image->height || image->width > MAP_JPEG_SIDE || image->height > MAP_JPEG_SIDE)
+	if (!image->width || !image->height || image->width > image->side || image->height > image->side)
 		return 0;
 	for (i = 0, p += 6; i < image->count; i++, p += 3)
 	{
@@ -314,13 +314,15 @@ static int pixels(struct jpeg *image, unsigned char *rgba)
 	return image->end - image->next == 2 && word(image->next) == 0xffd9;
 }
 
-unsigned char *map_jpeg_decode(unsigned char const *data, unsigned long size, unsigned long *width, unsigned long *height)
+unsigned char *jpeg_decode_rgba(unsigned char const *data, unsigned long size,
+	unsigned long maximum, int side, unsigned long *width, unsigned long *height)
 {
 	struct jpeg image = { 0 };
 	unsigned char *rgba;
 
-	if (!data || size < 4 || size > MAP_JPEG_BYTES || word(data) != 0xffd8)
+	if (!data || size < 4 || size > maximum || side < 1 || side > 2048 || word(data) != 0xffd8)
 		return NULL;
+	image.side = side;
 	image.next = data + 2;
 	image.end = data + size;
 	if (!header(&image))
@@ -334,4 +336,9 @@ unsigned char *map_jpeg_decode(unsigned char const *data, unsigned long size, un
 	*width = image.width;
 	*height = image.height;
 	return rgba;
+}
+
+unsigned char *map_jpeg_decode(unsigned char const *data, unsigned long size, unsigned long *width, unsigned long *height)
+{
+	return jpeg_decode_rgba(data, size, MAP_JPEG_BYTES, MAP_JPEG_SIDE, width, height);
 }

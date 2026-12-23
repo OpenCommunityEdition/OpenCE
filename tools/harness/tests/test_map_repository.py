@@ -17,6 +17,8 @@ def repository(fault=None, web=False):
     code = "\n".join([
         *(f"#define {name} {constant(internal, name)}" for name in ("P2P_KEY_SIZE", "P2P_SIGNATURE_SIZE")),
         *(function(crypto, name) for name in ("p2p_equal", "p2p_ed25519_to_x25519", "p2p_ed25519_verify")),
+        function(read("tools/harness/tests/map_jpeg.c"), "segment"),
+        function(read("tools/harness/tests/map_jpeg.c"), "solid"),
         "#define HALO_WEB 1" if web else "",
         source[source.index("#define MAP_INDEX_URL"):],
     ])
@@ -32,7 +34,7 @@ def repository(fault=None, web=False):
                                                "monocypher.c", "monocypher-ed25519.c"))
 
 
-@pytest.mark.parametrize("case", ["offline", "unsaved", "refresh", "damaged", "close", "digest", "preview", "sources", "unsigned",
+@pytest.mark.parametrize("case", ["offline", "unsaved", "refresh", "damaged", "close", "digest", "preview", "picture", "sources", "unsigned",
                                    "signature", "legacy", "tamper", "address"])
 def test_repository(tmp_path, case):
     status, output = run(repository(), case, cwd=tmp_path)

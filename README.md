@@ -230,9 +230,9 @@ Settings include display and frame-rate options, FOV, smooth motion, controller 
 Open **Mods** in the PC menus. Switch tabs with Q and E, the controller bumpers or a click or tap. Your selection and unsaved changes carry over when you switch.
 
 - [**Installed Mods**](docs/mods.md#the-mods-menu) lets you turn mods on or off and change their order. The top mod takes priority. New mods start enabled. Open **Conflict** to check an incompatibility before turning a mod on.
-- [**Community Maps**](docs/mods.md#community-maps) lets you search installed Custom Edition maps and cached listings offline. Choose **Filters > Catalogue > Online** and **OK** to browse and download maps from community sources. OpenCE checks each download against the signed catalogue before installing it.
+- [**Community Maps**](docs/mods.md#community-maps) refreshes all sources when you open it by default. Choose **Filters > Catalogue > Offline** and **OK** to search installed Custom Edition maps and cached listings offline. OpenCE checks each download against the signed catalogue before installing it.
 
-Put each [mod](docs/mods.md#a-mods-folder) in its own folder under `mods` with a `mod.toml`, a `tags` folder of Halo PC tag files and an optional `preview.png`. Mods apply to Xbox and Custom Edition maps. MCC packages use their own resources.
+Put each [mod](docs/mods.md#a-mods-folder) in its own folder under `mods` with a `mod.toml`, a `tags` folder of Halo PC tag files and an optional PNG, JPEG or BMP preview. Mods apply to Xbox and Custom Edition maps. MCC packages use their own resources.
 
 Downloads go into `custom_maps/Community Maps` by default. You can choose a different folder before confirming. [**Manage > Remove**](docs/mods.md#removing-a-map) removes one verified download and leaves the other maps in place. Supply your own [Custom Edition shared files](docs/custom_edition_caches.md).
 

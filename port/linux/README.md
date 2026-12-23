@@ -649,7 +649,7 @@ the setting for one start of the game. It has priority over the file.
 | `paths.custom_maps` | `""` | `HALO_CUSTOM_MAPS_ROOT` | The folder for loose Custom Edition maps, map folders, shared resources and downloads. Leave empty for `custom_maps` in the data root. |
 | `paths.mcc_maps` | `""` | `HALO_MCC_MAPS_ROOT` | The folder for local MCC maps, packages, shared resources and downloads. Leave empty for `mcc_maps` in the data root. |
 | `paths.custom_edition` | `""` | `HALO_CUSTOM_EDITION_ROOT` | The Halo Custom Edition installation containing `maps`. OpenCE checks it after `custom_maps`. An explicit path overrides discovery, even when discovery is off. |
-| `game.community_maps_online` | `false` | `HALO_COMMUNITY_MAPS_ONLINE` | Refresh FractumSeraph's signed index on GitHub, its HaloMaps archive and the HaloNet (HAC2) list together in [Community Maps](../../docs/mods.md#community-maps) and allow confirmed downloads from FractumSeraph and, on native builds, HaloNet and its mirrors. Off uses installed maps and cached listings and previews. |
+| `game.community_maps_online` | `true` | `HALO_COMMUNITY_MAPS_ONLINE` | Refresh FractumSeraph's signed index on GitHub, its HaloMaps archive and the HaloNet (HAC2) list together in [Community Maps](../../docs/mods.md#community-maps) and allow confirmed downloads from FractumSeraph and, on native builds, HaloNet and its mirrors. Off uses installed maps and cached listings and previews. |
 | `game.custom_edition_discovery` | `true` | `HALO_CUSTOM_EDITION_DISCOVERY` | On Windows and Linux, find Halo Custom Edition when `paths.custom_edition` is empty and `game.custom_edition` is on. If absent, use MCC's Custom Edition resources. Off for older configuration files. Restart after changing it. |
 | `game.mcc_campaigns` | `true` | `HALO_MCC_CAMPAIGNS` | Use explicit MCC campaign metadata for discovery, mission titles, authored ordering and progression. In co-op only the host chooses the next mission. Reopen the map list after changing this. |
 | `game.mcc_collections` | `true` | `HALO_MCC_COLLECTIONS` | Group MCC packages by the bundled Workshop collection list, including imported packages identified by a sidecar. Reopen the map list after changing this. |
@@ -2008,13 +2008,13 @@ with the mod at the top playing over those below it. Switch tabs with Q
 and E, the bumpers or a click or tap. Your changes stay pending until you
 choose **OK** (**Save** on Xbox cards) to save them in `mods/load_order.toml`
 or **Cancel** to discard them. The menu uses the same style as map selection.
-For a preview, put [`preview.png`](../../docs/mods.md#a-mods-folder) beside
+For a preview, put a [PNG, JPEG or BMP](../../docs/mods.md#a-mods-folder) beside
 `mod.toml`.
 
 [**Mods > Community Maps**](../../docs/mods.md#community-maps) shows installed
-Custom Edition maps and the last saved catalogue. Choose **Filters >
-Catalogue > Online** and **OK** to refresh all sources and load available
-previews. Search by title, file name or author, filter by source, category
+Custom Edition maps and refreshes all sources by default. Choose **Filters >
+Catalogue > Offline** and **OK** to use only installed maps and cached
+listings and previews. Search by title, file name or author, filter by source, category
 or format, and sort by name or file size.
 Online, choose [**Download**](../../docs/mods.md#downloading-a-map) to
 review the version, select a folder and confirm. If a direct copy is

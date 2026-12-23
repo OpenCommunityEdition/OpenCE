@@ -61,12 +61,21 @@ static boolean menu_xbox_selection(void) { return xbox; }
 #define menu_panel_name(box, text, align, scale, ...) ((void)(scale))
 static short draw_text(void) { return 1; }
 #define menu_panel_text(...) draw_text()
-#define menu_panel_bitmap(...) NULL
-#define draw_bitmap_in_rect(...) ((void)0)
+static short highlighted, plasma, highlight_x, caption_y;
+#define menu_panel_bitmap(name, frame) (strstr(name, "text_button_background") ? ((frame) ? &artwork : &unknown) : NULL)
+#define draw_bitmap_in_rect(bitmap, box, source, clip, color, params, plain) (plasma += !(plain))
+#define ui_widget_port_draw_panel_section(bitmap, box, source) do { \
+	CHECK((bitmap) == &artwork, "focused frame"); \
+	highlighted++; plasma++; highlight_x = (box)->x0; \
+} while (0)
 #define draw_gradient_quad(...) ((void)0)
 #define menu_xbox_prompt(box, button, port, label, ...) ((void)(label))
-#define menu_panel_label(...) ((void)0)
-#define menu_panel_prompt(...) ((void)0)
+#define menu_xbox_action(box, button, port, label, focused, ...) ((void)(label), (void)(focused))
+#define menu_panel_label(box, text, large, align, scale, color) do { \
+	if (highlighted && (box)->x0 == highlight_x && !(large)) \
+		caption_y = (box)->y0 + (box)->y1; \
+} while (0)
+#define menu_panel_action(...) ((void)0)
 #define menu_panel_draw(box) ((void)(box))
 #define menu_panel_join(...) ((void)0)
 #define menu_selection_cards(selected, offset, count, arrows) ((void)(arrows))
@@ -99,7 +108,11 @@ static void ui_widget_port_button_target(struct widget_instance *widget, rectang
 	target[targets++].button = button;
 }
 
-/* Only the chosen mod's own regular preview may reach the PNG reader. */
+/* Only the chosen mod's regular preview files may reach a decoder. */
+#include "map_jpeg.h"
+#include "bmp_files.h"
+static char const *extension = "png";
+static unsigned char encoded[256];
 #define MAXIMUM_PATH_LENGTH 64
 #define platform_data_root() "root"
 static struct posix_file_information { unsigned long size_low, size_high; } preview;
@@ -108,13 +121,20 @@ typedef int SDL_IOStream;
 
 static int posix_plain_entry(char const *path, int directory)
 {
-	CHECK(!strcmp(path, directory ? "root/mods/audio" : "root/mods/audio/preview.png"), "preview path");
-	return link != (directory ? 1 : 2);
+	char const *prefix = "root/mods/audio/preview.";
+
+	if (directory)
+	{
+		CHECK(!strcmp(path, "root/mods/audio"), "mod directory");
+		return link != 1;
+	}
+	CHECK(!strncmp(path, prefix, strlen(prefix)), "preview path");
+	return link != 2 && !strcmp(path + strlen(prefix), extension);
 }
 
 #define posix_stat(path, file) (*(file) = preview, 0)
 #define SDL_IOFromFile(path, mode) (opened++, &opened)
-#define SDL_ReadIO(stream, bytes, size) ((size) - short_read)
+#define SDL_ReadIO(stream, bytes, size) (memcpy(bytes, encoded, size), (size) - short_read)
 #define SDL_CloseIO(stream) ((void)0)
 
 static unsigned char *png_decode_rgba(unsigned char const *bytes, unsigned long size, unsigned long maximum,
@@ -134,8 +154,9 @@ static unsigned char *png_decode_rgba(unsigned char const *bytes, unsigned long 
 #define map_share_name_safe(name) (1)
 #define custom_edition_maps_download_name(name) (strlen(name) <= 51 && strcmp(name, "stock"))
 #define map_share_name_base_length(name) strlen(name)
-#define config_boolean(name) FALSE
-#define config_write_boolean(name, value) 1
+static boolean online_setting;
+#define config_boolean(name) online_setting
+#define config_write_boolean(name, value) (online_setting = (value), 1)
 enum { _resource_map_bitmaps = 1, _resource_map_sounds, _resource_map_locale, NUMBER_OF_RESOURCE_MAP_TYPES };
 static unsigned long resources;
 #define custom_edition_map_resource_maps_needed(name) ((void)(name), resources)
@@ -313,6 +334,7 @@ static short hit(short x, short y)
 	view.focused_button = NONE;
 	for (i = 0; i < MOD_ROWS; i++)
 		view.rows[i] = &list;
+	highlighted = plasma = caption_y = 0;
 	targets = row_targets = 0;
 	menu_mods_draw(&list, offset, 0, &view);
 	ui_mouse_target_count = targets;
@@ -844,6 +866,53 @@ int main(int argc, char **argv)
 			"lost provider selection after removal");
 		menu_community_reset();
 	}
+	else CASE("hover")
+	{
+		menu_mods_hover(9, 425);
+		hit(0, 0);
+		CHECK(!highlighted && plasma == 4, "disabled Move Up lit up");
+		menu_mods_hover(270, 425);
+		hit(0, 0);
+		CHECK(highlighted == 1 && highlight_x == 269, "Details hover");
+		CHECK(caption_y == 420 + 443, "Details caption missed the visible outline");
+		menu_mods_button(_gamepad_analog_button_black);
+		menu_mods_hover(132, 420);
+		CHECK(hit(132, 420) == _gamepad_analog_button_x && plasma == 4 &&
+			highlighted == 1 && highlight_x == 132, "Filters hover and target");
+		menu_mods_hover(248, 420);
+		hit(0, 0);
+		CHECK(!highlighted, "hover extended into a gap");
+		menu_mods_button(_gamepad_analog_button_x);
+		menu_mods_hover(390, 360);
+		hit(0, 0);
+		CHECK(plasma == 3 && highlighted == 1 && highlight_x == 383, "Cancel in Filters");
+		CHECK(caption_y == 352 + 375, "Filters caption missed the visible outline");
+		menu_mods_button(_gamepad_binary_button_dpad_left);
+		hit(0, 0);
+		CHECK(highlighted == 1 && highlight_x == 173, "controller focus after pointer");
+	}
+	else CASE("default")
+	{
+		online_setting = ONLINE_DEFAULT;
+		CHECK(!requests, "Installed Mods opened the catalogue");
+		menu_mods_button(_gamepad_analog_button_black);
+		CHECK(browser.online && requests == 1 && !browser.filter.source, "expected all sources on first visit");
+		menu_mods_button(_gamepad_analog_button_x);
+		filter_option(ONLINE, 1);
+		filter_option(APPLY, 1);
+		menu_community_reset();
+		menu_community_open();
+		CHECK(!browser.online && requests == 1, "ignored saved offline preference");
+	}
+	else CASE("description")
+	{
+		struct community_map map = { 0 };
+
+		map.description = L"";
+		CHECK(!wcscmp(map_description(&map), L"Halo Custom Edition map"), "missing description");
+		map.description = L"From the author";
+		CHECK(map_description(&map) == map.description, "replaced the author's description");
+	}
 	else CASE("refresh")
 	{
 		struct community_catalogue *catalogue = &browser.catalogue;
@@ -1024,6 +1093,7 @@ int main(int argc, char **argv)
 	else CASE("art")
 	{
 		unsigned long w, h;
+		unsigned char *pixels;
 
 		port_mods.mods[0].folder = "audio";
 		CHECK(!port_mods_preview(-1, &w, &h) && !port_mods_preview(32, &w, &h), "invalid index");
@@ -1042,6 +1112,30 @@ int main(int argc, char **argv)
 		CHECK(!port_mods_preview(0, &w, &h), "short read");
 		short_read = 0;
 		CHECK(port_mods_preview(0, &w, &h) && opened == 2, "valid preview");
+		preview.size_low = solid(encoded, 3);
+		for (i = 0; i < 2; i++)
+		{
+			extension = i ? "jpeg" : "jpg";
+			pixels = port_mods_preview(0, &w, &h);
+			CHECK(pixels && w == 7 && h == 5 && pixels[0] == 128, "JPEG preview");
+			free(pixels);
+		}
+		extension = "bmp";
+		memset(encoded, 0, sizeof(encoded));
+		encoded[0] = 'B';
+		encoded[1] = 'M';
+		encoded[10] = 54;
+		encoded[14] = 40;
+		encoded[18] = encoded[22] = encoded[26] = 1;
+		encoded[28] = 24;
+		encoded[54] = 33;
+		encoded[56] = 77;
+		preview.size_low = 58;
+		pixels = port_mods_preview(0, &w, &h);
+		CHECK(pixels && w == 1 && h == 1 && pixels[0] == 77 && pixels[2] == 33 && pixels[3] == 255, "BMP channels");
+		free(pixels);
+		preview.size_low--;
+		CHECK(!port_mods_preview(0, &w, &h), "short BMP");
 	}
 	else return 2;
 	return 0;

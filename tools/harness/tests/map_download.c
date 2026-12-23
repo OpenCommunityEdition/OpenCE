@@ -197,7 +197,10 @@ static void uninstall(char const *case_name)
 	CHECK(map_download_poll(&file) == MAP_DOWNLOAD_VERIFIED, "file verification");
 	CASE("remove-after")
 	{
+		char digest[65];
+
 		CHECK(!rename(transfer.final, "old") && !rename("replacement", transfer.final), "swap after hash");
+		CHECK(!map_download_picture_digest(transfer.final, sizeof(content), digest), "replacement inherited artwork");
 		CHECK(!map_download_remove(), "removed replacement");
 		return;
 	}
@@ -406,8 +409,15 @@ int main(int argc, char **argv)
 		else if (strcmp(case_name, "late"))
 		{
 			int expected = !strcmp(case_name, "no-record") ? MAP_INSTALLED_WITHOUT_RECORD : MAP_INSTALLED;
+			char digest[65];
 
 			CHECK(map_download_install() == expected && !map_download_install(), "install once");
+			CHECK(map_download_picture_digest(transfer.progress.destination, copy.bytes, digest) ==
+				(expected == MAP_INSTALLED), "picture requires the file's own receipt");
+			if (expected == MAP_INSTALLED)
+				CHECK(!strcmp(digest, copy.digest) && !installation.selected &&
+					!map_download_picture_digest(transfer.progress.destination, copy.bytes - 1, digest),
+					"picture changed management state or matched another size");
 			return 0;
 		}
 	}

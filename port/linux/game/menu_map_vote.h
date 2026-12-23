@@ -58,6 +58,7 @@ enum
 void menu_panel_map_glyph(rectangle2d bounds, int format, pixel32 color, boolean thumbnail);
 void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before,
 	wchar_t const *after, boolean highlighted);
+void menu_panel_action(rectangle2d const *bounds, short button, short port, wchar_t const *caption, boolean focused);
 
 short menu_map_vote_column(short count, short choice);
 void menu_map_vote_bounds(short count, short choice, rectangle2d *bounds);

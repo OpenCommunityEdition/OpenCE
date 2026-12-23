@@ -657,7 +657,7 @@ static const struct config_setting config_settings[] =
 		"false: the original animations, which freeze the legs and stand a\n"
 		"rider up (the turning, which moves where shots go, stays on in a\n"
 		"network game for every player)." },
-	{ "game.community_maps_online", _config_boolean, "false", "HALO_COMMUNITY_MAPS_ONLINE", _environment_value, _platform_all,
+	{ "game.community_maps_online", _config_boolean, "true", "HALO_COMMUNITY_MAPS_ONLINE", _environment_value, _platform_all,
 		"Refresh Community Maps using FractumSeraph's signed index on GitHub,\n"
 		"its HaloMaps archive and previews, and the HaloNet (HAC2) map list.\n"
 		"Online, choose Download to confirm a map and its destination.\n"

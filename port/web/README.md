@@ -87,8 +87,8 @@ package directory atomically. See the
 for ownership, recovery, quota and download details.
 
 In the game, open [**Mods > Community Maps**](../../docs/mods.md#community-maps)
-to browse installed Custom Edition maps and cached listings. Choose
-**Filters > Catalogue > Online** and **OK** to refresh the catalogue.
+to browse installed Custom Edition maps and refresh all sources by default.
+Choose **Filters > Catalogue > Offline** and **OK** to use cached listings.
 The web build downloads direct copies from FractumSeraph. A version
 available only as a HaloNet ZIP requires a native build.
 
@@ -98,8 +98,8 @@ counts loose maps and maps one folder deep when you return to the page.
 Keep your own `bitmaps.map`, `sounds.map` and `loc.map` in `custom_maps`.
 
 On the launcher, **Mods > Add a mod folder…** copies a [mod's](../../docs/mods.md)
-`mod.toml`, optional `preview.png` and `tags` folder into `mods/` in browser
-storage. Adding a folder with the same name replaces that mod.
+`mod.toml`, optional PNG, JPEG or BMP previews and `tags` folder into
+`mods/` in browser storage. Adding a folder with the same name replaces that mod.
 **Remove** deletes the selected mod. The folder's paths are
 checked as it is copied (`mods-worker.js`). New mods start enabled. In
 the game, use **Mods > Installed Mods** to change their order or turn

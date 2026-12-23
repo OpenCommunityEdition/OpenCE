@@ -50,6 +50,8 @@ at startup whether to play them anyway, turn those named off, or quit
 #include "port_config.h"
 #include "port_mods.h"
 #include "png_decode.h"
+#include "map_jpeg.h"
+#include "../game/bmp_files.h"
 #include "posix.h"
 #include "tomlc17.h"
 
@@ -1261,11 +1263,34 @@ int port_mods_changed(void)
 	return 0;
 }
 
-unsigned char *port_mods_preview(long index, unsigned long *width, unsigned long *height)
+static unsigned char *preview_bitmap(unsigned char const *bytes, unsigned long size, unsigned long *width, unsigned long *height)
+{
+	struct bmp_file_picture picture;
+	unsigned char *rgba;
+	unsigned long i;
+
+	if (bmp_file_open(bytes, size, &picture) != _bmp_file_status_ok || picture.width > 2048 || picture.height > 2048)
+		return NULL;
+	rgba = malloc(picture.width * picture.height * 4);
+	if (!rgba)
+		return NULL;
+	*width = picture.width;
+	*height = picture.height;
+	bmp_file_fit(bytes, &picture, 0, 0, picture.width, picture.height, (uint32_t *)rgba);
+	/* The bitmap reader gives little-endian ARGB. Mod previews use RGBA. */
+	for (i = 0; i < picture.width * picture.height * 4; i += 4)
+	{
+		unsigned char blue = rgba[i];
+
+		rgba[i] = rgba[i + 2];
+		rgba[i + 2] = blue;
+	}
+	return rgba;
+}
+
+static unsigned char *preview_file(char const *path, char const *extension, unsigned long *width, unsigned long *height)
 {
 	enum { MAX_BYTES = 4 * 1024 * 1024 };
-	char path[MAXIMUM_PATH_LENGTH];
-	int length;
 	struct posix_file_information file;
 	unsigned char *bytes, *pixels = NULL;
 	size_t size, got = 0;
@@ -1275,12 +1300,6 @@ unsigned char *port_mods_preview(long index, unsigned long *width, unsigned long
 	SDL_IOStream *stream;
 #endif
 
-	if (index < 0 || index >= port_mods.mod_count)
-		return NULL;
-	length = snprintf(path, sizeof(path), "%s/mods/%s", platform_data_root(), port_mods.mods[index].folder);
-	if (length < 0 || (size_t)length + sizeof("/preview.png") > sizeof(path) || !posix_plain_entry(path, 1))
-		return NULL;
-	strcat(path, "/preview.png");
 	if (!posix_plain_entry(path, 0) || posix_stat(path, &file) || file.size_high ||
 		!file.size_low || file.size_low > MAX_BYTES)
 		return NULL;
@@ -1304,9 +1323,42 @@ unsigned char *port_mods_preview(long index, unsigned long *width, unsigned long
 	}
 #endif
 	if (got == size)
-		pixels = png_decode_rgba(bytes, size, MAX_BYTES, 2048, 16 * 1024 * 1024, width, height);
+	{
+		if (!strcmp(extension, "png"))
+			pixels = png_decode_rgba(bytes, size, MAX_BYTES, 2048, 16 * 1024 * 1024, width, height);
+		else if (!strcmp(extension, "bmp"))
+			pixels = preview_bitmap(bytes, size, width, height);
+		else
+			pixels = jpeg_decode_rgba(bytes, size, MAX_BYTES, 2048, width, height);
+	}
 	free(bytes);
 	return pixels;
+}
+
+unsigned char *port_mods_preview(long index, unsigned long *width, unsigned long *height)
+{
+	static char const *const extensions[] = { "png", "jpg", "jpeg", "bmp" };
+	char path[MAXIMUM_PATH_LENGTH];
+	int length;
+	size_t i;
+
+	if (index < 0 || index >= port_mods.mod_count)
+		return NULL;
+	length = snprintf(path, sizeof(path), "%s/mods/%s", platform_data_root(), port_mods.mods[index].folder);
+	if (length < 0 || (size_t)length >= sizeof(path) || !posix_plain_entry(path, 1))
+		return NULL;
+	for (i = 0; i < sizeof(extensions) / sizeof(*extensions); i++)
+	{
+		unsigned char *pixels;
+		int n = snprintf(path + length, sizeof(path) - length, "/preview.%s", extensions[i]);
+
+		if (n < 0 || (size_t)n >= sizeof(path) - length)
+			continue;
+		pixels = preview_file(path, extensions[i], width, height);
+		if (pixels)
+			return pixels;
+	}
+	return NULL;
 }
 
 int port_mods_status(long index, char *text, unsigned long size)

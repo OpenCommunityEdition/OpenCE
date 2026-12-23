@@ -41,6 +41,8 @@ void menu_mods_conflict(long mod);
 boolean menu_mods_header(point2d offset);
 short menu_mods_rows(void);
 short menu_mods_page(short x, short y, short count);
+void menu_mods_hover(short x, short y);
+boolean mods_button_focus(rectangle2d box, boolean focused);
 boolean menu_mods_button(short button);
 void menu_mods_stick(short x, short y);
 void menu_mods_draw(struct widget_instance *list, point2d offset, short port, struct mods_view const *view);

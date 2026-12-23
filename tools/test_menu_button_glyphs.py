@@ -54,8 +54,12 @@ static int cards,disconnect;
 static int menu_xbox_selection(void){return cards;}
 boolean menu_button_glyph_keyboard_active(short port);
 static wchar_t legend[64];
+static boolean legend_glow;
+static pixel32 legend_color;
 static void menu_panel_name(rectangle2d const *r,wchar_t const *text,short alignment,real scale,pixel32 color,boolean caps,boolean selected){
- assert(alignment==MENU_PANEL_LEFT && caps && scale>0 && scale<=1 && color==0x7f2896ffUL);
+ assert(alignment==MENU_PANEL_LEFT && caps && scale>0 && scale<=1);
+ assert(color==0x7f2896ffUL || (color==0x7fffffffUL && !wcscmp(text,L"=SAVE")));
+ legend_glow=selected;legend_color=color;
  assert(r->x0<r->x1 && wcslen(text)*8*scale<=r->x1-r->x0+.01f);
  if(!wcscmp(text,L"=CONTINUE")){
   assert(!prompts && (keyboard ? !wcscmp(last_text,L"Enter") : observed_slot==0));
@@ -273,6 +277,11 @@ int main(void){
   rectangle2d footer={380,415,508,439};
   assert(menu_xbox_prompt(footer,0,0,L"OK",FALSE,.5f,MENU_PANEL_CENTER) && !wcscmp(legend,L"=OK"));
   assert(menu_xbox_prompt(footer,1,0,L"CANCEL",TRUE,.5f,MENU_PANEL_CENTER) && !wcscmp(legend,L"=CANCEL"));
+  assert(legend_glow);
+  assert(menu_xbox_action(footer,2,0,L"SAVE",TRUE,.5f,MENU_PANEL_CENTER));
+  assert(!legend_glow && legend_color==0x7fffffffUL);
+  assert(menu_xbox_action(footer,2,0,L"SAVE",FALSE,.5f,MENU_PANEL_CENTER));
+  assert(!legend_glow && legend_color==0x7f2896ffUL);
   assert(menu_xbox_prompt(footer,2,0,L"BACKSPACE",FALSE,.5f,MENU_PANEL_LEFT) && !wcscmp(legend,L"=BACKSPACE"));
   assert(!wcscmp(last_text,L"Del"));restored();
   assert(menu_xbox_prompt(footer,6,0,L"MOVE LEFT",FALSE,.5f,MENU_PANEL_LEFT) && !wcscmp(last_text,L"Z"));

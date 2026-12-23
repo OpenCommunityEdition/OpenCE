@@ -48,6 +48,7 @@ Each map can have, beside it in its folder:
 #include "custom_edition_cache.h"
 #include "custom_edition_maps.h"
 #include "map_share.h"
+#include "../src/map_download.h"
 
 #include <stdio.h>
 #include <stdint.h>
@@ -918,6 +919,55 @@ void custom_edition_maps_browse(void)
 	custom_edition_maps_look_for(FALSE);
 }
 
+/* The ballot and map selection can outlive the browser. Only a receipt
+for this file can name its cached picture, and a local BMP takes priority. */
+static struct bitmap_data *downloaded_map_picture(struct custom_edition_map const *map)
+{
+	char path[MAXIMUM_FILENAME_LENGTH + 1], digest[65];
+	struct bitmap_data *bitmap;
+	unsigned char *rgba;
+	unsigned long width, height, w, h, x, y;
+
+	if (!map->file_size || strncmp(map->folder, CUSTOM_EDITION_MAP_DIRECTORY, sizeof(CUSTOM_EDITION_MAP_DIRECTORY) - 1))
+		return NULL;
+	csprintf(path, "%s%s.map", map->folder, map->name);
+	if (!map_download_picture_digest(path, map->file_size, digest))
+		return NULL;
+	rgba = map_repository_cached_picture(digest, &width, &height);
+	if (!rgba)
+		return NULL;
+
+	/* Match the centre crop of a player-supplied picture. */
+	w = MIN(width, MAX(1, height * LEVEL_PICTURE_SHAPE_WIDTH / LEVEL_PICTURE_SHAPE_HEIGHT));
+	h = MIN(height, MAX(1, width * LEVEL_PICTURE_SHAPE_HEIGHT / LEVEL_PICTURE_SHAPE_WIDTH));
+	bitmap = bitmap_2d_new(PICTURE_TEXTURE_SIZE, PICTURE_TEXTURE_SIZE, 0, _bitmap_format_a8r8g8b8);
+	if (bitmap && bitmap->base_address)
+	{
+		uint32_t *pixels = XBOX_POINTER(uint32_t, bitmap->base_address);
+
+		for (y = 0; y < PICTURE_TEXTURE_SIZE; y++)
+		{
+			unsigned long row = (height - h) / 2 + y * h / PICTURE_TEXTURE_SIZE;
+
+			for (x = 0; x < PICTURE_TEXTURE_SIZE; x++)
+			{
+				unsigned long column = (width - w) / 2 + x * w / PICTURE_TEXTURE_SIZE;
+				unsigned char const *p = rgba + (row * width + column) * 4;
+
+				*pixels++ = ((uint32_t)p[3] << 24) | (p[0] << 16) | (p[1] << 8) | p[2];
+			}
+		}
+		bitmap_rebuild(bitmap);
+	}
+	free(rgba);
+	if (bitmap && !bitmap->hardware_format)
+	{
+		bitmap_delete(bitmap);
+		bitmap = NULL;
+	}
+	return bitmap;
+}
+
 /* Loads the map's picture as a texture. Returns NULL if it has none, or if
 it can't be shown (logged). */
 static struct bitmap_data *custom_edition_map_picture_read(
@@ -941,9 +991,7 @@ static struct bitmap_data *custom_edition_map_picture_read(
 		stream = fopen(path, "rb");
 	}
 	if (!stream)
-	{
-		return NULL;
-	}
+		return downloaded_map_picture(map);
 	if (fseek(stream, 0, SEEK_END) == 0 &&
 		(size = ftell(stream)) >= 0 &&
 		size <= MAXIMUM_PICTURE_FILE_BYTES &&

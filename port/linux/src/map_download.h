@@ -43,6 +43,9 @@ void map_download_cancel(void);
 enum { MAP_INSTALLED = 1, MAP_INSTALLED_WITHOUT_RECORD };
 int map_download_install(void);
 
+/* Artwork only. This reads a receipt without selecting the file for removal. */
+int map_download_picture_digest(char const *path, unsigned long bytes, char digest[65]);
+
 /* Manage selects a local CE file. Only after explicit confirmation does
 a worker reread it. Removal stays on the menu thread and can be cancelled
 until verification completes. */

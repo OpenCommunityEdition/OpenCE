@@ -279,8 +279,8 @@ boolean menu_xbox_prompts(void)
 }
 
 /* fit the legend inside the button's hit area even with a wider keycap */
-boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wchar_t const *caption,
-    boolean focused, real alpha, short alignment)
+static boolean xbox_prompt(rectangle2d bounds, short button, short port, wchar_t const *caption,
+    pixel32 color, boolean glow, real alpha, short alignment)
 {
     wchar_t label[64];
     rectangle2d icon;
@@ -315,8 +315,20 @@ boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wchar_t c
     if (!menu_button_draw(button, port, &icon, NULL, fade | 0xFFFFFF, menu_button_glyph_enabled(0, port), FALSE))
         return FALSE;
     bounds.x0 = icon.x1 + 4;
-    menu_panel_name(&bounds, label, MENU_PANEL_LEFT, scale, fade | 0x2896FF, TRUE, focused);
+    menu_panel_name(&bounds, label, MENU_PANEL_LEFT, scale, fade | color, TRUE, glow);
     return TRUE;
+}
+
+boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wchar_t const *caption,
+    boolean focused, real alpha, short alignment)
+{
+    return xbox_prompt(bounds, button, port, caption, 0x2896FF, focused, alpha, alignment);
+}
+
+boolean menu_xbox_action(rectangle2d bounds, short button, short port, wchar_t const *caption,
+    boolean focused, real alpha, short alignment)
+{
+    return xbox_prompt(bounds, button, port, caption, focused ? 0xFFFFFF : 0x2896FF, FALSE, alpha, alignment);
 }
 
 /* The alert accepts the menu's confirm button as well as Start. */

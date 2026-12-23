@@ -298,29 +298,32 @@ static struct
 	int selected;
 } installation;
 
-static int record_path(int create, int previous)
+static int record_name(char const *path, unsigned long bytes, char const *stamp, int create, char record[1024])
 {
 	char directory[1024], identity[1280], key[65];
 	unsigned char hash[32];
 	int length, i;
 
-	if (!posix_plain_entry(transfer.root, 1) || !posix_plain_entry(transfer.directory, 1) ||
-		(!previous && !posix_download_stamp(transfer.final, installation.stamp)))
-		return 0;
 	length = snprintf(directory, sizeof(directory), "%s/community-installs", platform_save_root());
 	if (length <= 0 || length + 70 >= (int)sizeof(directory))
 		return 0;
 	if (!posix_plain_entry(directory, 1) && (!create || posix_make_directory(directory)))
 		return 0;
-	length = snprintf(identity, sizeof(identity), "OpenCE 1\n%lu\n%s\n%s", installation.bytes,
-		installation.stamp, transfer.final);
+	length = snprintf(identity, sizeof(identity), "OpenCE 1\n%lu\n%s\n%s", bytes, stamp, path);
 	if (length <= 0 || length >= (int)sizeof(identity))
 		return 0;
 	crypto_blake2b(hash, sizeof(hash), (unsigned char const *)identity, length);
 	for (i = 0; i < 32; i++)
 		snprintf(key + i * 2, 3, "%02x", (unsigned int)hash[i]);
-	snprintf(installation.record, sizeof(installation.record), "%s/%s.txt", directory, key);
+	snprintf(record, 1024, "%s/%s.txt", directory, key);
 	return 1;
+}
+
+static int record_path(int create, int previous)
+{
+	return posix_plain_entry(transfer.root, 1) && posix_plain_entry(transfer.directory, 1) &&
+		(previous || posix_download_stamp(transfer.final, installation.stamp)) &&
+		record_name(transfer.final, installation.bytes, installation.stamp, create, installation.record);
 }
 
 static int save_record(void)
@@ -343,26 +346,35 @@ static int save_record(void)
 	return 1;
 }
 
-static int read_record(char digest[65])
+static int read_record(char const *record, char digest[65])
 {
 	char directory[1024], *slash;
 	FILE *file;
 	int complete;
 
-	strcpy(directory, installation.record);
+	strcpy(directory, record);
 	slash = strrchr(directory, '/');
 	if (!slash)
 		return 0;
 	*slash = 0;
-	if (!posix_plain_entry(directory, 1) || !posix_plain_entry(installation.record, 0))
+	if (!posix_plain_entry(directory, 1) || !posix_plain_entry(record, 0))
 		return 0;
-	file = fopen(installation.record, "rb");
+	file = fopen(record, "rb");
 	if (!file)
 		return 0;
 	complete = fread(digest, 1, 64, file) == 64 && fgetc(file) == EOF && !ferror(file);
 	fclose(file);
 	digest[64] = 0;
 	return complete && strspn(digest, "0123456789abcdef") == 64;
+}
+
+int map_download_picture_digest(char const *path, unsigned long bytes, char digest[65])
+{
+	char native[1024], record[1024], stamp[POSIX_DOWNLOAD_STAMP];
+
+	platform_translate_path(path, native, sizeof(native));
+	return bytes && *native && posix_download_stamp(native, stamp) &&
+		record_name(native, bytes, stamp, 0, record) && read_record(record, digest);
 }
 
 static int map_directory(char const *root, char const *folder, char directory[128], int create)
@@ -467,7 +479,7 @@ static int recover(char const *root)
 	{
 		installation.bytes = op.bytes;
 		strcpy(installation.stamp, op.stamp);
-		if (record_path(0, 1) && read_record(digest) && !strcmp(digest, op.digest))
+		if (record_path(0, 1) && read_record(installation.record, digest) && !strcmp(digest, op.digest))
 		{
 			char temporary[1100];
 
@@ -531,7 +543,7 @@ int map_download_managed(char const *root, char const *folder, char const *filen
 		strcpy(transfer.listing.filename, actual);
 		snprintf(path, sizeof(path), "%s%s", directory, actual);
 		platform_translate_path(path, transfer.final, sizeof(transfer.final));
-		if (record_path(0, 0) && read_record(installation.digest))
+		if (record_path(0, 0) && read_record(installation.record, installation.digest))
 			installation.selected = found = 1;
 	}
 	pthread_mutex_unlock(&transfer.lock);
@@ -583,7 +595,7 @@ int map_download_remove(void)
 	if (transfer.state == MAP_DOWNLOAD_VERIFIED)
 	{
 		if (posix_plain_entry(transfer.root, 1) && posix_plain_entry(transfer.directory, 1) &&
-			read_record(digest) && !strcmp(digest, installation.digest) && open_journal())
+			read_record(installation.record, digest) && !strcmp(digest, installation.digest) && open_journal())
 		{
 			transfer.listing.bytes = installation.bytes;
 			strcpy(transfer.listing.digest, digest);

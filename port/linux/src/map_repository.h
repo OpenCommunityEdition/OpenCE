@@ -65,6 +65,10 @@ struct map_preview
 	int details;
 };
 
+/* The ballot has a map digest but no catalogue or network session.
+The caller owns the returned RGBA pixels. */
+unsigned char *map_repository_cached_picture(char const *digest, unsigned long *width, unsigned long *height);
+
 /* One visible item at a time. The menu owns the returned pixels. */
 int map_repository_request(struct map_listing const *listing, int details);
 int map_repository_take_preview(struct map_preview *result);

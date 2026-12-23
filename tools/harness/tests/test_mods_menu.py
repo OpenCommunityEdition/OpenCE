@@ -1,5 +1,6 @@
 """Installed Mods navigation, artwork, edits and focus across tabs."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -21,7 +22,12 @@ def mods_menu(fault=None):
     ui = read("source/interface/ui_widget.c")
     repeat = ui.index("if (event->type == _event_type_button &&\n\t\tevent->data.button.value > 1", ui.index("/* port: the labels and button glyphs change"))
     miss = ui.index("/* a screen with nothing to pick")
+    online = re.search(r'"game.community_maps_online", _config_boolean, "(true|false)"',
+                       read("port/linux/src/port_config.c"))[1]
     code = "\n".join([
+        f"#define ONLINE_DEFAULT {online.upper()}",
+        function(read("tools/harness/tests/map_jpeg.c"), "segment"),
+        function(read("tools/harness/tests/map_jpeg.c"), "solid"),
         enum_with(read("source/input/input.h"), "_gamepad_analog_button_white"),
         enum_with(menu, "NUMBER_OF_MOD_TEXT_BOXES"),
         enum_with(read("port/linux/src/port_mods.h"), "_port_mod_unplayable"),
@@ -33,14 +39,16 @@ def mods_menu(fault=None):
         menu[menu.rindex("static struct\n{", 0, end):end],
         *(function(math, f) for f in ("set_rectangle2d", "offset_rectangle2d", "inset_rectangle2d")),
         *(function(mods, f) for f in ("mod_on", "port_mods_on", "port_mods_count", "port_mods_at",
-                                     "port_mods_move", "port_mods_turn", "port_mods_changed", "port_mods_preview")),
+                                     "port_mods_move", "port_mods_turn", "port_mods_changed",
+                                     "preview_bitmap", "preview_file", "port_mods_preview")),
         enum_with(read("port/linux/game/menu_map_selection.h"), "XBOX_SELECTION_CARDS"),
         enum_with(drawing, "FILMSTRIP_ROWS"),
         function(drawing, "selection_card_bounds"), function(drawing, "menu_selection_arrow_bounds"),
         function(drawing, "menu_map_selection_bounds"),
         tabs[tabs.index("static wchar_t const *const categories"):tabs.index("void menu_mods_reset")],
         function(menu, "mods_wide_text"), function(menu, "selection_first_visible"),
-        function(tabs, "mods_box"), function(tabs, "mods_panel_button"),
+        function(tabs, "mods_box"), function(tabs, "menu_mods_hover"),
+        function(tabs, "mods_button_focus"), function(tabs, "mods_panel_button"),
         browser[browser.index("enum { BROWSE"):browser.index("/* ---------- list")],
         *(function(browser, f) for f in ("find_preview", "preview_for", "has_local_picture", "request_preview", "visible_previews",
                                          "map_description", "row_bounds", "map_list", "action_button", "repository_status", "footer", "no_maps",
@@ -66,16 +74,20 @@ def mods_menu(fault=None):
     if fault:
         code = mutated(code, *fault)
     return build("mods_menu", (("under_test.inc", code),
+                               ("bmp_files.h", read("port/linux/game/bmp_files.h")),
+                               ("bmp_files.c", read("port/linux/game/bmp_files.c")),
+                               ("map_jpeg.h", read("port/linux/src/map_jpeg.h")),
+                               ("map_jpeg.c", read("port/linux/src/map_jpeg.c")),
                                ("map_catalog.h", read("port/linux/src/map_catalog.h")),
                                ("map_repository.h", read("port/linux/src/map_repository.h")),
                                ("map_download.h", read("port/linux/src/map_download.h")),
                                ("community_maps.h", read("port/linux/game/community_maps.h")),
-                               ("community_maps.c", read("port/linux/game/community_maps.c"))), ("community_maps.c",))
+                               ("community_maps.c", read("port/linux/game/community_maps.c"))), ("community_maps.c", "bmp_files.c", "map_jpeg.c"))
 
 
 @pytest.mark.parametrize("case", ["switch", "dispatch", "conflict", "targets", "back", "empty", "keyboard", "layouts", "cards", "pending", "art",
                                   "browser", "dialogs", "search", "navigation", "offline", "refresh", "versions", "controller",
-                                  "previews", "download", "unlisted", "remove"])
+                                  "hover", "default", "description", "previews", "download", "unlisted", "remove"])
 def test_mods_menu(case):
     status, output = run(mods_menu(), case)
     assert status == 0, output

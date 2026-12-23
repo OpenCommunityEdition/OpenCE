@@ -1112,7 +1112,7 @@ static wchar_t const *map_description(struct community_map const *map)
 	if (entry && *entry->description && (!map->installed || !*map->description))
 		return entry->description;
 	if (!*map->description)
-		return map->installed ? custom_edition_maps_description(map->picture) : L"Compatibility unverified.";
+		return map->installed ? custom_edition_maps_description(map->picture) : L"Halo Custom Edition map";
 	return map->description;
 }
 
@@ -1200,7 +1200,7 @@ static void map_row(struct community_map const *map, rectangle2d box, boolean st
 		set_rectangle2d(&part, x + 6, box.y0, x + 34, box.y1);
 		menu_panel_text(&part, L"CE", TRUE, TRUE, 0.56f, 0xFF78BFFF);
 		set_rectangle2d(&part, x + 75, box.y0, x + 298, box.y1);
-		menu_panel_name(&part, map->name, MENU_PANEL_CENTER, 0.93f, MAP_BLUE, FALSE, selected);
+		menu_panel_name(&part, map->name, MENU_PANEL_CENTER, 0.93f, MAP_BLUE, TRUE, selected);
 	}
 	set_rectangle2d(&part, x + 304, box.y0, x + 364, box.y1);
 	state_text(map, part, FALSE);
@@ -1361,11 +1361,14 @@ static void footer(struct widget_instance *list, point2d offset, short port)
 
 		if (cards)
 		{
+			boolean focus;
+
 			box = mods_box(edges[i], 412, edges[i + 1], 443, offset);
+			focus = enabled && mods_button_focus(box, FALSE);
 			if (enabled)
 				ui_widget_port_button_target(list, &box, buttons[i]);
 			inset_rectangle2d(&box, 3, 0);
-			menu_xbox_prompt(box, buttons[i], port, labels[i], FALSE, enabled ? 1.0f : 0.42f, MENU_PANEL_CENTER);
+			menu_xbox_action(box, buttons[i], port, labels[i], focus, enabled ? 1.0f : 0.42f, MENU_PANEL_CENTER);
 		}
 		else
 		{
@@ -1412,9 +1415,9 @@ static void no_maps(point2d offset)
 
 static void option_row(point2d offset, short y, short option, wchar_t const *name, wchar_t const *value)
 {
-	boolean selected = browser.option == option;
 	boolean destination = browser.dialog == DOWNLOAD;
 	rectangle2d box = destination ? mods_box(138, y, 502, y + 31, offset) : mods_box(166, y, 474, y + 31, offset);
+	boolean selected = mods_button_focus(box, browser.option == option);
 
 	note_choice(box, offset, option);
 	if (selected)
@@ -1772,7 +1775,7 @@ void menu_community_draw(struct widget_instance *list, point2d offset, short por
 	else if (!menu_community_dialog())
 		repository_update();
 	map = community_selected(&browser.catalogue);
-	if (browser.dialog == BROWSE || browser.dialog == DETAILS)
+	if (browser.dialog == BROWSE || browser.dialog == DETAILS || browser.dialog == DOWNLOAD || transfer_open())
 		visible_previews(map);
 	browser.targets = 0;
 	if (!menu_community_dialog())

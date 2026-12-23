@@ -43,12 +43,17 @@ not case-sensitive. The game only looks up the names of the map's tags among
 a mod's files: a mod cannot add tags, and no tag name of a map makes a path
 outside the mod.
 
-For artwork in **Installed Mods**, put an optional `preview.png` beside
-`mod.toml`. Use a non-interlaced, 8-bit indexed, RGB or RGBA PNG up to
-4 MiB and 2048 pixels on each side. Keep the subject near the centre.
-Cards and wide previews crop the picture to fit. The bordered preview
-shows the whole picture. A missing or unreadable picture gets a package
-icon and leaves the mod playable.
+For artwork in **Installed Mods**, put a picture beside `mod.toml`.
+OpenCE uses the first picture it can read in this order.
+
+- `preview.png` (non-interlaced, 8-bit indexed, RGB or RGBA)
+- `preview.jpg` or `preview.jpeg` (baseline JPEG)
+- `preview.bmp` (uncompressed 24-bit or 32-bit BMP)
+
+Keep each file within 4 MiB and 2048 pixels on each side. Cards and wide
+previews crop the picture to fit, so keep the subject near the centre.
+The bordered preview shows the whole picture. A missing or unreadable
+picture gets the same question mark as a map without a preview.
 
 `mod.toml` says what the mod is. Every key is optional:
 
@@ -124,15 +129,16 @@ and descriptions as map selection. It leaves out stock maps and Forge
 entries that have only a sidecar file. Close Mods and open it again to
 pick up changes on disk.
 
-Open **Filters**, switch **Catalogue** to **Online** and choose **OK** to
-refresh all sources together. This saves `game.community_maps_online` in
-`config.toml`. The default is **Offline**, which uses installed maps and
-cached listings, descriptions and previews. Opening **Installed Mods**
-alone makes no catalogue requests.
+The catalogue defaults to **Online**. The first time you open Community
+Maps after entering Mods, OpenCE refreshes all sources in the background.
+Opening **Installed Mods** alone makes no catalogue requests.
 
-**Online** refreshes the catalogue in the background the first time you
-open Community Maps after entering Mods. **Live** means the main index
-is current. If a source is unavailable, the others can still refresh
+To use only installed maps and cached listings, descriptions and previews,
+choose **Filters > Catalogue > Offline** and **OK**. OpenCE remembers your
+choice in `game.community_maps_online` in `config.toml`.
+
+**Live** means the main index is current. If a source is unavailable,
+the others can still refresh
 against the last usable index. **Cached** means you're browsing a saved
 index. **List unsaved** means the latest verified list couldn't be
 written to disk. OpenCE keeps it in memory and retries the save when
@@ -203,6 +209,11 @@ selected map or visible Xbox cards. These requests identify the relevant
 archive items to FractumSeraph. A question mark stands in for missing,
 ambiguous or unsupported artwork.
 
+Map selection and map voting can use a downloaded map's cached picture
+even when you're offline. OpenCE checks the installation record for the
+map and uses the picture for that version while it remains in the cache.
+A local BMP takes priority. Voting never requests pictures online.
+
 Different versions of one file have separate entries. **Version** is the
 header checksum. When a name repeats, the eight characters in parentheses
 come from the file digest. OpenCE checks installed files of matching size
@@ -218,8 +229,8 @@ be up to 128 KiB. A local digest detects incomplete cache files.
 
 ### Downloading a map
 
-1. In **Filters**, set **Catalogue** to **Online** and choose **OK**.
-   Enable `game.custom_edition` if you've turned it off.
+1. If you switched the catalogue off, choose **Filters > Catalogue >
+   Online** and **OK**. Enable `game.custom_edition` if you've turned it off.
 2. Select a map and choose **Download** (A or Enter). Check the file
    name, version, size and destination. The published file name can
    differ from the display title. Downloads go into `custom_maps/Community Maps`
@@ -382,7 +393,7 @@ game.
   `/sdcard/Android/data/com.halo.decomp/files/mods`, for example with
   `adb push hd_audio /sdcard/Android/data/com.halo.decomp/files/mods/`.
 - **Web**: on the page, **Mods**, **Add a mod folder…** copies a mod's
-  `mod.toml`, optional `preview.png` and `tags` folder into the browser's storage for the site.
+  `mod.toml`, optional preview pictures and `tags` folder into the browser's storage for the site.
   **Remove** deletes it again.
 
 ## What a mod can replace

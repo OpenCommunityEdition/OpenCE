@@ -181,8 +181,8 @@ To install the data from a computer:
 
 In the PC menus, tap **Mods > Installed Mods** to change the load
 order or turn off a mod. Switch to **Community Maps** to browse your
-maps. Choose **Filters > Catalogue > Online** and **OK** to see new
-maps. Check the file name and destination before confirming a download.
+maps and refresh all sources by default. Choose **Filters > Catalogue >
+Offline** and **OK** to use only installed maps and cached listings. Check the file name and destination before confirming a download.
 **Manage > Remove** removes only the selected verified download.
 
 To make a copy of the saved games, enter
