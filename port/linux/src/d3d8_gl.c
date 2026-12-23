@@ -1556,6 +1556,9 @@ static void render_targets_evict(void);
 
 /* ---------- the device */
 
+/* One pair per frame in the default queue. With a longer queue, desktop
+glBufferSubData still synchronizes with draws reading the range reused. */
+#define STREAM_BUFFER_RING 3
 #ifdef HALO_GLES
 /* Mobile drivers (Mali) keep every orphaned copy of a buffer until the GPU
 is done with it, so a large buffer orphaned each frame costs its size per
@@ -1565,7 +1568,6 @@ last used it (host_gl_wait_frame). A busy frame streams about 5 MB of
 vertices. */
 #define STREAM_BUFFER_SIZE (16 * 1024 * 1024)
 #define INDEX_BUFFER_SIZE (2 * 1024 * 1024)
-#define STREAM_BUFFER_RING 3
 #else
 #define STREAM_BUFFER_SIZE (32 * 1024 * 1024)
 #define INDEX_BUFFER_SIZE (8 * 1024 * 1024)
@@ -1656,11 +1658,10 @@ struct gl_device
 
 	GLuint vertex_array;
 	GLuint stream_buffer;
-#ifdef HALO_GLES
 	GLuint stream_buffers[STREAM_BUFFER_RING];
 	GLuint index_buffers[STREAM_BUFFER_RING];
+	int stream_buffer_count;
 	unsigned long buffer_ring;
-#endif
 	unsigned long stream_offset;
 	GLuint index_buffer;
 #ifndef HALO_GLES
@@ -3504,13 +3505,23 @@ static void gl_initialize(void)
 #endif
 	glGenVertexArrays(1, &device.vertex_array);
 	glBindVertexArray(device.vertex_array);
-#ifdef HALO_GLES
 	{
 		int ring;
 
-		glGenBuffers(STREAM_BUFFER_RING, device.stream_buffers);
-		glGenBuffers(STREAM_BUFFER_RING, device.index_buffers);
-		for (ring = 0; ring < STREAM_BUFFER_RING; ring++)
+#ifdef HALO_GLES
+		device.stream_buffer_count = STREAM_BUFFER_RING;
+#else
+		/* Orphaning both buffers each frame can stall firefights on the
+		Radeon RX 9070. Reuse them on AMD's own driver. Orphaning is
+		faster on NVIDIA. */
+		const char *vendor = (const char *)glGetString(GL_VENDOR);
+
+		device.stream_buffer_count = vendor && !strcmp(vendor, "ATI Technologies Inc.") ? STREAM_BUFFER_RING : 1;
+#endif
+		device.buffer_ring = 0;
+		glGenBuffers(device.stream_buffer_count, device.stream_buffers);
+		glGenBuffers(device.stream_buffer_count, device.index_buffers);
+		for (ring = 0; ring < device.stream_buffer_count; ring++)
 		{
 			glBindBuffer(GL_ARRAY_BUFFER, device.stream_buffers[ring]);
 			glBufferData(GL_ARRAY_BUFFER, STREAM_BUFFER_SIZE, NULL, GL_STREAM_DRAW);
@@ -3520,14 +3531,7 @@ static void gl_initialize(void)
 		device.stream_buffer = device.stream_buffers[0];
 		device.index_buffer = device.index_buffers[0];
 	}
-#endif
 #ifndef HALO_GLES
-	glGenBuffers(1, &device.stream_buffer);
-	glBindBuffer(GL_ARRAY_BUFFER, device.stream_buffer);
-	glBufferData(GL_ARRAY_BUFFER, STREAM_BUFFER_SIZE, NULL, GL_STREAM_DRAW);
-	glGenBuffers(1, &device.index_buffer);
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, device.index_buffer);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, INDEX_BUFFER_SIZE, NULL, GL_STREAM_DRAW);
 	device.sequential_quad_buffer = create_sequential_quad_buffer();
 #endif
 	glGenSamplers(D3DTSS_MAXSTAGES, device.samplers);
@@ -10115,7 +10119,10 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 		static_buffers_collect();
 #endif
 		host_gl_fence_frame((unsigned int)device.buffer_ring);
-		device.buffer_ring = (device.buffer_ring + 1) % STREAM_BUFFER_RING;
+#endif
+		if (++device.buffer_ring == (unsigned long)device.stream_buffer_count)
+			device.buffer_ring = 0;
+#ifdef HALO_GLES
 		host_gl_wait_frame((unsigned int)device.buffer_ring);
 		if (xgpu_capabilities.atomic_counters && device.ring_test_count[device.buffer_ring])
 		{
@@ -10135,14 +10142,14 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 			}
 			device.ring_test_count[ring] = 0;
 		}
+#endif
 		device.stream_buffer = device.stream_buffers[device.buffer_ring];
 		device.index_buffer = device.index_buffers[device.buffer_ring];
-		device.stream_offset = 0;
-		device.index_offset = 0;
+		/* A single pair starts full so its first uploads orphan it. */
+		device.stream_offset = device.stream_buffer_count == 1 ? STREAM_BUFFER_SIZE : 0;
+		device.index_offset = device.stream_buffer_count == 1 ? INDEX_BUFFER_SIZE : 0;
+#ifdef HALO_GLES
 		web_chunks_begin_frame();
-#else
-		device.stream_offset = STREAM_BUFFER_SIZE; /* orphan next frame */
-		device.index_offset = INDEX_BUFFER_SIZE;
 #endif
 	}
 	device.frame++;
