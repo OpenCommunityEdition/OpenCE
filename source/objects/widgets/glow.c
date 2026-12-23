@@ -827,10 +827,19 @@ static void get_particle_world_position(
 	short last_marker_index;
 	short index;
 
+	/* port: both segment searches and the spline must use the same point
+	on the trail, even when a trailing particle starts outside it */
+	real t = PIN(particle->t, 0.0f, glow->total_time);
+
 	for (marker_index = 0; marker_index < glow->number_of_markers - 1; marker_index++)
 	{
-		if (glow->marker_time_index[marker_index] <= particle->t &&
-			glow->marker_time_index[marker_index + 1] > particle->t)
+		/* port: the last segment also takes a time at the trail's end (the
+		boundary effects and a random start give exactly the total), which
+		failed the assert below and, with three markers, left the spline's
+		middle points unset */
+		if (glow->marker_time_index[marker_index] <= t &&
+			(glow->marker_time_index[marker_index + 1] > t ||
+			marker_index == glow->number_of_markers - 2))
 		{
 			break;
 		}
@@ -840,6 +849,10 @@ static void get_particle_world_position(
 
 	match_vassert("c:\\halo\\SOURCE\\objects\\widgets\\glow.c", 1083, glow->number_of_markers > 1, "glow->number_of_markers > 1");
 
+	/* port: the points and up vectors put between two or three markers take
+	their z from the marker's z; the original added its y to the z
+	(BUG in the original, in its line function), which bent the glow away from
+	its markers by the difference of the two */
 	switch (glow->number_of_markers)
 	{
 		case 2:
@@ -860,17 +873,17 @@ static void get_particle_world_position(
 
 			traversal_points[1].x = (traversal_points[3].x - traversal_points[0].x) * 0.25f + traversal_points[0].x;
 			traversal_points[1].y = (traversal_points[3].y - traversal_points[0].y) * 0.25f + traversal_points[0].y;
-			traversal_points[1].z = (traversal_points[3].z - traversal_points[0].z) * 0.25f + traversal_points[0].y;
+			traversal_points[1].z = (traversal_points[3].z - traversal_points[0].z) * 0.25f + traversal_points[0].z;
 			traversal_points[2].x = (traversal_points[3].x - traversal_points[0].x) * 0.75f + traversal_points[0].x;
 			traversal_points[2].y = (traversal_points[3].y - traversal_points[0].y) * 0.75f + traversal_points[0].y;
-			traversal_points[2].z = (traversal_points[3].z - traversal_points[0].z) * 0.75f + traversal_points[0].y;
+			traversal_points[2].z = (traversal_points[3].z - traversal_points[0].z) * 0.75f + traversal_points[0].z;
 
 			ups[1].i = (ups[3].i - ups[0].i) * 0.25f + ups[0].i;
 			ups[1].j = (ups[3].j - ups[0].j) * 0.25f + ups[0].j;
-			ups[1].k = (ups[3].k - ups[0].k) * 0.25f + ups[0].j;
+			ups[1].k = (ups[3].k - ups[0].k) * 0.25f + ups[0].k;
 			ups[2].i = (ups[3].i - ups[0].i) * 0.75f + ups[0].i;
 			ups[2].j = (ups[3].j - ups[0].j) * 0.75f + ups[0].j;
-			ups[2].k = (ups[3].k - ups[0].k) * 0.75f + ups[0].j;
+			ups[2].k = (ups[3].k - ups[0].k) * 0.75f + ups[0].k;
 			sides[1].i = (sides[3].i - sides[0].i) * 0.25f + sides[0].i;
 			sides[1].j = (sides[3].j - sides[0].j) * 0.25f + sides[0].j;
 			sides[1].k = (sides[3].k - sides[0].k) * 0.25f + sides[0].k;
@@ -911,11 +924,11 @@ static void get_particle_world_position(
 
 					traversal_points[2].x = (traversal_points[3].x - traversal_points[1].x) * 0.5f + traversal_points[1].x;
 					traversal_points[2].y = (traversal_points[3].y - traversal_points[1].y) * 0.5f + traversal_points[1].y;
-					traversal_points[2].z = (traversal_points[3].z - traversal_points[1].z) * 0.5f + traversal_points[1].y;
+					traversal_points[2].z = (traversal_points[3].z - traversal_points[1].z) * 0.5f + traversal_points[1].z;
 
 					ups[2].i = (ups[3].i - ups[1].i) * 0.5f + ups[1].i;
 					ups[2].j = (ups[3].j - ups[1].j) * 0.5f + ups[1].j;
-					ups[2].k = (ups[3].k - ups[1].k) * 0.5f + ups[1].j;
+					ups[2].k = (ups[3].k - ups[1].k) * 0.5f + ups[1].k;
 					sides[2].i = (sides[3].i - sides[1].i) * 0.5f + sides[1].i;
 					sides[2].j = (sides[3].j - sides[1].j) * 0.5f + sides[1].j;
 					sides[2].k = (sides[3].k - sides[1].k) * 0.5f + sides[1].k;
@@ -933,11 +946,11 @@ static void get_particle_world_position(
 
 					traversal_points[1].x = (traversal_points[2].x - traversal_points[0].x) * 0.5f + traversal_points[0].x;
 					traversal_points[1].y = (traversal_points[2].y - traversal_points[0].y) * 0.5f + traversal_points[0].y;
-					traversal_points[1].z = (traversal_points[2].z - traversal_points[0].z) * 0.5f + traversal_points[0].y;
+					traversal_points[1].z = (traversal_points[2].z - traversal_points[0].z) * 0.5f + traversal_points[0].z;
 
 					ups[1].i = (ups[2].i - ups[0].i) * 0.5f + ups[0].i;
 					ups[1].j = (ups[2].j - ups[0].j) * 0.5f + ups[0].j;
-					ups[1].k = (ups[2].k - ups[0].k) * 0.5f + ups[0].j;
+					ups[1].k = (ups[2].k - ups[0].k) * 0.5f + ups[0].k;
 					sides[1].i = (sides[2].i - sides[0].i) * 0.5f + sides[0].i;
 					sides[1].j = (sides[2].j - sides[0].j) * 0.5f + sides[0].j;
 					sides[1].k = (sides[2].k - sides[0].k) * 0.5f + sides[0].k;
@@ -951,8 +964,8 @@ static void get_particle_world_position(
 		default:
 			for (marker_index = 0; marker_index < glow->number_of_markers - 1; marker_index++)
 			{
-				if (glow->marker_time_index[marker_index] <= particle->t &&
-					particle->t <= glow->marker_time_index[marker_index + 1])
+				if (glow->marker_time_index[marker_index] <= t &&
+					t <= glow->marker_time_index[marker_index + 1])
 				{
 					break;
 				}
@@ -1003,7 +1016,7 @@ static void get_particle_world_position(
 		traversal_time_indices[1],
 		traversal_time_indices[2],
 		traversal_time_indices[3],
-		particle->t);
+		t);
 	nonuniform_cubic_spline_vector3d(
 		&up,
 		&ups[0],
@@ -1014,7 +1027,7 @@ static void get_particle_world_position(
 		traversal_time_indices[1],
 		traversal_time_indices[2],
 		traversal_time_indices[3],
-		particle->t);
+		t);
 	nonuniform_cubic_spline_vector3d(
 		&side,
 		&sides[0],
@@ -1025,13 +1038,13 @@ static void get_particle_world_position(
 		traversal_time_indices[1],
 		traversal_time_indices[2],
 		traversal_time_indices[3],
-		particle->t);
+		t);
 
 	particle->position.x = position.i;
 	particle->position.y = position.j;
 	particle->position.z = position.k;
 
-	angle = rotation_per_unit_t * particle->t + particle->initial_angle;
+	angle = rotation_per_unit_t * t + particle->initial_angle;
 	particle->position.x = (side.i * (real)cos(angle) + up.i * (real)sin(angle)) * particle->distance_to_object + particle->position.x;
 	particle->position.y = (side.j * (real)cos(angle) + up.j * (real)sin(angle)) * particle->distance_to_object + particle->position.y;
 	particle->position.z = (side.k * (real)cos(angle) + up.k * (real)sin(angle)) * particle->distance_to_object + particle->position.z;
