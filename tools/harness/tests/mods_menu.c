@@ -107,7 +107,55 @@ static unsigned char *png_decode_rgba(unsigned char const *bytes, unsigned long 
 	return (unsigned char *)"pixels";
 }
 
+/* The CE list includes a stock level and a sidecar, neither a community map. */
+#include "community_maps.h"
+#define CUSTOM_EDITION_FOLDER_SIZE 64
+#define SHORT_MIN (-32768)
+#define SHORT_MAX 32767
+#define MAP_LIGHT 0
+#define MAP_BLUE 0
+#define MENU_PANEL_RIGHT 2
+static const struct custom_edition_folders
+{
+	int count;
+	struct { char folder[64]; } maps[2];
+} test_folders = { 2, { { "Friday" }, { "Friday" } } };
+static short scans;
+static boolean enabled = TRUE;
+#define custom_edition_map_folders() (&test_folders)
+#define halo_custom_edition_tag_cache() enabled
+#define custom_edition_maps_browse() (scans++)
+#define custom_edition_maps_count(campaign) (enabled ? (campaign ? 2 : 12) : 0)
+#define custom_edition_maps_display_index_of(campaign, index) ((campaign ? 12 : 0) + index)
+#define custom_edition_maps_stock(frame) ((frame) == 10)
+#define custom_edition_maps_sidecar_only(frame) ((frame) == 11)
+#define custom_edition_maps_level_name(frame) (&"abcdefghijklmn"[frame])
+#define custom_edition_maps_name(frame) ((frame) == 1 ? L"Arena" : L"Map")
+#define custom_edition_maps_description(frame) L""
+
+static boolean custom_edition_maps_location(short frame, char *folder, unsigned long *bytes)
+{
+	*bytes = 100 - frame;
+	if (frame == 2)
+		strcpy(folder, "Friday");
+	return frame == 1;
+}
+
+static char const *typed;
+static void mods_search_end(boolean keep);
+#define map_row(map, ...) ((void)(map))
+#define map_card(...) ((void)0)
+#define map_preview(...) ((void)0)
+#define map_dialog(...) ((void)0)
+#define search_dialog(...) ((void)0)
+
 #include "under_test.inc"
+
+static void mods_search_end(boolean keep)
+{
+	if (keep)
+		menu_community_query(typed);
+}
 
 static short hit(short x, short y)
 {
@@ -165,7 +213,7 @@ int main(int argc, char **argv)
 		CHECK(!menu_mods_community() && mods_screen.first == 1 && mods_screen.chosen == MOD_ROWS, "lost mod selection");
 		CHECK(mod_at_place(MOD_ROWS) == mod && !port_mods_on(mod) && reverted == 1 && !saved && !applied, "changed draft");
 		menu_mods_button(_gamepad_analog_button_white);
-		CHECK(mods_menu.category == 1, "lost category");
+		CHECK(menu_community_category() == 1, "lost category");
 		menu_mods_button(_gamepad_analog_button_b);
 		CHECK(mods_save() && saved == 1 && applied == 1, "save");
 		mods_screen_reset();
@@ -178,11 +226,11 @@ int main(int argc, char **argv)
 		menu_mods_button(hit(550, 50));
 		CHECK(hit(385, 50) != NONE && hit(550, 50) == NONE, "inactive tab");
 		menu_mods_button(hit(320, 90));
-		CHECK(mods_menu.category == 2, "campaign");
+		CHECK(menu_community_category() == 2, "campaign");
 		xbox = TRUE;
-		CHECK(hit(210, 90) == NONE && hit(210, 430) == NONE, "category covers the action row");
+		CHECK(hit(210, 90) == NONE && hit(210, 430) == _gamepad_analog_button_y, "category covers the action row");
 		menu_mods_button(hit(210, 465));
-		CHECK(mods_menu.category == 1, "multiplayer");
+		CHECK(menu_community_category() == 1, "multiplayer");
 		menu_mods_button(hit(550, 430));
 		CHECK(!menu_mods_community(), "back");
 	}
@@ -191,13 +239,13 @@ int main(int argc, char **argv)
 		CHECK(mods_toggle(&row) && mods_move(&row, 1), "draft");
 		menu_mods_button(_gamepad_analog_button_black);
 		menu_mods_button(_gamepad_analog_button_left_trigger);
-		CHECK(mods_menu.category == 2, "previous category did not wrap");
+		CHECK(menu_community_category() == 2, "previous category did not wrap");
 		CHECK(menu_mods_button(_gamepad_binary_button_back) && !menu_mods_community(), "back left the menu");
 		CHECK(!port_mods_on(mod) && mod_at_place(MOD_ROWS) == mod, "back discarded the draft");
 		CHECK(!menu_mods_button(_gamepad_analog_button_b), "blocked cancel");
 		menu_mods_button(_gamepad_analog_button_white);
 		mods_screen_reset();
-		CHECK(!menu_mods_community() && !mods_menu.category && reverted == 2 && !saved, "close");
+		CHECK(!menu_mods_community() && !menu_community_category() && reverted == 2 && !saved, "close");
 		CHECK(port_mods_on(mod) && mod_at_place(MOD_ROWS - 1) == mod, "cancel kept changes");
 	}
 	else CASE("empty")
@@ -215,9 +263,11 @@ int main(int argc, char **argv)
 		widget_globals.initialized = TRUE;
 		CHECK(!ui_widget_map_selection_active(), "intercepted another map's keys");
 		screen.definition_tag_index = 1;
-		CHECK(ui_widget_map_selection_active(), "Mods keys");
+		CHECK(ui_widget_map_selection_active() && !ui_widget_community_maps_active(), "Mods keys");
+		menu_mods_button(_gamepad_analog_button_black);
+		CHECK(ui_widget_community_maps_active(), "browser keys");
 		screen.name = "mp_map_select_screen";
-		CHECK(ui_widget_map_selection_active(), "map selection keys");
+		CHECK(ui_widget_map_selection_active() && !ui_widget_community_maps_active(), "map selection keys");
 		screen.name = "main_menu";
 		CHECK(!ui_widget_map_selection_active(), "intercepted main menu keys");
 	}
@@ -254,6 +304,106 @@ int main(int argc, char **argv)
 		CHECK(mods_direction(&screen, _gamepad_analog_button_right_trigger) && mods_screen.chosen == 4, "move right");
 		CHECK(mods_scroll(&screen, -8, FALSE, TRUE) && !mods_screen.chosen, "clamp wheel");
 		CHECK(mods_direction(&screen, _gamepad_binary_button_dpad_left) && mods_screen.chosen == 31, "wrap");
+	}
+	else CASE("browser")
+	{
+		struct community_catalogue *maps = &browser.catalogue;
+
+		menu_mods_button(_gamepad_analog_button_black);
+		CHECK(maps->count == 12 && maps->source_count == 2 && maps->entries[10].picture == 12 &&
+			maps->entries[10].campaign && maps->entries[10].bytes == 88, "CE list");
+		CHECK(!strcmp(maps->entries[1].folder, "Halo Custom Edition") &&
+			!strcmp(maps->entries[2].folder, "Friday") && !*maps->entries[0].folder, "winning copy");
+		CHECK(hit(180, 425) == _gamepad_analog_button_x && !row_targets, "installed targets");
+		CHECK(!menu_community_click(20, 137) && menu_community_click(20, 150) && maps->chosen == 1, "second row");
+		CHECK(menu_community_click(20, 150) && browser.dialog == MANAGE, "open selection");
+		CHECK(!menu_community_click(20, 120) && hit(305, 50) == NONE, "behind manage");
+		menu_mods_button(_gamepad_analog_button_b);
+		menu_mods_button(_gamepad_analog_button_b);
+		menu_mods_button(_gamepad_analog_button_black);
+		CHECK(scans == 1 && maps->chosen == 1 && !saved && !applied, "lost selection or wrote changes");
+		mods_screen_reset();
+		CHECK(!maps->entries && !maps->results, "close");
+	}
+	else CASE("dialogs")
+	{
+		menu_mods_button(_gamepad_analog_button_black);
+		menu_mods_button(hit(180, 425));
+		CHECK(browser.dialog == FILTERS && hit(305, 50) == NONE && !row_targets, "filters");
+		CHECK(menu_community_click(235, 230) && browser.draft.show == COMMUNITY_AVAILABLE, "availability");
+		menu_mods_button(_gamepad_analog_button_white);
+		menu_mods_button(_gamepad_analog_button_b);
+		CHECK(menu_mods_community() && browser.catalogue.matches == 12 && !browser.filter.show, "cancel");
+		menu_mods_button(hit(180, 425));
+		hit(0, 0);
+		CHECK(menu_community_click(235, 230) && menu_community_click(320, 324), "apply");
+		CHECK(!browser.catalogue.matches && !menu_community_click(235, 230), "stale target");
+		CHECK(hit(430, 425) == _gamepad_analog_button_a && menu_community_click(320, 268), "reset");
+		CHECK(browser.catalogue.matches == 12 && !browser.filter.show, "clear filters");
+		menu_mods_button(_gamepad_analog_button_x);
+		menu_mods_button(_gamepad_binary_button_dpad_up);
+		menu_mods_button(_gamepad_binary_button_dpad_left);
+		menu_mods_button(_gamepad_binary_button_dpad_down);
+		menu_mods_button(_gamepad_analog_button_a);
+		CHECK(browser.filter.sort == COMMUNITY_SMALLEST && browser.catalogue.chosen == 11, "local size sort");
+	}
+	else CASE("search")
+	{
+		menu_mods_button(_gamepad_analog_button_black);
+		typed = "  aRENa  ";
+		menu_mods_button(hit(70, 425));
+		CHECK(browser.dialog == SEARCH, "open search");
+		menu_mods_button(_gamepad_analog_button_b);
+		CHECK(!*browser.filter.query, "cancel");
+		menu_mods_button(_gamepad_analog_button_y);
+		menu_mods_button(_gamepad_analog_button_a);
+		CHECK(browser.catalogue.matches == 1 && community_selected(&browser.catalogue)->source == 2, "search");
+		menu_mods_button(_gamepad_analog_button_b);
+		menu_mods_button(_gamepad_analog_button_white);
+		CHECK(!strcmp(browser.filter.query, "aRENa"), "lost search");
+		menu_mods_button(_gamepad_analog_button_y);
+		CHECK(browser.catalogue.matches == 12 && browser.catalogue.chosen == 1, "clear");
+	}
+	else CASE("navigation")
+	{
+		menu_mods_button(_gamepad_analog_button_black);
+		hit(0, 0);
+		CHECK(menu_community_click(620, 460) && browser.catalogue.chosen == 10, "page");
+		layout = 5;
+		menu_community_scroll(60);
+		hit(0, 0);
+		CHECK(menu_community_click(70, 370) && browser.catalogue.chosen == 4, "fifth row");
+		xbox = TRUE;
+		menu_mods_stick(SHORT_MAX, 0);
+		CHECK(browser.catalogue.chosen == 5 && hit(130, 426) == _gamepad_analog_button_x &&
+			hit(240, 426) == _gamepad_analog_button_y && hit(394, 426) == _gamepad_analog_button_a &&
+			hit(490, 426) == _gamepad_analog_button_b, "Xbox actions");
+		CHECK(menu_community_click(580, 225) && browser.catalogue.chosen == 6, "card arrow");
+		hit(0, 0);
+		CHECK(menu_community_click(310, 257) && browser.catalogue.chosen == 7, "middle card");
+		menu_mods_button(hit(510, 465));
+		CHECK(browser.dialog == DETAILS && menu_community_scroll(-1) && browser.catalogue.chosen == 7, "details");
+		menu_mods_button(hit(530, 425));
+		CHECK(!menu_community_dialog(), "return");
+	}
+	else CASE("offline")
+	{
+		enabled = FALSE;
+		menu_mods_button(_gamepad_analog_button_black);
+		menu_mods_button(_gamepad_analog_button_a);
+		CHECK(!browser.catalogue.matches && !menu_community_dialog() && hit(435, 425) == NONE, "empty");
+		mods_screen_reset();
+		enabled = TRUE;
+		menu_mods_button(_gamepad_analog_button_black);
+		browser.catalogue.entries[0].installed = FALSE;
+		menu_mods_button(_gamepad_analog_button_a);
+		CHECK(browser.dialog == DOWNLOAD && !strcmp(browser.destination, "Community"), "destination");
+		menu_mods_button(_gamepad_binary_button_dpad_right);
+		CHECK(!strcmp(browser.destination, "Friday"), "known folder");
+		menu_mods_button(_gamepad_binary_button_dpad_right);
+		CHECK(!*browser.destination, "root");
+		menu_mods_button(_gamepad_analog_button_a);
+		CHECK(!browser.catalogue.entries[0].installed && !menu_community_dialog() && !saved && !applied, "offline");
 	}
 	else CASE("pending")
 	{

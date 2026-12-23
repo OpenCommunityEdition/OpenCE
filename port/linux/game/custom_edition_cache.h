@@ -141,13 +141,12 @@ boolean custom_edition_cache_present(
 	char *message,
 	long message_size);
 
-/* Whether the file `file_name` (custom_maps\<file_name>.map) is a Custom
-Edition cache of a campaign map (a solo scenario, played alone or as
-network co-op), or of a multiplayer map (custom_edition_maps.c). */
-boolean custom_edition_cache_campaign(
-	char const *file_name);
-boolean custom_edition_cache_multiplayer(
-	char const *file_name);
+/* The menu lists only solo and multiplayer caches. Read the file size
+from the same identification used to decide which list the map goes in. */
+boolean custom_edition_cache_map_info(
+	char const *file_name,
+	boolean *campaign,
+	unsigned long *file_size);
 
 /* Loads the Custom Edition map `map_name` names into its tag cache and
 converts its tags for this build, copying its cache header to `header`

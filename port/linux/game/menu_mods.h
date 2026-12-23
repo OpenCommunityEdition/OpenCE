@@ -29,7 +29,17 @@ boolean menu_mods_header(point2d offset);
 short menu_mods_rows(void);
 short menu_mods_page(short x, short y, short count);
 boolean menu_mods_button(short button);
+void menu_mods_stick(short x, short y);
 void menu_mods_draw(struct widget_instance *list, point2d offset, short port, struct mods_view const *view);
 void mods_wide_text(char const *text, wchar_t *wide, short length);
+rectangle2d mods_box(short x0, short y0, short x1, short y1, point2d offset);
+void mods_lines(rectangle2d box, wchar_t const *text, short lines, pixel32 color, boolean center);
+void mods_panel_button(rectangle2d box, wchar_t const *label, boolean focus, boolean enabled);
+rectangle2d mods_preview_bounds(rectangle2d panel, short *style);
+void mods_preview_text(rectangle2d panel, short style, wchar_t const *title, wchar_t const *author,
+	wchar_t const *description, boolean warning);
+void mods_panel_facts(rectangle2d panel, wchar_t const *const names[4], wchar_t const *const values[4]);
+char const *mods_search_field(struct widget_instance *list, char const *query, short length);
+void mods_search_end(boolean keep);
 
 #endif

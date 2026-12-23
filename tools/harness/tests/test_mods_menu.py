@@ -15,6 +15,7 @@ def mods_menu(fault=None):
     math = read("source/math/integer_math.c")
     header = read("port/linux/game/menu_mods.h")
     tabs = read("port/linux/game/menu_mods.c")
+    browser = read("port/linux/game/menu_community_maps.c")
     drawing = read("port/linux/game/menu_map_selection.c")
     end = menu.index("} mods_screen;") + len("} mods_screen;")
     code = "\n".join([
@@ -33,21 +34,29 @@ def mods_menu(fault=None):
         function(drawing, "menu_map_selection_bounds"),
         tabs[tabs.index("static wchar_t const *const categories"):tabs.index("void menu_mods_reset")],
         function(menu, "mods_wide_text"), function(menu, "selection_first_visible"),
+        function(tabs, "mods_box"), function(tabs, "mods_panel_button"),
+        browser[browser.index("enum { BROWSE"):browser.index("/* ---------- list")],
+        *(function(browser, f) for f in ("row_bounds", "map_list", "action_button", "footer", "no_maps",
+                                         "option_row", "filters_dialog", "menu_community_draw")),
         *(function(tabs, f) for f in ("menu_mods_reset", "menu_mods_community", "menu_mods_details",
-                                      "menu_mods_rows", "menu_mods_button", "mods_tabs", "mods_back", "mods_box",
+                                      "menu_mods_rows", "menu_mods_button", "menu_mods_stick", "mods_tabs", "mods_back",
                                       "mods_row_bounds", "mods_arrow", "menu_mods_page", "mods_list", "mods_buttons",
                                       "mods_xbox_buttons", "mods_footer", "menu_mods_draw")),
         *(function(menu, f) for f in ("pc_menu_mods_active", "pc_menu_map_selection_active", "mod_row",
                                      "mod_row_place", "mod_at_place", "mods_screen_reset", "mods_toggle",
                                      "mods_move", "mods_save", "mods_scroll", "mods_direction")),
         function(read("source/interface/ui_widget.c"), "ui_widget_map_selection_active"),
+        function(read("source/interface/ui_widget.c"), "ui_widget_community_maps_active"),
     ])
     if fault:
         code = mutated(code, *fault)
-    return build("mods_menu", (("under_test.inc", code),))
+    return build("mods_menu", (("under_test.inc", code),
+                               ("community_maps.h", read("port/linux/game/community_maps.h")),
+                               ("community_maps.c", read("port/linux/game/community_maps.c"))), ("community_maps.c",))
 
 
-@pytest.mark.parametrize("case", ["switch", "targets", "back", "empty", "keyboard", "layouts", "cards", "pending", "art"])
+@pytest.mark.parametrize("case", ["switch", "targets", "back", "empty", "keyboard", "layouts", "cards", "pending", "art",
+                                  "browser", "dialogs", "search", "navigation", "offline"])
 def test_mods_menu(case):
     status, output = run(mods_menu(), case)
     assert status == 0, output

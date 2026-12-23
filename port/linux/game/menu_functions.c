@@ -120,6 +120,7 @@ their handlers open opens.
 #include "menu_map_vote.h"
 #include "menu_map_selection.h"
 #include "menu_mods.h"
+#include "menu_community_maps.h"
 #include "text/draw_string.h"
 /* (internet play's server browser: the platform layer's) */
 #include "../src/p2p.h"
@@ -3665,6 +3666,52 @@ static void text_field_insert(char const *text)
 	text_field.text[length] = 0;
 }
 
+static void text_field_read(void)
+{
+	struct key_stroke key;
+
+	text_field_shown_time = system_milliseconds();
+	while (input_get_key(&key))
+	{
+		size_t length = strlen(text_field.text);
+
+		if (key.key_code == _key_backspace)
+		{
+			if (length)
+				text_field.text[length - 1] = 0;
+		}
+		else if (TEST_FLAG(key.modifier_flags, KEY_MODIFIER_CONTROL_BIT) && key.key_code == _key_v)
+		{
+			char clipboard[TEXT_FIELD_LENGTH];
+
+			if (platform_clipboard_get(clipboard, sizeof(clipboard)))
+				text_field_insert(clipboard);
+		}
+		else if ((unsigned char)key.ascii_code >= ' ' && (unsigned char)key.ascii_code <= '~')
+		{
+			char character[2] = { key.ascii_code, 0 };
+
+			text_field_insert(character);
+		}
+	}
+}
+
+/* Community Maps draws its own field. The menu still owns typing, paste
+and the platform keyboard for its lifetime. */
+char const *mods_search_field(struct widget_instance *list, char const *query, short length)
+{
+	if (!text_field_editing(list))
+		text_field_begin(list, query, length, menu_community_query);
+	text_field_read();
+	return text_field.text;
+}
+
+void mods_search_end(boolean keep)
+{
+	if (text_field.done == menu_community_query)
+		text_field_end(keep);
+}
+
 /* the keys typed since the last frame, and the field shown (a caret
 blinking while it is edited) */
 
@@ -3675,32 +3722,7 @@ static void text_field_show(struct widget_instance *value, char const *text, boo
 
 	if (editing)
 	{
-		struct key_stroke key;
-
-		text_field_shown_time = system_milliseconds();
-		while (input_get_key(&key))
-		{
-			size_t length = strlen(text_field.text);
-
-			if (key.key_code == _key_backspace)
-			{
-				if (length)
-					text_field.text[length - 1] = 0;
-			}
-			else if (TEST_FLAG(key.modifier_flags, KEY_MODIFIER_CONTROL_BIT) && key.key_code == _key_v)
-			{
-				char clipboard[TEXT_FIELD_LENGTH];
-
-				if (platform_clipboard_get(clipboard, sizeof(clipboard)))
-					text_field_insert(clipboard);
-			}
-			else if ((unsigned char)key.ascii_code >= ' ' && (unsigned char)key.ascii_code <= '~')
-			{
-				char character[2] = { key.ascii_code, 0 };
-
-				text_field_insert(character);
-			}
-		}
+		text_field_read();
 		text = text_field.text;
 	}
 	for (index = 0; text[index] && index < TEXT_FIELD_LENGTH; index++)
@@ -4296,8 +4318,11 @@ boolean pc_menu_map_selection_click(struct widget_instance *screen, short x, sho
 
 	if (pc_menu_mods_active(screen))
 	{
-		short page = menu_mods_page(x, y, (short)port_mods_count());
+		short page;
 
+		if (menu_mods_community())
+			return menu_community_click(x, y);
+		page = menu_mods_page(x, y, (short)port_mods_count());
 		return page && mods_scroll(screen, page, TRUE, FALSE);
 	}
 
@@ -4389,7 +4414,7 @@ static boolean map_selection_move(struct widget_instance *screen, short delta, b
 boolean pc_menu_map_selection_scroll(struct widget_instance *screen, short steps)
 {
 	if (pc_menu_mods_active(screen))
-		return mods_scroll(screen, -(long)steps, FALSE, TRUE);
+		return menu_mods_community() ? menu_community_scroll(steps) : mods_scroll(screen, -(long)steps, FALSE, TRUE);
 	if (screen && screen->name && !strcmp(screen->name, "player_profile_manager"))
 		screen = screen->focused_child;
 	if (player_selection_screen(screen))

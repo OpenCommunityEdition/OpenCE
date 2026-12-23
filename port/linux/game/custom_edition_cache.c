@@ -1246,22 +1246,19 @@ boolean custom_edition_cache_playable(
 	return custom_edition_level_name(level_name) && custom_edition_cache_identify(level_name, &identity);
 }
 
-boolean custom_edition_cache_campaign(
-	char const *map_name)
+boolean custom_edition_cache_map_info(
+	char const *map_name,
+	boolean *campaign,
+	unsigned long *file_size)
 {
 	struct cache_file_identity identity;
 
-	return custom_edition_cache_identify(map_name, &identity) &&
-		identity.scenario_type == _scenario_type_solo;
-}
-
-boolean custom_edition_cache_multiplayer(
-	char const *map_name)
-{
-	struct cache_file_identity identity;
-
-	return custom_edition_cache_identify(map_name, &identity) &&
-		identity.scenario_type == _scenario_type_multiplayer;
+	if (!custom_edition_cache_identify(map_name, &identity) ||
+		(identity.scenario_type != _scenario_type_solo && identity.scenario_type != _scenario_type_multiplayer))
+		return FALSE;
+	*campaign = identity.scenario_type == _scenario_type_solo;
+	*file_size = identity.file_size;
+	return TRUE;
 }
 
 struct cache_file_tag_header *custom_edition_cache_tags_load(

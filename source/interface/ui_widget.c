@@ -7380,6 +7380,13 @@ boolean ui_widget_map_selection_active(void)
 	return pc_menu_map_selection_active(screen) || pc_menu_mods_active(screen);
 }
 
+/* port: the browser shortcuts belong only to the visible Community Maps tab */
+boolean ui_widget_community_maps_active(void)
+{
+	return widget_globals.initialized && !widget_globals.initialization_thread &&
+		menu_mods_community() && pc_menu_mods_active(ui_mouse_menu());
+}
+
 /* port: the map vote has only one button to the right of the chat */
 short ui_widget_lobby_chat_right(void)
 {
@@ -8683,6 +8690,8 @@ static void widget_instance_process_one_event_recursive(
 
 		if (event->type == _event_type_button && event->data.button.value == 1)
 			handled = menu_mods_button(event->data.button.index);
+		else if (event->type == _event_type_left_stick && menu_mods_community())
+			menu_mods_stick(event->data.stick.x, event->data.stick.y);
 		if (handled)
 		{
 			*return_widget_deleted = FALSE;

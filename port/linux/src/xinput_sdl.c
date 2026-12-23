@@ -74,6 +74,7 @@ extern unsigned char network_vote_pad_open(void);
 (co-op, or split screen in a network game) */
 extern unsigned char pc_menu_split_players(void);
 extern unsigned char ui_widget_map_selection_active(void);
+extern unsigned char ui_widget_community_maps_active(void);
 /* port/linux/game/network_test.c: the game's time in seconds while one runs,
 else -1 */
 extern double network_test_game_seconds(void);
@@ -605,7 +606,14 @@ static void keyboard_gamepad(const struct platform_input_state *input, XINPUT_GA
 		return;
 	}
 
-	if (k[SDL_SCANCODE_D]) x++;
+	/* (the search field itself takes typed characters above) */
+	if ((k[SDL_SCANCODE_F] || k[SDL_SCANCODE_SLASH] || k[SDL_SCANCODE_D]) && ui_widget_community_maps_active())
+	{
+		pad->bAnalogButtons[XINPUT_GAMEPAD_X] |= analog(k[SDL_SCANCODE_F]);
+		pad->bAnalogButtons[XINPUT_GAMEPAD_Y] |= analog(k[SDL_SCANCODE_SLASH]);
+		if (k[SDL_SCANCODE_D]) pad->wButtons |= XINPUT_GAMEPAD_START;
+	}
+	else if (k[SDL_SCANCODE_D]) x++;
 	if (k[SDL_SCANCODE_A]) x--;
 	if (k[SDL_SCANCODE_W]) y++;
 	if (k[SDL_SCANCODE_S]) y--;

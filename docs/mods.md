@@ -109,11 +109,40 @@ through the list or cards, and the page arrows jump between groups.
 list. **OK** or Xbox **Save** (X or Delete) applies changes immediately,
 even on a loaded map. **Cancel** (B or Esc) discards them.
 
-**Community Maps** has three categories. Choose **All Maps**,
-**Multiplayer** or **Campaign** with the mouse, touch, Z and C or the
-triggers. The tab remembers the category until you leave Mods. **Back**
-(Esc or B) returns to **Installed Mods**. The catalogue is empty in this
-build. Opening the tab makes no network request.
+## Community Maps
+
+Open **Mods > Community Maps** to browse the Custom Edition maps on
+your machine. Enable Custom Edition first. The list uses the same maps,
+descriptions, pictures and folder priority as map selection. It leaves
+out stock maps and Forge entries that have only a sidecar file. Close
+Mods and open it again to pick up changes on disk.
+
+**Default** shows ten names and uses your thumbnail style for the
+preview. **Modern** shows five rows with pictures. Use Up and Down to
+choose a map and Left and Right to turn pages. On **Xbox**, use Left and
+Right to move between the three cards. On any layout, scroll to move
+through the list or click or tap an arrow to change pages.
+
+- Choose **All Maps**, **Multiplayer** or **Campaign** with the triggers,
+  Z and C, or a click or tap.
+- **Search** (Y, Tab or /) finds part of a map name or author, ignoring
+  case. Local maps supply a name only. Type or paste up to 38 printable
+  ASCII characters and press Enter. **Clear** removes the search.
+- **Filters** (X, Delete or F) changes the source, installation status
+  and order. Use Up and Down to choose a row and Left and Right to change
+  it. **Featured** keeps the original list order. You can also sort by
+  name or put the smallest maps first. **OK** applies the changes.
+  **Cancel** keeps the previous choices.
+- **Details** (Start or D) shows the preview and map information.
+  **Manage** (A or Enter) shows where the map is installed. You can also
+  click or tap the selected map again.
+- **Back** (B or Esc) closes a dialog or returns to **Installed Mods**.
+  Switching tabs keeps the selected map, search, filters and pending mod
+  changes until you leave Mods.
+
+The browser works offline. **Available** returns no maps because this
+catalogue contains only installed files. The browser does not contact a
+repository, download maps or change installed files.
 
 ## The load order
 

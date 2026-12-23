@@ -2010,6 +2010,12 @@ or **Cancel** to discard them. The menu uses the same style as map selection.
 For a preview, put [`preview.png`](../../docs/mods.md#a-mods-folder) beside
 `mod.toml`.
 
+[**Mods > Community Maps**](../../docs/mods.md#community-maps) lists installed
+Custom Edition maps when Custom Edition is enabled. Search by name, filter
+by source or category and sort by name or file size. **Manage** shows the
+folder of the copy in map selection. The browser works offline and leaves
+the files alone. **Back** returns to your pending mod changes.
+
 Mods that say they cannot be played together (`incompatible`) are asked
 about at startup. The console's `mods_list` lists them, `mods_reload` reads
 their files again and `mods_enable false` plays the maps' own tags. The game

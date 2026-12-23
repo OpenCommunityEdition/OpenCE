@@ -67,6 +67,9 @@ which shows maps added since). */
 void custom_edition_maps_look_again(
 	void);
 
+/* Community Maps refreshes the list without queuing old downloads for renaming. */
+void custom_edition_maps_browse(void);
+
 /* the display index of an entry in the latest level list */
 short custom_edition_maps_level_display_index(
 	short level_index);
@@ -105,6 +108,10 @@ short custom_edition_maps_display_index_of(
 
 /* the level name to load for a display index, or NULL */
 boolean custom_edition_maps_sidecar_only(short display_index);
+/* The folder of the copy in the CE menu, empty for loose maps.
+TRUE for maps supplied by the separate Halo Custom Edition install. */
+boolean custom_edition_maps_location(short display_index, char folder[CUSTOM_EDITION_FOLDER_SIZE],
+	unsigned long *file_size);
 char const *custom_edition_maps_level_name(
 	short display_index);
 
