@@ -195,6 +195,9 @@ static const struct config_setting config_settings[] =
 		"keyboard selects binding-aware gameplay keycaps independently of high_res_hud." },
 	{ "display.menu_button_glyphs", _config_boolean, "true", "HALO_MENU_BUTTON_GLYPHS", _environment_value, _platform_all,
 		"Use controller artwork or keyboard keycaps in PC menus." },
+	{ "display.menu_glyph_style", _config_string, "\"xbox_default\"", "HALO_MENU_GLYPH_STYLE", _environment_value, _platform_all,
+		"Xbox menu A/B/X/Y buttons: xbox_default (Dark Gems), xbox_duke, xbox_slim, xbox_360 or xbox_one.\n"
+		"Requires menu_button_glyphs and a detected or manually selected Xbox style. Slim and 360 share artwork." },
 	{ "display.map_selection_layout", _config_string, MAP_SELECTION_LAYOUT, "HALO_MAP_SELECTION_LAYOUT", _environment_value, _platform_all,
 		"Levels, maps, gametypes, profiles and multiplayer colours. original lists names, filmstrip shows five rows with pictures, xbox shows three cards." },
 	{ "display.map_thumbnail_style", _config_string, "\"default\"", "HALO_MAP_THUMBNAIL_STYLE", _environment_value, _platform_all,
@@ -2404,6 +2407,7 @@ static const struct
 #endif
 	{ "display.soft_shadow_filter", { "pcss", "fast", NULL }, NULL },
 	{ "display.anti_aliasing", { "off", "fxaa", "smaa", "ssaa2x", "msaa2x", "msaa4x", "msaa8x", NULL }, NULL },
+	{ "display.menu_glyph_style", { "xbox_default", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one", NULL }, NULL },
 	{ "display.hud_button_style", { "classic", "gems", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one", "xbox_modern",
 		"ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", "switch_classic", "switch_gems", "switch_modern", "keyboard", NULL }, NULL },
 	{ "display.hud_button_style_xbox", { "classic", "gems", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one", "xbox_modern", NULL }, NULL },

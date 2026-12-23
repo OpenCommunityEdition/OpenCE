@@ -18,7 +18,7 @@ static void controller_button_rows_show(struct widget_instance *list)
     int style = -1, preset, pair, button;
     boolean changed = FALSE;
     boolean detect = FALSE;
-    boolean dualsense;
+    boolean dualsense, menu_style;
     wchar_t caption[64];
     if (!automatic) return;
     port = controller_of(list);
@@ -73,6 +73,14 @@ static void controller_button_rows_show(struct widget_instance *list)
     }
     row = named(list, "op_keyboard_glyphs", 0);
     if (row) row->visible = detect && keyboard_prompt_active(port);
+    spinner = named(list, "menu_button_glyphs_spinner", 0);
+    setting = spinner ? pc_menu_setting_get(spinner->definition_tag_index) : NULL;
+    index = spinner ? spinner->parameters.list.selected_index : -1;
+    menu_style = (detect ? device.family : controller_button_style_family(style)) == CONTROLLER_XBOX &&
+        setting && index >= 0 &&
+        index < setting->value_count && !strcmp(setting->values[index], "true");
+    row = named(list, "op_menu_glyph_style", 0);
+    if (row) row->visible = menu_style;
     row = named(list, "op_controller_navigation", 0);
     if (row) row->visible = !detect || keyboard_prompt_pad_connected(port);
     dualsense = dualsense_connected();
@@ -90,7 +98,8 @@ static void controller_button_rows_show(struct widget_instance *list)
         if (child->visible && child->name && !strncmp(child->name, "op_", 3))
         {
             child->vertical_offset = top;
-            top += 30;
+            /* (leave space for help when another player has a DualSense) */
+            top += dualsense && menu_style ? 28 : 30;
         }
         if (child == list->focused_child) list->parameters.list.selected_index = selected;
     }

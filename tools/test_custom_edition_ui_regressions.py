@@ -39,17 +39,19 @@ typedef int boolean;
 def test_gamepad_appearance_rows_follow_detection_and_connection(tmp_path):
     source = read("port/linux/game/custom_edition_menu_gamepad.inl")
     constants = "\n".join(line for line in source.splitlines() if line.startswith("#define GP_"))
+    buttons = read("port/linux/src/controller_buttons.c")
     options = source[source.index("struct gp_option\n"):source.index("static wchar_t const *const gp_player_names")]
     code = COMMON + read("port/linux/include/controller_buttons.h") + constants + r"""
 static wchar_t const *const settings_off_on_names[] = { L"OFF", L"ON" };
 static char const *const settings_off_on_values[] = { "false", "true" };
-""" + options + function(read("port/linux/src/controller_buttons.c"), "controller_button_style_index") + r"""
+""" + options + function(buttons, "controller_button_style_index") + function(buttons, "controller_button_style_family") + r"""
 #define CONTROLLER_REMAP_ACTIONS 1
-static int pad_action_groups[1], connected, style;
+static int pad_action_groups[1], connected, style, family;
+void controller_device_get(short port, struct controller_device *device) { assert(!port); device->family=family; }
 static struct { short page, group, owner, count[2], rows[2][GP_MAXIMUM_ROWS]; } gp;
 static int keyboard_prompt_active(short port) { return !port && !connected; }
 static int keyboard_prompt_pad_connected(short port) { return !port && connected; }
-static short gp_style_option(void) { return GP_STYLE_FIRST; }
+""" + function(source, "gp_style_option") + r"""
 static int dualsense_connected(void) { return connected; }
 static int text_is_number(const char *text, double *n) { return 0; }
 static int setting_text(const char *key, char *text, int size, int defaults) {
@@ -87,12 +89,30 @@ int main(void) {
             assert(gp_options[row].value == choice && gp_options[row+1].value == choice);
         }
     }
+    assert(!strcmp(gp_options[GP_MENU_GLYPH_STYLE].key, "display.menu_glyph_style"));
+    assert(gp_options[GP_MENU_GLYPH_STYLE].count == 5);
+    for (automatic = 0; automatic <= 1; automatic++) {
+        gp_options[GP_AUTO_DETECT].value = automatic;
+        gp_options[GP_MENU_GLYPH_STYLE].value = 3;
+        for (family = CONTROLLER_UNKNOWN; family <= CONTROLLER_SWITCH; family++) {
+            connected = family != CONTROLLER_UNKNOWN;
+            for (choice = 0; choice < 2; choice++) {
+                gp_options[GP_MENU_GLYPHS].value = choice;
+                gp_rows_build();
+                i = 1 + (automatic && !connected);
+                assert(gp.rows[0][i] == GP_MENU_GLYPHS);
+                assert((gp.rows[0][i+1] == GP_MENU_GLYPH_STYLE) == (choice && (!automatic || family == CONTROLLER_XBOX)));
+                assert(gp_options[GP_MENU_GLYPH_STYLE].value == 3);
+            }
+        }
+    }
+    family = CONTROLLER_UNKNOWN;
     for (automatic = 0; automatic <= 1; automatic++)
         for (connected = 0; connected <= 1; connected++)
             for (choice = 0; choice < gp_options[GP_STYLE_FIRST].count; choice++) {
                 gp_options[GP_AUTO_DETECT].value = automatic;
                 gp_options[GP_STYLE_FIRST].value = choice;
-                style = gp_button_style();
+                style = gp_button_style(gp_style_option());
                 assert((style == CONTROLLER_XBOX_DUKE) == (choice == 2));
                 assert((style == CONTROLLER_XBOX_SLIM) == (choice == 3));
                 assert((style == CONTROLLER_XBOX_360) == (choice == 4));
@@ -102,6 +122,7 @@ int main(void) {
                 assert(gp.rows[0][i++] == GP_AUTO_DETECT);
                 if (automatic && !connected) assert(gp.rows[0][i++] == GP_KEYBOARD_GLYPHS);
                 assert(gp.rows[0][i++] == GP_MENU_GLYPHS);
+                if (!automatic && choice < 7) assert(gp.rows[0][i++] == GP_MENU_GLYPH_STYLE);
                 if (!automatic || connected) assert(gp.rows[0][i++] == GP_NAVIGATION);
                 assert(gp.rows[0][i++] == GP_STYLE_FIRST);
                 if (style >= 0 && style < 3) assert(gp.rows[0][i++] == GP_BUMPER);

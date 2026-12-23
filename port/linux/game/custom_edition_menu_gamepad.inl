@@ -9,8 +9,8 @@ extern struct widget_instance *ui_widget_port_add_spinner(struct widget_instance
 	short x, short y, wchar_t const *const *values, short value_count);
 static boolean profile_settings_save(struct widget_instance *widget);
 
-#define GP_OPTIONS 28
-#define GP_NAVIGATION 27
+#define GP_OPTIONS 29
+#define GP_NAVIGATION 28
 #define GP_MENU_GLYPHS 8
 #define GP_KEYBOARD_GLYPHS 9
 #define GP_AUTO_DETECT 10
@@ -21,8 +21,9 @@ static boolean profile_settings_save(struct widget_instance *widget);
 #define GP_ADAPTIVE_TRIGGERS 22
 #define GP_TRIGGER_STRENGTH 23
 #define GP_LIGHTBAR 24
-#define GP_LEFT_DEAD_ZONE 25
-#define GP_RIGHT_DEAD_ZONE 26
+#define GP_MENU_GLYPH_STYLE 25
+#define GP_LEFT_DEAD_ZONE 26
+#define GP_RIGHT_DEAD_ZONE 27
 #define GP_CATEGORY 100
 #define GP_PLAYER 200
 #define GP_GROUP 201
@@ -53,6 +54,8 @@ static wchar_t const *const gp_dead_names[12] = { L"DEFAULT", L"0%", L"5%", L"10
 	L"30%", L"35%", L"40%", L"45%", L"50%" };
 static char const *const gp_dead_values[12] = { "-1", "0", "5", "10", "15", "20", "25", "30", "35", "40", "45",
 	"50" };
+static wchar_t const *const gp_menu_style_names[] = { L"XBOX DEFAULT", L"XBOX DUKE", L"XBOX SLIM", L"XBOX 360", L"XBOX ONE" };
+static char const *const gp_menu_style_values[] = { "xbox_default", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one" };
 static wchar_t const *const gp_manual_names[] = { L"XBOX CLASSIC", L"XBOX CLASSIC GEMS", L"XBOX DUKE",
 	L"XBOX SLIM", L"XBOX 360", L"XBOX ONE", L"XBOX FLAT", L"PS CLASSIC", L"PS GEMS", L"PS DARK GEMS",
 	L"PS MODERN", L"SWITCH CLASSIC", L"SWITCH GEMS", L"SWITCH MODERN", L"KEYBOARD" };
@@ -138,6 +141,8 @@ static struct gp_option gp_options[GP_OPTIONS] =
 		L"Choose how much resistance you feel when\r\nDualSense adaptive triggers are on.", 0, 0 },
 	{ "input.lightbar", L"LIGHTBAR", 2, gp_lightbar_names, gp_lightbar_values,
 		L"DualSense Lightbar Style: use your team or armor\r\ncolor and show your number on the player lights.", 0, 0 },
+	{ "display.menu_glyph_style", L"MENU GLYPH STYLE", 5, gp_menu_style_names, gp_menu_style_values,
+		L"Choose Xbox A/B/X/Y prompts in PC menus.\r\nDefault uses Dark Gems. Slim and 360 match.", 0, 0 },
 	{ "input.left_stick_dead_zone", L"LEFT STICK", 12, gp_dead_names, gp_dead_values,
 		L"How far the left stick moves before you move.\r\nDefault: the game's own, 27%.", 0, 0 },
 	{ "input.right_stick_dead_zone", L"RIGHT STICK", 12, gp_dead_names, gp_dead_values,
@@ -223,7 +228,7 @@ short pc_menu_gamepad_arrow_pull(struct widget_instance *spinner)
 	if (index < 0 || index >= gp.built_count[column])
 		return 39;
 	code = gp.built[column][index];
-	if ((code >= GP_BUMPER && code < GP_ADAPTIVE_TRIGGERS) || code == GP_LIGHTBAR)
+	if ((code >= GP_BUMPER && code < GP_ADAPTIVE_TRIGGERS) || code == GP_LIGHTBAR || code == GP_MENU_GLYPH_STYLE)
 		return 17;
 	if (code == GP_GROUP)
 		return 15;
@@ -233,7 +238,7 @@ short pc_menu_gamepad_arrow_pull(struct widget_instance *spinner)
 /* where a row's slider starts: the style rows' and the bumpers' are wider, so they start further right */
 static short gp_slider_x(short code)
 {
-	if ((code >= GP_BUMPER && code < GP_ADAPTIVE_TRIGGERS) || code == GP_LIGHTBAR)
+	if ((code >= GP_BUMPER && code < GP_ADAPTIVE_TRIGGERS) || code == GP_LIGHTBAR || code == GP_MENU_GLYPH_STYLE)
 		return 98;
 	if (code == GP_GROUP)
 		return 97;
@@ -309,9 +314,9 @@ static short gp_style_option(void)
 	return (short)(GP_STYLE_FIRST + family);
 }
 
-static int gp_button_style(void)
+static int gp_button_style(short option)
 {
-	struct gp_option const *style = &gp_options[gp_style_option()];
+	struct gp_option const *style = &gp_options[option];
 	char const *value = style->real[style->value];
 
 	return !strcmp(value, "keyboard") ? NONE : controller_button_style_index(value);
@@ -403,16 +408,20 @@ static void gp_rows_build(void)
 	}
 	else if (gp.page == 2)
 	{
-		int style = gp_button_style();
+		short option = gp_style_option();
+		int style = gp_button_style(option);
 		int preset = controller_xbox_preset(style);
+		int family = gp_options[GP_AUTO_DETECT].value ? option - GP_STYLE_FIRST : controller_button_style_family(style);
 
 		gp_add(0, GP_AUTO_DETECT);
 		if (gp_options[GP_AUTO_DETECT].value && keyboard_prompt_active(gp.owner))
 			gp_add(0, GP_KEYBOARD_GLYPHS);
 		gp_add(0, GP_MENU_GLYPHS);
+		if (gp_options[GP_MENU_GLYPHS].value && family == CONTROLLER_XBOX)
+			gp_add(0, GP_MENU_GLYPH_STYLE);
 		if (!gp_options[GP_AUTO_DETECT].value || keyboard_prompt_pad_connected(gp.owner))
 			gp_add(0, GP_NAVIGATION);
-		gp_add(0, gp_style_option());
+		gp_add(0, option);
 		if (style == CONTROLLER_XBOX_CLASSIC || style == CONTROLLER_XBOX_CLASSIC_GEMS)
 			gp_add(0, GP_BUMPER);
 		if (preset >= 0)
@@ -744,6 +753,16 @@ void pc_menu_gamepad_update(struct widget_instance *options)
 		on_list = TRUE;
 	}
 	gp_rows_build();
+	/* (keep focus on the setting when Menu Glyph Style appears or disappears above it) */
+	if (on_list && gp.page == 2 && focus_column == 0 && focus_index >= 0 && focus_index < gp.built_count[0])
+	{
+		for (index = 0; index < gp.count[0]; index++)
+			if (gp.rows[0][index] == gp.built[0][focus_index])
+			{
+				focus_index = index;
+				break;
+			}
+	}
 	if (!gp_sync_columns(screen))
 		return;
 	if (on_list)

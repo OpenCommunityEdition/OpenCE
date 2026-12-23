@@ -113,25 +113,28 @@ short menu_button_glyph_compact_key_width(short button)
     return (short)(menu_button_key_layout(button, NULL, 0, TRUE) + .999f);
 }
 
-static struct bitmap_data *menu_button_bitmap(short button, short port, boolean styled, boolean shortcut,
+static struct bitmap_data *menu_button_bitmap(short button, short port, boolean styled,
     real_rectangle2d *uv)
 {
     struct bitmap_data *bitmap;
     real x, y, art_width, art_height;
     short style;
 
-    /* (the shared Dark Gems menu faces do not determine the Start and Back artwork) */
+    /* (only the four face buttons use the menu artwork preference) */
+    style = CONTROLLER_XBOX_MENU_GEMS;
+    if (styled)
+        style = button < 4 ? (short)controller_menu_button_style(port) : (short)controller_button_style_for_port(port);
     if (button == CONTROLLER_START_SLOT || button == CONTROLLER_BACK_SLOT)
-        return controller_glyph_bitmap((short)controller_button_style_for_port(port), button, uv);
-    style = styled ? (short)controller_menu_button_style(port) : 2;
-    if (style < 3 && (button >= 6 || (button >= 4 &&
-        ((!styled && shortcut) || controller_button_style_for_port(port) == 3))))
-        style = 3;
-    bitmap = style >= 3 || button >= 4 ? controller_glyph_bitmap(style, button, uv) : NULL;
-    /* (Original Xbox black and white use the legacy HUD bitmaps) */
-    if (!bitmap && (button == 4 || button == 5) && controller_xbox_preset(style) >= 0)
-        style = CONTROLLER_XBOX_CLASSIC;
-    if (!bitmap && style < 3)
+        return controller_glyph_bitmap(style, button, uv);
+    if (button >= 6 && style < CONTROLLER_XBOX_FLAT)
+        style = CONTROLLER_XBOX_FLAT;
+    /* (with glyphs off, skip the player's Black/White override too) */
+    bitmap = NULL;
+    if (style >= CONTROLLER_XBOX_FLAT || (styled && button >= 4))
+        bitmap = controller_glyph_bitmap(style, button, uv);
+    if (!bitmap && (button == 4 || button == 5) && (style < CONTROLLER_XBOX_FLAT || controller_xbox_preset(style) >= 0))
+        style = CONTROLLER_XBOX_MENU_GEMS;
+    if (!bitmap && style < CONTROLLER_XBOX_FLAT)
     {
         bitmap = hud_hires_button_bitmap(style, button);
         x = y = 0.0f; art_width = 21.0f; art_height = 26.0f;
@@ -174,7 +177,7 @@ static boolean menu_button_draw(short button, short port, rectangle2d const *bou
         if (key_box.x0 < 0) return FALSE;
         return menu_button_key_layout(button, &key_box, color, compact) > 0.0f;
     }
-    bitmap = menu_button_bitmap(button, port, styled, shortcut, &uv);
+    bitmap = menu_button_bitmap(button, port, styled, &uv);
     if (!bitmap) return FALSE;
     art_width = uv.x1 - uv.x0; art_height = uv.y1 - uv.y0;
     fit = MIN(width / art_width, height / art_height);
@@ -215,7 +218,7 @@ boolean menu_button_glyph_legend(short button, short port, rectangle2d const *bo
 void menu_button_glyph_tab(boolean trigger, boolean right, short port, rectangle2d const *bounds)
 {
     short slot = trigger ? (right ? 7 : 6) : (right ? 4 : 5);
-    menu_button_draw(slot, port, bounds, NULL, 0xFFFFFFFFUL, TRUE, FALSE);
+    menu_button_draw(slot, port, bounds, NULL, 0xFFFFFFFFUL, config_boolean("display.menu_button_glyphs"), FALSE);
 }
 
 boolean menu_controller_shortcut(short button, short port, rectangle2d const *bounds, pixel32 color)
@@ -241,17 +244,21 @@ boolean menu_button_glyph_inline(short icon, short port, rectangle2d *cursor)
     rectangle2d box = *cursor;
     real_argb_color color;
     short middle, slot = hud_button_start_back_slot(icon);
-    boolean keyboard;
-    if (!menu_button_glyph_enabled(slot == NONE ? icon : 0, port)) return FALSE;
-    keyboard = keyboard_prompt_enabled(port);
-    if (slot != NONE && keyboard) return FALSE;
+    boolean styled, keyboard;
+    if (port < 0 || port >= 4 || (slot == NONE && (icon < 0 || icon >= 6)) ||
+        strcmp(config_string("display.menus"), "pc")) return FALSE;
+    styled = config_boolean("display.menu_button_glyphs");
+    keyboard = styled && keyboard_prompt_enabled(port);
+    if (icon >= 4 && keyboard) return FALSE;
+    if (styled && (icon == 4 || icon == 5) &&
+        controller_button_style_family(controller_button_style_for_port(port)) != CONTROLLER_XBOX) return FALSE;
     middle = draw_unicode_string_capital_middle(cursor, L"");
     box.x0 += 4;
     box.x1 = box.x0 + (keyboard ? menu_button_glyph_key_width(icon) : 26);
     box.y0 = middle - 13; box.y1 = middle + 13;
     draw_string_get_color(&color);
     if (!menu_button_draw(slot == NONE ? icon : slot, port, &box, NULL,
-        ((pixel32)(color.alpha * 255.0f) << 24) | 0xffffffUL, TRUE, FALSE)) return FALSE;
+        ((pixel32)(color.alpha * 255.0f) << 24) | 0xffffffUL, styled, FALSE)) return FALSE;
     cursor->x0 = box.x1;
     return TRUE;
 }
@@ -380,7 +387,7 @@ boolean menu_postgame_prompts(boolean host, short top, real alpha)
     /* (check the second button before drawing the first: the map's
     fallback replaces the whole line) */
     button = xbox_style ? _gamepad_analog_button_b : _gamepad_analog_button_a;
-    if (host && !keyboard && !menu_button_bitmap(button, port, styled, navigation, &uv))
+    if (host && !keyboard && !menu_button_bitmap(button, port, styled, &uv))
         return FALSE;
 
     if (xbox_style)

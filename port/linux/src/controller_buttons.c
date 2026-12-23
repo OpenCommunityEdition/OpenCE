@@ -104,9 +104,20 @@ int controller_button_style_for_port(short port)
 int controller_menu_button_style(short port)
 {
     int style = controller_button_style_for_port(port);
-    if (style >= CONTROLLER_XBOX_360) return style;
+
     switch (controller_button_style_family(style))
     {
+    case CONTROLLER_XBOX:
+        if (config_boolean("input.auto_button_detection"))
+        {
+            if (port < 0 || port >= 4 || controller_devices[port].family != CONTROLLER_XBOX)
+                return CONTROLLER_XBOX_MENU_GEMS;
+        }
+        else if (!strcmp(config_string("display.hud_button_style"), "keyboard"))
+            return CONTROLLER_XBOX_MENU_GEMS;
+        style = controller_button_style_index(config_string("display.menu_glyph_style"));
+        if (style == CONTROLLER_XBOX_ONE || controller_xbox_preset(style) >= 0) return style;
+        return CONTROLLER_XBOX_MENU_GEMS;
     case CONTROLLER_PLAYSTATION: return controller_button_style_index("ps_dark_gems");
     case CONTROLLER_SWITCH: return controller_button_style_index("switch_gems");
     default: return CONTROLLER_XBOX_MENU_GEMS;

@@ -34,9 +34,11 @@ static unsigned SDL_GetGamepadID(SDL_Gamepad *p){return p->id;}
 static unsigned short SDL_GetGamepadVendor(SDL_Gamepad *p){return 123;}
 static unsigned short SDL_GetGamepadProduct(SDL_Gamepad *p){return 456;}
 static int automatic;
+static char const *menu="xbox_default";
 static char const *manual="ps_modern",*xbox="gems",*ps="ps_gems",*sw="switch_modern";
 static int config_boolean(char const *s){assert(!strcmp(s,"input.auto_button_detection"));return automatic;}
 static char const *config_string(char const *s){
+ if(!strcmp(s,"display.menu_glyph_style"))return menu;
  if(!strcmp(s,"display.hud_button_style"))return manual;
  if(!strcmp(s,"display.hud_button_style_xbox"))return xbox;
  if(!strcmp(s,"display.hud_button_style_ps"))return ps;
@@ -64,10 +66,28 @@ int main(void){
  automatic=1;
  assert(controller_menu_button_style(0)==6 && controller_menu_button_style(1)==2 && controller_menu_button_style(2)==9);
  assert(controller_button_style_for_port(0)==5 && controller_button_style_for_port(1)==1 && controller_button_style_for_port(2)==10);
- xbox="xbox_duke";assert(controller_button_style_for_port(1)==13 && controller_menu_button_style(1)==13);
- xbox="xbox_slim";assert(controller_button_style_for_port(1)==14 && controller_menu_button_style(1)==14);
- xbox="xbox_360";assert(controller_button_style_for_port(1)==11 && controller_menu_button_style(1)==11);
- xbox="xbox_one";assert(controller_button_style_for_port(1)==12 && controller_menu_button_style(1)==12);
+ {
+  char const *faces[]={"xbox_default","xbox_duke","xbox_slim","xbox_360","xbox_one","bad","ps_modern"};
+  int expected[]={2,13,14,11,12,2,2},i;
+  for(type=0;type<5;type++){
+   xbox=type?faces[type]:"classic";
+   for(i=0;i<7;i++){
+    menu=faces[i];
+    assert(controller_menu_button_style(1)==expected[i]);
+    assert(controller_button_style_for_port(1)==(type?expected[type]:0));
+    assert(controller_menu_button_style(0)==6 && controller_menu_button_style(2)==9);
+   }
+  }
+  menu="xbox_duke";automatic=0;manual="xbox_one";
+  assert(controller_menu_button_style(1)==13 && controller_button_style_for_port(1)==12);
+  controller_device_update(1,NULL);assert(controller_menu_button_style(1)==13);
+  automatic=1;assert(controller_menu_button_style(1)==2);
+  automatic=0;manual="switch_classic";assert(controller_menu_button_style(1)==9);
+  manual="keyboard";assert(controller_menu_button_style(1)==2);
+  b.type=SDL_GAMEPAD_TYPE_XBOX360;controller_device_update(1,&b);
+  manual="ps_modern";assert(controller_menu_button_style(1)==6);
+  automatic=1;assert(controller_menu_button_style(1)==13);
+ }
  assert(controller_button_style_for_port(0)==5 && controller_button_style_for_port(2)==10);
  ps="ps_dark_gems";assert(controller_button_style_for_port(0)==6);
  automatic=0;assert(controller_button_style_for_port(0)==7);automatic=1;
@@ -114,7 +134,7 @@ static struct pc_menu_setting settings[]={
 static void setting_default_show(struct widget_instance *spinner,struct pc_menu_setting *setting) {
  spinner->parameters.list.selected_index=spinner->definition_tag_index;
 }
-static struct widget_instance automatic,keyboard_option,labels[4],styles[4];static int family,keyboard,dualsense;
+static struct widget_instance automatic,keyboard_option,menu_option,labels[4],styles[4];static int family,keyboard,dualsense;
 static int dualsense_connected(void){return dualsense;}
 static int keyboard_prompt_pad_connected(short port){assert(port==1);return !keyboard;}
 static int keyboard_prompt_active(short port){assert(port==1);return keyboard;}
@@ -123,6 +143,7 @@ static struct widget_instance *named(struct widget_instance *list,char const *na
  struct widget_instance *p;int i;
  char const *names[]={"hud_button_style_spinner","hud_button_style_xbox_spinner","hud_button_style_ps_spinner","hud_button_style_switch_spinner"};
  if(!strcmp(name,"auto_button_detection_spinner"))return &automatic;
+ if(!strcmp(name,"menu_button_glyphs_spinner"))return &menu_option;
  if(!strcmp(name,"keyboard_glyphs_spinner"))return &keyboard_option;
  for(i=0;i<4;i++)if(!strcmp(name,names[i]))return &styles[i];
  for(p=list->child;p;p=p->next)if(!strcmp(p->name,name))return p;
@@ -131,15 +152,16 @@ static struct widget_instance *named(struct widget_instance *list,char const *na
 static short controller_of(struct widget_instance *w){return 1;}
 static void text_set(struct widget_instance *w,wchar_t const *s){assert(!wcscmp(s,L"BUTTON STYLE (P2):"));}
 '''
-    code += HEADER + function((ROOT / 'port/linux/src/controller_buttons.c').read_text(), 'controller_button_style_index') + r'''
+    buttons = (ROOT / 'port/linux/src/controller_buttons.c').read_text()
+    code += HEADER + function(buttons, 'controller_button_style_index') + function(buttons, 'controller_button_style_family') + r'''
 void controller_device_get(short port,struct controller_device *device){assert(port==1);device->family=family;}
 ''' + (ROOT / 'port/linux/game/controller_button_menu.inl').read_text() + r'''
 int main(void){
  struct widget_instance list={0},a={0},r[4]={{0}},detected={0},bumper={0},pairs[6]={{0}},labels2[6]={{0}},choices[6]={{0}},bar={0};int i,j,k,repeat;
- struct widget_instance kb={0},menu={0},nav={0},triggers={0},strength={0},lightbar={0};
+ struct widget_instance kb={0},menu={0},faces={0},nav={0},triggers={0},strength={0},lightbar={0};
  char const *names[]={"op_hud_button_style","op_hud_button_style_xbox","op_hud_button_style_ps","op_hud_button_style_switch"};
  list.child=&a;a.next=&kb;a.name="op_auto_button_detection";a.vertical_offset=73;
- kb.name="op_keyboard_glyphs";kb.next=&menu;menu.name="op_menu_button_glyphs";menu.next=&nav;nav.name="op_controller_navigation";nav.next=&r[0];menu.visible=1;
+ kb.name="op_keyboard_glyphs";kb.next=&menu;menu.name="op_menu_button_glyphs";menu.next=&faces;faces.name="op_menu_glyph_style";faces.next=&nav;nav.name="op_controller_navigation";nav.next=&r[0];menu.visible=1;
  a.visible=1;automatic.parent=&a;
  for(i=0;i<4;i++){r[i].name=names[i];r[i].next=i<3?&r[i+1]:&detected;r[i].visible=1;r[i].child=&labels[i];r[i].vertical_offset=103;styles[i].definition_tag_index=i+1;}
  detected.name="op_detected_button_style";detected.next=&bumper;
@@ -155,11 +177,29 @@ int main(void){
  triggers.name="op_adaptive_triggers";triggers.next=&strength;
  strength.name="op_trigger_strength";strength.next=&lightbar;lightbar.name="op_lightbar";lightbar.next=&bar;
  bar.name="button_bar";bar.vertical_offset=414;bar.visible=1;
+ family=CONTROLLER_XBOX;
+ faces.parameters.list.selected_index=3;
+ for(i=0;i<2;i++){
+  automatic.parameters.list.selected_index=i;menu_option.parameters.list.selected_index=0;
+  controller_button_rows_show(&list);
+  assert(faces.visible && faces.vertical_offset==133 && nav.vertical_offset==163);
+  list.focused_child=&faces;menu_option.parameters.list.selected_index=1;
+  controller_button_rows_show(&list);
+  assert(!faces.visible && list.focused_child!=&faces && nav.vertical_offset==133);
+  menu_option.parameters.list.selected_index=0;
+  for(family=CONTROLLER_UNKNOWN;family<=CONTROLLER_SWITCH;family++)for(j=0;j<15;j++){
+   styles[0].parameters.list.selected_index=j;controller_button_rows_show(&list);
+   assert(faces.visible==(i?j<7:family==CONTROLLER_XBOX));
+  }
+  styles[0].parameters.list.selected_index=0;family=CONTROLLER_XBOX;controller_button_rows_show(&list);
+  assert(faces.visible && faces.parameters.list.selected_index==3);
+ }
+ menu_option.parameters.list.selected_index=1;
  for(repeat=0;repeat<40;repeat++)for(k=0;k<4;k++)for(j=0;j<settings[k+1].value_count;j++){
   family=k;automatic.parameters.list.selected_index=0;styles[k].parameters.list.selected_index=j;
   list.focused_child=&r[(k+1)%4];controller_button_rows_show(&list);
   for(i=0;i<4;i++)assert(r[i].visible==(i==k));assert(list.focused_child==&r[k]);
-  assert(list.parameters.list.selected_index==4+k);
+  assert(list.parameters.list.selected_index==5+k);
   assert(!kb.visible && nav.visible && menu.vertical_offset==103 && nav.vertical_offset==133 && r[k].vertical_offset==163);
   assert(bumper.visible==(k<2&&j<2));
   for(i=0;i<6;i++){
@@ -201,6 +241,13 @@ int main(void){
  assert(lightbar.visible && lightbar.vertical_offset==253);
  list.focused_child=&strength;dualsense=0;controller_button_rows_show(&list);
  assert(!triggers.visible && !strength.visible && !lightbar.visible && list.focused_child==&r[0]);
+ family=CONTROLLER_XBOX;keyboard=0;dualsense=1;menu_option.parameters.list.selected_index=0;
+ styles[0].parameters.list.selected_index=2;
+ for(i=0;i<5;i++){
+  controller_button_rows_show(&list);
+  assert(faces.visible && pairs[1].visible && lightbar.visible && a.vertical_offset==73);
+  assert(lightbar.vertical_offset+28<=358);
+ }
  return 0;
 }
 '''
@@ -243,7 +290,8 @@ def test_menu_generated_and_default_on():
     assert all('string_list' not in w.attrib and 'string_index' in w.attrib for w in labels)
     rows = port_settings.SCREENS['controller_appearance']['rows']
     assert [row[1] for row in rows] == [
-        'input.auto_button_detection', 'display.keyboard_glyphs', 'display.menu_button_glyphs', 'input.controller_navigation',
+        'input.auto_button_detection', 'display.keyboard_glyphs', 'display.menu_button_glyphs', 'display.menu_glyph_style',
+        'input.controller_navigation',
         'display.hud_button_style', 'display.hud_button_style_xbox', 'display.hud_button_style_ps',
         'display.hud_button_style_switch', 'display.detected_button_style', 'display.hud_bumper_style',
         'display.hud_bumper_style_duke', 'display.hud_start_back_style_duke',
@@ -254,6 +302,9 @@ def test_menu_generated_and_default_on():
     assert next(r[2] for r in rows if r[1] == 'input.trigger_strength') == [
         ('LIGHT', 'light'), ('NORMAL', 'normal'), ('STRONG', 'strong')]
     options = {r[1]: r[2] for r in rows}
+    assert options['display.menu_glyph_style'] == [
+        ('XBOX DEFAULT', 'xbox_default'), ('XBOX DUKE', 'xbox_duke'), ('XBOX SLIM', 'xbox_slim'),
+        ('XBOX 360', 'xbox_360'), ('XBOX ONE', 'xbox_one')]
     assert len(options['display.hud_button_style']) == 15
     assert options['display.hud_button_style'][:7] == options['display.hud_button_style_xbox'] == [
         ('XBOX CLASSIC', 'classic'), ('XBOX CLASSIC GEMS', 'gems'),
@@ -274,6 +325,7 @@ def test_menu_generated_and_default_on():
     assert f'ce/{prefix}.controller_appearance.xml' in json.loads((ROOT / 'port/assets/menus/menus.json').read_text())['files']
     config = (ROOT / 'port/linux/src/port_config.c').read_text()
     assert re.search(r'"input.auto_button_detection", _config_boolean, "true"', config)
+    assert r'"display.menu_glyph_style", _config_string, "\"xbox_default\""' in config
     assert r'"display.hud_bumper_style", _config_string, "\"original\""' in config
     for preset, default in [('duke', 'original'), ('slim', 'slim')]:
         for kind in ('bumper', 'start_back'):

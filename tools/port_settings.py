@@ -180,7 +180,7 @@ SCREENS = {
                         "Keyboard/controller glyphs and PC-menu legends.\nGameplay controller art needs High-Res HUD.")],
     },
     "controller_appearance": {
-        "screen": "controller_appearance_screen", "spacing": 30,
+        "screen": "controller_appearance_screen", "spacing": 30, "help_top": 358, "help_height": 54,
         "long_labels": ["adaptive_triggers", "trigger_strength", "lightbar"],
         "header": ("header_profile_controller_setting", f"{PE}/controller_edit/header_profile_controller_setting"),
         "same_place": ["hud_button_style_xbox", "hud_button_style_ps", "hud_button_style_switch", "detected_button_style",
@@ -193,6 +193,10 @@ SCREENS = {
              "Show keycaps when using a keyboard or mouse.\nRequires Auto Button Detection.", None),
             ("MENU GLYPHS:", "display.menu_button_glyphs", ON_OFF,
              "Show controller buttons or keyboard keycaps\nin PC menus.", None),
+            ("MENU GLYPH STYLE:", "display.menu_glyph_style",
+             [("XBOX DEFAULT", "xbox_default"), ("XBOX DUKE", "xbox_duke"), ("XBOX SLIM", "xbox_slim"),
+              ("XBOX 360", "xbox_360"), ("XBOX ONE", "xbox_one")],
+             "Choose Xbox A/B/X/Y prompts in PC menus.\nDefault uses Dark Gems. Slim and 360 match.", None),
             ("CONTROLLER NAVIGATION:", "input.controller_navigation", ON_OFF,
              "Use controller shortcuts in PC menus. With Menu\nGlyphs off, prompts use Xbox buttons.", None),
             ("BUTTON STYLE:", "display.hud_button_style", XBOX_BUTTON_STYLES + PS_BUTTON_STYLES + SWITCH_BUTTON_STYLES + [("KEYBOARD", "keyboard")],
@@ -853,7 +857,7 @@ def _setting_screen(folder: str, spec: dict) -> list:
         # (a device's name wants the wider spinner Server Setup's co-op rows
         # have: WIDE_SETTINGS)
         wide = setting in WIDE_SETTINGS
-        controller_style = setting.startswith(("display.hud_button_style", "display.hud_bumper_style",
+        controller_style = setting.startswith(("display.menu_glyph_style", "display.hud_button_style", "display.hud_bumper_style",
                                                "display.hud_start_back_style"))
         spinner_x = 240 if controller_style else 286 if wide else 320
         label_width = 300

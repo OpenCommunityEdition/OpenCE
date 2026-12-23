@@ -28,10 +28,18 @@ Xbox 360 pairs LB/RB with silver arrow buttons. Mix the two choices freely.
 Selecting the style again resets both choices. OK saves your choices across
 restarts. Local players share these settings.
 
-Duke uses slanted gem lettering. Slim shares the 360 face buttons. PC menus
-show the selected faces for Duke, Slim, 360 and One. Classic, Classic Gems and
-Flat use Dark Gems in PC menus. Saved Xbox Dark Gems preferences (`menu_gems`
-and `dark_gems`) now use Classic Gems in gameplay.
+Duke uses slanted gem lettering. Slim shares the 360 face buttons. Saved Xbox
+Dark Gems preferences (`menu_gems` and `dark_gems`) now use Classic Gems in gameplay.
+
+Turn on MENU GLYPHS to choose A/B/X/Y for PC menus. With AUTO BUTTON DETECTION
+on, MENU GLYPH STYLE appears when the player's controller is detected as Xbox.
+With detection off, it appears for any manually selected Xbox Button Style,
+even without a connected controller. Choose XBOX DEFAULT (Dark Gems), XBOX DUKE, XBOX SLIM,
+XBOX 360 or XBOX ONE independently of gameplay. Slim and 360
+share artwork and save as separate choices. Bumpers and Start/Back follow
+the active Button Style and its selected pairings. Turning MENU GLYPHS off
+uses Dark Gems, Black/White and the original Start and Back ovals. The menu
+style is remembered when the row is hidden or the controller disconnects.
 
 Appearance settings remain available with High-Res HUD off; the artwork changes
 apply when High-Res HUD is enabled in Graphics. Keyboard keycaps work independently.
