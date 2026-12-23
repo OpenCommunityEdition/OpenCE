@@ -13,6 +13,7 @@ buttons. Their coordinates and these are in the same 640 by
 #include "menu_button_glyphs.h"
 #include "bitmaps/bitmap_group.h"
 #include "interface/ui_widget.h"
+#include "game/players.h"
 #include "networking/network_game_manager.h"
 #include "network_preview.h"
 #include "text/unicode.h"
@@ -590,7 +591,10 @@ void menu_lobby_draw(rectangle2d const *screen, struct lobby_view const *view)
 	title[NUMBEROF(game->name)] = 0;
 	box = lobby_box(screen, 410, 25, 620, 47);
 	menu_panel_label(&box, title, TRUE, MENU_PANEL_RIGHT, 0.92f, 0xFFF1F6FF);
-	usnprintf(text, NUMBEROF(text), L"%d / %d PLAYERS", view->count, maximum);
+	if (view->split_screen)
+		usnprintf(text, NUMBEROF(text), L"%d / %d LOCAL PLAYERS", view->local_players, MAXIMUM_LOCAL_PLAYERS);
+	else
+		usnprintf(text, NUMBEROF(text), L"%d / %d PLAYERS", view->count, maximum);
 	box = lobby_box(screen, 410, 44, 620, 64);
 	menu_panel_server_text(&box, text, FALSE, 0.92f, 0xFFBEDFFF);
 	if (summary)

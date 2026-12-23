@@ -13,13 +13,16 @@ def generated(fault=False):
     source = read("source/interface/ui_widget.c")
     code = "\n".join(function(source, name) for name in (
         "ui_network_server_hosting_cooperative", "network_game_reset_to_pregame_ui"))
+    menus = read("port/linux/game/menu_tags.c")
+    code = "\n".join((function(menus, "menu_tags_pc_loaded"), function(menus, "pc_menus_screen"), code))
     if fault:
         code = mutated(code, " && !ui_network_server_hosting_cooperative()", "")
     return (("under_test.inc", code),)
 
 
 @pytest.mark.parametrize("case", ["coop", "multiplayer", "ce-new-game", "not-campaign", "client", "missing-game",
-                                 "splitscreen", "quickstart", "mcc-restart", "mcc-split-restart"])
+                                 "splitscreen", "pc-split", "pc-mcc-split-restart",
+                                 "quickstart", "pc-quickstart", "mcc-restart", "mcc-split-restart"])
 def test_lobby(case):
     status, output = run(build("coop_postgame_lobby", generated()), case)
     assert status == 0, output

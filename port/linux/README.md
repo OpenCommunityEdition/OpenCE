@@ -348,7 +348,11 @@ New Game's levels are those either profile has reached. Either player's
 controller chooses the level and the difficulty. A co-op game does
 not continue a saved game of one player.
 
-Network games have split screen too: up to 4 players on each computer. The
+Multiplayer > CREATE GAME > SPLIT SCREEN lets you play multiplayer maps
+offline with one to four players on this computer. Choose a map and
+gametype, then select START GAME to open the lobby.
+
+Network games also support up to four players on each computer. The
 game lobby's ADD PLAYER button, or another controller's START, opens the
 Xbox's SELECT PROFILE screen (its own widgets): a quarter for each
 controller. Each controller not yet playing presses A to join, chooses a
@@ -411,10 +415,9 @@ problem.
 
 Computer players (bots) can play a local multiplayer game with you:
 `bots.count` (1 to 15) of them join the lobby of a Slayer game played on
-this computer, which is Multiplayer > Split Screen in the Xbox's menus
-(`display.menus = "xbox"`; the PC version's menus have no game of this
-computer alone). They are players as you are: in the scores, the respawns
-and the game's rules, on the teams that `bots.teams` asks for, and they
+this computer. Choose SPLIT SCREEN under CREATE GAME in the PC menus or
+under Multiplayer in the Xbox menus. Bots take part in the scores, respawns
+and game rules, on the teams that `bots.teams` asks for, and they
 follow the teams' changes in the lobby. They look for enemies, aim, fire,
 throw grenades and pick up better weapons, as well as `bots.skill` lets
 them, and walk the paths that the campaign's AI finds on the maps' walkable

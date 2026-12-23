@@ -2933,6 +2933,11 @@ char const *menu_tags_main_menu_name(
 	return menu_tags.loaded && menu_tags.root[0] ? menu_tags.root : "ui\\shell\\main_menu\\main_menu";
 }
 
+boolean menu_tags_pc_loaded(void)
+{
+	return menu_tags.loaded;
+}
+
 boolean pc_menu_tag(
 	long tag_index)
 {

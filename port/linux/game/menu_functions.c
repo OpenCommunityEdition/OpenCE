@@ -3463,6 +3463,7 @@ enum
 	_multiplayer_mode_direct_link,
 	_multiplayer_mode_host_internet,
 	_multiplayer_mode_host_lan,
+	_multiplayer_mode_split_screen,
 };
 
 enum
@@ -3507,7 +3508,8 @@ boolean ui_widget_port_multiplayer_map_choose(short level_index);
 boolean ui_widget_port_cooperative_level_choose(char const *map_name, short difficulty);
 short ui_widget_port_gametypes(long *indices, short maximum, short *last_used);
 boolean ui_widget_port_gametype_choose(long profile_index);
-boolean ui_widget_port_host(struct widget_instance *widget, struct event_record *event, boolean *widget_deleted);
+boolean ui_widget_port_host(struct widget_instance *widget, struct event_record *event, boolean *widget_deleted,
+	boolean split_screen);
 boolean ui_widget_port_browse(struct widget_instance *widget, struct event_record *event, boolean *widget_deleted);
 boolean ui_widget_port_open(struct widget_instance *widget, char const *name, boolean *widget_deleted);
 boolean network_game_client_advertised_game_in_progress(void *client, struct advertised_game *game);
@@ -3781,6 +3783,7 @@ static void multiplayer_mode_set(struct widget_instance *widget)
 	"multiplayer_type_create_interne") */
 	multiplayer.mode =
 		strstr(name, "create_inter") ? _multiplayer_mode_host_internet :
+		strstr(name, "create_split") ? _multiplayer_mode_split_screen :
 		strstr(name, "create_lan") ? _multiplayer_mode_host_lan :
 		strstr(name, "join_lan") ? _multiplayer_mode_lan :
 		strstr(name, "join_direct") ? _multiplayer_mode_direct_link : _multiplayer_mode_server_browser;
@@ -3797,7 +3800,7 @@ static boolean multiplayer_player(short controller)
 }
 
 /* Create Game's ("join controller to mp game", first): player 1 in, and
-the server made: an internet one (an invite, Discord) or a LAN one */
+the server made for internet play, LAN or split screen */
 static boolean multiplayer_host(struct widget_instance *widget, struct event_record *event, short controller,
 	boolean *widget_deleted)
 {
@@ -3810,7 +3813,11 @@ static boolean multiplayer_host(struct widget_instance *widget, struct event_rec
 	multiplayer.game_private = !config_boolean("network.host_public");
 	p2p_set_hosting_public(multiplayer.mode == _multiplayer_mode_host_internet && !multiplayer.game_private);
 	multiplayer.cooperative_maximum_players_set = FALSE;
-	return ui_widget_port_host(widget, event, widget_deleted);
+	if (ui_widget_port_host(widget, event, widget_deleted, multiplayer.mode == _multiplayer_mode_split_screen))
+		return TRUE;
+	if (multiplayer.mode == _multiplayer_mode_split_screen)
+		player_ui_local_player_left_multiplayer_game(controller);
+	return FALSE;
 }
 
 /* ---------- Select Map */
@@ -4152,6 +4159,16 @@ static boolean map_list_back(struct widget_instance *list, boolean *widget_delet
 	{
 		map_step_open(list, MAP_STEP_MAPS, custom->chosen);
 		return TRUE;
+	}
+	/* (the gametype editor also runs "mp type menu initialize". Only leaving
+	the map picker ends setup. Keep the active profile for the next game.) */
+	if (network_game_is_splitscreen_local())
+	{
+		short controller;
+
+		for (controller = 0; controller < MAXIMUM_LOCAL_PLAYERS; controller++)
+			player_ui_local_player_left_multiplayer_game(controller);
+		game_function("shutdown network game", list, NULL, widget_deleted);
 	}
 	ui_widget_port_go_back(list);
 	*widget_deleted = TRUE;
@@ -5306,6 +5323,7 @@ tools/port_settings.py) */
 #define MAP_SHARE_OPTIONS_HELP 15
 /* (LISTING's PUBLIC on a machine with a publisher key: server_master.c) */
 #define SERVER_LISTING_PUBLISHER_HELP 16
+#define SPLIT_SCREEN_NAME_HELP 17
 
 /* whether this machine has a publisher key (read as Server Setup opens) */
 static boolean server_settings_publisher;
@@ -5480,8 +5498,12 @@ static void server_settings_update(struct widget_instance *list)
 	struct widget_instance *spinner = named(list, "max_players_spinner", 0);
 	struct widget_instance *row = named(list, "op_server_name", 0);
 	char text[TEXT_FIELD_LENGTH];
+	boolean local = multiplayer.mode == _multiplayer_mode_split_screen;
 
-	if (spinner)
+	visible_set(named(list, "op_max_players", 0), !local);
+	visible_set(named(list, "op_invite", 0), !local);
+	visible_set(named(list, "op_map_share_options", 0), !local);
+	if (spinner && !local)
 		*server_settings_maximum_players_index() = (short)PIN(spinner->parameters.list.selected_index, 0,
 			NUMBEROF(maximum_players) - 1);
 	wide_to_text(multiplayer.game_name, text, sizeof(text));
@@ -5513,7 +5535,9 @@ static void server_settings_update(struct widget_instance *list)
 
 			visible_set(named(list, "op_coop_options", 0), cooperative);
 			visible_set(named(list, "op_voice_options", 0), cooperative);
-			if (help && list->focused_child == named(list, "op_coop_options", 0))
+			if (local && help && list->focused_child == named(list, "op_server_name", 0))
+				help->parameters.text_box.string_list_index = SPLIT_SCREEN_NAME_HELP;
+			else if (help && list->focused_child == named(list, "op_coop_options", 0))
 				help->parameters.text_box.string_list_index = COOPERATIVE_OPTIONS_HELP;
 			else if (help && list->focused_child == named(list, "op_voice_options", 0))
 				help->parameters.text_box.string_list_index = COOPERATIVE_VOICE_OPTIONS_HELP;
@@ -5635,7 +5659,9 @@ static boolean server_start(void)
 {
 	if (text_field_editing(NULL))
 		text_field_end(TRUE);
+	/* (a LAN game's player limit must not keep a local controller or bot out) */
 	network_game_server_port_set_settings(multiplayer.game_name,
+		multiplayer.mode == _multiplayer_mode_split_screen ? HALO_PORT_MAXIMUM_NETWORK_PLAYERS :
 		maximum_players[PIN(*server_settings_maximum_players_index(), 0, NUMBEROF(maximum_players) - 1)]);
 	/* (its listing's password: a PUBLIC internet game's, else none) */
 	p2p_set_hosting_password(multiplayer.mode == _multiplayer_mode_host_internet && !server_settings_private() ?
@@ -8887,6 +8913,7 @@ static void lobby_draw(struct widget_instance *surface, rectangle2d const *bound
 		view.host_machine = view.host ? view.local_machine :
 			view.dedicated ? NONE : network_chat_lobby_host_machine();
 		view.local_players = lobby_local_player_count();
+		view.split_screen = network_game_is_splitscreen_local();
 		view.seconds = network_game_client_get_seconds_to_game_start(global_network_game_client_get());
 	}
 	view.game = game;

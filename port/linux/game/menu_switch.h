@@ -8,6 +8,9 @@ The main menu's switch between the Xbox's menus and the PC version's
 #ifndef __MENU_SWITCH_H
 #define __MENU_SWITCH_H
 
+/* whether this map has the PC menus (menu_tags.c) */
+boolean menu_tags_pc_loaded(void);
+
 /* the menu style to install on this map; gameplay maps keep the style
 chosen at startup or at the last main menu load */
 boolean menu_switch_pc_for_map(boolean main_menu);

@@ -19,7 +19,8 @@ static boolean custom_edition_maps_level_campaign(char const *name) { return cam
 static boolean network_game_is_splitscreen_local(void) { return splitscreen; }
 static boolean network_game_is_quickstart_local(void) { return quickstart; }
 static boolean mcc_ui_network_restart_pregame(void) { return restart; }
-static char const *pc_menus_screen(char const *name) { return name; }
+static struct { boolean loaded; } menu_tags;
+#define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
 static void ui_widgets_close_all(void) { closed++; }
 static void network_game_server_pause_countdown(void *server, boolean pause) { paused = pause; }
 boolean pc_menu_new_game_apply(void) { return confirmed; }
@@ -64,9 +65,26 @@ int main(int argc, char **argv)
         splitscreen = TRUE;
         expected = "splitscreen_map_select_postgame_wrapper";
     }
+    else CASE("pc-split")
+    {
+        menu_tags.loaded = splitscreen = TRUE;
+        game.variant.game_engine_index = 1;
+        expected = "connected_map_select_wrapper";
+        expect_pause = TRUE;
+    }
+    else CASE("pc-mcc-split-restart")
+    {
+        menu_tags.loaded = splitscreen = restart = TRUE;
+        expected = "lobby_screen";
+    }
     else CASE("quickstart")
     {
         splitscreen = quickstart = TRUE;
+        expected = "splitscreen_pregame_wrapper_normal";
+    }
+    else CASE("pc-quickstart")
+    {
+        menu_tags.loaded = splitscreen = quickstart = TRUE;
         expected = "splitscreen_pregame_wrapper_normal";
     }
     else CASE("mcc-restart") { restart = TRUE; campaign = FALSE; }
