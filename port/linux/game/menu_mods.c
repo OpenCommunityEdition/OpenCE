@@ -9,6 +9,7 @@ Closing the list reverts changes that the player has not saved.
 #include "menu_mods.h"
 #include "menu_community_maps.h"
 #include "menu_button_glyphs.h"
+#include "hud_button_layout.h"
 #include "menu_map_selection.h"
 #include "menu_map_vote.h"
 #include "input/input.h"
@@ -213,9 +214,10 @@ static void mods_back(struct widget_instance *list, point2d offset, short port)
 		offset_rectangle2d(&box, -54, 0);
 	offset_rectangle2d(&box, offset.x, offset.y);
 	ui_widget_port_button_target(list, &box, _gamepad_analog_button_b);
-	if ((!menu_xbox_prompts() && !menu_controller_navigation(port)) ||
-		!menu_controller_caption(box, _gamepad_analog_button_b, port, L"BACK", FALSE, 1.0f))
-		mods_panel_button(box, L"BACK", TRUE, TRUE);
+	if (menu_xbox_prompts() && !menu_controller_navigation(port))
+		menu_xbox_action(box, _gamepad_analog_button_b, port, L"BACK", FALSE, 1.0f, MENU_PANEL_CENTER);
+	else
+		mods_panel_button(box, port, _gamepad_analog_button_b, L"BACK", TRUE, TRUE);
 }
 
 /* One screenful of pictures, including failed reads. Only the menu thread
@@ -314,26 +316,34 @@ static void mods_picture(long mod, rectangle2d box, short style, rectangle2d con
 
 void mods_picture_draw(struct mod_picture *entry, rectangle2d box, short style, rectangle2d const *join)
 {
+	rectangle2d source = entry->source;
+
 	if (!entry->bitmap)
 		return;
 	if (style == MENU_THUMBNAIL_BORDERED)
 	{
-		/* (unlike a map's preview, a mod's picture can have any aspect ratio) */
 		short width = box.x1 - box.x0, height = box.y1 - box.y0;
-		short w = entry->source.x1, h = entry->source.y1;
-		rectangle2d frame = box;
+		short w = source.x1 - source.x0, h = source.y1 - source.y0;
+		short crop;
 
-		inset_rectangle2d(&frame, -1, -1);
-		draw_quad(&frame, MOD_BLUE);
-		draw_quad(&box, 0xFF001733);
-		if (width * h > height * w)
-			inset_rectangle2d(&box, (width - MAX(1, height * w / h)) / 2, 0);
+		/* Cover the frame with the centre of the image. Keep the full
+		texture available for the same picture in a row or card. */
+		if (width <= 0 || height <= 0 || w <= 0 || h <= 0)
+			return;
+		if (w * height > width * h)
+		{
+			crop = MAX(1, h * width / height);
+			source.x0 += (w - crop) / 2;
+			source.x1 = source.x0 + crop;
+		}
 		else
-			inset_rectangle2d(&box, 0, (height - MAX(1, width * h / w)) / 2);
-		draw_bitmap_in_rect(entry->bitmap, &box, &entry->source, NULL, 0xFFFFFFFF, NULL, TRUE);
+		{
+			crop = MAX(1, w * height / width);
+			source.y0 += (h - crop) / 2;
+			source.y1 = source.y0 + crop;
+		}
 	}
-	else
-		menu_panel_picture(entry->bitmap, entry->source, &box, style, join ? join->y0 : 0, join ? join->y1 : 0);
+	menu_panel_picture(entry->bitmap, source, &box, style, join ? join->y0 : 0, join ? join->y1 : 0);
 }
 
 /* Layout is in 640 by 480 menu coordinates, as are the pointer targets. */
@@ -517,12 +527,48 @@ void mods_panel_facts(rectangle2d panel, wchar_t const *const names[4], wchar_t 
 	}
 }
 
+rectangle2d mods_card_picture_bounds(rectangle2d card, short *style)
+{
+	rectangle2d box;
+
+	if (menu_original_thumbnails())
+	{
+		*style = MENU_THUMBNAIL_BORDERED;
+		set_rectangle2d(&box, card.x0 + 10, card.y0 + 10, card.x0 + 150, card.y0 + 124);
+	}
+	else
+	{
+		*style = MENU_THUMBNAIL_TILE;
+		set_rectangle2d(&box, card.x0 + 2, card.y0 + 2, card.x1 - 2, card.y0 + 140);
+	}
+	return box;
+}
+
+rectangle2d mods_row_picture_bounds(rectangle2d row, short width, short *style)
+{
+	rectangle2d box;
+
+	if (menu_original_thumbnails())
+	{
+		short middle = row.x0 + width / 2;
+
+		*style = MENU_THUMBNAIL_BORDERED;
+		set_rectangle2d(&box, middle - 23, row.y0 + 7, middle + 23, row.y1 - 7);
+	}
+	else
+	{
+		*style = MENU_THUMBNAIL_ROW;
+		set_rectangle2d(&box, row.x0 + 2, row.y0 + 2, row.x0 + width, row.y1 - 2);
+	}
+	return box;
+}
+
 rectangle2d mods_preview_bounds(rectangle2d panel, short *style)
 {
 	short middle = (panel.x0 + panel.x1) / 2;
 	rectangle2d box;
 
-	if (menu_mods_rows() == MOD_ROWS && menu_original_thumbnails())
+	if (menu_original_thumbnails())
 	{
 		*style = MENU_THUMBNAIL_BORDERED;
 		set_rectangle2d(&box, middle - 47, panel.y0 + 17, middle + 47, panel.y0 + 94);
@@ -564,6 +610,15 @@ static void mods_preview(struct mod_label const *label, rectangle2d panel, recta
 	mods_facts(label, panel, view->chosen, view->count);
 }
 
+static void mods_picture_number(rectangle2d picture, wchar_t const *number)
+{
+	picture.x0 += 7;
+	picture.y0 += 7;
+	picture.x1 -= 4;
+	picture.y1 = picture.y0 + 10;
+	menu_panel_text(&picture, number, TRUE, FALSE, 0.66f, 0xFFFFFFFF);
+}
+
 static void mods_card(struct mod_label const *label, rectangle2d card, boolean selected, short place)
 {
 	wchar_t number[16], title[128];
@@ -572,14 +627,13 @@ static void mods_card(struct mod_label const *label, rectangle2d card, boolean s
 	char text[16];
 	boolean paragraph;
 	rectangle2d box;
-	short x = card.x0, y = card.y0;
+	short x = card.x0, y = card.y0, style;
 
-	set_rectangle2d(&box, x + 2, y + 16, card.x1 - 2, y + 102);
-	mods_picture(label->mod, box, MENU_THUMBNAIL_TILE, NULL);
+	box = mods_card_picture_bounds(card, &style);
+	mods_picture(label->mod, box, style, NULL);
 	snprintf(text, sizeof(text), "#%d", place + 1);
 	mods_wide_text(text, number, NUMBEROF(number));
-	set_rectangle2d(&box, x + 11, y + 7, card.x1 - 10, y + 27);
-	menu_panel_text(&box, number, FALSE, FALSE, 0.95f, 0xFFFFFFFF);
+	mods_picture_number(box, number);
 	rest = selection_line(label->name, title, TRUE, 138, 0.98f, &paragraph);
 	set_rectangle2d(&box, x + 10, y + 126, card.x1 - 9, y + 146);
 	menu_panel_name(&box, title, MENU_PANEL_LEFT, 0.98f, MOD_BLUE, TRUE, selected);
@@ -606,6 +660,11 @@ static void mods_card(struct mod_label const *label, rectangle2d card, boolean s
 	mods_state(label, box, MENU_PANEL_LEFT);
 }
 
+static boolean mods_priority_column(void)
+{
+	return menu_mods_rows() == MOD_ROWS || menu_original_thumbnails();
+}
+
 static void mods_row(struct mod_label const *label, rectangle2d box, short place, boolean selected)
 {
 	boolean strip = menu_mods_rows() != MOD_ROWS;
@@ -614,17 +673,26 @@ static void mods_row(struct mod_label const *label, rectangle2d box, short place
 	char text[16];
 	wchar_t number[16];
 	rectangle2d part;
+	boolean column = mods_priority_column();
 
-	snprintf(text, sizeof(text), "%d", place + 1);
+	snprintf(text, sizeof(text), column ? "%d" : "#%d", place + 1);
 	mods_wide_text(text, number, NUMBEROF(number));
-	set_rectangle2d(&part, x + 1, box.y0, x + (strip ? 33 : 42), box.y1);
-	menu_panel_text(&part, number, FALSE, TRUE, 1.0f, MOD_LIGHT);
 	set_rectangle2d(&part, x + 328, box.y0, x + 374, box.y1);
 	mods_state(label, part, MENU_PANEL_CENTER);
+	if (column)
+	{
+		set_rectangle2d(&part, x + 1, box.y0, x + 42, box.y1);
+		menu_panel_text(&part, number, FALSE, TRUE, 1.0f, MOD_LIGHT);
+		box.x0 += 42;
+	}
 	if (strip)
 	{
-		set_rectangle2d(&part, x + 33, box.y0 + 2, x + 116, box.y1 - 2);
-		mods_picture(label->mod, part, MENU_THUMBNAIL_ROW, NULL);
+		short style;
+
+		part = mods_row_picture_bounds(box, x + 116 - box.x0, &style);
+		mods_picture(label->mod, part, style, NULL);
+		if (!column)
+			mods_picture_number(part, number);
 		set_rectangle2d(&part, x + 119, middle - 20, x + 307, middle + 1);
 		if (!*label->author)
 			offset_rectangle2d(&part, 0, 10);
@@ -641,7 +709,7 @@ static void mods_row(struct mod_label const *label, rectangle2d box, short place
 
 static void mods_headings(point2d offset)
 {
-	rectangle2d box = mods_box(0, 77, 74, 99, offset);
+	rectangle2d box = mods_box(0, 77, mods_priority_column() ? 74 : 116, 99, offset);
 
 	menu_panel_text(&box, L"PRIORITY", FALSE, TRUE, 0.9f, MOD_LIGHT);
 	box = mods_box(100, 77, 294, 99, offset);
@@ -695,12 +763,28 @@ static void mods_list(struct mods_view const *view, point2d offset)
 	}
 }
 
-void mods_panel_button(rectangle2d box, wchar_t const *label, boolean focus, boolean enabled)
+void mods_panel_button(rectangle2d box, short port, short button, wchar_t const *label, boolean focus, boolean enabled)
 {
 	struct bitmap_data *bitmap;
 	rectangle2d source;
 
 	focus = enabled && mods_button_focus(box, focus);
+	if (menu_controller_navigation(port))
+	{
+		real alpha = enabled ? 1.0f : 0.42f;
+		short slot = button == _gamepad_binary_button_start ? CONTROLLER_START_SLOT : button;
+
+		if (slot != NONE && (menu_xbox_selection() ?
+			menu_xbox_action(box, slot, port, label, focus, alpha, MENU_PANEL_CENTER) :
+			menu_controller_caption(box, slot, port, label, focus, alpha)))
+			return;
+		/* Some controller families have no Start artwork. */
+		if (button == _gamepad_binary_button_start)
+			label = L"START  DETAILS";
+		menu_panel_label(&box, label, FALSE, MENU_PANEL_CENTER, 1.0f,
+			!enabled ? 0xFF477096 : focus ? 0xFFFFFFFF : MOD_LIGHT);
+		return;
+	}
 	bitmap = menu_panel_bitmap("pc\\bitmaps\\text_button_background", focus);
 	set_rectangle2d(&source, 0, 0, 128, 24);
 	if (bitmap && focus)
@@ -712,8 +796,10 @@ void mods_panel_button(rectangle2d box, wchar_t const *label, boolean focus, boo
 	menu_panel_label(&box, label, FALSE, MENU_PANEL_CENTER, 1.0f, enabled ? 0xFFFFFFFF : 0xFF477096);
 }
 
-static void mods_buttons(struct mods_view const *view, point2d offset)
+static void mods_buttons(struct mods_view const *view, point2d offset, short port)
 {
+	static short const buttons[] = { _gamepad_analog_button_left_trigger, _gamepad_analog_button_right_trigger,
+		_gamepad_analog_button_x, _gamepad_analog_button_b };
 	static short const left[] = { 0, 125, 399, 524 };
 	static wchar_t const *const labels[] = { L"MOVE UP", L"MOVE DOWN", L"OK", L"CANCEL" };
 	short i;
@@ -726,7 +812,8 @@ static void mods_buttons(struct mods_view const *view, point2d offset)
 
 		if (enabled && view->buttons[i])
 			ui_widget_port_editor_target(view->buttons[i], &box);
-		mods_panel_button(box, labels[i], focus, enabled);
+		mods_panel_button(box, port, buttons[i], i == 2 && menu_controller_navigation(port) ? L"SAVE" : labels[i],
+			focus, enabled);
 	}
 	if (view->count > menu_mods_rows())
 	{
@@ -808,12 +895,12 @@ static void mods_footer(struct widget_instance *list, struct mods_view const *vi
 	}
 	else
 	{
-		mods_buttons(view, offset);
+		mods_buttons(view, offset, port);
 		if (view->count)
 		{
 			box = mods_box(262, 415, 378, 440, offset);
 			ui_widget_port_button_target(list, &box, _gamepad_analog_button_y);
-			mods_panel_button(box, L"DETAILS", FALSE, TRUE);
+			mods_panel_button(box, port, _gamepad_analog_button_y, L"DETAILS", FALSE, TRUE);
 		}
 		box = mods_box(0, 450, 141, 474, offset);
 		box.x0 += menu_panel_text(&box, count, FALSE, FALSE, 0.94f, MOD_LIGHT) + 11;
@@ -852,10 +939,13 @@ static void mods_details_draw(struct widget_instance *list, struct mods_view con
 		mods_lines(box, label.problem, 4, MOD_WARNING, TRUE);
 		box = mods_box(161, 301, 339, 328, offset);
 		ui_widget_port_button_target(list, &box, _gamepad_analog_button_x);
-		menu_xbox_prompt(box, _gamepad_analog_button_x, port, L"ENABLE ANYWAY", FALSE, 1.0f, MENU_PANEL_CENTER);
+		if (menu_controller_navigation(port))
+			mods_panel_button(box, port, _gamepad_analog_button_x, L"ENABLE ANYWAY", FALSE, TRUE);
+		else
+			menu_xbox_prompt(box, _gamepad_analog_button_x, port, L"ENABLE ANYWAY", FALSE, 1.0f, MENU_PANEL_CENTER);
 		box = mods_box(356, 301, 472, 328, offset);
 		ui_widget_port_button_target(list, &box, _gamepad_analog_button_b);
-		mods_panel_button(box, L"BACK", TRUE, TRUE);
+		mods_panel_button(box, port, _gamepad_analog_button_b, L"BACK", TRUE, TRUE);
 		return;
 	}
 	if (mods_menu.map_count > 1)
@@ -881,7 +971,8 @@ static void mods_details_draw(struct widget_instance *list, struct mods_view con
 				box = mods_box(347 + i * 142, 354, 463 + i * 142, 379, offset);
 				if (enabled)
 					ui_widget_port_button_target(list, &box, i ? _gamepad_binary_button_dpad_right : _gamepad_binary_button_dpad_left);
-				mods_panel_button(box, i ? L"NEXT" : L"PREVIOUS", FALSE, enabled);
+				mods_panel_button(box, port, NONE, menu_controller_navigation(port) ?
+					(i ? L"NEXT >" : L"< PREVIOUS") : (i ? L"NEXT" : L"PREVIOUS"), FALSE, enabled);
 			}
 	}
 	menu_panel_draw(&panel);

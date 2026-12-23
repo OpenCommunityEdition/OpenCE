@@ -11546,7 +11546,9 @@ boolean pc_menu_controller_button(struct widget_instance *screen, short button, 
 	*deleted = FALSE;
 	if (!screen->name || !pc_menu_tag(screen->definition_tag_index))
 		return FALSE;
-	if (button == BUTTON_X && menu_xbox_selection() && pc_menu_mods_active(screen))
+	/* Mods uses the triggers for priority and Y for details in every layout. */
+	if (button == BUTTON_X && (menu_xbox_selection() || (physical && menu_controller_navigation(port))) &&
+		pc_menu_mods_active(screen))
 	{
 		bar = controller_child(list, "button_bar");
 		action = controller_child(bar, "button_ok");
@@ -11607,8 +11609,6 @@ boolean pc_menu_controller_button(struct widget_instance *screen, short button, 
 					ui_widget_port_dispatch_event(action, BUTTON_A, port, deleted);
 				return TRUE;
 			}
-			if (!strcmp(list->name, "mods_list"))
-				return mods_move(row, button == BUTTON_X ? 1 : -1);
 		}
 		/* (Back can have focus and the delete dialogs truncate both button names.
 		The common caption index identifies OK.) */

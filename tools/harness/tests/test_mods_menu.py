@@ -56,7 +56,7 @@ def mods_menu(fault=None):
                                          "removal_dialog", "map_dialog", "progress_bar",
                                          "transfer_dialog", "menu_community_draw")),
         *(function(tabs, f) for f in ("menu_mods_reset", "menu_mods_community", "menu_mods_details",
-                                      "menu_mods_rows", "menu_mods_conflict", "menu_mods_button", "menu_mods_stick", "mods_tabs", "mods_back",
+                                      "menu_mods_rows", "mods_priority_column", "menu_mods_conflict", "menu_mods_button", "menu_mods_stick", "mods_tabs", "mods_back",
                                       "mods_row_bounds", "mods_arrow", "menu_mods_page", "mods_list", "mods_buttons",
                                       "mods_xbox_buttons", "mods_footer", "mods_details_draw", "menu_mods_draw")),
         *(function(menu, f) for f in ("pc_menu_mods_active", "pc_menu_map_selection_active", "mod_row",
@@ -87,7 +87,7 @@ def mods_menu(fault=None):
 
 @pytest.mark.parametrize("case", ["switch", "dispatch", "conflict", "targets", "back", "empty", "keyboard", "layouts", "cards", "pending", "art",
                                   "browser", "dialogs", "search", "navigation", "offline", "refresh", "versions", "controller",
-                                  "hover", "default", "description", "previews", "download", "unlisted", "remove"])
+                                  "hover", "priority", "shortcuts", "default", "description", "previews", "download", "unlisted", "remove"])
 def test_mods_menu(case):
     status, output = run(mods_menu(), case)
     assert status == 0, output

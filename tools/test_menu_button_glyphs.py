@@ -55,11 +55,12 @@ static int menu_xbox_selection(void){return cards;}
 boolean menu_button_glyph_keyboard_active(short port);
 static wchar_t legend[64];
 static boolean legend_glow;
+static real legend_scale;
 static pixel32 legend_color;
 static void menu_panel_name(rectangle2d const *r,wchar_t const *text,short alignment,real scale,pixel32 color,boolean caps,boolean selected){
  assert(alignment==MENU_PANEL_LEFT && caps && scale>0 && scale<=1);
  assert(color==0x7f2896ffUL || (color==0x7fffffffUL && !wcscmp(text,L"=SAVE")));
- legend_glow=selected;legend_color=color;
+ legend_glow=selected;legend_color=color;legend_scale=scale;
  assert(r->x0<r->x1 && wcslen(text)*8*scale<=r->x1-r->x0+.01f);
  if(!wcscmp(text,L"=CONTINUE")){
   assert(!prompts && (keyboard ? !wcscmp(last_text,L"Enter") : observed_slot==0));
@@ -279,7 +280,7 @@ int main(void){
   assert(menu_xbox_prompt(footer,1,0,L"CANCEL",TRUE,.5f,MENU_PANEL_CENTER) && !wcscmp(legend,L"=CANCEL"));
   assert(legend_glow);
   assert(menu_xbox_action(footer,2,0,L"SAVE",TRUE,.5f,MENU_PANEL_CENTER));
-  assert(!legend_glow && legend_color==0x7fffffffUL);
+  assert(!legend_glow && legend_color==0x7fffffffUL && legend_scale>.76f && legend_scale<.78f);
   assert(menu_xbox_action(footer,2,0,L"SAVE",FALSE,.5f,MENU_PANEL_CENTER));
   assert(!legend_glow && legend_color==0x7f2896ffUL);
   assert(menu_xbox_prompt(footer,2,0,L"BACKSPACE",FALSE,.5f,MENU_PANEL_LEFT) && !wcscmp(legend,L"=BACKSPACE"));
@@ -354,7 +355,6 @@ static int text_field_editing(struct widget_instance *row){return editing;}
 static int menu_xbox_selection(void){return xbox;}
 static int menu_controller_navigation(short port){return enabled && !port;}
 static int pc_menu_tag(int index){return 1;}
-static int mods_move(struct widget_instance *row,short places){pressed=row;dispatched=places;return 1;}
 static int pc_menu_string_index(int index){return index;}
 static int pc_menu_setting_get(int index){return index==1;}
 static int ui_widget_port_dispatch_event(struct widget_instance *w,short button,short port,boolean *deleted){
@@ -450,9 +450,11 @@ int main(void){
  screen.name="mods_screen";list.name="mods_list";
  assert(controller_prompt_button("button_bar","button_up",L"MOVE UP")==BUTTON_Y);
  assert(controller_prompt_button("button_bar","button_down",L"MOVE DOWN")==BUTTON_X);
- assert(pc_menu_controller_button(&screen,BUTTON_X,0,TRUE,&deleted)&&pressed==&row&&dispatched==1);
- assert(pc_menu_controller_button(&screen,BUTTON_Y,0,TRUE,&deleted)&&pressed==&row&&dispatched==-1);
- xbox=1;bar.name="button_bar";bar.child=&ok;ok.name="button_ok";
+ bar.name="button_bar";bar.child=&ok;ok.name="button_ok";
+ assert(pc_menu_controller_button(&screen,BUTTON_X,0,TRUE,&deleted)&&pressed==&ok&&dispatched==BUTTON_A);
+ assert(!pc_menu_controller_button(&screen,BUTTON_X,0,FALSE,&deleted));
+ assert(!pc_menu_controller_button(&screen,BUTTON_Y,0,TRUE,&deleted));
+ xbox=1;
  assert(pc_menu_controller_button(&screen,BUTTON_X,0,TRUE,&deleted)&&pressed==&ok&&dispatched==BUTTON_A);
  assert(pc_menu_controller_button(&screen,BUTTON_X,0,FALSE,&deleted)&&pressed==&ok&&dispatched==BUTTON_A);
  ok.disabled=1;

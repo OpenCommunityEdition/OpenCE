@@ -454,7 +454,7 @@ static void thumbnail_bordered(struct bitmap_data *bitmap, rectangle2d *source, 
 	rectangle2d bounds = *box;
 	pixel32 outline = 0x8556AFF3UL;
 
-	draw_bitmap_in_rect(bitmap, &bounds, source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
+	ui_widget_port_draw_portrait(bitmap, &bounds, source);
 	/* (the border in the map bitmap disappears on the smaller cards) */
 	set_rectangle2d(&bounds, x - 1, y - 1, x + width + 1, y);
 	draw_quad(&bounds, outline);

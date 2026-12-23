@@ -720,7 +720,11 @@ static void dialog_button(short button)
 		dialog(BROWSE);
 	else if (browser.dialog == FILTERS)
 	{
-		if (vertical)
+		if (button == _gamepad_analog_button_y)
+			filter_option(DEFAULTS, 1);
+		else if (button == _gamepad_analog_button_x)
+			filter_option(APPLY, 1);
+		else if (vertical)
 		{
 			if (browser.option >= DEFAULTS)
 				browser.option = step < 0 ? SORT : ONLINE;
@@ -1135,9 +1139,10 @@ static void map_card(struct community_map const *map, rectangle2d box, boolean s
 	wchar_t const *rest;
 	boolean paragraph;
 	rectangle2d part;
+	short style;
 
-	set_rectangle2d(&part, x + 2, y + 2, box.x1 - 2, y + 140);
-	picture(map, part, MENU_THUMBNAIL_TILE, NULL);
+	part = mods_card_picture_bounds(box, &style);
+	picture(map, part, style, NULL);
 	rest = selection_line(map->name, title, TRUE, 138, 0.98f, &paragraph);
 	set_rectangle2d(&part, x + 10, y + 126, box.x1 - 9, y + 146);
 	menu_panel_name(&part, title, MENU_PANEL_LEFT, 0.98f, MAP_BLUE, TRUE, selected);
@@ -1165,9 +1170,10 @@ static void map_row(struct community_map const *map, rectangle2d box, boolean st
 	{
 		boolean author = map->author && *map->author;
 		boolean wrap = menu_panel_width(map->name, TRUE, 0.77f) > 189;
+		short style;
 
-		set_rectangle2d(&part, x + 2, box.y0 + 2, x + 94, box.y1 - 2);
-		picture(map, part, MENU_THUMBNAIL_ROW, NULL);
+		part = mods_row_picture_bounds(box, 94, &style);
+		picture(map, part, style, NULL);
 		set_rectangle2d(&part, x + 94, middle - 10, x + 283, middle + 10);
 		if (author)
 			offset_rectangle2d(&part, 0, -9);
@@ -1290,12 +1296,12 @@ static void map_list(point2d offset)
 	}
 }
 
-static void action_button(struct widget_instance *list, rectangle2d box, short button, wchar_t const *label,
+static void action_button(struct widget_instance *list, short port, rectangle2d box, short button, wchar_t const *label,
 	boolean focused, boolean enabled)
 {
 	if (enabled)
 		ui_widget_port_button_target(list, &box, button);
-	mods_panel_button(box, label, focused, enabled);
+	mods_panel_button(box, port, button, label, focused, enabled);
 }
 
 static char const *repository_status(void)
@@ -1375,17 +1381,17 @@ static void footer(struct widget_instance *list, point2d offset, short port)
 			short x = left[i < 2 ? 1 - i : i];
 
 			box = mods_box(x, 415, x + 116, 440, offset);
-			action_button(list, box, buttons[i], labels[i], i == 2, enabled);
+			action_button(list, port, box, buttons[i], labels[i], i == 2, enabled);
 		}
 	}
-	if (cards)
+	if (cards || menu_controller_navigation(port))
 	{
-		box = mods_box(471, 450, 580, 475, offset);
-		action_button(list, box, _gamepad_binary_button_start, L"DETAILS", FALSE, map != NULL);
+		box = cards ? mods_box(471, 450, 580, 475, offset) : mods_box(262, 415, 378, 440, offset);
+		action_button(list, port, box, _gamepad_binary_button_start, L"DETAILS", FALSE, map != NULL);
 	}
 }
 
-static void no_maps(point2d offset)
+static void no_maps(point2d offset, short port)
 {
 	rectangle2d box = mods_box(35, 185, 605, 218, offset);
 	boolean empty = !browser.catalogue.count;
@@ -1407,7 +1413,7 @@ static void no_maps(point2d offset)
 	{
 		box = mods_box(246, 260, 394, 285, offset);
 		note_choice(box, offset, RESET_FILTERS);
-		mods_panel_button(box, L"RESET FILTERS", TRUE, TRUE);
+		mods_panel_button(box, port, _gamepad_analog_button_a, L"RESET FILTERS", TRUE, TRUE);
 	}
 }
 
@@ -1445,12 +1451,13 @@ static void option_row(point2d offset, short y, short option, wchar_t const *nam
 	menu_panel_text(&box, L">", FALSE, TRUE, 1.0f, MAP_LIGHT);
 }
 
-static void filters_dialog(point2d offset)
+static void filters_dialog(point2d offset, short port)
 {
 	static wchar_t const *const states[] = { L"All maps", L"Available", L"Installed" };
 	static wchar_t const *const formats[] = { L"All", L"CE detected", L"Unverified" };
 	static wchar_t const *const sorts[] = { L"Default", L"Name", L"Smallest first" };
 	static wchar_t const *const actions[] = { L"RESET", L"OK", L"CANCEL" };
+	static short const buttons[] = { _gamepad_analog_button_y, _gamepad_analog_button_x, _gamepad_analog_button_b };
 	struct community_filter const *draft = &browser.draft;
 	short i;
 
@@ -1470,7 +1477,7 @@ static void filters_dialog(point2d offset)
 		rectangle2d box = mods_box(166 + i * 105, 347, 264 + i * 105, 372, offset);
 
 		note_choice(box, offset, DEFAULTS + i);
-		mods_panel_button(box, actions[i], browser.option == DEFAULTS + i, TRUE);
+		mods_panel_button(box, port, buttons[i], actions[i], browser.option == DEFAULTS + i, TRUE);
 	}
 }
 
@@ -1518,20 +1525,25 @@ static void search_dialog(struct widget_instance *list, point2d offset, short po
 
 			box = mods_box(edges[i], 310, edges[i + 1], 337, offset);
 			ui_widget_port_button_target(list, &box, buttons[i]);
-			if (menu_button_glyph_keyboard_active(port))
+			if (menu_controller_navigation(port) || menu_button_glyph_keyboard_active(port))
 			{
 				inset_rectangle2d(&box, 3, 1);
-				mods_panel_button(box, actions[i], FALSE, TRUE);
+				mods_panel_button(box, port, buttons[i], actions[i], FALSE, TRUE);
 			}
 			else
 				menu_xbox_prompt(box, buttons[i], port, actions[i], FALSE, 1.0f, MENU_PANEL_CENTER);
 		}
 	}
 	top = browser.keyboard ? 347 : 313;
-	box = mods_box(190, top, 306, top + 25, offset);
-	action_button(list, box, _gamepad_binary_button_start, L"SEARCH", TRUE, TRUE);
-	offset_rectangle2d(&box, 144, 0);
-	action_button(list, box, _gamepad_analog_button_b, L"CANCEL", FALSE, TRUE);
+	if (browser.keyboard && menu_controller_navigation(port))
+		box = mods_box(262, top, 378, top + 25, offset);
+	else
+	{
+		box = mods_box(190, top, 306, top + 25, offset);
+		action_button(list, port, box, _gamepad_binary_button_start, L"SEARCH", TRUE, TRUE);
+		offset_rectangle2d(&box, 144, 0);
+	}
+	action_button(list, port, box, _gamepad_analog_button_b, L"CANCEL", FALSE, TRUE);
 }
 
 static wchar_t const *map_status(struct community_map const *map)
@@ -1549,14 +1561,16 @@ static wchar_t const *map_status(struct community_map const *map)
 	}
 }
 
-static void remove_buttons(struct widget_instance *list, point2d offset, short y, wchar_t const *back)
+static void remove_buttons(struct widget_instance *list, short port, point2d offset, short y, wchar_t const *back)
 {
 	rectangle2d box = mods_box(181, y, 315, y + 25, offset);
 
 	note_choice(box, offset, REMOVE_MAP);
-	mods_panel_button(box, L"REMOVE", browser.option != 0, TRUE);
+	/* A confirms the selected option. Opening the dialog leaves Back selected. */
+	mods_panel_button(box, port, browser.option ? _gamepad_analog_button_a : NONE,
+		L"REMOVE", browser.option != 0, TRUE);
 	box = mods_box(325, y, 459, y + 25, offset);
-	action_button(list, box, _gamepad_analog_button_b, back, !browser.option, TRUE);
+	action_button(list, port, box, _gamepad_analog_button_b, back, !browser.option, TRUE);
 }
 
 /* Show both ends of long names. Two files can differ only in the last
@@ -1586,7 +1600,7 @@ static void map_file_name(point2d offset, short middle, char const *name, unsign
 		menu_panel_text(&box, text, FALSE, TRUE, 0.96f, color);
 }
 
-static void removal_dialog(struct widget_instance *list, point2d offset)
+static void removal_dialog(struct widget_instance *list, short port, point2d offset)
 {
 	struct community_map const *local = managed_map();
 	rectangle2d box = mods_box(139, 146, 501, 174, offset);
@@ -1602,7 +1616,7 @@ static void removal_dialog(struct widget_instance *list, point2d offset)
 		menu_panel_text(&box, L"Other installs using this folder", FALSE, TRUE, 0.94f, MAP_LIGHT);
 		offset_rectangle2d(&box, 0, 22);
 		menu_panel_text(&box, L"will lose access to this map.", FALSE, TRUE, 0.94f, MAP_LIGHT);
-		remove_buttons(list, offset, 350, L"CANCEL");
+		remove_buttons(list, port, offset, 350, L"CANCEL");
 	}
 	else
 	{
@@ -1614,11 +1628,11 @@ static void removal_dialog(struct widget_instance *list, point2d offset)
 		menu_panel_text(&box, checking ? L"Checking the installed file..." : browser.problem,
 			FALSE, TRUE, 0.95f, MAP_LIGHT);
 		box = mods_box(262, 286, 378, 311, offset);
-		action_button(list, box, _gamepad_analog_button_b, checking ? L"CANCEL" : L"BACK", TRUE, TRUE);
+		action_button(list, port, box, _gamepad_analog_button_b, checking ? L"CANCEL" : L"BACK", TRUE, TRUE);
 	}
 }
 
-static void map_dialog(struct widget_instance *list, point2d offset, struct community_map const *map)
+static void map_dialog(struct widget_instance *list, short port, point2d offset, struct community_map const *map)
 {
 	rectangle2d box = mods_box(166, 167, 474, 194, offset);
 	wchar_t size[32];
@@ -1666,18 +1680,18 @@ static void map_dialog(struct widget_instance *list, point2d offset, struct comm
 	box = mods_box(161, 279, 479, 300, offset);
 	menu_panel_text(&box, map_status(map), FALSE, TRUE, 0.92f, MAP_LIGHT);
 	if (browser.dialog == MANAGE && browser.removable)
-		remove_buttons(list, offset, 313, L"BACK");
+		remove_buttons(list, port, offset, 313, L"BACK");
 	else if (browser.dialog == DOWNLOAD && !browser.problem)
 	{
 		box = mods_box(181, 313, 315, 338, offset);
-		action_button(list, box, _gamepad_analog_button_a, L"DOWNLOAD", TRUE, TRUE);
+		action_button(list, port, box, _gamepad_analog_button_a, L"DOWNLOAD", TRUE, TRUE);
 		box = mods_box(325, 313, 459, 338, offset);
-		action_button(list, box, _gamepad_analog_button_b, L"CANCEL", FALSE, TRUE);
+		action_button(list, port, box, _gamepad_analog_button_b, L"CANCEL", FALSE, TRUE);
 	}
 	else
 	{
 		box = mods_box(262, 313, 378, 338, offset);
-		action_button(list, box, _gamepad_analog_button_b, L"BACK", TRUE, TRUE);
+		action_button(list, port, box, _gamepad_analog_button_b, L"BACK", TRUE, TRUE);
 	}
 }
 
@@ -1721,7 +1735,7 @@ static void progress_bar(rectangle2d box, unsigned long received, unsigned long 
 	}
 }
 
-static void transfer_dialog(struct widget_instance *list, point2d offset, struct community_map const *map)
+static void transfer_dialog(struct widget_instance *list, short port, point2d offset, struct community_map const *map)
 {
 	static wchar_t const *const sources[] =
 	{
@@ -1757,7 +1771,7 @@ static void transfer_dialog(struct widget_instance *list, point2d offset, struct
 		menu_panel_label(&box, text, FALSE, MENU_PANEL_RIGHT, 0.96f, MAP_LIGHT);
 	}
 	box = mods_box(262, 288, 378, 313, offset);
-	action_button(list, box, _gamepad_analog_button_b, failed ? L"BACK" : L"CANCEL", TRUE, TRUE);
+	action_button(list, port, box, _gamepad_analog_button_b, failed ? L"BACK" : L"CANCEL", TRUE, TRUE);
 }
 
 void menu_community_draw(struct widget_instance *list, point2d offset, short port)
@@ -1783,7 +1797,7 @@ void menu_community_draw(struct widget_instance *list, point2d offset, short por
 		if (map)
 			map_list(offset);
 		else
-			no_maps(offset);
+			no_maps(offset, port);
 		footer(list, offset, port);
 		return;
 	}
@@ -1793,7 +1807,7 @@ void menu_community_draw(struct widget_instance *list, point2d offset, short por
 		menu_panel_draw(&box);
 		map_preview(map, box, NULL);
 		box = mods_box(456, 415, 584, 440, offset);
-		action_button(list, box, _gamepad_analog_button_b, L"BACK", TRUE, TRUE);
+		action_button(list, port, box, _gamepad_analog_button_b, L"BACK", TRUE, TRUE);
 		return;
 	}
 	if (browser.dialog == SEARCH && menu_controller_navigation(port))
@@ -1809,21 +1823,21 @@ void menu_community_draw(struct widget_instance *list, point2d offset, short por
 	menu_panel_name(&box, browser.dialog == DOWNLOADING && !browser.download.received ?
 		L"CONNECTING" : titles[browser.dialog], MENU_PANEL_CENTER, 0.95f, MAP_BLUE, FALSE, FALSE);
 	if (browser.dialog == FILTERS)
-		filters_dialog(offset);
+		filters_dialog(offset, port);
 	else if (browser.dialog == SEARCH)
 		search_dialog(list, offset, port);
 	else if (browser.dialog == REMOVE_MAP || browser.dialog == CHECK_REMOVE || browser.dialog == REMOVE_FAILED)
-		removal_dialog(list, offset);
+		removal_dialog(list, port, offset);
 	else if (browser.dialog == SAVED)
 	{
 		map_file_name(offset, 201, tag_name_strip_path(browser.download.destination), 0xFFFFFFFF);
 		box = mods_box(157, 228, 483, 266, offset);
 		menu_panel_text(&box, L"Missing from list. Reopen Mods.", FALSE, TRUE, 0.95f, MAP_LIGHT);
 		box = mods_box(262, 286, 378, 311, offset);
-		action_button(list, box, _gamepad_analog_button_b, L"BACK", TRUE, TRUE);
+		action_button(list, port, box, _gamepad_analog_button_b, L"BACK", TRUE, TRUE);
 	}
 	else if (map && (transfer_open() || browser.dialog == FAILED))
-		transfer_dialog(list, offset, map);
+		transfer_dialog(list, port, offset, map);
 	else if (map)
-		map_dialog(list, offset, map);
+		map_dialog(list, port, offset, map);
 }

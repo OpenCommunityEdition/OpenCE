@@ -49,7 +49,9 @@ void menu_mods_draw(struct widget_instance *list, point2d offset, short port, st
 void mods_wide_text(char const *text, wchar_t *wide, short length);
 rectangle2d mods_box(short x0, short y0, short x1, short y1, point2d offset);
 void mods_lines(rectangle2d box, wchar_t const *text, short lines, pixel32 color, boolean center);
-void mods_panel_button(rectangle2d box, wchar_t const *label, boolean focus, boolean enabled);
+void mods_panel_button(rectangle2d box, short port, short button, wchar_t const *label, boolean focus, boolean enabled);
+rectangle2d mods_card_picture_bounds(rectangle2d card, short *style);
+rectangle2d mods_row_picture_bounds(rectangle2d row, short width, short *style);
 rectangle2d mods_preview_bounds(rectangle2d panel, short *style);
 void mods_preview_text(rectangle2d panel, short style, wchar_t const *title, wchar_t const *author,
 	wchar_t const *description, boolean warning);

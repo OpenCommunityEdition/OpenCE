@@ -201,7 +201,7 @@ static const struct config_setting config_settings[] =
 	{ "display.map_selection_layout", _config_string, MAP_SELECTION_LAYOUT, "HALO_MAP_SELECTION_LAYOUT", _environment_value, _platform_all,
 		"Levels, maps, mods, gametypes, profiles and multiplayer colours. original lists names, filmstrip shows five rows with pictures, xbox shows three cards." },
 	{ "display.map_thumbnail_style", _config_string, "\"default\"", "HALO_MAP_THUMBNAIL_STYLE", _environment_value, _platform_all,
-		"Pictures in lobbies, voting, the original Mods list and the original and xbox map selection layouts. default fades the picture into the panel.\n"
+		"Pictures in lobbies, voting, both Mods tabs in all layouts and the original and xbox map selection layouts. default fades the picture into the panel.\n"
 		"original shows a smaller picture with a thin border." },
 	{ "display.keyboard_glyphs", _config_boolean, "true", "HALO_KEYBOARD_GLYPHS", _environment_value, _platform_all,
 		"Show keyboard bindings when a keyboard is detected and player one has\n"

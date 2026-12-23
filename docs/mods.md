@@ -50,10 +50,10 @@ OpenCE uses the first picture it can read in this order.
 - `preview.jpg` or `preview.jpeg` (baseline JPEG)
 - `preview.bmp` (uncompressed 24-bit or 32-bit BMP)
 
-Keep each file within 4 MiB and 2048 pixels on each side. Cards and wide
-previews crop the picture to fit, so keep the subject near the centre.
-The bordered preview shows the whole picture. A missing or unreadable
-picture gets the same question mark as a map without a preview.
+Keep each file within 4 MiB and 2048 pixels on each side. Keep the subject
+near the centre because previews crop the edges to fill their frames.
+A missing or unreadable picture gets the same question mark as a map
+without a preview.
 
 `mod.toml` says what the mod is. Every key is optional:
 
@@ -106,8 +106,9 @@ click or tap it again to toggle it.
   triggers or Z and C to move a mod left or right.
 
 In the two list styles, use Up and Down to browse. Left and Right or
-**Move Up** and **Move Down** change priority. The scroll wheel moves
-through the list or cards, and the page arrows jump between groups.
+**Move Up** and **Move Down** change priority. With Controller Navigation
+active, the triggers change priority in every layout. The scroll wheel
+moves through the list or cards, and the page arrows jump between groups.
 
 In any layout, **Details** (Y or Tab) shows which maps a mod applies
 to. Use Left and Right or **Previous** and **Next** to page through long
@@ -118,7 +119,8 @@ If a mod conflicts with one that's on, **Conflict** explains why.
 it on despite the warning. You can always turn a conflicting mod off.
 
 **Unsaved** appears when the order or enabled mods differ from the saved
-list. **OK** or Xbox **Save** (X or Delete) applies changes immediately,
+list. Choose **OK** or press X with Controller Navigation active to save.
+On Xbox cards, **Save** also works with Delete. Changes apply immediately,
 even on a loaded map. **Cancel** (B or Esc) discards them.
 
 ## Community Maps
@@ -146,10 +148,14 @@ you reopen Mods and return to Community Maps. If you quit before it
 succeeds, only the last list saved to disk survives. Searches run on
 your machine.
 
-**Default** shows ten names and uses your thumbnail style for the
-preview. **Modern** shows five rows with pictures. Use Up and Down to
-choose a map and Left and Right to turn pages. On **Xbox**, use Left and
-Right to move between the three cards. On any layout, scroll to move
+**Default** shows ten names. **Modern** shows five rows with pictures.
+On both tabs, **Thumbnail Style > Original** adds a thin border to the
+large preview, Modern row pictures and Xbox card pictures. Installed Mods
+shows priority beside bordered Modern pictures and inside fading Modern
+pictures and Xbox cards.
+
+Use Up and Down to choose a map and Left and Right to turn pages. On
+**Xbox**, use Left and Right to move between the three cards. Scroll to move
 through the list or click or tap an arrow to change pages.
 
 - Choose **All Maps**, **Multiplayer** or **Campaign** with the triggers,
@@ -167,6 +173,8 @@ through the list or click or tap an arrow to change pages.
 - **Default** keeps local maps first. You can sort by name or put the
   smallest files first. Use Up and Down to choose a row and Left and
   Right to change it. **OK** applies changes. **Cancel** discards them.
+  With Controller Navigation active, Y resets the filters, X applies
+  them and B cancels.
 - **Details** (Start or D) shows the preview and map information.
   **Manage** (A or Enter) shows the local folder, version, size and
   any missing shared resource the game detects. Click or tap the selected

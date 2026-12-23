@@ -55,8 +55,18 @@ static struct widget_instance *named(struct widget_instance *screen, char const 
 
 static boolean menu_xbox_selection(void) { return xbox; }
 #define menu_xbox_prompts() menu_xbox_selection()
-#define menu_controller_navigation(port) FALSE
-#define menu_controller_caption(...) xbox
+static boolean controller, bordered;
+#define menu_original_thumbnails() bordered
+static wchar_t const *captions[16];
+#define CONTROLLER_START_SLOT 14
+#define menu_controller_navigation(port) controller
+static boolean caption(short slot, wchar_t const *label)
+{
+	CHECK(slot >= 0 && slot < 16, "invalid controller slot");
+	captions[slot] = label;
+	return TRUE;
+}
+#define menu_controller_caption(box, button, port, label, ...) caption(button, label)
 #define menu_button_glyph_tab(...) ((void)0)
 #define menu_panel_name(box, text, align, scale, ...) ((void)(scale))
 static short draw_text(void) { return 1; }
@@ -70,7 +80,7 @@ static short highlighted, plasma, highlight_x, caption_y;
 } while (0)
 #define draw_gradient_quad(...) ((void)0)
 #define menu_xbox_prompt(box, button, port, label, ...) ((void)(label))
-#define menu_xbox_action(box, button, port, label, focused, ...) ((void)(label), (void)(focused))
+#define menu_xbox_action(box, button, port, label, focused, ...) ((void)(focused), caption(button, label))
 #define menu_panel_label(box, text, large, align, scale, color) do { \
 	if (highlighted && (box)->x0 == highlight_x && !(large)) \
 		caption_y = (box)->y0 + (box)->y1; \
@@ -335,6 +345,7 @@ static short hit(short x, short y)
 	for (i = 0; i < MOD_ROWS; i++)
 		view.rows[i] = &list;
 	highlighted = plasma = caption_y = 0;
+	memset(captions, 0, sizeof(captions));
 	targets = row_targets = 0;
 	menu_mods_draw(&list, offset, 0, &view);
 	ui_mouse_target_count = targets;
@@ -461,11 +472,11 @@ int main(int argc, char **argv)
 			view.count = 2;
 			view.buttons[0] = view.buttons[1] = &list;
 			row_targets = 0;
-			mods_buttons(&view, origin);
+			mods_buttons(&view, origin, 0);
 			CHECK(row_targets == 1 && hit_rows[0].x0 == 125, "disabled Move Up target");
 			view.chosen = 1;
 			row_targets = 0;
-			mods_buttons(&view, origin);
+			mods_buttons(&view, origin, 0);
 			CHECK(row_targets == 1 && hit_rows[0].x0 == 0, "disabled Move Down target");
 		}
 		mods_toggle(&row);
@@ -865,6 +876,52 @@ int main(int argc, char **argv)
 			browser.filter.source == browser.provider && !strcmp(community_selected(catalogue)->id, "download"),
 			"lost provider selection after removal");
 		menu_community_reset();
+	}
+	else CASE("priority")
+	{
+		layout = 10;
+		CHECK(mods_priority_column(), "Default needs a priority column");
+		layout = 5;
+		CHECK(!mods_priority_column(), "faded row should show priority on its picture");
+		bordered = TRUE;
+		CHECK(mods_priority_column(), "priority belongs beside a bordered row picture");
+	}
+	else CASE("shortcuts")
+	{
+		controller = TRUE;
+		for (i = 0; i < 3; i++)
+		{
+			xbox = i == 2;
+			layout = i ? 5 : 10;
+			hit(0, 0);
+			CHECK(!plasma && captions[2] && !wcscmp(captions[2], L"SAVE") && captions[3] &&
+				!wcscmp(captions[3], L"DETAILS") && captions[6] && captions[7], "installed shortcuts");
+			menu_mods_button(_gamepad_analog_button_y);
+			hit(0, 0);
+			CHECK(menu_mods_details() && captions[1] && !plasma, "mod details");
+			menu_mods_button(_gamepad_analog_button_b);
+			menu_mods_button(_gamepad_analog_button_black);
+			hit(0, 0);
+			CHECK(!plasma && captions[CONTROLLER_START_SLOT] && captions[2] && captions[3], "catalogue shortcuts");
+			menu_mods_button(_gamepad_analog_button_x);
+			hit(0, 0);
+			CHECK(!plasma && captions[3] && !wcscmp(captions[3], L"RESET") && captions[2] &&
+				!wcscmp(captions[2], L"OK") && captions[1], "filter shortcuts");
+			browser.draft.show = COMMUNITY_AVAILABLE;
+			menu_mods_button(_gamepad_analog_button_y);
+			CHECK(!browser.draft.show && browser.dialog == FILTERS, "reset did not stay in Filters");
+			menu_mods_button(_gamepad_analog_button_x);
+			CHECK(browser.dialog == BROWSE, "did not apply filters");
+			menu_mods_button(_gamepad_analog_button_y);
+			hit(0, 0);
+			CHECK(!plasma && captions[0] && captions[1] && captions[2] && captions[3], "search shortcuts");
+			menu_mods_button(_gamepad_analog_button_b);
+			menu_mods_button(_gamepad_binary_button_start);
+			hit(0, 0);
+			CHECK(browser.dialog == DETAILS && captions[1] && !plasma, "community details");
+			menu_mods_button(_gamepad_analog_button_b);
+			menu_mods_button(_gamepad_analog_button_b);
+		}
 	}
 	else CASE("hover")
 	{

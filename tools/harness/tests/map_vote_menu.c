@@ -102,7 +102,8 @@ static rectangle2d arrows[6];
 static int arrow_count, shadows, glyphs;
 static rectangle2d thumbnail, last_line;
 static char const *picture_style = "default";
-static rectangle2d borders[4], drawn;
+static rectangle2d borders[4], drawn, crop;
+static struct bitmap_data artwork = {512, 256};
 static int sides;
 static char const *config_string(char const *key)
 {
@@ -133,6 +134,17 @@ static void draw_bitmap_in_rect(struct bitmap_data *bitmap, rectangle2d *box, re
 	}
 	CHECK(arrow_count < 6, "too many chevrons");
 	arrows[arrow_count++] = *box;
+}
+
+static void ui_widget_port_draw_portrait(struct bitmap_data *bitmap, rectangle2d *box, rectangle2d *source)
+{
+	if (bitmap == &artwork)
+	{
+		crop = *source;
+		drawn = *box;
+	}
+	else
+		draw_bitmap_in_rect(bitmap, box, source, NULL, 0xFFFFFFFF, NULL, TRUE);
 }
 
 static void ui_widget_port_draw_panel_section(struct bitmap_data *bitmap, rectangle2d *box, rectangle2d *source)
@@ -587,6 +599,52 @@ int main(int argc, char **argv)
 		CHECK(!memcmp(&drawn, &thumbnail, sizeof(drawn)) && sides == 4, "missing bordered picture");
 		CHECK(borders[0].y1 == drawn.y0 && borders[1].y0 == drawn.y1 &&
 			borders[2].x1 == drawn.x0 && borders[3].x0 == drawn.x1, "border does not wrap picture");
+	}
+	else if (!strcmp(argv[1], "thumbnail-style"))
+	{
+		rectangle2d card = { 75, 77, 235, 401 }, strip = { 13, 108, 386, 160 }, box;
+		short style;
+
+		for (row = 0; row < 2; row++)
+		{
+			picture_style = row ? "original" : "default";
+			box = mods_preview_bounds(card, &style);
+			CHECK(style == (row ? MENU_THUMBNAIL_BORDERED : MENU_THUMBNAIL_PREVIEW), "side preview style");
+			box = mods_card_picture_bounds(card, &style);
+			CHECK(style == (row ? MENU_THUMBNAIL_BORDERED : MENU_THUMBNAIL_TILE), "card style");
+			CHECK(!row || (box.x0 == 85 && box.y0 == 87 && box.x1 == 225 && box.y1 == 201), "card inset");
+			mods_picture_number(box, L"#1");
+			CHECK(last_line.y0 > box.y0 && last_line.y1 < box.y1 && last_line.x0 > box.x0, "number outside card art");
+			for (count = 94; count <= 116; count += 22)
+			{
+				box = mods_row_picture_bounds(strip, count, &style);
+				CHECK(style == (row ? MENU_THUMBNAIL_BORDERED : MENU_THUMBNAIL_ROW), "filmstrip style");
+				CHECK(box.y0 > strip.y0 && box.y1 < strip.y1 && box.x0 > strip.x0 &&
+					box.x1 <= strip.x0 + count, "picture outside row");
+				if (row)
+					CHECK(box.y0 == strip.y0 + 7 && box.y1 == strip.y1 - 7, "cramped row border");
+				else
+				{
+					mods_picture_number(box, L"#12");
+					CHECK(last_line.y0 > box.y0 && last_line.y1 < box.y1 && last_line.x0 > box.x0, "number outside row art");
+				}
+			}
+		}
+	}
+	else if (!strcmp(argv[1], "artwork"))
+	{
+		rectangle2d frame = { 85, 87, 225, 201 };
+		struct mod_picture picture = { 0, &artwork, { 0, 0, 454, 256 } };
+
+		mods_picture_draw(&picture, frame, MENU_THUMBNAIL_BORDERED, NULL);
+		CHECK(sides == 4 && !memcmp(&drawn, &frame, sizeof(frame)), "letterboxed wide picture");
+		CHECK(crop.x0 == 70 && crop.x1 == 384 && !crop.y0 && crop.y1 == 256, "wide crop off centre");
+		CHECK(!picture.source.x0 && picture.source.x1 == 454, "changed cached picture");
+		sides = 0;
+		picture.source.x1 = 128;
+		mods_picture_draw(&picture, frame, MENU_THUMBNAIL_BORDERED, NULL);
+		CHECK(sides == 4 && !memcmp(&drawn, &frame, sizeof(frame)), "pillarboxed tall picture");
+		CHECK(crop.y0 == 76 && crop.y1 == 180 && !crop.x0 && crop.x1 == 128, "tall crop off centre");
 	}
 	else if (!strcmp(argv[1], "corners"))
 	{
