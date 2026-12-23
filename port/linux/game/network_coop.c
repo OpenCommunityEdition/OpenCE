@@ -1343,6 +1343,8 @@ have ended and a client of an earlier build would start it again. */
 enum
 {
 	MAXIMUM_LOOPING_SOUNDS = 32,
+	LOOPING_SOUND_STOP_INTERVAL_TICKS = TICKS_PER_SECOND / 2,
+	LOOPING_SOUND_STOP_RETRIES = 3,
 	LOOPING_SOUND_END_MARGIN_TICKS = 2 * TICKS_PER_SECOND,
 	/* (a sound's time, its linked permutations together, taken as an hour at most) */
 	MAXIMUM_LOOPING_SOUND_PART_MILLISECONDS = 60 * 60 * 1000,
@@ -1358,6 +1360,16 @@ static struct
 	long length;
 } host_looping_sounds[MAXIMUM_LOOPING_SOUNDS];
 static short host_looping_sound_count;
+
+/* A burst of lost packets can take all the consecutive copies of a stop.
+Send it again as a new event, unless the scripts start the sound again. */
+static struct
+{
+	long definition_index;
+	short ticks;
+	short retries;
+} host_looping_sound_stops[MAXIMUM_LOOPING_SOUNDS];
+static short host_looping_sound_stop_count;
 
 /* client: the looping sounds that play once (a cutscene's music or
 dialogue: fake impulse ones) the host's events started here. One that is no
@@ -2264,6 +2276,7 @@ void network_coop_new_game(
 	csmemset(&players_vitality, 0, sizeof(players_vitality));
 	host_attachment_count = 0;
 	host_looping_sound_count = 0;
+	host_looping_sound_stop_count = 0;
 	client_looping_sounds.count = 0;
 	coop_sound_sync_reset();
 	coop_spectate_reset();
@@ -2825,6 +2838,32 @@ static long looping_sound_play_once_ticks(
 	return longest * TICKS_PER_SECOND / 1000;
 }
 
+static void host_resend_looping_sound_stops(
+	void)
+{
+	short index;
+
+	for (index = host_looping_sound_stop_count - 1; index >= 0; index--)
+	{
+		struct distributed_coop_event *event;
+
+		if (host_looping_sound_stops[index].ticks > 1)
+		{
+			host_looping_sound_stops[index].ticks--;
+			continue;
+		}
+		event = event_new(_coop_event_sound);
+		if (!event)
+			return;
+		event->type = _coop_sound_looping_stop;
+		event->tag_index = host_looping_sound_stops[index].definition_index;
+		if (--host_looping_sound_stops[index].retries)
+			host_looping_sound_stops[index].ticks = LOOPING_SOUND_STOP_INTERVAL_TICKS;
+		else
+			host_looping_sound_stops[index] = host_looping_sound_stops[--host_looping_sound_stop_count];
+	}
+}
+
 /* host, each tick: a looping sound that stopped without the scripts
 stopping it (it ended, or a skipped cutscene's revert took it) is stopped on
 the clients too; one that plays once is ended where nothing draws once it
@@ -2835,6 +2874,7 @@ static void host_send_looping_sounds(
 {
 	short index = 0;
 
+	host_resend_looping_sound_stops();
 	while (index < host_looping_sound_count)
 	{
 		long definition_index = host_looping_sounds[index].definition_index;
@@ -2845,19 +2885,17 @@ static void host_send_looping_sounds(
 		if (length > 0 && played >= length + LOOPING_SOUND_END_MARGIN_TICKS &&
 			looping_sound_definition_get(definition_index)->runtime_scripting_sound_index != NONE)
 		{
-			/* (its stop, sent and taken out of the list as the scripts' is;
-			the next pass takes it out if no stop could be sent) */
 			scripted_looping_sound_stop(definition_index);
 			continue;
 		}
 		if (looping_sound_definition_get(definition_index)->runtime_scripting_sound_index == NONE)
 		{
-			if ((event = event_new(_coop_event_sound)) != NULL)
-			{
-				event->type = _coop_sound_looping_stop;
-				event->tag_index = definition_index;
-			}
-			host_looping_sounds[index] = host_looping_sounds[--host_looping_sound_count];
+			short count = host_looping_sound_count;
+
+			network_coop_note_sound(_coop_sound_looping_stop, definition_index, NONE, 0.0f);
+			/* (if both queues were full the sound is still here for the next tick) */
+			if (host_looping_sound_count == count)
+				index++;
 			continue;
 		}
 		if (host_resend.refresh && !(length > 0 && played + LOOPING_SOUND_END_MARGIN_TICKS >= length) &&
@@ -2885,20 +2923,43 @@ void network_coop_note_sound(
 	struct distributed_coop_event *event = event_new(_coop_event_sound);
 	short index;
 
-	if (!event)
+	/* (the host still has to remember starts and stops when the queue is full) */
+	if (event)
+	{
+		event->type = (byte)kind;
+		event->tag_index = definition_index;
+		event->object_index = object_index;
+		event->reals[0] = scale;
+	}
+	else if (!coop_host())
 		return;
-	event->type = (byte)kind;
-	event->tag_index = definition_index;
-	event->object_index = object_index;
-	event->reals[0] = scale;
 
 	index = host_looping_sound_find(definition_index);
 	if (kind == _coop_sound_looping_stop && index != NONE)
 	{
+		if (!event && host_looping_sound_stop_count == MAXIMUM_LOOPING_SOUNDS)
+			return;
 		host_looping_sounds[index] = host_looping_sounds[--host_looping_sound_count];
+		if (host_looping_sound_stop_count < MAXIMUM_LOOPING_SOUNDS)
+		{
+			index = host_looping_sound_stop_count++;
+			host_looping_sound_stops[index].definition_index = definition_index;
+			host_looping_sound_stops[index].ticks = event ? LOOPING_SOUND_STOP_INTERVAL_TICKS : 0;
+			host_looping_sound_stops[index].retries = LOOPING_SOUND_STOP_RETRIES;
+		}
 	}
 	else if (kind == _coop_sound_looping_start)
 	{
+		short stop;
+
+		for (stop = 0; stop < host_looping_sound_stop_count; stop++)
+		{
+			if (host_looping_sound_stops[stop].definition_index == definition_index)
+			{
+				host_looping_sound_stops[stop] = host_looping_sound_stops[--host_looping_sound_stop_count];
+				break;
+			}
+		}
 		if (index == NONE && host_looping_sound_count < MAXIMUM_LOOPING_SOUNDS)
 			index = host_looping_sound_count++;
 		if (index != NONE)
@@ -3432,6 +3493,7 @@ void network_coop_reset_recovery(void)
 	}
 	csmemset(&coop_presentation, 0, sizeof(coop_presentation));
 	csmemset(&coop_events, 0, sizeof(coop_events));
+	host_looping_sound_stop_count = 0;
 	csmemset(&client_devices, 0, sizeof(client_devices));
 	csmemset(client_names_differing, 0, sizeof(client_names_differing));
 	csmemset(&host_resend, 0, sizeof(host_resend));
