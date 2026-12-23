@@ -106,7 +106,7 @@ static int video_build(struct widget_instance *list, short page, short index)
 }
 #include "ce.inc"
 
-static struct { BOOL active, ten_bit_window; } hdr;
+static struct { BOOL active, ten_bit_window, dithering; } hdr;
 #include "format.inc"
 
 static int color_for(long setting, int bits, int hdr_output)
@@ -235,6 +235,9 @@ int main(int argc, char **argv)
 	else if (!strcmp(name, "format"))
 	{
 		CHECK(back_buffer_format() == GL_RGBA8, "stock is not 8 bits");
+		hdr.dithering = 1;
+		CHECK(back_buffer_format() == GL_RGBA16, "nothing finer than the window to dither");
+		hdr.dithering = 0;
 		hdr.ten_bit_window = 1;
 		CHECK(back_buffer_format() == GL_RGBA16, "a 10-bit window is drawn from another format");
 		hdr.active = 1;

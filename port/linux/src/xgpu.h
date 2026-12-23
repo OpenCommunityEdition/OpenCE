@@ -353,7 +353,8 @@ BOOL xgpu_post_prepare(BOOL smaa);
 
 /* FXAA, or SMAA, on the corners x0, y0 to x1, y1 (from row 0) of a render
 target's framebuffer, width by height, of that internal format (GL_RGBA8,
-GL_RGBA16 with display.color_depth, or GL_RGBA16F with display.hdr); FALSE if its programs do not build */
+GL_RGBA16 with display.color_depth or display.dithering, or GL_RGBA16F with
+display.hdr); FALSE if its programs do not build */
 BOOL xgpu_post_anti_alias(BOOL smaa, GLuint framebuffer, GLenum format, unsigned long width,
 	unsigned long height, const GLint corners[4]);
 
@@ -408,11 +409,12 @@ renderbuffer's) */
 BOOL xgpu_post_tone_map(GLuint source, GLuint source_texture, GLuint destination, unsigned long width, unsigned long height,
 	const GLint corners[4], const struct xgpu_tone_mapping *tone_mapping, BOOL bloom);
 
-/* draws a GL_RGBA16F target's texture into the bound draw framebuffer's x,
+/* draws a render target's texture into the bound draw framebuffer's x,
 y, width, height (the window's, row 0 at the bottom), turned the right way
 up: as it is (SDR), or, with scale more than 0, made linear and scaled by
-it (an HDR display's scRGB framebuffer: scale is its SDR white) */
-BOOL xgpu_post_present(GLuint texture, int x, int y, int width, int height, float scale);
+it (an HDR display's scRGB framebuffer: scale is its SDR white); with steps
+more than 0, dithered to that many steps a channel (display.dithering) */
+BOOL xgpu_post_present(GLuint texture, int x, int y, int width, int height, float scale, float steps);
 
 /* Android: a vertex (indices 0) or index (1) buffer resource whose size
 bytes the game wrote once and will not write again, drawn from a GL buffer

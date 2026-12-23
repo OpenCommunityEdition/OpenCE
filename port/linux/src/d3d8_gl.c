@@ -621,6 +621,10 @@ static struct
 	BOOL float_window;
 	/* the window has 10 bits a channel (display.color_depth) */
 	BOOL ten_bit_window;
+	/* display.dithering: the back buffer is drawn finer than the window,
+	whose steps a channel (255 or 1023) it is dithered to as it is shown */
+	BOOL dithering;
+	float window_steps;
 	float sdr_white;
 	/* the float window's display has HDR on (platform_video_hdr), as the
 	last frame found */
@@ -635,13 +639,14 @@ static struct
 #endif
 } hdr;
 
-/* the back buffer's format: with display.color_depth's window, 16 bits a
-channel, which clip at white as the Xbox's 8 do; not GL_RGB10_A2, whose 2 bits
-of alpha are too few for the values the game keeps there between passes */
+/* the back buffer's format: with display.color_depth's window or
+display.dithering, 16 bits a channel, which clip at white as the Xbox's 8 do;
+not GL_RGB10_A2, whose 2 bits of alpha are too few for the values the game
+keeps there between passes */
 static GLenum back_buffer_format(void)
 {
 #ifndef HALO_GLES
-	if (!hdr.active && hdr.ten_bit_window)
+	if (!hdr.active && (hdr.ten_bit_window || hdr.dithering))
 		return GL_RGBA16;
 #endif
 	return hdr.active ? GL_RGBA16F : GL_RGBA8;
@@ -3292,6 +3297,9 @@ static void hdr_read(void)
 	float bloom_strength;
 	double exposure;
 	BOOL wanted, supported = TRUE, active;
+#ifndef HALO_GLES
+	BOOL dithering;
+#endif
 	struct render_target_entry *entry;
 	GLenum format = back_buffer_format();
 	int value;
@@ -3314,6 +3322,7 @@ static void hdr_read(void)
 		glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_BACK_LEFT,
 			GL_FRAMEBUFFER_ATTACHMENT_RED_SIZE, &bits);
 		hdr.ten_bit_window = !hdr.float_window && bits >= 10 && config_integer("display.color_depth") >= 10;
+		hdr.window_steps = bits >= 10 ? 1023.0f : 255.0f;
 		xgpu_gl_state_invalidate();
 #endif
 		hdr.sdr_white = 1.0f;
@@ -3370,6 +3379,13 @@ static void hdr_read(void)
 	hdr.tone_mapping.curve = value;
 	hdr.tone_mapping.exposure = (float)exposure;
 	hdr.active = active;
+#ifndef HALO_GLES
+	/* (a floating-point window has no steps to dither to) */
+	dithering = config_boolean("display.dithering") && !hdr.float_window && xgpu_post_prepare_hdr();
+	if (dithering != hdr.dithering)
+		platform_log("display: dithering %s (%d-bit window)", dithering ? "on" : "off", hdr.window_steps > 255.0f ? 10 : 8);
+	hdr.dithering = dithering;
+#endif
 	if (back_buffer_format() == format)
 		return;
 	for (entry = render_targets; entry; entry = entry->next)
@@ -10042,12 +10058,12 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 		glClear(GL_COLOR_BUFFER_BIT);
-		/* (display.hdr's back buffer, or display.hdr_output's window, by a
-		shader: a blit neither makes the pixels linear nor, on OpenGL ES,
-		converts half floats) */
-		if (!((back_buffer->target.format == GL_RGBA16F || hdr.float_window) &&
+		/* (display.hdr's back buffer, display.hdr_output's window, or
+		display.dithering, by a shader: a blit neither makes the pixels linear
+		nor dithers them nor, on OpenGL ES, converts half floats) */
+		if (!((back_buffer->target.format == GL_RGBA16F || hdr.float_window || hdr.dithering) &&
 			xgpu_post_present(back_buffer->target.texture, x, y, width, height,
-				hdr.float_window ? hdr.sdr_white : 0.0f)))
+				hdr.float_window ? hdr.sdr_white : 0.0f, hdr.dithering ? hdr.window_steps : 0.0f)))
 		{
 			glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer_get(back_buffer->target.texture, 0));
 			/* Creating the source framebuffer binds both targets. A cached

@@ -659,7 +659,7 @@ int platform_display_resolutions(long *widths, long *heights, int maximum);
 int platform_window_sizes(long *widths, long *heights, int maximum);
 
 #define VIDEO_MAX 64
-#define VIDEO_CHOICES 32
+#define VIDEO_CHOICES 33
 enum
 {
 	VIDEO_MAIN,
@@ -675,7 +675,7 @@ enum
 enum
 {
 	V_MODE, V_RESOLUTION, V_WINDOW, V_SCALING, V_VSYNC, V_FPS, V_SMOOTH, V_MENUS, V_MENU_STYLE, V_THUMBNAIL_STYLE,
-	V_SHOW_FPS, V_HUD, V_TEXT, V_WIDE, V_AA, V_TEXFILTER, V_SHADOW, V_PPL, V_MODEL, V_DRAW,
+	V_SHOW_FPS, V_HUD, V_TEXT, V_WIDE, V_AA, V_TEXFILTER, V_SHADOW, V_PPL, V_MODEL, V_DRAW, V_DITHER,
 	V_FOV, V_RETICLE, V_VMFOV, V_VIEWMODELS, V_PASSENGER, V_ARMSHIELD, V_SHIELDLOOK, V_LEGS,
 	V_OVERSHIELD, V_GLOW, V_GLOWINT, V_DEPTH
 };
@@ -721,6 +721,8 @@ static struct settings_row const video_rows[VIDEO_CHOICES] =
 		L"Stock picks models' detail by the Xbox's 480 lines;\r\nnative by this display's; highest, always the best.", VIDEO_GRAPHICS },
 	{ "display.draw_distance", L"DRAW DISTANCE:",
 		L"How far the level is drawn, in world units:\r\nDefault 1024 as stock, Medium 2048, High 4096.", VIDEO_GRAPHICS },
+	{ "display.dithering", L"DITHERING:",
+		L"Hides the steps in skies, fog and glows in a\r\nfine grain. For any display.", VIDEO_GRAPHICS },
 	{ "display.fov", L"FOV:",
 		L"On foot, horizontal at 16:9, in degrees.\r\nDefault keeps the stock view.", VIDEO_VIEW },
 	{ "display.reticle_scale", L"RETICLE:",
@@ -911,6 +913,7 @@ static void video_choices_read(void)
 	video_choice_list(&video_choices[V_PPL], on_off);
 	video_choice_list(&video_choices[V_MODEL], "STOCK:stock;NATIVE:native;HIGHEST:highest");
 	video_draw_distance_choices(&video_choices[V_DRAW]);
+	video_choice_list(&video_choices[V_DITHER], on_off);
 	video_choice_add(&video_choices[V_FOV], "DEFAULT", "0");
 	video_choice_add(&video_choices[V_VMFOV], "DEFAULT", "0");
 	for (degrees = 80; degrees <= 150; degrees += 5)
@@ -1010,6 +1013,10 @@ static boolean video_build(struct widget_instance *list, short page, short focus
 			continue;
 		if ((choice == V_MENU_STYLE || choice == V_THUMBNAIL_STYLE) && video_choices[V_MENUS].value != 0)
 			continue;
+#if defined(HALO_ANDROID) || defined(HALO_WEB)
+		if (choice == V_DITHER)
+			continue;
+#endif
 		if (choice == V_DEPTH && !video_choices[V_DEPTH].value && !platform_ten_bit_color_offered())
 			continue;
 		places[choice] = nth;

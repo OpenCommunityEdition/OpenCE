@@ -71,6 +71,7 @@ def test_video_and_mouse_pages(platform):
     for key in ("mode", "resolution", "window_size", "color_depth"):
         expected = ["video_settings/display"] if platform == "desktop" else []
         assert locations.get("display." + key, []) == expected
+    assert locations.get("display.dithering", []) == (["video_settings/screen_effects"] if platform == "desktop" else [])
     for key in ("viewmodel_shield", "first_person_legs", "shield_look"):
         assert locations["display." + key] == ["video_settings/extra_effects"]
 

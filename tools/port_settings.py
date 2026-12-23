@@ -426,6 +426,8 @@ SCREENS["video_settings/screen_effects"] = {
          "Adds a soft glow around bright highlights.\nDefault is the recommended choice for Bloom.", None),
         ("SURFACE BLOOM:", "display.surface_bloom", ON_OFF,
          "Give sunlit sand a soft glow at the selected\nBloom strength. Requires Bloom.", None),
+        ("DITHERING:", "display.dithering", ON_OFF,
+         "Hides the steps in skies, fog and glows in a\nfine grain. For any display.", "desktop"),
     ],
 }
 SCREENS["video_settings/fov_viewmodels"] = {

@@ -40,7 +40,7 @@ def present_framebuffer(tmp_path_factory):
     return executable
 
 
-@pytest.mark.parametrize("case", ["new", "primed", "changed", "hdr", "hdr-fallback", "depth-views"])
+@pytest.mark.parametrize("case", ["new", "primed", "changed", "hdr", "hdr-fallback", "dither", "dither-fallback", "depth-views"])
 def test_presentation_targets_window(present_framebuffer, case):
     result = subprocess.run([str(present_framebuffer), case], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stdout + result.stderr
