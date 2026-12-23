@@ -916,7 +916,11 @@ as any other, with these differences, all on the host's side:
 A client may join a game on a Custom Edition map it does not have
 (`port/linux/game/map_share.c`, `map_share_files.c`). A game's level name is
 the map's own (`custom_maps\hugeass`). The folder under `custom_maps` is
-local to each machine. A client checks its loose copy, grouped copies
+local to each machine. The lobby, Community Maps and map sharing check
+the part after `custom_maps\` as one file name. Apostrophes and other
+printable punctuation in a valid file name are allowed. Older clients
+may refuse these names even when they have the map installed.
+A client checks its loose copy, grouped copies
 and installed copy for the host's version before downloading. Downloads
 stay at the root, with a hash suffix if a grouped copy has that name.
 The game record's map version is the first 32 bits of the

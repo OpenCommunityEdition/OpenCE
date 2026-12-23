@@ -27,6 +27,8 @@ def folder_tool():
                                              "downloaded_maps_list_contains", "downloaded_maps_listed",
                                              "downloaded_maps_append", "downloaded_maps_mark", "map_share_preserve_download")),
         function(files, "rename_beside"),
+        function(cache, "custom_edition_level_name"),
+        function(read("source/networking/network_client_manager.c"), "network_game_client_map_name_is_valid"),
     ])
     platform = "port/windows/src/win32_files.c" if sys.platform == "win32" else "port/linux/src/posix_files.c"
     return build("custom_edition_folders", (("under_test.inc", code), ("posix.h", read("port/linux/src/posix.h")),
@@ -35,7 +37,7 @@ def folder_tool():
 
 
 @pytest.mark.parametrize("case", ["precedence", "versions", "restrictions", "rename", "read-only", "rescan", "limits", "links",
-                                  "download"])
+                                  "download", "lobby"])
 def test_folder(case, tmp_path):
     for folder in ("Zulu", "Alpha Pack", "Alpha Pack/Nested", "z" * 63, "a" * 64):
         (tmp_path / folder).mkdir()

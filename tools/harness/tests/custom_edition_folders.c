@@ -145,6 +145,33 @@ int main(int argc, char **argv)
 		CHECK(!rename("Alpha Pack/arena.map", "Alpha Pack/new.map"), "move fixture");
 		CHECK(!custom_edition_download_available("new.map"), "did not recheck before publication");
 	}
+	CASE("lobby")
+	{
+		char name[128] = CUSTOM_EDITION_LEVEL_NAME_PREFIX "''Arena'' (2) + Friends!";
+		static char const *const invalid[] =
+		{
+			"", "..", "..\\other", "folder\\arena", "a/b", "C:arena", "arena.", "arena ", "a\nb", "NUL.x", "COM1",
+		};
+		size_t index;
+
+		CHECK(custom_edition_download_available("''Arena'' (2) + Friends!.map"), "browser refused a valid map");
+		CHECK(network_game_client_map_name_is_valid(name, sizeof(name)), "lobby refused a browser download");
+		CHECK(!network_game_client_map_name_is_valid(name, (long)strlen(name)), "unterminated settings field");
+		for (index = 0; index < NUMBEROF(invalid); index++)
+		{
+			strcpy(name + sizeof(CUSTOM_EDITION_LEVEL_NAME_PREFIX) - 1, invalid[index]);
+			CHECK(!network_game_client_map_name_is_valid(name, sizeof(name)), "unsafe level: %s", name);
+		}
+		memset(name + sizeof(CUSTOM_EDITION_LEVEL_NAME_PREFIX) - 1, 'a', MAXIMUM_MAP_NAME_LENGTH + 1);
+		name[CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH + 1] = 0;
+		CHECK(!network_game_client_map_name_is_valid(name, sizeof(name)), "level would be truncated");
+		name[CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH] = 0;
+		CHECK(network_game_client_map_name_is_valid(name, sizeof(name)), "longest level refused");
+		strcpy(name, "levels\\test\\carousel\\carousel");
+		CHECK(network_game_client_map_name_is_valid(name, sizeof(name)), "Xbox path refused");
+		strcpy(name, "levels\\test\\''Arena''");
+		CHECK(!network_game_client_map_name_is_valid(name, sizeof(name)), "relaxed scenario path rules");
+	}
 	CASE("rescan")
 	{
 		CHECK(!rename("Alpha Pack/arena.map", "Alpha Pack/new.map"), "move fixture");
