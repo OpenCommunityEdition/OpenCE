@@ -110,7 +110,7 @@ static unsigned char *png_decode_rgba(unsigned char const *bytes, unsigned long 
 
 /* The CE list includes a stock level and a sidecar, neither a community map. */
 #include "community_maps.h"
-#include "map_repository.h"
+#include "map_download.h"
 #define CUSTOM_EDITION_LEVEL_NAME_PREFIX "custom_maps\\"
 #define CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH 63
 #define csstrcasecmp strcmp
@@ -204,7 +204,33 @@ static void mods_search_end(boolean keep);
 #define map_row(map, ...) ((void)(map))
 #define map_card(...) ((void)0)
 #define map_preview(...) ((void)0)
-#define map_dialog(...) ((void)0)
+#define CUSTOM_EDITION_MAP_DIRECTORY "custom_maps/"
+#define CUSTOM_EDITION_CACHE_FILE_MAXIMUM_BYTES 0x30000000UL
+#define system_milliseconds() 1000UL
+#define draw_quad(rect, color) ((void)(rect), (void)(color))
+static int transfer, started, installed, recorded, conflict, bad_header, mark_failed;
+
+#define custom_edition_download_available(name) (!conflict)
+#define custom_edition_download_valid(path, bytes, checksum) (!bad_header && (checksum) == 0x12345678)
+#define downloaded_maps_mark(path) (recorded++, !mark_failed)
+int map_download_start(struct map_catalog const *catalog, struct map_listing const *listing,
+	char const *root, char const *folder)
+{
+	started++;
+	return transfer = MAP_DOWNLOAD_RECEIVING;
+}
+int map_download_poll(struct map_download *file)
+{
+	file->received = 1000;
+	return transfer;
+}
+void map_download_cancel(void) { transfer = MAP_DOWNLOAD_IDLE; }
+int map_download_install(void)
+{
+	CHECK(recorded && !mark_failed, "installed before recording");
+	installed++;
+	return 1;
+}
 #define search_dialog(...) ((void)0)
 
 #include "under_test.inc"
@@ -507,6 +533,64 @@ int main(int argc, char **argv)
 		CHECK(previews == 13 && last_details, "fetched an image despite local art");
 		menu_community_reset();
 	}
+	else CASE("download")
+	{
+		struct community_catalogue *catalogue = &browser.catalogue;
+		struct map_listing *listing;
+		short before;
+
+		menu_mods_button(_gamepad_analog_button_black);
+		before = scans;
+		pending = calloc(1, sizeof(*pending) + sizeof(*listing));
+		pending->count = pending->authenticated = 1;
+		listing = pending->maps;
+		strcpy(listing->filename, "cdefghijklmn.map");
+		strcpy(listing->version, "12345678");
+		strcpy(listing->digest, "download");
+		listing->bytes = 98;
+		hit(0, 0);
+		browser.filter.source = browser.provider;
+		refilter();
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(browser.problem && hit(250, 330) == NONE, "offline action");
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(!started, "offline download");
+		browser.online = TRUE;
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(!started && hit(250, 330) == _gamepad_analog_button_a &&
+			hit(390, 330) == _gamepad_analog_button_b, "confirmation targets");
+		CHECK(menu_community_click(355, 260) && !strcmp(browser.destination, "Friday"), "save to");
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(started == 1 && hit(320, 297) == _gamepad_analog_button_b && hit(250, 330) == NONE, "cancel target");
+		menu_community_button(_gamepad_analog_button_b);
+		CHECK(!transfer && !installed && !recorded && browser.dialog == BROWSE, "cancel");
+		for (i = 0; i < 4; i++)
+		{
+			menu_community_button(_gamepad_analog_button_a);
+			menu_community_button(_gamepad_analog_button_a);
+			transfer = MAP_DOWNLOAD_CHECKING;
+			hit(0, 0);
+			CHECK(browser.dialog == VERIFYING && !installed, "verification");
+			bad_header = i == 0;
+			conflict = i == 1;
+			mark_failed = i == 2;
+			transfer = MAP_DOWNLOAD_READY;
+			hit(0, 0);
+			conflict = FALSE;
+			if (i < 3)
+			{
+				CHECK(browser.dialog == FAILED && !installed && recorded == (i == 2), "unsafe publication");
+				menu_community_button(_gamepad_analog_button_b);
+			}
+		}
+		CHECK(installed == 1 && scans == before + 1 && browser.notice &&
+			browser.filter.source == browser.provider && !menu_community_dialog(), "refresh");
+		CHECK(community_selected(catalogue)->installed && !strcmp(community_selected(catalogue)->folder, "Friday"),
+			"exact installed version");
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(browser.dialog == MANAGE && !saved && !applied, "manage after install");
+		menu_community_reset();
+	}
 	else CASE("refresh")
 	{
 		struct community_catalogue *catalogue = &browser.catalogue;
@@ -570,7 +654,7 @@ int main(int argc, char **argv)
 		enabled = TRUE;
 		menu_community_button(_gamepad_analog_button_a);
 		CHECK(browser.dialog == DOWNLOAD && strstr(browser.url, "map_0001.map") &&
-			!wcscmp(map_status(community_selected(catalogue)), L"Signed list. Downloads unavailable."), "signed version");
+			!wcscmp(map_status(community_selected(catalogue)), L"Signed list. File checked before install."), "signed version");
 		menu_community_button(_gamepad_analog_button_b);
 		browser.index->maps[0].shared_name = 1;
 		menu_community_button(_gamepad_analog_button_a);

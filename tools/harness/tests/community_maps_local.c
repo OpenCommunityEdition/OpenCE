@@ -26,7 +26,16 @@ Only normal map selection may ask map sharing to restore old names.
 #define error(...) ((void)0)
 
 enum { _scenario_type_solo, _scenario_type_multiplayer, _scenario_type_main_menu };
-struct cache_file_identity { short scenario_type; unsigned long file_size, checksum; };
+struct cache_file_identity { short scenario_type, format; unsigned long file_size, checksum; };
+enum { _cache_file_status_ok = 0, _cache_file_format_custom_edition_cache = 1 };
+#define COMBINED_DECODED_OFFSET 0x30000000UL
+struct custom_edition_file { struct cache_file_identity source; };
+static struct cache_file_identity staged = { _scenario_type_multiplayer, _cache_file_format_custom_edition_cache,
+	4000, 0xabcdef01 };
+static short closed, refused;
+#define custom_edition_file_open(file, path) ((file)->source = staged, TRUE)
+#define custom_edition_file_close(file) (closed++)
+#define cache_file_identify(source, result) (*(result) = *(source), refused)
 struct custom_edition_folder_map { char *folder, *name; };
 static struct custom_edition_folders
 {
@@ -88,5 +97,18 @@ int main(void)
 	CHECK(custom_edition_maps_location(2, folder, &bytes, &version) && !*folder, "install");
 	custom_edition_maps_look_for(TRUE);
 	CHECK(queued == 4, "lost normal map sharing maintenance");
+	CHECK(custom_edition_download_valid("stage", 4000, 0xabcdef01), "multiplayer");
+	staged.scenario_type = _scenario_type_solo;
+	CHECK(custom_edition_download_valid("stage", 4000, 0xabcdef01), "solo");
+	CHECK(!custom_edition_download_valid("stage", 4001, 0xabcdef01), "length");
+	CHECK(!custom_edition_download_valid("stage", 4000, 0xabcdef02), "version");
+	refused = 1;
+	CHECK(!custom_edition_download_valid("stage", 4000, 0xabcdef01), "refused header");
+	refused = 0;
+	staged.format = 0;
+	CHECK(!custom_edition_download_valid("stage", 4000, 0xabcdef01), "non-CE");
+	staged.format = _cache_file_format_custom_edition_cache;
+	staged.scenario_type = _scenario_type_main_menu;
+	CHECK(!custom_edition_download_valid("stage", 4000, 0xabcdef01) && closed == 7, "UI or leaked handle");
 	return 0;
 }

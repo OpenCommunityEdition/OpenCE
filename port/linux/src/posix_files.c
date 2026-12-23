@@ -13,6 +13,9 @@ the host ABI and _FILE_OFFSET_BITS=64.
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/types.h>
+#ifndef HALO_WEB
+#include <sys/syscall.h>
+#endif
 #include <unistd.h>
 
 #include "posix.h"
@@ -57,6 +60,25 @@ int posix_open_file_path(int descriptor, char *path, posix_ulong size, int singl
 	return 1;
 }
 #endif
+
+int posix_publish_file(const char *from, const char *to)
+{
+#ifdef HALO_WEB
+	/* WasmFS has no hard links or renameat2. Reserve the name first. */
+	int descriptor = open(to, O_WRONLY | O_CREAT | O_EXCL, 0600);
+
+	if (descriptor < 0)
+		return 0;
+	close(descriptor);
+	if (!rename(from, to))
+		return 1;
+	unlink(to);
+	return 0;
+#else
+	/* RENAME_NOREPLACE, also on Android's shared storage. */
+	return syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, 1) == 0;
+#endif
+}
 
 int posix_plain_entry(const char *path, int directory)
 {

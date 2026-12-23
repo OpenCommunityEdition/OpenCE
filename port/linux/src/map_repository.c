@@ -113,15 +113,14 @@ static int current(unsigned long generation)
 	return active;
 }
 
-/* Hash only a file selected by local CE discovery. The worker has no
-reference to the menu's catalogue or to multiplayer's sharing tables. */
-static void *check_local_file(void *unused)
+void map_repository_file_digest(char const *path, unsigned long left, char result[65],
+	int (*active)(unsigned long), unsigned long generation)
 {
 	static char const hex[] = "0123456789abcdef";
-	unsigned long generation = repository.check_generation, left = repository.bytes;
-	FILE *file = posix_plain_entry(repository.path, 0) ? fopen(repository.path, "rb") : NULL;
+	FILE *file = posix_plain_entry(path, 0) ? fopen(path, "rb") : NULL;
 	unsigned char *buffer = malloc(65536);
-	char result[65] = { 0 };
+
+	result[0] = 0;
 
 	if (file && buffer)
 	{
@@ -130,7 +129,7 @@ static void *check_local_file(void *unused)
 		int i;
 
 		crypto_blake2b_init(&context, sizeof(digest));
-		while (left && current(generation))
+		while (left && active(generation))
 		{
 			unsigned long count = left < 65536 ? left : 65536;
 
@@ -147,11 +146,20 @@ static void *check_local_file(void *unused)
 				result[i * 2] = hex[digest[i] >> 4];
 				result[i * 2 + 1] = hex[digest[i] & 15];
 			}
+			result[64] = 0;
 		}
 	}
 	free(buffer);
 	if (file)
 		fclose(file);
+}
+
+static void *check_local_file(void *unused)
+{
+	unsigned long generation = repository.check_generation;
+	char result[65];
+
+	map_repository_file_digest(repository.path, repository.bytes, result, current, generation);
 	pthread_mutex_lock(&repository.lock);
 	repository.checking = 0;
 	if (generation == repository.generation)

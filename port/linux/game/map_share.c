@@ -1992,7 +1992,7 @@ static int downloaded_maps_listed(
 	return downloaded_maps_list_contains(CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE, name, NULL);
 }
 
-static boolean downloaded_maps_mark(
+boolean downloaded_maps_mark(
 	char const *map_path)
 {
 	char list_path[MAP_SHARE_PATH_SIZE];

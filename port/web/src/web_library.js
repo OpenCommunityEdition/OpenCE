@@ -119,7 +119,7 @@ addToLibrary({
   // the page)
   web_js_fetch__proxy: 'async',
   web_js_fetch__deps: ['malloc', 'free'],
-  web_js_fetch: (url, slot, id, maximum, fixedOrigin) => {
+  web_js_fetch: (url, slot, id, maximum, fixedOrigin, rangeStart) => {
     var address = UTF8ToString(url);
     _free(url);
     var finish = (status, bytes, signature, key) => {
@@ -142,6 +142,7 @@ addToLibrary({
     var controller = new AbortController();
     var timer = setTimeout(() => controller.abort(), 10000);
     var options = { signal: controller.signal, cache: 'no-store' };
+    if (rangeStart) options.headers = { Range: 'bytes=' + (rangeStart - 1) + '-' + (rangeStart + maximum - 2) };
     if (fixedOrigin) {
       options.redirect = 'error';
       options.credentials = 'omit';

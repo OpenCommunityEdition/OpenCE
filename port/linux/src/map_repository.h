@@ -40,6 +40,10 @@ enum { MAP_REPOSITORY_URL_SIZE = 256 };
 int map_repository_url(struct map_catalog const *catalog, struct map_listing const *listing,
 	char url[MAP_REPOSITORY_URL_SIZE]);
 
+/* Workers read the entire file, stopping early when their owner closes. */
+void map_repository_file_digest(char const *path, unsigned long left, char result[65],
+	int (*active)(unsigned long), unsigned long generation);
+
 /* Poll one local file at a time. Returns zero while busy, one on
 completion (empty digest if the file could not be read). */
 int map_repository_digest(char const *path, unsigned long bytes, char digest[65]);

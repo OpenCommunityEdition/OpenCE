@@ -15,7 +15,7 @@ the menu thread replaces the list, between frames and outside dialogs.
 #include "custom_edition_maps.h"
 #include "custom_edition_cache.h"
 #include "../src/p2p.h"
-#include "../src/map_repository.h"
+#include "../src/map_download.h"
 #include "../src/port_config.h"
 #include "map_share.h"
 #include "cache_file_formats.h"
@@ -32,7 +32,9 @@ the menu thread replaces the list, between frames and outside dialogs.
 #define MAP_LIGHT 0xFFBDDFFFUL
 #define MAP_GREEN 0xFF90FF70UL
 
-enum { BROWSE, SEARCH, FILTERS, DETAILS, DOWNLOAD, MANAGE };
+unsigned long system_milliseconds(void);
+
+enum { BROWSE, SEARCH, FILTERS, DETAILS, DOWNLOAD, MANAGE, DOWNLOADING, VERIFYING, FAILED };
 enum { ONLINE, SOURCE, SHOW, FORMAT, SORT, DEFAULTS, APPLY, CANCEL };
 enum { PREVIOUS_PAGE = -1, NEXT_PAGE = -2, RESET_FILTERS = -3 };
 
@@ -57,6 +59,10 @@ static struct
 	short dialog, option;
 	char destination[CUSTOM_EDITION_FOLDER_SIZE];
 	char url[MAP_REPOSITORY_URL_SIZE];
+	struct map_download download;
+	wchar_t const *problem;
+	unsigned long installed_at;
+	boolean notice;
 	/* Rows and dialog choices are not buttons on the underlying Mods list. */
 	short targets;
 	struct
@@ -68,7 +74,7 @@ static struct
 
 /* Use the actual winning copy, including its folder and CE display index.
 Never associate a repository entry with that copy by title or filename. */
-static boolean local_catalogue(struct community_catalogue *catalogue)
+static boolean local_catalogue(struct community_catalogue *catalogue, struct community_catalogue const *previous)
 {
 	short campaign, index;
 	long count;
@@ -78,6 +84,12 @@ static boolean local_catalogue(struct community_catalogue *catalogue)
 	count += custom_edition_maps_count(TRUE);
 	if (!community_catalogue_create(catalogue, count))
 		return FALSE;
+	if (previous)
+	{
+		/* Source numbers also belong to the active filters and search. */
+		memcpy(catalogue->sources, previous->sources, sizeof(catalogue->sources));
+		catalogue->source_count = previous->source_count;
+	}
 	for (campaign = 0; campaign < 2; campaign++)
 	{
 		short maps = custom_edition_maps_count(campaign);
@@ -127,6 +139,7 @@ void menu_community_reset(void)
 {
 	if (browser.dialog == SEARCH)
 		mods_search_end(FALSE);
+	map_download_cancel();
 	if (browser.opened)
 		map_repository_close();
 	previews_clear();
@@ -225,7 +238,8 @@ static boolean replace_list(struct map_catalog *index)
 		select_copy(&next, selected->source, selected->id);
 	previews_clear();
 	community_catalogue_free(old);
-	free(browser.index);
+	if (browser.index != index)
+		free(browser.index);
 	browser.index = index;
 	browser.catalogue = next;
 	browser.verify = 0;
@@ -237,27 +251,13 @@ failed:
 	return FALSE;
 }
 
-/* Check one installed file at a time. A matching size is enough to
-schedule a read. Renaming a file does not change its identity. */
-static void compare_local(void)
+static void match_local(short index, char const *digest)
 {
 	struct community_catalogue *list = &browser.catalogue;
-	struct community_map *local = &list->entries[browser.verify];
-	char name[64], digest[65] = { 0 };
+	struct community_map *local = &list->entries[index];
+	char name[64];
 	short i;
 
-	for (i = browser.local_count; i < list->count; i++)
-		if (list->entries[i].bytes == local->bytes)
-			break;
-	if (i < list->count)
-	{
-		if (!browser.path[0] && !custom_edition_map_file_named(local->id, browser.path))
-			browser.path[0] = 0;
-		if (browser.path[0] && !map_repository_digest(browser.path, local->bytes, digest))
-			return;
-	}
-	browser.path[0] = 0;
-	browser.verify++;
 	strcpy(name, local->filename);
 	name[strlen(name) - 4] = 0;
 	strcpy(name + map_share_name_base_length(name), ".map");
@@ -281,7 +281,7 @@ static void compare_local(void)
 			strcpy(map->folder, local->folder);
 			/* All sources keeps the local row in place. The provider's
 			own list shows the same file under its published name. */
-			map->linked = browser.verify;
+			map->linked = index + 1;
 			local->listing = map->listing;
 			local->author = map->author;
 			refilter();
@@ -291,6 +291,29 @@ static void compare_local(void)
 		else if ((map->bytes != local->bytes || *digest) && !csstrcasecmp(map->filename, name))
 			map->other_version = TRUE;
 	}
+}
+
+/* Check one installed file at a time. A matching size is enough to
+schedule a read. Renaming a file does not change its identity. */
+static void compare_local(void)
+{
+	struct community_catalogue *list = &browser.catalogue;
+	struct community_map *local = &list->entries[browser.verify];
+	char digest[65] = { 0 };
+	short i;
+
+	for (i = browser.local_count; i < list->count; i++)
+		if (list->entries[i].bytes == local->bytes)
+			break;
+	if (i < list->count)
+	{
+		if (!browser.path[0] && !custom_edition_map_file_named(local->id, browser.path))
+			browser.path[0] = 0;
+		if (browser.path[0] && !map_repository_digest(browser.path, local->bytes, digest))
+			return;
+	}
+	browser.path[0] = 0;
+	match_local(browser.verify++, digest);
 }
 
 static void repository_update(void)
@@ -344,7 +367,7 @@ void menu_community_open(void)
 	if (!browser.opened)
 	{
 		browser.opened = TRUE;
-		browser.failed = !local_catalogue(&browser.catalogue);
+		browser.failed = !local_catalogue(&browser.catalogue, NULL);
 		browser.local_count = browser.catalogue.count;
 		browser.provider = community_source(&browser.catalogue, map_repository_provider.id,
 			map_repository_provider.name);
@@ -443,6 +466,114 @@ static void filter_option(short option, short step)
 
 static char const search_keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-. ";
 
+static boolean transfer_open(void)
+{
+	return browser.dialog == DOWNLOADING || browser.dialog == VERIFYING;
+}
+
+static void download_failed(wchar_t const *message)
+{
+	map_download_cancel();
+	browser.problem = message;
+	dialog(FAILED);
+}
+
+static void download_error(int state)
+{
+	switch (state)
+	{
+	case MAP_DOWNLOAD_NETWORK: download_failed(L"Connection failed. Try again."); break;
+	case MAP_DOWNLOAD_MISMATCH: download_failed(L"File differs from the signed list."); break;
+	case MAP_DOWNLOAD_CONFLICT: download_failed(L"A map already uses this name."); break;
+	case MAP_DOWNLOAD_BUSY: download_failed(L"Please try again in a moment."); break;
+	default: download_failed(L"Check folder access and free space."); break;
+	}
+}
+
+static void start_download(void)
+{
+	struct community_map const *map = community_selected(&browser.catalogue);
+	int state;
+
+	if (!map || browser.problem || !browser.online || !halo_custom_edition_tag_cache() || !*browser.url)
+		return;
+	if (!custom_edition_download_available(map->filename))
+	{
+		download_error(MAP_DOWNLOAD_CONFLICT);
+		return;
+	}
+	state = map_download_start(browser.index, map->listing, CUSTOM_EDITION_MAP_DIRECTORY, browser.destination);
+	if (state == MAP_DOWNLOAD_RECEIVING)
+		dialog(DOWNLOADING);
+	else
+		download_error(state);
+}
+
+/* The CE rescan replaces local strings and picture indices. Keep the
+index (which owns listing), search and filters through the rebuild. */
+static void installed_map(struct map_listing const *listing)
+{
+	struct community_catalogue next = { 0 };
+	struct community_catalogue *list = &browser.catalogue;
+	short i;
+
+	previews_clear();
+	browser.failed = !local_catalogue(&next, list);
+	community_catalogue_free(list);
+	*list = next;
+	browser.local_count = list->count;
+	browser.path[0] = 0;
+	browser.verify = 0;
+	if (browser.failed || !replace_list(browser.index))
+	{
+		browser.failed = TRUE;
+		refilter();
+		return;
+	}
+	select_copy(list, browser.provider, listing->digest);
+	for (i = 0; i < browser.local_count; i++)
+	{
+		struct community_map *map = &list->entries[i];
+
+		if (!csstrcasecmp(map->filename, listing->filename) && map->bytes == listing->bytes &&
+			!csstrcasecmp(map->folder, browser.destination))
+		{
+			match_local(i, listing->digest);
+			break;
+		}
+	}
+}
+
+static void update_download(void)
+{
+	struct community_map const *map = community_selected(&browser.catalogue);
+	struct map_download *file = &browser.download;
+	int state = map_download_poll(file);
+
+	if (state == MAP_DOWNLOAD_RECEIVING || state == MAP_DOWNLOAD_CHECKING)
+	{
+		browser.dialog = state == MAP_DOWNLOAD_RECEIVING ? DOWNLOADING : VERIFYING;
+		return;
+	}
+	if (state != MAP_DOWNLOAD_READY)
+		download_error(state);
+	else if (!map || !custom_edition_download_valid(file->temporary, map->bytes, strtoul(map->version, NULL, 16)))
+		download_failed(L"Unsupported Custom Edition map.");
+	else if (!custom_edition_download_available(map->filename))
+		download_error(MAP_DOWNLOAD_CONFLICT);
+	else if (!downloaded_maps_mark(file->destination))
+		download_failed(L"Could not record the download.");
+	else if (!map_download_install())
+		download_error(MAP_DOWNLOAD_STORAGE);
+	else
+	{
+		installed_map(map->listing);
+		browser.installed_at = system_milliseconds();
+		browser.notice = TRUE;
+		dialog(BROWSE);
+	}
+}
+
 static void dialog_button(short button)
 {
 	boolean confirm = button == _gamepad_analog_button_a || button == _gamepad_binary_button_start;
@@ -468,6 +599,14 @@ static void dialog_button(short button)
 			dialog(BROWSE);
 		}
 	}
+	else if (transfer_open())
+	{
+		if (back || confirm)
+		{
+			map_download_cancel();
+			dialog(BROWSE);
+		}
+	}
 	else if (back)
 		dialog(BROWSE);
 	else if (browser.dialog == FILTERS)
@@ -488,6 +627,8 @@ static void dialog_button(short button)
 	}
 	else if (browser.dialog == DOWNLOAD && (horizontal || vertical))
 		change_destination(step);
+	else if (browser.dialog == DOWNLOAD && confirm && !browser.problem)
+		start_download();
 	else if (confirm)
 		dialog(BROWSE);
 }
@@ -516,6 +657,8 @@ static void choose_map(void)
 
 	if (entry)
 	{
+		browser.notice = FALSE;
+		browser.problem = NULL;
 		browser.missing = 0;
 		browser.url[0] = 0;
 		if (entry->installed)
@@ -532,8 +675,23 @@ static void choose_map(void)
 					break;
 				}
 		}
-		else if (entry->format != COMMUNITY_UNSUPPORTED)
-			map_repository_url(browser.index, entry->listing, browser.url);
+		else
+		{
+			if (entry->format == COMMUNITY_UNSUPPORTED)
+				browser.problem = L"Unsupported file name.";
+			else if (!halo_custom_edition_tag_cache())
+				browser.problem = L"Custom Edition is disabled.";
+			else if (!browser.index || !browser.index->authenticated)
+				browser.problem = L"Unsigned list. Downloads unavailable.";
+			else if (!map_repository_url(browser.index, entry->listing, browser.url))
+				browser.problem = L"No unique link for this version.";
+			else if (!browser.online)
+				browser.problem = L"Go online in Filters to download.";
+			else if (entry->bytes > CUSTOM_EDITION_CACHE_FILE_MAXIMUM_BYTES)
+				browser.problem = L"Map exceeds the Custom Edition limit.";
+			else if (!custom_edition_download_available(entry->filename))
+				browser.problem = L"A map already uses this name.";
+		}
 		dialog(entry->installed ? MANAGE : DOWNLOAD);
 	}
 	else if (browser.catalogue.count)
@@ -1221,16 +1379,8 @@ static wchar_t const *map_status(struct community_map const *map)
 {
 	if (!halo_custom_edition_tag_cache())
 		return L"Custom Edition is disabled.";
-	if (map->format == COMMUNITY_UNSUPPORTED)
-		return L"Unsupported file name.";
 	if (!map->installed)
-	{
-		if (!browser.index || !browser.index->authenticated)
-			return L"Unsigned list. Downloads unavailable.";
-		if (!*browser.url)
-			return L"No unique link for this version.";
-		return L"Signed list. Downloads unavailable.";
-	}
+		return browser.problem ? browser.problem : L"Signed list. File checked before install.";
 	switch (browser.missing)
 	{
 	case _resource_map_bitmaps: return L"Missing bitmaps.map";
@@ -1249,7 +1399,8 @@ static void map_dialog(struct widget_instance *list, point2d offset, struct comm
 
 	menu_panel_name(&box, map->name, MENU_PANEL_CENTER, 0.96f, MAP_BLUE, FALSE, FALSE);
 	offset_rectangle2d(&box, 0, 29);
-	menu_panel_text(&box, map_source(map), FALSE, TRUE, 0.95f, MAP_LIGHT);
+	menu_panel_text(&box, map->installed ? map_source(map) : map_repository_provider.name, FALSE, TRUE,
+		0.95f, MAP_LIGHT);
 	size_text(map, size);
 	offset_rectangle2d(&box, 0, 22);
 	if (map->version && *map->version)
@@ -1280,18 +1431,120 @@ static void map_dialog(struct widget_instance *list, point2d offset, struct comm
 	}
 	box = mods_box(161, 279, 479, 300, offset);
 	menu_panel_text(&box, map_status(map), FALSE, TRUE, 0.92f, MAP_LIGHT);
-	box = mods_box(262, 313, 378, 338, offset);
-	action_button(list, box, _gamepad_analog_button_b, L"BACK", TRUE, TRUE);
+	if (browser.dialog == DOWNLOAD && !browser.problem)
+	{
+		box = mods_box(181, 313, 315, 338, offset);
+		action_button(list, box, _gamepad_analog_button_a, L"DOWNLOAD", TRUE, TRUE);
+		box = mods_box(325, 313, 459, 338, offset);
+		action_button(list, box, _gamepad_analog_button_b, L"CANCEL", FALSE, TRUE);
+	}
+	else
+	{
+		box = mods_box(262, 313, 378, 338, offset);
+		action_button(list, box, _gamepad_analog_button_b, L"BACK", TRUE, TRUE);
+	}
+}
+
+static void progress_bar(rectangle2d box, unsigned long received, unsigned long total)
+{
+	static unsigned long const colors[] = { 0xFF9FEDFF, 0xFF7BDEFF, 0xFF5ACFFF, 0xFF34BAFF, 0xFF14A6FF, 0xFF008EFF };
+	static short const inset[] = { 3, 1, 1, 0, 0, 1, 1, 3 };
+	short end = box.x0 + 1 + (short)((unsigned long long)received * (box.x1 - box.x0 - 2) / total);
+	short y;
+
+	if (end > box.x0 + 1)
+	{
+		rectangle2d glow;
+
+		for (y = 3; y > 0; y--)
+		{
+			set_rectangle2d(&glow, box.x0 - y, box.y0 - y, end + y, box.y1 + y);
+			draw_quad(&glow, 0x1528D4FF);
+		}
+	}
+	for (y = 0; y < NUMBEROF(inset); y++)
+	{
+		rectangle2d line;
+
+		set_rectangle2d(&line, box.x0 + inset[y], box.y0 + y, box.x1 - inset[y], box.y0 + y + 1);
+		draw_quad(&line, 0xFF4FB6FF);
+		if (y && y < NUMBEROF(inset) - 1)
+		{
+			short edge = y == 1 || y == 6 ? 3 : 1;
+
+			line.x0 += edge;
+			line.x1 -= edge;
+			draw_quad(&line, 0xFF011427);
+			if (end > line.x0)
+			{
+				if (end < line.x1)
+					line.x1 = end;
+				draw_quad(&line, colors[y - 1]);
+			}
+		}
+	}
+}
+
+static void transfer_dialog(struct widget_instance *list, point2d offset, struct community_map const *map)
+{
+	rectangle2d box = mods_box(166, 187, 474, 215, offset);
+	wchar_t text[48];
+	char value[48];
+	boolean failed = browser.dialog == FAILED;
+
+	menu_panel_name(&box, map->name, MENU_PANEL_CENTER, 0.96f, MAP_BLUE, FALSE, FALSE);
+	if (failed)
+	{
+		box = mods_box(158, 222, 482, 254, offset);
+		menu_panel_name(&box, browser.problem, MENU_PANEL_CENTER, 0.87f, MAP_LIGHT, FALSE, FALSE);
+	}
+	else
+	{
+		unsigned long received = browser.download.received;
+		unsigned long done = (received + 50000) / 100000, total = (map->bytes + 50000) / 100000;
+		unsigned long percent = (unsigned long)((unsigned long long)received * 100 / map->bytes);
+
+		box = mods_box(174, 225, 466, 233, offset);
+		progress_bar(box, received, map->bytes);
+		box = mods_box(174, 240, 466, 267, offset);
+		snprintf(value, sizeof(value), "%lu.%lu / %lu.%lu MB", done / 10, done % 10, total / 10, total % 10);
+		mods_wide_text(value, text, NUMBEROF(text));
+		menu_panel_text(&box, text, FALSE, FALSE, 0.96f, MAP_LIGHT);
+		snprintf(value, sizeof(value), "%lu%%", percent);
+		mods_wide_text(value, text, NUMBEROF(text));
+		menu_panel_label(&box, text, FALSE, MENU_PANEL_RIGHT, 0.96f, MAP_LIGHT);
+	}
+	box = mods_box(262, 277, 378, 302, offset);
+	action_button(list, box, _gamepad_analog_button_b, failed ? L"BACK" : L"CANCEL", TRUE, TRUE);
+}
+
+static void installed_notice(point2d offset)
+{
+	char message[90];
+	wchar_t text[90];
+	rectangle2d box = mods_box(171, 367, 469, 404, offset);
+
+	if (system_milliseconds() - browser.installed_at >= 3000)
+	{
+		browser.notice = FALSE;
+		return;
+	}
+	snprintf(message, sizeof(message), "Installed in %s", *browser.destination ? browser.destination : "custom_maps");
+	mods_wide_text(message, text, NUMBEROF(text));
+	menu_panel_draw(&box);
+	menu_panel_name(&box, text, MENU_PANEL_CENTER, 0.9f, MAP_LIGHT, FALSE, FALSE);
 }
 
 void menu_community_draw(struct widget_instance *list, point2d offset, short port)
 {
 	static wchar_t const *const titles[] = { L"", L"SEARCH COMMUNITY MAPS", L"FILTERS", L"DETAILS",
-		L"DOWNLOAD MAP", L"MANAGE MAP" };
+		L"DOWNLOAD MAP", L"MANAGE MAP", L"DOWNLOADING", L"VERIFYING", L"DOWNLOAD FAILED" };
 	struct community_map const *map;
 	rectangle2d box;
 
-	if (!menu_community_dialog())
+	if (transfer_open())
+		update_download();
+	else if (!menu_community_dialog())
 		repository_update();
 	map = community_selected(&browser.catalogue);
 	if (browser.dialog == BROWSE || browser.dialog == DETAILS)
@@ -1304,6 +1557,8 @@ void menu_community_draw(struct widget_instance *list, point2d offset, short por
 		else
 			no_maps(offset);
 		footer(list, offset, port);
+		if (browser.notice)
+			installed_notice(offset);
 		return;
 	}
 	if (browser.dialog == DETAILS && map)
@@ -1318,6 +1573,7 @@ void menu_community_draw(struct widget_instance *list, point2d offset, short por
 	if (browser.dialog == SEARCH && menu_controller_navigation(port))
 		browser.keyboard = TRUE;
 	box = browser.dialog == FILTERS || browser.keyboard ? mods_box(146, 79, 494, 391, offset) :
+		transfer_open() || browser.dialog == FAILED ? mods_box(146, 139, 494, 321, offset) :
 		mods_box(146, 119, 494, 357, offset);
 	menu_panel_draw(&box);
 	box = mods_box(158, box.y0 + 12 - offset.y, 482, box.y0 + 40 - offset.y, offset);
@@ -1326,6 +1582,8 @@ void menu_community_draw(struct widget_instance *list, point2d offset, short por
 		filters_dialog(offset);
 	else if (browser.dialog == SEARCH)
 		search_dialog(list, offset, port);
+	else if (map && (transfer_open() || browser.dialog == FAILED))
+		transfer_dialog(list, offset, map);
 	else if (map)
 		map_dialog(list, offset, map);
 }

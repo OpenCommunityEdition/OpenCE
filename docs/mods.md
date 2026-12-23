@@ -147,7 +147,7 @@ through the list or click or tap an arrow to change pages.
   recognised a local map header. **Unverified** means the catalogue alone
   can't establish compatibility. **Unsupported** marks a file name that
   can't be used for sharing. **Available** includes listings for files
-  you haven't installed. Downloads are unavailable.
+  you haven't installed.
 - **Default** keeps local maps first. You can sort by name or put the
   smallest files first. Use Up and Down to choose a row and Left and
   Right to change it. **OK** applies changes. **Cancel** discards them.
@@ -198,19 +198,48 @@ The save folder holds a copy of each list and a rotating cache of up to
 or PNGs up to 512 KiB and 1,024 pixels per side. A description page can
 be up to 128 KiB. A local digest detects incomplete cache files.
 
+### Downloading a map
+
+1. In **Filters**, set **Catalogue** to **Online** and choose **OK**.
+   Enable `game.custom_edition` if you've turned it off.
+2. Select a map and choose **Download** (A or Enter). Check the version,
+   size and destination. Use Left or Right, or click or tap **Save to**,
+   to choose `custom_maps/Community`, loose files in `custom_maps`, or a
+   folder where OpenCE already found Custom Edition maps. This uses your
+   [custom maps folder](../port/linux/README.md#settings), including
+   `paths.custom_maps` if you share it with other installs.
+3. Choose **Download** again to start. The progress bar shows how many
+   megabytes have arrived and the percentage complete. **Cancel** (B or
+   Esc) stops the transfer. The current request can finish before OpenCE
+   removes the partial file.
+4. After verification, the browser refreshes and shows where the map was
+   installed. The **Available** filter hides it. Use **Manage** to check
+   its folder and any missing shared resource. The browser downloads the
+   map alone. You still need your own shared resource maps.
+
+If another map uses that name, OpenCE keeps it and declines the download.
+If a transfer fails, check your connection, folder access and free space,
+then select the map again. A file that differs from the signed list
+cannot be installed. Refresh the catalogue before trying again.
+
 ### Checking a version
 
-**Download** shows file information and a folder choice. It can't fetch,
-install, overwrite or remove a map. **Signed list** means OpenCE checked
-who published the index. The signature covers the index only. The archive
-descriptions and pictures are separate, and a listed map may still be
-incompatible with OpenCE.
+**Signed list** means OpenCE checked who published the index. A signature
+covers the index only. The archive descriptions and pictures are separate,
+and a listed map may still be incompatible with OpenCE.
 
 Some versions share the same file name and [direct link](https://halomaps.fractumseraph.net/maps/).
 In that case the dialog reports **No unique link for this version**.
 OpenCE checks file identity using the exact byte count and the whole
 file's BLAKE2b-256 digest. Changing the source filter can't change
 which file matches.
+
+Downloads come from FractumSeraph over HTTPS in ranges of up to 2 MiB.
+OpenCE verifies the saved file against the signed listing and checks its
+Custom Edition header, scenario type and version. Before making it
+available as a `.map`, OpenCE records its name in `downloaded_maps.txt`
+beside the file. The same script restrictions apply as for maps downloaded
+when joining a game.
 
 OpenCE checks a signed index whenever it loads it, even offline, using the
 [provider's Ed25519 keys](https://github.com/FractumSeraph/OpenCE/blob/7f6f687a02b373a155fe71eadf1b66dd9877b1df/port/linux/src/map_index_key.h)
@@ -219,6 +248,22 @@ It rejects revisions before 1795803144 and keeps the last verified index
 if a refresh fails, rolls back or changes the contents of the same
 revision. Older unsigned caches can still be browsed until the first
 verified refresh. They can't supply map links or block a signed update.
+
+### Community Maps Phase 5.x roadmap
+
+| Phase | Scope |
+| --- | --- |
+| 5.1 | Previews and supplementary information from HaloMaps and HaloNet (HAC2) |
+| 5.2 | Signed catalogue and exact version matching |
+| 5.3 | Confirm, download, cancel, verify and install a Custom Edition map |
+| 5.4 (planned) | Uninstall a browser download from **Manage** |
+
+For 5.4, show the file and folder before asking for confirmation. Warn
+when other installs may share that folder. Require a browser installation
+record and an unchanged file. A matching name, digest or entry in
+`downloaded_maps.txt` alone cannot establish who installed it. Leave
+manual copies, multiplayer downloads, shared resources, other versions
+and unrelated files in place. Refresh the installed list after removal.
 
 ## The load order
 

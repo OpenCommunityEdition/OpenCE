@@ -8,7 +8,7 @@ const source = fs.readFileSync(require.resolve('../src/web_library.js'), 'utf8')
 
 // Run the page half of the real fetch with a shared reply slot. C normally
 // owns the allocation and hands each request a fresh slot ID.
-async function get(chunks, maximum, fixedOrigin, slotId = 7) {
+async function get(chunks, maximum, fixedOrigin, slotId = 7, rangeStart = 0) {
   const memory = new SharedArrayBuffer(512);
   const words = new Int32Array(memory);
   const bytes = new Uint8Array(memory);
@@ -34,7 +34,7 @@ async function get(chunks, maximum, fixedOrigin, slotId = 7) {
     }
   });
   words[0] = slotId;
-  library.web_js_fetch(1, 0, 7, maximum, fixedOrigin);
+  library.web_js_fetch(1, 0, 7, maximum, fixedOrigin, rangeStart);
   await done;
   return {words, bytes, options, strings};
 }
@@ -46,6 +46,16 @@ test('catalogue requests stay on the approved origin and omit credentials', asyn
   assert.equal(options.referrerPolicy, 'no-referrer');
   assert.deepEqual([...words.slice(1, 5)], [1, 200, 256, 3]);
   assert.deepEqual([...bytes.slice(256, 260)], [1, 2, 3, 0]);
+});
+
+test('map ranges use inclusive offsets and keep the catalogue origin restrictions', async () => {
+  const first = await get([[1, 2]], 2, true, 7, 1);
+  const next = await get([[3]], 1, true, 7, 3);
+  assert.equal(first.options.headers.Range, 'bytes=0-1');
+  assert.equal(next.options.headers.Range, 'bytes=2-2');
+  assert.equal(next.options.redirect, 'error');
+  assert.equal(next.options.credentials, 'omit');
+  assert.equal(next.options.referrerPolicy, 'no-referrer');
 });
 
 test('an oversized chunk aborts the response without publishing a partial catalogue', async () => {

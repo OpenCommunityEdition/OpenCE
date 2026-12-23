@@ -90,6 +90,13 @@ boolean custom_edition_map_file_present(
 (map_share_level_name_choose), else of the level's file; 0 if it has none. */
 unsigned long custom_edition_map_version(
 	char const *level_name);
+boolean custom_edition_download_available(
+	char const *filename);
+/* Check a staged file before giving it a level name. */
+boolean custom_edition_download_valid(
+	char const *path,
+	unsigned long bytes,
+	unsigned long checksum);
 /* The file of the map `map_name` (a level name or a file name) in the
 Custom Edition maps folders, into `path` (256 characters): in a network game
 on that level, the file of the game's version

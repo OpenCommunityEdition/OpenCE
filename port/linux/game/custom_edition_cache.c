@@ -999,6 +999,44 @@ static boolean custom_edition_cache_identify(
 	return identified;
 }
 
+/* A new loose or sorted copy could hide another folder's map, the
+installed game's copy or a Forge variant with the same level name. */
+boolean custom_edition_download_available(
+	char const *filename)
+{
+	char name[64], path[MAP_PATH_SIZE];
+	size_t length = strlen(filename);
+
+	if (length < 5 || length >= sizeof(name) || csstrcasecmp(filename + length - 4, ".map"))
+		return FALSE;
+	strcpy(name, filename);
+	name[length - 4] = 0;
+	if (!map_share_name_safe(name) || length - 4 + sizeof(CUSTOM_EDITION_LEVEL_NAME_PREFIX) - 1 >
+		CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH)
+		return FALSE;
+	custom_edition_map_paths_forget();
+	return !custom_edition_map_file_named(name, path) && !maps_folder_has(maps_folder(0), name, ".txt", path);
+}
+
+boolean custom_edition_download_valid(
+	char const *path,
+	unsigned long bytes,
+	unsigned long checksum)
+{
+	struct custom_edition_file file;
+	struct cache_file_identity identity;
+	boolean valid;
+
+	if (!halo_custom_edition_tag_cache() || !custom_edition_file_open(&file, path))
+		return FALSE;
+	valid = cache_file_identify(&file.source, &identity) == _cache_file_status_ok &&
+		identity.format == _cache_file_format_custom_edition_cache &&
+		(identity.scenario_type == _scenario_type_solo || identity.scenario_type == _scenario_type_multiplayer) &&
+		identity.file_size == bytes && bytes <= COMBINED_DECODED_OFFSET && identity.checksum == checksum;
+	custom_edition_file_close(&file);
+	return valid;
+}
+
 static void custom_edition_cache_report_log(
 	struct custom_edition_load_report const *report)
 {

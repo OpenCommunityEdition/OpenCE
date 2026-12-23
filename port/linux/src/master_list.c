@@ -333,6 +333,8 @@ int master_list_verify(const char *body, unsigned long size, const char *signatu
 struct fetched
 {
 	int fixed_origin;
+	int range_start; /* One past the zero-based offset, or zero for a whole file. */
+	char headers[64];
 	int status;
 	char *body;
 	unsigned long size;
@@ -396,7 +398,7 @@ struct web_fetch_slot
 	char key[32];
 };
 /* (url: a copy the page frees once read) */
-void web_js_fetch(char *url, struct web_fetch_slot *slot, int id, int maximum, int fixed_origin);
+void web_js_fetch(char *url, struct web_fetch_slot *slot, int id, int maximum, int fixed_origin, int range_start);
 
 static int fetch(const char *url, struct fetched *fetched, int maximum)
 {
@@ -418,7 +420,7 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 		next_id = 1;
 	id = next_id;
 	__atomic_store_n(&slot.id, id, __ATOMIC_SEQ_CST);
-	web_js_fetch(url_copy, &slot, id, maximum, fetched->fixed_origin);
+	web_js_fetch(url_copy, &slot, id, maximum, fetched->fixed_origin, fetched->range_start);
 	for (waited = 0; !__atomic_load_n(&slot.done, __ATOMIC_ACQUIRE) && waited < 500; waited++)
 	{
 		struct timespec pause = { 0, 20 * 1000 * 1000 };
@@ -457,7 +459,7 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 #elif defined(HALO_ANDROID)
 /* the app's host (port/android/host/host_https.c) */
 int host_https_get(const char *url, int *status, char *headers, int headers_size, char *body, int body_capacity,
-	int *body_size, char *error, int error_size);
+	int *body_size, char *error, int error_size, const char *request_headers);
 
 static int fetch(const char *url, struct fetched *fetched, int maximum)
 {
@@ -470,7 +472,8 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 
 	fetched->body = malloc(maximum + 1);
 	if (!headers || !fetched->body || !host_https_get(url, &fetched->status, headers, HEADERS_SIZE, fetched->body,
-		maximum, &body_size, error, sizeof(error)) || body_size < 0 || body_size > maximum)
+		maximum, &body_size, error, sizeof(error), fetched->range_start ? fetched->headers : NULL) ||
+		body_size < 0 || body_size > maximum)
 	{
 		free(headers);
 		free(fetched->body);
@@ -490,7 +493,8 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 	struct update_response response;
 	char error[256];
 
-	if (!update_https_request("GET", url, NULL, NULL, 0, maximum, &response, error, sizeof(error)))
+	if (!update_https_request("GET", url, fetched->range_start ? fetched->headers : NULL, NULL, 0,
+		maximum, &response, error, sizeof(error)))
 	{
 		platform_log("server browser: %s: %s", url, error);
 		return 0;
@@ -503,6 +507,28 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 	return 1;
 }
 #endif
+
+/* The caller checks the digest of the assembled file. Accept a whole
+response only when the first request covers the entire file. */
+int platform_https_range(const char *url, unsigned long first, int length, char **body)
+{
+	struct fetched fetched = { 0 };
+
+	*body = NULL;
+	if (length < 1 || length > 4 * 1024 * 1024 || first > 0x7fffffffUL - length)
+		return 0;
+	fetched.fixed_origin = 1;
+	fetched.range_start = (int)first + 1;
+	snprintf(fetched.headers, sizeof(fetched.headers), "Range: bytes=%lu-%lu\r\n", first, first + length - 1);
+	if (!fetch(url, &fetched, length) || fetched.size != (unsigned long)length ||
+		(fetched.status != 206 && (first || fetched.status != 200)))
+	{
+		free(fetched.body);
+		return 0;
+	}
+	*body = fetched.body;
+	return 1;
+}
 
 int platform_https_get(const char *url, int maximum, int fixed_origin, int *status, char **body, unsigned long *size)
 {

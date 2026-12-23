@@ -69,6 +69,8 @@ int posix_set_read_only(const char *path, int read_only);
 int posix_make_directory(const char *path);
 /* A directory (directory != 0) or regular file, excluding links and junctions. */
 int posix_plain_entry(const char *path, int directory);
+/* Publish a completed file in the same directory without replacing an existing one. */
+int posix_publish_file(const char *from, const char *to);
 
 /* directory enumeration; the handle is opaque */
 void *posix_directory_open(const char *path);

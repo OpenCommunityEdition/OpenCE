@@ -33,6 +33,7 @@ static boolean read_only, moved;
 #define csstrncpy strncpy
 #define tag_name_strip_path(name) (strrchr(name, '\\') + 1)
 #define custom_edition_install_present() TRUE
+#define custom_edition_map_file_named(name, path) map_by_name(name, 0, path)
 
 /* No loose files with a hash suffix. */
 typedef struct { char cFileName[256]; int dwFileAttributes; } WIN32_FIND_DATAA;
@@ -58,6 +59,8 @@ static boolean file_path_exists(const char *path)
 	if (!strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY "arena.map"))
 		return loose;
 	return !strcmp(path, CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "arena.map") ||
+		!strcmp(path, CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "installed.map") ||
+		!strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY "variant.txt") ||
 		strstr(path, "\\Alpha Pack\\") || strstr(path, "\\Zulu\\");
 }
 
@@ -118,6 +121,17 @@ int main(int argc, char **argv)
 		read_only = TRUE;
 		CHECK(!rename_beside(CUSTOM_EDITION_MAP_DIRECTORY, "other_12345678", "other", ".map") && !moved,
 			"renamed despite failed marker");
+	}
+	CASE("download")
+	{
+		CHECK(custom_edition_download_available("new.map"), "new map refused");
+		CHECK(!custom_edition_download_available("installed.map"), "would hide the CE installation");
+		CHECK(!custom_edition_download_available("variant.map"), "would hide a Forge variant");
+		CHECK(!custom_edition_download_available("arena.map"), "would hide another folder's map");
+		CHECK(!custom_edition_download_available("CON.map") && !custom_edition_download_available("..\\new.map"),
+			"unsafe name");
+		CHECK(!rename("Alpha Pack/arena.map", "Alpha Pack/new.map"), "move fixture");
+		CHECK(!custom_edition_download_available("new.map"), "did not recheck before publication");
 	}
 	CASE("rescan")
 	{

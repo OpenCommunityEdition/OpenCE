@@ -32,7 +32,7 @@ def test_local_catalogue():
                                                                    "#define CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "))),
         structure(maps, "custom_edition_map"), structure(maps, "custom_edition_maps_globals"),
         "static struct custom_edition_maps_globals custom_edition_maps_globals;",
-        function(cache, "custom_edition_cache_map_info"),
+        function(cache, "custom_edition_cache_map_info"), function(cache, "custom_edition_download_valid"),
         *(function(maps, f) for f in ("custom_edition_map_add", "custom_edition_map_compare",
                                       "custom_edition_maps_look_for", "custom_edition_maps_browse",
                                       "browser_folder", "custom_edition_maps_location")),

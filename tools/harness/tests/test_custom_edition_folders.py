@@ -15,11 +15,12 @@ def folder_tool():
     files = read("port/linux/game/map_share_files.c")
     share = read("port/linux/game/map_share.c")
     code = "\n".join([
-        *(function(files, name) for name in ("hex_digit", "map_share_name_hashed", "map_share_name_base_length")),
+        *(function(files, name) for name in ("hex_digit", "map_share_name_hashed", "map_share_name_base_length",
+                                               "name_device", "map_share_name_safe")),
         *(function(cache, name) for name in (
             "maps_folder", "maps_folder_has", "custom_edition_map_folders", "custom_edition_map_paths_forget",
             "map_version_matches", "map_in_subfolder", "map_by_name", "hashed_map_matches", "map_by_hash",
-            "custom_edition_map_find_version")),
+            "custom_edition_map_find_version", "custom_edition_download_available")),
         *(function(share, name) for name in ("downloaded_maps_list_path", "downloaded_maps_file_name",
                                              "downloaded_maps_list_contains", "downloaded_maps_listed",
                                              "downloaded_maps_mark", "map_share_preserve_download")),
@@ -31,7 +32,8 @@ def folder_tool():
                  (str(ROOT / "port/linux/src/custom_edition_folders.c"), str(ROOT / platform)))
 
 
-@pytest.mark.parametrize("case", ["precedence", "versions", "restrictions", "rename", "read-only", "rescan", "limits", "links"])
+@pytest.mark.parametrize("case", ["precedence", "versions", "restrictions", "rename", "read-only", "rescan", "limits", "links",
+                                  "download"])
 def test_folder(case, tmp_path):
     for folder in ("Zulu", "Alpha Pack", "Alpha Pack/Nested", "z" * 63, "a" * 64):
         (tmp_path / folder).mkdir()

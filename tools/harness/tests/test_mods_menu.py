@@ -40,7 +40,8 @@ def mods_menu(fault=None):
         browser[browser.index("enum { BROWSE"):browser.index("/* ---------- list")],
         *(function(browser, f) for f in ("find_preview", "preview_for", "has_local_picture", "request_preview", "visible_previews",
                                          "row_bounds", "map_list", "action_button", "repository_status", "footer", "no_maps",
-                                         "option_row", "filters_dialog", "map_status", "menu_community_draw")),
+                                         "option_row", "filters_dialog", "map_status", "size_text", "map_dialog", "progress_bar",
+                                         "transfer_dialog", "installed_notice", "menu_community_draw")),
         *(function(tabs, f) for f in ("menu_mods_reset", "menu_mods_community", "menu_mods_details",
                                       "menu_mods_rows", "menu_mods_button", "menu_mods_stick", "mods_tabs", "mods_back",
                                       "mods_row_bounds", "mods_arrow", "menu_mods_page", "mods_list", "mods_buttons",
@@ -56,13 +57,14 @@ def mods_menu(fault=None):
     return build("mods_menu", (("under_test.inc", code),
                                ("map_catalog.h", read("port/linux/src/map_catalog.h")),
                                ("map_repository.h", read("port/linux/src/map_repository.h")),
+                               ("map_download.h", read("port/linux/src/map_download.h")),
                                ("community_maps.h", read("port/linux/game/community_maps.h")),
                                ("community_maps.c", read("port/linux/game/community_maps.c"))), ("community_maps.c",))
 
 
 @pytest.mark.parametrize("case", ["switch", "targets", "back", "empty", "keyboard", "layouts", "cards", "pending", "art",
                                   "browser", "dialogs", "search", "navigation", "offline", "refresh", "versions", "controller",
-                                  "previews"])
+                                  "previews", "download"])
 def test_mods_menu(case):
     status, output = run(mods_menu(), case)
     assert status == 0, output

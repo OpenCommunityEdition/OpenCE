@@ -120,6 +120,11 @@ int posix_open_file_path(int descriptor, char *path, posix_ulong size, int singl
 	return 1;
 }
 
+int posix_publish_file(const char *from, const char *to)
+{
+	return MoveFileA(from, to) != 0;
+}
+
 int posix_plain_entry(const char *path, int directory)
 {
 	DWORD attributes = GetFileAttributesA(path);
