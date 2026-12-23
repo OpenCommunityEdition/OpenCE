@@ -26,9 +26,10 @@ static int assertions_failed;
 
 /* the times the spline was given */
 static real spline_times[4];
+static real spline_t;
 #define nonuniform_cubic_spline_vector3d(out, p0, p1, p2, p3, t0, t1, t2, t3, t) \
 	((out)->i = (out)->j = (out)->k = 0.0f, \
-	spline_times[0] = (t0), spline_times[1] = (t1), spline_times[2] = (t2), spline_times[3] = (t3))
+	spline_t = (t), spline_times[0] = (t0), spline_times[1] = (t1), spline_times[2] = (t2), spline_times[3] = (t3))
 
 #include "config.inc"
 #include "under_test.inc"
@@ -130,6 +131,18 @@ int main(int argc, char **argv)
 		parent = segment(glow.total_time + 0.5f);
 		CHECK(!assertions_failed && parent == 0, "a time past the trail's end: segment %d, %d assertions failed",
 			parent, assertions_failed);
+		return 0;
+	}
+	CASE("outside-five-markers")
+	{
+		trail(5, five);
+		parent = segment(glow.total_time + 0.5f);
+		CHECK(!assertions_failed && parent == 3 && spline_t == glow.total_time,
+			"past end: segment %d, time %g, %d assertions failed", parent, spline_t, assertions_failed);
+		CHECK(spline_times[0] == 1.0f && spline_times[3] == 4.0f, "wrong final spline");
+		parent = segment(-0.5f);
+		CHECK(!assertions_failed && parent == 0 && spline_t == 0.0f,
+			"before start: segment %d, time %g, %d assertions failed", parent, spline_t, assertions_failed);
 		return 0;
 	}
 	fprintf(stderr, "unknown case: %s\n", case_name);

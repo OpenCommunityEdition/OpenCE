@@ -9,19 +9,20 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["inside", "end-two-markers", "end-three-markers", "end-five-markers", "past-end"]
+CASES = ["inside", "end-two-markers", "end-three-markers", "end-five-markers", "past-end", "outside-five-markers"]
 
 # a fault in get_particle_world_position and the case that must catch it
 NEGATIVE_CONTROLS = {
+    "outside": (("PIN(particle->t, 0.0f, glow->total_time)", "particle->t"), "outside-five-markers"),
     # the original's search, whose last segment ends before the trail's end
-    "end-excluded": (("(glow->marker_time_index[marker_index + 1] > particle->t ||\n"
+    "end-excluded": (("(glow->marker_time_index[marker_index + 1] > t ||\n"
                       "\t\t\tmarker_index == glow->number_of_markers - 2))",
-                      "glow->marker_time_index[marker_index + 1] > particle->t)"), "end-two-markers"),
-    "end-excluded-three": (("(glow->marker_time_index[marker_index + 1] > particle->t ||\n"
+                      "glow->marker_time_index[marker_index + 1] > t)"), "end-two-markers"),
+    "end-excluded-three": (("(glow->marker_time_index[marker_index + 1] > t ||\n"
                             "\t\t\tmarker_index == glow->number_of_markers - 2))",
-                            "glow->marker_time_index[marker_index + 1] > particle->t)"), "end-three-markers"),
-    "start-excluded": (("if (glow->marker_time_index[marker_index] <= particle->t &&\n\t\t\t(",
-                        "if (glow->marker_time_index[marker_index] < particle->t &&\n\t\t\t("), "inside"),
+                            "glow->marker_time_index[marker_index + 1] > t)"), "end-three-markers"),
+    "start-excluded": (("if (glow->marker_time_index[marker_index] <= t &&\n\t\t\t(",
+                        "if (glow->marker_time_index[marker_index] < t &&\n\t\t\t("), "inside"),
 }
 
 
