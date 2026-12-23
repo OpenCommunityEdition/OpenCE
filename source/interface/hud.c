@@ -115,6 +115,7 @@ symbols in this file:
 #include "network_chat.h" /* port: port/linux/game/network_chat.c */
 #include "network_votekick.h" /* port: port/linux/game/network_votekick.c */
 #include "headhunter.h" /* port: port/linux/game/headhunter.c */
+#include "halo_keyboard.h" /* port: port/linux/src/xinput_sdl.c */
 #include "text/font_group.h"
 #include "text/text_group.h"
 #include "units/unit_definitions.h"
@@ -1242,9 +1243,28 @@ static void hud_draw_player_name(
 	return;
 }
 
+/* port: controls.teammate_names (F3) hides allies' names, and shows them
+again, as in Custom Edition: once a press, however long it is held (the
+keyboard's actions are none while a menu, the console or a chat line has
+it). Shown when the game starts, and kept from one map to the next. */
+static boolean hud_teammate_names_shown(
+	void)
+{
+	static boolean hidden = FALSE;
+	static boolean was_down = FALSE;
+	boolean down = TEST_FLAG(halo_keyboard_actions(0), HALO_KEYBOARD_TEAMMATE_NAMES);
+
+	if (down && !was_down)
+		hidden = !hidden;
+	was_down = down;
+
+	return !hidden;
+}
+
 static void hud_draw_player_names(
 	void)
 {
+	boolean teammates_shown = hud_teammate_names_shown();
 	short setting = hud_player_names_setting();
 	long player_index = local_player_get_player_index(render.local_player_index);
 	struct data_iterator iterator;
@@ -1269,7 +1289,8 @@ static void hud_draw_player_names(
 
 		if (iterator.datum_index == player_index || player->unit_index == NONE)
 			continue;
-		if ((ally && setting == _player_names_enemies) || (!ally && setting == _player_names_allies) ||
+		if ((ally && (setting == _player_names_enemies || !teammates_shown)) ||
+			(!ally && setting == _player_names_allies) ||
 			!game_engine_draw_object_in_motion_sensor(player->unit_index))
 		{
 			continue;

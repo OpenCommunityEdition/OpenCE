@@ -596,6 +596,10 @@ static const struct config_setting config_settings[] =
 		"the vote running, whose box shows at the left." },
 	{ "controls.vote_no", _config_string, "\"F2\"", "HALO_KEY_VOTE_NO", _environment_value, _platform_all,
 		"Network games' votes: vote no in the vote running." },
+	{ "controls.teammate_names", _config_string, "\"F3\"", "HALO_KEY_TEAMMATE_NAMES", _environment_value, _platform_all,
+		"Hide teammates' names above their heads, and show them again, as in\n"
+		"Custom Edition. They show when the game starts; display.player_names\n"
+		"says whose names show at all." },
 
 	{ "game.console_log", _config_string, "\"none\"", "HALO_CONSOLE_LOG", _environment_value, _platform_all,
 		"What the game's console shows on screen of what it logs: \"important\"\n"

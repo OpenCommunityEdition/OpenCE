@@ -46,6 +46,9 @@ enum halo_keyboard_action
 	network_votekick.c, read with the chat's keys) */
 	HALO_KEYBOARD_VOTE_YES,
 	HALO_KEYBOARD_VOTE_NO,
+	/* (hides and shows teammates' names above their heads:
+	source/interface/hud.c) */
+	HALO_KEYBOARD_TEAMMATE_NAMES,
 	NUMBER_OF_HALO_KEYBOARD_ACTIONS
 };
 
