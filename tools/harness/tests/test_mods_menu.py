@@ -87,7 +87,7 @@ def mods_menu(fault=None):
 
 @pytest.mark.parametrize("case", ["switch", "dispatch", "conflict", "targets", "back", "empty", "keyboard", "layouts", "cards", "pending", "art",
                                   "browser", "dialogs", "search", "navigation", "offline", "refresh", "versions", "controller",
-                                  "hover", "priority", "footer", "shortcuts", "default", "description", "previews", "download", "unlisted", "remove"])
+                                  "hover", "priority", "footer", "catalogue-footer", "shortcuts", "default", "description", "previews", "download", "unlisted", "remove"])
 def test_mods_menu(case):
     status, output = run(mods_menu(), case)
     assert status == 0, output

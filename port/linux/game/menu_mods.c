@@ -796,36 +796,63 @@ void mods_panel_button(rectangle2d box, short port, short button, wchar_t const 
 	menu_panel_label(&box, label, FALSE, MENU_PANEL_CENTER, 1.0f, enabled ? 0xFFFFFFFF : 0xFF477096);
 }
 
-static void mods_buttons(struct mods_view const *view, point2d offset, short port)
+static void mods_buttons(struct widget_instance *list, struct mods_view const *view,
+	point2d offset, short port, wchar_t const *action)
 {
 	static short const buttons[] = { _gamepad_analog_button_left_trigger, _gamepad_analog_button_right_trigger,
 		_gamepad_analog_button_x, _gamepad_analog_button_b };
 	static short const left[] = { 0, 125, 399, 524 };
-	/* Space for Details beside Save and the selected mod's action beside Cancel. */
 	static short const paired[][2] = { { 0, 98 }, { 98, 218 }, { 332, 404 }, { 546, 634 } };
-	static wchar_t const *const labels[] = { L"MOVE UP", L"MOVE DOWN", L"OK", L"CANCEL" };
+	static short const triggers[][2] = { { 6, 108 }, { 116, 228 } };
 	boolean paired_actions = menu_controller_navigation(port);
+	boolean cards = menu_xbox_selection();
+	wchar_t const *labels[] = { cards ? L"MOVE LEFT" : L"MOVE UP", cards ? L"MOVE RIGHT" : L"MOVE DOWN",
+		paired_actions ? L"SAVE" : L"OK", L"CANCEL" };
+	rectangle2d box;
 	short i;
 
 	for (i = 0; i < NUMBEROF(left); i++)
 	{
 		boolean enabled = i == 0 ? view->chosen > 0 : i == 1 ? view->chosen + 1 < view->count : TRUE;
 		boolean focus = i == view->focused_button;
-		rectangle2d box = paired_actions ? mods_box(paired[i][0], 415, paired[i][1], 440, offset) :
-			mods_box(left[i], 415, left[i] + 116, 440, offset);
 
-		if (enabled && view->buttons[i])
+		/* Leave room for the wider Xbox trigger legends even at 4:3. */
+		if (cards && i < NUMBEROF(triggers))
+			box = mods_box(triggers[i][0], 415, triggers[i][1], 440, offset);
+		else if (paired_actions)
+			box = mods_box(paired[i][0], 415, paired[i][1], 440, offset);
+		else
+			box = mods_box(left[i], 415, left[i] + 116, 440, offset);
+
+		if (enabled && cards)
+			ui_widget_port_button_target(list, &box, buttons[i]);
+		else if (enabled && view->buttons[i])
 			ui_widget_port_editor_target(view->buttons[i], &box);
-		mods_panel_button(box, port, buttons[i], i == 2 && paired_actions ? L"SAVE" : labels[i], focus, enabled);
+		mods_panel_button(box, port, buttons[i], labels[i], focus, enabled);
 	}
-	if (view->count > menu_mods_rows())
+	if (view->count)
+	{
+		box = paired_actions ? mods_box(240, 415, 332, 440, offset) : mods_box(262, 415, 378, 440, offset);
+		ui_widget_port_button_target(list, &box, _gamepad_analog_button_y);
+		mods_panel_button(box, port, _gamepad_analog_button_y, L"DETAILS", FALSE, TRUE);
+	}
+	if (action && view->focused_button == NONE)
+	{
+		box = paired_actions ? mods_box(448, 415, 546, 440, offset) : mods_box(540, 448, 640, 476, offset);
+		ui_widget_port_button_target(list, &box, _gamepad_analog_button_a);
+		if (paired_actions)
+			mods_panel_button(box, port, _gamepad_analog_button_a, action, FALSE, TRUE);
+		else
+			menu_panel_action(&box, _gamepad_analog_button_a, port, action, mods_button_focus(box, TRUE));
+	}
+	if (!cards && view->count > menu_mods_rows())
 	{
 		for (i = 0; i < 2; i++)
 		{
 			struct bitmap_data *arrow = menu_panel_bitmap(i ? "pc\\bitmaps\\arrow_sm_right" : "pc\\bitmaps\\arrow_sm_left", 0);
-			rectangle2d box = mods_arrow(i, offset);
 			rectangle2d source;
 
+			box = mods_arrow(i, offset);
 			inset_rectangle2d(&box, 11, 8);
 			set_rectangle2d(&source, 0, 0, 6, 11);
 			if (arrow)
@@ -872,6 +899,7 @@ static void mods_footer(struct widget_instance *list, struct mods_view const *vi
 {
 	short enabled = 0, i;
 	boolean changed = port_mods_changed();
+	boolean cards = menu_xbox_selection();
 	long mod = port_mods_at(view->count - view->chosen - 1);
 	int status = port_mods_status(mod, NULL, 0);
 	wchar_t const *action = port_mods_on(mod) ? L"DISABLE" : L"ENABLE";
@@ -887,9 +915,12 @@ static void mods_footer(struct widget_instance *list, struct mods_view const *vi
 		enabled += port_mods_on(i);
 	snprintf(text, sizeof(text), "%d OF %d ENABLED", enabled, view->count);
 	mods_wide_text(text, count, NUMBEROF(count));
-	if (menu_xbox_selection() && view->count)
-	{
+	if (cards && !menu_controller_navigation(port))
 		mods_xbox_buttons(list, view, offset, port, action);
+	else
+		mods_buttons(list, view, offset, port, action);
+	if (cards)
+	{
 		box = mods_box(410, 447, 580, 461, offset);
 		menu_panel_label(&box, count, FALSE, MENU_PANEL_RIGHT, 0.94f, MOD_LIGHT);
 		offset_rectangle2d(&box, 0, 15);
@@ -898,29 +929,11 @@ static void mods_footer(struct widget_instance *list, struct mods_view const *vi
 	}
 	else
 	{
-		boolean paired_actions = menu_controller_navigation(port);
-
-		mods_buttons(view, offset, port);
-		if (view->count)
-		{
-			box = paired_actions ? mods_box(240, 415, 332, 440, offset) : mods_box(262, 415, 378, 440, offset);
-			ui_widget_port_button_target(list, &box, _gamepad_analog_button_y);
-			mods_panel_button(box, port, _gamepad_analog_button_y, L"DETAILS", FALSE, TRUE);
-		}
 		box = mods_box(0, 450, 141, 474, offset);
 		box.x0 += menu_panel_text(&box, count, FALSE, FALSE, 0.94f, MOD_LIGHT) + 11;
 		box.x1 = offset.x + 260;
 		if (changed)
 			menu_panel_text(&box, L"UNSAVED", FALSE, FALSE, 0.94f, MOD_WARNING);
-		if (action && view->focused_button == NONE)
-		{
-			box = paired_actions ? mods_box(448, 415, 546, 440, offset) : mods_box(540, 448, 640, 476, offset);
-			ui_widget_port_button_target(list, &box, _gamepad_analog_button_a);
-			if (paired_actions)
-				mods_panel_button(box, port, _gamepad_analog_button_a, action, FALSE, TRUE);
-			else
-				menu_panel_action(&box, _gamepad_analog_button_a, port, action, mods_button_focus(box, TRUE));
-		}
 	}
 }
 

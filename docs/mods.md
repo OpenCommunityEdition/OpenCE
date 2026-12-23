@@ -107,13 +107,13 @@ click or tap it again to toggle it.
 
 In the two list styles, use Up and Down to browse. Left and Right or
 **Move Up** and **Move Down** change priority. With Controller Navigation
-active, Up and Down wrap between the first and last rows. The footer
-groups **Details** (Y) with **Save** (X) in the middle and **Enable**
-or **Disable** (A) with **Cancel** (B) on the right.
+active, Up and Down wrap between the first and last rows. The scroll wheel
+moves through the list or cards, and the page arrows jump between groups.
 
-The triggers change priority in every layout with Controller Navigation
-active. The scroll wheel moves through the list or cards, and the page
-arrows jump between groups.
+With Controller Navigation active, the footer groups the actions on one
+line in all three layouts. The triggers on the left change priority.
+**Details** (Y) and **Save** (X) sit in the middle. **Enable** or
+**Disable** (A) and **Cancel** (B) sit on the right.
 
 In any layout, **Details** (Y or Tab) shows which maps a mod applies
 to. Use Left and Right or **Previous** and **Next** to page through long
@@ -162,6 +162,10 @@ pictures and Xbox cards.
 Use Up and Down to choose a map and Left and Right to turn pages. On
 **Xbox**, use Left and Right to move between the three cards. Scroll to move
 through the list or click or tap an arrow to change pages.
+
+With Controller Navigation active, all three layouts show **Search** (Y)
+and **Filters** (X) on the left, **Details** (Start) in the centre and
+**Download** or **Manage** (A) beside **Back** (B) on the right.
 
 - Choose **All Maps**, **Multiplayer** or **Campaign** with the triggers,
   Z and C, or a click or tap.

@@ -474,11 +474,11 @@ int main(int argc, char **argv)
 			view.count = 2;
 			view.buttons[0] = view.buttons[1] = &list;
 			row_targets = 0;
-			mods_buttons(&view, origin, 0);
+			mods_buttons(&list, &view, origin, 0, NULL);
 			CHECK(row_targets == 1 && hit_rows[0].x0 == 125, "disabled Move Up target");
 			view.chosen = 1;
 			row_targets = 0;
-			mods_buttons(&view, origin, 0);
+			mods_buttons(&list, &view, origin, 0, NULL);
 			CHECK(row_targets == 1 && hit_rows[0].x0 == 0, "disabled Move Down target");
 		}
 		mods_toggle(&row);
@@ -898,8 +898,9 @@ int main(int argc, char **argv)
 		CHECK(!mods_direction(&screen, _gamepad_binary_button_dpad_up), "keyboard cannot reach buttons");
 		CHECK(hit(605, 464) == _gamepad_analog_button_a, "missing keyboard toggle");
 		controller = TRUE;
-		for (i = 0; i < 2; i++)
+		for (i = 0; i < 3; i++)
 		{
+			xbox = i == 2;
 			layout = i ? 5 : 10;
 			CHECK(mods_direction(&screen, _gamepad_binary_button_dpad_up) && mods_screen.chosen == 31 &&
 				mods_direction(&screen, _gamepad_binary_button_dpad_down) && !mods_screen.chosen, "left the list");
@@ -907,15 +908,47 @@ int main(int argc, char **argv)
 				hit(300, 430) == _gamepad_analog_button_y, "controller hit areas");
 			CHECK(captions[0] && captions[1] && captions[2] && captions[3] && !wcscmp(captions[0], L"DISABLE"),
 				"missing controller action");
-			CHECK(captions[6] && captions[7] && caption_boxes[6].x1 == caption_boxes[7].x0 &&
+			CHECK(captions[6] && captions[7] && caption_boxes[7].x0 - caption_boxes[6].x1 == (xbox ? 8 : 0) &&
 				caption_boxes[7].x1 < y->x0 && caption_boxes[6].y0 == y->y0 && caption_boxes[7].y0 == y->y0,
 				"expected the triggers together on the left");
 			CHECK(y->x1 == x->x0 && x->x1 < a->x0 && a->x1 == b->x0 &&
 				y->y0 == x->y0 && x->y0 == a->y0 && a->y0 == b->y0, "expected Details/Save and Disable/Cancel pairs");
+			if (xbox)
+				CHECK(caption_boxes[6].x0 > 7 && hit(165, 430) == _gamepad_analog_button_right_trigger &&
+					hit(374, 430) == _gamepad_analog_button_x && hit(596, 430) == _gamepad_analog_button_b &&
+					hit(230, 464) == NONE && !wcscmp(captions[6], L"MOVE LEFT") &&
+					!wcscmp(captions[7], L"MOVE RIGHT"), "Xbox card actions");
 			CHECK(mods_toggle(&row), "disable selected mod");
 			CHECK(hit(500, 430) == _gamepad_analog_button_a && captions[0] && !wcscmp(captions[0], L"ENABLE") &&
 				a->x1 == b->x0 && a->y0 == b->y0, "Enable moved away from Cancel");
 			CHECK(mods_toggle(&row), "enable selected mod");
+		}
+	}
+	else CASE("catalogue-footer")
+	{
+		rectangle2d *a = &caption_boxes[_gamepad_analog_button_a], *b = &caption_boxes[_gamepad_analog_button_b];
+		rectangle2d *x = &caption_boxes[_gamepad_analog_button_x], *y = &caption_boxes[_gamepad_analog_button_y];
+		rectangle2d *details = &caption_boxes[CONTROLLER_START_SLOT];
+
+		menu_mods_button(_gamepad_analog_button_black);
+		controller = TRUE;
+		for (i = 0; i < 3; i++)
+		{
+			xbox = i == 2;
+			layout = i ? 5 : 10;
+			CHECK(hit(60, 430) == _gamepad_analog_button_y && hit(155, 430) == _gamepad_analog_button_x &&
+				hit(327, 430) == _gamepad_binary_button_start && hit(500, 430) == _gamepad_analog_button_a &&
+				hit(600, 430) == _gamepad_analog_button_b && hit(510, 465) == NONE, "catalogue hit areas");
+			CHECK(captions[0] && captions[1] && captions[2] && captions[3] && captions[CONTROLLER_START_SLOT] &&
+				!wcscmp(captions[0], L"MANAGE") && !wcscmp(captions[3], L"SEARCH") && !wcscmp(captions[2], L"FILTERS"),
+				"catalogue actions");
+			CHECK(y->x1 == x->x0 && x->x1 < details->x0 && details->x0 + details->x1 == 2 * 327 &&
+				details->x1 < a->x0 && a->x1 == b->x0 && y->y0 == x->y0 && x->y0 == details->y0 &&
+				details->y0 == a->y0 && a->y0 == b->y0, "expected Search/Filters, Details and Manage/Back");
+			browser.catalogue.entries[0].installed = FALSE;
+			CHECK(hit(500, 430) == _gamepad_analog_button_a && captions[0] && !wcscmp(captions[0], L"DOWNLOAD") &&
+				a->x1 == b->x0 && a->y0 == b->y0, "Download moved away from Back");
+			browser.catalogue.entries[0].installed = TRUE;
 		}
 	}
 	else CASE("shortcuts")

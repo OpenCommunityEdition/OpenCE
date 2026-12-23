@@ -1325,6 +1325,7 @@ static char const *repository_status(void)
 static void footer(struct widget_instance *list, point2d offset, short port)
 {
 	static short const left[] = { 0, 125, 399, 524 };
+	static short const paired[][2] = { { 4, 96 }, { 96, 198 }, { 434, 550 }, { 550, 628 } };
 	static short const edges[] = { 74, 196, 315, 469, 566 };
 	static short const buttons[] = { _gamepad_analog_button_x, _gamepad_analog_button_y,
 		_gamepad_analog_button_a, _gamepad_analog_button_b };
@@ -1332,6 +1333,7 @@ static void footer(struct widget_instance *list, point2d offset, short port)
 	struct community_filter const *filter = &browser.filter;
 	boolean filtered = filter->source || filter->show || filter->sort || filter->format;
 	boolean cards = menu_xbox_selection();
+	boolean paired_actions = menu_controller_navigation(port);
 	wchar_t const *labels[] = { filtered ? L"FILTERS *" : L"FILTERS", *filter->query ? L"CLEAR" : L"SEARCH",
 		!map && browser.catalogue.count ? L"RESET" : map && map->installed ? L"MANAGE" : L"DOWNLOAD", L"BACK" };
 	rectangle2d box;
@@ -1365,7 +1367,7 @@ static void footer(struct widget_instance *list, point2d offset, short port)
 	{
 		boolean enabled = i != 2 || browser.catalogue.count > 0;
 
-		if (cards)
+		if (cards && !paired_actions)
 		{
 			boolean focus;
 
@@ -1378,15 +1380,16 @@ static void footer(struct widget_instance *list, point2d offset, short port)
 		}
 		else
 		{
-			short x = left[i < 2 ? 1 - i : i];
+			short column = i < 2 ? 1 - i : i;
 
-			box = mods_box(x, 415, x + 116, 440, offset);
+			box = paired_actions ? mods_box(paired[column][0], 415, paired[column][1], 440, offset) :
+				mods_box(left[column], 415, left[column] + 116, 440, offset);
 			action_button(list, port, box, buttons[i], labels[i], i == 2, enabled);
 		}
 	}
-	if (cards || menu_controller_navigation(port))
+	if (cards || paired_actions)
 	{
-		box = cards ? mods_box(471, 450, 580, 475, offset) : mods_box(262, 415, 378, 440, offset);
+		box = paired_actions ? mods_box(262, 415, 378, 440, offset) : mods_box(471, 450, 580, 475, offset);
 		action_button(list, port, box, _gamepad_binary_button_start, L"DETAILS", FALSE, map != NULL);
 	}
 }
