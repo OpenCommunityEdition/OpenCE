@@ -58,15 +58,17 @@ static boolean menu_xbox_selection(void) { return xbox; }
 static boolean controller, bordered;
 #define menu_original_thumbnails() bordered
 static wchar_t const *captions[16];
+static rectangle2d caption_boxes[16];
 #define CONTROLLER_START_SLOT 14
 #define menu_controller_navigation(port) controller
-static boolean caption(short slot, wchar_t const *label)
+static boolean caption(rectangle2d box, short slot, wchar_t const *label)
 {
 	CHECK(slot >= 0 && slot < 16, "invalid controller slot");
 	captions[slot] = label;
+	caption_boxes[slot] = box;
 	return TRUE;
 }
-#define menu_controller_caption(box, button, port, label, ...) caption(button, label)
+#define menu_controller_caption(box, button, port, label, ...) caption(box, button, label)
 #define menu_button_glyph_tab(...) ((void)0)
 #define menu_panel_name(box, text, align, scale, ...) ((void)(scale))
 static short draw_text(void) { return 1; }
@@ -80,7 +82,7 @@ static short highlighted, plasma, highlight_x, caption_y;
 } while (0)
 #define draw_gradient_quad(...) ((void)0)
 #define menu_xbox_prompt(box, button, port, label, ...) ((void)(label))
-#define menu_xbox_action(box, button, port, label, focused, ...) ((void)(focused), caption(button, label))
+#define menu_xbox_action(box, button, port, label, focused, ...) ((void)(focused), caption(box, button, label))
 #define menu_panel_label(box, text, large, align, scale, color) do { \
 	if (highlighted && (box)->x0 == highlight_x && !(large)) \
 		caption_y = (box)->y0 + (box)->y1; \
@@ -885,6 +887,36 @@ int main(int argc, char **argv)
 		CHECK(!mods_priority_column(), "faded row should show priority on its picture");
 		bordered = TRUE;
 		CHECK(mods_priority_column(), "priority belongs beside a bordered row picture");
+	}
+	else CASE("footer")
+	{
+		rectangle2d *a = &caption_boxes[_gamepad_analog_button_a], *b = &caption_boxes[_gamepad_analog_button_b];
+		rectangle2d *x = &caption_boxes[_gamepad_analog_button_x], *y = &caption_boxes[_gamepad_analog_button_y];
+
+		strcpy(name, "op_mod_1");
+		list.focused_child = &row;
+		CHECK(!mods_direction(&screen, _gamepad_binary_button_dpad_up), "keyboard cannot reach buttons");
+		CHECK(hit(605, 464) == _gamepad_analog_button_a, "missing keyboard toggle");
+		controller = TRUE;
+		for (i = 0; i < 2; i++)
+		{
+			layout = i ? 5 : 10;
+			CHECK(mods_direction(&screen, _gamepad_binary_button_dpad_up) && mods_screen.chosen == 31 &&
+				mods_direction(&screen, _gamepad_binary_button_dpad_down) && !mods_screen.chosen, "left the list");
+			CHECK(hit(605, 464) == NONE && hit(500, 430) == _gamepad_analog_button_a &&
+				hit(300, 430) == _gamepad_analog_button_y, "controller hit areas");
+			CHECK(captions[0] && captions[1] && captions[2] && captions[3] && !wcscmp(captions[0], L"DISABLE"),
+				"missing controller action");
+			CHECK(captions[6] && captions[7] && caption_boxes[6].x1 == caption_boxes[7].x0 &&
+				caption_boxes[7].x1 < y->x0 && caption_boxes[6].y0 == y->y0 && caption_boxes[7].y0 == y->y0,
+				"expected the triggers together on the left");
+			CHECK(y->x1 == x->x0 && x->x1 < a->x0 && a->x1 == b->x0 &&
+				y->y0 == x->y0 && x->y0 == a->y0 && a->y0 == b->y0, "expected Details/Save and Disable/Cancel pairs");
+			CHECK(mods_toggle(&row), "disable selected mod");
+			CHECK(hit(500, 430) == _gamepad_analog_button_a && captions[0] && !wcscmp(captions[0], L"ENABLE") &&
+				a->x1 == b->x0 && a->y0 == b->y0, "Enable moved away from Cancel");
+			CHECK(mods_toggle(&row), "enable selected mod");
+		}
 	}
 	else CASE("shortcuts")
 	{

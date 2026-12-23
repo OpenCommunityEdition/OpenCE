@@ -3364,10 +3364,13 @@ static boolean mods_scroll(struct widget_instance *screen, long delta, boolean p
 	short count = (short)port_mods_count();
 	short rows = menu_mods_rows();
 	long next = mods_screen.chosen + delta;
+	boolean wrap;
 
 	if (menu_mods_community() || menu_mods_details() || !list)
 		return TRUE;
-	if (!count || (!wheel && !page && !mod_row(list->focused_child) && !menu_xbox_selection()))
+	/* Controller shortcuts leave A on the chosen mod at both ends of the list. */
+	wrap = menu_xbox_selection() || menu_controller_navigation(controller_of(list));
+	if (!count || (!wheel && !page && !mod_row(list->focused_child) && !wrap))
 		return wheel || page;
 	if (page)
 	{
@@ -3377,7 +3380,7 @@ static boolean mods_scroll(struct widget_instance *screen, long delta, boolean p
 	}
 	else if (!wheel && (next < 0 || next >= count))
 	{
-		if (!menu_xbox_selection())
+		if (!wrap)
 			return FALSE;
 		next = next < 0 ? count - 1 : 0;
 	}

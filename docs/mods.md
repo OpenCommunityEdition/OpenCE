@@ -107,8 +107,13 @@ click or tap it again to toggle it.
 
 In the two list styles, use Up and Down to browse. Left and Right or
 **Move Up** and **Move Down** change priority. With Controller Navigation
-active, the triggers change priority in every layout. The scroll wheel
-moves through the list or cards, and the page arrows jump between groups.
+active, Up and Down wrap between the first and last rows. The footer
+groups **Details** (Y) with **Save** (X) in the middle and **Enable**
+or **Disable** (A) with **Cancel** (B) on the right.
+
+The triggers change priority in every layout with Controller Navigation
+active. The scroll wheel moves through the list or cards, and the page
+arrows jump between groups.
 
 In any layout, **Details** (Y or Tab) shows which maps a mod applies
 to. Use Left and Right or **Previous** and **Next** to page through long

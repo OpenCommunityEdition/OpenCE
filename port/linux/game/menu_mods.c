@@ -801,19 +801,22 @@ static void mods_buttons(struct mods_view const *view, point2d offset, short por
 	static short const buttons[] = { _gamepad_analog_button_left_trigger, _gamepad_analog_button_right_trigger,
 		_gamepad_analog_button_x, _gamepad_analog_button_b };
 	static short const left[] = { 0, 125, 399, 524 };
+	/* Space for Details beside Save and the selected mod's action beside Cancel. */
+	static short const paired[][2] = { { 0, 98 }, { 98, 218 }, { 332, 404 }, { 546, 634 } };
 	static wchar_t const *const labels[] = { L"MOVE UP", L"MOVE DOWN", L"OK", L"CANCEL" };
+	boolean paired_actions = menu_controller_navigation(port);
 	short i;
 
 	for (i = 0; i < NUMBEROF(left); i++)
 	{
 		boolean enabled = i == 0 ? view->chosen > 0 : i == 1 ? view->chosen + 1 < view->count : TRUE;
 		boolean focus = i == view->focused_button;
-		rectangle2d box = mods_box(left[i], 415, left[i] + 116, 440, offset);
+		rectangle2d box = paired_actions ? mods_box(paired[i][0], 415, paired[i][1], 440, offset) :
+			mods_box(left[i], 415, left[i] + 116, 440, offset);
 
 		if (enabled && view->buttons[i])
 			ui_widget_port_editor_target(view->buttons[i], &box);
-		mods_panel_button(box, port, buttons[i], i == 2 && menu_controller_navigation(port) ? L"SAVE" : labels[i],
-			focus, enabled);
+		mods_panel_button(box, port, buttons[i], i == 2 && paired_actions ? L"SAVE" : labels[i], focus, enabled);
 	}
 	if (view->count > menu_mods_rows())
 	{
@@ -895,10 +898,12 @@ static void mods_footer(struct widget_instance *list, struct mods_view const *vi
 	}
 	else
 	{
+		boolean paired_actions = menu_controller_navigation(port);
+
 		mods_buttons(view, offset, port);
 		if (view->count)
 		{
-			box = mods_box(262, 415, 378, 440, offset);
+			box = paired_actions ? mods_box(240, 415, 332, 440, offset) : mods_box(262, 415, 378, 440, offset);
 			ui_widget_port_button_target(list, &box, _gamepad_analog_button_y);
 			mods_panel_button(box, port, _gamepad_analog_button_y, L"DETAILS", FALSE, TRUE);
 		}
@@ -909,9 +914,12 @@ static void mods_footer(struct widget_instance *list, struct mods_view const *vi
 			menu_panel_text(&box, L"UNSAVED", FALSE, FALSE, 0.94f, MOD_WARNING);
 		if (action && view->focused_button == NONE)
 		{
-			box = mods_box(540, 448, 640, 476, offset);
+			box = paired_actions ? mods_box(448, 415, 546, 440, offset) : mods_box(540, 448, 640, 476, offset);
 			ui_widget_port_button_target(list, &box, _gamepad_analog_button_a);
-			menu_panel_action(&box, _gamepad_analog_button_a, port, action, mods_button_focus(box, TRUE));
+			if (paired_actions)
+				mods_panel_button(box, port, _gamepad_analog_button_a, action, FALSE, TRUE);
+			else
+				menu_panel_action(&box, _gamepad_analog_button_a, port, action, mods_button_focus(box, TRUE));
 		}
 	}
 }
