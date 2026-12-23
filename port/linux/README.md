@@ -2311,7 +2311,7 @@ Other changes:
 | `main/main.c` | The talking timer (`game/talking_timer.c`) runs each frame. |
 | `main/main.c`, `rasterizer/common/rasterizer_common.c` | The camera's far clip distance is `display.draw_distance` (`game/draw_distance.c`): put in place as each map loads, before its scripts run, and in the frame the setting changes. The original kept a far clip distance the console or a script set from one map to the next. |
 | `game/game_engine.c` | Halo PC's countdown of a time limit's end (`display.time_remaining`): each local player's HUD messages get `20:00 Remaining`, `15:00 Remaining`, `10:00 Remaining`, each minute from `5:00 Remaining` to `1:00 Remaining`, ` :30 Remaining`, then ` :05 Remaining` to ` :01 Remaining`, the game's time string and `ui\multiplayer_game_text`'s ` Remaining`, as the scoreboard's title has. |
-| `game/game_engine.c` | Halo PC's kill feed (`display.kill_feed`): the line of a player's death, which the original showed only to them, goes to every other local player but the killer too, and a killer's multi-kill or killing spree line follows `You killed %s` instead of replacing it. A network client is told when an AI enemy was the killer (`game/network_distributed.c`), and shows the map's own line for it. |
+| `game/game_engine.c` | Halo PC's kill feed (`display.kill_feed`): the line of a player's death, which the original showed only to them, goes to every other local player but the killer too, and a killer's multi-kill or killing spree line follows `You killed %s` instead of replacing it. Only bystanders use the host's AI kill flag to choose the map's death message. |
 
 The x86 inline assembly of the game is replaced by C. Thus the compiler
 can optimize that code for each processor:

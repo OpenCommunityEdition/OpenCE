@@ -603,8 +603,9 @@ off. The network version stays 46.
 A player killed by a biped that is no player's (an AI enemy) is told to the
 clients as one killed by an empty vehicle is: a bit of the dead player's state
 (4, a living player's shield bit) and one of the killing blow's flags (3).
-Earlier builds ignore both and say that the player died; the network version
-stays 46.
+Only the extra line for bystanders uses this hint. The victim keeps the
+ordinary death message. Earlier builds ignore both bits, and older hosts
+leave them clear. The network version stays 46.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the

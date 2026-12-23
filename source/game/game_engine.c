@@ -613,7 +613,6 @@ boolean network_game_distributed_client(void);
 /* port/linux/game/network_distributed.c's */
 void network_distributed_player_killed(long *killing_player_index, long *killing_object_index,
 	long dead_player_index, boolean *friendly_fire);
-boolean network_distributed_player_killed_by_biped(long dead_player_index);
 /* port/linux/game/network_damage.c's */
 boolean network_damage_killer_score(long player_index, long *score);
 
@@ -5241,14 +5240,8 @@ static boolean game_engine_kill_feed_enabled(
 	return config_boolean("display.kill_feed") && network_kill_feed_allowed();
 }
 
-/* port: Halo PC's kill feed, as display.kill_feed says (off by default; the
-Xbox game told a death only to the player who died and to their killer): the
-line of a player's death ("Guven was killed by Chester", "Guven was killed by
-a vehicle", "Guven was killed by the guardians": an AI enemy), as they see it
-themselves, in the HUD's messages of every other local player. The killer is
-left out: their own line says whom they killed.
-Every machine has each death's killer (network_distributed_player_killed), so
-the host sends no more than whether it lets them (network_host_policy.c). */
+/* port: bystanders see the map's death message. The victim and killer
+already get their own lines, including any score the game type adds. */
 static void game_engine_kill_feed_show(
 	long killing_player_index,
 	long dead_player_index,
@@ -5258,16 +5251,16 @@ static void game_engine_kill_feed_show(
 	struct player_datum *player;
 	wchar_t buffer[1024];
 
-	if (!game_engine_kill_feed_enabled() ||
-		!multiplayer_message_internal(
-			dead_player_index,
-			message,
-			killing_player_index,
-			buffer,
-			NUMBEROF(buffer)))
-	{
+	if (!game_engine_kill_feed_enabled())
 		return;
+	/* (the client may not have the actor that dealt the killing blow) */
+	if (message == _game_engine_message_killed_by_unknown &&
+		network_distributed_player_killed_by_biped(dead_player_index))
+	{
+		message = _game_engine_message_killed_by_biped;
 	}
+	if (!multiplayer_message_internal(dead_player_index, message, killing_player_index, buffer, NUMBEROF(buffer)))
+		return;
 	buffer[NUMBEROF(buffer) - 1] = 0;
 
 	data_iterator_new(&iterator, player_data);
@@ -5436,12 +5429,8 @@ void game_engine_player_killed(
 	{
 		if (killing_player_index == NONE)
 		{
-			/* port: a client told that an actor killed them
-			(port/linux/game/network_distributed.c); and one that is gone since
-			(its grenade outlived it) is no object to read */
-			if (network_distributed_player_killed_by_biped(dead_player_index))
-				message = _game_engine_message_killed_by_biped;
-			else if (killing_object_index == NONE || !object_try_and_get(killing_object_index))
+			/* port: a grenade can outlive the object that threw it */
+			if (killing_object_index == NONE || !object_try_and_get(killing_object_index))
 				message = _game_engine_message_killed_by_unknown;
 			else
 			{

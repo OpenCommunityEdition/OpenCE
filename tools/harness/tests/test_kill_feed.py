@@ -48,10 +48,10 @@ def test_case(case):
     # (the killer told in the third person too)
     ('own-kill', (' &&\n\t\t\titerator.datum_index != killing_player_index', '')),
     # (the setting not read)
-    ('setting-off', ('!game_engine_kill_feed_enabled() ||', '')),
+    ('setting-off', ('if (!game_engine_kill_feed_enabled())', 'if (0)')),
     ('setting-off', ('_killed_enemy && game_engine_kill_feed_enabled()', '_killed_enemy')),
     # (a client not told that an actor did it)
-    ('guardian-client', ('if (network_distributed_player_killed_by_biped(dead_player_index))', 'if (0)')),
+    ('guardian-client', ('network_distributed_player_killed_by_biped(dead_player_index)', 'FALSE')),
     # (an actor deleted since read)
     ('killer-gone', (' || !object_try_and_get(killing_object_index)', '')),
     # (the host's word not asked)

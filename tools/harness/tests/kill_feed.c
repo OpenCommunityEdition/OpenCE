@@ -167,6 +167,12 @@ static void off_as_the_xbox(boolean own_setting, boolean host)
 	expect(0, 0, "Guven was killed by Chester");
 	expect(1, 1, "Double Kill!");
 	expect_count(2);
+
+	/* a client without the actor still gets its original death line */
+	told_by_host = TRUE;
+	announce(NONE, NONE, 0, FALSE);
+	expect(2, 0, "Guven died");
+	expect_count(3);
 }
 
 int main(int argc, char **argv)
@@ -236,12 +242,14 @@ int main(int argc, char **argv)
 	}
 	CASE("guardian-client")
 	{
-		/* a client's: the host's word, with no object */
-		people[2].local_player_index = 0;
+		/* only the extra feed line uses the host's hint */
+		people[0].local_player_index = 0;
+		people[2].local_player_index = 1;
 		told_by_host = TRUE;
 		announce(NONE, NONE, 0, FALSE);
-		expect(0, 0, "Guven was killed by the guardians");
-		expect_count(1);
+		expect(0, 0, "Guven died");
+		expect(1, 1, "Guven was killed by the guardians");
+		expect_count(2);
 	}
 	CASE("killer-gone")
 	{
