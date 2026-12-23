@@ -77,7 +77,14 @@ static int config_boolean(const char *name)
 	return setting;
 }
 static boolean network_kill_feed_allowed(void) { return host_allows; }
-static struct object_datum *object_get(long object_index) { return &killing_object; }
+static boolean told_by_host, killer_gone;
+static struct object_datum *object_try_and_get(long object_index) { return killer_gone ? NULL : &killing_object; }
+static struct object_datum *object_get(long object_index)
+{
+	CHECK(!killer_gone, "an object that is gone read");
+	return &killing_object;
+}
+static boolean network_distributed_player_killed_by_biped(long dead_player_index) { return told_by_host; }
 static void *unit_try_and_get(long object_index) { return NULL; }
 static boolean network_chat_shows_player_leave(struct player_datum *player) { return chat_shows_leave; }
 static void distributed_announce_multiple_kills(long player_index, short count) {}
@@ -108,7 +115,7 @@ static boolean multiplayer_message_internal(long player_index, long message, lon
 	switch (message)
 	{
 	case _game_engine_message_killed_by_unknown: snprintf(text, 64, "%s died", subject); break;
-	case _game_engine_message_killed_by_biped: snprintf(text, 64, "%s was killed by the guardians", subject); break;
+	case _game_engine_message_killed_by_biped: snprintf(text, 64, "%s was killed by a guardian", subject); break;
 	case _game_engine_message_killed_by_vehicle: snprintf(text, 64, "%s was killed by a vehicle", subject); break;
 	case _game_engine_message_killed_by_player:
 		snprintf(text, 64, "%s was killed by %s", subject, player_get(message_data)->name); break;
@@ -214,6 +221,34 @@ int main(int argc, char **argv)
 		killing_object.object.type = _object_type_vehicle;
 		announce(NONE, 50, 0, FALSE);
 		expect(0, 0, "Guven was killed by a vehicle");
+		expect_count(1);
+	}
+	CASE("guardian")
+	{
+		/* the host's: the actor itself; everyone else's line, and the dead's */
+		people[0].local_player_index = 0;
+		people[2].local_player_index = 1;
+		killing_object.object.type = _object_type_biped;
+		announce(NONE, 50, 0, FALSE);
+		expect(0, 0, "Guven was killed by a guardian");
+		expect(1, 1, "Guven was killed by a guardian");
+		expect_count(2);
+	}
+	CASE("guardian-client")
+	{
+		/* a client's: the host's word, with no object */
+		people[2].local_player_index = 0;
+		told_by_host = TRUE;
+		announce(NONE, NONE, 0, FALSE);
+		expect(0, 0, "Guven was killed by a guardian");
+		expect_count(1);
+	}
+	CASE("killer-gone")
+	{
+		people[2].local_player_index = 0;
+		killer_gone = TRUE;
+		announce(NONE, 50, 0, FALSE);
+		expect(0, 0, "Guven died");
 		expect_count(1);
 	}
 	CASE("fall")

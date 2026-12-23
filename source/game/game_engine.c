@@ -613,6 +613,7 @@ boolean network_game_distributed_client(void);
 /* port/linux/game/network_distributed.c's */
 void network_distributed_player_killed(long *killing_player_index, long *killing_object_index,
 	long dead_player_index, boolean *friendly_fire);
+boolean network_distributed_player_killed_by_biped(long dead_player_index);
 /* port/linux/game/network_damage.c's */
 boolean network_damage_killer_score(long player_index, long *score);
 
@@ -5243,8 +5244,8 @@ static boolean game_engine_kill_feed_enabled(
 /* port: Halo PC's kill feed, as display.kill_feed says (on by default; the
 Xbox game told a death only to the player who died and to their killer): the
 line of a player's death ("Guven was killed by Chester", "Guven was killed by
-a vehicle"), as they see it themselves, in the HUD's messages of every other
-local player. The killer is left out: their own line says whom they killed.
+a vehicle", "Guven was killed by a guardian": an AI enemy), as they see it
+themselves, in the HUD's messages of every other local player. The killer is left out: their own line says whom they killed.
 Every machine has each death's killer (network_distributed_player_killed), so
 the host sends no more than whether it lets them (network_host_policy.c). */
 static void game_engine_kill_feed_show(
@@ -5434,7 +5435,12 @@ void game_engine_player_killed(
 	{
 		if (killing_player_index == NONE)
 		{
-			if (killing_object_index == NONE)
+			/* port: a client told that an actor killed them
+			(port/linux/game/network_distributed.c); and one that is gone since
+			(its grenade outlived it) is no object to read */
+			if (network_distributed_player_killed_by_biped(dead_player_index))
+				message = _game_engine_message_killed_by_biped;
+			else if (killing_object_index == NONE || !object_try_and_get(killing_object_index))
 				message = _game_engine_message_killed_by_unknown;
 			else
 			{
@@ -8989,6 +8995,10 @@ static boolean internal_rasterize_score(
 			format = unicode_string_list_get_string(string_list_index, 0x4C);
 		else
 			format = L"";
+		/* port: in English, as one enemy's kill (a map in another language
+		keeps its own) */
+		if (!ustrcmp(format, L"%s was killed by the guardians"))
+			format = L"%s was killed by a guardian";
 		usnprintf(
 			buffer,
 			buffer_size,

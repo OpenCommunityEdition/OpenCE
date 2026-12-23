@@ -290,7 +290,7 @@ static const struct config_setting config_settings[] =
 	{ "display.kill_feed", _config_boolean, "true", "HALO_KILL_FEED", _environment_value, _platform_all,
 		"In multiplayer, show every player's death in the HUD's messages, as Halo\n"
 		"PC does: \"Guven was killed by Chester\", \"Guven was killed by a\n"
-		"vehicle\". false shows only your own kills and deaths, as the Xbox game\n"
+		"vehicle\", \"Guven was killed by a guardian\" (an AI enemy). false shows only your own kills and deaths, as the Xbox game\n"
 		"did. In a network game the host can turn it off for everyone\n"
 		"(network.kill_feed)." },
 	{ "display.scoreboard_team_layout", _config_string, "\"teams\"", "HALO_SCOREBOARD_TEAM_LAYOUT", _environment_value,

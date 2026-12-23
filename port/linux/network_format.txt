@@ -185,6 +185,7 @@ enum _distributed_to_host_reliably 3
 enum _distributed_unit_alive_bit 0
 enum _distributed_unit_camouflaged_bit 0
 enum _distributed_unit_friendly_fire_bit 2
+enum _distributed_unit_killed_by_biped_bit 4
 enum _distributed_unit_killed_by_vehicle_bit 3
 enum _distributed_unit_part_camouflage_bit 4
 enum _distributed_unit_part_damage_bit 2

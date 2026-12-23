@@ -12,8 +12,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 
-CASES = ['bystander', 'own-death', 'own-kill', 'own-double-kill', 'own-spree', 'vehicle', 'fall', 'suicide', 'betrayal',
-         'split-screen', 'quit', 'setting-off', 'host-off', 'no-local-players']
+CASES = ['bystander', 'own-death', 'own-kill', 'own-double-kill', 'own-spree', 'vehicle', 'guardian',
+         'guardian-client', 'killer-gone', 'fall', 'suicide', 'betrayal', 'split-screen', 'quit', 'setting-off', 'host-off', 'no-local-players']
 POLICY_CASES = ['offline', 'host', 'client', 'client-untrusted', 'next-session']
 
 
@@ -50,6 +50,10 @@ def test_case(case):
     # (the setting not read)
     ('setting-off', ('!game_engine_kill_feed_enabled() ||', '')),
     ('setting-off', ('_killed_enemy && game_engine_kill_feed_enabled()', '_killed_enemy')),
+    # (a client not told that an actor did it)
+    ('guardian-client', ('if (network_distributed_player_killed_by_biped(dead_player_index))', 'if (0)')),
+    # (an actor deleted since read)
+    ('killer-gone', (' || !object_try_and_get(killing_object_index)', '')),
     # (the host's word not asked)
     ('host-off', (' && network_kill_feed_allowed()', '')),
     # (whom a multi-kill killed not told)
@@ -94,6 +98,51 @@ def test_policy(case):
 ])
 def test_policy_negative_control(case, fault):
     status, output = run(build('kill_feed_policy', policy(fault)), case)
+    assert status == CHECK_FAILED, output
+
+
+DEATH_CASES = ['actor', 'blow', 'blow-lost', 'vehicle', 'player', 'alive', 'next-life']
+
+
+def deaths(fault=None):
+    network = read('port/linux/game/network_distributed.c')
+    damage = read('port/linux/game/network_damage.c')
+    code = '\n'.join([
+        re.search(r'^static struct distributed_death\n.*?^\} distributed_deaths\[MAXIMUM_TRACKED_PLAYERS\];$', network,
+                  re.M | re.S).group(0),
+        *(function(network, name) for name in ('network_distributed_player_killed',
+                                               'network_distributed_player_killed_by_biped', 'distributed_set_death',
+                                               'distributed_get_death')),
+        # (the dead's flags in a state, as the host writes them and a client reads them)
+        'static void state_write(struct distributed_unit_state *state, struct distributed_death const *death)\n{',
+        *re.findall(r'^\t\tSET_FLAG\(state->flags, \w+, death->\w+\);$', network, re.M), '}',
+        'static void state_read(struct distributed_unit_state const *state, struct distributed_death *death,\n'
+        '\tboolean alive)\n{', *re.findall(r'^\t\tdeath->\w+ = [^;]*TEST_FLAG\(state->flags, \w+\);$', network, re.M),
+        '}'])
+    if fault:
+        code = mutated(code, *fault)
+    enums = '\n'.join([enum_with(network, '_distributed_unit_killed_by_vehicle_bit'),
+                       enum_with(damage, '_damage_event_killed_by_biped_bit'),
+                       enum_with(read('source/game/game.h'), '_game_connection_local = 0')])
+    return (('enums.inc', enums), ('under_test.inc', code))
+
+
+@pytest.mark.parametrize('case', DEATH_CASES)
+def test_deaths(case):
+    status, output = run(build('kill_feed_deaths', deaths()), case)
+    assert status == 0, output
+
+
+@pytest.mark.parametrize('case, fault', [
+    ('actor', ('\t\tSET_FLAG(state->flags, _distributed_unit_killed_by_biped_bit, death->killed_by_biped);\n', '')),
+    ('blow', ('\tdeath->killed_by_biped = killed_by_biped;\n', '')),
+    # (a living player's shield bit taken for it)
+    ('alive', ('killed_by_biped = !alive && ', 'killed_by_biped = ')),
+    # (a player's own unit is a biped too)
+    ('player', ('death->killed_by_biped = *killing_player_index == NONE && ', 'death->killed_by_biped = ')),
+])
+def test_deaths_negative_control(case, fault):
+    status, output = run(build('kill_feed_deaths', deaths(fault)), case)
     assert status == CHECK_FAILED, output
 
 
