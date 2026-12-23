@@ -10172,10 +10172,7 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 		static_buffers_collect();
 #endif
 		host_gl_fence_frame((unsigned int)device.buffer_ring);
-#endif
-		if (++device.buffer_ring == (unsigned long)device.stream_buffer_count)
-			device.buffer_ring = 0;
-#ifdef HALO_GLES
+		device.buffer_ring = (device.buffer_ring + 1) % STREAM_BUFFER_RING;
 		host_gl_wait_frame((unsigned int)device.buffer_ring);
 		if (xgpu_capabilities.atomic_counters && device.ring_test_count[device.buffer_ring])
 		{
@@ -10195,6 +10192,9 @@ void WINAPI D3DDevice_Present(CONST RECT *source_rectangle, CONST RECT *destinat
 			}
 			device.ring_test_count[ring] = 0;
 		}
+#else
+		if (++device.buffer_ring == (unsigned long)device.stream_buffer_count)
+			device.buffer_ring = 0;
 #endif
 		device.stream_buffer = device.stream_buffers[device.buffer_ring];
 		device.index_buffer = device.index_buffers[device.buffer_ring];
