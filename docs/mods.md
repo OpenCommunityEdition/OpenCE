@@ -111,11 +111,23 @@ even on a loaded map. **Cancel** (B or Esc) discards them.
 
 ## Community Maps
 
-Open **Mods > Community Maps** to browse the Custom Edition maps on
-your machine. Enable Custom Edition first. The list uses the same maps,
-descriptions, pictures and folder priority as map selection. It leaves
-out stock maps and Forge entries that have only a sidecar file. Close
-Mods and open it again to pick up changes on disk.
+Open **Mods > Community Maps** to browse your Custom Edition maps.
+With Custom Edition enabled, the browser uses the same folders, pictures
+and descriptions as map selection. It leaves out stock maps and Forge
+entries that have only a sidecar file. Close Mods and open it again to
+pick up changes on disk.
+
+To browse [FractumSeraph's catalogue](https://halomaps.fractumseraph.net/maps/),
+open **Filters**, switch **Catalogue** to **Online** and choose **OK**.
+This saves `game.community_maps_online` in `config.toml`. The default is
+**Offline**. The browser reads the last saved list even when offline.
+**Installed Mods** alone never requests the list.
+
+**Online** refreshes the list in the background the first time you open
+Community Maps after entering Mods. **Live** means the list is current.
+**Cached** means you are viewing a saved copy. If the repository is
+unavailable, you can keep browsing the saved list and local maps. Close
+and reopen Mods to retry. Searches run on your machine.
 
 **Default** shows ten names and uses your thumbnail style for the
 preview. **Modern** shows five rows with pictures. Use Up and Down to
@@ -125,24 +137,48 @@ through the list or click or tap an arrow to change pages.
 
 - Choose **All Maps**, **Multiplayer** or **Campaign** with the triggers,
   Z and C, or a click or tap.
-- **Search** (Y, Tab or /) finds part of a map name or author, ignoring
-  case. Local maps supply a name only. Type or paste up to 38 printable
-  ASCII characters and press Enter. **Clear** removes the search.
-- **Filters** (X, Delete or F) changes the source, installation status
-  and order. Use Up and Down to choose a row and Left and Right to change
-  it. **Featured** keeps the original list order. You can also sort by
-  name or put the smallest maps first. **OK** applies the changes.
-  **Cancel** keeps the previous choices.
+- **Search** (Y, Tab or /) finds part of a file name, map title or author
+  where supplied. Case doesn't matter. Type or paste up to 38 printable
+  ASCII characters and press Enter. On a controller, move with the pad,
+  press A to type, X to erase and Y or Start to search. **Clear** returns
+  to the previous selection if it's still in the list.
+- **Filters** (X, Delete or F) lets you select a source, show installed
+  or available maps, and filter by format. **CE detected** means OpenCE
+  recognised a local map header. **Unverified** means the catalogue alone
+  can't establish compatibility. **Unsupported** marks a file name that
+  can't be used for sharing. **Available** includes listings for files
+  you haven't installed. Downloads are unavailable.
+- **Default** keeps local maps first. You can sort by name or put the
+  smallest files first. Use Up and Down to choose a row and Left and
+  Right to change it. **OK** applies changes. **Cancel** discards them.
 - **Details** (Start or D) shows the preview and map information.
-  **Manage** (A or Enter) shows where the map is installed. You can also
-  click or tap the selected map again.
+  **Manage** (A or Enter) shows the local folder, version, size and
+  any missing shared resource the game detects. Click or tap the selected
+  map again to open the same screen.
 - **Back** (B or Esc) closes a dialog or returns to **Installed Mods**.
   Switching tabs keeps the selected map, search, filters and pending mod
   changes until you leave Mods.
 
-The browser works offline. **Available** returns no maps because this
-catalogue contains only installed files. The browser does not contact a
-repository, download maps or change installed files.
+### What the catalogue tells you
+
+The [published index](https://halomaps.fractumseraph.net/maps/map_torrents.txt)
+lists files, sizes and checksums. Maps without a known category appear
+only in **All Maps**. A question mark stands in for a missing preview.
+The index supplies no pictures, authors, descriptions or player counts.
+
+Different versions of one file have separate entries. **Version** is the
+header checksum. When a name repeats, the eight characters in parentheses
+come from the file digest. OpenCE checks installed files of matching size
+in the background. When the whole file matches, **All sources** shows the
+local copy once. Select **FractumSeraph** to see it under its published
+name with an **Installed** mark.
+
+OpenCE reads up to 4 MiB and 16,384 entries from the fixed HTTPS index.
+It keeps the last usable revision in `community-fractumseraph-v1.cache`
+in the save folder. A local digest detects an incomplete cache. The index
+doesn't authenticate a release for installation. **Download** shows file
+information and a folder choice only. It can't fetch, install, overwrite
+or remove a map.
 
 ## The load order
 

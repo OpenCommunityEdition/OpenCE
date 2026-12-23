@@ -40,6 +40,7 @@ void mods_preview_text(rectangle2d panel, short style, wchar_t const *title, wch
 	wchar_t const *description, boolean warning);
 void mods_panel_facts(rectangle2d panel, wchar_t const *const names[4], wchar_t const *const values[4]);
 char const *mods_search_field(struct widget_instance *list, char const *query, short length);
+void mods_search_key(char key);
 void mods_search_end(boolean keep);
 
 #endif

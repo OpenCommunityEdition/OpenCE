@@ -111,7 +111,7 @@ boolean custom_edition_maps_sidecar_only(short display_index);
 /* The folder of the copy in the CE menu, empty for loose maps.
 TRUE for maps supplied by the separate Halo Custom Edition install. */
 boolean custom_edition_maps_location(short display_index, char folder[CUSTOM_EDITION_FOLDER_SIZE],
-	unsigned long *file_size);
+	unsigned long *file_size, char const **version);
 char const *custom_edition_maps_level_name(
 	short display_index);
 

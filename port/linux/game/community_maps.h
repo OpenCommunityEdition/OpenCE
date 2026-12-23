@@ -20,6 +20,7 @@ enum
 
 enum { COMMUNITY_ALL, COMMUNITY_MULTIPLAYER, COMMUNITY_CAMPAIGN };
 enum { COMMUNITY_ANY, COMMUNITY_AVAILABLE, COMMUNITY_INSTALLED };
+enum { COMMUNITY_FORMAT_ALL, COMMUNITY_CE, COMMUNITY_UNVERIFIED, COMMUNITY_UNSUPPORTED };
 enum { COMMUNITY_FEATURED, COMMUNITY_NAME, COMMUNITY_SMALLEST };
 
 struct community_source
@@ -36,12 +37,15 @@ struct community_map
 	wchar_t const *name, *author, *description, *players;
 	unsigned long bytes;
 	short campaign, installed, picture;
-	char folder[64];
+	char folder[64], filename[64];
+	short format, other_version;
+	/* Local row plus one when this exact file is installed. */
+	short linked;
 };
 
 struct community_filter
 {
-	short category, source, show, sort;
+	short category, source, show, sort, format;
 	char query[COMMUNITY_QUERY_LENGTH + 1];
 };
 

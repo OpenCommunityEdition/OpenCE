@@ -146,7 +146,8 @@ from the same identification used to decide which list the map goes in. */
 boolean custom_edition_cache_map_info(
 	char const *file_name,
 	boolean *campaign,
-	unsigned long *file_size);
+	unsigned long *file_size,
+	unsigned long *checksum);
 
 /* Loads the Custom Edition map `map_name` names into its tag cache and
 converts its tags for this build, copying its cache header to `header`

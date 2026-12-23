@@ -1,0 +1,40 @@
+/*
+MAP_REPOSITORY.H
+
+Only the Community Maps tab requests a catalogue. Closing it invalidates
+pending replies without waiting for an HTTPS request to return.
+*/
+
+#ifndef MAP_REPOSITORY_H
+#define MAP_REPOSITORY_H
+
+#include "map_catalog.h"
+
+enum
+{
+	REPOSITORY_OFFLINE,
+	REPOSITORY_LOADING,
+	REPOSITORY_REFRESHING,
+	REPOSITORY_LIVE,
+	REPOSITORY_CACHED,
+	REPOSITORY_UNAVAILABLE
+};
+
+struct map_provider
+{
+	char const *id;
+	wchar_t const *name;
+	char const *url, *cache;
+};
+
+extern struct map_provider const map_repository_provider;
+void map_repository_open(int online);
+void map_repository_close(void);
+/* returns a new snapshot to be freed by the caller, or NULL for no change */
+struct map_catalog *map_repository_take(int *state);
+
+/* Poll one local file at a time. Returns zero while busy, one on
+completion (empty digest if the file could not be read). */
+int map_repository_digest(char const *path, unsigned long bytes, char digest[65]);
+
+#endif

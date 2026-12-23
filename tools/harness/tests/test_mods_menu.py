@@ -36,7 +36,7 @@ def mods_menu(fault=None):
         function(menu, "mods_wide_text"), function(menu, "selection_first_visible"),
         function(tabs, "mods_box"), function(tabs, "mods_panel_button"),
         browser[browser.index("enum { BROWSE"):browser.index("/* ---------- list")],
-        *(function(browser, f) for f in ("row_bounds", "map_list", "action_button", "footer", "no_maps",
+        *(function(browser, f) for f in ("row_bounds", "map_list", "action_button", "repository_status", "footer", "no_maps",
                                          "option_row", "filters_dialog", "menu_community_draw")),
         *(function(tabs, f) for f in ("menu_mods_reset", "menu_mods_community", "menu_mods_details",
                                       "menu_mods_rows", "menu_mods_button", "menu_mods_stick", "mods_tabs", "mods_back",
@@ -51,15 +51,23 @@ def mods_menu(fault=None):
     if fault:
         code = mutated(code, *fault)
     return build("mods_menu", (("under_test.inc", code),
+                               ("map_catalog.h", read("port/linux/src/map_catalog.h")),
+                               ("map_repository.h", read("port/linux/src/map_repository.h")),
                                ("community_maps.h", read("port/linux/game/community_maps.h")),
                                ("community_maps.c", read("port/linux/game/community_maps.c"))), ("community_maps.c",))
 
 
 @pytest.mark.parametrize("case", ["switch", "targets", "back", "empty", "keyboard", "layouts", "cards", "pending", "art",
-                                  "browser", "dialogs", "search", "navigation", "offline"])
+                                  "browser", "dialogs", "search", "navigation", "offline", "refresh", "versions", "controller"])
 def test_mods_menu(case):
     status, output = run(mods_menu(), case)
     assert status == 0, output
+
+
+def test_installation_needs_the_whole_file_digest():
+    status, output = run(mods_menu(("map->bytes == local->bytes && !strcmp(map->id, digest)",
+                                    "map->bytes == local->bytes")), "versions")
+    assert status == CHECK_FAILED, output
 
 
 def test_switch_detects_dropped_selection():

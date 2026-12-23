@@ -114,18 +114,18 @@ addToLibrary({
   // slot is claimed for the answer first, its id changed to -id
   // (compareExchange): an answer that comes after the thread gave up on it
   // (its id 0, or another request's) is dropped, and the thread, which gives
-  // up the same way, never takes an answer meant for an earlier request. 1 MB
-  // at most, 10 seconds at most. (async: the game's thread does not wait for
+  // up the same way, never takes an answer meant for an earlier request.
+  // 10 seconds at most. (async: the game's thread does not wait for
   // the page)
   web_js_fetch__proxy: 'async',
   web_js_fetch__deps: ['malloc', 'free'],
-  web_js_fetch: (url, slot, id) => {
+  web_js_fetch: (url, slot, id, maximum, fixedOrigin) => {
     var address = UTF8ToString(url);
     _free(url);
     var finish = (status, bytes, signature, key) => {
       if (Atomics.compareExchange(HEAP32, slot >> 2, id, -id) !== id) return;
       var body = 0;
-      if (bytes && bytes.length <= 1048576) {
+      if (bytes && bytes.length <= maximum) {
         body = _malloc(bytes.length + 1);
         if (body) {
           HEAPU8.set(bytes, body);
@@ -141,13 +141,31 @@ addToLibrary({
     };
     var controller = new AbortController();
     var timer = setTimeout(() => controller.abort(), 10000);
-    fetch(address, { signal: controller.signal, cache: 'no-store' })
-      .then((response) => response.arrayBuffer().then((buffer) => {
-        clearTimeout(timer);
-        finish(response.status, new Uint8Array(buffer), response.headers.get('Signature'),
-          response.headers.get('Signature-Key'));
-      }))
-      .catch(() => finish(0, null, '', ''));
+    var options = { signal: controller.signal, cache: 'no-store' };
+    if (fixedOrigin) {
+      options.redirect = 'error';
+      options.credentials = 'omit';
+      options.referrerPolicy = 'no-referrer';
+    }
+    fetch(address, options).then(async (response) => {
+      var bytes = new Uint8Array(maximum);
+      var used = 0;
+      if (response.body) {
+        var reader = response.body.getReader();
+        for (;;) {
+          var chunk = await reader.read();
+          if (chunk.done) break;
+          if (chunk.value.length > maximum - used) {
+            controller.abort();
+            throw new Error('Response too large');
+          }
+          bytes.set(chunk.value, used);
+          used += chunk.value.length;
+        }
+      }
+      finish(response.status, bytes.subarray(0, used), response.headers.get('Signature'),
+        response.headers.get('Signature-Key'));
+    }).catch(() => finish(0, null, '', '')).finally(() => clearTimeout(timer));
   },
 
   // internet play's WebRTC connections (port/web/src/web_p2p.c), which the

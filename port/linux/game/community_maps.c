@@ -103,6 +103,21 @@ static int contains(wchar_t const *text, char const *query)
 	return 0;
 }
 
+static int filename_contains(char const *filename, char const *query)
+{
+	while (*filename)
+	{
+		int i = 0;
+
+		while (query[i] && lower((unsigned char)filename[i]) == lower((unsigned char)query[i]))
+			i++;
+		if (!query[i])
+			return 1;
+		filename++;
+	}
+	return 0;
+}
+
 static int by_name(void const *left, void const *right)
 {
 	struct community_map const *a = *(struct community_map const *const *)left;
@@ -130,6 +145,17 @@ static int by_size(void const *left, void const *right)
 	return a->bytes && (!b->bytes || a->bytes < b->bytes) ? -1 : 1;
 }
 
+static int matches(struct community_map const *entry, struct community_filter const *filter)
+{
+	if ((filter->source && entry->source != filter->source) ||
+		(filter->format && filter->format != entry->format) ||
+		(filter->category && filter->category != entry->campaign + 1) ||
+		(filter->show && filter->show != (entry->installed ? COMMUNITY_INSTALLED : COMMUNITY_AVAILABLE)))
+		return 0;
+	return contains(entry->name, filter->query) || contains(entry->author, filter->query) ||
+		filename_contains(entry->filename, filter->query);
+}
+
 void community_filter_apply(struct community_catalogue *catalogue, struct community_filter const *filter)
 {
 	struct community_map const *selected = community_selected(catalogue);
@@ -140,10 +166,10 @@ void community_filter_apply(struct community_catalogue *catalogue, struct commun
 	{
 		struct community_map const *entry = &catalogue->entries[i];
 
-		if ((filter->source && entry->source != filter->source) ||
-			(filter->category && filter->category != (entry->campaign ? COMMUNITY_CAMPAIGN : COMMUNITY_MULTIPLAYER)) ||
-			(filter->show && filter->show != (entry->installed ? COMMUNITY_INSTALLED : COMMUNITY_AVAILABLE)) ||
-			(!contains(entry->name, filter->query) && !contains(entry->author, filter->query)))
+		if (!matches(entry, filter))
+			continue;
+		/* A renamed local file and its published name are both searchable. */
+		if (entry->linked > 0 && entry->linked <= i && matches(&catalogue->entries[entry->linked - 1], filter))
 			continue;
 		catalogue->results[catalogue->matches++] = entry;
 	}

@@ -122,6 +122,7 @@ struct custom_edition_map
 {
 	boolean sidecar_only;
 	unsigned long file_size;
+	char version[9];
 	/* file name without extension, and the folder it was found in */
 	char name[MAXIMUM_MAP_NAME_LENGTH + 1];
 	char folder[sizeof(CUSTOM_EDITION_MAP_DIRECTORY) + CUSTOM_EDITION_FOLDER_SIZE];
@@ -643,7 +644,7 @@ static void custom_edition_map_add(
 	struct custom_edition_maps_globals *globals = &custom_edition_maps_globals;
 	struct custom_edition_map *map;
 	boolean campaign;
-	unsigned long file_size = 0;
+	unsigned long file_size = 0, checksum = 0;
 	boolean is_sidecar_only = FALSE;
 	boolean is_mcc_base = FALSE;
 	short map_index;
@@ -681,7 +682,7 @@ static void custom_edition_map_add(
 		if (!halo_custom_edition_tag_cache())
 			return;
 		/* campaign maps go to co-op; anything that isn't multiplayer either is skipped */
-		if (!custom_edition_cache_map_info(name, &campaign, &file_size))
+		if (!custom_edition_cache_map_info(name, &campaign, &file_size, &checksum))
 		{
 			return;
 		}
@@ -721,6 +722,7 @@ static void custom_edition_map_add(
 	csmemset(map, 0, sizeof(*map));
 	map->sidecar_only = is_sidecar_only;
 	map->file_size = file_size;
+	snprintf(map->version, sizeof(map->version), "%08lX", checksum);
 	csstrcpy(map->name, name);
 	csstrncpy(map->folder, folder, sizeof(map->folder) - 1);
 	csprintf(map->level_name, "%s%s", CUSTOM_EDITION_LEVEL_NAME_PREFIX, name);
@@ -1209,12 +1211,13 @@ static void browser_folder(struct custom_edition_map const *map, char *name)
 }
 
 boolean custom_edition_maps_location(short display_index, char folder[CUSTOM_EDITION_FOLDER_SIZE],
-	unsigned long *file_size)
+	unsigned long *file_size, char const **version)
 {
 	struct custom_edition_map *map = custom_edition_map_get(display_index);
 
 	folder[0] = 0;
 	*file_size = map ? map->file_size : 0;
+	*version = map ? map->version : NULL;
 	if (!map)
 		return FALSE;
 	browser_folder(map, folder);

@@ -109,6 +109,44 @@ static unsigned char *png_decode_rgba(unsigned char const *bytes, unsigned long 
 
 /* The CE list includes a stock level and a sidecar, neither a community map. */
 #include "community_maps.h"
+#include "map_repository.h"
+#define CUSTOM_EDITION_LEVEL_NAME_PREFIX "custom_maps\\"
+#define CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH 63
+#define csstrcasecmp strcmp
+#define tag_name_strip_path(name) (name)
+#define map_share_name_safe(name) (1)
+#define map_share_name_base_length(name) strlen(name)
+#define config_boolean(name) FALSE
+#define config_write_boolean(name, value) 1
+enum { _resource_map_bitmaps = 1, _resource_map_sounds, _resource_map_locale, NUMBER_OF_RESOURCE_MAP_TYPES };
+static unsigned long resources;
+#define custom_edition_map_resource_maps_needed(name) ((void)(name), resources)
+#define custom_edition_resource_map_file_path(type, path) ((void)(path), FALSE)
+#define custom_edition_map_file_named(name, path) (strcpy(path, name), TRUE)
+struct map_provider const map_repository_provider = { "provider", L"Provider", "", "" };
+static int requests, busy;
+static char pressed;
+static struct map_catalog *pending;
+static int state;
+static void mods_search_key(char key) { pressed = key; }
+void map_repository_open(int online) { requests += online; }
+void map_repository_close(void) { free(pending); pending = NULL; }
+struct map_catalog *map_repository_take(int *status)
+{
+	struct map_catalog *next = pending;
+
+	*status = state;
+	pending = NULL;
+	return next;
+}
+int map_repository_digest(char const *path, unsigned long bytes, char digest[65])
+{
+	if (busy)
+		return 0;
+	strcpy(digest, "first");
+	return 1;
+}
+
 #define CUSTOM_EDITION_FOLDER_SIZE 64
 #define SHORT_MIN (-32768)
 #define SHORT_MAX 32767
@@ -133,9 +171,10 @@ static boolean enabled = TRUE;
 #define custom_edition_maps_name(frame) ((frame) == 1 ? L"Arena" : L"Map")
 #define custom_edition_maps_description(frame) L""
 
-static boolean custom_edition_maps_location(short frame, char *folder, unsigned long *bytes)
+static boolean custom_edition_maps_location(short frame, char *folder, unsigned long *bytes, char const **version)
 {
 	*bytes = 100 - frame;
+	*version = "00abc123";
 	if (frame == 2)
 		strcpy(folder, "Friday");
 	return frame == 1;
@@ -310,7 +349,7 @@ int main(int argc, char **argv)
 		struct community_catalogue *maps = &browser.catalogue;
 
 		menu_mods_button(_gamepad_analog_button_black);
-		CHECK(maps->count == 12 && maps->source_count == 2 && maps->entries[10].picture == 12 &&
+		CHECK(maps->count == 12 && maps->source_count == 3 && maps->entries[10].picture == 12 &&
 			maps->entries[10].campaign && maps->entries[10].bytes == 88, "CE list");
 		CHECK(!strcmp(maps->entries[1].folder, "Halo Custom Edition") &&
 			!strcmp(maps->entries[2].folder, "Friday") && !*maps->entries[0].folder, "winning copy");
@@ -330,14 +369,14 @@ int main(int argc, char **argv)
 		menu_mods_button(_gamepad_analog_button_black);
 		menu_mods_button(hit(180, 425));
 		CHECK(browser.dialog == FILTERS && hit(305, 50) == NONE && !row_targets, "filters");
-		CHECK(menu_community_click(235, 230) && browser.draft.show == COMMUNITY_AVAILABLE, "availability");
+		CHECK(menu_community_click(235, 211) && browser.draft.show == COMMUNITY_AVAILABLE, "availability");
 		menu_mods_button(_gamepad_analog_button_white);
 		menu_mods_button(_gamepad_analog_button_b);
 		CHECK(menu_mods_community() && browser.catalogue.matches == 12 && !browser.filter.show, "cancel");
 		menu_mods_button(hit(180, 425));
 		hit(0, 0);
-		CHECK(menu_community_click(235, 230) && menu_community_click(320, 324), "apply");
-		CHECK(!browser.catalogue.matches && !menu_community_click(235, 230), "stale target");
+		CHECK(menu_community_click(235, 211) && menu_community_click(320, 358), "apply");
+		CHECK(!browser.catalogue.matches && !menu_community_click(235, 211), "stale target");
 		CHECK(hit(430, 425) == _gamepad_analog_button_a && menu_community_click(320, 268), "reset");
 		CHECK(browser.catalogue.matches == 12 && !browser.filter.show, "clear filters");
 		menu_mods_button(_gamepad_analog_button_x);
@@ -362,7 +401,7 @@ int main(int argc, char **argv)
 		menu_mods_button(_gamepad_analog_button_white);
 		CHECK(!strcmp(browser.filter.query, "aRENa"), "lost search");
 		menu_mods_button(_gamepad_analog_button_y);
-		CHECK(browser.catalogue.matches == 12 && browser.catalogue.chosen == 1, "clear");
+		CHECK(browser.catalogue.matches == 12 && browser.catalogue.chosen == 0, "restore the selection from before search");
 	}
 	else CASE("navigation")
 	{
@@ -385,6 +424,116 @@ int main(int argc, char **argv)
 		CHECK(browser.dialog == DETAILS && menu_community_scroll(-1) && browser.catalogue.chosen == 7, "details");
 		menu_mods_button(hit(530, 425));
 		CHECK(!menu_community_dialog(), "return");
+	}
+	else CASE("refresh")
+	{
+		struct community_catalogue *catalogue = &browser.catalogue;
+		struct map_listing *last;
+
+		enabled = FALSE;
+		menu_mods_button(_gamepad_analog_button_black);
+		menu_mods_button(_gamepad_analog_button_x);
+		filter_option(ONLINE, 1);
+		filter_option(CANCEL, 1);
+		CHECK(!requests && !browser.online, "cancel opened the repository");
+		menu_mods_button(_gamepad_analog_button_x);
+		filter_option(ONLINE, 1);
+		filter_option(APPLY, 1);
+		CHECK(requests == 1 && browser.online, "opt in");
+		state = REPOSITORY_LOADING;
+		hit(0, 0);
+		CHECK(!catalogue->matches && browser.state == REPOSITORY_LOADING, "loading");
+		pending = calloc(1, sizeof(*pending) + 6100 * sizeof(*last));
+		pending->serial = 10;
+		pending->count = 6100;
+		for (i = 0; i < pending->count; i++)
+		{
+			last = &pending->maps[i];
+			snprintf(last->digest, sizeof(last->digest), "%ld", i);
+			snprintf(last->filename, sizeof(last->filename), "map_%04ld.map", i);
+			strcpy(last->version, "12345678");
+			last->bytes = i + 3000;
+		}
+		state = REPOSITORY_REFRESHING;
+		hit(0, 0);
+		menu_community_button(_gamepad_binary_button_dpad_up);
+		CHECK(catalogue->matches == 6100 && catalogue->chosen == 6099, "wrap to last");
+		menu_community_query("MAP_0035.MAP");
+		CHECK(catalogue->matches == 1 && !strcmp(community_selected(catalogue)->id, "35"), "filename");
+		menu_community_button(_gamepad_analog_button_y);
+		CHECK(catalogue->chosen == 6099, "clear lost selection");
+		menu_community_button(_gamepad_analog_button_right_trigger);
+		CHECK(!catalogue->matches, "invented multiplayer category");
+		menu_community_button(_gamepad_analog_button_left_trigger);
+		menu_community_button(_gamepad_binary_button_dpad_down);
+		menu_community_button(_gamepad_binary_button_start);
+		pending = calloc(1, sizeof(*pending) + 3 * sizeof(*last));
+		pending->serial = 11;
+		pending->count = 3;
+		memcpy(pending->maps, browser.index->maps + 1, 3 * sizeof(*last));
+		state = REPOSITORY_LIVE;
+		hit(0, 0);
+		CHECK(pending && catalogue->matches == 6100, "changed under details");
+		menu_community_button(_gamepad_analog_button_b);
+		hit(0, 0);
+		CHECK(!pending && catalogue->matches == 3 && !catalogue->chosen &&
+			!strcmp(community_selected(catalogue)->id, "1"), "lost choice during refresh");
+		browser.filter.format = COMMUNITY_CE;
+		refilter();
+		CHECK(!catalogue->matches, "unverified maps counted as detected");
+		browser.filter.format = COMMUNITY_UNVERIFIED;
+		refilter();
+		CHECK(catalogue->matches == 3 && community_selected(catalogue)->picture == NONE, "unknown preview");
+		menu_community_reset();
+	}
+	else CASE("versions")
+	{
+		struct community_catalogue *catalogue = &browser.catalogue;
+		struct community_map const *installed;
+
+		menu_mods_button(_gamepad_analog_button_black);
+		pending = calloc(1, sizeof(*pending) + 2 * sizeof(*pending->maps));
+		pending->count = 2;
+		pending->serial = 10;
+		strcpy(pending->maps[0].filename, catalogue->entries[0].filename);
+		strcpy(pending->maps[0].digest, "first");
+		strcpy(pending->maps[0].version, "00abc123");
+		pending->maps[0].bytes = 100;
+		pending->maps[1] = pending->maps[0];
+		strcpy(pending->maps[1].digest, "second");
+		busy = 1;
+		hit(0, 0);
+		CHECK(catalogue->matches == 14 && !catalogue->entries[12].installed, "trusted name or size");
+		busy = 0;
+		hit(0, 0);
+		CHECK(catalogue->matches == 13 && !catalogue->chosen && community_selected(catalogue)->installed,
+			"moved local choice");
+		browser.filter.source = browser.provider;
+		refilter();
+		installed = community_selected(catalogue);
+		CHECK(catalogue->matches == 2 && installed->installed && !installed->picture &&
+			!catalogue->results[1]->installed && catalogue->results[1]->other_version, "wrong version");
+		strcpy(catalogue->entries[12].filename, "alias.map");
+		browser.filter.source = 0;
+		menu_community_query("alias.map");
+		CHECK(catalogue->matches == 1 && community_selected(catalogue) == installed, "lost published alias");
+		resources = 1UL << _resource_map_sounds;
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(browser.dialog == MANAGE && browser.missing == _resource_map_sounds, "missing resource");
+		menu_community_reset();
+	}
+	else CASE("controller")
+	{
+		menu_mods_button(_gamepad_analog_button_black);
+		menu_community_button(_gamepad_analog_button_y);
+		menu_community_button(_gamepad_binary_button_dpad_right);
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(pressed == 'B' && browser.dialog == SEARCH, "typing");
+		menu_community_button(_gamepad_analog_button_x);
+		CHECK(!pressed, "backspace");
+		typed = "Arena";
+		menu_community_button(_gamepad_analog_button_y);
+		CHECK(browser.catalogue.matches == 1 && !menu_community_dialog(), "search");
 	}
 	else CASE("offline")
 	{

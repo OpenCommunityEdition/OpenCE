@@ -26,7 +26,7 @@ Only normal map selection may ask map sharing to restore old names.
 #define error(...) ((void)0)
 
 enum { _scenario_type_solo, _scenario_type_multiplayer, _scenario_type_main_menu };
-struct cache_file_identity { short scenario_type; unsigned long file_size; };
+struct cache_file_identity { short scenario_type; unsigned long file_size, checksum; };
 struct custom_edition_folder_map { char *folder, *name; };
 static struct custom_edition_folders
 {
@@ -38,6 +38,7 @@ static short reads, queued;
 static boolean custom_edition_cache_identify(char const *name, struct cache_file_identity *identity)
 {
 	reads++;
+	identity->checksum = 0x123abc;
 	identity->scenario_type = !strcmp(name, "island") ? _scenario_type_solo :
 		!strcmp(name, "ui") ? _scenario_type_main_menu : _scenario_type_multiplayer;
 	identity->file_size = !strcmp(name, "arena") ? 300 : 200;
@@ -77,13 +78,14 @@ int main(void)
 {
 	char folder[CUSTOM_EDITION_FOLDER_SIZE];
 	unsigned long bytes;
+	char const *version;
 
 	custom_edition_maps_browse();
 	CHECK(reads == 6 && !queued, "repeated header reads or queued a rename");
 	CHECK(custom_edition_maps_globals.map_count == 3 && custom_edition_maps_globals.campaign_count == 1, "types");
-	CHECK(!custom_edition_maps_location(0, folder, &bytes) && !strcmp(folder, "Friday") && bytes == 300, "folder");
-	CHECK(!custom_edition_maps_location(1, folder, &bytes) && !*folder && bytes == 200, "loose");
-	CHECK(custom_edition_maps_location(2, folder, &bytes) && !*folder, "install");
+	CHECK(!custom_edition_maps_location(0, folder, &bytes, &version) && !strcmp(version, "00123ABC") && !strcmp(folder, "Friday") && bytes == 300, "folder");
+	CHECK(!custom_edition_maps_location(1, folder, &bytes, &version) && !*folder && bytes == 200, "loose");
+	CHECK(custom_edition_maps_location(2, folder, &bytes, &version) && !*folder, "install");
 	custom_edition_maps_look_for(TRUE);
 	CHECK(queued == 4, "lost normal map sharing maintenance");
 	return 0;

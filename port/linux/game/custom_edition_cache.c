@@ -1249,7 +1249,8 @@ boolean custom_edition_cache_playable(
 boolean custom_edition_cache_map_info(
 	char const *map_name,
 	boolean *campaign,
-	unsigned long *file_size)
+	unsigned long *file_size,
+	unsigned long *checksum)
 {
 	struct cache_file_identity identity;
 
@@ -1258,6 +1259,7 @@ boolean custom_edition_cache_map_info(
 		return FALSE;
 	*campaign = identity.scenario_type == _scenario_type_solo;
 	*file_size = identity.file_size;
+	*checksum = identity.checksum;
 	return TRUE;
 }
 

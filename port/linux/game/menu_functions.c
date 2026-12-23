@@ -3706,6 +3706,18 @@ char const *mods_search_field(struct widget_instance *list, char const *query, s
 	return text_field.text;
 }
 
+void mods_search_key(char key)
+{
+	char character[2] = { key, 0 };
+
+	if (text_field.done != menu_community_query)
+		return;
+	if (key)
+		text_field_insert(character);
+	else if (*text_field.text)
+		text_field.text[strlen(text_field.text) - 1] = 0;
+}
+
 void mods_search_end(boolean keep)
 {
 	if (text_field.done == menu_community_query)
