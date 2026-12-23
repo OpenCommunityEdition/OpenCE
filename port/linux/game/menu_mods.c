@@ -802,10 +802,14 @@ static void mods_buttons(struct widget_instance *list, struct mods_view const *v
 	static short const buttons[] = { _gamepad_analog_button_left_trigger, _gamepad_analog_button_right_trigger,
 		_gamepad_analog_button_x, _gamepad_analog_button_b };
 	static short const left[] = { 0, 125, 399, 524 };
-	static short const paired[][2] = { { 0, 98 }, { 98, 218 }, { 332, 404 }, { 546, 634 } };
 	static short const triggers[][2] = { { 6, 108 }, { 116, 228 } };
 	boolean paired_actions = menu_controller_navigation(port);
 	boolean cards = menu_xbox_selection();
+	short extra = cards ? (short)PIN(halo_screen_ui_offset_current(), 0, 40) : 0;
+	/* As the triggers move left, Details and Save travel half as far to stay
+	between the triggers and the fixed Enable and Cancel prompts. */
+	short split = cards ? 350 - extra / 2 : 332;
+	short const paired[][2] = { { 0, 98 }, { 98, 218 }, { split, split + 72 }, { 546, 634 } };
 	wchar_t const *labels[] = { cards ? L"MOVE LEFT" : L"MOVE UP", cards ? L"MOVE RIGHT" : L"MOVE DOWN",
 		paired_actions ? L"SAVE" : L"OK", L"CANCEL" };
 	rectangle2d box;
@@ -816,9 +820,8 @@ static void mods_buttons(struct widget_instance *list, struct mods_view const *v
 		boolean enabled = i == 0 ? view->chosen > 0 : i == 1 ? view->chosen + 1 < view->count : TRUE;
 		boolean focus = i == view->focused_button;
 
-		/* Leave room for the wider Xbox trigger legends even at 4:3. */
 		if (cards && i < NUMBEROF(triggers))
-			box = mods_box(triggers[i][0], 415, triggers[i][1], 440, offset);
+			box = mods_box(triggers[i][0] - extra, 415, triggers[i][1] - extra, 440, offset);
 		else if (paired_actions)
 			box = mods_box(paired[i][0], 415, paired[i][1], 440, offset);
 		else
@@ -832,7 +835,7 @@ static void mods_buttons(struct widget_instance *list, struct mods_view const *v
 	}
 	if (view->count)
 	{
-		box = paired_actions ? mods_box(240, 415, 332, 440, offset) : mods_box(262, 415, 378, 440, offset);
+		box = paired_actions ? mods_box(split - 92, 415, split, 440, offset) : mods_box(262, 415, 378, 440, offset);
 		ui_widget_port_button_target(list, &box, _gamepad_analog_button_y);
 		mods_panel_button(box, port, _gamepad_analog_button_y, L"DETAILS", FALSE, TRUE);
 	}

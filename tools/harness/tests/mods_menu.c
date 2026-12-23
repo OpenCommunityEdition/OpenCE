@@ -50,7 +50,8 @@ static int port_mods_info(long mod, struct port_mod_info *info)
 static struct widget_instance *named(struct widget_instance *screen, char const *name, short index) { return &list; }
 #define ui_play_audio_feedback_sound(...) ((void)0)
 #define menu_map_selection_rows() (xbox ? 3 : layout)
-#define halo_screen_ui_offset_current() 0
+static short ui_offset;
+#define halo_screen_ui_offset_current() ui_offset
 #define mods_pictures_clear() ((void)0)
 
 static boolean menu_xbox_selection(void) { return xbox; }
@@ -914,10 +915,26 @@ int main(int argc, char **argv)
 			CHECK(y->x1 == x->x0 && x->x1 < a->x0 && a->x1 == b->x0 &&
 				y->y0 == x->y0 && x->y0 == a->y0 && a->y0 == b->y0, "expected Details/Save and Disable/Cancel pairs");
 			if (xbox)
+			{
+				short cancel = b->x0, toggle = a->x0;
+				short space = y->x0 - caption_boxes[7].x1 - (a->x0 - x->x1);
+
+				CHECK(space >= -4 && space <= 4 && hit(248, 430) == NONE &&
+					hit(349, 430) == _gamepad_analog_button_y, "unbalanced 4:3 action groups");
+
 				CHECK(caption_boxes[6].x0 > 7 && hit(165, 430) == _gamepad_analog_button_right_trigger &&
 					hit(374, 430) == _gamepad_analog_button_x && hit(596, 430) == _gamepad_analog_button_b &&
 					hit(230, 464) == NONE && !wcscmp(captions[6], L"MOVE LEFT") &&
 					!wcscmp(captions[7], L"MOVE RIGHT"), "Xbox card actions");
+				ui_offset = 106;
+				CHECK(hit(90, 430) == _gamepad_analog_button_right_trigger && hit(220, 430) == NONE,
+					"widescreen trigger targets");
+				CHECK(y->x0 - caption_boxes[7].x1 - (a->x0 - x->x1) == space &&
+					a->x0 == toggle && b->x0 == cancel && hit(349, 430) == _gamepad_analog_button_x,
+					"keep Details and Save between the two outer groups on widescreen");
+				CHECK(y->x0 - caption_boxes[7].x1 >= 48, "Move Right too close to Details");
+				ui_offset = 0;
+			}
 			CHECK(mods_toggle(&row), "disable selected mod");
 			CHECK(hit(500, 430) == _gamepad_analog_button_a && captions[0] && !wcscmp(captions[0], L"ENABLE") &&
 				a->x1 == b->x0 && a->y0 == b->y0, "Enable moved away from Cancel");
