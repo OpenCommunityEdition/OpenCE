@@ -68,8 +68,14 @@ void controller_glyphs_dispose(void)
 
 static short controller_glyph_asset_index(short style, short slot)
 {
+    static char const *const bumpers[] = {
+        "display.hud_bumper_style_duke", "display.hud_bumper_style_slim", "display.hud_bumper_style_360"};
+    static char const *const start_back[] = {
+        "display.hud_start_back_style_duke", "display.hud_start_back_style_slim", "display.hud_start_back_style_360"};
     short family;
-    char const *bumper;
+    int preset = controller_xbox_preset(style);
+    char const *choice;
+
     if (style < 0 || style >= CONTROLLER_BUTTON_STYLE_COUNT || slot < 0 || slot > CONTROLLER_BACK_SLOT)
         return NONE;
     if (slot >= CONTROLLER_START_SLOT)
@@ -78,22 +84,24 @@ static short controller_glyph_asset_index(short style, short slot)
         if (style < CONTROLLER_XBOX_FLAT) return GLYPH_XBOX_ORIGINAL_START_BACK + offset;
         if (style == CONTROLLER_XBOX_FLAT) return GLYPH_XBOX_FLAT_START_BACK + offset;
         if (style == CONTROLLER_XBOX_ONE) return GLYPH_XBOX_ONE_START_BACK + offset;
-        if (style != CONTROLLER_XBOX_360) return NONE;
-        return (!strcmp(config_string("display.hud_start_back_style_360"), "slim") ?
-            GLYPH_XBOX_SLIM_START_BACK : GLYPH_XBOX_360_START_BACK) + offset;
+        if (preset < 0) return NONE;
+        choice = config_string(start_back[preset]);
+        if (!strcmp(choice, "original")) return GLYPH_XBOX_ORIGINAL_START_BACK + offset;
+        if (!strcmp(choice, "slim")) return GLYPH_XBOX_SLIM_START_BACK + offset;
+        return GLYPH_XBOX_360_START_BACK + offset;
     }
-    if ((slot == 4 || slot == 5) && (style < CONTROLLER_XBOX_FLAT || style == CONTROLLER_XBOX_360))
+    if ((slot == 4 || slot == 5) && (style < CONTROLLER_XBOX_FLAT || preset >= 0))
     {
-        bumper = config_string(style == CONTROLLER_XBOX_360 ?
-            "display.hud_bumper_style_360" : "display.hud_bumper_style");
-        if (!strcmp(bumper, "slim")) return GLYPH_XBOX_SLIM_BUMPERS + slot - 4;
-        if (style < CONTROLLER_XBOX_FLAT && strcmp(bumper, "modern")) return NONE;
+        choice = config_string(preset >= 0 ? bumpers[preset] : "display.hud_bumper_style");
+        if (!strcmp(choice, "slim")) return GLYPH_XBOX_SLIM_BUMPERS + slot - 4;
+        if (strcmp(choice, "modern")) return NONE;
         style = CONTROLLER_XBOX_FLAT;
     }
     if (style < CONTROLLER_XBOX_FLAT) return NONE;
     if (slot < 4)
     {
-        if (style == CONTROLLER_XBOX_360) return GLYPH_XBOX_360_FACES + slot;
+        if (style == CONTROLLER_XBOX_DUKE) return GLYPH_XBOX_DUKE_FACES + slot;
+        if (style == CONTROLLER_XBOX_SLIM || style == CONTROLLER_XBOX_360) return GLYPH_XBOX_360_FACES + slot;
         if (style == CONTROLLER_XBOX_ONE) return GLYPH_XBOX_ONE_FACES + slot;
         return (short)((style - CONTROLLER_XBOX_FLAT) * 4 + slot);
     }

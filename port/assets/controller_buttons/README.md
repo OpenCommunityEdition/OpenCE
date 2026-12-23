@@ -6,16 +6,17 @@ by the project owner from the desktop folders `playstation button style`, `xbox 
 `source-sha256.json` records their SHA-256 hashes. This records the supplied
 provenance, not an independent identification of their original artist.
 
-The existing Xbox Classic, Gems and Dark Gems assets remain in their original
+The existing Xbox Classic, Classic Gems and Dark Gems assets remain in their original
 folders and are not regenerated here. This set includes Xbox Flat (formerly
-Modern), Xbox 360, Xbox One, four PlayStation styles and three Switch styles. Face slots follow SDL's physical south, east,
+Modern), Duke, Slim, 360, One, four PlayStation styles and three Switch styles. Face slots follow SDL's physical south, east,
 west and north positions. Switch therefore uses B, A, Y and X in that order.
 
-The Xbox 360 and Xbox One faces, OG Xbox Slim black/white buttons and five
+The Xbox Duke, Xbox 360 and Xbox One faces, OG Xbox Slim black/white buttons and five
 Start/Back pairs are hand-drawn SVGs in `svg/`. The project owner supplied
 the labelled Original Xbox ovals and the reference packs
 `Prompts_for_alternate_control_schemes.2.zip` and `OG_Xbox_Buttons.2.zip`.
-Xbox One uses the MCC references. Flat Menu/View follows the flat LB/RB style.
+Duke uses slanted lettering on coloured gems. Slim and 360 share the same
+four face textures. Xbox One uses the MCC references. Flat Menu/View follows the flat LB/RB style.
 The arrows on the dark OG Xbox Slim and silver Xbox 360 buttons point right
 for Start and left for Back. The SVGs use paths for all lettering.
 
@@ -28,7 +29,7 @@ textures are embedded. The menu choices are listed in
 
 Regenerate with `python tools/controller_button_assets.py` from the repository
 root. The script requires Pillow, NumPy and SciPy. It writes `buttons.json`, the
-82 generated PNGs and `port/linux/game/controller_glyph_assets.h`. The generator
+86 generated PNGs and `port/linux/game/controller_glyph_assets.h`. The generator
 uses the repository's Overpass-900 font (see `../fonts/README.md`) to replace only
 the supplied shoulder/trigger lettering: L1/R1/L2/R2 for PlayStation and
 L/R/ZL/ZR for Switch. The project owner explicitly approved these deterministic

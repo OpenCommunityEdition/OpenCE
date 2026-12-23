@@ -25,6 +25,7 @@ XBOX_REDRAWS = {
     'xbox_slim_bumpers': ['xbox_slim_black', 'xbox_slim_white'],
     **{f'xbox_{style}_start_back': [f'xbox_{style}_start', f'xbox_{style}_back']
        for style in ('original', 'slim', '360', 'one', 'flat')},
+    'xbox_duke_faces': [f'xbox_duke_{i}' for i in range(4)],
 }
 
 

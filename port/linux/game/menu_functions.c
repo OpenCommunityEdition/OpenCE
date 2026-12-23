@@ -274,6 +274,7 @@ struct pc_menu_setting
 	char const *values[MAXIMUM_STRINGS];
 	short loaded_index;
 	short kept_index;
+	short previous_index;
 };
 
 struct pc_menu_setting *pc_menu_setting_get(long definition_index);
@@ -552,6 +553,7 @@ static boolean setting_load(struct widget_instance *widget)
 		setting->loaded_index == kept_loaded_index && ui_widget_port_going_back())
 		widget->parameters.list.selected_index = setting->kept_index;
 	setting->kept_index = NONE;
+	setting->previous_index = widget->parameters.list.selected_index;
 	return TRUE;
 }
 
