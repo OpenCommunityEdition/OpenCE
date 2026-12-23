@@ -1,7 +1,9 @@
 """Run the download worker with controlled HTTPS replies and real temporary files."""
 
+import struct
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -16,7 +18,7 @@ def downloader(fault=None):
     worker = read("port/linux/src/map_download.c")
     code = "\n".join([
         function(master, "platform_https_range"),
-        function(repository, "map_repository_url"),
+        function(repository, "map_repository_urls"),
         function(repository, "map_repository_file_digest"),
         function(read("port/linux/src/map_catalog.c"), "map_listing_matches"),
         worker[worker.index("static struct"):],
@@ -24,12 +26,17 @@ def downloader(fault=None):
     if fault:
         code = mutated(code, *fault)
     generated = tuple((name, read("port/linux/src/" + name)) for name in
-                      ("posix.h", "custom_edition_folders.h", "map_catalog.h", "map_repository.h", "map_download.h"))
+                      ("posix.h", "custom_edition_folders.h", "map_catalog.h", "map_repository.h", "map_download.h",
+                       "map_archive.h", "map_archive.c", "master_list.h"))
     generated += tuple((name, read("port/third_party/monocypher/" + name))
                        for name in ("monocypher.h", "monocypher.c"))
     generated += (("response.inc", structure(master, "fetched")), ("worker.inc", code))
     platform = "port/windows/src/win32_files.c" if sys.platform == "win32" else "port/linux/src/posix_files.c"
-    return build("map_download", generated, ("monocypher.c", str(ROOT / platform)))
+    zlib = ROOT / "port/third_party/zlib"
+    inflate = ("adler32.c", "crc32.c", "inffast.c", "inflate.c", "inftrees.c", "zutil.c")
+    generated += (("zlib_prefixed.h", f'#include "{zlib.as_posix()}/zlib_prefixed.h"'),)
+    generated += tuple((name, f'#define Z_PREFIX\n#include "{zlib.as_posix()}/{name}"') for name in inflate)
+    return build("map_download", generated, ("map_archive.c", *inflate, "monocypher.c", str(ROOT / platform)))
 
 
 @pytest.mark.parametrize("case", ["sorted", "loose", "unsigned", "ambiguous", "foreign", "unsafe", "escape",
@@ -160,6 +167,81 @@ def test_remove_one_of_two_downloads_in_the_same_folder(tmp_path):
     assert preview.read_bytes() == b"keep"
 
 
+def archive(path, case):
+    """A real ZIP with a differently named map and unrelated content."""
+    data = (bytes(range(251)) * 8400)[:2097152 + 8192]
+    method = zipfile.ZIP_STORED if case in ("stored", "secondary") else zipfile.ZIP_DEFLATED
+    name = {"path": "../Other.map", "slash": "a_Other.map", "no-map": "other.exe"}.get(case, "Other.map")
+    with zipfile.ZipFile(path, "w", method) as output:
+        output.writestr("README.txt", "ignore me")
+        output.writestr("installer.exe", "ignore me")
+        contents = {"overrun": data + b"!", "underflow": data[:-1], "digest": data[::-1]}
+        output.writestr(name, contents.get(case, data))
+        if case == "ambiguous":
+            output.writestr("second.map", data)
+        output.comment = b"comment"
+        member = output.getinfo(name)
+    local = member.header_offset
+    buf = bytearray(path.read_bytes())
+    central = buf.rindex(b"PK\x01\x02")
+    end = buf.rindex(b"PK\x05\x06")
+    if case == "slash":
+        # zipfile normalises separators when writing on Windows.
+        buf[local + 31] = buf[central + 47] = ord("\\")
+    if case == "truncated":
+        del buf[-8:]
+    if case == "directory":
+        struct.pack_into("<I", buf, end + 16, 0xfffffff0)
+    if case == "offset":
+        struct.pack_into("<I", buf, central + 42, 0xfffffff0)
+    if case == "symlink":
+        struct.pack_into("<I", buf, central + 38, 0o120777 << 16)
+    if case == "different-name":
+        buf[local + 30] ^= 1
+    if case == "header":
+        buf[local + 18] ^= 1
+    if case == "data":
+        buf[local + 30 + len(name) + 4] ^= 1
+    if case in ("crc", "overrun", "underflow", "unsupported", "encrypted", "flags", "descriptor"):
+        for base in (local, central + 2):
+            if case == "crc":
+                buf[base + 14] ^= 1
+            if case in ("overrun", "underflow"):
+                struct.pack_into("<I", buf, base + 22, len(data))
+            if case == "unsupported":
+                buf[base + 8] = 99
+            if case in ("flags", "encrypted", "descriptor"):
+                buf[base + 6] = {"flags": 2, "encrypted": 1, "descriptor": 8}[case]
+    path.write_bytes(buf)
+    return data
+
+
+@pytest.mark.parametrize("case", ["direct", "only", "stored", "flags", "secondary", "tertiary", "recover", "hint",
+                                  "cancel", "stop", "blocked", "range", "size", "overflow", "whole", "absent", "digest",
+                                  "large", "descriptor", "path", "slash", "no-map", "ambiguous", "truncated", "directory", "offset", "symlink",
+                                  "different-name", "header", "data", "crc", "overrun", "underflow", "unsupported", "encrypted"])
+def test_archive_download(case, tmp_path):
+    expected = archive(tmp_path / "payload.zip", case)
+    success = case in ("direct", "only", "stored", "flags", "secondary", "tertiary", "recover", "hint")
+    failure = case in ("cancel", "stop", "blocked", "range", "size", "overflow", "whole", "absent", "digest", "large")
+    tool = downloader()
+    status, output = run(tool, "zip-" + (case if success or failure else "bad"), cwd=tmp_path)
+    assert status == 0, output
+    folder = tmp_path / "maps/Community Maps"
+    if success:
+        assert [f.name for f in folder.iterdir()] == ["Test Map.map"]
+        assert (folder / "Test Map.map").read_bytes() == expected
+        status, output = run(tool, "remove-sorted", cwd=tmp_path)
+        assert status == 0, output
+    if case == "blocked":
+        part, = folder.iterdir()
+        assert part.suffix == ".part" and part.read_bytes() == b"\x01"
+    else:
+        assert not list(folder.iterdir())
+    assert not list((tmp_path / "community-installs").glob("*.txt"))
+    assert not (tmp_path / "maps/Other.map").exists()
+
+
 def test_detects_removal_without_a_digest_check(tmp_path):
     tool = downloader(("!strcmp(digest, installation.digest) ? MAP_DOWNLOAD_VERIFIED", "1 ? MAP_DOWNLOAD_VERIFIED"))
     status, output = run(tool, "sorted", cwd=tmp_path)
@@ -172,3 +254,10 @@ def test_rejects_a_different_file_of_the_same_length(tmp_path):
     fault = ("*digest && !strcmp(listing->digest, digest)", "*digest")
     status, output = run(downloader(fault), "tamper", cwd=tmp_path)
     assert status == CHECK_FAILED and "wrong contents" in output, output
+
+
+def test_archive_requires_the_selected_digest(tmp_path):
+    archive(tmp_path / "payload.zip", "digest")
+    fault = ("*digest && !strcmp(listing->digest, digest)", "*digest")
+    status, output = run(downloader(fault), "zip-digest", cwd=tmp_path)
+    assert status == CHECK_FAILED and "accepted bad archive" in output, output

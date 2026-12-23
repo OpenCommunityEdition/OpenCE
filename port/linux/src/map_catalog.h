@@ -20,10 +20,12 @@ struct map_listing
 {
 	char filename[64], version[9], digest[65], share[65];
 	unsigned long bytes;
-	/* Archive identifiers are never transport paths. */
+	/* Only a signed archive reference can attribute a listing to a source.
+	A filename match can suggest a ZIP to try, never a local path. */
 	unsigned long halomaps;
 	char halonet[96], display[80], creator[64], image[MAP_IMAGE_NAME];
-	short category, archived, in_halonet, shared_name;
+	char zip_hint[64];
+	short category, archived, in_halonet, shared_name, hint_matches;
 	wchar_t title[96], author[66];
 };
 
@@ -44,5 +46,6 @@ int map_image_name(char const *name);
 unsigned long map_catalog_supplement(struct map_catalog *catalog, char const *text, unsigned long size, int source);
 int map_archive_description(char const *text, unsigned long size, unsigned long id, char *out, size_t capacity);
 int map_label_valid(char const *text);
+int map_catalog_compare(char const *a, char const *b);
 
 #endif

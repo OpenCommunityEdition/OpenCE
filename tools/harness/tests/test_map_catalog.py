@@ -15,7 +15,7 @@ def tool():
                  ("map_catalog.c", "map_metadata.c"))
 
 
-@pytest.mark.parametrize("case", ["metadata", "valid", "invalid", "versions", "limits"])
+@pytest.mark.parametrize("case", ["metadata", "hints", "valid", "invalid", "versions", "limits"])
 def test_map_catalog(case):
     status, output = run(tool(), case)
     assert status == 0, output

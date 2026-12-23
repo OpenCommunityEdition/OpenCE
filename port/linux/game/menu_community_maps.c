@@ -35,7 +35,7 @@ the menu thread replaces the list, between frames and outside dialogs.
 unsigned long system_milliseconds(void);
 
 enum { BROWSE, SEARCH, FILTERS, DETAILS, DOWNLOAD, MANAGE, DOWNLOADING, VERIFYING, FAILED,
-	REMOVE_MAP, CHECK_REMOVE, REMOVE_FAILED };
+	REMOVE_MAP, CHECK_REMOVE, REMOVE_FAILED, EXTRACTING, INSTALLING };
 enum { INSTALLED_NOTICE = 1, UNMANAGED_NOTICE, REMOVED_NOTICE };
 enum { ONLINE, SOURCE, SHOW, FORMAT, SORT, DEFAULTS, APPLY, CANCEL };
 enum { PREVIOUS_PAGE = -1, NEXT_PAGE = -2, RESET_FILTERS = -3 };
@@ -60,7 +60,7 @@ static struct
 	struct community_filter filter, draft;
 	short dialog, option;
 	char destination[CUSTOM_EDITION_FOLDER_SIZE];
-	char url[MAP_REPOSITORY_URL_SIZE];
+	struct map_urls urls;
 	struct map_download download;
 	wchar_t const *problem;
 	unsigned long notice_at;
@@ -473,7 +473,8 @@ static char const search_keys[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-. ";
 
 static boolean transfer_open(void)
 {
-	return browser.dialog == DOWNLOADING || browser.dialog == VERIFYING;
+	return browser.dialog == DOWNLOADING || browser.dialog == EXTRACTING || browser.dialog == VERIFYING ||
+		browser.dialog == INSTALLING;
 }
 
 static void download_failed(wchar_t const *message)
@@ -487,7 +488,8 @@ static void download_error(int state)
 {
 	switch (state)
 	{
-	case MAP_DOWNLOAD_NETWORK: download_failed(L"Connection failed. Try again."); break;
+	case MAP_DOWNLOAD_NETWORK: download_failed(L"Sources unavailable. Try again."); break;
+	case MAP_DOWNLOAD_ARCHIVE: download_failed(L"No usable map in the archive."); break;
 	case MAP_DOWNLOAD_MISMATCH: download_failed(L"File differs from the signed list."); break;
 	case MAP_DOWNLOAD_CONFLICT: download_failed(L"A map already uses this name."); break;
 	case MAP_DOWNLOAD_BUSY: download_failed(L"Please try again in a moment."); break;
@@ -500,7 +502,7 @@ static void start_download(void)
 	struct community_map const *map = community_selected(&browser.catalogue);
 	int state;
 
-	if (!map || browser.problem || !browser.online || !halo_custom_edition_tag_cache() || !*browser.url)
+	if (!map || browser.problem || !browser.online || !halo_custom_edition_tag_cache())
 		return;
 	if (!custom_edition_download_available(map->filename))
 	{
@@ -562,9 +564,15 @@ static void update_download(void)
 	struct map_download *file = &browser.download;
 	int state = map_download_poll(file), installed;
 
-	if (state == MAP_DOWNLOAD_RECEIVING || state == MAP_DOWNLOAD_CHECKING)
+	if (state == MAP_DOWNLOAD_RECEIVING || state == MAP_DOWNLOAD_EXTRACTING || state == MAP_DOWNLOAD_CHECKING)
 	{
-		browser.dialog = state == MAP_DOWNLOAD_RECEIVING ? DOWNLOADING : VERIFYING;
+		browser.dialog = state == MAP_DOWNLOAD_RECEIVING ? DOWNLOADING :
+			state == MAP_DOWNLOAD_EXTRACTING ? EXTRACTING : VERIFYING;
+		return;
+	}
+	if (state == MAP_DOWNLOAD_READY && browser.dialog != INSTALLING)
+	{
+		dialog(INSTALLING);
 		return;
 	}
 	if (state != MAP_DOWNLOAD_READY)
@@ -750,7 +758,6 @@ static void choose_map(void)
 		browser.removable = FALSE;
 		browser.problem = NULL;
 		browser.missing = 0;
-		browser.url[0] = 0;
 		if (entry->installed)
 		{
 			struct community_map const *local = managed_map();
@@ -777,7 +784,7 @@ static void choose_map(void)
 				browser.problem = L"Custom Edition is disabled.";
 			else if (!browser.index || !browser.index->authenticated)
 				browser.problem = L"Unsigned list. Downloads unavailable.";
-			else if (!map_repository_url(browser.index, entry->listing, browser.url))
+			else if (!map_repository_urls(browser.index, entry->listing, &browser.urls))
 				browser.problem = L"No unique link for this version.";
 			else if (!browser.online)
 				browser.problem = L"Go online in Filters to download.";
@@ -1564,8 +1571,9 @@ static void map_dialog(struct widget_instance *list, point2d offset, struct comm
 
 	menu_panel_name(&box, map->name, MENU_PANEL_CENTER, 0.96f, MAP_BLUE, FALSE, FALSE);
 	offset_rectangle2d(&box, 0, 29);
-	menu_panel_text(&box, map->installed ? map_source(map) : map_repository_provider.name, FALSE, TRUE,
-		0.95f, MAP_LIGHT);
+	menu_panel_text(&box, map->installed ? map_source(map) :
+		browser.dialog == DOWNLOAD && !browser.problem && !*browser.urls.url[MAP_DIRECT] ?
+		L"HaloNet (HAC2)" : map_repository_provider.name, FALSE, TRUE, 0.95f, MAP_LIGHT);
 	size_text(map, size);
 	offset_rectangle2d(&box, 0, 22);
 	if (map->version && *map->version)
@@ -1654,7 +1662,11 @@ static void progress_bar(rectangle2d box, unsigned long received, unsigned long 
 
 static void transfer_dialog(struct widget_instance *list, point2d offset, struct community_map const *map)
 {
-	rectangle2d box = mods_box(166, 187, 474, 215, offset);
+	static wchar_t const *const sources[] =
+	{
+		L"FractumSeraph", L"HaloNet (HAC2)", L"HaloNet - Mirror 2", L"HaloNet - Mirror 1"
+	};
+	rectangle2d box = mods_box(166, 170, 474, 198, offset);
 	wchar_t text[48];
 	char value[48];
 	boolean failed = browser.dialog == FAILED;
@@ -1667,21 +1679,23 @@ static void transfer_dialog(struct widget_instance *list, point2d offset, struct
 	}
 	else
 	{
-		unsigned long received = browser.download.received;
-		unsigned long done = (received + 50000) / 100000, total = (map->bytes + 50000) / 100000;
-		unsigned long percent = (unsigned long)((unsigned long long)received * 100 / map->bytes);
+		unsigned long received = browser.download.received, total = map->bytes;
+		unsigned long done = (received + 50000) / 100000, mb = (total + 50000) / 100000;
+		unsigned long percent = (unsigned long)((unsigned long long)received * 100 / total);
 
-		box = mods_box(174, 225, 466, 233, offset);
-		progress_bar(box, received, map->bytes);
-		box = mods_box(174, 240, 466, 267, offset);
-		snprintf(value, sizeof(value), "%lu.%lu / %lu.%lu MB", done / 10, done % 10, total / 10, total % 10);
+		box = mods_box(158, 198, 482, 222, offset);
+		menu_panel_text(&box, sources[browser.download.source], FALSE, TRUE, 0.94f, MAP_LIGHT);
+		box = mods_box(174, 231, 466, 239, offset);
+		progress_bar(box, received, total);
+		box = mods_box(174, 245, 466, 272, offset);
+		snprintf(value, sizeof(value), "%lu.%lu / %lu.%lu MB", done / 10, done % 10, mb / 10, mb % 10);
 		mods_wide_text(value, text, NUMBEROF(text));
 		menu_panel_text(&box, text, FALSE, FALSE, 0.96f, MAP_LIGHT);
 		snprintf(value, sizeof(value), "%lu%%", percent);
 		mods_wide_text(value, text, NUMBEROF(text));
 		menu_panel_label(&box, text, FALSE, MENU_PANEL_RIGHT, 0.96f, MAP_LIGHT);
 	}
-	box = mods_box(262, 277, 378, 302, offset);
+	box = mods_box(262, 288, 378, 313, offset);
 	action_button(list, box, _gamepad_analog_button_b, failed ? L"BACK" : L"CANCEL", TRUE, TRUE);
 }
 
@@ -1711,7 +1725,7 @@ void menu_community_draw(struct widget_instance *list, point2d offset, short por
 {
 	static wchar_t const *const titles[] = { L"", L"SEARCH COMMUNITY MAPS", L"FILTERS", L"DETAILS",
 		L"DOWNLOAD MAP", L"MANAGE MAP", L"DOWNLOADING", L"VERIFYING", L"DOWNLOAD FAILED",
-		L"REMOVE MAP", L"VERIFYING MAP", L"REMOVAL FAILED" };
+		L"REMOVE MAP", L"VERIFYING MAP", L"REMOVAL FAILED", L"EXTRACTING", L"INSTALLING" };
 	struct community_map const *map;
 	rectangle2d box;
 
@@ -1750,11 +1764,12 @@ void menu_community_draw(struct widget_instance *list, point2d offset, short por
 	box = browser.dialog == FILTERS || browser.keyboard ? mods_box(146, 79, 494, 391, offset) :
 		browser.dialog == REMOVE_MAP ? mods_box(122, 94, 518, 393, offset) :
 		browser.dialog == CHECK_REMOVE || browser.dialog == REMOVE_FAILED ? mods_box(146, 126, 494, 330, offset) :
-		transfer_open() || browser.dialog == FAILED ? mods_box(146, 139, 494, 321, offset) :
+		transfer_open() || browser.dialog == FAILED ? mods_box(146, 126, 494, 334, offset) :
 		mods_box(146, 119, 494, 357, offset);
 	menu_panel_draw(&box);
 	box = mods_box(158, box.y0 + 12 - offset.y, 482, box.y0 + 40 - offset.y, offset);
-	menu_panel_name(&box, titles[browser.dialog], MENU_PANEL_CENTER, 0.95f, MAP_BLUE, FALSE, FALSE);
+	menu_panel_name(&box, browser.dialog == DOWNLOADING && !browser.download.received ?
+		L"CONNECTING" : titles[browser.dialog], MENU_PANEL_CENTER, 0.95f, MAP_BLUE, FALSE, FALSE);
 	if (browser.dialog == FILTERS)
 		filters_dialog(offset);
 	else if (browser.dialog == SEARCH)

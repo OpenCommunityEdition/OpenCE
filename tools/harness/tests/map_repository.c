@@ -225,7 +225,7 @@ int main(int argc, char **argv)
 		free(map_repository_take(&status));
 		CHECK(map_repository_request(&listing, 1), "cache read");
 		finish();
-		CHECK(map_repository_take_preview(&preview) && !strcmp(preview.description, "Hello") && requests == 2,
+		CHECK(map_repository_take_preview(&preview) && !strcmp(preview.description, "Hello") && requests == 3,
 			"offline preview");
 		strcpy(listing.digest, "another version");
 		CHECK(map_repository_request(&listing, 1), "another version");
@@ -234,13 +234,15 @@ int main(int argc, char **argv)
 		CHECK(map_repository_request(&listing, 1), "late preview");
 		map_repository_close();
 		finish();
-		CHECK(!map_repository_take_preview(&preview) && requests == 2, "published cancelled work");
+		CHECK(!map_repository_take_preview(&preview) && requests == 3, "published cancelled work");
 		return 0;
 	}
 	else CASE("address")
 	{
-		char url[MAP_REPOSITORY_URL_SIZE];
+		struct map_urls urls;
+#ifndef HALO_WEB
 		struct map_listing copy;
+#endif
 		char file[512];
 
 		snprintf(file, sizeof(file), INDEX "1795803151\nIce #1 (80%%).map%s", strchr(ROW, '\t'));
@@ -250,16 +252,35 @@ int main(int argc, char **argv)
 		list = map_repository_take(&status);
 		CHECK(list && list->count == 1 && list->authenticated, "authenticated index");
 		strcpy(list->maps[0].display, "https://outside.example/");
-		strcpy(list->maps[0].halonet, "elsewhere.zip");
-		CHECK(map_repository_url(list, list->maps, url) &&
-			!strcmp(url, "https://halomaps.fractumseraph.net/maps/Ice%20%231%20%2880%25%29.map"), "direct URL");
-		copy = list->maps[0];
-		CHECK(!map_repository_url(list, &copy, url) && !*url, "detached listing");
+		strcpy(list->maps[0].halonet, "Ice #1.zip");
+		CHECK(map_repository_urls(list, list->maps, &urls) &&
+			!strcmp(urls.url[MAP_DIRECT], "https://halomaps.fractumseraph.net/maps/Ice%20%231%20%2880%25%29.map"),
+			"direct URL");
+#ifdef HALO_WEB
+		CHECK(!*urls.url[1] && !*urls.url[2] && !*urls.url[3], "web ZIP download");
 		list->maps[0].shared_name = 1;
-		CHECK(!map_repository_url(list, list->maps, url) && !*url, "same URL for two versions");
+		CHECK(!map_repository_urls(list, list->maps, &urls), "ambiguous web download");
+#else
+		CHECK(!strcmp(urls.url[1], "https://maps.halonet.net/maps/Ice%20%231.zip") &&
+			!strcmp(urls.url[2], "https://maps2.halonet.net/maps/Ice%20%231.zip") &&
+			!strcmp(urls.url[3], "https://maps1.halonet.net/maps/Ice%20%231.zip"), "fixed hosts");
+		copy = list->maps[0];
+		CHECK(!map_repository_urls(list, &copy, &urls) && !*urls.url[1], "detached listing");
+		list->maps[0].shared_name = 1;
+		CHECK(map_repository_urls(list, list->maps, &urls) && !*urls.url[0] && *urls.url[1], "only signed ZIP");
+		memset(list->maps[0].halonet, '#', sizeof(list->maps[0].halonet) - 5);
+		strcpy(list->maps[0].halonet + sizeof(list->maps[0].halonet) - 5, ".zip");
+		CHECK(map_repository_urls(list, list->maps, &urls) && strstr(urls.url[3], "%23.zip"), "long ZIP name");
+		strcpy(list->maps[0].halonet, "../other.zip");
+		CHECK(!map_repository_urls(list, list->maps, &urls), "path in ZIP reference");
+		list->maps[0].halonet[0] = 0;
+		strcpy(list->maps[0].zip_hint, "Ice.zip");
+		CHECK(!map_repository_urls(list, list->maps, &urls), "inferred ZIP for ambiguous name");
 		list->maps[0].shared_name = 0;
+		CHECK(map_repository_urls(list, list->maps, &urls) && *urls.url[1], "missing fallback");
+#endif
 		list->authenticated = 0;
-		CHECK(!map_repository_url(list, list->maps, url) && !*url, "unsigned catalogue");
+		CHECK(!map_repository_urls(list, list->maps, &urls) && !*urls.url[0] && !*urls.url[1], "unsigned catalogue");
 		free(list);
 		return 0;
 	}
@@ -335,14 +356,14 @@ int main(int argc, char **argv)
 	finish();
 	list = map_repository_take(&status);
 	CHECK(list && list->serial == 1795803150 && status == REPOSITORY_LIVE &&
-		requests == 1 && signatures == 1 && list->authenticated, "live");
+		requests == 2 && signatures == 1 && list->authenticated, "live and HaloNet hints");
 	free(list);
 	CASE("offline")
 	{
 		map_repository_open(FALSE);
 		finish();
 		list = map_repository_take(&status);
-		CHECK(list && status == REPOSITORY_CACHED && requests == 1 && signatures == 1 && list->authenticated, "offline requested refresh");
+		CHECK(list && status == REPOSITORY_CACHED && requests == 2 && signatures == 1 && list->authenticated, "offline requested refresh");
 		free(list);
 	}
 	else CASE("refresh")

@@ -222,7 +222,7 @@ int map_download_start(struct map_catalog const *catalog, struct map_listing con
 }
 int map_download_poll(struct map_download *file)
 {
-	file->received = 1000;
+	file->received = 49;
 	return transfer;
 }
 void map_download_cancel(void) { transfer = MAP_DOWNLOAD_IDLE; }
@@ -642,6 +642,10 @@ int main(int argc, char **argv)
 		CHECK(menu_community_click(355, 260) && !strcmp(browser.destination, "Friday"), "save to");
 		menu_community_button(_gamepad_analog_button_a);
 		CHECK(started == 1 && hit(320, 297) == _gamepad_analog_button_b && hit(250, 330) == NONE, "cancel target");
+		browser.download.source = MAP_HALONET_MIRROR_1;
+		transfer = MAP_DOWNLOAD_EXTRACTING;
+		CHECK(hit(320, 297) == _gamepad_analog_button_b && browser.dialog == EXTRACTING &&
+			hit(320, 317) == _gamepad_analog_button_b && hit(320, 318) == NONE && !installed, "cancel extraction target");
 		menu_community_button(_gamepad_analog_button_b);
 		CHECK(!transfer && !installed && !recorded && browser.dialog == BROWSE, "cancel");
 		for (i = 0; i < 4; i++)
@@ -655,6 +659,8 @@ int main(int argc, char **argv)
 			conflict = i == 1;
 			mark_failed = i == 2;
 			transfer = MAP_DOWNLOAD_READY;
+			hit(0, 0);
+			CHECK(browser.dialog == INSTALLING && !installed, "published before installation");
 			hit(0, 0);
 			conflict = FALSE;
 			if (i < 3)
@@ -742,13 +748,18 @@ int main(int argc, char **argv)
 		CHECK(catalogue->matches == 3 && community_selected(catalogue)->picture == NONE, "unknown preview");
 		enabled = TRUE;
 		menu_community_button(_gamepad_analog_button_a);
-		CHECK(browser.dialog == DOWNLOAD && strstr(browser.url, "map_0001.map") &&
+		CHECK(browser.dialog == DOWNLOAD && strstr(browser.urls.url[MAP_DIRECT], "map_0001.map") &&
 			!wcscmp(map_status(community_selected(catalogue)), L"Signed list. File checked before install."), "signed version");
 		menu_community_button(_gamepad_analog_button_b);
 		browser.index->maps[0].shared_name = 1;
 		menu_community_button(_gamepad_analog_button_a);
-		CHECK(!*browser.url && !wcscmp(map_status(community_selected(catalogue)), L"No unique link for this version."),
+		CHECK(!*browser.urls.url[MAP_DIRECT] && !wcscmp(map_status(community_selected(catalogue)), L"No unique link for this version."),
 			"kept link after selecting a shared name");
+		menu_community_button(_gamepad_analog_button_b);
+		strcpy(browser.index->maps[0].halonet, "archive.zip");
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(!browser.problem && !*browser.urls.url[MAP_DIRECT] && *browser.urls.url[MAP_HALONET_PRIMARY] &&
+			hit(250, 330) == _gamepad_analog_button_a, "archive-only version unavailable");
 		pending = calloc(1, sizeof(*pending));
 		pending->serial = 100;
 		menu_community_button(_gamepad_analog_button_b);

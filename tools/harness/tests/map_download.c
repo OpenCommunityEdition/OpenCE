@@ -7,6 +7,7 @@ HTTP status and bytes, and runs the detached worker when the test asks.
 
 #include "harness.h"
 #include "map_download.h"
+#include "map_archive.h"
 #include "monocypher.h"
 #include "custom_edition_folders.h"
 #include "posix.h"
@@ -17,7 +18,8 @@ HTTP status and bytes, and runs the detached worker when the test asks.
 #define platform_log(...) ((void)0)
 #define platform_save_root() "."
 #define pthread_mutex_lock(lock) ((void)0)
-#define pthread_mutex_unlock(lock) ((void)0)
+static void observe_progress(void);
+#define pthread_mutex_unlock(lock) observe_progress()
 #define pthread_create(t, attr, run, arg) (worker = (run), 0)
 #define pthread_detach(thread) ((void)0)
 
@@ -41,21 +43,75 @@ static void platform_translate_path(char const *path, char *out, unsigned long c
 		out[i - 1] = 0;
 }
 
+static int zip_requests, last_source, extracted;
+
+static int archive_fetch(char const *url, struct fetched *answer, int maximum, int source)
+{
+	static char const *const expected[] =
+	{
+		NULL, "https://maps.halonet.net/maps/Test%20Map.zip", "https://maps2.halonet.net/maps/Test%20Map.zip",
+		"https://maps1.halonet.net/maps/Test%20Map.zip"
+	};
+	unsigned long start = answer->range_start - 1, size;
+	char const *case_name = scenario;
+	FILE *file;
+
+	CHECK(source >= 1 && source <= 3 && !strcmp(url, expected[source]), "unapproved host");
+	CHECK(source == last_source || source == last_source + 1, "skipped or repeated mirror");
+	CHECK(answer->fixed_origin && maximum > 0 && maximum <= 2097152, "ZIP range bounds");
+	zip_requests++;
+	last_source = source;
+	if (!strcmp(scenario, "zip-absent") || (!strcmp(scenario, "zip-tertiary") && source == 2))
+		return 0;
+	CASE("zip-cancel")
+		map_download_cancel();
+	file = fopen("payload.zip", "rb");
+	CHECK(file && !fseek(file, 0, SEEK_END), "fixture");
+	size = ftell(file);
+	CHECK(start < size && maximum <= size - start, "read outside archive");
+	CHECK(!fseek(file, start, SEEK_SET), "seek");
+	answer->body = malloc(maximum);
+	CHECK(fread(answer->body, 1, maximum, file) == maximum && !fclose(file), "ZIP read");
+	answer->size = maximum;
+	answer->status = 206;
+	if (!strcmp(scenario, "zip-tertiary") && source == 1 && maximum == 30)
+		answer->body[0] = '!';
+	if (!strcmp(scenario, "zip-secondary") && source == 1 && start > 0 && maximum < 65536)
+		answer->status = 503;
+	if (!strcmp(scenario, "zip-range"))
+		start++;
+	if (!strcmp(scenario, "zip-size") && maximum != 30)
+		size++;
+	snprintf(answer->range, sizeof(answer->range), "bytes %lu-%lu/%lu", start, start + maximum - 1, size);
+	CASE("zip-overflow")
+		strcpy(answer->range, "bytes 0-29/42949672961");
+	CASE("zip-large")
+		strcpy(answer->range, "bytes 0-29/1073741825");
+	CASE("zip-whole")
+		answer->status = 200;
+	return 1;
+}
+
 static int fetch(char const *url, struct fetched *answer, int maximum)
 {
 	char expected[80];
 	struct map_download progress;
 
+	int state = map_download_poll(&progress);
+
+	CHECK(state == MAP_DOWNLOAD_RECEIVING, "request outside transfer");
+	if (progress.source)
+		return archive_fetch(url, answer, maximum, progress.source);
 	CHECK(!strcmp(url, !strcmp(scenario, "second") ? "https://halomaps.fractumseraph.net/maps/Second.map" :
 		"https://halomaps.fractumseraph.net/maps/Test%20Map.map"), "source");
 	CHECK(answer->fixed_origin && maximum > 0 && maximum <= 2097152, "bounds");
-	CHECK(map_download_poll(&progress) == MAP_DOWNLOAD_RECEIVING && progress.received == offset, "progress");
+	CHECK(progress.received == offset, "progress");
 	CHECK(answer->range_start == offset + 1 && offset + maximum <= sizeof(content), "offset");
 	snprintf(expected, sizeof(expected), "Range: bytes=%lu-%lu\r\n", offset, offset + maximum - 1);
 	CHECK(!strcmp(answer->headers, expected), "range");
 	if (!strcmp(scenario, "cancel"))
 		map_download_cancel();
-	if (!strcmp(scenario, "interrupted") && offset)
+	if ((!strcmp(scenario, "interrupted") || !strcmp(scenario, "zip-stored")) && offset)
 		return 0;
 	answer->status = !strcmp(scenario, "redirect") ? 302 : !strcmp(scenario, "wrong-range") && offset ? 200 : 206;
 	answer->body = malloc(maximum + 1);
@@ -65,13 +121,26 @@ static int fetch(char const *url, struct fetched *answer, int maximum)
 		answer->size--;
 	if (!strcmp(scenario, "oversize"))
 		answer->size++;
-	if (!strcmp(scenario, "tamper") && offset)
+	if (!strncmp(scenario, "zip-", 4) && strcmp(scenario, "zip-direct") &&
+		strcmp(scenario, "zip-recover") && strcmp(scenario, "zip-stored"))
+		answer->status = 404;
+	if ((!strcmp(scenario, "tamper") || !strcmp(scenario, "zip-recover")) && offset)
 		answer->body[0] ^= 1;
 	offset += maximum;
 	return 1;
 }
 
 #include "worker.inc"
+
+static void observe_progress(void)
+{
+	if (!extracted && transfer.state == MAP_DOWNLOAD_EXTRACTING && transfer.progress.received)
+	{
+		extracted = 1;
+		if (!strcmp(scenario, "zip-stop"))
+			map_download_cancel();
+	}
+}
 
 static void existing(void)
 {
@@ -168,6 +237,11 @@ int main(int argc, char **argv)
 	crypto_blake2b(hash, 32, content, sizeof(content));
 	for (i = 0; i < 32; i++)
 		sprintf(map->digest + i * 2, "%02x", hash[i]);
+	if (!strncmp(case_name, "zip-", 4))
+	{
+		strcpy(!strcmp(case_name, "zip-hint") ? map->zip_hint : map->halonet, "Test Map.zip");
+		map->shared_name = !strcmp(case_name, "zip-only");
+	}
 	copy = *map;
 	CASE("loose")
 		folder = "";
@@ -200,7 +274,7 @@ int main(int argc, char **argv)
 	CHECK(worker && state == MAP_DOWNLOAD_RECEIVING && !map_download_install(), "started");
 	CHECK(map_download_start(catalog, map, "maps/", folder) == MAP_DOWNLOAD_BUSY, "second worker");
 	free(catalog);
-	CASE("partial")
+	if (!strcmp(case_name, "partial") || !strcmp(case_name, "zip-blocked"))
 	{
 		FILE *file = fopen(transfer.part, "wb");
 
@@ -208,6 +282,42 @@ int main(int argc, char **argv)
 	}
 	worker(NULL);
 	state = map_download_poll(&progress);
+	if (!strncmp(case_name, "zip-", 4))
+	{
+		int source = !strcmp(case_name, "zip-secondary") ? 2 : !strcmp(case_name, "zip-tertiary") ? 3 : 1;
+
+		if (!strcmp(case_name, "zip-cancel") || !strcmp(case_name, "zip-stop"))
+		{
+			CHECK(state == MAP_DOWNLOAD_IDLE && last_source == 1 &&
+				(!strcmp(case_name, "zip-stop") ? extracted : zip_requests == 1), "continued after cancel");
+		}
+		else CASE("zip-large")
+			CHECK(state == MAP_DOWNLOAD_ARCHIVE && zip_requests == 3 && last_source == 3, "read oversized ZIP");
+		else if (!strcmp(case_name, "zip-bad") || !strcmp(case_name, "zip-digest"))
+			CHECK(last_source == 3 && state == (!strcmp(case_name, "zip-bad") ?
+				MAP_DOWNLOAD_ARCHIVE : MAP_DOWNLOAD_MISMATCH), "accepted bad archive or skipped mirror");
+		else if (!strcmp(case_name, "zip-range") || !strcmp(case_name, "zip-size") ||
+			!strcmp(case_name, "zip-absent") || !strcmp(case_name, "zip-whole") || !strcmp(case_name, "zip-overflow"))
+			CHECK(state == MAP_DOWNLOAD_NETWORK && last_source == 3, "range check");
+		else CASE("zip-direct")
+		{
+			CHECK(!zip_requests && state == MAP_DOWNLOAD_READY && map_download_install() == MAP_INSTALLED,
+				"left working primary");
+			return 0;
+		}
+		else CASE("zip-blocked")
+			CHECK(!zip_requests && !offset && state == MAP_DOWNLOAD_STORAGE, "retried local failure");
+		else
+		{
+			CHECK(state == MAP_DOWNLOAD_READY && last_source == source && extracted &&
+				progress.source == source && progress.received == sizeof(content), "wrong source or progress");
+			CHECK(!strcmp(case_name, "zip-only") ? !offset : offset > 0, "unexpected direct attempt");
+			CHECK(map_download_install() == MAP_INSTALLED, "missing install record");
+			return 0;
+		}
+		CHECK(!map_download_install(), "published failed download");
+		return 0;
+	}
 	CASE("partial")
 		CHECK(state == MAP_DOWNLOAD_STORAGE && !offset, "clobbered another transfer");
 	else CASE("cancel")

@@ -661,6 +661,7 @@ static const struct config_setting config_settings[] =
 		"Refresh Community Maps using FractumSeraph's signed index on GitHub,\n"
 		"its HaloMaps archive and previews, and the HaloNet (HAC2) map list.\n"
 		"Online, choose Download to confirm a map and its destination.\n"
+		"Native builds can also try HaloNet and its mirrors for the same version.\n"
 		"Off uses installed maps and cached listings and previews." },
 	{ "game.custom_edition", _config_boolean, "true", "HALO_CUSTOM_EDITION", _environment_value, _platform_all,
 		"Show Halo Custom Edition maps in the Custom Edition tab. Put maps\n"

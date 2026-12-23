@@ -37,7 +37,7 @@ static int lower(int c)
 	return c >= 'A' && c <= 'Z' ? c + 'a' - 'A' : (unsigned char)c;
 }
 
-static int compare_text(char const *a, char const *b)
+int map_catalog_compare(char const *a, char const *b)
 {
 	while (*a && lower(*a) == lower(*b))
 	{
@@ -52,13 +52,13 @@ static int by_digest(void const *left, void const *right)
 	struct map_listing const *a = left, *b = right;
 	int order = strcmp(a->digest, b->digest);
 
-	return order ? order : compare_text(a->filename, b->filename);
+	return order ? order : map_catalog_compare(a->filename, b->filename);
 }
 
 static int by_name(void const *left, void const *right)
 {
 	struct map_listing const *a = left, *b = right;
-	int order = compare_text(a->filename, b->filename);
+	int order = map_catalog_compare(a->filename, b->filename);
 
 	return order ? order : strcmp(a->digest, b->digest);
 }
@@ -110,10 +110,10 @@ static int display_name(struct map_listing *map, char const *name)
 {
 	size_t length = strlen(name);
 
-	if (length < 5 || length >= sizeof(map->filename) || compare_text(name + length - 4, ".map") ||
+	if (length < 5 || length >= sizeof(map->filename) || map_catalog_compare(name + length - 4, ".map") ||
 		*name == '.' || *name == ' ' || name[length - 5] == '.' || name[length - 5] == ' ' ||
-		strpbrk(name, "\\/:*?\"<>|") || !compare_text(name, "bitmaps.map") || !compare_text(name, "loc.map") ||
-		!compare_text(name, "sounds.map") || !compare_text(name, "ui.map"))
+		strpbrk(name, "\\/:*?\"<>|") || !map_catalog_compare(name, "bitmaps.map") || !map_catalog_compare(name, "loc.map") ||
+		!map_catalog_compare(name, "sounds.map") || !map_catalog_compare(name, "ui.map"))
 		return 0;
 	if (!map_label_valid(name))
 		return 0;
@@ -132,7 +132,7 @@ static void archive_field(struct map_listing *map, char const *field)
 		char const *zip = field + 8;
 		size_t length = strlen(zip);
 
-		if (length > 4 && length < sizeof(map->halonet) && !compare_text(zip + length - 4, ".zip") &&
+		if (length > 4 && length < sizeof(map->halonet) && !map_catalog_compare(zip + length - 4, ".zip") &&
 			!strpbrk(zip, "/\\:") && map_label_valid(zip))
 			strcpy(map->halonet, zip);
 	}
@@ -243,7 +243,7 @@ struct map_catalog *map_catalog_parse(char const *text, unsigned long size)
 		struct map_listing *first = &catalog->maps[i];
 		int j;
 
-		for (count = i + 1; count < catalog->count && !compare_text(first->filename, catalog->maps[count].filename); count++)
+		for (count = i + 1; count < catalog->count && !map_catalog_compare(first->filename, catalog->maps[count].filename); count++)
 			;
 		if (strcmp(first->digest, catalog->maps[count - 1].digest))
 			for (j = i; j < count; j++)
@@ -261,7 +261,7 @@ struct map_catalog *map_catalog_parse(char const *text, unsigned long size)
 			struct map_listing *previous = &catalog->maps[count - 1];
 
 			if (previous->bytes != map->bytes || strcmp(previous->share, map->share) ||
-				compare_text(previous->version, map->version))
+				map_catalog_compare(previous->version, map->version))
 				goto invalid;
 			if (!previous->halomaps)
 				previous->halomaps = map->halomaps;

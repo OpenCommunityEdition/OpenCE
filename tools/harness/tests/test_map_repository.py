@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, function, mutated, read, run
 
 
-def repository(fault=None):
+def repository(fault=None, web=False):
     source = read("port/linux/src/map_repository.c")
     internal = read("port/linux/src/p2p_internal.h")
     crypto = read("port/linux/src/p2p_crypto.c")
@@ -17,6 +17,7 @@ def repository(fault=None):
     code = "\n".join([
         *(f"#define {name} {constant(internal, name)}" for name in ("P2P_KEY_SIZE", "P2P_SIGNATURE_SIZE")),
         *(function(crypto, name) for name in ("p2p_equal", "p2p_ed25519_to_x25519", "p2p_ed25519_verify")),
+        "#define HALO_WEB 1" if web else "",
         source[source.index("#define MAP_INDEX_URL"):],
     ])
     if fault:
@@ -35,6 +36,11 @@ def repository(fault=None):
                                    "signature", "legacy", "tamper", "address"])
 def test_repository(tmp_path, case):
     status, output = run(repository(), case, cwd=tmp_path)
+    assert status == 0, output
+
+
+def test_web_downloads_are_direct_only(tmp_path):
+    status, output = run(repository(web=True), "address", cwd=tmp_path)
     assert status == 0, output
 
 

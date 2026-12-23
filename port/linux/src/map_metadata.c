@@ -2,7 +2,7 @@
 MAP_METADATA.C
 
 The two lists describe archives, not individual .map files. Only follow
-references supplied by the digest index. Read the fixed fields of each
+references supplied by the digest index for attribution. Read each
 listing as text, never as markup to render or links to visit.
 */
 
@@ -99,9 +99,14 @@ static int by_id(void const *a, void const *b)
 	return x < y ? -1 : x > y;
 }
 
+static char const *zip_name(struct map_listing const *map)
+{
+	return *map->halonet ? map->halonet : map->zip_hint;
+}
+
 static int by_zip(void const *a, void const *b)
 {
-	return strcmp((*(struct map_listing *const *)a)->halonet, (*(struct map_listing *const *)b)->halonet);
+	return map_catalog_compare(zip_name(*(struct map_listing *const *)a), zip_name(*(struct map_listing *const *)b));
 }
 
 static int section(char const *line)
@@ -210,6 +215,23 @@ static int halonet_row(struct map_listing **rows, int count, char const *line)
 	if (!kind || !found || (*found)->in_halonet || (found > rows && !by_zip(found - 1, found)) ||
 		(found + 1 < rows + count && !by_zip(found, found + 1)))
 		return 0;
+	/* A unique CE filename is a download hint only. Preserve the
+	server's spelling for case-sensitive HTTPS paths. */
+	if (!*(*found)->halonet)
+	{
+		if (n >= sizeof((*found)->zip_hint))
+			return 0;
+		if (!(*found)->hint_matches)
+		{
+			strcpy((*found)->zip_hint, key.halonet);
+			(*found)->hint_matches = 1;
+		}
+		else
+			(*found)->hint_matches = 2;
+		return 1;
+	}
+	if (strcmp((*found)->halonet, key.halonet))
+		return 0;
 	(*found)->in_halonet = 1;
 	category(*found, kind);
 	return 1;
@@ -251,8 +273,22 @@ unsigned long map_catalog_supplement(struct map_catalog *catalog, char const *te
 	if (!rows)
 		return 0;
 	for (i = 0; i < catalog->count; i++)
-		if (source == MAP_ARCHIVE ? catalog->maps[i].halomaps != 0 : *catalog->maps[i].halonet != 0)
-			rows[count++] = &catalog->maps[i];
+	{
+		struct map_listing *map = &catalog->maps[i];
+
+		if (source == MAP_HALONET && catalog->authenticated && !*map->halonet && !map->shared_name)
+		{
+			size_t length = strlen(map->filename);
+
+			if (length < 5 || length >= sizeof(map->zip_hint))
+				continue;
+			memcpy(map->zip_hint, map->filename, length - 4);
+			strcpy(map->zip_hint + length - 4, ".zip");
+			map->hint_matches = 0;
+		}
+		if (source == MAP_ARCHIVE ? map->halomaps != 0 : *zip_name(map) != 0)
+			rows[count++] = map;
+	}
 	qsort(rows, count, sizeof(*rows), source == MAP_ARCHIVE ? by_id : by_zip);
 	while (text < end && count)
 	{
@@ -275,6 +311,10 @@ unsigned long map_catalog_supplement(struct map_catalog *catalog, char const *te
 		}
 		text = next ? next + 1 : end;
 	}
+	if (source == MAP_HALONET)
+		for (i = 0; i < count; i++)
+			if (rows[i]->hint_matches != 1)
+				rows[i]->zip_hint[0] = 0;
 	free(rows);
 	if (matched)
 		catalog->supplements |= 1 << source;

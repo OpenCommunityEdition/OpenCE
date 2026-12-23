@@ -7,6 +7,7 @@ until the outstanding request returns.
 */
 
 #include "map_download.h"
+#include "map_archive.h"
 #include "monocypher.h"
 #include "master_list.h"
 #include "platform.h"
@@ -25,7 +26,7 @@ static struct
 	struct map_download progress;
 	struct map_listing listing;
 	struct posix_file_information written;
-	char url[MAP_REPOSITORY_URL_SIZE];
+	struct map_urls urls;
 	char root[1024], directory[1024], part[1024], final[1024];
 } transfer = { PTHREAD_MUTEX_INITIALIZER };
 
@@ -73,19 +74,30 @@ static int available(void)
 	return MAP_DOWNLOAD_READY;
 }
 
-static int receive_map(FILE *file)
+static int download_progress(int state, unsigned long received)
 {
-	enum { RANGE_BYTES = 2 * 1024 * 1024 };
+	int running;
+
+	pthread_mutex_lock(&transfer.lock);
+	running = !transfer.cancelled;
+	transfer.state = state;
+	transfer.progress.received = received;
+	pthread_mutex_unlock(&transfer.lock);
+	return running;
+}
+
+static int receive_map(FILE *file, char const *url)
+{
 	unsigned long received = 0;
 
-	while (received < transfer.listing.bytes && active(0))
+	while (received < transfer.listing.bytes && download_progress(MAP_DOWNLOAD_RECEIVING, received))
 	{
 		unsigned long left = transfer.listing.bytes - received;
-		int length = (int)(left < RANGE_BYTES ? left : RANGE_BYTES);
+		int length = (int)(left < MAP_RANGE_BYTES ? left : MAP_RANGE_BYTES);
 		char *body;
 		size_t written;
 
-		if (!platform_https_range(transfer.url, received, length, &body))
+		if (!platform_https_range(url, received, length, &body, NULL))
 			return MAP_DOWNLOAD_NETWORK;
 		if (!active(0))
 		{
@@ -97,9 +109,6 @@ static int receive_map(FILE *file)
 		if (written != (size_t)length)
 			return MAP_DOWNLOAD_STORAGE;
 		received += length;
-		pthread_mutex_lock(&transfer.lock);
-		transfer.progress.received = received;
-		pthread_mutex_unlock(&transfer.lock);
 	}
 	return received == transfer.listing.bytes ? MAP_DOWNLOAD_CHECKING : MAP_DOWNLOAD_IDLE;
 }
@@ -111,39 +120,86 @@ static void discard_part(void)
 		remove(transfer.part);
 }
 
+static int receive_copy(FILE *file, int source)
+{
+	char const *url = transfer.urls.url[source];
+	char digest[65];
+	int state;
+
+#ifndef HALO_WEB
+	if (source != MAP_DIRECT)
+		state = map_archive_receive(file, url, transfer.listing.bytes, download_progress);
+	else
+#endif
+		state = receive_map(file, url);
+	if (fclose(file))
+		return MAP_DOWNLOAD_STORAGE;
+	if (state != MAP_DOWNLOAD_CHECKING)
+		return state;
+	if (!download_progress(MAP_DOWNLOAD_CHECKING, transfer.listing.bytes))
+		return MAP_DOWNLOAD_IDLE;
+	if (!posix_plain_entry(transfer.part, 0) || posix_stat(transfer.part, &transfer.written))
+		return MAP_DOWNLOAD_STORAGE;
+	map_repository_file_digest(transfer.part, transfer.listing.bytes, digest, active, 0);
+	if (!*digest || !unchanged())
+		return MAP_DOWNLOAD_STORAGE;
+	if (!map_listing_matches(&transfer.listing, transfer.written.size_low, digest))
+	{
+		platform_log("community maps: %s expected %.16s, read %.16s", transfer.listing.filename,
+			transfer.listing.digest, digest);
+		return MAP_DOWNLOAD_MISMATCH;
+	}
+	return MAP_DOWNLOAD_READY;
+}
+
+/* Each source starts with an empty file. Only a source failure permits
+another request. Never repeat a cancelled transfer or a failed write. */
 static void *download_thread(void *unused)
 {
-	FILE *file = fopen(transfer.part, "wbx");
-	int created = file != NULL, state = MAP_DOWNLOAD_STORAGE;
+	int source, state = MAP_DOWNLOAD_NETWORK, failure = MAP_DOWNLOAD_NETWORK;
 
-	if (file)
+	for (source = 0; source < MAP_DOWNLOAD_SOURCES; source++)
 	{
-		state = receive_map(file);
-		if (fclose(file) || posix_stat(transfer.part, &transfer.written))
-			state = MAP_DOWNLOAD_STORAGE;
-		if (state == MAP_DOWNLOAD_CHECKING)
-		{
-			char digest[65];
+		FILE *file;
 
-			pthread_mutex_lock(&transfer.lock);
-			transfer.state = MAP_DOWNLOAD_CHECKING;
-			pthread_mutex_unlock(&transfer.lock);
-			map_repository_file_digest(transfer.part, transfer.listing.bytes, digest, active, 0);
-			if (!*digest)
-				state = MAP_DOWNLOAD_STORAGE;
-			else
-				state = map_listing_matches(&transfer.listing, transfer.progress.received, digest) ?
-					MAP_DOWNLOAD_READY : MAP_DOWNLOAD_MISMATCH;
-			if (state == MAP_DOWNLOAD_MISMATCH && active(0))
-				platform_log("community maps: %s expected %.16s, read %.16s", transfer.listing.filename,
-					transfer.listing.digest, digest);
+		if (!*transfer.urls.url[source])
+			continue;
+		pthread_mutex_lock(&transfer.lock);
+		transfer.progress.source = source;
+		transfer.progress.received = 0;
+		transfer.state = MAP_DOWNLOAD_RECEIVING;
+		pthread_mutex_unlock(&transfer.lock);
+		if (!active(0))
+			break;
+		state = available();
+		if (state != MAP_DOWNLOAD_READY)
+			break;
+		file = fopen(transfer.part, "wbx");
+		if (!file)
+		{
+			state = MAP_DOWNLOAD_STORAGE;
+			break;
 		}
+		state = receive_copy(file, source);
+		if (state == MAP_DOWNLOAD_READY)
+			break;
+		discard_part();
+		if (state != MAP_DOWNLOAD_NETWORK && state != MAP_DOWNLOAD_MISMATCH && state != MAP_DOWNLOAD_ARCHIVE)
+			break;
+		platform_log("community maps: %s: %s", transfer.urls.url[source],
+			state == MAP_DOWNLOAD_MISMATCH ? "wrong map version" :
+			state == MAP_DOWNLOAD_ARCHIVE ? "unusable ZIP" : "transfer failed");
+		if (state == MAP_DOWNLOAD_MISMATCH || (state == MAP_DOWNLOAD_ARCHIVE && failure == MAP_DOWNLOAD_NETWORK))
+			failure = state;
+		state = failure;
 	}
 	pthread_mutex_lock(&transfer.lock);
 	if (transfer.cancelled)
+	{
+		if (state == MAP_DOWNLOAD_READY)
+			discard_part();
 		state = MAP_DOWNLOAD_IDLE;
-	if (created && state != MAP_DOWNLOAD_READY)
-		discard_part();
+	}
 	transfer.state = state;
 	pthread_mutex_unlock(&transfer.lock);
 	return NULL;
@@ -353,12 +409,13 @@ int map_download_start(struct map_catalog const *catalog, struct map_listing con
 	int state = MAP_DOWNLOAD_BUSY;
 
 	pthread_mutex_lock(&transfer.lock);
-	if (transfer.state == MAP_DOWNLOAD_IDLE && map_repository_url(catalog, listing, transfer.url) &&
+	if (transfer.state == MAP_DOWNLOAD_IDLE && map_repository_urls(catalog, listing, &transfer.urls) &&
 		strlen(listing->filename) >= 5 && !strpbrk(listing->filename, "\\/:"))
 	{
 		installation.selected = 0;
 		transfer.listing = *listing;
 		transfer.cancelled = 0;
+		transfer.progress.source = *transfer.urls.url[MAP_DIRECT] ? MAP_DIRECT : MAP_HALONET_PRIMARY;
 		transfer.progress.received = 0;
 		state = prepare_folder(root, folder);
 		if (state == MAP_DOWNLOAD_READY)
@@ -400,7 +457,8 @@ void map_download_cancel(void)
 	transfer.cancelled = 1;
 	if (transfer.state == MAP_DOWNLOAD_READY)
 		discard_part();
-	if (transfer.state != MAP_DOWNLOAD_RECEIVING && transfer.state != MAP_DOWNLOAD_CHECKING)
+	if (transfer.state != MAP_DOWNLOAD_RECEIVING && transfer.state != MAP_DOWNLOAD_EXTRACTING &&
+		transfer.state != MAP_DOWNLOAD_CHECKING)
 		transfer.state = MAP_DOWNLOAD_IDLE;
 	pthread_mutex_unlock(&transfer.lock);
 }

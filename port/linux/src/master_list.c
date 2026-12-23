@@ -334,7 +334,7 @@ struct fetched
 {
 	int fixed_origin;
 	int range_start; /* One past the zero-based offset, or zero for a whole file. */
-	char headers[64];
+	char headers[64], range[64];
 	int status;
 	char *body;
 	unsigned long size;
@@ -482,6 +482,7 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 	}
 	fetched->body[body_size] = 0;
 	fetched->size = (unsigned long)body_size;
+	header_value(headers, "Content-Range", fetched->range, sizeof(fetched->range));
 	header_value(headers, "Signature", fetched->signature, sizeof(fetched->signature));
 	header_value(headers, "Signature-Key", fetched->key, sizeof(fetched->key));
 	free(headers);
@@ -502,6 +503,7 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 	fetched->status = response.status;
 	fetched->body = response.body;
 	fetched->size = response.body_size;
+	header_value(response.headers, "Content-Range", fetched->range, sizeof(fetched->range));
 	header_value(response.headers, "Signature", fetched->signature, sizeof(fetched->signature));
 	header_value(response.headers, "Signature-Key", fetched->key, sizeof(fetched->key));
 	return 1;
@@ -510,7 +512,7 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 
 /* The caller checks the digest of the assembled file. Accept a whole
 response only when the first request covers the entire file. */
-int platform_https_range(const char *url, unsigned long first, int length, char **body)
+int platform_https_range(const char *url, unsigned long first, int length, char **body, unsigned long *total)
 {
 	struct fetched fetched = { 0 };
 
@@ -525,6 +527,26 @@ int platform_https_range(const char *url, unsigned long first, int length, char 
 	{
 		free(fetched.body);
 		return 0;
+	}
+	if (total)
+	{
+		char prefix[64];
+		const char *p;
+		unsigned long size = 0;
+
+		snprintf(prefix, sizeof(prefix), "bytes %lu-%lu/", first, first + length - 1);
+		p = fetched.range + strlen(prefix);
+		if (fetched.status == 206 && !strncmp(fetched.range, prefix, strlen(prefix)))
+		{
+			while (*p >= '0' && *p <= '9' && size <= (0x7fffffffUL - (*p - '0')) / 10)
+				size = size * 10 + *p++ - '0';
+		}
+		if (*p || size < first + length || (*total && size != *total))
+		{
+			free(fetched.body);
+			return 0;
+		}
+		*total = size;
 	}
 	*body = fetched.body;
 	return 1;

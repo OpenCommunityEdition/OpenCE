@@ -34,11 +34,16 @@ void map_repository_close(void);
 /* returns a new snapshot to be freed by the caller, or NULL for no change */
 struct map_catalog *map_repository_take(int *state);
 
-/* A direct link is only a candidate. Compare the received file against
-the selected listing with map_listing_matches before accepting it. */
-enum { MAP_REPOSITORY_URL_SIZE = 256 };
-int map_repository_url(struct map_catalog const *catalog, struct map_listing const *listing,
-	char url[MAP_REPOSITORY_URL_SIZE]);
+/* In transfer order. An empty URL skips that source. */
+enum { MAP_DIRECT, MAP_HALONET_PRIMARY, MAP_HALONET_MIRROR_2, MAP_HALONET_MIRROR_1, MAP_DOWNLOAD_SOURCES };
+/* Leave room for a percent escape for every byte of the ZIP name. */
+enum { MAP_REPOSITORY_URL_SIZE = 320 };
+struct map_urls
+{
+	char url[MAP_DOWNLOAD_SOURCES][MAP_REPOSITORY_URL_SIZE];
+};
+
+int map_repository_urls(struct map_catalog const *catalog, struct map_listing const *listing, struct map_urls *urls);
 
 /* Workers read the entire file, stopping early when their owner closes. */
 void map_repository_file_digest(char const *path, unsigned long left, char result[65],

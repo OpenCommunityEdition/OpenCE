@@ -31,6 +31,35 @@ int main(int argc, char **argv)
 			!strcmp(catalog->maps[0].digest, DIGEST) && catalog->maps[0].bytes == 1000000, "identity");
 		free(catalog);
 	}
+	else CASE("hints")
+	{
+		const char ce[] = "<tr><td><a href=\"/maps/Ice_Bridge.zip\">Ice</a></td><td>CE</td><td>Multiplayer</td></tr>\n";
+		char rows[512];
+
+		catalog = PARSE(START ONE);
+		snprintf(rows, sizeof(rows), "%s</table>", ce);
+		CHECK(!map_catalog_supplement(catalog, rows, strlen(rows), MAP_HALONET) && !*catalog->maps->zip_hint,
+			"unsigned hints");
+		catalog->authenticated = 1;
+		CHECK(map_catalog_supplement(catalog, rows, strlen(rows), MAP_HALONET) &&
+			!strcmp(catalog->maps->zip_hint, "Ice_Bridge.zip") && !catalog->maps->in_halonet &&
+			!*catalog->maps->halonet && catalog->maps->category == MAP_UNKNOWN, "inferred attribution");
+		snprintf(rows, sizeof(rows), "%s%s</table>", ce, ce);
+		map_catalog_supplement(catalog, rows, strlen(rows), MAP_HALONET);
+		CHECK(!*catalog->maps->zip_hint, "duplicate hints");
+		snprintf(rows, sizeof(rows), "%s</table>", ce);
+		memcpy(strstr(rows, ">CE<"), ">PC<", 4);
+		CHECK(!map_catalog_supplement(catalog, rows, strlen(rows), MAP_HALONET) && !*catalog->maps->zip_hint,
+			"other format");
+		free(catalog);
+
+		catalog = PARSE(START ONE ROW("ice_bridge.map", "ABCDEF01", "1000000", OTHER));
+		catalog->authenticated = 1;
+		snprintf(rows, sizeof(rows), "%s</table>", ce);
+		CHECK(!map_catalog_supplement(catalog, rows, strlen(rows), MAP_HALONET) &&
+			!*catalog->maps[0].zip_hint && !*catalog->maps[1].zip_hint, "ambiguous hint");
+		free(catalog);
+	}
 	else CASE("metadata")
 	{
 		char archive[] = "<h2 id=\"sid8\">Custom Single Player Maps <span>\n"

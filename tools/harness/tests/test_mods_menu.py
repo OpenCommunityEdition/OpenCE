@@ -25,7 +25,7 @@ def mods_menu(fault=None):
         f"#define MOD_ROWS {constant(header, 'MOD_ROWS')}",
         structure(header, "mods_view"), structure(header, "mod_picture"),
         function(read("port/linux/src/map_catalog.c"), "map_listing_matches"),
-        function(read("port/linux/src/map_repository.c"), "map_repository_url"),
+        function(read("port/linux/src/map_repository.c"), "map_repository_urls"),
         menu[menu.rindex("static struct\n{", 0, end):end],
         *(function(math, f) for f in ("set_rectangle2d", "offset_rectangle2d", "inset_rectangle2d")),
         *(function(mods, f) for f in ("mod_on", "port_mods_on", "port_mods_count", "port_mods_at",

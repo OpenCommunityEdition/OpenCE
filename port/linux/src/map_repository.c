@@ -52,42 +52,64 @@ struct map_provider const map_metadata_sources[2] =
 	{ "halonet", L"HaloNet (HAC2)", "https://maps.halonet.net/index.php?fulllist=y", "community-halonet-v1.cache" }
 };
 
-/* Only the signed basename belongs in this fixed HTTPS directory. The
-source filter, thumbnail URLs and ZIP references cannot supply a host. */
-int map_repository_url(struct map_catalog const *catalog, struct map_listing const *listing,
-	char url[MAP_REPOSITORY_URL_SIZE])
+/* Use only fixed HTTPS origins. Archive names are single components,
+never URLs, and no page authorises a transfer. The web build can read
+the direct host cross-origin. HaloNet does not allow browser requests. */
+int map_repository_urls(struct map_catalog const *catalog, struct map_listing const *listing, struct map_urls *urls)
 {
-	static char const base[] = "https://halomaps.fractumseraph.net/maps/";
+	static char const *const bases[] =
+	{
+		"https://halomaps.fractumseraph.net/maps/",
+#ifndef HALO_WEB
+		"https://maps.halonet.net/maps/",
+		"https://maps2.halonet.net/maps/",
+		"https://maps1.halonet.net/maps/",
+#endif
+	};
 	static char const hex[] = "0123456789ABCDEF";
-	unsigned char const *p;
-	char *out;
-	int i;
+	char const *zip;
+	int i, found = 0;
 
-	*url = 0;
+	memset(urls, 0, sizeof(*urls));
 	if (!catalog || !catalog->authenticated || !listing)
 		return 0;
 	for (i = 0; i < catalog->count; i++)
 		if (listing == &catalog->maps[i])
 			break;
-	if (i == catalog->count || listing->shared_name ||
-		sizeof(base) + 3 * strlen(listing->filename) > MAP_REPOSITORY_URL_SIZE)
+	if (i == catalog->count)
 		return 0;
-	strcpy(url, base);
-	out = url + sizeof(base) - 1;
-	for (p = (unsigned char const *)listing->filename; *p; p++)
+	zip = *listing->halonet ? listing->halonet : listing->shared_name ? "" : listing->zip_hint;
+	for (i = 0; i < (int)(sizeof(bases) / sizeof(bases[0])); i++)
 	{
-		if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
-			(*p >= '0' && *p <= '9') || strchr("-._~", *p))
-			*out++ = (char)*p;
-		else
+		char const *name = i == MAP_DIRECT ? listing->filename : zip;
+		unsigned char const *p;
+		char *out = urls->url[i];
+		size_t length = strlen(name);
+
+		if ((i == MAP_DIRECT && listing->shared_name) || length < 5 || *name == '.' ||
+			strpbrk(name, "\\/:\r\n\t") || strlen(bases[i]) + 3 * length >= MAP_REPOSITORY_URL_SIZE)
+			continue;
+		if (i != MAP_DIRECT && (name[length - 4] != '.' || (name[length - 3] | 32) != 'z' ||
+			(name[length - 2] | 32) != 'i' || (name[length - 1] | 32) != 'p'))
+			continue;
+		strcpy(out, bases[i]);
+		out += strlen(out);
+		for (p = (unsigned char const *)name; *p; p++)
 		{
-			*out++ = '%';
-			*out++ = hex[*p >> 4];
-			*out++ = hex[*p & 15];
+			if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+				(*p >= '0' && *p <= '9') || strchr("-._~", *p))
+				*out++ = (char)*p;
+			else
+			{
+				*out++ = '%';
+				*out++ = hex[*p >> 4];
+				*out++ = hex[*p & 15];
+			}
 		}
+		*out = 0;
+		found = 1;
 	}
-	*out = 0;
-	return 1;
+	return found;
 }
 
 static struct
@@ -291,7 +313,7 @@ static int supplement(struct map_catalog *catalog, int source, unsigned long gen
 	int i, status, changed = 0;
 
 	for (i = 0; i < catalog->count; i++)
-		if (source == MAP_ARCHIVE ? catalog->maps[i].halomaps != 0 : *catalog->maps[i].halonet != 0)
+		if (source == MAP_ARCHIVE ? catalog->maps[i].halomaps != 0 : catalog->authenticated || *catalog->maps[i].halonet)
 			break;
 	if (i == catalog->count || !current(generation))
 		return 0;

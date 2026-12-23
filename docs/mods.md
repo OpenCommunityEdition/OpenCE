@@ -210,9 +210,11 @@ be up to 128 KiB. A local digest detects incomplete cache files.
    [custom maps folder](../port/linux/README.md#settings), including
    `paths.custom_maps` if you share it with other installs.
 3. Choose **Download** again to start. The progress bar shows how many
-   megabytes have arrived and the percentage complete. **Cancel** (B or
-   Esc) stops the transfer. The current request can finish before OpenCE
-   removes the partial file.
+   megabytes of the map OpenCE has written, including when unpacking a
+   ZIP. The prompt names the current source. If OpenCE tries another
+   source, progress starts over. **Cancel** (B or Esc) stops the transfer
+   and all retries. The current request can finish before OpenCE removes
+   the partial file.
 4. After verification, the browser refreshes and shows where the map was
    installed. The **Available** filter hides it. Use **Manage** to check
    its folder and any missing shared resource. The browser downloads the
@@ -229,18 +231,37 @@ cannot be installed. Refresh the catalogue before trying again.
 covers the index only. The archive descriptions and pictures are separate,
 and a listed map may still be incompatible with OpenCE.
 
-Some versions share the same file name and [direct link](https://halomaps.fractumseraph.net/maps/).
-In that case the dialog reports **No unique link for this version**.
-OpenCE checks file identity using the exact byte count and the whole
-file's BLAKE2b-256 digest. Changing the source filter can't change
-which file matches.
+On Windows, Linux and Android, OpenCE tries the
+[direct copy](https://halomaps.fractumseraph.net/maps/) first, then
+[HaloNet (HAC2)](https://maps.halonet.net/), Mirror 2 and Mirror 1 when
+a ZIP is available. The web build uses direct copies only. HaloNet
+doesn't allow the cross-origin requests the browser needs.
 
-Downloads come from FractumSeraph over HTTPS in ranges of up to 2 MiB.
-OpenCE verifies the saved file against the signed listing and checks its
-Custom Edition header, scenario type and version. Before making it
-available as a `.map`, OpenCE records its name in `downloaded_maps.txt`
-beside the file. The same script restrictions apply as for maps downloaded
-when joining a game.
+If versions share a file name, OpenCE skips the common direct link.
+Only a ZIP reference in the signed entry can supply that version.
+Without a usable link, the dialog reports **No unique link for this
+version**. For a unique file name without a ZIP reference, OpenCE can
+try a single matching name from HaloNet's Custom Edition list. That
+match doesn't change the map's category or which sources list it.
+
+A failed request, an unusable ZIP or a file that differs from the signed
+entry makes OpenCE discard that attempt and try the next source. A local
+write error or a name conflict stops the download. Every copy must match
+the selected entry's exact byte count and whole-file BLAKE2b-256 digest.
+Changing the source filter can't change which file matches.
+
+OpenCE requests up to 2 MiB at a time over HTTPS. For ZIPs, it reads
+the directory and streams one top-level, stored or deflated `.map` of
+the listed size into a temporary file. It skips bundled extras and
+uses the signed file name for installation. It rejects ambiguous matches,
+encrypted or split archives, ZIP64 and data descriptors. Archives are
+limited to 1 GiB, 256 entries and a directory and end record within the
+last 128 KiB.
+
+OpenCE checks the verified file's Custom Edition header, scenario type
+and version. Before making it available as a `.map`, OpenCE records its
+name in `downloaded_maps.txt` beside the file. The same script restrictions
+apply as for maps downloaded when joining a game.
 
 OpenCE checks a signed index whenever it loads it, even offline, using the
 [provider's Ed25519 keys](https://github.com/FractumSeraph/OpenCE/blob/7f6f687a02b373a155fe71eadf1b66dd9877b1df/port/linux/src/map_index_key.h)
@@ -278,6 +299,7 @@ or OpenCE can't save its record, you can still manage the file yourself.
 | 5.2 | Signed catalogue and exact version matching |
 | 5.3 | Confirm, download, cancel, verify and install a Custom Edition map |
 | 5.4 | Remove a verified browser download from **Manage** |
+| 5.5 | Download the selected version from HaloNet (HAC2) and retry eligible sources automatically |
 
 ## The load order
 

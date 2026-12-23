@@ -10,16 +10,20 @@ after checking the CE header and recording the downloaded map.
 
 #include "map_repository.h"
 
+enum { MAP_RANGE_BYTES = 2 * 1024 * 1024 };
+
 enum
 {
 	MAP_DOWNLOAD_IDLE,
 	MAP_DOWNLOAD_RECEIVING,
+	MAP_DOWNLOAD_EXTRACTING,
 	MAP_DOWNLOAD_CHECKING,
 	MAP_DOWNLOAD_READY,
 	MAP_DOWNLOAD_BUSY,
 	MAP_DOWNLOAD_CONFLICT,
 	MAP_DOWNLOAD_STORAGE,
 	MAP_DOWNLOAD_NETWORK,
+	MAP_DOWNLOAD_ARCHIVE,
 	MAP_DOWNLOAD_MISMATCH,
 	MAP_DOWNLOAD_VERIFIED
 };
@@ -27,6 +31,7 @@ enum
 struct map_download
 {
 	char temporary[256], destination[256];
+	int source;
 	unsigned long received;
 };
 
