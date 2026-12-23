@@ -227,7 +227,7 @@ int main(int argc, char **argv)
 		CHECK(queued == 1 && !credits && !loaded, "MCC override lost");
 		mcc = 0;
 		main_roll_credits();
-		CHECK(credits && loaded, "Xbox credits lost");
+		CHECK(queued == 2 && !credits && !loaded, "Xbox completion started credits or reloaded the menu");
 	}
 	CASE("rotation")
 	{
