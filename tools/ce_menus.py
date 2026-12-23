@@ -103,10 +103,14 @@ CHILD_OFFSETS = {
        for row, y in port_settings.VEHICLE_OPTION_ROW_Y.items()},
     ("ui\\shell\\main_menu\\main_menu_select_list", "ui\\shell\\main_menu\\main_menu_item_quit_game"):
         port_settings.QUIT_ITEM_PLACE,
-    ("ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_select_list",
-     "ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_gametypes_item"): (0, 358),
+    # Keep every selectable row's 32-pixel hit area clear of its neighbours and the footer.
+    **{("ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_select_list",
+        f"ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_{item}_item"): (x, y)
+       for item, x, y in (("join_internet", 0, 104), ("join_lan", 0, 136), ("join_direct", 0, 168),
+                          ("create", -32, 200), ("create_internet", 0, 224), ("create_lan", 0, 256),
+                          ("gametypes", 0, 360))},
     ("ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_select_screen",
-     "ui\\shell\\main_menu\\blueline"): (64, 349),
+     "ui\\shell\\main_menu\\blueline"): (64, 356),
     # the browser's rows up under the column titles, into the place of the
     # scroll up button (hidden: the list does not scroll)
     **{("ui\\shell\\main_menu\\multiplayer_type_select\\join_game\\join_game_items_list",

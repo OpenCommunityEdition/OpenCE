@@ -41,6 +41,7 @@ static boolean split;
 #define network_game_server_start_now(s) ((void)started++)
 #define ui_widget_load_by_name_or_tag(...) (++screens)
 #define pc_menus_screen(s) (s)
+#define menu_tags_pc_loaded() TRUE
 enum { MAXIMUM_MACHINE_NAME_LENGTH = 32, NETWORK_GAME_NAME_LENGTH = 32, MAXIMUM_NETWORK_PLAYER_COUNT = 16 };
 #define mcc_ui_network_restart_settings(s) FALSE
 #define network_event(...) ((void)0)

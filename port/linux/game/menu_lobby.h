@@ -70,7 +70,7 @@ struct lobby_view
 	short count, focused;
 	short local_machine, host_machine, local_players;
 	short seconds;
-	boolean host, dedicated, cooperative, mcc, voting, action_focused;
+	boolean host, dedicated, split_screen, cooperative, mcc, voting, action_focused;
 	short page_focus, port;
 	unsigned long elapsed;
 	wchar_t const *map_name;

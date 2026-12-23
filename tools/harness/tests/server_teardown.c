@@ -97,6 +97,8 @@ static void network_game_client_dispose(struct network_game_client *client)
 }
 static void player_ui_clear_multiplayer_joins(void) { joins_cleared++; note('J'); }
 static void player_ui_clear_multiplayer_variant(void) { variants_cleared++; note('V'); }
+#define split_screen_game_initialize(w,e,d) FALSE
+#define network_game_server_pause_countdown(s,p) ((void)0)
 static boolean network_game_start_new_server(struct widget_instance *widget, struct event_record *event, boolean *deleted)
 {
 	CHECK(!bss_004566dc.client && !bss_004566dc.server, "new host started before old host/client disposed");
@@ -128,13 +130,13 @@ int main(int argc, char **argv)
 	CASE("no-server")
 	{
 		bss_004566dc.server = NULL;
-		CHECK(ui_widget_port_host(NULL, NULL, &deleted), "new host failed");
+		CHECK(ui_widget_port_host(NULL, NULL, &deleted, FALSE), "new host failed");
 		CHECK(!slept && !closed && !handled && !terminated && clients_closed == 1 && new_servers == 1,
 			"first host creation performed nonexistent server teardown");
 		return 0;
 	}
 	if (back) CHECK(clear_multiplayer_player_joins(NULL, NULL, &deleted), "back callback failed");
-	else if (reopen) CHECK(ui_widget_port_host(NULL, NULL, &deleted), "reopen callback failed");
+	else if (reopen) CHECK(ui_widget_port_host(NULL, NULL, &deleted, FALSE), "reopen callback failed");
 	else network_game_server_dispose(&host);
 	CHECK(slept == EXPECTED_SLEEP && closed == 1 && handled == 1 && terminated == 1, "wrong sleep or incomplete teardown: %s", order);
 	CHECK(errors == (machines_fail ? 1 : 0), "error handling changed");

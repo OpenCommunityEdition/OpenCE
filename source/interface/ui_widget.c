@@ -5012,6 +5012,9 @@ void network_game_reset_to_pregame_ui(
 	void)
 {
 	boolean multiplayer_host;
+	/* port: a PC split-screen host uses the same map picker and lobby as a LAN host. */
+	boolean xbox_split_screen = network_game_is_splitscreen_local() &&
+		(!menu_tags_pc_loaded() || network_game_is_quickstart_local());
 
 	ui_widgets_close_all();
 	/* port: An MCC restart retains this round's settings and returns directly to
@@ -5020,7 +5023,7 @@ void network_game_reset_to_pregame_ui(
 
 		if (mcc_ui_network_restart_pregame())
 		{
-			char const *screen = network_game_is_splitscreen_local() ?
+			char const *screen = xbox_split_screen ?
 				"ui\\shell\\main_menu\\multiplayer_type_select\\split_screen\\pregame\\splitscreen_pregame_wrapper_normal" :
 				pc_menus_screen("ui\\shell\\main_menu\\multiplayer_type_select\\connected\\pregame\\connected_pregame_screen");
 			if (!ui_widget_load_by_name_or_tag(screen, NONE, NULL, NONE, NONE, NONE, NONE))
@@ -5037,7 +5040,7 @@ void network_game_reset_to_pregame_ui(
 		network_game_server_start_now(global_network_game_server_get());
 		return;
 	}
-	if (network_game_is_splitscreen_local())
+	if (xbox_split_screen) /* port: keep the Xbox screens for its own menus and quickstart. */
 	{
 		if (network_game_is_quickstart_local())
 		{
