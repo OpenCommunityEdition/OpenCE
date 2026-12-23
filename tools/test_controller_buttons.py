@@ -408,7 +408,7 @@ void hud_hires_register_placeholder(long a,unsigned long const *p){if(p)last_ass
 static void near(real a,real b){assert(a-b<0.001f && b-a<0.001f);}
 int main(void){
  struct icon_hud_element_definition icon={10,0,0};rectangle2d cursor;
- int style,index,frame,i,before;real scale,x,y,w,h,cellw,cellh;short const *bounds;
+ int style,legacy,index,frame,i,before;real scale,x,y,w,h,cellw,cellh;short const *bounds;
  render.local_player_index=0;player.local_player_index=3;assert(controller_glyph_style()==4 && observed_port==3);
  render.local_player_index=2;controller_glyph_style();assert(observed_port==2);
  bumper_style="modern";
@@ -452,7 +452,8 @@ int main(void){
     assert(controller_glyph_asset_index(3,14+index)==GLYPH_XBOX_FLAT_START_BACK+index);
     assert(controller_glyph_asset_index(12,14+index)==GLYPH_XBOX_ONE_START_BACK+index);
     assert(controller_glyph_asset_index(3,4+index)==32+index && controller_glyph_asset_index(12,4+index)==32+index);
-    assert(controller_glyph_asset_index(0,4+index)==GLYPH_XBOX_SLIM_BUMPERS+index);
+    for(legacy=CONTROLLER_XBOX_CLASSIC;legacy<=CONTROLLER_XBOX_MENU_GEMS;legacy++)
+     assert(controller_glyph_asset_index(legacy,4+index)==GLYPH_XBOX_SLIM_BUMPERS+index);
     assert(controller_glyph_draw(style,4+index,&icon,&cursor,0)==(i>=3));
     assert(controller_glyph_draw(style,12+index,&icon,&cursor,0));
    }
