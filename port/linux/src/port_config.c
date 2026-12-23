@@ -190,8 +190,8 @@ static const struct config_setting config_settings[] =
 	{ "display.hud_button_style", _config_string, "\"classic\"", "HALO_HUD_BUTTON_STYLE", _environment_value, _platform_all,
 		"Manual high-res gameplay button style, preserved while automatic detection\n"
 		"is on. Xbox: classic, gems, xbox_duke, xbox_slim, xbox_360, xbox_one, xbox_modern (Flat).\n"
-		"PlayStation: ps_classic, ps_gems, ps_dark_gems, ps_modern.\n"
-		"Switch: switch_classic, switch_gems, switch_modern. Controllers require high_res_hud.\n"
+		"PlayStation: ps_classic (Default), ps_modern, ps_gems, ps_dark_gems.\n"
+		"Switch: switch_classic (Default), switch_modern, switch_gems. Controllers require high_res_hud.\n"
 		"keyboard selects binding-aware gameplay keycaps independently of high_res_hud." },
 	{ "display.menu_button_glyphs", _config_boolean, "true", "HALO_MENU_BUTTON_GLYPHS", _environment_value, _platform_all,
 		"Use controller artwork or keyboard keycaps in PC menus." },
@@ -242,9 +242,9 @@ static const struct config_setting config_settings[] =
 	{ "display.hud_button_style_xbox", _config_string, "\"classic\"", "HALO_HUD_BUTTON_STYLE_XBOX", _environment_value, _platform_all,
 		"Remembered automatic Xbox style: classic, gems, xbox_duke, xbox_slim, xbox_360, xbox_one, xbox_modern (Flat)." },
 	{ "display.hud_button_style_ps", _config_string, "\"ps_classic\"", "HALO_HUD_BUTTON_STYLE_PS", _environment_value, _platform_all,
-		"Remembered automatic PlayStation style: ps_classic, ps_gems, ps_dark_gems, ps_modern." },
+		"Remembered automatic PlayStation style: ps_classic (Default), ps_modern, ps_gems, ps_dark_gems." },
 	{ "display.hud_button_style_switch", _config_string, "\"switch_classic\"", "HALO_HUD_BUTTON_STYLE_SWITCH", _environment_value, _platform_all,
-		"Remembered automatic Switch style: switch_classic, switch_gems, switch_modern." },
+		"Remembered automatic Switch style: switch_classic (Default), switch_modern, switch_gems." },
 	{ "display.high_res_text", _config_boolean, "true", "HALO_HIGH_RES_TEXT", _environment_value, _platform_all,
 		"Draw the menus' and HUD's text with the fonts in port/assets/fonts\n"
 		"(Overpass) at the resolution the game draws at, and the menus' titles\n"

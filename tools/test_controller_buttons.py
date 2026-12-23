@@ -127,10 +127,10 @@ struct widget_instance {
 struct pc_menu_setting {int value_count;char const *values[15];short previous_index;};
 static struct pc_menu_setting settings[]={
  {2,{"true","false"}},
- {15,{"classic","gems","xbox_duke","xbox_slim","xbox_360","xbox_one","xbox_modern","ps_classic","ps_gems","ps_dark_gems","ps_modern","switch_classic","switch_gems","switch_modern","keyboard"}},
+ {15,{"classic","gems","xbox_duke","xbox_slim","xbox_360","xbox_one","xbox_modern","ps_classic","ps_modern","ps_gems","ps_dark_gems","switch_classic","switch_modern","switch_gems","keyboard"}},
  {7,{"classic","gems","xbox_duke","xbox_slim","xbox_360","xbox_one","xbox_modern"}},
- {4,{"ps_classic","ps_gems","ps_dark_gems","ps_modern"}},
- {3,{"switch_classic","switch_gems","switch_modern"}}};
+ {4,{"ps_classic","ps_modern","ps_gems","ps_dark_gems"}},
+ {3,{"switch_classic","switch_modern","switch_gems"}}};
 static void setting_default_show(struct widget_instance *spinner,struct pc_menu_setting *setting) {
  spinner->parameters.list.selected_index=spinner->definition_tag_index;
 }
@@ -316,6 +316,11 @@ def test_menu_generated_and_default_on():
         ('XBOX CLASSIC', 'classic'), ('XBOX CLASSIC GEMS', 'gems'),
         ('XBOX DUKE', 'xbox_duke'), ('XBOX SLIM', 'xbox_slim'),
         ('XBOX 360', 'xbox_360'), ('XBOX ONE', 'xbox_one'), ('XBOX FLAT', 'xbox_modern')]
+    assert options['display.hud_button_style'][7:11] == options['display.hud_button_style_ps'] == [
+        ('PS DEFAULT', 'ps_classic'), ('PS MODERN', 'ps_modern'),
+        ('PS GEMS', 'ps_gems'), ('PS DARK GEMS', 'ps_dark_gems')]
+    assert options['display.hud_button_style'][11:14] == options['display.hud_button_style_switch'] == [
+        ('SWITCH DEFAULT', 'switch_classic'), ('SWITCH MODERN', 'switch_modern'), ('SWITCH GEMS', 'switch_gems')]
     slim = ('OG XBOX SLIM', 'slim')
     assert options['display.hud_bumper_style'] == [('ORIGINAL XBOX', 'original'), ('MODERN XBOX', 'modern'), slim]
     for preset in ('duke', 'slim', '360'):
@@ -331,6 +336,8 @@ def test_menu_generated_and_default_on():
     assert f'ce/{prefix}.controller_appearance.xml' in json.loads((ROOT / 'port/assets/menus/menus.json').read_text())['files']
     config = (ROOT / 'port/linux/src/port_config.c').read_text()
     assert re.search(r'"input.auto_button_detection", _config_boolean, "true"', config)
+    assert r'"display.hud_button_style_ps", _config_string, "\"ps_classic\""' in config
+    assert r'"display.hud_button_style_switch", _config_string, "\"switch_classic\""' in config
     assert r'"display.menu_glyph_style", _config_string, "\"xbox_default\""' in config
     assert r'"display.hud_bumper_style", _config_string, "\"original\""' in config
     for preset, default in [('duke', 'original'), ('slim', 'slim')]:

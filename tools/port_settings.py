@@ -31,10 +31,10 @@ ON_OFF = [("ON", "true"), ("OFF", "false")]
 XBOX_BUTTON_STYLES = [("XBOX CLASSIC", "classic"), ("XBOX CLASSIC GEMS", "gems"),
                       ("XBOX DUKE", "xbox_duke"), ("XBOX SLIM", "xbox_slim"),
                       ("XBOX 360", "xbox_360"), ("XBOX ONE", "xbox_one"), ("XBOX FLAT", "xbox_modern")]
-PS_BUTTON_STYLES = [("PS CLASSIC", "ps_classic"), ("PS GEMS", "ps_gems"),
-                   ("PS DARK GEMS", "ps_dark_gems"), ("PS MODERN", "ps_modern")]
-SWITCH_BUTTON_STYLES = [("SWITCH CLASSIC", "switch_classic"), ("SWITCH GEMS", "switch_gems"),
-                       ("SWITCH MODERN", "switch_modern")]
+PS_BUTTON_STYLES = [("PS DEFAULT", "ps_classic"), ("PS MODERN", "ps_modern"),
+                    ("PS GEMS", "ps_gems"), ("PS DARK GEMS", "ps_dark_gems")]
+SWITCH_BUTTON_STYLES = [("SWITCH DEFAULT", "switch_classic"), ("SWITCH MODERN", "switch_modern"),
+                        ("SWITCH GEMS", "switch_gems")]
 SENSITIVITIES = [(f"{value:g}", f"{value:g}") for value in (0.1, 0.15, 0.25, 0.4, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4)]
 VOLUMES = [(str(step), f"{step / 10:g}") for step in range(11)]
 

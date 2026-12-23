@@ -6,8 +6,9 @@ Style to the controller assigned to the menu's player. Turning it off exposes al
 fourteen controller styles plus Keyboard; unknown or disconnected devices retain the saved manual choice.
 Device detection always runs, including when the option is off.
 
-Xbox offers Classic, Classic Gems, Duke, Slim, 360, One and Flat (formerly Modern). PlayStation offers Classic, Gems,
-Dark Gems and Modern; Switch offers Classic, Gems and Modern. Each family remembers
+Xbox offers Classic, Classic Gems, Duke, Slim, 360, One and Flat (formerly Modern). PlayStation offers Default,
+Modern, Gems and Dark Gems. Switch offers Default, Modern and Gems. Default uses the
+former Classic artwork on both controllers. Each family remembers
 its preferred style. Labels use the detected family independently of artwork.
 For example, P2's DualSense exposes PlayStation styles while P1's Xbox controller
 continues using the Xbox preference. Steam Input may expose an Xbox identity.

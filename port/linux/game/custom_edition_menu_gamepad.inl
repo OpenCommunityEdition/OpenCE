@@ -56,16 +56,14 @@ static char const *const gp_dead_values[12] = { "-1", "0", "5", "10", "15", "20"
 	"50" };
 static wchar_t const *const gp_menu_style_names[] = { L"XBOX DEFAULT", L"XBOX DUKE", L"XBOX SLIM", L"XBOX 360", L"XBOX ONE" };
 static char const *const gp_menu_style_values[] = { "xbox_default", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one" };
+/* Automatic detection uses each family's part of the manual list. */
+enum { GP_MANUAL_PS = 7, GP_MANUAL_SWITCH = GP_MANUAL_PS + 4 };
 static wchar_t const *const gp_manual_names[] = { L"XBOX CLASSIC", L"XBOX CLASSIC GEMS", L"XBOX DUKE",
-	L"XBOX SLIM", L"XBOX 360", L"XBOX ONE", L"XBOX FLAT", L"PS CLASSIC", L"PS GEMS", L"PS DARK GEMS",
-	L"PS MODERN", L"SWITCH CLASSIC", L"SWITCH GEMS", L"SWITCH MODERN", L"KEYBOARD" };
+	L"XBOX SLIM", L"XBOX 360", L"XBOX ONE", L"XBOX FLAT", L"PS DEFAULT", L"PS MODERN", L"PS GEMS",
+	L"PS DARK GEMS", L"SWITCH DEFAULT", L"SWITCH MODERN", L"SWITCH GEMS", L"KEYBOARD" };
 static char const *const gp_manual_values[] = { "classic", "gems", "xbox_duke", "xbox_slim", "xbox_360",
-	"xbox_one", "xbox_modern", "ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", "switch_classic",
-	"switch_gems", "switch_modern", "keyboard" };
-static wchar_t const *const gp_ps_names[4] = { L"PS CLASSIC", L"PS GEMS", L"PS DARK GEMS", L"PS MODERN" };
-static char const *const gp_ps_values[4] = { "ps_classic", "ps_gems", "ps_dark_gems", "ps_modern" };
-static wchar_t const *const gp_switch_names[3] = { L"SWITCH CLASSIC", L"SWITCH GEMS", L"SWITCH MODERN" };
-static char const *const gp_switch_values[3] = { "switch_classic", "switch_gems", "switch_modern" };
+	"xbox_one", "xbox_modern", "ps_classic", "ps_modern", "ps_gems", "ps_dark_gems", "switch_classic",
+	"switch_modern", "switch_gems", "keyboard" };
 static wchar_t const *const gp_bumper_names[3] = { L"ORIGINAL XBOX", L"MODERN XBOX", L"OG XBOX SLIM" };
 static char const *const gp_bumper_values[3] = { "original", "modern", "slim" };
 static wchar_t const *const gp_preset_names[3] = { L"ORIGINAL XBOX", L"OG XBOX SLIM", L"XBOX 360" };
@@ -117,9 +115,11 @@ static struct gp_option gp_options[GP_OPTIONS] =
 		L"Manual style when auto detection is off.\r\nControllers need High-Res HUD.", 0, 0 },
 	{ "display.hud_button_style_xbox", L"STYLE", 7, gp_manual_names, gp_manual_values,
 		L"Preferred Xbox artwork for automatic detection.\r\nRequires High-Res HUD in User Interface.", 0, 0 },
-	{ "display.hud_button_style_ps", L"STYLE", 4, gp_ps_names, gp_ps_values,
+	{ "display.hud_button_style_ps", L"STYLE", 4,
+		gp_manual_names + GP_MANUAL_PS, gp_manual_values + GP_MANUAL_PS,
 		L"Preferred PlayStation artwork for auto detection.\r\nRequires High-Res HUD in User Interface.", 0, 0 },
-	{ "display.hud_button_style_switch", L"STYLE", 3, gp_switch_names, gp_switch_values,
+	{ "display.hud_button_style_switch", L"STYLE", 3,
+		gp_manual_names + GP_MANUAL_SWITCH, gp_manual_values + GP_MANUAL_SWITCH,
 		L"Preferred Switch artwork for automatic detection.\r\nRequires High-Res HUD in User Interface.", 0, 0 },
 	{ "display.hud_bumper_style", L"BUMPERS", 3, gp_bumper_names, gp_bumper_values,
 		L"Original and Slim show black and white buttons.\r\nModern shows LB and RB.", 0, 0 },

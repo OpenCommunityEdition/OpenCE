@@ -42,6 +42,7 @@ def test_gamepad_appearance_rows_follow_detection_and_connection(tmp_path):
     buttons = read("port/linux/src/controller_buttons.c")
     options = source[source.index("struct gp_option\n"):source.index("static wchar_t const *const gp_player_names")]
     code = COMMON + read("port/linux/include/controller_buttons.h") + constants + r"""
+#include <wchar.h>
 static wchar_t const *const settings_off_on_names[] = { L"OFF", L"ON" };
 static char const *const settings_off_on_values[] = { "false", "true" };
 """ + options + function(buttons, "controller_button_style_index") + function(buttons, "controller_button_style_family") + r"""
@@ -65,6 +66,19 @@ int main(void) {
     short automatic, i, choice;
     gp.page = 2;
     assert(gp_options[GP_STYLE_FIRST].count == 15 && gp_options[GP_STYLE_FIRST + 1].count == 7);
+    {
+        static const wchar_t *names[] = {L"PS DEFAULT", L"PS MODERN", L"PS GEMS", L"PS DARK GEMS",
+            L"SWITCH DEFAULT", L"SWITCH MODERN", L"SWITCH GEMS"};
+        static const char *values[] = {"ps_classic", "ps_modern", "ps_gems", "ps_dark_gems",
+            "switch_classic", "switch_modern", "switch_gems"};
+        const struct gp_option *manual = &gp_options[GP_STYLE_FIRST];
+        for (i = 0; i < 7; i++) {
+            const struct gp_option *option = &gp_options[GP_STYLE_FIRST + (i < 4 ? CONTROLLER_PLAYSTATION : CONTROLLER_SWITCH)];
+            int index = i < 4 ? i : i - 4;
+            assert(gp_value_find(option, values[i]) == index && !wcscmp(option->shown[index], names[i]));
+            assert(gp_value_find(manual, values[i]) == i + 7 && !wcscmp(manual->shown[i + 7], names[i]));
+        }
+    }
     assert(!strcmp(gp_options[GP_BUMPER].key, "display.hud_bumper_style"));
     assert(gp_options[GP_BUMPER].count == 3);
     for (choice = 0; choice < 3; choice++) {
