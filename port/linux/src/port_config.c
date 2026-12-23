@@ -284,6 +284,14 @@ static const struct config_setting config_settings[] =
 		"minute from \"5:00\" to \"1:00\", \" :30\", then \" :05 Remaining\" to \" :01\n"
 		"Remaining\", a line each second. Each player's own, in a network game\n"
 		"too." },
+	/* port: Halo PC's kill feed; the Xbox game told only the player who died
+	and their killer: game_engine.c's game_engine_kill_feed_show. On by
+	default, as display.time_remaining */
+	{ "display.kill_feed", _config_boolean, "true", "HALO_KILL_FEED", _environment_value, _platform_all,
+		"In multiplayer, show every player's death in the HUD's messages, as Halo\n"
+		"PC does: \"Guven was killed by Chester\", \"Guven was killed by a\n"
+		"vehicle\". false shows only your own kills and deaths, as the Xbox game\n"
+		"did." },
 	{ "display.scoreboard_team_layout", _config_string, "\"teams\"", "HALO_SCOREBOARD_TEAM_LAYOUT", _environment_value,
 		_platform_all,
 		"How the scoreboard lists a team game's players: \"teams\" in a column for\n"

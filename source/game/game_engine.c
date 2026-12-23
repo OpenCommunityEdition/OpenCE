@@ -5231,6 +5231,48 @@ enum
 his next respawn: by the player's absolute index */
 static short game_engine_betrayal_penalty[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
 
+/* port: Halo PC's kill feed, as display.kill_feed says (on by default; the
+Xbox game told a death only to the player who died and to their killer): the
+line of a player's death ("Guven was killed by Chester", "Guven was killed by
+a vehicle"), as they see it themselves, in the HUD's messages of every other
+local player. The killer is left out: their own line says whom they killed.
+Every machine has each death's killer (network_distributed_player_killed), so
+the host sends nothing for it. */
+static void game_engine_kill_feed_show(
+	long killing_player_index,
+	long dead_player_index,
+	long message)
+{
+	struct data_iterator iterator;
+	struct player_datum *player;
+	wchar_t buffer[1024];
+
+	if (!config_boolean("display.kill_feed") ||
+		!multiplayer_message_internal(
+			dead_player_index,
+			message,
+			killing_player_index,
+			buffer,
+			NUMBEROF(buffer)))
+	{
+		return;
+	}
+	buffer[NUMBEROF(buffer) - 1] = 0;
+
+	data_iterator_new(&iterator, player_data);
+	while ((player = (struct player_datum *)data_iterator_next(&iterator)) != NULL)
+	{
+		if (player->local_player_index != NONE &&
+			iterator.datum_index != dead_player_index &&
+			iterator.datum_index != killing_player_index)
+		{
+			hud_print_message(player->local_player_index, buffer);
+		}
+	}
+
+	return;
+}
+
 void game_engine_player_killed(
 	long killing_player_index,
 	long killing_object_index,
@@ -5414,6 +5456,8 @@ void game_engine_player_killed(
 			dead_player_index,
 			message,
 			killing_player_index);
+		/* port: and to the players who took no part in it */
+		game_engine_kill_feed_show(killing_player_index, dead_player_index, message);
 	}
 	/* port: keep the HUD quit message when chat did not show the departure */
 	else if (!network_chat_shows_player_leave(dead_player))
@@ -5493,6 +5537,15 @@ void game_engine_player_killed(
 		{
 			distributed_announce_kills_in_a_row(killing_player_index,
 				killing_player->statistics.kills_in_a_row);
+		}
+		/* port: with the kill feed, whom the killer killed, which the
+		multi-kill's or the spree's line would be shown in place of */
+		if (message != _game_engine_message_killed_enemy && config_boolean("display.kill_feed"))
+		{
+			game_show_score_extended(
+				killing_player_index,
+				_game_engine_message_killed_enemy,
+				dead_player_index);
 		}
 
 		game_show_score_extended(
