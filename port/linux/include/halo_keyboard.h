@@ -46,6 +46,9 @@ enum halo_keyboard_action
 	network_votekick.c, read with the chat's keys) */
 	HALO_KEYBOARD_VOTE_YES,
 	HALO_KEYBOARD_VOTE_NO,
+	/* (hides and shows teammates' names above their heads:
+	source/interface/hud.c) */
+	HALO_KEYBOARD_TEAMMATE_NAMES,
 	NUMBER_OF_HALO_KEYBOARD_ACTIONS
 };
 
@@ -53,6 +56,7 @@ enum halo_keyboard_action
 (a bit for each halo_keyboard_action): theirs is the first's; none while a
 menu or the console is up, or a chat line is typed */
 unsigned long halo_keyboard_actions(short controller_index);
+int halo_teammate_names_shown(void);
 /* ... and in the menus (the carnage report's among them), the text chat's
 keys alone (HALO_KEYBOARD_CHAT and HALO_KEYBOARD_TEAM_CHAT): none while a
 text field or the on-screen keyboard types, the console is up, or a chat

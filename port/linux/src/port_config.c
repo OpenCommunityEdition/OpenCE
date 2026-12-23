@@ -602,6 +602,10 @@ static const struct config_setting config_settings[] =
 		"the vote running, whose box shows at the left." },
 	{ "controls.vote_no", _config_string, "\"F2\"", "HALO_KEY_VOTE_NO", _environment_value, _platform_all,
 		"Network games' votes: vote no in the vote running." },
+	{ "controls.teammate_names", _config_string, "\"F3\"", "HALO_KEY_TEAMMATE_NAMES", _environment_value, _platform_all,
+		"Hide teammates' names above their heads, and show them again, as in\n"
+		"Custom Edition. They show when the game starts; display.player_names\n"
+		"says whose names show at all." },
 
 	{ "game.console_log", _config_string, "\"none\"", "HALO_CONSOLE_LOG", _environment_value, _platform_all,
 		"What the game's console shows on screen of what it logs: \"important\"\n"
@@ -1855,6 +1859,33 @@ static char *config_default_text(void)
 	return text.buffer;
 }
 
+/* an older controls file may already use F3 in either binding */
+static int config_f3_bound(size_t teammate_names)
+{
+	size_t index;
+
+	for (index = 0; index < NUMBER_OF_CONFIG_SETTINGS; index++)
+	{
+		const char *key = config_values[index].string;
+
+		if (index == teammate_names || strncmp(config_settings[index].name, "controls.", 9) || !key)
+			continue;
+		while (*key)
+		{
+			key += strspn(key, " ,");
+			if ((key[0] == 'F' || key[0] == 'f') && key[1] == '3')
+			{
+				const char *end = key + 2 + strspn(key + 2, " ");
+
+				if (!*end || *end == ',')
+					return 1;
+			}
+			key += strcspn(key, ",");
+		}
+	}
+	return 0;
+}
+
 /* the settings of this build that text (the file, parsed as table) lacks,
 added to it in their sections, keeping the rest as it is: a newer version's
 settings appear in an older file. Returns the new text, or NULL if nothing
@@ -1882,6 +1913,13 @@ static char *config_add_missing(const char *text, toml_datum_t table)
 		{
 			upgrade = *setting;
 			upgrade.default_value = "false";
+			setting = &upgrade;
+		}
+		else if (!strcmp(setting->name, "controls.teammate_names") &&
+			config_values[index].string && !config_values[index].string[0])
+		{
+			upgrade = *setting;
+			upgrade.default_value = "\"\"";
 			setting = &upgrade;
 		}
 		snprintf(header, sizeof(header), "[%.*s]", (int)(dot - setting->name), setting->name);
@@ -2796,6 +2834,12 @@ static void config_load(void)
 			if (config_values[config_setting_index("server.enabled")].boolean && !config_probe_mode)
 				config_server_mode = 1;
 #endif
+			index = config_setting_index("controls.teammate_names");
+			if (toml_seek(result.toptab, "controls.teammate_names").type == TOML_UNKNOWN &&
+				config_values[index].string && config_f3_bound(index))
+			{
+				config_values[index].string[0] = 0;
+			}
 			config_report_unknown_keys(result.toptab);
 			platform_log("settings: %s", path);
 			/* (a file with lines skipped is left as the player wrote it, to

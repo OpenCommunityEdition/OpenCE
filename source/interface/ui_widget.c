@@ -5599,12 +5599,12 @@ static boolean ui_widget_port_text_wrap(
 }
 
 /* port: labels a map's own screens have no string for (the controls screen's
-PAUSE MENU and votes), chosen by a string list index from 0x7000 up
-(menu_functions.c, control_label_strings) */
+PAUSE MENU, votes and TEAMMATE NAMES), chosen by a string list index from
+0x7000 up (menu_functions.c, control_label_strings) */
 #define CONTROL_LABEL_BASE 0x7000
 static wchar_t const *const control_labels[] =
 {
-	L"PAUSE MENU", L"VOTE YES", L"VOTE NO"
+	L"PAUSE MENU", L"VOTE YES", L"VOTE NO", L"TEAMMATE NAMES"
 };
 /* port: port/linux/game/menu_functions.c, including the active port message */
 boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d const *bounds,

@@ -687,6 +687,7 @@ static const char *const binding_settings[NUMBER_OF_HALO_KEYBOARD_ACTIONS] =
 	"controls.reload", "controls.zoom", "controls.switch_weapon", "controls.switch_grenade", "controls.action",
 	"controls.flashlight", "controls.scoreboard", "controls.pause", "controls.screenshot",
 	"controls.push_to_talk", "controls.chat", "controls.team_chat", "controls.vote_yes", "controls.vote_no",
+	"controls.teammate_names",
 };
 
 static const struct
@@ -917,6 +918,19 @@ static void keyboard_controls(unsigned long held, XINPUT_GAMEPAD *pad)
 unsigned long halo_keyboard_actions(short controller_index)
 {
 	return controller_index == 0 ? keyboard_actions_held : 0;
+}
+
+/* shared by split-screen views and kept across maps until the game exits */
+int halo_teammate_names_shown(void)
+{
+	static BOOL hidden = FALSE;
+	static BOOL was_down = FALSE;
+	BOOL down = (halo_keyboard_actions(0) & (1UL << HALO_KEYBOARD_TEAMMATE_NAMES)) != 0;
+
+	if (down && !was_down)
+		hidden = !hidden;
+	was_down = down;
+	return !hidden;
 }
 
 unsigned long halo_keyboard_menu_chat_actions(void)
