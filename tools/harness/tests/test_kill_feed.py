@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
+from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure
 
 CASES = ['bystander', 'own-death', 'own-kill', 'own-double-kill', 'own-spree', 'vehicle', 'guardian',
          'guardian-client', 'killer-gone', 'fall', 'suicide', 'betrayal', 'split-screen', 'quit', 'setting-off', 'host-off', 'no-local-players']
@@ -66,6 +66,17 @@ def test_case(case):
 def test_negative_control(case, fault):
     status, output = run(build('kill_feed', generated(fault)), case)
     assert status == CHECK_FAILED, output
+
+
+@pytest.mark.parametrize("players", [32, 64, 128])
+def test_busy_hud(players):
+    hud = read('source/interface/hud_messaging.c')
+    code = [f"#define NUMBER_OF_HUD_MESSAGES_PER_DATUM {constant(hud, 'NUMBER_OF_HUD_MESSAGES_PER_DATUM')}",
+            structure(hud, 'hud_message_definition')]
+    functions = [function(hud, name) for name in ('find_free_hud_message', 'hud_print_message', 'hud_print_kill_feed_message')]
+    files = (('messages.inc', '\n'.join(code)), ('under_test.inc', '\n'.join(functions)))
+    status, output = run(build('kill_feed_hud', files), str(players))
+    assert status == 0, output
 
 
 def policy(fault=None):

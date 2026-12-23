@@ -5270,7 +5270,7 @@ static void game_engine_kill_feed_show(
 			iterator.datum_index != dead_player_index &&
 			iterator.datum_index != killing_player_index)
 		{
-			hud_print_message(player->local_player_index, buffer);
+			hud_print_kill_feed_message(player->local_player_index, buffer);
 		}
 	}
 
