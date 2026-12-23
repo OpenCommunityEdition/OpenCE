@@ -258,7 +258,11 @@ passing unit checks alone does not establish every-map compatibility.
 
 The native builds' network code has a version, an unsigned 16-bit number
 (`HALO_PORT_NETWORK_VERSION` in `port/linux/include/halo_port_limits.h`),
-raised with any change to what the machines send each other. A host puts a
+raised for incompatible message changes or new rules both peers must
+understand. Optional messages and flags can keep the version if older
+peers ignore them safely or never receive them and newer peers can play
+without them. Check both host and client combinations before recording a
+format change. A host puts a
 version in its game's advertisement (reserved bytes that hosts built before
 there was a version send as zeros, so they are version 0). A build plays
 with a range of versions, from `HALO_PORT_NETWORK_VERSION_OLDEST` to its own
