@@ -77,7 +77,9 @@ int main(int argc, char **argv)
     CHECK(internet == online && listed == online, "wrong Internet hosting state");
     CHECK(network_game_is_splitscreen_local() == local, "wrong remote admission");
     CHECK(check_networking_and_generate_error() == local && link_errors == !local, "wrong offline behavior");
+    player_spawn_count = 2;
     multiplayer_type_menu_initialize(&widget, NULL, &deleted);
+    CHECK(player_spawn_count == 1, "multiplayer kept the co-op spawn count");
     CHECK(bss_004566dc.server && bss_004566dc.client, "Xbox menu lost its game");
     /* GAME TYPE in Server Setup also runs "mp type menu initialize". */
     multiplayer_type_menu_initialize(&editor, NULL, &deleted);
