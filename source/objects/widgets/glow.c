@@ -840,6 +840,10 @@ static void get_particle_world_position(
 
 	match_vassert("c:\\halo\\SOURCE\\objects\\widgets\\glow.c", 1083, glow->number_of_markers > 1, "glow->number_of_markers > 1");
 
+	/* port: the points and up vectors put between two or three markers take
+	their z from the marker's z; the original added its y to the z
+	(BUG in the original, in its line function), which bent the glow away from
+	its markers by the difference of the two */
 	switch (glow->number_of_markers)
 	{
 		case 2:
@@ -860,17 +864,17 @@ static void get_particle_world_position(
 
 			traversal_points[1].x = (traversal_points[3].x - traversal_points[0].x) * 0.25f + traversal_points[0].x;
 			traversal_points[1].y = (traversal_points[3].y - traversal_points[0].y) * 0.25f + traversal_points[0].y;
-			traversal_points[1].z = (traversal_points[3].z - traversal_points[0].z) * 0.25f + traversal_points[0].y;
+			traversal_points[1].z = (traversal_points[3].z - traversal_points[0].z) * 0.25f + traversal_points[0].z;
 			traversal_points[2].x = (traversal_points[3].x - traversal_points[0].x) * 0.75f + traversal_points[0].x;
 			traversal_points[2].y = (traversal_points[3].y - traversal_points[0].y) * 0.75f + traversal_points[0].y;
-			traversal_points[2].z = (traversal_points[3].z - traversal_points[0].z) * 0.75f + traversal_points[0].y;
+			traversal_points[2].z = (traversal_points[3].z - traversal_points[0].z) * 0.75f + traversal_points[0].z;
 
 			ups[1].i = (ups[3].i - ups[0].i) * 0.25f + ups[0].i;
 			ups[1].j = (ups[3].j - ups[0].j) * 0.25f + ups[0].j;
-			ups[1].k = (ups[3].k - ups[0].k) * 0.25f + ups[0].j;
+			ups[1].k = (ups[3].k - ups[0].k) * 0.25f + ups[0].k;
 			ups[2].i = (ups[3].i - ups[0].i) * 0.75f + ups[0].i;
 			ups[2].j = (ups[3].j - ups[0].j) * 0.75f + ups[0].j;
-			ups[2].k = (ups[3].k - ups[0].k) * 0.75f + ups[0].j;
+			ups[2].k = (ups[3].k - ups[0].k) * 0.75f + ups[0].k;
 			sides[1].i = (sides[3].i - sides[0].i) * 0.25f + sides[0].i;
 			sides[1].j = (sides[3].j - sides[0].j) * 0.25f + sides[0].j;
 			sides[1].k = (sides[3].k - sides[0].k) * 0.25f + sides[0].k;
@@ -911,11 +915,11 @@ static void get_particle_world_position(
 
 					traversal_points[2].x = (traversal_points[3].x - traversal_points[1].x) * 0.5f + traversal_points[1].x;
 					traversal_points[2].y = (traversal_points[3].y - traversal_points[1].y) * 0.5f + traversal_points[1].y;
-					traversal_points[2].z = (traversal_points[3].z - traversal_points[1].z) * 0.5f + traversal_points[1].y;
+					traversal_points[2].z = (traversal_points[3].z - traversal_points[1].z) * 0.5f + traversal_points[1].z;
 
 					ups[2].i = (ups[3].i - ups[1].i) * 0.5f + ups[1].i;
 					ups[2].j = (ups[3].j - ups[1].j) * 0.5f + ups[1].j;
-					ups[2].k = (ups[3].k - ups[1].k) * 0.5f + ups[1].j;
+					ups[2].k = (ups[3].k - ups[1].k) * 0.5f + ups[1].k;
 					sides[2].i = (sides[3].i - sides[1].i) * 0.5f + sides[1].i;
 					sides[2].j = (sides[3].j - sides[1].j) * 0.5f + sides[1].j;
 					sides[2].k = (sides[3].k - sides[1].k) * 0.5f + sides[1].k;
@@ -933,11 +937,11 @@ static void get_particle_world_position(
 
 					traversal_points[1].x = (traversal_points[2].x - traversal_points[0].x) * 0.5f + traversal_points[0].x;
 					traversal_points[1].y = (traversal_points[2].y - traversal_points[0].y) * 0.5f + traversal_points[0].y;
-					traversal_points[1].z = (traversal_points[2].z - traversal_points[0].z) * 0.5f + traversal_points[0].y;
+					traversal_points[1].z = (traversal_points[2].z - traversal_points[0].z) * 0.5f + traversal_points[0].z;
 
 					ups[1].i = (ups[2].i - ups[0].i) * 0.5f + ups[0].i;
 					ups[1].j = (ups[2].j - ups[0].j) * 0.5f + ups[0].j;
-					ups[1].k = (ups[2].k - ups[0].k) * 0.5f + ups[0].j;
+					ups[1].k = (ups[2].k - ups[0].k) * 0.5f + ups[0].k;
 					sides[1].i = (sides[2].i - sides[0].i) * 0.5f + sides[0].i;
 					sides[1].j = (sides[2].j - sides[0].j) * 0.5f + sides[0].j;
 					sides[1].k = (sides[2].k - sides[0].k) * 0.5f + sides[0].k;
