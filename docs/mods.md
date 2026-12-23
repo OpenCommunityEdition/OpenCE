@@ -239,7 +239,9 @@ be up to 128 KiB. A local digest detects incomplete cache files.
 4. After verification, the browser refreshes and shows where the map was
    installed. The **Available** filter hides it. Use **Manage** to check
    its folder and any missing shared resource. The browser downloads the
-   map alone. You still need your own shared resource maps.
+   map alone. You still need your own shared resource maps. If OpenCE
+   reports **Map saved** but the file is missing from the list, reopen
+   Mods to scan the folder again before retrying the download.
 
 If another map uses that name, OpenCE keeps it and declines the download.
 If a transfer fails, check your connection, folder access and free space,
@@ -380,7 +382,7 @@ game.
   `/sdcard/Android/data/com.halo.decomp/files/mods`, for example with
   `adb push hd_audio /sdcard/Android/data/com.halo.decomp/files/mods/`.
 - **Web**: on the page, **Mods**, **Add a mod folder…** copies a mod's
-  `mod.toml` and `tags` folder into the browser's storage for the site.
+  `mod.toml`, optional `preview.png` and `tags` folder into the browser's storage for the site.
   **Remove** deletes it again.
 
 ## What a mod can replace

@@ -86,13 +86,24 @@ package directory atomically. See the
 [browser import and storage walkthrough](../../docs/reading/browser_imports.md)
 for ownership, recovery, quota and download details.
 
-Under **Mods**, **Add a mod folder…** copies a [mod's](../../docs/mods.md)
+In the game, open [**Mods > Community Maps**](../../docs/mods.md#community-maps)
+to browse installed Custom Edition maps and cached listings. Choose
+**Filters > Catalogue > Online** and **OK** to refresh the catalogue.
+The web build downloads direct copies from FractumSeraph. A version
+available only as a HaloNet ZIP requires a native build.
+
+Downloads go into `custom_maps/Community Maps` by default. The launcher
+counts loose maps and maps one folder deep when you return to the page.
+**Manage > Remove** in the game removes one verified browser download.
+Keep your own `bitmaps.map`, `sounds.map` and `loc.map` in `custom_maps`.
+
+On the launcher, **Mods > Add a mod folder…** copies a [mod's](../../docs/mods.md)
 `mod.toml`, optional `preview.png` and `tags` folder into `mods/` in browser
 storage. Adding a folder with the same name replaces that mod.
 **Remove** deletes the selected mod. The folder's paths are
-checked as it is copied (`mods-worker.js`). Every mod is on; the game's main
-menu, Mods, orders them and turns them off. The game asks in a dialog of the
-page when mods say they cannot be played together (`web_js_ask`).
+checked as it is copied (`mods-worker.js`). New mods start enabled. In
+the game, use **Mods > Installed Mods** to change their order or turn
+them off. The page asks how to handle conflicts at startup (`web_js_ask`).
 
 The page asks the browser to keep the site's data. A browser that is short
 of space may delete it otherwise; **Settings and data** says which. The
