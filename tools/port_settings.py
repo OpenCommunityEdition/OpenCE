@@ -1159,9 +1159,19 @@ OPENCE_ROWS = [
 ]
 OPENCE_ITEM = f"{PLAYLIST_EDIT}/playlist_edit_opence_item"
 
+# Indicator Options' row of the port's: whether the host lets the players have
+# the kill feed (network.kill_feed: network_host_policy.c), in Server Setup's
+# copy only, as AIM ASSIST's
+KILL_FEED_ROWS = [
+    ("kill_feed", "KILL FEED:", ["PLAYER'S CHOICE", "FORCED OFF"], [
+        "Players choose whether to see who killed whom,\\nunder Network Setup > Multiplayer HUD.",
+        "No kill feed for anyone. Players see only their\\nown kills and deaths."]),
+]
+
 STRING_INSERTS = {
     f"{INDICATOR_EDIT}/var_radar display": [(3, ["IN VIEW"])],
-    f"{INDICATOR_EDIT}/cap_indicator_options": [(3, ["Show objective markers only while they are in view."])],
+    f"{INDICATOR_EDIT}/cap_indicator_options": [
+        (8, KILL_FEED_ROWS[0][3]), (3, ["Show objective markers only while they are in view."])],
     # gametype_option_help counts both score rows, whichever one is visible.
     f"{KOTH_EDIT}/cap_koth": [(9, HILL_HELP), (7, SKULL_HELP)],
     # (Filters' SHOW MISSING MAPS' third value's help, after the PC version's:
@@ -1324,6 +1334,9 @@ WIDGET_PATCHES = {
         f"{PLAYER_EDIT}/player_button_bar": [
             f'<child widget="{PLAYER_EDIT}/op_aim_assist" x="54" y="289"/>',
             f'<child widget="{PLAYER_EDIT}/op_shield_effects" x="54" y="316"/>']}},
+    f"{INDICATOR_EDIT}/indicator_options_menu": {"insert_before": {
+        f"{INDICATOR_EDIT}/indicator_button_bar": [
+            f'<child widget="{INDICATOR_EDIT}/op_kill_feed" x="54" y="163"/>']}},
     # (its rows 27 apart, not 30, so that ten fit above the help, which keeps
     # the three lines some have: ce_menus.py's CHILD_OFFSETS)
     f"{PLAYER_EDIT}/player_options_help": {"set": {"top": 345, "height": 60}},
@@ -2731,6 +2744,7 @@ def multiplayer_files() -> dict:
         "main_menu/new_select".replace("/", ".") + ".port.xml": head + _map_kind() + ["</menus>", ""],
         "main_menu/settings_select/multiplayer_setup/item_options_edit".replace("/", ".") + ".port.xml": head + _item_options_extras() + ["</menus>", ""],
         PLAYER_EDIT.replace("/", ".") + ".port.xml": head + _player_options_extras() + ["</menus>", ""],
+        INDICATOR_EDIT.replace("/", ".") + ".port.xml": head + _setup_option_rows(INDICATOR_EDIT, "host", KILL_FEED_ROWS, 30) + ["</menus>", ""],
         VEHICLE_EDIT.replace("/", ".") + ".port.xml": head + _vehicle_option_row("vehicle_riding", 9) +
         _vehicle_option_row("enemy_vehicle_entry", 10) + ["</menus>", ""],
         TEAMPLAY_EDIT.replace("/", ".") + ".port.xml": head + _teamplay_options_extras() + ["</menus>", ""],

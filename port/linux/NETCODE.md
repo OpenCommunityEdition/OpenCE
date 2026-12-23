@@ -589,6 +589,13 @@ message. Message 91 still controls glow and overshield independently.
 Co-op uses each player's settings. No arc, shader or simulation state
 crosses the connection.
 
+The kill feed (`display.kill_feed`) has an optional host policy too
+(distributed message 114, `network.kill_feed`), sent as Shield Look's is: 1
+lets each player's own setting decide, 0 turns the feed off for everyone. A
+client starts with 1, so with a host that sends none it goes by its own
+setting. Earlier builds discard the message; they have no kill feed to turn
+off. The network version stays 46.
+
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the
 sources' messages, kinds, bits, structs sent whole or the sizes of their

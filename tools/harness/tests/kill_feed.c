@@ -49,7 +49,7 @@ static struct player_datum people[PLAYERS] =
 };
 static struct data_array *player_data;
 static struct object_datum killing_object;
-static boolean setting = TRUE, chat_shows_leave;
+static boolean setting = TRUE, host_allows = TRUE, chat_shows_leave;
 
 static struct
 {
@@ -76,6 +76,7 @@ static int config_boolean(const char *name)
 	CHECK(!strcmp(name, "display.kill_feed"), "%s read", name);
 	return setting;
 }
+static boolean network_kill_feed_allowed(void) { return host_allows; }
 static struct object_datum *object_get(long object_index) { return &killing_object; }
 static void *unit_try_and_get(long object_index) { return NULL; }
 static boolean network_chat_shows_player_leave(struct player_datum *player) { return chat_shows_leave; }
@@ -142,6 +143,23 @@ static void expect(int line, short local_player_index, char const *text)
 static void expect_count(int count)
 {
 	CHECK(line_count == count, "%d lines, not %d", line_count, count);
+}
+
+/* no feed, by the player's own setting or the host's */
+static void off_as_the_xbox(boolean own_setting, boolean host)
+{
+	setting = own_setting;
+	host_allows = host;
+	/* as the Xbox game: the dead's and the killer's own alone, a
+	multi-kill in place of whom it killed */
+	people[0].local_player_index = 0;
+	people[1].local_player_index = 1;
+	people[2].local_player_index = 2;
+	people[1].statistics.multiple_kills = 2;
+	announce(1, 50, 0, FALSE);
+	expect(0, 0, "Guven was killed by Chester");
+	expect(1, 1, "Double Kill!");
+	expect_count(2);
 }
 
 int main(int argc, char **argv)
@@ -247,19 +265,9 @@ int main(int argc, char **argv)
 		expect_count(1);
 	}
 	CASE("setting-off")
-	{
-		/* as the Xbox game: the dead's and the killer's own alone, a
-		multi-kill in place of whom it killed */
-		setting = FALSE;
-		people[0].local_player_index = 0;
-		people[1].local_player_index = 1;
-		people[2].local_player_index = 2;
-		people[1].statistics.multiple_kills = 2;
-		announce(1, 50, 0, FALSE);
-		expect(0, 0, "Guven was killed by Chester");
-		expect(1, 1, "Double Kill!");
-		expect_count(2);
-	}
+		off_as_the_xbox(FALSE, TRUE);
+	CASE("host-off")
+		off_as_the_xbox(TRUE, FALSE);
 	CASE("no-local-players")
 	{
 		/* a dedicated server's */

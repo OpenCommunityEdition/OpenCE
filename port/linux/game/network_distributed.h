@@ -196,6 +196,9 @@ enum
 
 	/* Permission to use a local shield look. Older builds ignore it. */
 	_distributed_message_shield_look = 113,
+	/* whether the players may have the kill feed (network.kill_feed). Older
+	builds ignore it. */
+	_distributed_message_kill_feed = 114,
 
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };

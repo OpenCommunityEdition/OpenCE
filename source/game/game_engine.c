@@ -576,6 +576,7 @@ symbols in this file:
 #include "network_voice.h" /* port: port/linux/game/network_voice.c */
 #include "network_chat.h" /* port: port/linux/game/network_chat.c */
 #include "network_distributed.h" /* port: port/linux/game/network_distributed.c */
+#include "network_host_policy.h" /* port: port/linux/game/network_host_policy.c */
 /* (network_server_manager_internal.h's: the host's game record) */
 struct network_game *network_game_server_get_game(struct network_game_server *server);
 #include "objects.h"
@@ -5231,13 +5232,21 @@ enum
 his next respawn: by the player's absolute index */
 static short game_engine_betrayal_penalty[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
 
+/* port: whether this machine's players have the kill feed: their own
+display.kill_feed, if the host lets them (network.kill_feed) */
+static boolean game_engine_kill_feed_enabled(
+	void)
+{
+	return config_boolean("display.kill_feed") && network_kill_feed_allowed();
+}
+
 /* port: Halo PC's kill feed, as display.kill_feed says (on by default; the
 Xbox game told a death only to the player who died and to their killer): the
 line of a player's death ("Guven was killed by Chester", "Guven was killed by
 a vehicle"), as they see it themselves, in the HUD's messages of every other
 local player. The killer is left out: their own line says whom they killed.
 Every machine has each death's killer (network_distributed_player_killed), so
-the host sends nothing for it. */
+the host sends no more than whether it lets them (network_host_policy.c). */
 static void game_engine_kill_feed_show(
 	long killing_player_index,
 	long dead_player_index,
@@ -5247,7 +5256,7 @@ static void game_engine_kill_feed_show(
 	struct player_datum *player;
 	wchar_t buffer[1024];
 
-	if (!config_boolean("display.kill_feed") ||
+	if (!game_engine_kill_feed_enabled() ||
 		!multiplayer_message_internal(
 			dead_player_index,
 			message,
@@ -5540,7 +5549,7 @@ void game_engine_player_killed(
 		}
 		/* port: with the kill feed, whom the killer killed, which the
 		multi-kill's or the spree's line would be shown in place of */
-		if (message != _game_engine_message_killed_enemy && config_boolean("display.kill_feed"))
+		if (message != _game_engine_message_killed_enemy && game_engine_kill_feed_enabled())
 		{
 			game_show_score_extended(
 				killing_player_index,
