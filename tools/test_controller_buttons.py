@@ -284,6 +284,12 @@ def test_menu_generated_and_default_on():
     import xml.etree.ElementTree as ET
     prefix = 'main_menu.settings_select.player_setup.player_profile_edit'
     menu = ET.parse(ROOT / f'port/assets/menus/ce/{prefix}.controller_appearance.xml')
+    glyphs = menu.find("widget[@setting='display.menu_button_glyphs']")
+    style = menu.find("widget[@setting='display.menu_glyph_style']")
+    for attr in ('width', 'header_bounds', 'footer_bounds'):
+        assert style.get(attr) == glyphs.get(attr)
+    positions = {child.get('widget'): child.get('x') for child in menu.iter('child')}
+    assert positions[style.get('name')] == positions[glyphs.get('name')]
     labels = [w for w in menu.getroot().findall('widget')
               if '/hud_button_style' in w.get('name', '') and w.get('name', '').endswith('_label')]
     assert len(labels) == 4

@@ -857,7 +857,7 @@ def _setting_screen(folder: str, spec: dict) -> list:
         # (a device's name wants the wider spinner Server Setup's co-op rows
         # have: WIDE_SETTINGS)
         wide = setting in WIDE_SETTINGS
-        controller_style = setting.startswith(("display.menu_glyph_style", "display.hud_button_style", "display.hud_bumper_style",
+        controller_style = setting.startswith(("display.hud_button_style", "display.hud_bumper_style",
                                                "display.hud_start_back_style"))
         spinner_x = 240 if controller_style else 286 if wide else 320
         label_width = 300
