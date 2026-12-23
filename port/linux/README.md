@@ -2018,8 +2018,11 @@ previews. Search by title, file name or author, filter by source, category
 or format, and sort by name or file size.
 Online, choose [**Download**](../../docs/mods.md#downloading-a-map) to
 review the version, select a folder and confirm. OpenCE checks the file
-against the signed index before installing it. **Manage** shows where a
-map is installed and whether it needs a shared resource.
+against the signed index before installing it. The default folder is
+`custom_maps/Community Maps`. **Manage** shows where a map is installed
+and whether it needs a shared resource. You can also
+[**Remove**](../../docs/mods.md#removing-a-map) a verified browser
+download, even offline. Other files in the folder stay in place.
 **Back** returns to your pending mod changes.
 
 Mods that say they cannot be played together (`incompatible`) are asked

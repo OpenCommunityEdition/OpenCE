@@ -7,6 +7,7 @@ until the outstanding request returns.
 */
 
 #include "map_download.h"
+#include "monocypher.h"
 #include "master_list.h"
 #include "platform.h"
 #include "posix.h"
@@ -148,24 +149,191 @@ static void *download_thread(void *unused)
 	return NULL;
 }
 
+/* The script restrictions beside maps cover multiplayer downloads too.
+Only this save folder's receipt can offer removal. Neither the receipt
+nor a repository gets to supply the path of a file to delete. */
+static struct
+{
+	char record[1024], stamp[POSIX_DOWNLOAD_STAMP], digest[65];
+	unsigned long bytes;
+	int selected;
+} installation;
+
+static int record_path(int create)
+{
+	char directory[1024], identity[1280], key[65];
+	unsigned char hash[32];
+	int length, i;
+
+	if (!posix_plain_entry(transfer.root, 1) || !posix_plain_entry(transfer.directory, 1) ||
+		!posix_download_stamp(transfer.final, installation.stamp))
+		return 0;
+	length = snprintf(directory, sizeof(directory), "%s/community-installs", platform_save_root());
+	if (length <= 0 || length + 70 >= (int)sizeof(directory))
+		return 0;
+	if (!posix_plain_entry(directory, 1) && (!create || posix_make_directory(directory)))
+		return 0;
+	length = snprintf(identity, sizeof(identity), "OpenCE 1\n%lu\n%s\n%s", installation.bytes,
+		installation.stamp, transfer.final);
+	if (length <= 0 || length >= (int)sizeof(identity))
+		return 0;
+	crypto_blake2b(hash, sizeof(hash), (unsigned char const *)identity, length);
+	for (i = 0; i < 32; i++)
+		snprintf(key + i * 2, 3, "%02x", (unsigned int)hash[i]);
+	snprintf(installation.record, sizeof(installation.record), "%s/%s.txt", directory, key);
+	return 1;
+}
+
+static int save_record(void)
+{
+	FILE *file;
+	int complete;
+
+	installation.bytes = transfer.listing.bytes;
+	if (!record_path(1))
+		return 0;
+	file = fopen(installation.record, "wbx");
+	if (!file)
+		return 0;
+	complete = fwrite(transfer.listing.digest, 1, 64, file) == 64;
+	if (fclose(file) || !complete)
+	{
+		remove(installation.record);
+		return 0;
+	}
+	return 1;
+}
+
+static int read_record(char digest[65])
+{
+	char directory[1024], *slash;
+	FILE *file;
+	int complete;
+
+	strcpy(directory, installation.record);
+	slash = strrchr(directory, '/');
+	if (!slash)
+		return 0;
+	*slash = 0;
+	if (!posix_plain_entry(directory, 1) || !posix_plain_entry(installation.record, 0))
+		return 0;
+	file = fopen(installation.record, "rb");
+	if (!file)
+		return 0;
+	complete = fread(digest, 1, 64, file) == 64 && fgetc(file) == EOF && !ferror(file);
+	fclose(file);
+	digest[64] = 0;
+	return complete && strspn(digest, "0123456789abcdef") == 64;
+}
+
+static int map_directory(char const *root, char const *folder, char directory[128], int create)
+{
+	size_t length = strlen(folder);
+
+	if (strlen(root) + length + 2 > 128)
+		return 0;
+	if (length >= CUSTOM_EDITION_FOLDER_SIZE || strpbrk(folder, "\\/:*?\"<>|\r\n\t") ||
+		(length && (folder[length - 1] == '.' || folder[length - 1] == ' ')))
+		return 0;
+	platform_translate_path(root, transfer.root, sizeof(transfer.root));
+	if (!*transfer.root || strlen(transfer.root) + length + sizeof(transfer.listing.filename) + 32 >= sizeof(transfer.root))
+		return 0;
+	if (!posix_plain_entry(transfer.root, 1) && (!create || posix_make_directory(transfer.root)))
+		return 0;
+	snprintf(directory, 128, "%s%s%s", root, folder, length ? "\\" : "");
+	platform_translate_path(directory, transfer.directory, sizeof(transfer.directory));
+	if (!posix_plain_entry(transfer.directory, 1) && (!create || posix_make_directory(transfer.directory)))
+		return 0;
+	return 1;
+}
+
+int map_download_managed(char const *root, char const *folder, char const *filename, unsigned long bytes)
+{
+	char directory[128], path[256];
+	size_t length = strlen(filename);
+	int found = 0;
+
+	pthread_mutex_lock(&transfer.lock);
+	installation.selected = 0;
+	if (transfer.state == MAP_DOWNLOAD_IDLE && bytes && length >= 5 &&
+		length < sizeof(transfer.listing.filename) && !strcmp(filename + length - 4, ".map") &&
+		!strpbrk(filename, "\\/:*?\"<>|\r\n\t") && map_directory(root, folder, directory, 0))
+	{
+		installation.bytes = bytes;
+		snprintf(path, sizeof(path), "%s%s", directory, filename);
+		platform_translate_path(path, transfer.final, sizeof(transfer.final));
+		if (record_path(0) && read_record(installation.digest))
+			installation.selected = found = 1;
+	}
+	pthread_mutex_unlock(&transfer.lock);
+	return found;
+}
+
+static void *verify_installed(void *unused)
+{
+	char digest[65];
+
+	map_repository_file_digest(transfer.final, installation.bytes, digest, active, 0);
+	pthread_mutex_lock(&transfer.lock);
+	if (transfer.cancelled)
+		transfer.state = MAP_DOWNLOAD_IDLE;
+	else
+		transfer.state = !strcmp(digest, installation.digest) ? MAP_DOWNLOAD_VERIFIED : MAP_DOWNLOAD_MISMATCH;
+	pthread_mutex_unlock(&transfer.lock);
+	return NULL;
+}
+
+int map_download_verify(void)
+{
+	pthread_t thread;
+	int started = 0;
+
+	pthread_mutex_lock(&transfer.lock);
+	if (transfer.state == MAP_DOWNLOAD_IDLE && installation.selected)
+	{
+		installation.selected = 0;
+		transfer.cancelled = 0;
+		if (posix_plain_entry(transfer.root, 1) && posix_plain_entry(transfer.directory, 1) &&
+			!pthread_create(&thread, NULL, verify_installed, NULL))
+		{
+			pthread_detach(thread);
+			transfer.state = MAP_DOWNLOAD_CHECKING;
+			started = 1;
+		}
+	}
+	pthread_mutex_unlock(&transfer.lock);
+	return started;
+}
+
+int map_download_remove(void)
+{
+	char digest[65];
+	int removed = 0;
+
+	pthread_mutex_lock(&transfer.lock);
+	if (transfer.state == MAP_DOWNLOAD_VERIFIED)
+	{
+		if (posix_plain_entry(transfer.root, 1) && posix_plain_entry(transfer.directory, 1) &&
+			read_record(digest) && !strcmp(digest, installation.digest) &&
+			posix_remove_download(transfer.final, installation.stamp))
+		{
+			removed = 1;
+			if (remove(installation.record))
+				platform_log("community maps: could not clear the installation record for %s", transfer.final);
+		}
+		transfer.state = MAP_DOWNLOAD_IDLE;
+	}
+	pthread_mutex_unlock(&transfer.lock);
+	return removed;
+}
+
 static int prepare_folder(char const *root, char const *folder)
 {
 	struct map_download *paths = &transfer.progress;
 	char directory[128];
-	size_t length = strlen(folder);
 	posix_ulong low, high, total_low, total_high;
 
-	if (length >= CUSTOM_EDITION_FOLDER_SIZE || strpbrk(folder, "\\/:*?\"<>|\r\n\t") ||
-		(length && (folder[length - 1] == '.' || folder[length - 1] == ' ')))
-		return MAP_DOWNLOAD_STORAGE;
-	platform_translate_path(root, transfer.root, sizeof(transfer.root));
-	if (!*transfer.root || strlen(transfer.root) + length + sizeof(transfer.listing.filename) + 32 >= sizeof(transfer.root))
-		return MAP_DOWNLOAD_STORAGE;
-	if (!posix_plain_entry(transfer.root, 1) && posix_make_directory(transfer.root))
-		return MAP_DOWNLOAD_STORAGE;
-	snprintf(directory, sizeof(directory), "%s%s%s", root, folder, length ? "\\" : "");
-	platform_translate_path(directory, transfer.directory, sizeof(transfer.directory));
-	if (!posix_plain_entry(transfer.directory, 1) && posix_make_directory(transfer.directory))
+	if (!map_directory(root, folder, directory, 1))
 		return MAP_DOWNLOAD_STORAGE;
 	if (!posix_disk_space(transfer.directory, &low, &high, &total_low, &total_high) &&
 		!high && low < transfer.listing.bytes)
@@ -188,6 +356,7 @@ int map_download_start(struct map_catalog const *catalog, struct map_listing con
 	if (transfer.state == MAP_DOWNLOAD_IDLE && map_repository_url(catalog, listing, transfer.url) &&
 		strlen(listing->filename) >= 5 && !strpbrk(listing->filename, "\\/:"))
 	{
+		installation.selected = 0;
 		transfer.listing = *listing;
 		transfer.cancelled = 0;
 		transfer.progress.received = 0;
@@ -227,6 +396,7 @@ int map_download_poll(struct map_download *download)
 void map_download_cancel(void)
 {
 	pthread_mutex_lock(&transfer.lock);
+	installation.selected = 0;
 	transfer.cancelled = 1;
 	if (transfer.state == MAP_DOWNLOAD_READY)
 		discard_part();
@@ -244,7 +414,9 @@ int map_download_install(void)
 		unchanged() && posix_publish_file(transfer.part, transfer.final))
 	{
 		transfer.state = MAP_DOWNLOAD_IDLE;
-		installed = 1;
+		installed = save_record() ? MAP_INSTALLED : MAP_INSTALLED_WITHOUT_RECORD;
+		if (installed == MAP_INSTALLED_WITHOUT_RECORD)
+			platform_log("community maps: could not save an installation record for %s", transfer.final);
 	}
 	pthread_mutex_unlock(&transfer.lock);
 	return installed;

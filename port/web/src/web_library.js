@@ -107,6 +107,33 @@ addToLibrary({
     entry.socket.close();
   },
 
+  // WasmFS assigns new inodes on reload. Only OPFS can give the browser
+  // a persistent write time for this map.
+  web_js_download_stamp__proxy: 'async',
+  web_js_download_stamp__deps: ['free'],
+  web_js_download_stamp: (path, slot, id) => {
+    var name = UTF8ToString(path);
+    _free(path);
+    var finish = (time) => {
+      var index = slot >> 2;
+      if (Atomics.load(HEAP32, index) !== id) return;
+      Atomics.store(HEAP32, index + 1, time / 4294967296);
+      Atomics.store(HEAP32, index + 2, time);
+      Atomics.compareExchange(HEAP32, index, id, time ? -id : 0);
+      Atomics.notify(HEAP32, index);
+    };
+    (async () => {
+      if (!name.startsWith('/data/')) return 0;
+      var parts = name.substring(6).split('/');
+      if (parts.some(part => !part || part === '.' || part === '..')) return 0;
+      var file = parts.pop();
+      var dir = await navigator.storage.getDirectory();
+      for (var part of parts) dir = await dir.getDirectoryHandle(part);
+      var handle = await dir.getFileHandle(file);
+      return (await handle.getFile()).lastModified;
+    })().then(finish, () => finish(0));
+  },
+
   // the server browser's master servers (port/linux/src/master_list.c): a
   // GET of the url (the C side's copy, freed here once read), its answer
   // written into the C side's slot (struct web_fetch_slot: id, done, status,

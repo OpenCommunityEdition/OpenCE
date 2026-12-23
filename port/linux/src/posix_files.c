@@ -8,6 +8,7 @@ the host ABI and _FILE_OFFSET_BITS=64.
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
@@ -79,6 +80,95 @@ int posix_publish_file(const char *from, const char *to)
 	return syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, 1) == 0;
 #endif
 }
+
+#ifndef HALO_WEB
+static int download_stamp(const struct stat *info, char *stamp)
+{
+	if (!S_ISREG(info->st_mode) || info->st_nlink != 1)
+		return 0;
+	snprintf(stamp, POSIX_DOWNLOAD_STAMP, "file-%llx-%llx-%llx-%llx.%lx-%llx.%lx",
+		(unsigned long long)info->st_dev, (unsigned long long)info->st_ino, (unsigned long long)info->st_size,
+		(unsigned long long)info->st_mtim.tv_sec, (unsigned long)info->st_mtim.tv_nsec,
+		(unsigned long long)info->st_ctim.tv_sec, (unsigned long)info->st_ctim.tv_nsec);
+	return 1;
+}
+
+int posix_download_stamp(const char *path, char *stamp)
+{
+	struct stat info;
+
+	return !lstat(path, &info) && download_stamp(&info, stamp);
+}
+
+int posix_remove_download(const char *path, const char *expected)
+{
+	char directory[1024], temporary[96], stamp[POSIX_DOWNLOAD_STAMP];
+	char *name;
+	struct stat before, after;
+	int fd, removed = 0;
+
+	if (strlen(path) >= sizeof(directory))
+		return 0;
+	strcpy(directory, path);
+	name = strrchr(directory, '/');
+	if (!name || strlen(name) > 65)
+		return 0;
+	*name++ = 0;
+	fd = open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+	if (fd < 0)
+		return 0;
+	/* Move the name aside without replacing anything. A new file at
+	the original name must survive, even if another install creates it
+	while we check the inode. A rename changes ctime. */
+	snprintf(temporary, sizeof(temporary), ".%s.removing", name);
+	if (!fstatat(fd, name, &before, AT_SYMLINK_NOFOLLOW) && download_stamp(&before, stamp) &&
+		!strcmp(stamp, expected) && !syscall(SYS_renameat2, fd, name, fd, temporary, 1))
+	{
+		if (!fstatat(fd, temporary, &after, AT_SYMLINK_NOFOLLOW) && S_ISREG(after.st_mode) &&
+			after.st_nlink == 1 && before.st_dev == after.st_dev && before.st_ino == after.st_ino &&
+			before.st_size == after.st_size && before.st_mtim.tv_sec == after.st_mtim.tv_sec &&
+			before.st_mtim.tv_nsec == after.st_mtim.tv_nsec)
+			removed = !unlinkat(fd, temporary, 0);
+		if (!removed && syscall(SYS_renameat2, fd, temporary, fd, name, 1))
+			fprintf(stderr, "community maps: could not restore %s/%s to %s\n", directory, temporary, name);
+	}
+	close(fd);
+	return removed;
+}
+#else
+/* WasmFS inodes last only for one session. Ask OPFS for the persisted
+modification time. The game thread serializes these local checks. */
+#include <emscripten/threading.h>
+void web_js_download_stamp(char *path, int *slot, int id);
+
+int posix_download_stamp(const char *path, char *stamp)
+{
+	static int slot[3], sequence;
+	char *copy = strdup(path);
+	int id;
+
+	if (!copy || !posix_plain_entry(path, 0))
+	{
+		free(copy);
+		return 0;
+	}
+	id = sequence = sequence == 0x7fffffff ? 1 : sequence + 1;
+	__atomic_store_n(slot, id, __ATOMIC_RELEASE);
+	web_js_download_stamp(copy, slot, id);
+	emscripten_futex_wait(slot, id, 3000);
+	if (__atomic_load_n(slot, __ATOMIC_ACQUIRE) != -id)
+		return 0;
+	snprintf(stamp, POSIX_DOWNLOAD_STAMP, "opfs-%08x%08x", (unsigned int)slot[1], (unsigned int)slot[2]);
+	return 1;
+}
+
+int posix_remove_download(const char *path, const char *expected)
+{
+	char stamp[POSIX_DOWNLOAD_STAMP];
+
+	return posix_download_stamp(path, stamp) && !strcmp(stamp, expected) && !unlink(path);
+}
+#endif
 
 int posix_plain_entry(const char *path, int directory)
 {

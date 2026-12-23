@@ -1,5 +1,6 @@
 """Run the download worker with controlled HTTPS replies and real temporary files."""
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -45,12 +46,126 @@ def test_download(case, tmp_path):
         assert not partials
     maps = list(tmp_path.rglob("*.map"))
     if case in ("sorted", "loose"):
-        expected = tmp_path / ("maps/Community" if case == "sorted" else "maps") / "Test Map.map"
+        expected = tmp_path / ("maps/Community Maps" if case == "sorted" else "maps") / "Test Map.map"
         assert maps == [expected] and expected.stat().st_size == 2097152 + 8192
     elif case in ("occupied", "race"):
         assert len(maps) == 1 and maps[0].read_bytes() == b"existing"
     else:
         assert not maps
+
+
+@pytest.mark.parametrize("case", ["sorted", "loose", "cancel", "late", "reselect", "after", "record", "tamper",
+                                  "manual", "replacement", "linked", "moved", "truncated", "bad-digest"])
+def test_uninstall(case, tmp_path):
+    # Run the next Manage in a new process, including with no catalogue.
+    tool = downloader()
+    folder = tmp_path / ("maps" if case == "loose" else "maps/Community Maps")
+    path = folder / "Test Map.map"
+    status, output = run(tool, "loose" if case == "loose" else "sorted", cwd=tmp_path)
+    assert status == 0, output
+    record, = (tmp_path / "community-installs").glob("*.txt")
+    original = path.read_bytes()
+    protected = ["downloaded_maps.txt", "Test Map.png", "Test Map.txt", "Other.map",
+                 "bitmaps.map", "sounds.map", "loc.map"]
+    for filename in protected:
+        (folder / filename).write_bytes(b"Test Map.map\r\n")
+    action = case
+    if case == "after":
+        (tmp_path / "replacement").write_bytes(original)
+    if case in ("manual", "replacement", "linked", "moved", "truncated"):
+        action = "refused"
+        if case == "manual":
+            record.unlink()
+        elif case == "replacement":
+            path.rename(tmp_path / "old")
+            path.write_bytes(original)
+        elif case == "linked":
+            (tmp_path / "copy").hardlink_to(path)
+        elif case == "moved":
+            path.rename(folder / "Other Name.map")
+            path.write_bytes(original[::-1])
+        else:
+            record.write_bytes(record.read_bytes()[:-1])
+    if case == "bad-digest":
+        record.write_bytes(b"a" * 64)
+        action = "wrong-digest"
+    status, output = run(tool, "remove-" + action, cwd=tmp_path)
+    assert status == 0, output
+    if case in ("sorted", "loose"):
+        assert not path.exists() and not record.exists()
+    else:
+        assert path.is_file()
+        if case == "moved":
+            assert (folder / "Other Name.map").read_bytes() == original
+            assert path.read_bytes() == original[::-1]
+        elif case not in ("tamper", "bad-digest"):
+            assert path.read_bytes() == original
+    assert all((folder / f).read_bytes() == b"Test Map.map\r\n" for f in protected)
+    assert not list(folder.glob("*.removing"))
+
+
+def test_redirected_download_folder(tmp_path):
+    # The path, digest and file identity still match through the link.
+    tool = downloader()
+    status, output = run(tool, "sorted", cwd=tmp_path)
+    assert status == 0, output
+    folder = tmp_path / "maps/Community Maps"
+    target = folder.rename(tmp_path / "moved")
+    if sys.platform == "win32":
+        subprocess.run(["cmd", "/c", "mklink", "/J", folder.name, str(target)], cwd=folder.parent, check=True)
+    else:
+        folder.symlink_to(target, target_is_directory=True)
+    status, output = run(tool, "remove-refused", cwd=tmp_path)
+    assert status == 0, output
+    assert (target / "Test Map.map").is_file()
+
+
+def test_missing_installation_record_keeps_the_map(tmp_path):
+    tool = downloader()
+    blocked = tmp_path / "community-installs"
+    blocked.write_bytes(b"existing")
+    status, output = run(tool, "no-record", cwd=tmp_path)
+    assert status == 0, output
+    status, output = run(tool, "remove-refused", cwd=tmp_path)
+    assert status == 0, output
+    assert blocked.read_bytes() == b"existing"
+    assert (tmp_path / "maps/Community Maps/Test Map.map").is_file()
+
+
+def test_remove_one_of_two_downloads_in_the_same_folder(tmp_path):
+    tool = downloader()
+    folder = tmp_path / "maps/Community Maps"
+    records = tmp_path / "community-installs"
+
+    def step(action):
+        status, output = run(tool, action, cwd=tmp_path)
+        assert status == 0, output
+
+    # Even two downloads with identical bytes must have independent records.
+    step("sorted")
+    first, = records.glob("*.txt")
+    step("second")
+    second, = set(records.glob("*.txt")) - {first}
+    other = folder / "Second.map"
+    preview = folder / "Second.png"
+    preview.write_bytes(b"keep")
+    contents = other.read_bytes()
+    receipt = second.read_bytes()
+    step("remove-sorted")
+    assert not (folder / "Test Map.map").exists() and not first.exists()
+    assert other.read_bytes() == contents and second.read_bytes() == receipt
+    assert preview.read_bytes() == b"keep"
+    step("remove-second")
+    assert not other.exists() and not second.exists()
+    assert preview.read_bytes() == b"keep"
+
+
+def test_detects_removal_without_a_digest_check(tmp_path):
+    tool = downloader(("!strcmp(digest, installation.digest) ? MAP_DOWNLOAD_VERIFIED", "1 ? MAP_DOWNLOAD_VERIFIED"))
+    status, output = run(tool, "sorted", cwd=tmp_path)
+    assert status == 0, output
+    status, output = run(tool, "remove-tamper", cwd=tmp_path)
+    assert status == CHECK_FAILED and "skipped fresh digest" in output, output
 
 
 def test_rejects_a_different_file_of_the_same_length(tmp_path):

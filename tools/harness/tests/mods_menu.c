@@ -184,7 +184,8 @@ static boolean enabled = TRUE;
 #define custom_edition_maps_browse() (scans++)
 #define custom_edition_maps_count(campaign) (enabled ? (campaign ? 2 : 12) : 0)
 #define custom_edition_maps_display_index_of(campaign, index) ((campaign ? 12 : 0) + index)
-#define custom_edition_maps_stock(frame) ((frame) == 10)
+static int removed, verified, playing;
+#define custom_edition_maps_stock(frame) ((frame) == 10 || (removed && (frame) == 2))
 #define custom_edition_maps_sidecar_only(frame) ((frame) == 11)
 #define custom_edition_maps_level_name(frame) (&"abcdefghijklmn"[frame])
 #define custom_edition_maps_name(frame) ((frame) == 1 ? L"Arena" : L"Map")
@@ -229,6 +230,25 @@ int map_download_install(void)
 {
 	CHECK(recorded && !mark_failed, "installed before recording");
 	installed++;
+	return 1;
+}
+#define custom_edition_cache_loaded_path() NULL
+#define map_share_game_map_version(name, version) ((void)(version), playing)
+#define map_share_downloading(name) FALSE
+int map_download_managed(char const *root, char const *folder, char const *filename, unsigned long bytes)
+{
+	return installed && !strcmp(folder, "Friday") && !strcmp(filename, "cdefghijklmn.map") && bytes == 98;
+}
+int map_download_verify(void)
+{
+	verified++;
+	transfer = MAP_DOWNLOAD_CHECKING;
+	return 1;
+}
+int map_download_remove(void)
+{
+	CHECK(transfer == MAP_DOWNLOAD_VERIFIED, "removed before verification");
+	removed++;
 	return 1;
 }
 #define search_dialog(...) ((void)0)
@@ -533,6 +553,65 @@ int main(int argc, char **argv)
 		CHECK(previews == 13 && last_details, "fetched an image despite local art");
 		menu_community_reset();
 	}
+	else CASE("remove")
+	{
+		struct community_catalogue *maps = &browser.catalogue;
+		short before;
+
+		CHECK(mods_toggle(&row) && !port_mods_on(mod), "mod draft");
+		menu_mods_button(_gamepad_analog_button_black);
+		before = scans;
+		maps->chosen = 2;
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(!browser.removable, "manual copy");
+		menu_community_button(_gamepad_analog_button_b);
+		installed = 1;
+		playing = TRUE;
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(!browser.removable, "active map");
+		menu_community_button(_gamepad_analog_button_b);
+		playing = FALSE;
+		maps->entries[2].name = L"Requested";
+		menu_community_query("Requested");
+		CHECK(maps->matches == 1, "filter");
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(browser.removable && !browser.option && hit(390, 330) == _gamepad_analog_button_b, "safe default");
+		CHECK(menu_community_click(250, 325) && browser.dialog == REMOVE_MAP, "remove target");
+		CHECK(!browser.option && hit(390, 360) == _gamepad_analog_button_b &&
+			!menu_community_click(250, 325), "double click removed map");
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(browser.dialog == BROWSE && !verified && !removed, "default confirmation");
+		for (i = 0; i < 4; i++)
+		{
+			menu_community_button(_gamepad_analog_button_a);
+			menu_community_button(_gamepad_binary_button_dpad_left);
+			menu_community_button(_gamepad_analog_button_a);
+			CHECK(browser.dialog == REMOVE_MAP && !browser.option, "kept destructive focus");
+			hit(0, 0);
+			CHECK(menu_community_click(246, 360) && browser.dialog == CHECK_REMOVE && !removed, "confirmation");
+			if (!i)
+			{
+				menu_community_button(_gamepad_analog_button_b);
+				CHECK(!transfer && !removed && !menu_community_dialog(), "cancel verification");
+				continue;
+			}
+			playing = i == 2;
+			transfer = i == 1 ? MAP_DOWNLOAD_MISMATCH : MAP_DOWNLOAD_VERIFIED;
+			hit(0, 0);
+			playing = FALSE;
+			if (i < 3)
+			{
+				CHECK(!removed && browser.dialog == REMOVE_FAILED, "changed or active map");
+				menu_community_button(_gamepad_analog_button_b);
+			}
+		}
+		CHECK(removed == 1 && !menu_community_dialog() && browser.notice == REMOVED_NOTICE &&
+			scans == before + 1 && !maps->matches && !strcmp(browser.filter.query, "Requested"),
+			"offline rescan and search");
+		menu_mods_button(_gamepad_analog_button_white);
+		CHECK(!menu_mods_community() && !port_mods_on(mod) && !saved && !applied, "lost pending mod changes");
+		menu_community_reset();
+	}
 	else CASE("download")
 	{
 		struct community_catalogue *catalogue = &browser.catalogue;
@@ -557,6 +636,7 @@ int main(int argc, char **argv)
 		CHECK(!started, "offline download");
 		browser.online = TRUE;
 		menu_community_button(_gamepad_analog_button_a);
+		CHECK(!strcmp(browser.destination, "Community Maps"), "default folder");
 		CHECK(!started && hit(250, 330) == _gamepad_analog_button_a &&
 			hit(390, 330) == _gamepad_analog_button_b, "confirmation targets");
 		CHECK(menu_community_click(355, 260) && !strcmp(browser.destination, "Friday"), "save to");
@@ -588,7 +668,16 @@ int main(int argc, char **argv)
 		CHECK(community_selected(catalogue)->installed && !strcmp(community_selected(catalogue)->folder, "Friday"),
 			"exact installed version");
 		menu_community_button(_gamepad_analog_button_a);
-		CHECK(browser.dialog == MANAGE && !saved && !applied, "manage after install");
+		CHECK(browser.dialog == MANAGE && browser.removable && !saved && !applied, "manage after install");
+		menu_community_button(_gamepad_binary_button_dpad_left);
+		menu_community_button(_gamepad_analog_button_a);
+		menu_community_button(_gamepad_binary_button_dpad_left);
+		menu_community_button(_gamepad_analog_button_a);
+		transfer = MAP_DOWNLOAD_VERIFIED;
+		hit(0, 0);
+		CHECK(removed && catalogue->matches == 1 && !community_selected(catalogue)->installed &&
+			browser.filter.source == browser.provider && !strcmp(community_selected(catalogue)->id, "download"),
+			"lost provider selection after removal");
 		menu_community_reset();
 	}
 	else CASE("refresh")
@@ -727,7 +816,7 @@ int main(int argc, char **argv)
 		menu_mods_button(_gamepad_analog_button_black);
 		browser.catalogue.entries[0].installed = FALSE;
 		menu_mods_button(_gamepad_analog_button_a);
-		CHECK(browser.dialog == DOWNLOAD && !strcmp(browser.destination, "Community"), "destination");
+		CHECK(browser.dialog == DOWNLOAD && !strcmp(browser.destination, "Community Maps"), "default folder");
 		menu_mods_button(_gamepad_binary_button_dpad_right);
 		CHECK(!strcmp(browser.destination, "Friday"), "known folder");
 		menu_mods_button(_gamepad_binary_button_dpad_right);

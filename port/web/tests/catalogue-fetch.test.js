@@ -6,6 +6,44 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(require.resolve('../src/web_library.js'), 'utf8');
 
+test('download stamps read the named OPFS file and ignore stale replies', async () => {
+  const words = new Int32Array(new SharedArrayBuffer(12));
+  const time = 1760000000123;
+  const calls = [];
+  const directory = {
+    getDirectoryHandle: async (...args) => { calls.push(args); return directory; },
+    getFileHandle: async (...args) => {
+      calls.push(args);
+      if (args[0] === 'missing.map') throw Error('missing');
+      return {getFile: async () => ({lastModified: time})};
+    }
+  };
+  let library, path;
+  vm.runInNewContext(source, {
+    addToLibrary: value => { library = value; },
+    navigator: {storage: {getDirectory: async () => directory}},
+    HEAP32: words, UTF8ToString: () => path, _free: () => {}
+  });
+  async function read(name, id = 7) {
+    path = name;
+    words.set([id, 0, 0]);
+    library.web_js_download_stamp(1, 0, 7);
+    await new Promise(setImmediate);
+  }
+  const file = '/data/custom_maps/Community Maps/Test.map';
+  await read(file);
+  assert.deepEqual(calls, [['custom_maps'], ['Community Maps'], ['Test.map']]);
+  assert.equal(words[0], -7);
+  assert.equal(words[1] * 4294967296 + (words[2] >>> 0), time);
+  await read('/data/../Test.map');
+  assert.deepEqual([...words], [0, 0, 0]);
+  assert.equal(calls.length, 3);
+  await read('/data/missing.map');
+  assert.deepEqual([...words], [0, 0, 0]);
+  await read(file, 8);
+  assert.deepEqual([...words], [8, 0, 0]);
+});
+
 // Run the page half of the real fetch with a shared reply slot. C normally
 // owns the allocation and hands each request a fresh slot ID.
 async function get(chunks, maximum, fixedOrigin, slotId = 7, rangeStart = 0) {

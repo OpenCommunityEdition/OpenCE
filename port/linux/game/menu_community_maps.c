@@ -34,7 +34,9 @@ the menu thread replaces the list, between frames and outside dialogs.
 
 unsigned long system_milliseconds(void);
 
-enum { BROWSE, SEARCH, FILTERS, DETAILS, DOWNLOAD, MANAGE, DOWNLOADING, VERIFYING, FAILED };
+enum { BROWSE, SEARCH, FILTERS, DETAILS, DOWNLOAD, MANAGE, DOWNLOADING, VERIFYING, FAILED,
+	REMOVE_MAP, CHECK_REMOVE, REMOVE_FAILED };
+enum { INSTALLED_NOTICE = 1, UNMANAGED_NOTICE, REMOVED_NOTICE };
 enum { ONLINE, SOURCE, SHOW, FORMAT, SORT, DEFAULTS, APPLY, CANCEL };
 enum { PREVIOUS_PAGE = -1, NEXT_PAGE = -2, RESET_FILTERS = -3 };
 
@@ -61,8 +63,9 @@ static struct
 	char url[MAP_REPOSITORY_URL_SIZE];
 	struct map_download download;
 	wchar_t const *problem;
-	unsigned long installed_at;
-	boolean notice;
+	unsigned long notice_at;
+	short notice;
+	boolean removable;
 	/* Rows and dialog choices are not buttons on the underlying Mods list. */
 	short targets;
 	struct
@@ -362,6 +365,8 @@ void menu_community_query(char const *text)
 		select_copy(&browser.catalogue, browser.before_source, browser.before_query);
 }
 
+static char const default_folder[] = "Community Maps";
+
 void menu_community_open(void)
 {
 	if (!browser.opened)
@@ -377,7 +382,7 @@ void menu_community_open(void)
 			map_metadata_sources[MAP_HALONET].name);
 		browser.online = config_boolean("game.community_maps_online");
 		map_repository_open(browser.online);
-		strcpy(browser.destination, "Community");
+		strcpy(browser.destination, default_folder);
 		refilter();
 	}
 }
@@ -401,7 +406,7 @@ static void dialog(short kind)
 	browser.targets = 0;
 }
 
-/* Offer only the local root, Community and folders already known to CE.
+/* Offer only the local root, Community Maps and folders already known to CE.
 A catalogue cannot choose a directory on the player's machine. */
 static void change_destination(short direction)
 {
@@ -411,7 +416,7 @@ static void change_destination(short direction)
 
 	for (i = -2; i < folders->count; i++)
 	{
-		char const *name = i == -2 ? "" : i == -1 ? "Community" : folders->maps[i].folder;
+		char const *name = i == -2 ? "" : i == -1 ? default_folder : folders->maps[i].folder;
 
 		if (!wrap || direction * strcmp(name, wrap) < 0)
 			wrap = name;
@@ -511,11 +516,11 @@ static void start_download(void)
 
 /* The CE rescan replaces local strings and picture indices. Keep the
 index (which owns listing), search and filters through the rebuild. */
-static void installed_map(struct map_listing const *listing)
+static void refresh_maps(struct map_listing const *listing, boolean removed)
 {
 	struct community_catalogue next = { 0 };
 	struct community_catalogue *list = &browser.catalogue;
-	short i;
+	short i, previous = list->chosen;
 
 	previews_clear();
 	browser.failed = !local_catalogue(&next, list);
@@ -524,13 +529,20 @@ static void installed_map(struct map_listing const *listing)
 	browser.local_count = list->count;
 	browser.path[0] = 0;
 	browser.verify = 0;
-	if (browser.failed || !replace_list(browser.index))
+	if (browser.failed || (browser.index && !replace_list(browser.index)))
 	{
 		browser.failed = TRUE;
 		refilter();
 		return;
 	}
-	select_copy(list, browser.provider, listing->digest);
+	if (!browser.index)
+		refilter();
+	if (removed && list->matches)
+		list->chosen = previous < list->matches ? previous : list->matches - 1;
+	if (listing)
+		select_copy(list, browser.provider, listing->digest);
+	if (removed)
+		return;
 	for (i = 0; i < browser.local_count; i++)
 	{
 		struct community_map *map = &list->entries[i];
@@ -548,7 +560,7 @@ static void update_download(void)
 {
 	struct community_map const *map = community_selected(&browser.catalogue);
 	struct map_download *file = &browser.download;
-	int state = map_download_poll(file);
+	int state = map_download_poll(file), installed;
 
 	if (state == MAP_DOWNLOAD_RECEIVING || state == MAP_DOWNLOAD_CHECKING)
 	{
@@ -563,13 +575,78 @@ static void update_download(void)
 		download_error(MAP_DOWNLOAD_CONFLICT);
 	else if (!downloaded_maps_mark(file->destination))
 		download_failed(L"Could not record the download.");
-	else if (!map_download_install())
+	else if (!(installed = map_download_install()))
 		download_error(MAP_DOWNLOAD_STORAGE);
 	else
 	{
-		installed_map(map->listing);
-		browser.installed_at = system_milliseconds();
-		browser.notice = TRUE;
+		refresh_maps(map->listing, FALSE);
+		browser.notice_at = system_milliseconds();
+		browser.notice = installed == MAP_INSTALLED ? INSTALLED_NOTICE : UNMANAGED_NOTICE;
+		dialog(BROWSE);
+	}
+}
+
+/* Only a local CE row identifies a file. A provider row may describe
+the same bytes under a different name. */
+static struct community_map const *managed_map(void)
+{
+	struct community_map const *map = community_selected(&browser.catalogue);
+
+	if (!map || !map->installed)
+		return NULL;
+	if (map->linked > 0 && map->linked <= browser.local_count)
+		map = &browser.catalogue.entries[map->linked - 1];
+	if (strcmp(browser.catalogue.sources[map->source].id, "local"))
+		return NULL;
+	return map;
+}
+
+static boolean can_remove(struct community_map const *map)
+{
+	unsigned long version;
+
+	return map && halo_custom_edition_tag_cache() && !custom_edition_cache_loaded_path() &&
+		!map_share_game_map_version(map->id, &version) && !map_share_downloading(map->id);
+}
+
+static void removal_failed(wchar_t const *message)
+{
+	map_download_cancel();
+	browser.problem = message;
+	dialog(REMOVE_FAILED);
+}
+
+static void remove_choice(void)
+{
+	if (!browser.removable)
+		return;
+	if (browser.dialog == MANAGE)
+		dialog(REMOVE_MAP);
+	else if (browser.dialog == REMOVE_MAP)
+	{
+		if (!can_remove(managed_map()) || !map_download_verify())
+			removal_failed(L"Map unavailable or in use.");
+		else
+			dialog(CHECK_REMOVE);
+	}
+}
+
+static void update_removal(void)
+{
+	struct community_map const *map = managed_map();
+	int state = map_download_poll(&browser.download);
+
+	if (state == MAP_DOWNLOAD_CHECKING)
+		return;
+	if (state != MAP_DOWNLOAD_VERIFIED)
+		removal_failed(L"Map changed or could not be read.");
+	else if (!can_remove(map) || !map_download_remove())
+		removal_failed(L"Map changed, in use or read-only.");
+	else
+	{
+		refresh_maps(map->listing, TRUE);
+		browser.notice = REMOVED_NOTICE;
+		browser.notice_at = system_milliseconds();
 		dialog(BROWSE);
 	}
 }
@@ -599,13 +676,25 @@ static void dialog_button(short button)
 			dialog(BROWSE);
 		}
 	}
-	else if (transfer_open())
+	else if (transfer_open() || browser.dialog == CHECK_REMOVE)
 	{
 		if (back || confirm)
 		{
 			map_download_cancel();
 			dialog(BROWSE);
 		}
+	}
+	else if (browser.removable && (browser.dialog == MANAGE || browser.dialog == REMOVE_MAP))
+	{
+		if (horizontal)
+			browser.option = step < 0;
+		else if (back || (confirm && !browser.option))
+		{
+			map_download_cancel();
+			dialog(BROWSE);
+		}
+		else if (confirm)
+			remove_choice();
 	}
 	else if (back)
 		dialog(BROWSE);
@@ -658,16 +747,21 @@ static void choose_map(void)
 	if (entry)
 	{
 		browser.notice = FALSE;
+		browser.removable = FALSE;
 		browser.problem = NULL;
 		browser.missing = 0;
 		browser.url[0] = 0;
 		if (entry->installed)
 		{
+			struct community_map const *local = managed_map();
 			char const *name = custom_edition_maps_level_name(entry->picture);
 			unsigned long needed = custom_edition_map_resource_maps_needed(name);
 			char path[256];
 			short type;
 
+			if (can_remove(local))
+				browser.removable = map_download_managed(CUSTOM_EDITION_MAP_DIRECTORY, local->folder,
+					local->filename, local->bytes);
 			for (type = _resource_map_bitmaps; type < NUMBER_OF_RESOURCE_MAP_TYPES; type++)
 				if ((needed & (1UL << type)) && !custom_edition_resource_map_file_path(type, path))
 				{
@@ -783,6 +877,8 @@ boolean menu_community_click(short x, short y)
 		}
 		else if (browser.dialog == DOWNLOAD)
 			change_destination(1);
+		else if (browser.dialog == MANAGE || browser.dialog == REMOVE_MAP)
+			remove_choice();
 		else if (action == PREVIOUS_PAGE || action == NEXT_PAGE)
 			move_selection(action == PREVIOUS_PAGE ? -1 : 1, TRUE, TRUE);
 		else if (action == RESET_FILTERS)
@@ -1390,6 +1486,75 @@ static wchar_t const *map_status(struct community_map const *map)
 	}
 }
 
+static void remove_buttons(struct widget_instance *list, point2d offset, short y, wchar_t const *back)
+{
+	rectangle2d box = mods_box(181, y, 315, y + 25, offset);
+
+	note_choice(box, offset, REMOVE_MAP);
+	mods_panel_button(box, L"REMOVE", browser.option != 0, TRUE);
+	box = mods_box(325, y, 459, y + 25, offset);
+	action_button(list, box, _gamepad_analog_button_b, back, !browser.option, TRUE);
+}
+
+/* Show both ends of long names. Two files can differ only in the last
+few characters, which the usual one-line labels may omit. */
+static void removal_name(point2d offset, short middle, char const *name, unsigned long color)
+{
+	wchar_t text[96];
+	rectangle2d box = mods_box(138, middle - 11, 502, middle + 11, offset);
+	short length = 0;
+
+	mods_wide_text(name, text, NUMBEROF(text));
+	while (text[length])
+		length++;
+	if (length > 32)
+	{
+		short split = length / 2;
+		wchar_t saved = text[split];
+
+		text[split] = 0;
+		offset_rectangle2d(&box, 0, -10);
+		menu_panel_text(&box, text, FALSE, TRUE, 0.88f, color);
+		text[split] = saved;
+		offset_rectangle2d(&box, 0, 20);
+		menu_panel_text(&box, text + split, FALSE, TRUE, 0.88f, color);
+	}
+	else
+		menu_panel_text(&box, text, FALSE, TRUE, 0.96f, color);
+}
+
+static void removal_dialog(struct widget_instance *list, point2d offset)
+{
+	struct community_map const *local = managed_map();
+	rectangle2d box = mods_box(139, 146, 501, 174, offset);
+	char folder[88];
+
+	if (browser.dialog == REMOVE_MAP && local)
+	{
+		menu_panel_text(&box, L"Remove this file from your library?", FALSE, TRUE, 1.0f, MAP_LIGHT);
+		snprintf(folder, sizeof(folder), "custom_maps%s%s", *local->folder ? " / " : "", local->folder);
+		removal_name(offset, 204, folder, MAP_LIGHT);
+		removal_name(offset, 248, local->filename, 0xFFFFFFFF);
+		box = mods_box(139, 280, 501, 305, offset);
+		menu_panel_text(&box, L"Other installs using this folder", FALSE, TRUE, 0.94f, MAP_LIGHT);
+		offset_rectangle2d(&box, 0, 22);
+		menu_panel_text(&box, L"will lose access to this map.", FALSE, TRUE, 0.94f, MAP_LIGHT);
+		remove_buttons(list, offset, 350, L"CANCEL");
+	}
+	else
+	{
+		boolean checking = browser.dialog == CHECK_REMOVE;
+
+		if (local)
+			removal_name(offset, 201, local->filename, 0xFFFFFFFF);
+		box = mods_box(157, 228, 483, 266, offset);
+		menu_panel_text(&box, checking ? L"Checking the installed file..." : browser.problem,
+			FALSE, TRUE, 0.95f, MAP_LIGHT);
+		box = mods_box(262, 286, 378, 311, offset);
+		action_button(list, box, _gamepad_analog_button_b, checking ? L"CANCEL" : L"BACK", TRUE, TRUE);
+	}
+}
+
 static void map_dialog(struct widget_instance *list, point2d offset, struct community_map const *map)
 {
 	rectangle2d box = mods_box(166, 167, 474, 194, offset);
@@ -1431,7 +1596,9 @@ static void map_dialog(struct widget_instance *list, point2d offset, struct comm
 	}
 	box = mods_box(161, 279, 479, 300, offset);
 	menu_panel_text(&box, map_status(map), FALSE, TRUE, 0.92f, MAP_LIGHT);
-	if (browser.dialog == DOWNLOAD && !browser.problem)
+	if (browser.dialog == MANAGE && browser.removable)
+		remove_buttons(list, offset, 313, L"BACK");
+	else if (browser.dialog == DOWNLOAD && !browser.problem)
 	{
 		box = mods_box(181, 313, 315, 338, offset);
 		action_button(list, box, _gamepad_analog_button_a, L"DOWNLOAD", TRUE, TRUE);
@@ -1524,12 +1691,17 @@ static void installed_notice(point2d offset)
 	wchar_t text[90];
 	rectangle2d box = mods_box(171, 367, 469, 404, offset);
 
-	if (system_milliseconds() - browser.installed_at >= 3000)
+	if (system_milliseconds() - browser.notice_at >= 3000)
 	{
 		browser.notice = FALSE;
 		return;
 	}
-	snprintf(message, sizeof(message), "Installed in %s", *browser.destination ? browser.destination : "custom_maps");
+	if (browser.notice == REMOVED_NOTICE)
+		strcpy(message, "Map removed");
+	else if (browser.notice == UNMANAGED_NOTICE)
+		strcpy(message, "Installed. Removal unavailable.");
+	else
+		snprintf(message, sizeof(message), "Installed in %s", *browser.destination ? browser.destination : "custom_maps");
 	mods_wide_text(message, text, NUMBEROF(text));
 	menu_panel_draw(&box);
 	menu_panel_name(&box, text, MENU_PANEL_CENTER, 0.9f, MAP_LIGHT, FALSE, FALSE);
@@ -1538,11 +1710,14 @@ static void installed_notice(point2d offset)
 void menu_community_draw(struct widget_instance *list, point2d offset, short port)
 {
 	static wchar_t const *const titles[] = { L"", L"SEARCH COMMUNITY MAPS", L"FILTERS", L"DETAILS",
-		L"DOWNLOAD MAP", L"MANAGE MAP", L"DOWNLOADING", L"VERIFYING", L"DOWNLOAD FAILED" };
+		L"DOWNLOAD MAP", L"MANAGE MAP", L"DOWNLOADING", L"VERIFYING", L"DOWNLOAD FAILED",
+		L"REMOVE MAP", L"VERIFYING MAP", L"REMOVAL FAILED" };
 	struct community_map const *map;
 	rectangle2d box;
 
-	if (transfer_open())
+	if (browser.dialog == CHECK_REMOVE)
+		update_removal();
+	else if (transfer_open())
 		update_download();
 	else if (!menu_community_dialog())
 		repository_update();
@@ -1573,6 +1748,8 @@ void menu_community_draw(struct widget_instance *list, point2d offset, short por
 	if (browser.dialog == SEARCH && menu_controller_navigation(port))
 		browser.keyboard = TRUE;
 	box = browser.dialog == FILTERS || browser.keyboard ? mods_box(146, 79, 494, 391, offset) :
+		browser.dialog == REMOVE_MAP ? mods_box(122, 94, 518, 393, offset) :
+		browser.dialog == CHECK_REMOVE || browser.dialog == REMOVE_FAILED ? mods_box(146, 126, 494, 330, offset) :
 		transfer_open() || browser.dialog == FAILED ? mods_box(146, 139, 494, 321, offset) :
 		mods_box(146, 119, 494, 357, offset);
 	menu_panel_draw(&box);
@@ -1582,6 +1759,8 @@ void menu_community_draw(struct widget_instance *list, point2d offset, short por
 		filters_dialog(offset);
 	else if (browser.dialog == SEARCH)
 		search_dialog(list, offset, port);
+	else if (browser.dialog == REMOVE_MAP || browser.dialog == CHECK_REMOVE || browser.dialog == REMOVE_FAILED)
+		removal_dialog(list, offset);
 	else if (map && (transfer_open() || browser.dialog == FAILED))
 		transfer_dialog(list, offset, map);
 	else if (map)

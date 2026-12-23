@@ -15,6 +15,7 @@ HTTP status and bytes, and runs the detached worker when the test asks.
 #include "response.inc"
 
 #define platform_log(...) ((void)0)
+#define platform_save_root() "."
 #define pthread_mutex_lock(lock) ((void)0)
 #define pthread_mutex_unlock(lock) ((void)0)
 #define pthread_create(t, attr, run, arg) (worker = (run), 0)
@@ -34,6 +35,10 @@ static void platform_translate_path(char const *path, char *out, unsigned long c
 	for (i = 0; out[i]; i++)
 		if (out[i] == '\\')
 			out[i] = '/';
+	/* Like xbox_files.c, pass the final component to lstat without a
+	trailing slash, so it checks a linked folder itself. */
+	if (i && out[i - 1] == '/')
+		out[i - 1] = 0;
 }
 
 static int fetch(char const *url, struct fetched *answer, int maximum)
@@ -41,7 +46,8 @@ static int fetch(char const *url, struct fetched *answer, int maximum)
 	char expected[80];
 	struct map_download progress;
 
-	CHECK(!strcmp(url, "https://halomaps.fractumseraph.net/maps/Test%20Map.map"), "source");
+	CHECK(!strcmp(url, !strcmp(scenario, "second") ? "https://halomaps.fractumseraph.net/maps/Second.map" :
+		"https://halomaps.fractumseraph.net/maps/Test%20Map.map"), "source");
 	CHECK(answer->fixed_origin && maximum > 0 && maximum <= 2097152, "bounds");
 	CHECK(map_download_poll(&progress) == MAP_DOWNLOAD_RECEIVING && progress.received == offset, "progress");
 	CHECK(answer->range_start == offset + 1 && offset + maximum <= sizeof(content), "offset");
@@ -69,9 +75,73 @@ static int fetch(char const *url, struct fetched *answer, int maximum)
 
 static void existing(void)
 {
-	FILE *file = fopen("maps/Community/Test Map.map", "wb");
+	FILE *file = fopen("maps/Community Maps/Test Map.map", "wb");
 
 	CHECK(file && fwrite("existing", 1, 8, file) == 8 && !fclose(file), "fixture");
+}
+
+static void uninstall(char const *case_name)
+{
+	struct map_download file;
+	char const *folder = !strcmp(case_name, "remove-loose") ? "" : "Community Maps";
+	char const *name = !strcmp(case_name, "remove-second") ? "Second.map" : "Test Map.map";
+	int found;
+
+	CHECK(!map_download_verify() && !map_download_remove(), "removal without a selection");
+	found = map_download_managed("maps/", folder, name, sizeof(content));
+	CASE("remove-refused")
+	{
+		CHECK(!found && !map_download_verify(), "unowned file");
+		return;
+	}
+	CHECK(found && !map_download_remove(), "receipt or early removal");
+	CASE("remove-reselect")
+	{
+		CHECK(!map_download_managed("maps/", "..", "Test Map.map", sizeof(content)) &&
+			!map_download_verify(), "kept previous selection");
+		return;
+	}
+	CHECK(map_download_verify() && !map_download_remove(), "removed during verification");
+	CASE("remove-cancel")
+		map_download_cancel();
+	CASE("remove-tamper")
+	{
+		FILE *changed = fopen(transfer.final, "r+b");
+
+		CHECK(changed && fputc(1, changed) == 1 && !fclose(changed), "replace first byte");
+	}
+	worker(NULL);
+	if (!strcmp(case_name, "remove-tamper") || !strcmp(case_name, "remove-wrong-digest"))
+	{
+		CHECK(map_download_poll(&file) == MAP_DOWNLOAD_MISMATCH, "skipped fresh digest");
+		CHECK(!map_download_remove(), "removed changed data");
+		return;
+	}
+	CASE("remove-cancel")
+	{
+		CHECK(map_download_poll(&file) == MAP_DOWNLOAD_IDLE && !map_download_remove(), "late worker");
+		return;
+	}
+	CHECK(map_download_poll(&file) == MAP_DOWNLOAD_VERIFIED, "file verification");
+	CASE("remove-after")
+	{
+		CHECK(!rename(transfer.final, "old") && !rename("replacement", transfer.final), "swap after hash");
+		CHECK(!map_download_remove(), "removed replacement");
+		return;
+	}
+	CASE("remove-record")
+	{
+		CHECK(!remove(installation.record), "forget receipt");
+		CHECK(!map_download_remove(), "removed without record");
+		return;
+	}
+	CASE("remove-late")
+	{
+		map_download_cancel();
+		CHECK(!map_download_remove(), "ignored cancellation");
+		return;
+	}
+	CHECK(map_download_remove() && !map_download_remove(), "remove once");
 }
 
 int main(int argc, char **argv)
@@ -81,11 +151,17 @@ int main(int argc, char **argv)
 	struct map_listing *map = catalog->maps, copy;
 	struct map_download progress;
 	unsigned char hash[32];
-	char const *folder = "Community";
+	char const *folder = "Community Maps";
 	int state, i;
 
+	if (!strncmp(case_name, "remove-", 7))
+	{
+		free(catalog);
+		uninstall(case_name);
+		return 0;
+	}
 	catalog->authenticated = catalog->count = 1;
-	strcpy(map->filename, "Test Map.map");
+	strcpy(map->filename, !strcmp(case_name, "second") ? "Second.map" : "Test Map.map");
 	map->bytes = sizeof(content);
 	for (i = 0; i < sizeof(content); i++)
 		content[i] = (unsigned char)(i % 251);
@@ -106,11 +182,11 @@ int main(int argc, char **argv)
 	if (!strcmp(case_name, "occupied") || !strcmp(case_name, "blocked"))
 	{
 		posix_make_directory("maps");
-		posix_make_directory("maps/Community");
+		posix_make_directory("maps/Community Maps");
 		CASE("occupied")
 			existing();
 		else
-			posix_make_directory("maps/Community/downloaded_maps.txt");
+			posix_make_directory("maps/Community Maps/downloaded_maps.txt");
 	}
 	state = map_download_start(catalog, !strcmp(case_name, "foreign") ? &copy : map, "maps/", folder);
 	if (!strcmp(case_name, "unsigned") || !strcmp(case_name, "foreign") ||
@@ -167,7 +243,9 @@ int main(int argc, char **argv)
 		}
 		else if (strcmp(case_name, "late"))
 		{
-			CHECK(map_download_install() && !map_download_install(), "install once");
+			int expected = !strcmp(case_name, "no-record") ? MAP_INSTALLED_WITHOUT_RECORD : MAP_INSTALLED;
+
+			CHECK(map_download_install() == expected && !map_download_install(), "install once");
 			return 0;
 		}
 	}

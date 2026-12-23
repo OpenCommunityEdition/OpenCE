@@ -203,9 +203,10 @@ be up to 128 KiB. A local digest detects incomplete cache files.
 1. In **Filters**, set **Catalogue** to **Online** and choose **OK**.
    Enable `game.custom_edition` if you've turned it off.
 2. Select a map and choose **Download** (A or Enter). Check the version,
-   size and destination. Use Left or Right, or click or tap **Save to**,
-   to choose `custom_maps/Community`, loose files in `custom_maps`, or a
-   folder where OpenCE already found Custom Edition maps. This uses your
+   size and destination. Downloads go into `custom_maps/Community Maps`
+   by default. Use Left or Right, or click or tap **Save to**, to choose
+   loose files in `custom_maps` or a folder where OpenCE already found
+   Custom Edition maps. Existing maps stay where they are. This uses your
    [custom maps folder](../port/linux/README.md#settings), including
    `paths.custom_maps` if you share it with other installs.
 3. Choose **Download** again to start. The progress bar shows how many
@@ -249,6 +250,26 @@ if a refresh fails, rolls back or changes the contents of the same
 revision. Older unsigned caches can still be browsed until the first
 verified refresh. They can't supply map links or block a signed update.
 
+### Removing a map
+
+Select an installed map and open **Manage**. Choose **Remove**, check
+the folder and file name, then choose **Remove** again. Both prompts
+start on the safe choice (**Back**, then **Cancel**). With a controller,
+press Left and A at each prompt. You can cancel while OpenCE checks the
+file. This also works offline.
+
+OpenCE removes only the selected `.map` and its installation record,
+then refreshes the list. It keeps the folder, other maps, previews,
+shared resources and `downloaded_maps.txt`, which protects against
+running scripts from downloads. Other installs that share the folder
+also lose access to the map you remove.
+
+**Remove** requires a matching record in `community-installs` in your
+save folder. OpenCE checks the local file again before removing it.
+Maps in use, manual copies, multiplayer downloads and older browser
+downloads without a record are left alone. If you move or edit a map,
+or OpenCE can't save its record, you can still manage the file yourself.
+
 ### Community Maps Phase 5.x roadmap
 
 | Phase | Scope |
@@ -256,14 +277,7 @@ verified refresh. They can't supply map links or block a signed update.
 | 5.1 | Previews and supplementary information from HaloMaps and HaloNet (HAC2) |
 | 5.2 | Signed catalogue and exact version matching |
 | 5.3 | Confirm, download, cancel, verify and install a Custom Edition map |
-| 5.4 (planned) | Uninstall a browser download from **Manage** |
-
-For 5.4, show the file and folder before asking for confirmation. Warn
-when other installs may share that folder. Require a browser installation
-record and an unchanged file. A matching name, digest or entry in
-`downloaded_maps.txt` alone cannot establish who installed it. Leave
-manual copies, multiplayer downloads, shared resources, other versions
-and unrelated files in place. Refresh the installed list after removal.
+| 5.4 | Remove a verified browser download from **Manage** |
 
 ## The load order
 

@@ -125,6 +125,54 @@ int posix_publish_file(const char *from, const char *to)
 	return MoveFileA(from, to) != 0;
 }
 
+/* A copied or replaced file can have the same path, size and contents.
+Keep its volume and file index as well as both timestamps. */
+static int download_stamp(HANDLE file, char *stamp)
+{
+	BY_HANDLE_FILE_INFORMATION info;
+
+	if (!GetFileInformationByHandle(file, &info) || info.nNumberOfLinks != 1 ||
+		(info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE)))
+		return 0;
+	snprintf(stamp, POSIX_DOWNLOAD_STAMP, "win-%08lx%08lx%08lx-%08lx%08lx-%08lx%08lx-%08lx%08lx",
+		info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow,
+		info.ftCreationTime.dwHighDateTime, info.ftCreationTime.dwLowDateTime,
+		info.ftLastWriteTime.dwHighDateTime, info.ftLastWriteTime.dwLowDateTime,
+		info.nFileSizeHigh, info.nFileSizeLow);
+	return 1;
+}
+
+int posix_download_stamp(const char *path, char *stamp)
+{
+	HANDLE file = CreateFileA(path, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+		FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	int ok;
+
+	if (file == INVALID_HANDLE_VALUE)
+		return 0;
+	ok = download_stamp(file, stamp);
+	CloseHandle(file);
+	return ok;
+}
+
+/* Delete through the same handle we checked, excluding writers and
+renames for the duration of the check. */
+int posix_remove_download(const char *path, const char *expected)
+{
+	char stamp[POSIX_DOWNLOAD_STAMP];
+	FILE_DISPOSITION_INFO disposition = { TRUE };
+	HANDLE file = CreateFileA(path, DELETE | FILE_READ_ATTRIBUTES, 0, NULL, OPEN_EXISTING,
+		FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	int ok;
+
+	if (file == INVALID_HANDLE_VALUE)
+		return 0;
+	ok = download_stamp(file, stamp) && !strcmp(stamp, expected) &&
+		SetFileInformationByHandle(file, FileDispositionInfo, &disposition, sizeof(disposition));
+	CloseHandle(file);
+	return ok;
+}
+
 int posix_plain_entry(const char *path, int directory)
 {
 	DWORD attributes = GetFileAttributesA(path);

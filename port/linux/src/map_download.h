@@ -20,7 +20,8 @@ enum
 	MAP_DOWNLOAD_CONFLICT,
 	MAP_DOWNLOAD_STORAGE,
 	MAP_DOWNLOAD_NETWORK,
-	MAP_DOWNLOAD_MISMATCH
+	MAP_DOWNLOAD_MISMATCH,
+	MAP_DOWNLOAD_VERIFIED
 };
 
 struct map_download
@@ -33,6 +34,14 @@ int map_download_start(struct map_catalog const *catalog, struct map_listing con
 	char const *root, char const *folder);
 int map_download_poll(struct map_download *download);
 void map_download_cancel(void);
+enum { MAP_INSTALLED = 1, MAP_INSTALLED_WITHOUT_RECORD };
 int map_download_install(void);
+
+/* Manage selects a local CE file. Only after explicit confirmation does
+a worker reread it. Removal stays on the menu thread and can be cancelled
+until verification completes. */
+int map_download_managed(char const *root, char const *folder, char const *filename, unsigned long bytes);
+int map_download_verify(void);
+int map_download_remove(void);
 
 #endif
