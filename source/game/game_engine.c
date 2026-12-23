@@ -5241,11 +5241,12 @@ static boolean game_engine_kill_feed_enabled(
 	return config_boolean("display.kill_feed") && network_kill_feed_allowed();
 }
 
-/* port: Halo PC's kill feed, as display.kill_feed says (on by default; the
+/* port: Halo PC's kill feed, as display.kill_feed says (off by default; the
 Xbox game told a death only to the player who died and to their killer): the
 line of a player's death ("Guven was killed by Chester", "Guven was killed by
-a vehicle", "Guven was killed by a guardian": an AI enemy), as they see it
-themselves, in the HUD's messages of every other local player. The killer is left out: their own line says whom they killed.
+a vehicle", "Guven was killed by the guardians": an AI enemy), as they see it
+themselves, in the HUD's messages of every other local player. The killer is
+left out: their own line says whom they killed.
 Every machine has each death's killer (network_distributed_player_killed), so
 the host sends no more than whether it lets them (network_host_policy.c). */
 static void game_engine_kill_feed_show(
@@ -8995,10 +8996,6 @@ static boolean internal_rasterize_score(
 			format = unicode_string_list_get_string(string_list_index, 0x4C);
 		else
 			format = L"";
-		/* port: in English, as one enemy's kill (a map in another language
-		keeps its own) */
-		if (!ustrcmp(format, L"%s was killed by the guardians"))
-			format = L"%s was killed by a guardian";
 		usnprintf(
 			buffer,
 			buffer_size,

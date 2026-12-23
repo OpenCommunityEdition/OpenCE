@@ -311,6 +311,9 @@ SCREENS["video_settings/user_interface"] = {
          "Draw text and titles with high-res fonts; off\ndraws the game's own.", None),
         ("WIDESCREEN LOADING:", "display.widescreen_loading", ON_OFF,
          "Widen the original loading screen, keeping its\nstock sweep and glow trails.", None),
+        # (Halo PC's: game_engine.c's game_engine_kill_feed_show)
+        ("KILL FEED:", "display.kill_feed", ON_OFF,
+         "Show who killed whom in the HUD's messages, as\nHalo PC does. OFF: your own kills and deaths.", None),
     ],
 }
 SCREENS["video_settings/graphics"] = {
@@ -595,17 +598,13 @@ SCREENS["network_setup/discord_account"] = {
 # Network Setup's multiplayer HUD: its rows, moved from Network Setup, and the
 # text chat's (port/linux/game/network_chat.c)
 SCREENS["network_setup/multiplayer_hud"] = {
-    # (eleven rows, the help below the last, as Gamepad Setup's)
-    "screen": "multiplayer_hud_settings_screen", "header": _network["header"], "spacing": 25,
-    "help_top": 358, "help_height": 54,
+    # (27: ten rows, the last clear of the help at 350, as Network Setup's)
+    "screen": "multiplayer_hud_settings_screen", "header": _network["header"], "spacing": 27,
     "rows": _hud_rows + [
         ("TEXT CHAT:", "display.text_chat", [("SHOW", "true"), ("HIDE", "false")],
          "SHOW the text chat, or HIDE it: no lines, and\nits keys and D-pad Up open nothing.", None),
         ("CHAT TEXT:", "display.chat_style", [("COLORS", "colors"), ("WHITE", "white")],
          "The text chat's colors: COLORS, names in their\nteam's color; WHITE, as Custom Edition.", None),
-        # (Halo PC's: game_engine.c's game_engine_kill_feed_show)
-        ("KILL FEED:", "display.kill_feed", ON_OFF,
-         "Show who killed whom in the HUD's messages, as\nHalo PC does. OFF: your own kills and deaths.", None),
         ("MATCH TIMER:", "display.match_timer", ON_OFF,
          "Draw a clock at the bottom right in multiplayer,\ncounting up from the start of the game.", None),
         # (Halo PC's countdown: game_engine.c's
@@ -1164,7 +1163,7 @@ OPENCE_ITEM = f"{PLAYLIST_EDIT}/playlist_edit_opence_item"
 # copy only, as AIM ASSIST's
 KILL_FEED_ROWS = [
     ("kill_feed", "KILL FEED:", ["PLAYER'S CHOICE", "FORCED OFF"], [
-        "Players choose whether to see who killed whom,\\nunder Network Setup > Multiplayer HUD.",
+        "Players choose whether to see who killed whom,\\nunder Video Setup > User Interface.",
         "No kill feed for anyone. Players see only their\\nown kills and deaths."]),
 ]
 

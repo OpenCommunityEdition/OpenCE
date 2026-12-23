@@ -1,4 +1,4 @@
-"""Halo PC's kill feed (display.kill_feed, on by default; the Xbox game told a death only to the player who died and to
+"""Halo PC's kill feed (display.kill_feed, off by default; the Xbox game told a death only to the player who died and to
 their killer): every other local player gets the line of a death too ("Guven was killed by Chester", "Guven was killed
 by a vehicle"), once each, and a killer's multi-kill or killing spree line follows "You killed Chester" instead of
 replacing it. Off, by the player's setting or by the host's for everyone (network.kill_feed), the lines are the
@@ -147,11 +147,13 @@ def test_deaths_negative_control(case, fault):
 
 
 def test_setting_and_menu():
-    assert re.search(r'"display\.kill_feed", _config_boolean, "true", "HALO_KILL_FEED"',
+    assert re.search(r'"display\.kill_feed", _config_boolean, "false", "HALO_KILL_FEED"',
                      read('port/linux/src/port_config.c'))
-    menu = read('port/assets/menus/ce/main_menu.settings_select.player_setup.player_profile_edit.network_setup.'
-                'multiplayer_hud.xml')
+    menu = read('port/assets/menus/ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.'
+                'user_interface.xml')
     assert 'setting="display.kill_feed" values="true|false"' in menu
+    # (an AI enemy's kill is told in the map's own words)
+    assert 'killed by a guardian' not in read('source/game/game_engine.c')
 
 
 def test_host_setting_and_menu():

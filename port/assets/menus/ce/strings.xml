@@ -446,7 +446,7 @@
 		<string text="Other players in the game will never show up on your\nMotion Tracker." map="5"/>
 		<string text="Green triangles will appear over the heads of your\nteammates as a reminder that you should not shoot\nthem." map="6"/>
 		<string text="Your teammates will only be denoted by the color of\ntheir armor." map="7"/>
-		<string text="Players choose whether to see who killed whom,\nunder Network Setup &gt; Multiplayer HUD."/>
+		<string text="Players choose whether to see who killed whom,\nunder Video Setup &gt; User Interface."/>
 		<string text="No kill feed for anyone. Players see only their\nown kills and deaths."/>
 	</strings>
 	<strings name="main_menu/settings_select/multiplayer_setup/indicator_options_edit/indicator_options_labels" map="ui\shell\main_menu\settings_select\multiplayer_setup\indicator_options_edit\indicator_options_labels">

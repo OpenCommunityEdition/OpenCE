@@ -115,7 +115,7 @@ static boolean multiplayer_message_internal(long player_index, long message, lon
 	switch (message)
 	{
 	case _game_engine_message_killed_by_unknown: snprintf(text, 64, "%s died", subject); break;
-	case _game_engine_message_killed_by_biped: snprintf(text, 64, "%s was killed by a guardian", subject); break;
+	case _game_engine_message_killed_by_biped: snprintf(text, 64, "%s was killed by the guardians", subject); break;
 	case _game_engine_message_killed_by_vehicle: snprintf(text, 64, "%s was killed by a vehicle", subject); break;
 	case _game_engine_message_killed_by_player:
 		snprintf(text, 64, "%s was killed by %s", subject, player_get(message_data)->name); break;
@@ -230,8 +230,8 @@ int main(int argc, char **argv)
 		people[2].local_player_index = 1;
 		killing_object.object.type = _object_type_biped;
 		announce(NONE, 50, 0, FALSE);
-		expect(0, 0, "Guven was killed by a guardian");
-		expect(1, 1, "Guven was killed by a guardian");
+		expect(0, 0, "Guven was killed by the guardians");
+		expect(1, 1, "Guven was killed by the guardians");
 		expect_count(2);
 	}
 	CASE("guardian-client")
@@ -240,7 +240,7 @@ int main(int argc, char **argv)
 		people[2].local_player_index = 0;
 		told_by_host = TRUE;
 		announce(NONE, NONE, 0, FALSE);
-		expect(0, 0, "Guven was killed by a guardian");
+		expect(0, 0, "Guven was killed by the guardians");
 		expect_count(1);
 	}
 	CASE("killer-gone")
