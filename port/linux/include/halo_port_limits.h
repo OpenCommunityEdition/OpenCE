@@ -66,7 +66,9 @@ hosts built before there was a version send as zeros: version 0. A client
 joins a host of a version this build plays with
 (HALO_PORT_NETWORK_VERSION_PLAYS), and otherwise tells the player which is
 newer (network_client_manager.c); a host takes a client of one.
-Raise it with any change to what the machines send each other. */
+Raise it when peers can no longer read each other's messages or must
+agree on a new rule to play correctly. Compatible optional additions
+can keep the version (port/linux/NETCODE.md, Versions). */
 /* Version 42 integrates MCC admission/sharing and shared checkpoint, boat,
 clock and scripted-pose agreement. Every map family uses the same version.
 Version 43: an MCC map's damage impulses follow the damage's direction, a
