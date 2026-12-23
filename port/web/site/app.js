@@ -356,7 +356,9 @@ async function refreshCustomMaps() {
             (await window.HaloMapStorage.dispatch('visible', { folder: name })).visible) counts.mcc++;
       }
     }
-    $('custom-maps-list').textContent = `${counts.ce} CE maps and ${counts.mcc} MCC packages in this browser.`;
+    const ce = counts.ce === 1 ? '1 CE map' : `${counts.ce} CE maps`;
+    const mcc = counts.mcc === 1 ? '1 MCC package' : `${counts.mcc} MCC packages`;
+    $('custom-maps-list').textContent = `${ce} and ${mcc} in this browser.`;
   } catch (error) { $('custom-maps-list').textContent = 'Could not list custom maps: ' + error.message; }
 }
 
