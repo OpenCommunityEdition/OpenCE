@@ -345,11 +345,14 @@ async function refreshCustomMaps() {
       let dir;
       try { dir = await root.getDirectoryHandle(folder); }
       catch (error) { if (error.name === 'NotFoundError') continue; throw error; }
+      if (kind === 'ce') {
+        counts.ce = await window.HaloMapStorage.countCustomMaps(dir);
+        continue;
+      }
       let scanned = 0;
       for await (const [name, handle] of dir.entries()) {
         if (++scanned > 4096) throw new Error('Too many stored map entries to list.');
-        if (kind === 'ce' && handle.kind === 'file' && /\.map$/i.test(name) && !/^(bitmaps|sounds|loc)\.map$/i.test(name)) counts.ce++;
-        if (kind === 'mcc' && handle.kind === 'directory' && name !== '_shared' &&
+        if (handle.kind === 'directory' && name !== '_shared' &&
             (await window.HaloMapStorage.dispatch('visible', { folder: name })).visible) counts.mcc++;
       }
     }

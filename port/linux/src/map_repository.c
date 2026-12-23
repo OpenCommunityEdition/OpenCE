@@ -52,6 +52,18 @@ struct map_provider const map_metadata_sources[2] =
 	{ "halonet", L"HaloNet (HAC2)", "https://maps.halonet.net/index.php?fulllist=y", "community-halonet-v1.cache" }
 };
 
+int map_repository_has_source(struct map_listing const *listing)
+{
+	if (!listing->shared_name)
+		return 1;
+#ifdef HALO_WEB
+	return 0;
+#else
+	/* Only an explicit ZIP can resolve an ambiguous direct link. */
+	return *listing->halonet && *listing->halonet != '.';
+#endif
+}
+
 /* Use only fixed HTTPS origins. Archive names are single components,
 never URLs, and no page authorises a transfer. The web build can read
 the direct host cross-origin. HaloNet does not allow browser requests. */
@@ -76,7 +88,7 @@ int map_repository_urls(struct map_catalog const *catalog, struct map_listing co
 	for (i = 0; i < catalog->count; i++)
 		if (listing == &catalog->maps[i])
 			break;
-	if (i == catalog->count)
+	if (i == catalog->count || !map_repository_has_source(listing))
 		return 0;
 	zip = *listing->halonet ? listing->halonet : listing->shared_name ? "" : listing->zip_hint;
 	for (i = 0; i < (int)(sizeof(bases) / sizeof(bases[0])); i++)
@@ -438,6 +450,24 @@ static char *fetch_index(unsigned long generation, unsigned char const *signatur
 	return record;
 }
 
+/* The single refresh worker remembers the highest signed revision across
+menu visits. Keep the signed bytes only while a cache write needs retrying. */
+static struct
+{
+	unsigned long serial, size;
+	unsigned char digest[32];
+	char *unsaved;
+} revision;
+
+static int accept_revision(unsigned long serial, unsigned char const *digest)
+{
+	if (serial < revision.serial || (serial == revision.serial && memcmp(digest, revision.digest, 32)))
+		return 0;
+	revision.serial = serial;
+	memcpy(revision.digest, digest, 32);
+	return 1;
+}
+
 static void refresh(unsigned long generation, int online)
 {
 	char path[1080], legacy[1080];
@@ -453,9 +483,31 @@ static void refresh(unsigned long generation, int online)
 	if (saved)
 	{
 		catalog = signed_catalog(saved, saved_size);
-		authenticated = catalog != NULL;
+		if (catalog && !accept_revision(catalog->serial, digest))
+		{
+			free(catalog);
+			catalog = NULL;
+		}
+		if (catalog)
+		{
+			free(revision.unsaved);
+			revision.unsaved = NULL;
+			authenticated = 1;
+		}
 	}
-	else if (snprintf(legacy, sizeof(legacy), "%s/community-fractumseraph-v1.cache", platform_save_root()) < (int)sizeof(legacy))
+	if (revision.unsaved)
+	{
+		free(saved);
+		saved = revision.unsaved;
+		saved_size = revision.size;
+		catalog = signed_catalog(saved, saved_size);
+		if (!catalog)
+			return;
+		authenticated = 1;
+		if (cache_write(path, revision.digest, saved, saved_size))
+			revision.unsaved = NULL;
+	}
+	else if (!saved && !revision.serial && snprintf(legacy, sizeof(legacy), "%s/community-fractumseraph-v1.cache", platform_save_root()) < (int)sizeof(legacy))
 	{
 		/* Existing installations can still browse their last offline
 		list. Its serial must never overrule a signed revision. */
@@ -467,11 +519,13 @@ static void refresh(unsigned long generation, int online)
 	{
 		serial = catalog->serial;
 		supplements(catalog, generation, 0);
-		publish(generation, catalog, online ? REPOSITORY_REFRESHING : REPOSITORY_CACHED);
+		publish(generation, catalog, revision.unsaved ? REPOSITORY_UNSAVED :
+			online ? REPOSITORY_REFRESHING : REPOSITORY_CACHED);
 	}
 	if (!online || !current(generation))
 	{
-		free(saved);
+		if (saved != revision.unsaved)
+			free(saved);
 		return;
 	}
 
@@ -488,13 +542,20 @@ static void refresh(unsigned long generation, int online)
 	if (record)
 	{
 		catalog = signed_catalog(record, size);
-		if (catalog && (!authenticated || catalog->serial > serial) && current(generation))
+		p2p_blake2b_256(record, size, digest);
+		if (catalog && (!authenticated || catalog->serial > serial) && current(generation) &&
+			accept_revision(catalog->serial, digest))
 		{
 			status = REPOSITORY_LIVE;
 			replaced = 1;
-			p2p_blake2b_256(record, size, digest);
+			revision.unsaved = NULL;
 			if (!cache_write(path, digest, record, size))
+			{
 				platform_log("community maps: cannot save the signed catalogue");
+				revision.unsaved = record;
+				revision.size = size;
+				record = NULL;
+			}
 		}
 		else
 		{
@@ -514,7 +575,10 @@ static void refresh(unsigned long generation, int online)
 		if (catalog)
 			catalog->authenticated = authenticated;
 	}
-	free(saved);
+	if (saved != revision.unsaved)
+		free(saved);
+	if (revision.unsaved)
+		status = REPOSITORY_UNSAVED;
 	if (catalog && !supplements(catalog, generation, 1) && !replaced)
 	{
 		free(catalog);
@@ -624,13 +688,12 @@ int map_repository_request(struct map_listing const *listing, int details)
 				snprintf(request->url, sizeof(request->url), "https://halomaps.fractumseraph.net/img/lg/%s", listing->image);
 			if (pthread_create(&thread, NULL, preview_thread, request) == 0)
 			{
-				repository.requesting = 1;
+				accepted = repository.requesting = 1;
 				pthread_detach(thread);
 			}
 			else
 				free(request);
 		}
-		accepted = 1;
 	}
 	pthread_mutex_unlock(&repository.lock);
 	return accepted;

@@ -107,6 +107,27 @@ addToLibrary({
     entry.socket.close();
   },
 
+  web_js_download_lock__proxy: 'async',
+  web_js_download_lock: (slot, id) => {
+    if (!slot) {
+      if (Module.communityWriter?.id === id) Module.communityWriter.release();
+      return;
+    }
+    const reply = value => {
+      const accepted = Atomics.compareExchange(HEAP32, slot >> 2, id, value) === id;
+      if (accepted) Atomics.notify(HEAP32, slot >> 2);
+      return accepted;
+    };
+    navigator.locks.request('opence-community-transfer', {ifAvailable: true}, async lock => {
+      if (!lock) { reply(0); return; }
+      let release;
+      const done = new Promise(resolve => { release = resolve; });
+      Module.communityWriter = {id, release};
+      if (reply(-id)) await done;
+      delete Module.communityWriter;
+    }).catch(() => reply(0));
+  },
+
   // WasmFS assigns new inodes on reload. Only OPFS can give the browser
   // a persistent write time for this map.
   web_js_download_stamp__proxy: 'async',

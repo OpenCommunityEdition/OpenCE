@@ -35,6 +35,7 @@ struct map_download
 	unsigned long received;
 };
 
+void map_download_recover(char const *root);
 int map_download_start(struct map_catalog const *catalog, struct map_listing const *listing,
 	char const *root, char const *folder);
 int map_download_poll(struct map_download *download);

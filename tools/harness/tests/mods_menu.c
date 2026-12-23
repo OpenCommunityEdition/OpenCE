@@ -17,7 +17,7 @@ typedef struct { short x0, y0, x1, y1; } rectangle2d;
 struct widget_instance { char const *name; struct widget_instance *parent; long definition_tag_index; struct widget_instance *focused_child; };
 static struct widget_instance list = { "mods_list", NULL, 0, NULL };
 static struct widget_instance *active;
-static struct { boolean initialized, initialization_thread; } widget_globals;
+static struct { boolean initialized, initialization_thread; long current_system_milliseconds; } widget_globals;
 struct port_mod { long position, saved_position; int disabled, saved_disabled, refusal; char const *folder; };
 static struct
 {
@@ -31,7 +31,18 @@ static short layout = 10;
 #define pc_menu_tag(tag) ((tag) == 1)
 #define gametype_selection_screen(screen) FALSE
 #define ui_mouse_menu() active
-#define port_mods_status(index, text, size) 0
+static long incompatible = -1;
+#define port_mods_status(index, text, size) ((index) == incompatible ? _port_mod_incompatible : 0)
+struct port_mod_info { long map_count; char const *maps[12]; };
+static int port_mods_info(long mod, struct port_mod_info *info)
+{
+	long i;
+
+	for (i = 0; i < 12; i++)
+		info->maps[i] = i == 11 ? "last" : "other";
+	info->map_count = 12;
+	return 1;
+}
 #define port_mods_revert() (port_mods = stored, reverted++)
 #define port_mods_save() (stored = port_mods, saved++)
 #define mods_apply() (applied++)
@@ -59,12 +70,17 @@ static short draw_text(void) { return 1; }
 #define menu_panel_draw(box) ((void)(box))
 #define menu_panel_join(...) ((void)0)
 #define menu_selection_cards(selected, offset, count, arrows) ((void)(arrows))
-#define mods_label(label, ...) ((void)(label))
+#define mods_label(label, ...) ((label)->mod = 0)
 #define mods_headings(...) ((void)0)
 #define mods_preview(...) ((void)0)
 #define mods_card(...) ((void)0)
 #define mods_row(...) ((void)0)
-struct mod_label { int unused; };
+struct mod_label { long mod; };
+#define mods_lines(...) ((void)0)
+#define menu_button_glyph_keyboard_active(port) TRUE
+#define ustrcat wcscat
+#define menu_panel_width(s, large, scale) ((short)(wcslen(s) * 12))
+#define mods_search_field(list, query, length) (typed ? typed : (query))
 
 static short targets, row_targets;
 static rectangle2d hit_rows[7];
@@ -116,6 +132,7 @@ static unsigned char *png_decode_rgba(unsigned char const *bytes, unsigned long 
 #define csstrcasecmp strcmp
 #define tag_name_strip_path(name) (name)
 #define map_share_name_safe(name) (1)
+#define custom_edition_maps_download_name(name) (strlen(name) <= 51 && strcmp(name, "stock"))
 #define map_share_name_base_length(name) strlen(name)
 #define config_boolean(name) FALSE
 #define config_write_boolean(name, value) 1
@@ -209,11 +226,13 @@ static void mods_search_end(boolean keep);
 #define CUSTOM_EDITION_CACHE_FILE_MAXIMUM_BYTES 0x30000000UL
 #define system_milliseconds() 1000UL
 #define draw_quad(rect, color) ((void)(rect), (void)(color))
-static int transfer, started, installed, recorded, conflict, bad_header, mark_failed;
+static int transfer, started, installed, recorded, conflict, bad_header, full, mark_failed;
 
 #define custom_edition_download_available(name) (!conflict)
-#define custom_edition_download_valid(path, bytes, checksum) (!bad_header && (checksum) == 0x12345678)
+#define custom_edition_maps_room(campaign) (!(campaign))
+#define custom_edition_download_valid(path, bytes, checksum, campaign) (*(campaign) = full, !bad_header && (checksum) == 0x12345678)
 #define downloaded_maps_mark(path) (recorded++, !mark_failed)
+#define map_download_recover(root) ((void)0)
 int map_download_start(struct map_catalog const *catalog, struct map_listing const *listing,
 	char const *root, char const *folder)
 {
@@ -251,7 +270,30 @@ int map_download_remove(void)
 	removed++;
 	return 1;
 }
-#define search_dialog(...) ((void)0)
+#define custom_edition_maps_local_description(frame) L""
+#define widget_instance_get_topmost_parent(widget) active
+#define ui_mouse_label_text_right(label, bounds) NONE
+#define ui_mouse_press(button) menu_mods_button(button)
+#define event_for_this_widget 1
+#define MAXIMUM_NUMBER_OF_LOCAL_PLAYERS 4
+#define DPAD_EVENT_REPEAT_MILLISECONDS 250
+#define _widget_event_dpad_up _gamepad_binary_button_dpad_up
+#define _widget_event_dpad_right _gamepad_binary_button_dpad_right
+enum { _event_type_button, _event_type_left_stick, _ui_mouse_target_button, _ui_mouse_target_deleted };
+static long dpad_event_times[4][4];
+static short ui_mouse_pointer_is_touch, ui_mouse_target_count, ui_mouse_dead_count, ui_mouse_dead_after[1];
+static rectangle2d ui_mouse_dead_bounds[1];
+static struct ui_mouse_target
+{
+	struct widget_instance *widget, *label;
+	rectangle2d icon_bounds, label_bounds, bounds;
+	short kind, button_index;
+} ui_mouse_targets[16];
+struct test_event
+{
+	short type, controller_index;
+	struct { struct { short index, value; } button; point2d stick; } data;
+};
 
 #include "under_test.inc"
 
@@ -273,6 +315,21 @@ static short hit(short x, short y)
 		view.rows[i] = &list;
 	targets = row_targets = 0;
 	menu_mods_draw(&list, offset, 0, &view);
+	ui_mouse_target_count = targets;
+	for (i = 0; i < targets; i++)
+	{
+		ui_mouse_targets[i].icon_bounds = target[i].bounds;
+		ui_mouse_targets[i].kind = _ui_mouse_target_button;
+		ui_mouse_targets[i].button_index = target[i].button;
+		ui_mouse_targets[i].widget = &list;
+	}
+	ui_mouse_fit_button_targets();
+	if (ui_mouse_pointer_is_touch)
+	{
+		struct ui_mouse_target *touched = ui_mouse_target_at(x, y);
+
+		return touched ? touched->button_index : NONE;
+	}
 	for (i = 0; i < targets; i++)
 	{
 		rectangle2d box = target[i].bounds;
@@ -323,6 +380,81 @@ int main(int argc, char **argv)
 		mods_screen_reset();
 		CHECK(mod_at_place(MOD_ROWS) == mod && !port_mods_on(mod), "lost saved changes");
 	}
+	else CASE("dispatch")
+	{
+		struct test_event event = { 0 };
+		boolean deleted = FALSE;
+		short chosen;
+
+		active = &screen;
+		screen.definition_tag_index = 1;
+		widget_globals.initialized = ui_mouse_pointer_is_touch = xbox = TRUE;
+		CHECK(hit(120, 466) == NONE && hit(500, 466) == NONE && hit(230, 466) == _gamepad_analog_button_right_trigger,
+			"touch saved or discarded the draft");
+		menu_mods_button(_gamepad_analog_button_black);
+		CHECK(hit(210, 465) == _gamepad_analog_button_right_trigger, "touch went to search");
+		event.data.button.index = _gamepad_binary_button_dpad_down;
+		event.data.button.value = 1;
+		widget_globals.current_system_milliseconds = 500;
+		dispatch(&screen, &event, &deleted);
+		chosen = browser.catalogue.chosen;
+		event.data.button.value = 2;
+		widget_globals.current_system_milliseconds += 249;
+		dispatch(&screen, &event, &deleted);
+		CHECK(browser.catalogue.chosen == chosen, "early repeat");
+		widget_globals.current_system_milliseconds++;
+		dispatch(&screen, &event, &deleted);
+		CHECK(browser.catalogue.chosen == chosen + 1, "held direction lost");
+		dialog(DOWNLOAD);
+		CHECK(menu_community_dialog(), "download did not block shortcuts");
+		hit(0, 0);
+		click_miss();
+		CHECK(!started && browser.dialog == DOWNLOAD, "background confirmed");
+		dialog(DOWNLOADING);
+		transfer = MAP_DOWNLOAD_RECEIVING;
+		hit(0, 0);
+		click_miss();
+		CHECK(transfer, "background cancelled");
+		dialog(REMOVE_MAP);
+		browser.removable = browser.option = TRUE;
+		click_miss();
+		CHECK(!removed && browser.dialog == REMOVE_MAP, "background removed");
+		CHECK(menu_community_dialog(), "remove did not block shortcuts");
+		dialog(SEARCH);
+		browser.keyboard = TRUE;
+		CHECK(hit(203, 326) == _gamepad_analog_button_a && hit(309, 326) == _gamepad_analog_button_x &&
+			hit(433, 326) == _gamepad_analog_button_y, "keyboard legend hitboxes");
+	}
+	else CASE("conflict")
+	{
+		incompatible = mod;
+		port_mods_turn(mod, FALSE);
+		CHECK(mods_toggle(&row) && menu_mods_details() && !port_mods_on(mod), "conflict enabled");
+		menu_mods_button(_gamepad_analog_button_b);
+		CHECK(!port_mods_on(mod) && !menu_mods_details(), "conflict back");
+		{
+			struct mods_view view = { 0 };
+			point2d origin = { 0 };
+
+			view.count = 2;
+			view.buttons[0] = view.buttons[1] = &list;
+			row_targets = 0;
+			mods_buttons(&view, origin);
+			CHECK(row_targets == 1 && hit_rows[0].x0 == 125, "disabled Move Up target");
+			view.chosen = 1;
+			row_targets = 0;
+			mods_buttons(&view, origin);
+			CHECK(row_targets == 1 && hit_rows[0].x0 == 0, "disabled Move Down target");
+		}
+		mods_toggle(&row);
+		menu_mods_button(_gamepad_analog_button_x);
+		CHECK(port_mods_on(mod) && !menu_mods_details() && !saved, "explicit enable");
+		CHECK(mods_toggle(&row) && !port_mods_on(mod), "disable conflict");
+		menu_mods_button(hit(320, 431));
+		CHECK(menu_mods_details() && hit(540, 370) == _gamepad_binary_button_dpad_right, "map details");
+		menu_mods_button(_gamepad_binary_button_dpad_right);
+		CHECK(mods_menu.first_map == MOD_MAP_ROWS && hit(540, 370) == NONE, "last page");
+	}
 	else CASE("targets")
 	{
 		CHECK(hit(550, 50) == _gamepad_analog_button_black && hit(305, 50) == _gamepad_analog_button_white, "header");
@@ -369,7 +501,7 @@ int main(int argc, char **argv)
 		screen.definition_tag_index = 1;
 		CHECK(ui_widget_map_selection_active() && !ui_widget_community_maps_active(), "Mods keys");
 		menu_mods_button(_gamepad_analog_button_black);
-		CHECK(ui_widget_community_maps_active(), "browser keys");
+		CHECK(ui_widget_community_maps_active() && !menu_community_dialog(), "browser keys");
 		screen.name = "mp_map_select_screen";
 		CHECK(ui_widget_map_selection_active() && !ui_widget_community_maps_active(), "map selection keys");
 		screen.name = "main_menu";
@@ -551,6 +683,17 @@ int main(int argc, char **argv)
 		previews_clear();
 		hit(0, 0);
 		CHECK(previews == 13 && last_details, "fetched an image despite local art");
+		{
+			struct community_map *map = &catalogue->entries[6];
+			struct browser_preview *preview = preview_for(map);
+
+			CHECK(preview != NULL, "no preview for selected digest");
+			wcscpy(preview->description, L"From the archive");
+			map->installed = TRUE;
+			CHECK(!wcscmp(map_description(map), L"From the archive"), "generic local fallback hid archive");
+			map->description = L"Local description";
+			CHECK(!wcscmp(map_description(map), map->description), "overrode local description");
+		}
 		menu_community_reset();
 	}
 	else CASE("remove")
@@ -612,7 +755,7 @@ int main(int argc, char **argv)
 		CHECK(!menu_mods_community() && !port_mods_on(mod) && !saved && !applied, "lost pending mod changes");
 		menu_community_reset();
 	}
-	else CASE("download")
+	else if (!strcmp(case_name, "download") || !strcmp(case_name, "unlisted"))
 	{
 		struct community_catalogue *catalogue = &browser.catalogue;
 		struct map_listing *listing;
@@ -639,6 +782,10 @@ int main(int argc, char **argv)
 		CHECK(!strcmp(browser.destination, "Community Maps"), "default folder");
 		CHECK(!started && hit(250, 330) == _gamepad_analog_button_a &&
 			hit(390, 330) == _gamepad_analog_button_b, "confirmation targets");
+		active = &screen;
+		screen.definition_tag_index = widget_globals.initialized = TRUE;
+		click_miss();
+		CHECK(browser.dialog == DOWNLOAD && !started, "download on background");
 		CHECK(menu_community_click(355, 260) && !strcmp(browser.destination, "Friday"), "save to");
 		menu_community_button(_gamepad_analog_button_a);
 		CHECK(started == 1 && hit(320, 297) == _gamepad_analog_button_b && hit(250, 330) == NONE, "cancel target");
@@ -648,7 +795,7 @@ int main(int argc, char **argv)
 			hit(320, 317) == _gamepad_analog_button_b && hit(320, 318) == NONE && !installed, "cancel extraction target");
 		menu_community_button(_gamepad_analog_button_b);
 		CHECK(!transfer && !installed && !recorded && browser.dialog == BROWSE, "cancel");
-		for (i = 0; i < 4; i++)
+		for (i = 0; i < 5; i++)
 		{
 			menu_community_button(_gamepad_analog_button_a);
 			menu_community_button(_gamepad_analog_button_a);
@@ -657,15 +804,26 @@ int main(int argc, char **argv)
 			CHECK(browser.dialog == VERIFYING && !installed, "verification");
 			bad_header = i == 0;
 			conflict = i == 1;
-			mark_failed = i == 2;
+			full = i == 2;
+			mark_failed = i == 3;
 			transfer = MAP_DOWNLOAD_READY;
 			hit(0, 0);
 			CHECK(browser.dialog == INSTALLING && !installed, "published before installation");
+			if (i == 4 && !strcmp(case_name, "unlisted"))
+			{
+				enabled = FALSE;
+				strcpy(browser.filter.query, "absent");
+				CHECK(hit(315, 301) == _gamepad_analog_button_b && browser.dialog == SAVED &&
+					installed == 1 && !catalogue->matches, "misreported successful write after rescan");
+				menu_community_button(_gamepad_analog_button_b);
+				menu_community_reset();
+				return 0;
+			}
 			hit(0, 0);
 			conflict = FALSE;
-			if (i < 3)
+			if (i < 4)
 			{
-				CHECK(browser.dialog == FAILED && !installed && recorded == (i == 2), "unsafe publication");
+				CHECK(browser.dialog == FAILED && !installed && recorded == (i == 3), "unsafe publication");
 				menu_community_button(_gamepad_analog_button_b);
 			}
 		}
@@ -704,7 +862,7 @@ int main(int argc, char **argv)
 		state = REPOSITORY_LOADING;
 		hit(0, 0);
 		CHECK(!catalogue->matches && browser.state == REPOSITORY_LOADING, "loading");
-		pending = calloc(1, sizeof(*pending) + 6100 * sizeof(*last));
+		pending = calloc(1, sizeof(*pending) + 6103 * sizeof(*last));
 		pending->serial = 100;
 		pending->count = 6100;
 		for (i = 0; i < pending->count; i++)
@@ -715,8 +873,28 @@ int main(int argc, char **argv)
 			strcpy(last->version, "12345678");
 			last->bytes = i + 3000;
 		}
+		last = &pending->maps[pending->count++];
+		strcpy(last->filename, "stock.map");
+		strcpy(last->version, "12345678");
+		strcpy(last->digest, "excluded");
+		last = &pending->maps[pending->count++];
+		strcpy(last->filename, "large.map");
+		strcpy(last->version, "12345678");
+		strcpy(last->digest, "size");
+		last->bytes = CUSTOM_EDITION_CACHE_FILE_MAXIMUM_BYTES + 1;
+		last = &pending->maps[pending->count++];
+		strcpy(last->filename, "ambiguous.map");
+		strcpy(last->version, "12345678");
+		strcpy(last->digest, "no-link");
+		last->shared_name = 1;
 		state = REPOSITORY_REFRESHING;
 		hit(0, 0);
+		CHECK(browser.index->count == 6103 && catalogue->matches == 6100, "unusable listing offered");
+		browser.filter.source = browser.provider;
+		browser.filter.show = COMMUNITY_AVAILABLE;
+		menu_community_query("stock.map");
+		CHECK(!catalogue->matches, "search exposed an unsupported name");
+		reset_filters();
 		menu_community_button(_gamepad_binary_button_dpad_up);
 		CHECK(catalogue->matches == 6100 && catalogue->chosen == 6099, "wrap to last");
 		menu_community_query("MAP_0035.MAP");
@@ -782,9 +960,10 @@ int main(int argc, char **argv)
 		pending->maps[0].bytes = 100;
 		pending->maps[1] = pending->maps[0];
 		strcpy(pending->maps[1].digest, "second");
+		strcpy(pending->maps[0].filename, "stock.map");
 		busy = 1;
 		hit(0, 0);
-		CHECK(catalogue->matches == 14 && !catalogue->entries[12].installed, "trusted name or size");
+		CHECK(catalogue->matches == 13 && !catalogue->entries[12].installed, "exposed unsupported name or trusted size");
 		busy = 0;
 		hit(0, 0);
 		CHECK(catalogue->matches == 13 && !catalogue->chosen && community_selected(catalogue)->installed,
@@ -794,9 +973,8 @@ int main(int argc, char **argv)
 		installed = community_selected(catalogue);
 		CHECK(catalogue->matches == 2 && installed->installed && !installed->picture &&
 			!catalogue->results[1]->installed && catalogue->results[1]->other_version, "wrong version");
-		strcpy(catalogue->entries[12].filename, "alias.map");
 		browser.filter.source = 0;
-		menu_community_query("alias.map");
+		menu_community_query("stock.map");
 		CHECK(catalogue->matches == 1 && community_selected(catalogue) == installed, "lost published alias");
 		resources = 1UL << _resource_map_sounds;
 		menu_community_button(_gamepad_analog_button_a);

@@ -102,13 +102,16 @@ static int fetch(char const *url, struct fetched *answer, int maximum)
 	CHECK(state == MAP_DOWNLOAD_RECEIVING, "request outside transfer");
 	if (progress.source)
 		return archive_fetch(url, answer, maximum, progress.source);
-	CHECK(!strcmp(url, !strcmp(scenario, "second") ? "https://halomaps.fractumseraph.net/maps/Second.map" :
+	CHECK(!strcmp(url, !strcmp(scenario, "case") ? "https://halomaps.fractumseraph.net/maps/Test%20Map.MAP" :
+			!strcmp(scenario, "second") ? "https://halomaps.fractumseraph.net/maps/Second.map" :
 		"https://halomaps.fractumseraph.net/maps/Test%20Map.map"), "source");
 	CHECK(answer->fixed_origin && maximum > 0 && maximum <= 2097152, "bounds");
 	CHECK(progress.received == offset, "progress");
 	CHECK(answer->range_start == offset + 1 && offset + maximum <= sizeof(content), "offset");
 	snprintf(expected, sizeof(expected), "Range: bytes=%lu-%lu\r\n", offset, offset + maximum - 1);
 	CHECK(!strcmp(answer->headers, expected), "range");
+	if (!strcmp(scenario, "crash") && offset)
+		exit(0);
 	if (!strcmp(scenario, "cancel"))
 		map_download_cancel();
 	if ((!strcmp(scenario, "interrupted") || !strcmp(scenario, "zip-stored")) && offset)
@@ -223,6 +226,31 @@ int main(int argc, char **argv)
 	char const *folder = "Community Maps";
 	int state, i;
 
+	CASE("recover")
+	{
+		map_download_recover("maps/");
+		return 0;
+	}
+	CASE("lock")
+	{
+		FILE *ready;
+
+		CHECK(open_journal(), "could not lock save");
+		ready = fopen("ready", "w");
+		CHECK(ready && !fclose(ready), "ready");
+		getchar();
+		close_journal(1);
+		return 0;
+	}
+	CASE("interrupted-remove")
+	{
+		CHECK(map_download_managed("maps/", folder, "Test Map.map", sizeof(content)), "receipt");
+		strcpy(transfer.listing.digest, installation.digest);
+		transfer.listing.bytes = installation.bytes;
+		CHECK(open_journal() && checkpoint(1, installation.stamp), "removal record");
+		CHECK(!rename(transfer.final, "maps/Community Maps/.Test Map.map.removing"), "interrupted removal");
+		return 0;
+	}
 	if (!strncmp(case_name, "remove-", 7))
 	{
 		free(catalog);
@@ -241,6 +269,11 @@ int main(int argc, char **argv)
 	{
 		strcpy(!strcmp(case_name, "zip-hint") ? map->zip_hint : map->halonet, "Test Map.zip");
 		map->shared_name = !strcmp(case_name, "zip-only");
+	}
+	CASE("case")
+	{
+		strcpy(map->filename, "Test Map.MAP");
+		folder = "community MAPS";
 	}
 	copy = *map;
 	CASE("loose")
@@ -263,6 +296,11 @@ int main(int argc, char **argv)
 			posix_make_directory("maps/Community Maps/downloaded_maps.txt");
 	}
 	state = map_download_start(catalog, !strcmp(case_name, "foreign") ? &copy : map, "maps/", folder);
+	CASE("busy")
+	{
+		CHECK(!worker && state == MAP_DOWNLOAD_STORAGE, "concurrent transfer");
+		return 0;
+	}
 	if (!strcmp(case_name, "unsigned") || !strcmp(case_name, "foreign") ||
 		!strcmp(case_name, "ambiguous") || !strcmp(case_name, "unsafe") ||
 		!strcmp(case_name, "occupied") || !strcmp(case_name, "blocked") || !strcmp(case_name, "escape"))
@@ -331,6 +369,20 @@ int main(int argc, char **argv)
 	{
 		CHECK(state == MAP_DOWNLOAD_READY && progress.received == sizeof(content), "incomplete");
 		CHECK(!posix_plain_entry(transfer.final, 0), "published before approval");
+		CASE("abandoned")
+			return 0;
+		if (!strcmp(case_name, "swap") || !strcmp(case_name, "swap-cancel"))
+		{
+			FILE *file;
+			CHECK(!rename(transfer.part, "saved"), "move staged map");
+			file = fopen(transfer.part, "wbx");
+			CHECK(file && fwrite(content, 1, sizeof(content), file) == sizeof(content) && !fclose(file), "replace stage");
+			CASE("swap")
+				CHECK(!map_download_install(), "published another process's copy");
+			map_download_cancel();
+			CHECK(posix_plain_entry(transfer.part, 0), "cancel deleted replacement");
+			return 0;
+		}
 		CASE("race")
 		{
 			existing();

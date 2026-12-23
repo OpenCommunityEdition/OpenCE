@@ -88,6 +88,8 @@ int main(int argc, char **argv)
 		CHECK(!community_selected(&catalogue) && !catalogue.entries, "released");
 		CHECK(!community_catalogue_create(&catalogue, -1) &&
 			!community_catalogue_create(&catalogue, COMMUNITY_MAP_LIMIT + 1), "limit");
+		CHECK(community_catalogue_create(&catalogue, 16384 + 8192 + 1024) &&
+			catalogue.capacity == 25600, "full index alongside both local lists");
 		CHECK(community_catalogue_create(&catalogue, 0), "empty");
 		community_filter_apply(&catalogue, &filter);
 		CHECK(!community_selected(&catalogue), "absent");

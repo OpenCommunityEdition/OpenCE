@@ -17,7 +17,8 @@ enum
 	REPOSITORY_REFRESHING,
 	REPOSITORY_LIVE,
 	REPOSITORY_CACHED,
-	REPOSITORY_UNAVAILABLE
+	REPOSITORY_UNAVAILABLE,
+	REPOSITORY_UNSAVED
 };
 
 struct map_provider
@@ -43,6 +44,9 @@ struct map_urls
 	char url[MAP_DOWNLOAD_SOURCES][MAP_REPOSITORY_URL_SIZE];
 };
 
+/* Whether this version has a distinct source on this platform. A
+download still requires a signed listing in the current catalogue. */
+int map_repository_has_source(struct map_listing const *listing);
 int map_repository_urls(struct map_catalog const *catalog, struct map_listing const *listing, struct map_urls *urls);
 
 /* Workers read the entire file, stopping early when their owner closes. */

@@ -18,6 +18,9 @@ def mods_menu(fault=None):
     browser = read("port/linux/game/menu_community_maps.c")
     drawing = read("port/linux/game/menu_map_selection.c")
     end = menu.index("} mods_screen;") + len("} mods_screen;")
+    ui = read("source/interface/ui_widget.c")
+    repeat = ui.index("if (event->type == _event_type_button &&\n\t\tevent->data.button.value > 1", ui.index("/* port: the labels and button glyphs change"))
+    miss = ui.index("/* a screen with nothing to pick")
     code = "\n".join([
         enum_with(read("source/input/input.h"), "_gamepad_analog_button_white"),
         enum_with(menu, "NUMBER_OF_MOD_TEXT_BOXES"),
@@ -25,6 +28,7 @@ def mods_menu(fault=None):
         f"#define MOD_ROWS {constant(header, 'MOD_ROWS')}",
         structure(header, "mods_view"), structure(header, "mod_picture"),
         function(read("port/linux/src/map_catalog.c"), "map_listing_matches"),
+        function(read("port/linux/src/map_repository.c"), "map_repository_has_source"),
         function(read("port/linux/src/map_repository.c"), "map_repository_urls"),
         menu[menu.rindex("static struct\n{", 0, end):end],
         *(function(math, f) for f in ("set_rectangle2d", "offset_rectangle2d", "inset_rectangle2d")),
@@ -39,19 +43,25 @@ def mods_menu(fault=None):
         function(tabs, "mods_box"), function(tabs, "mods_panel_button"),
         browser[browser.index("enum { BROWSE"):browser.index("/* ---------- list")],
         *(function(browser, f) for f in ("find_preview", "preview_for", "has_local_picture", "request_preview", "visible_previews",
-                                         "row_bounds", "map_list", "action_button", "repository_status", "footer", "no_maps",
-                                         "option_row", "filters_dialog", "map_status", "size_text", "remove_buttons", "removal_name",
+                                         "map_description", "row_bounds", "map_list", "action_button", "repository_status", "footer", "no_maps",
+                                         "option_row", "filters_dialog", "search_dialog", "map_status", "size_text", "remove_buttons", "map_file_name",
                                          "removal_dialog", "map_dialog", "progress_bar",
-                                         "transfer_dialog", "installed_notice", "menu_community_draw")),
+                                         "transfer_dialog", "menu_community_draw")),
         *(function(tabs, f) for f in ("menu_mods_reset", "menu_mods_community", "menu_mods_details",
-                                      "menu_mods_rows", "menu_mods_button", "menu_mods_stick", "mods_tabs", "mods_back",
+                                      "menu_mods_rows", "menu_mods_conflict", "menu_mods_button", "menu_mods_stick", "mods_tabs", "mods_back",
                                       "mods_row_bounds", "mods_arrow", "menu_mods_page", "mods_list", "mods_buttons",
-                                      "mods_xbox_buttons", "mods_footer", "menu_mods_draw")),
+                                      "mods_xbox_buttons", "mods_footer", "mods_details_draw", "menu_mods_draw")),
         *(function(menu, f) for f in ("pc_menu_mods_active", "pc_menu_map_selection_active", "mod_row",
                                      "mod_row_place", "mod_at_place", "mods_screen_reset", "mods_toggle",
                                      "mods_move", "mods_save", "mods_scroll", "mods_direction")),
         function(read("source/interface/ui_widget.c"), "ui_widget_map_selection_active"),
-        function(read("source/interface/ui_widget.c"), "ui_widget_community_maps_active"),
+        function(ui, "ui_widget_community_maps_active"),
+        function(ui, "ui_mouse_fit_button_targets"), function(ui, "ui_mouse_target_at"),
+        "static void click_miss(void) { long index;",
+        ui[miss:ui.index("ui_mouse_press(_gamepad_analog_button_a);", miss) + len("ui_mouse_press(_gamepad_analog_button_a);")],
+        "}",
+        "static void dispatch(struct widget_instance *widget, struct test_event *event, boolean *return_widget_deleted) {",
+        ui[repeat:ui.index("/* port: a controller shortcut", repeat)], "}",
     ])
     if fault:
         code = mutated(code, *fault)
@@ -63,9 +73,9 @@ def mods_menu(fault=None):
                                ("community_maps.c", read("port/linux/game/community_maps.c"))), ("community_maps.c",))
 
 
-@pytest.mark.parametrize("case", ["switch", "targets", "back", "empty", "keyboard", "layouts", "cards", "pending", "art",
+@pytest.mark.parametrize("case", ["switch", "dispatch", "conflict", "targets", "back", "empty", "keyboard", "layouts", "cards", "pending", "art",
                                   "browser", "dialogs", "search", "navigation", "offline", "refresh", "versions", "controller",
-                                  "previews", "download", "remove"])
+                                  "previews", "download", "unlisted", "remove"])
 def test_mods_menu(case):
     status, output = run(mods_menu(), case)
     assert status == 0, output

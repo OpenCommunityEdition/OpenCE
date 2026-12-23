@@ -96,7 +96,8 @@ boolean custom_edition_download_available(
 boolean custom_edition_download_valid(
 	char const *path,
 	unsigned long bytes,
-	unsigned long checksum);
+	unsigned long checksum,
+	boolean *campaign);
 /* The file of the map `map_name` (a level name or a file name) in the
 Custom Edition maps folders, into `path` (256 characters): in a network game
 on that level, the file of the game's version

@@ -74,7 +74,7 @@ int port_mods_on(long index);
 struct port_mod_info
 {
 	const char *name, *authors, *version, *description, *folder;
-	const char *first_map;
+	const char *const *maps;
 	long map_count;
 };
 

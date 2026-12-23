@@ -7053,6 +7053,9 @@ static void ui_mouse_fit_button_targets(
 
 		if (target->kind != _ui_mouse_target_button || !ui_mouse_pointer_is_touch)
 			continue;
+		/* port: Mods supplies complete touch rectangles for two stacked rows */
+		if (target->widget && pc_menu_mods_active(widget_instance_get_topmost_parent(target->widget)))
+			continue;
 		if (target->bounds.y1 >= 400)
 		{
 			short bottom = 480;
@@ -7839,7 +7842,9 @@ static void ui_widgets_process_mouse(
 					if (ui_mouse_targets[index].kind != _ui_mouse_target_button)
 						break;
 				}
-				if (index == ui_mouse_target_count)
+				/* port: Mods handles its own rows and dialog choices. A miss
+				must not activate the current download or removal choice. */
+				if (index == ui_mouse_target_count && !pc_menu_mods_active(ui_mouse_menu()))
 					ui_mouse_press(_gamepad_analog_button_a);
 			}
 		}
@@ -8682,6 +8687,20 @@ static void widget_instance_process_one_event_recursive(
 	boolean event_for_this_widget = widget_takes_events_of_controller(widget, event->controller_index);
 	long audio_feedback = _ui_audio_feedback_none;
 
+	/* port: apply the original repeat interval before the Mods tab consumes the direction */
+	if (event->type == _event_type_button &&
+		event->data.button.value > 1 &&
+		event->controller_index >= 0 &&
+		event->controller_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS &&
+		event->data.button.index >= _widget_event_dpad_up &&
+		event->data.button.index <= _widget_event_dpad_right &&
+		widget_globals.current_system_milliseconds -
+			dpad_event_times[event->controller_index]
+				[event->data.button.index - _widget_event_dpad_up] >=
+			DPAD_EVENT_REPEAT_MILLISECONDS)
+	{
+		event->data.button.value = 1;
+	}
 	/* port: the Mods list retains focus while Community Maps owns the input */
 	if (event_for_this_widget && !widget->parent &&
 		(event->type == _event_type_button || event->type == _event_type_left_stick) && pc_menu_mods_active(widget))
@@ -8694,6 +8713,11 @@ static void widget_instance_process_one_event_recursive(
 			menu_mods_stick(event->data.stick.x, event->data.stick.y);
 		if (handled)
 		{
+			if (event->type == _event_type_button && event->data.button.value == 1 &&
+				event->controller_index >= 0 && event->controller_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS &&
+				event->data.button.index >= _widget_event_dpad_up && event->data.button.index <= _widget_event_dpad_right)
+				dpad_event_times[event->controller_index][event->data.button.index - _widget_event_dpad_up] =
+					widget_globals.current_system_milliseconds;
 			*return_widget_deleted = FALSE;
 			return;
 		}
@@ -8718,19 +8742,6 @@ static void widget_instance_process_one_event_recursive(
 		/* port: (ui_mouse_hovered_last) */
 		ui_mouse_hovered_last = FALSE;
 		ui_mouse_hover_row = NULL;
-	}
-	if (event->type == _event_type_button &&
-		event->data.button.value > 1 &&
-		event->controller_index >= 0 &&
-		event->controller_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS &&
-		event->data.button.index >= _widget_event_dpad_up &&
-		event->data.button.index <= _widget_event_dpad_right &&
-		widget_globals.current_system_milliseconds -
-			dpad_event_times[event->controller_index]
-				[event->data.button.index - _widget_event_dpad_up] >=
-			DPAD_EVENT_REPEAT_MILLISECONDS)
-	{
-		event->data.button.value = 1;
 	}
 	if (widget->close_if_local_player_controller_present == TRUE)
 	{

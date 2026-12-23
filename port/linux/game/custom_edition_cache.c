@@ -31,6 +31,7 @@ where its offset falls in their combined offset space.
 #include "game/game.h"
 #include "cache_file_formats.h"
 #include "custom_edition_cache.h"
+#include "custom_edition_maps.h"
 #include "map_loading.h"
 #include "custom_edition_errors.h"
 #include "modern_shadows.h"
@@ -1011,8 +1012,7 @@ boolean custom_edition_download_available(
 		return FALSE;
 	strcpy(name, filename);
 	name[length - 4] = 0;
-	if (!map_share_name_safe(name) || length - 4 + sizeof(CUSTOM_EDITION_LEVEL_NAME_PREFIX) - 1 >
-		CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH)
+	if (!map_share_name_safe(name) || !custom_edition_maps_download_name(name))
 		return FALSE;
 	custom_edition_map_paths_forget();
 	return !custom_edition_map_file_named(name, path) && !maps_folder_has(maps_folder(0), name, ".txt", path);
@@ -1021,7 +1021,8 @@ boolean custom_edition_download_available(
 boolean custom_edition_download_valid(
 	char const *path,
 	unsigned long bytes,
-	unsigned long checksum)
+	unsigned long checksum,
+	boolean *campaign)
 {
 	struct custom_edition_file file;
 	struct cache_file_identity identity;
@@ -1033,6 +1034,8 @@ boolean custom_edition_download_valid(
 		identity.format == _cache_file_format_custom_edition_cache &&
 		(identity.scenario_type == _scenario_type_solo || identity.scenario_type == _scenario_type_multiplayer) &&
 		identity.file_size == bytes && bytes <= COMBINED_DECODED_OFFSET && identity.checksum == checksum;
+	if (valid)
+		*campaign = identity.scenario_type == _scenario_type_solo;
 	custom_edition_file_close(&file);
 	return valid;
 }

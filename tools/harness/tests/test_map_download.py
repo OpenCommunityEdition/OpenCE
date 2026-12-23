@@ -3,6 +3,7 @@
 import struct
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -18,6 +19,7 @@ def downloader(fault=None):
     worker = read("port/linux/src/map_download.c")
     code = "\n".join([
         function(master, "platform_https_range"),
+        function(repository, "map_repository_has_source"),
         function(repository, "map_repository_urls"),
         function(repository, "map_repository_file_digest"),
         function(read("port/linux/src/map_catalog.c"), "map_listing_matches"),
@@ -109,6 +111,72 @@ def test_uninstall(case, tmp_path):
             assert path.read_bytes() == original
     assert all((folder / f).read_bytes() == b"Test Map.map\r\n" for f in protected)
     assert not list(folder.glob("*.removing"))
+
+
+@pytest.mark.parametrize("case", ["swap", "swap-cancel"])
+def test_replaced_partial_survives(tmp_path, case):
+    status, output = run(downloader(), case, cwd=tmp_path)
+    assert status == 0, output
+    part, = tmp_path.rglob("*.part")
+    assert part.read_bytes() == (tmp_path / "saved").read_bytes()
+
+
+@pytest.mark.parametrize("interruption", ["abandoned", "crash"])
+def test_recover_after_worker_exit(tmp_path, interruption):
+    tool = downloader()
+    for case in (interruption, "sorted"):
+        status, output = run(tool, case, cwd=tmp_path)
+        assert status == 0, output
+    assert not list(tmp_path.rglob("*.part"))
+    assert (tmp_path / "maps/Community Maps/Test Map.map").is_file()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows path spelling")
+def test_manage_case_variations(tmp_path):
+    (tmp_path / "maps/Community Maps").mkdir(parents=True)
+    tool = downloader()
+    for case in ("case", "remove-sorted"):
+        status, output = run(tool, case, cwd=tmp_path)
+        assert status == 0, output
+    assert not list(tmp_path.rglob("*.map"))
+
+
+def test_recovery_leaves_replaced_partial(tmp_path):
+    tool = downloader()
+    assert run(tool, "abandoned", cwd=tmp_path)[0] == 0
+    part, = tmp_path.rglob("*.part")
+    part.rename(tmp_path / "kept")
+    part.write_bytes(b"other installation")
+    assert run(tool, "recover", cwd=tmp_path)[0] == 0
+    assert run(tool, "sorted", cwd=tmp_path)[0] == 0
+    assert part.read_bytes() == b"other installation"
+    assert (part.parent / "Test Map.map").is_file()
+
+
+def test_recovery_respects_another_process(tmp_path):
+    tool = downloader()
+    with subprocess.Popen([str(tool), "lock"], stdin=subprocess.PIPE, cwd=tmp_path) as owner:
+        try:
+            for _ in range(200):
+                if (tmp_path / "ready").exists():
+                    break
+                time.sleep(0.01)
+            assert (tmp_path / "ready").is_file()
+            assert run(tool, "busy", cwd=tmp_path)[0] == 0
+        finally:
+            owner.communicate(b"x", timeout=5)
+        assert owner.returncode == 0
+    assert run(tool, "sorted", cwd=tmp_path)[0] == 0
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX removal uses a temporary rename")
+def test_recover_removal_then_manage_again(tmp_path):
+    tool = downloader()
+    for case in ("sorted", "interrupted-remove", "recover", "remove-sorted"):
+        status, output = run(tool, case, cwd=tmp_path)
+        assert status == 0, output
+    assert not list(tmp_path.rglob("*.removing"))
+    assert not list(tmp_path.rglob("*.map"))
 
 
 def test_redirected_download_folder(tmp_path):

@@ -59,6 +59,13 @@ int main(int argc, char **argv)
 		CHECK(!map_catalog_supplement(catalog, rows, strlen(rows), MAP_HALONET) &&
 			!*catalog->maps[0].zip_hint && !*catalog->maps[1].zip_hint, "ambiguous hint");
 		free(catalog);
+		catalog = PARSE(START ONE ROW("other.map", "ABCDEF01", "1000000", OTHER));
+		catalog->authenticated = 1;
+		strcpy(catalog->maps[1].halonet, "Ice_Bridge.zip");
+		CHECK(map_catalog_supplement(catalog, rows, strlen(rows), MAP_HALONET) &&
+			catalog->maps[1].in_halonet && catalog->maps[1].category == MAP_MULTIPLAYER &&
+			!*catalog->maps->zip_hint, "hint masked an explicit reference");
+		free(catalog);
 	}
 	else CASE("metadata")
 	{

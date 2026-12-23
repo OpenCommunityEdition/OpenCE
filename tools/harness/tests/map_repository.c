@@ -21,6 +21,7 @@ the player has left the tab and opened it again.
 static void *(*worker)(void *);
 static char const *answer;
 enum { NO_SIGNATURE = 1, WRONG_CONTEXT, UNKNOWN_KEY, RECOVERY_KEY, BAD_HEX, SHORT_SIGNATURE, EXTRA_TEXT };
+static int fail_write, fail_thread;
 static int requests, signatures, reopen, signing;
 static unsigned char catalogue_keys[2][32], signing_keys[3][64];
 static void *job;
@@ -50,9 +51,9 @@ static int posix_stat(char const *path, struct posix_file_information *info)
 #define p2p_blake2b_256(text, size, digest) crypto_blake2b(digest, 32, (unsigned char const *)(text), size)
 #define pthread_mutex_lock(lock) ((void)0)
 #define pthread_mutex_unlock(lock) ((void)0)
-#define pthread_create(t, attr, run, arg) (worker = (run), job = (arg), 0)
+#define pthread_create(t, attr, run, arg) (fail_thread ? 1 : (worker = (run), job = (arg), 0))
 #define pthread_detach(thread) ((void)0)
-#define SDL_RenamePath(from, to) (remove(to), !rename(from, to))
+#define SDL_RenamePath(from, to) (!fail_write && (remove(to), !rename(from, to)))
 
 static char const *sign_index(void)
 {
@@ -217,6 +218,9 @@ int main(int argc, char **argv)
 		maximum_bytes = 128 * 1024;
 		requested_url = "https://halomaps.fractumseraph.net/html/5.html";
 		answer = "<a href=\"../saved/5.html\">page</a><h2>Description</h2><p>Hello</p>";
+		fail_thread = 1;
+		CHECK(!map_repository_request(&listing, 1), "failed worker accepted");
+		fail_thread = 0;
 		CHECK(map_repository_request(&listing, 1) && !map_repository_request(&listing, 1), "unbounded queue");
 		finish();
 		CHECK(map_repository_take_preview(&preview) && !strcmp(preview.description, "Hello"), "description");
@@ -366,6 +370,28 @@ int main(int argc, char **argv)
 		CHECK(list && status == REPOSITORY_CACHED && requests == 2 && signatures == 1 && list->authenticated, "offline requested refresh");
 		free(list);
 	}
+	else CASE("unsaved")
+	{
+		int i;
+
+		fail_write = 1;
+		for (i = 0; i < 3; i++)
+		{
+			answer = i == 0 ? INDEX "1795803152" ROW : i == 1 ? INDEX "1795803151" ROW :
+				INDEX "1795803152" ROW "# alternate\n";
+			map_repository_open(TRUE);
+			finish();
+			list = map_repository_take(&status);
+			CHECK(list && list->serial == 1795803152 && status == REPOSITORY_UNSAVED, "lost unsaved index");
+			free(list);
+		}
+		fail_write = 0;
+		map_repository_open(FALSE);
+		finish();
+		list = map_repository_take(&status);
+		CHECK(list && list->serial == 1795803152 && status == REPOSITORY_CACHED, "cache retry");
+		free(list);
+	}
 	else CASE("refresh")
 	{
 		char const *bad[] = { NULL, INDEX "1795803149" ROW, INDEX "1795803150" ROW "# changed\n",
@@ -399,6 +425,8 @@ int main(int argc, char **argv)
 		p2p_blake2b_256(data, size, digest);
 		CHECK(cache_write(map_repository_provider.cache, digest, data, size), "rewriting local checksum");
 		free(data);
+		/* A restart leaves the signature as the only guard. */
+		memset(&revision, 0, sizeof(revision));
 		map_repository_open(FALSE);
 		finish();
 		CHECK(!map_repository_take(&status), "local digest replaced provider signature");

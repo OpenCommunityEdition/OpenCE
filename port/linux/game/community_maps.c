@@ -147,6 +147,10 @@ static int by_size(void const *left, void const *right)
 
 static int matches(struct community_map const *entry, struct community_filter const *filter)
 {
+	/* Keep unusable listings out of every view. An exact local match
+	can still supply the format and open Manage for that copy. */
+	if (entry->format == COMMUNITY_UNSUPPORTED)
+		return 0;
 	if ((filter->source && entry->source != filter->source &&
 		(filter->source < 1 || filter->source > COMMUNITY_SOURCE_LIMIT || !(entry->sources & (1UL << filter->source)))) ||
 		(filter->format && filter->format != entry->format) ||

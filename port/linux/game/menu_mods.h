@@ -37,6 +37,7 @@ boolean pc_menu_mods_active(struct widget_instance *screen);
 void menu_mods_reset(void);
 boolean menu_mods_community(void);
 boolean menu_mods_details(void);
+void menu_mods_conflict(long mod);
 boolean menu_mods_header(point2d offset);
 short menu_mods_rows(void);
 short menu_mods_page(short x, short y, short count);

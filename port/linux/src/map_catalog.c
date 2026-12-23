@@ -105,7 +105,7 @@ int map_label_valid(char const *text)
 }
 
 /* Ignore unsupported names without losing other maps in the same revision.
-Names which cannot travel through CE's file APIs may still be displayed. */
+A name CE cannot install may still identify a renamed local copy. */
 static int display_name(struct map_listing *map, char const *name)
 {
 	size_t length = strlen(name);

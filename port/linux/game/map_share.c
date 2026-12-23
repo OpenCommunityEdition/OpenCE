@@ -1992,26 +1992,39 @@ static int downloaded_maps_listed(
 	return downloaded_maps_list_contains(CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE, name, NULL);
 }
 
-boolean downloaded_maps_mark(
-	char const *map_path)
+static boolean downloaded_maps_append(
+	char const *list_path,
+	char const *name)
 {
-	char list_path[MAP_SHARE_PATH_SIZE];
-	char const *name = downloaded_maps_file_name(map_path);
 	FILE *stream;
 	boolean written, needs_newline = FALSE;
-	int listed;
+	int listed = downloaded_maps_list_contains(list_path, name, &needs_newline);
 
-	if (GetFileAttributesA(map_path) != (unsigned long)-1 ||
-		!downloaded_maps_list_path(map_path, list_path, sizeof(list_path)))
-		return FALSE;
-	listed = downloaded_maps_list_contains(list_path, name, &needs_newline);
 	if (listed)
 		return listed > 0;
 	stream = fopen(list_path, "ab");
 	if (!stream)
 		return FALSE;
 	written = fprintf(stream, "%s%s\r\n", needs_newline ? "\r\n" : "", name) > 0;
-	return !fclose(stream) && written && downloaded_maps_listed(map_path) > 0;
+	return !fclose(stream) && written && downloaded_maps_list_contains(list_path, name, NULL) > 0;
+}
+
+boolean downloaded_maps_mark(
+	char const *map_path)
+{
+	char list_path[MAP_SHARE_PATH_SIZE];
+	char const *name = downloaded_maps_file_name(map_path);
+	size_t prefix = sizeof(CUSTOM_EDITION_MAP_DIRECTORY) - 1;
+
+	if (GetFileAttributesA(map_path) != (unsigned long)-1 ||
+		!downloaded_maps_list_path(map_path, list_path, sizeof(list_path)))
+		return FALSE;
+	/* (the root list follows the file between folders, even in other
+	forks using this library. Older builds also look beside the map) */
+	if ((size_t)(name - map_path) > prefix && !_strnicmp(map_path, CUSTOM_EDITION_MAP_DIRECTORY, prefix) &&
+		!downloaded_maps_append(CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE, name))
+		return FALSE;
+	return downloaded_maps_append(list_path, name);
 }
 
 /* Record the new name first. A failed move must leave the old name protected. */

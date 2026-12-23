@@ -183,7 +183,7 @@ static int archive_card(struct map_listing **rows, int count, char *line, int ki
 	return 1;
 }
 
-static int halonet_row(struct map_listing **rows, int count, char const *line)
+static int halonet_row(struct map_listing **rows, int count, int references, char const *line)
 {
 	struct map_listing key = { 0 }, *wanted = &key, **found;
 	char const *p = line + strlen("<tr><td><a href=\"/maps/");
@@ -211,7 +211,16 @@ static int halonet_row(struct map_listing **rows, int count, char const *line)
 	type += strlen("</a></td><td>CE</td><td>");
 	kind = !strncmp(type, "Multiplayer</td>", 16) ? MAP_MULTIPLAYER :
 		!strncmp(type, "Campaign</td>", 13) ? MAP_SOLO : MAP_UNKNOWN;
-	found = bsearch(&wanted, rows, count, sizeof(*rows), by_zip);
+	/* A filename guess must never compete with a signed reference. */
+	found = bsearch(&wanted, rows, references, sizeof(*rows), by_zip);
+	if (found)
+		count = references;
+	else
+	{
+		rows += references;
+		count -= references;
+		found = bsearch(&wanted, rows, count, sizeof(*rows), by_zip);
+	}
 	if (!kind || !found || (*found)->in_halonet || (found > rows && !by_zip(found - 1, found)) ||
 		(found + 1 < rows + count && !by_zip(found, found + 1)))
 		return 0;
@@ -256,7 +265,7 @@ static char const *after(char const *text, char const *end, char const *pattern)
 unsigned long map_catalog_supplement(struct map_catalog *catalog, char const *text, unsigned long size, int source)
 {
 	struct map_listing **rows;
-	int i, count = 0, kind = MAP_UNKNOWN, matched = 0;
+	int i, count = 0, references = 0, kind = MAP_UNKNOWN, matched = 0;
 	char line[2048];
 	char const *start = text, *first, *end;
 
@@ -286,10 +295,22 @@ unsigned long map_catalog_supplement(struct map_catalog *catalog, char const *te
 			strcpy(map->zip_hint + length - 4, ".zip");
 			map->hint_matches = 0;
 		}
-		if (source == MAP_ARCHIVE ? map->halomaps != 0 : *zip_name(map) != 0)
+		if (source == MAP_ARCHIVE ? map->halomaps != 0 : *map->halonet != 0)
 			rows[count++] = map;
 	}
 	qsort(rows, count, sizeof(*rows), source == MAP_ARCHIVE ? by_id : by_zip);
+	if (source == MAP_HALONET)
+	{
+		references = count;
+		for (i = 0; i < catalog->count; i++)
+		{
+			struct map_listing *map = &catalog->maps[i];
+
+			if (!*map->halonet && *map->zip_hint)
+				rows[count++] = map;
+		}
+		qsort(rows + references, count - references, sizeof(*rows), by_zip);
+	}
 	while (text < end && count)
 	{
 		char const *next = memchr(text, '\n', end - text);
@@ -307,7 +328,7 @@ unsigned long map_catalog_supplement(struct map_catalog *catalog, char const *te
 					matched += archive_card(rows, count, line, kind);
 			}
 			else if (!strncmp(line, "<tr><td><a href=\"/maps/", strlen("<tr><td><a href=\"/maps/")))
-				matched += halonet_row(rows, count, line);
+				matched += halonet_row(rows, count, references, line);
 		}
 		text = next ? next + 1 : end;
 	}

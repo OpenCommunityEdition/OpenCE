@@ -98,12 +98,19 @@ click or tap it again to toggle it.
   a wide preview and a smaller bordered picture.
 - **Modern** shows five rows with pictures and authors.
 - **Xbox** shows three cards. Use Left and Right to browse and the
-  triggers or Z and C to move a mod left or right. Y (Tab) opens
-  **Details**. B (Esc) returns to the cards.
+  triggers or Z and C to move a mod left or right.
 
 In the two list styles, use Up and Down to browse. Left and Right or
 **Move Up** and **Move Down** change priority. The scroll wheel moves
 through the list or cards, and the page arrows jump between groups.
+
+In any layout, **Details** (Y or Tab) shows which maps a mod applies
+to. Use Left and Right or **Previous** and **Next** to page through long
+lists. B or Esc takes you back.
+
+If a mod conflicts with one that's on, **Conflict** explains why.
+**Back** leaves it off. Choose **Enable Anyway** (X or Delete) to turn
+it on despite the warning. You can always turn a conflicting mod off.
 
 **Unsaved** appears when the order or enabled mods differ from the saved
 list. **OK** or Xbox **Save** (X or Delete) applies changes immediately,
@@ -127,7 +134,11 @@ alone makes no catalogue requests.
 open Community Maps after entering Mods. **Live** means the main index
 is current. If a source is unavailable, the others can still refresh
 against the last usable index. **Cached** means you're browsing a saved
-index. Close and reopen Mods to retry. Searches run on your machine.
+index. **List unsaved** means the latest verified list couldn't be
+written to disk. OpenCE keeps it in memory and retries the save when
+you reopen Mods and return to Community Maps. If you quit before it
+succeeds, only the last list saved to disk survives. Searches run on
+your machine.
 
 **Default** shows ten names and uses your thumbnail style for the
 preview. **Modern** shows five rows with pictures. Use Up and Down to
@@ -145,9 +156,8 @@ through the list or click or tap an arrow to change pages.
 - **Filters** (X, Delete or F) lets you select a source, show installed
   or available maps, and filter by format. **CE detected** means OpenCE
   recognised a local map header. **Unverified** means the catalogue alone
-  can't establish compatibility. **Unsupported** marks a file name that
-  can't be used for sharing. **Available** includes listings for files
-  you haven't installed.
+  can't establish compatibility. OpenCE checks the file before
+  installing it. **Available** shows maps you haven't installed.
 - **Default** keeps local maps first. You can sort by name or put the
   smallest files first. Use Up and Down to choose a row and Left and
   Right to change it. **OK** applies changes. **Cancel** discards them.
@@ -174,10 +184,18 @@ maps you see. It doesn't turn individual repositories on or off.
 - [HaloNet (HAC2)](https://maps.halonet.net/) supplies categories for
   Custom Edition entries linked by the index's ZIP references.
 
+The browser hides downloads that exceed Custom Edition's file size
+limit, use a file name OpenCE can't install or lack a distinct link
+for that version on your platform. If you already have an identical
+copy under a usable name, OpenCE can still recognise it as installed.
+
 One version can appear under several sources. **All sources** shows it
 once. A matching file name alone can't add another source. Listings without
 a reliable category appear only in **All Maps**. Installed maps keep their
 local categories and pictures.
+
+OpenCE uses a local description when the map supplies one. Otherwise
+it can show the matching archive description after installation.
 
 The selected map's picture loads first. Online, the browser requests
 missing pictures for the visible rows or cards and descriptions for the
@@ -202,8 +220,9 @@ be up to 128 KiB. A local digest detects incomplete cache files.
 
 1. In **Filters**, set **Catalogue** to **Online** and choose **OK**.
    Enable `game.custom_edition` if you've turned it off.
-2. Select a map and choose **Download** (A or Enter). Check the version,
-   size and destination. Downloads go into `custom_maps/Community Maps`
+2. Select a map and choose **Download** (A or Enter). Check the file
+   name, version, size and destination. The published file name can
+   differ from the display title. Downloads go into `custom_maps/Community Maps`
    by default. Use Left or Right, or click or tap **Save to**, to choose
    loose files in `custom_maps` or a folder where OpenCE already found
    Custom Edition maps. Existing maps stay where they are. This uses your
@@ -214,7 +233,9 @@ be up to 128 KiB. A local digest detects incomplete cache files.
    ZIP. The prompt names the current source. If OpenCE tries another
    source, progress starts over. **Cancel** (B or Esc) stops the transfer
    and all retries. The current request can finish before OpenCE removes
-   the partial file.
+   the partial file. After an interruption, OpenCE uses a record in
+   your save folder to clean up its own partial download. It leaves
+   files it can't identify alone.
 4. After verification, the browser refreshes and shows where the map was
    installed. The **Available** filter hides it. Use **Manage** to check
    its folder and any missing shared resource. The browser downloads the
@@ -239,8 +260,7 @@ doesn't allow the cross-origin requests the browser needs.
 
 If versions share a file name, OpenCE skips the common direct link.
 Only a ZIP reference in the signed entry can supply that version.
-Without a usable link, the dialog reports **No unique link for this
-version**. For a unique file name without a ZIP reference, OpenCE can
+For a unique file name without a ZIP reference, OpenCE can
 try a single matching name from HaloNet's Custom Edition list. That
 match doesn't change the map's category or which sources list it.
 
@@ -260,8 +280,10 @@ last 128 KiB.
 
 OpenCE checks the verified file's Custom Edition header, scenario type
 and version. Before making it available as a `.map`, OpenCE records its
-name in `downloaded_maps.txt` beside the file. The same script restrictions
-apply as for maps downloaded when joining a game.
+name in `downloaded_maps.txt` in the root of `custom_maps` and beside
+the file. The same script restrictions apply as for maps downloaded
+when joining a game, even if you move the file between folders under
+the same name.
 
 OpenCE checks a signed index whenever it loads it, even offline, using the
 [provider's Ed25519 keys](https://github.com/FractumSeraph/OpenCE/blob/7f6f687a02b373a155fe71eadf1b66dd9877b1df/port/linux/src/map_index_key.h)
@@ -291,16 +313,6 @@ Maps in use, manual copies, multiplayer downloads and older browser
 downloads without a record are left alone. If you move or edit a map,
 or OpenCE can't save its record, you can still manage the file yourself.
 
-### Community Maps Phase 5.x roadmap
-
-| Phase | Scope |
-| --- | --- |
-| 5.1 | Previews and supplementary information from HaloMaps and HaloNet (HAC2) |
-| 5.2 | Signed catalogue and exact version matching |
-| 5.3 | Confirm, download, cancel, verify and install a Custom Edition map |
-| 5.4 | Remove a verified browser download from **Manage** |
-| 5.5 | Download the selected version from HaloNet (HAC2) and retry eligible sources automatically |
-
 ## The load order
 
 Every mod in the mods folder is on until you turn it off. The mods load in
@@ -316,9 +328,9 @@ later plays.
   has priority 1 and appears first in **Installed Mods**.
 - A warning sign beside a mod means it is on the wrong side of a mod it
   asks to load before or after (both on): a mod that loads after another is
-  above it in the menu. A red cross means a mod that is on says it cannot be
-  played with this one, or that it cannot be played at all (made for a later
-  build, or its `maps` names none): it stays off. The details say which.
+  above it in the menu. A red cross marks a conflict or a mod OpenCE
+  can't play. Mods made for a later build or with no matching names in
+  `maps` stay off. **Details** explains why.
 
 The menu keeps the order, and the mods turned off, in `mods/load_order.toml`,
 by the mods' folders' names:

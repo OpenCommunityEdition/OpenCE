@@ -14,16 +14,18 @@ def folder_tool():
     cache = read("port/linux/game/custom_edition_cache.c")
     files = read("port/linux/game/map_share_files.c")
     share = read("port/linux/game/map_share.c")
+    maps = read("port/linux/game/custom_edition_maps.c")
     code = "\n".join([
         *(function(files, name) for name in ("hex_digit", "map_share_name_hashed", "map_share_name_base_length",
                                                "name_device", "map_share_name_safe")),
+        function(maps, "stock_map_index"), function(maps, "custom_edition_maps_download_name"),
         *(function(cache, name) for name in (
             "maps_folder", "maps_folder_has", "custom_edition_map_folders", "custom_edition_map_paths_forget",
             "map_version_matches", "map_in_subfolder", "map_by_name", "hashed_map_matches", "map_by_hash",
             "custom_edition_map_find_version", "custom_edition_download_available")),
         *(function(share, name) for name in ("downloaded_maps_list_path", "downloaded_maps_file_name",
                                              "downloaded_maps_list_contains", "downloaded_maps_listed",
-                                             "downloaded_maps_mark", "map_share_preserve_download")),
+                                             "downloaded_maps_append", "downloaded_maps_mark", "map_share_preserve_download")),
         function(files, "rename_beside"),
     ])
     platform = "port/windows/src/win32_files.c" if sys.platform == "win32" else "port/linux/src/posix_files.c"
@@ -51,3 +53,8 @@ def test_folder(case, tmp_path):
     (tmp_path / "downloaded_maps.txt").write_text("arena.map\nother_12345678.map")
     status, output = run(folder_tool(), case, cwd=tmp_path)
     assert status == 0, output
+    if case == "restrictions":
+        assert "sorted.map" in (tmp_path / "downloaded_maps.txt").read_text()
+        assert (tmp_path / "Zulu/downloaded_maps.txt").read_text() == "sorted.map\n"
+        status, output = run(folder_tool(), "relocated", cwd=tmp_path)
+        assert status == 0, output

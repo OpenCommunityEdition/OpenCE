@@ -7,6 +7,7 @@ the host ABI and _FILE_OFFSET_BITS=64.
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,11 @@ the host ABI and _FILE_OFFSET_BITS=64.
 #include <sys/types.h>
 #ifndef HALO_WEB
 #include <sys/syscall.h>
+#include <sys/file.h>
+#else
+#include <emscripten/threading.h>
+void web_js_download_lock(int *slot, int id);
+static int download_owner;
 #endif
 #include <unistd.h>
 
@@ -62,23 +68,51 @@ int posix_open_file_path(int descriptor, char *path, posix_ulong size, int singl
 }
 #endif
 
-int posix_publish_file(const char *from, const char *to)
+void posix_download_unlock(int descriptor)
 {
+	if (descriptor >= 0)
+		close(descriptor);
 #ifdef HALO_WEB
-	/* WasmFS has no hard links or renameat2. Reserve the name first. */
-	int descriptor = open(to, O_WRONLY | O_CREAT | O_EXCL, 0600);
-
-	if (descriptor < 0)
-		return 0;
-	close(descriptor);
-	if (!rename(from, to))
-		return 1;
-	unlink(to);
-	return 0;
-#else
-	/* RENAME_NOREPLACE, also on Android's shared storage. */
-	return syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, 1) == 0;
+	web_js_download_lock(NULL, download_owner);
 #endif
+}
+
+int posix_download_lock(const char *path)
+{
+	struct stat info;
+	int fd;
+#ifdef HALO_WEB
+	static int slot;
+
+	/* (the launcher's shared game lock permits multiple running tabs) */
+	download_owner = download_owner == 0x7fffffff ? 1 : download_owner + 1;
+	__atomic_store_n(&slot, download_owner, __ATOMIC_RELEASE);
+	web_js_download_lock(&slot, download_owner);
+	emscripten_futex_wait(&slot, download_owner, 3000);
+	if (__atomic_exchange_n(&slot, 0, __ATOMIC_ACQ_REL) != -download_owner)
+		return -1;
+#endif
+	fd = open(path, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+	if (fd >= 0 && !fstat(fd, &info) && S_ISREG(info.st_mode) && info.st_nlink == 1
+#ifndef HALO_WEB
+		&& !flock(fd, LOCK_EX | LOCK_NB)
+#endif
+		)
+		return fd;
+	posix_download_unlock(fd);
+	return -1;
+}
+
+int posix_download_identity(int descriptor, const char *path, char *identity)
+{
+	struct stat info;
+
+	if ((descriptor >= 0 ? fstat(descriptor, &info) : lstat(path, &info)) ||
+		!S_ISREG(info.st_mode) || info.st_nlink != 1)
+		return 0;
+	snprintf(identity, POSIX_DOWNLOAD_STAMP, "file-%llx-%llx",
+		(unsigned long long)info.st_dev, (unsigned long long)info.st_ino);
+	return 1;
 }
 
 #ifndef HALO_WEB
@@ -98,6 +132,43 @@ int posix_download_stamp(const char *path, char *stamp)
 	struct stat info;
 
 	return !lstat(path, &info) && download_stamp(&info, stamp);
+}
+
+/* Only ctime may change when the kernel moves a file within its directory. */
+static int renamed_download(const char *path, const char *expected)
+{
+	char stamp[POSIX_DOWNLOAD_STAMP];
+	char *change;
+
+	if (!posix_download_stamp(path, stamp))
+		return 0;
+	change = strrchr(stamp, '-');
+	return change && !strncmp(stamp, expected, change + 1 - stamp);
+}
+
+int posix_publish_file(const char *from, const char *to, const char *expected)
+{
+	char stamp[POSIX_DOWNLOAD_STAMP];
+
+	if (!posix_download_stamp(from, stamp) || strcmp(stamp, expected) ||
+		syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, 1))
+		return 0;
+	/* A replacement at the destination belongs to someone else. */
+	return renamed_download(to, expected);
+}
+
+int posix_download_restore(const char *path, const char *expected)
+{
+	char temporary[1100];
+	const char *name = strrchr(path, '/');
+
+	if (!name || strlen(path) >= 1024)
+		return 0;
+	snprintf(temporary, sizeof(temporary), "%.*s.%s.removing", (int)(name + 1 - path), path, name + 1);
+	if (renamed_download(temporary, expected) &&
+		syscall(SYS_renameat2, AT_FDCWD, temporary, AT_FDCWD, path, 1))
+		return 0;
+	return renamed_download(path, expected);
 }
 
 int posix_remove_download(const char *path, const char *expected)
@@ -136,9 +207,24 @@ int posix_remove_download(const char *path, const char *expected)
 	return removed;
 }
 #else
+int posix_download_restore(const char *path, const char *expected)
+{
+	return 0;
+}
+
+int posix_publish_file(const char *from, const char *to, const char *expected)
+{
+	char stamp[POSIX_DOWNLOAD_STAMP];
+	struct stat info;
+
+	/* The transfer lock excludes other browser installs. CE imports
+	require the exclusive game lock. Avoid leaving an empty reservation. */
+	return posix_download_stamp(from, stamp) && !strcmp(stamp, expected) &&
+		lstat(to, &info) && errno == ENOENT && !rename(from, to);
+}
+
 /* WasmFS inodes last only for one session. Ask OPFS for the persisted
 modification time. The game thread serializes these local checks. */
-#include <emscripten/threading.h>
 void web_js_download_stamp(char *path, int *slot, int id);
 
 int posix_download_stamp(const char *path, char *stamp)

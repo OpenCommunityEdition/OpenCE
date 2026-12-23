@@ -219,3 +219,17 @@ test('a receipt left by a cut-off removal does not block the package again',asyn
   await api.dispatchLocal('commit',{folder});
   assert.equal(await e.get('mcc_transactions/'+folder+'.commit'),'MCC-COMMIT-1\n'+folder+'\n');
 });
+
+test('count loose and grouped CE maps without descending into nested folders', async () => {
+  const storage = require('../site/map-import-storage.js');
+  const file = { kind: 'file' };
+  const directory = entries => ({ kind: 'directory', entries: () => Object.entries(entries) });
+  const maps = directory({
+    'arena.map': file, 'sounds.map': file, 'loc.map': file, 'ui.map': file,
+    'Community Maps': directory({ 'shared.MAP': file, 'bitmaps.map': file, 'preview.png': file,
+      'downloaded_maps.txt': file, nested: directory({ 'hidden.map': file }) }),
+    'Friday Night': directory({ 'race.map': file, 'test.part': file }),
+    ['x'.repeat(64)]: directory({ 'wide.map': file })
+  });
+  assert.equal(await storage.countCustomMaps(maps), 3);
+});

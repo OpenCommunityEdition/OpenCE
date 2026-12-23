@@ -88,6 +88,7 @@ int main(void)
 	char folder[CUSTOM_EDITION_FOLDER_SIZE];
 	unsigned long bytes;
 	char const *version;
+	boolean campaign;
 
 	custom_edition_maps_browse();
 	CHECK(reads == 6 && !queued, "repeated header reads or queued a rename");
@@ -97,18 +98,22 @@ int main(void)
 	CHECK(custom_edition_maps_location(2, folder, &bytes, &version) && !*folder, "install");
 	custom_edition_maps_look_for(TRUE);
 	CHECK(queued == 4, "lost normal map sharing maintenance");
-	CHECK(custom_edition_download_valid("stage", 4000, 0xabcdef01), "multiplayer");
+	CHECK(custom_edition_download_valid("stage", 4000, 0xabcdef01, &campaign), "multiplayer");
 	staged.scenario_type = _scenario_type_solo;
-	CHECK(custom_edition_download_valid("stage", 4000, 0xabcdef01), "solo");
-	CHECK(!custom_edition_download_valid("stage", 4001, 0xabcdef01), "length");
-	CHECK(!custom_edition_download_valid("stage", 4000, 0xabcdef02), "version");
+	CHECK(custom_edition_download_valid("stage", 4000, 0xabcdef01, &campaign) && campaign, "solo");
+	custom_edition_maps_globals.campaign_count = MAXIMUM_CUSTOM_EDITION_CAMPAIGNS;
+	CHECK(!custom_edition_maps_room(TRUE) && custom_edition_maps_room(FALSE), "campaign full");
+	custom_edition_maps_globals.map_count = CUSTOM_EDITION_MAPS_MAXIMUM;
+	CHECK(!custom_edition_maps_room(FALSE), "multiplayer full");
+	CHECK(!custom_edition_download_valid("stage", 4001, 0xabcdef01, &campaign), "length");
+	CHECK(!custom_edition_download_valid("stage", 4000, 0xabcdef02, &campaign), "version");
 	refused = 1;
-	CHECK(!custom_edition_download_valid("stage", 4000, 0xabcdef01), "refused header");
+	CHECK(!custom_edition_download_valid("stage", 4000, 0xabcdef01, &campaign), "refused header");
 	refused = 0;
 	staged.format = 0;
-	CHECK(!custom_edition_download_valid("stage", 4000, 0xabcdef01), "non-CE");
+	CHECK(!custom_edition_download_valid("stage", 4000, 0xabcdef01, &campaign), "non-CE");
 	staged.format = _cache_file_format_custom_edition_cache;
 	staged.scenario_type = _scenario_type_main_menu;
-	CHECK(!custom_edition_download_valid("stage", 4000, 0xabcdef01) && closed == 7, "UI or leaked handle");
+	CHECK(!custom_edition_download_valid("stage", 4000, 0xabcdef01, &campaign) && closed == 7, "UI or leaked handle");
 	return 0;
 }

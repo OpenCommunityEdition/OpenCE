@@ -3039,8 +3039,7 @@ The list owns edits and focus. menu_mods.c draws the visible rows and cards. */
 /* (from the shadow of each box's last character) */
 #define MOD_TEXT_MARGIN 8
 
-/* the text boxes whose lines are measured: the details' mod name and the
-rest, and the rows' names */
+/* the original text measurements are still used by Steam Workshop */
 enum
 {
 	_mod_details_name,
@@ -3271,10 +3270,14 @@ static boolean mods_toggle(struct widget_instance *widget)
 {
 	short place = mod_row_place(mod_row(widget));
 	long mod = mod_at_place(place);
+	int status;
 
 	if (place == NONE)
 		return FALSE;
-	if (port_mods_status(mod, NULL, 0) != _port_mod_unplayable)
+	status = port_mods_status(mod, NULL, 0);
+	if (!port_mods_on(mod) && status == _port_mod_incompatible)
+		menu_mods_conflict(mod);
+	else if (status != _port_mod_unplayable)
 		port_mods_turn(mod, !port_mods_on(mod));
 	return TRUE;
 }

@@ -120,7 +120,7 @@ typedef char verify_campaign_display_indices[
 
 struct custom_edition_map
 {
-	boolean sidecar_only;
+	boolean sidecar_only, default_text;
 	unsigned long file_size;
 	char version[9];
 	/* file name without extension, and the folder it was found in */
@@ -581,6 +581,7 @@ static void custom_edition_map_description_read(
 
 	if (!length)
 	{
+		map->default_text = TRUE;
 		csmemcpy(map->description, default_description, sizeof(default_description));
 	}
 
@@ -689,7 +690,7 @@ static void custom_edition_map_add(
 	}
 	if (campaign)
 	{
-		if (globals->campaign_count == MAXIMUM_CUSTOM_EDITION_CAMPAIGNS || csstrlen(name) > MAXIMUM_MAP_NAME_LENGTH)
+		if (!custom_edition_maps_room(TRUE) || csstrlen(name) > MAXIMUM_MAP_NAME_LENGTH)
 		{
 			error(_error_silent, "custom edition: the campaign map '%s' is not listed (too many, or too long a name)",
 				name);
@@ -706,7 +707,7 @@ static void custom_edition_map_add(
 			MAXIMUM_MAP_NAME_LENGTH);
 		return;
 	}
-	else if (globals->map_count == CUSTOM_EDITION_MAPS_MAXIMUM)
+	else if (!custom_edition_maps_room(FALSE))
 	{
 		error(
 			_error_silent,
@@ -1391,6 +1392,17 @@ char const *custom_edition_maps_level_name(
 	return map ? map->level_name : NULL;
 }
 
+boolean custom_edition_maps_download_name(char const *name)
+{
+	return stock_map_index(name) == NONE && csstrlen(name) <= MAXIMUM_MAP_NAME_LENGTH;
+}
+
+boolean custom_edition_maps_room(boolean campaign)
+{
+	return campaign ? custom_edition_maps_globals.campaign_count < MAXIMUM_CUSTOM_EDITION_CAMPAIGNS :
+		custom_edition_maps_globals.map_count < CUSTOM_EDITION_MAPS_MAXIMUM;
+}
+
 boolean custom_edition_maps_stock(
 	short display_index)
 {
@@ -1411,6 +1423,13 @@ wchar_t *custom_edition_maps_name(
 	}
 
 	return map ? map->display_name : NULL;
+}
+
+wchar_t const *custom_edition_maps_local_description(short display_index)
+{
+	struct custom_edition_map *map = custom_edition_map_get(display_index);
+
+	return map && !map->default_text ? map->description : L"";
 }
 
 wchar_t *custom_edition_maps_description(

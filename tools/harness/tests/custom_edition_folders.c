@@ -17,6 +17,9 @@ The loose and installed files are switched on separately.
 #endif
 #define CUSTOM_EDITION_MAP_DIRECTORY "d:\\custom_maps\\"
 #define CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "h:\\maps\\"
+#define MAXIMUM_MAP_NAME_LENGTH 51
+#define NUMBEROF(a) (sizeof(a) / sizeof(*(a)))
+static struct { const char *file; } const stock_maps[] = { { "bloodgulch" } };
 #define MAP_FILE_EXTENSION ".map"
 #define MAP_SHARE_NAME_DIGITS 8
 #define MAP_PATH_SIZE 256
@@ -75,6 +78,8 @@ static FILE *open_list(const char *path, const char *mode)
 {
 	if (read_only && !strcmp(mode, "ab"))
 		return NULL;
+	if (!strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\" DOWNLOADED_MAPS_FILE))
+		return fopen("Zulu/" DOWNLOADED_MAPS_FILE, mode);
 	return !strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE) ? fopen(DOWNLOADED_MAPS_FILE, mode) : NULL;
 }
 
@@ -102,8 +107,15 @@ int main(int argc, char **argv)
 		CHECK(!custom_edition_map_find_version("custom_maps\\other", 9, path), "trusted suffix alone");
 		CHECK(!map_by_hash("other", 0, path), "ambiguous unversioned choice");
 	}
+	CASE("relocated")
+	{
+		CHECK(downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "sorted.map") &&
+			downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "Alpha Pack\\sorted.map"), "moved download");
+	}
 	CASE("restrictions")
 	{
+		CHECK(!custom_edition_download_available("bloodgulch_00000001.map"), "stock with suffix");
+		CHECK(downloaded_maps_mark(CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\sorted.map"), "browser markers");
 		CHECK(downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\arena.map"), "lost script restrictions");
 		CHECK(!downloaded_maps_listed(CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "arena.map"), "affected installation");
 		CHECK(!downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\other.map"), "unlisted file");

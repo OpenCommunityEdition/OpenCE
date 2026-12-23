@@ -70,9 +70,13 @@ int posix_make_directory(const char *path);
 /* A directory (directory != 0) or regular file, excluding links and junctions. */
 int posix_plain_entry(const char *path, int directory);
 /* Publish a completed file in the same directory without replacing an existing one. */
-int posix_publish_file(const char *from, const char *to);
+int posix_publish_file(const char *from, const char *to, const char *expected);
 /* A single regular file, including the file system's identity and write time. */
 #define POSIX_DOWNLOAD_STAMP 128
+int posix_download_lock(const char *path);
+void posix_download_unlock(int descriptor);
+int posix_download_identity(int descriptor, const char *path, char *identity);
+int posix_download_restore(const char *path, const char *expected);
 int posix_download_stamp(const char *path, char *stamp);
 int posix_remove_download(const char *path, const char *expected);
 

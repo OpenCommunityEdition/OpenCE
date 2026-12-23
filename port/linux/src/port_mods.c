@@ -1242,7 +1242,7 @@ int port_mods_info(long index, struct port_mod_info *info)
 	info->description = mod->description;
 	info->folder = mod->folder;
 	info->map_count = mod->map_count;
-	info->first_map = mod->map_count ? mod->maps[0] : NULL;
+	info->maps = (const char *const *)mod->maps;
 	return 1;
 }
 

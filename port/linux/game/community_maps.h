@@ -13,7 +13,8 @@ index. A catalogue entry is display data, never a path or a download grant.
 
 enum
 {
-	COMMUNITY_MAP_LIMIT = 16384,
+	/* before matching, the signed list and both CE lists can all be full */
+	COMMUNITY_MAP_LIMIT = 16384 + 8192 + 1024,
 	COMMUNITY_SOURCE_LIMIT = 16,
 	COMMUNITY_QUERY_LENGTH = 38
 };

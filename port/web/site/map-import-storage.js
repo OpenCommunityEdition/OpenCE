@@ -259,6 +259,24 @@
     }
   }
 
+  async function countCustomMaps(directory) {
+    let scanned = 0, maps = 0;
+    const component = name => name && !/[. ]$|[\\/:*?"<>|\r\n\t]/.test(name);
+    async function count(dir, root) {
+      for await (const [name, handle] of dir.entries()) {
+        if (++scanned > 32768) throw new Error('Too many stored map entries to list.');
+        if (handle.kind === 'directory') {
+          if (root && name.length < 64 && component(name)) await count(handle, false);
+        } else if (/\.map$/i.test(name) && !/^(bitmaps|sounds|loc|ui)\.map$/i.test(name) &&
+                   name.length <= 55 && component(name.slice(0, -4))) {
+          maps++;
+        }
+      }
+    }
+    await count(directory, true);
+    return maps;
+  }
+
   async function startGame() {
     const release = await lock(MUTATION);
     try {
@@ -391,7 +409,7 @@
     };
   }
 
-  const api = { dispatch, dispatchLocal, worker, startGame, lock, recover, importPlan, validate, plainPath, write, GUARD, MUTATION };
+  const api = { countCustomMaps, dispatch, dispatchLocal, worker, startGame, lock, recover, importPlan, validate, plainPath, write, GUARD, MUTATION };
   root.HaloMapStorage = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(globalThis);

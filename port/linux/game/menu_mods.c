@@ -36,12 +36,17 @@ static struct
 {
 	boolean community;
 	boolean details;
-} mods_menu;
+	long conflict, first_map, map_count;
+} mods_menu = { FALSE, FALSE, NONE };
+
+enum { MOD_MAP_ROWS = 9 };
 
 void menu_mods_reset(void)
 {
 	mods_pictures_clear();
 	mods_menu.details = FALSE;
+	mods_menu.conflict = NONE;
+	mods_menu.first_map = mods_menu.map_count = 0;
 	mods_menu.community = FALSE;
 	menu_community_reset();
 }
@@ -61,13 +66,35 @@ short menu_mods_rows(void)
 	return MIN(MOD_ROWS, menu_map_selection_rows());
 }
 
+void menu_mods_conflict(long mod)
+{
+	mods_menu.conflict = mod;
+	mods_menu.details = TRUE;
+}
+
 boolean menu_mods_button(short button)
 {
 	if (mods_menu.details)
 	{
+		if (mods_menu.conflict != NONE && button == _gamepad_analog_button_x)
+		{
+			if (port_mods_status(mods_menu.conflict, NULL, 0) == _port_mod_incompatible)
+				port_mods_turn(mods_menu.conflict, TRUE);
+			button = _gamepad_analog_button_b;
+		}
 		if (button == _gamepad_analog_button_b || button == _gamepad_binary_button_back ||
 			button == _gamepad_analog_button_y || button == _gamepad_analog_button_a)
+		{
+			mods_menu.conflict = NONE;
 			mods_menu.details = FALSE;
+		}
+		else if (mods_menu.conflict == NONE)
+		{
+			if (button == _gamepad_binary_button_dpad_left && mods_menu.first_map)
+				mods_menu.first_map -= MOD_MAP_ROWS;
+			if (button == _gamepad_binary_button_dpad_right && mods_menu.first_map + MOD_MAP_ROWS < mods_menu.map_count)
+				mods_menu.first_map += MOD_MAP_ROWS;
+		}
 		return TRUE;
 	}
 	if (mods_menu.community && menu_community_button(button))
@@ -79,8 +106,9 @@ boolean menu_mods_button(short button)
 			menu_community_open();
 		return TRUE;
 	}
-	if (!mods_menu.community && menu_xbox_selection() && button == _gamepad_analog_button_y)
+	if (!mods_menu.community && button == _gamepad_analog_button_y)
 	{
+		mods_menu.first_map = 0;
 		mods_menu.details = port_mods_count() > 0;
 		return TRUE;
 	}
@@ -432,7 +460,7 @@ static void mods_label(struct mod_label *label, short place, short count)
 	if (info.map_count > 1)
 		snprintf(text, sizeof(text), "%ld maps", info.map_count);
 	else
-		snprintf(text, sizeof(text), "%s", info.first_map ? info.first_map : "All maps");
+		snprintf(text, sizeof(text), "%s", info.map_count ? info.maps[0] : "All maps");
 	mods_wide_text(text, label->maps, NUMBEROF(label->maps));
 }
 
@@ -711,7 +739,7 @@ static void mods_buttons(struct mods_view const *view, point2d offset)
 		boolean focus = i == view->focused_button || (view->focused_button == NONE && i == 2);
 		rectangle2d box = mods_box(left[i], 415, left[i] + 116, 440, offset);
 
-		if (view->buttons[i])
+		if (enabled && view->buttons[i])
 			ui_widget_port_editor_target(view->buttons[i], &box);
 		mods_panel_button(box, labels[i], focus, enabled);
 	}
@@ -769,13 +797,16 @@ static void mods_footer(struct widget_instance *list, struct mods_view const *vi
 	short enabled = 0, i;
 	boolean changed = port_mods_changed();
 	long mod = port_mods_at(view->count - view->chosen - 1);
+	int status = port_mods_status(mod, NULL, 0);
 	wchar_t const *action = port_mods_on(mod) ? L"DISABLE" : L"ENABLE";
 	rectangle2d box;
 	char text[48];
 	wchar_t count[48];
 
-	if (mod == NONE || port_mods_status(mod, NULL, 0) == _port_mod_unplayable)
+	if (mod == NONE || status == _port_mod_unplayable)
 		action = NULL;
+	else if (!port_mods_on(mod) && status == _port_mod_incompatible)
+		action = L"CONFLICT";
 	for (i = 0; i < view->count; i++)
 		enabled += port_mods_on(i);
 	snprintf(text, sizeof(text), "%d OF %d ENABLED", enabled, view->count);
@@ -792,6 +823,12 @@ static void mods_footer(struct widget_instance *list, struct mods_view const *vi
 	else
 	{
 		mods_buttons(view, offset);
+		if (view->count)
+		{
+			box = mods_box(262, 415, 378, 440, offset);
+			ui_widget_port_button_target(list, &box, _gamepad_analog_button_y);
+			mods_panel_button(box, L"DETAILS", FALSE, TRUE);
+		}
 		box = mods_box(0, 450, 141, 474, offset);
 		box.x0 += menu_panel_text(&box, count, FALSE, FALSE, 0.94f, MOD_LIGHT) + 11;
 		box.x1 = offset.x + 260;
@@ -806,6 +843,66 @@ static void mods_footer(struct widget_instance *list, struct mods_view const *vi
 	}
 }
 
+static void mods_details_draw(struct widget_instance *list, struct mods_view const *view,
+	point2d offset, short port)
+{
+	struct port_mod_info info;
+	struct mod_label label;
+	rectangle2d panel = mods_box(170, 86, 470, 394, offset);
+	rectangle2d box;
+	long i;
+
+	mods_label(&label, view->chosen, view->count);
+	mods_menu.map_count = port_mods_info(label.mod, &info) ? info.map_count : 0;
+	if (mods_menu.conflict != NONE)
+	{
+		box = mods_box(147, 128, 493, 350, offset);
+		menu_panel_draw(&box);
+		box = mods_box(161, 144, 479, 177, offset);
+		menu_panel_name(&box, L"MOD CONFLICT", MENU_PANEL_CENTER, 1.0f, MOD_BLUE, FALSE, FALSE);
+		offset_rectangle2d(&box, 0, 36);
+		menu_panel_name(&box, label.name, MENU_PANEL_CENTER, 0.9f, 0xFFFFFFFF, FALSE, FALSE);
+		box = mods_box(162, 225, 478, 241, offset);
+		mods_lines(box, label.problem, 4, MOD_WARNING, TRUE);
+		box = mods_box(161, 301, 339, 328, offset);
+		ui_widget_port_button_target(list, &box, _gamepad_analog_button_x);
+		menu_xbox_prompt(box, _gamepad_analog_button_x, port, L"ENABLE ANYWAY", FALSE, 1.0f, MENU_PANEL_CENTER);
+		box = mods_box(356, 301, 472, 328, offset);
+		ui_widget_port_button_target(list, &box, _gamepad_analog_button_b);
+		mods_panel_button(box, L"BACK", TRUE, TRUE);
+		return;
+	}
+	if (mods_menu.map_count > 1)
+	{
+		panel = mods_box(14, 86, 314, 394, offset);
+		box = mods_box(326, 86, 626, 394, offset);
+		menu_panel_draw(&box);
+		box = mods_box(334, 97, 618, 125, offset);
+		menu_panel_name(&box, L"MAPS", MENU_PANEL_CENTER, 0.95f, MOD_BLUE, FALSE, FALSE);
+		for (i = 0; i < MOD_MAP_ROWS && mods_menu.first_map + i < mods_menu.map_count; i++)
+		{
+			wchar_t name[128];
+
+			offset_rectangle2d(&box, 0, 24);
+			mods_wide_text(info.maps[mods_menu.first_map + i], name, NUMBEROF(name));
+			menu_panel_text(&box, name, FALSE, TRUE, 0.98f, 0xFFFFFFFF);
+		}
+		if (mods_menu.map_count > MOD_MAP_ROWS)
+			for (i = 0; i < 2; i++)
+			{
+				boolean enabled = i ? mods_menu.first_map + MOD_MAP_ROWS < mods_menu.map_count : mods_menu.first_map > 0;
+
+				box = mods_box(347 + i * 142, 354, 463 + i * 142, 379, offset);
+				if (enabled)
+					ui_widget_port_button_target(list, &box, i ? _gamepad_binary_button_dpad_right : _gamepad_binary_button_dpad_left);
+				mods_panel_button(box, i ? L"NEXT" : L"PREVIOUS", FALSE, enabled);
+			}
+	}
+	menu_panel_draw(&panel);
+	mods_preview(&label, panel, NULL, view);
+	mods_back(list, offset, port);
+}
+
 void menu_mods_draw(struct widget_instance *list, point2d offset, short port, struct mods_view const *view)
 {
 	short extra = (short)halo_screen_ui_offset_current();
@@ -814,13 +911,7 @@ void menu_mods_draw(struct widget_instance *list, point2d offset, short port, st
 	draw_gradient_quad(&box, 0x9A021E3D, 0xBA000818, TRUE);
 	if (mods_menu.details && view->count)
 	{
-		struct mod_label label;
-		rectangle2d panel = mods_box(170, 86, 470, 394, offset);
-
-		mods_label(&label, view->chosen, view->count);
-		menu_panel_draw(&panel);
-		mods_preview(&label, panel, NULL, view);
-		mods_back(list, offset, port);
+		mods_details_draw(list, view, offset, port);
 		return;
 	}
 	if (!mods_menu.community || !menu_community_dialog())

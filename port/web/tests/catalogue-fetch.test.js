@@ -109,3 +109,35 @@ test('master lists keep their signature headers and late replies leave a new slo
   const {words} = await get([[1]], 8, true, 8);
   assert.deepEqual([...words.slice(0, 5)], [8, 0, 0, 0, 0]);
 });
+
+test('only the owning game tab can release the community transfer lock', async () => {
+  let held = false;
+  const requests = [];
+  const navigator = {locks: {async request(name, options, run) {
+    assert.equal(name, 'opence-community-transfer');
+    assert.ok(options.ifAvailable);
+    if (held) return run(null);
+    held = true;
+    try { await run({name}); } finally { held = false; }
+  }}};
+  function tab() {
+    let library;
+    const words = new Int32Array(new SharedArrayBuffer(8));
+    vm.runInNewContext(source, { Module: {}, HEAP32: words, navigator, addToLibrary: l => { library = l; } });
+    return (id, release = false) => {
+      words[1] = id;
+      library.web_js_download_lock(release ? 0 : 4, id);
+      if (!release) requests.push(words[1]);
+    };
+  }
+  const first = tab(), second = tab();
+  first(1);
+  second(1);
+  first(2, true);
+  second(2);
+  first(1, true);
+  await new Promise(resolve => setImmediate(resolve));
+  second(3);
+  second(3, true);
+  assert.deepEqual(requests, [-1, 0, 0, -3]);
+});
