@@ -88,6 +88,10 @@ int main(int argc, char **argv)
 			ROW("alias.map", "ABCDEF01", "1000000", DIGEST));
 		CHECK(catalog && catalog->count == 2 && strcmp(catalog->maps[0].digest, catalog->maps[1].digest),
 			"versions or alias");
+		CHECK(!catalog->maps[0].shared_name && catalog->maps[1].shared_name, "discarded alias hid shared URL");
+		CHECK(map_listing_matches(catalog->maps, 1000000, DIGEST) &&
+			!map_listing_matches(catalog->maps, 1000001, DIGEST) &&
+			!map_listing_matches(catalog->maps, 1000000, OTHER), "wrong file contents");
 		free(catalog);
 		CHECK(!PARSE(START ONE ROW("alias.map", "ABCDEF01", "1100000", DIGEST)), "conflicting size");
 	}

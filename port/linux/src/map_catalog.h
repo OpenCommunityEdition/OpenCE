@@ -23,18 +23,21 @@ struct map_listing
 	/* Archive identifiers are never transport paths. */
 	unsigned long halomaps;
 	char halonet[96], display[80], creator[64], image[MAP_IMAGE_NAME];
-	short category, archived, in_halonet;
+	short category, archived, in_halonet, shared_name;
 	wchar_t title[96], author[66];
 };
 
 struct map_catalog
 {
 	unsigned long serial;
-	int count, supplements;
+	int count, supplements, authenticated;
 	struct map_listing maps[];
 };
 
 struct map_catalog *map_catalog_parse(char const *text, unsigned long size);
+
+/* A file is identified by its complete contents, including after a rename. */
+int map_listing_matches(struct map_listing const *listing, unsigned long bytes, char const *digest);
 
 int map_image_name(char const *name);
 /* Return the length of the usable page to cache, or zero on failure. */

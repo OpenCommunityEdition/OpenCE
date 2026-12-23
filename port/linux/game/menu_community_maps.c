@@ -56,6 +56,7 @@ static struct
 	struct community_filter filter, draft;
 	short dialog, option;
 	char destination[CUSTOM_EDITION_FOLDER_SIZE];
+	char url[MAP_REPOSITORY_URL_SIZE];
 	/* Rows and dialog choices are not buttons on the underlying Mods list. */
 	short targets;
 	struct
@@ -266,7 +267,7 @@ static void compare_local(void)
 
 		if (map->installed)
 			continue;
-		if (map->bytes == local->bytes && !strcmp(map->id, digest))
+		if (map_listing_matches(map->listing, local->bytes, digest))
 		{
 			boolean selected = community_selected(list) == map;
 
@@ -298,7 +299,8 @@ static void repository_update(void)
 
 	if (index)
 	{
-		if (browser.index && browser.index->serial > index->serial)
+		if (browser.index && (browser.index->authenticated > index->authenticated ||
+			(browser.index->authenticated == index->authenticated && browser.index->serial > index->serial)))
 			free(index);
 		else if (!replace_list(index))
 		{
@@ -515,6 +517,7 @@ static void choose_map(void)
 	if (entry)
 	{
 		browser.missing = 0;
+		browser.url[0] = 0;
 		if (entry->installed)
 		{
 			char const *name = custom_edition_maps_level_name(entry->picture);
@@ -529,6 +532,8 @@ static void choose_map(void)
 					break;
 				}
 		}
+		else if (entry->format != COMMUNITY_UNSUPPORTED)
+			map_repository_url(browser.index, entry->listing, browser.url);
 		dialog(entry->installed ? MANAGE : DOWNLOAD);
 	}
 	else if (browser.catalogue.count)
@@ -1219,7 +1224,13 @@ static wchar_t const *map_status(struct community_map const *map)
 	if (map->format == COMMUNITY_UNSUPPORTED)
 		return L"Unsupported file name.";
 	if (!map->installed)
-		return L"Downloads are unavailable.";
+	{
+		if (!browser.index || !browser.index->authenticated)
+			return L"Unsigned list. Downloads unavailable.";
+		if (!*browser.url)
+			return L"No unique link for this version.";
+		return L"Signed list. Downloads unavailable.";
+	}
 	switch (browser.missing)
 	{
 	case _resource_map_bitmaps: return L"Missing bitmaps.map";

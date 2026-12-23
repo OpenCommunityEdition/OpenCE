@@ -164,8 +164,10 @@ through the list or click or tap an arrow to change pages.
 The browser combines three sources. The **Source** filter changes which
 maps you see. It doesn't turn individual repositories on or off.
 
-- [FractumSeraph's map index](https://halomaps.fractumseraph.net/maps/map_torrents.txt)
+- [FractumSeraph's signed map index](https://github.com/FractumSeraph/OpenCE/tree/map-index)
   identifies each version by its file digest and lists its size and checksum.
+  OpenCE requests the signature from GitHub first. When it matches the
+  verified copy on disk, OpenCE can skip fetching the index again.
 - [The HaloMaps archive on FractumSeraph](https://halomaps.fractumseraph.net/)
   supplies published titles, authors, categories, screenshots and descriptions
   for entries with matching archive IDs.
@@ -196,9 +198,27 @@ The save folder holds a copy of each list and a rotating cache of up to
 or PNGs up to 512 KiB and 1,024 pixels per side. A description page can
 be up to 128 KiB. A local digest detects incomplete cache files.
 
-The index doesn't authenticate a release for installation. **Download**
-shows file information and a folder choice only. It can't fetch, install,
-overwrite or remove a map.
+### Checking a version
+
+**Download** shows file information and a folder choice. It can't fetch,
+install, overwrite or remove a map. **Signed list** means OpenCE checked
+who published the index. The signature covers the index only. The archive
+descriptions and pictures are separate, and a listed map may still be
+incompatible with OpenCE.
+
+Some versions share the same file name and [direct link](https://halomaps.fractumseraph.net/maps/).
+In that case the dialog reports **No unique link for this version**.
+OpenCE checks file identity using the exact byte count and the whole
+file's BLAKE2b-256 digest. Changing the source filter can't change
+which file matches.
+
+OpenCE checks a signed index whenever it loads it, even offline, using the
+[provider's Ed25519 keys](https://github.com/FractumSeraph/OpenCE/blob/7f6f687a02b373a155fe71eadf1b66dd9877b1df/port/linux/src/map_index_key.h)
+and its [signed format](https://github.com/FractumSeraph/OpenCE/blob/7f6f687a02b373a155fe71eadf1b66dd9877b1df/port/linux/src/map_list_index.h).
+It rejects revisions before 1795803144 and keeps the last verified index
+if a refresh fails, rolls back or changes the contents of the same
+revision. Older unsigned caches can still be browsed until the first
+verified refresh. They can't supply map links or block a signed update.
 
 ## The load order
 

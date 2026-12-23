@@ -235,6 +235,21 @@ struct map_catalog *map_catalog_parse(char const *text, unsigned long size)
 	if (!catalog->count)
 		goto invalid;
 
+	/* A direct URL names one file. Detect collisions before dropping
+	aliases, since one of those can also name a different version. */
+	qsort(catalog->maps, catalog->count, sizeof(*catalog->maps), by_name);
+	for (i = 0; i < catalog->count; i = count)
+	{
+		struct map_listing *first = &catalog->maps[i];
+		int j;
+
+		for (count = i + 1; count < catalog->count && !compare_text(first->filename, catalog->maps[count].filename); count++)
+			;
+		if (strcmp(first->digest, catalog->maps[count - 1].digest))
+			for (j = i; j < count; j++)
+				catalog->maps[j].shared_name = 1;
+	}
+
 	qsort(catalog->maps, catalog->count, sizeof(*catalog->maps), by_digest);
 	count = 0;
 	for (i = 0; i < catalog->count; i++)
@@ -265,4 +280,9 @@ struct map_catalog *map_catalog_parse(char const *text, unsigned long size)
 invalid:
 	free(catalog);
 	return NULL;
+}
+
+int map_listing_matches(struct map_listing const *listing, unsigned long bytes, char const *digest)
+{
+	return listing && listing->bytes == bytes && *digest && !strcmp(listing->digest, digest);
 }

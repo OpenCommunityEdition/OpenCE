@@ -24,6 +24,8 @@ def mods_menu(fault=None):
         enum_with(read("port/linux/src/port_mods.h"), "_port_mod_unplayable"),
         f"#define MOD_ROWS {constant(header, 'MOD_ROWS')}",
         structure(header, "mods_view"), structure(header, "mod_picture"),
+        function(read("port/linux/src/map_catalog.c"), "map_listing_matches"),
+        function(read("port/linux/src/map_repository.c"), "map_repository_url"),
         menu[menu.rindex("static struct\n{", 0, end):end],
         *(function(math, f) for f in ("set_rectangle2d", "offset_rectangle2d", "inset_rectangle2d")),
         *(function(mods, f) for f in ("mod_on", "port_mods_on", "port_mods_count", "port_mods_at",
@@ -38,7 +40,7 @@ def mods_menu(fault=None):
         browser[browser.index("enum { BROWSE"):browser.index("/* ---------- list")],
         *(function(browser, f) for f in ("find_preview", "preview_for", "has_local_picture", "request_preview", "visible_previews",
                                          "row_bounds", "map_list", "action_button", "repository_status", "footer", "no_maps",
-                                         "option_row", "filters_dialog", "menu_community_draw")),
+                                         "option_row", "filters_dialog", "map_status", "menu_community_draw")),
         *(function(tabs, f) for f in ("menu_mods_reset", "menu_mods_community", "menu_mods_details",
                                       "menu_mods_rows", "menu_mods_button", "menu_mods_stick", "mods_tabs", "mods_back",
                                       "mods_row_bounds", "mods_arrow", "menu_mods_page", "mods_list", "mods_buttons",
@@ -67,8 +69,8 @@ def test_mods_menu(case):
 
 
 def test_installation_needs_the_whole_file_digest():
-    status, output = run(mods_menu(("map->bytes == local->bytes && !strcmp(map->id, digest)",
-                                    "map->bytes == local->bytes")), "versions")
+    status, output = run(mods_menu(("listing->bytes == bytes && *digest && !strcmp(listing->digest, digest)",
+                                    "listing->bytes == bytes")), "versions")
     assert status == CHECK_FAILED, output
 
 

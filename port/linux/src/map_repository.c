@@ -11,7 +11,7 @@ is a copy of public metadata, never an authority for installing maps.
 #include "map_repository.h"
 #include "map_jpeg.h"
 #include "png_decode.h"
-#include "p2p.h"
+#include "p2p_internal.h"
 #include "monocypher.h"
 #include <pthread.h>
 #include <time.h>
@@ -22,11 +22,28 @@ is a copy of public metadata, never an authority for installing maps.
 #include <SDL3/SDL.h>
 #endif
 
+/* FractumSeraph/OpenCE 7f6f687a, map_index_key.h and map_list_index.h.
+These keys can vouch only for this provider's catalogue. The archive
+pages are separate display data, even for a signed listing. */
+static unsigned char const catalogue_keys[][32] =
+{
+	{
+		0xc1, 0x20, 0x6c, 0xa2, 0xbe, 0xca, 0x78, 0xe1, 0x1c, 0xb1, 0x05, 0x30, 0xdd, 0x6e, 0x73, 0x3c,
+		0x45, 0x61, 0xa6, 0xf1, 0x76, 0x2d, 0x49, 0x5d, 0xb1, 0xa6, 0x62, 0x53, 0xf3, 0x5a, 0x24, 0x3e
+	},
+	{
+		0xbb, 0x14, 0x21, 0xe0, 0x14, 0x7f, 0x12, 0x10, 0xa8, 0x44, 0x65, 0x32, 0xf6, 0x70, 0x96, 0xfc,
+		0xe8, 0x87, 0xc7, 0xb5, 0x97, 0x87, 0x5c, 0x55, 0x27, 0x12, 0x98, 0xe4, 0x71, 0x88, 0xf8, 0xd3
+	}
+};
+
+#define MAP_INDEX_URL "https://raw.githubusercontent.com/FractumSeraph/OpenCE/map-index/map_torrents.txt"
+#define MAP_INDEX_MINIMUM_SERIAL 1795803144UL
+
 struct map_provider const map_repository_provider =
 {
-	"fractumseraph", L"FractumSeraph",
-	"https://halomaps.fractumseraph.net/maps/map_torrents.txt",
-	"community-fractumseraph-v1.cache"
+	"fractumseraph", L"FractumSeraph", MAP_INDEX_URL,
+	"community-fractumseraph-v2.cache"
 };
 
 struct map_provider const map_metadata_sources[2] =
@@ -34,6 +51,44 @@ struct map_provider const map_metadata_sources[2] =
 	{ "halomaps", L"HaloMaps", "https://halomaps.fractumseraph.net/", "community-halomaps-v1.cache" },
 	{ "halonet", L"HaloNet (HAC2)", "https://maps.halonet.net/index.php?fulllist=y", "community-halonet-v1.cache" }
 };
+
+/* Only the signed basename belongs in this fixed HTTPS directory. The
+source filter, thumbnail URLs and ZIP references cannot supply a host. */
+int map_repository_url(struct map_catalog const *catalog, struct map_listing const *listing,
+	char url[MAP_REPOSITORY_URL_SIZE])
+{
+	static char const base[] = "https://halomaps.fractumseraph.net/maps/";
+	static char const hex[] = "0123456789ABCDEF";
+	unsigned char const *p;
+	char *out;
+	int i;
+
+	*url = 0;
+	if (!catalog || !catalog->authenticated || !listing)
+		return 0;
+	for (i = 0; i < catalog->count; i++)
+		if (listing == &catalog->maps[i])
+			break;
+	if (i == catalog->count || listing->shared_name ||
+		sizeof(base) + 3 * strlen(listing->filename) > MAP_REPOSITORY_URL_SIZE)
+		return 0;
+	strcpy(url, base);
+	out = url + sizeof(base) - 1;
+	for (p = (unsigned char const *)listing->filename; *p; p++)
+	{
+		if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+			(*p >= '0' && *p <= '9') || strchr("-._~", *p))
+			*out++ = (char)*p;
+		else
+		{
+			*out++ = '%';
+			*out++ = hex[*p >> 4];
+			*out++ = hex[*p & 15];
+		}
+	}
+	*out = 0;
+	return 1;
+}
 
 static struct
 {
@@ -260,20 +315,124 @@ static int supplements(struct map_catalog *catalog, unsigned long generation, in
 	return archive || halonet;
 }
 
+/* Cache the detached signature and the exact response together. Recheck
+both on every open, including offline, before parsing any fields. */
+static struct map_catalog *signed_catalog(char const *record, unsigned long size)
+{
+	static char const context[] = "fractum-halo-map-index 1\n";
+	struct map_catalog *catalog = NULL;
+	unsigned long length, i;
+	char *message;
+
+	if (size <= P2P_SIGNATURE_SIZE || size > MAP_CATALOG_BYTES + P2P_SIGNATURE_SIZE)
+		return NULL;
+	length = size - P2P_SIGNATURE_SIZE;
+	message = malloc(sizeof(context) - 1 + length);
+	if (!message)
+		return NULL;
+	memcpy(message, context, sizeof(context) - 1);
+	memcpy(message + sizeof(context) - 1, record + P2P_SIGNATURE_SIZE, length);
+	for (i = 0; i < sizeof(catalogue_keys) / sizeof(catalogue_keys[0]); i++)
+		if (p2p_ed25519_verify(catalogue_keys[i], message, (int)(sizeof(context) - 1 + length),
+			(unsigned char const *)record))
+		{
+			catalog = map_catalog_parse(record + P2P_SIGNATURE_SIZE, length);
+			if (catalog && catalog->serial < MAP_INDEX_MINIMUM_SERIAL)
+			{
+				free(catalog);
+				catalog = NULL;
+			}
+			if (catalog)
+				catalog->authenticated = 1;
+			break;
+		}
+	free(message);
+	return catalog;
+}
+
+static int read_signature(char const *text, unsigned long size, unsigned char *signature)
+{
+	unsigned long i;
+
+	while (size && (text[size - 1] == '\r' || text[size - 1] == '\n'))
+		size--;
+	if (size != 2 * P2P_SIGNATURE_SIZE)
+		return 0;
+	for (i = 0; i < size; i++)
+	{
+		char c = text[i];
+		int digit;
+
+		if (c >= '0' && c <= '9') digit = c - '0';
+		else if (c >= 'a' && c <= 'f') digit = c - 'a' + 10;
+		else if (c >= 'A' && c <= 'F') digit = c - 'A' + 10;
+		else return 0;
+		if (i & 1)
+			signature[i / 2] |= (unsigned char)digit;
+		else
+			signature[i / 2] = (unsigned char)(digit << 4);
+	}
+	return 1;
+}
+
+static int fetch_signature(unsigned char *signature)
+{
+	char *text = NULL;
+	unsigned long length;
+	int status, valid;
+
+	valid = platform_https_get(MAP_INDEX_URL ".sig", 2 * P2P_SIGNATURE_SIZE + 2, 1, &status, &text, &length) &&
+		status == 200 && read_signature(text, length, signature);
+	free(text);
+	return valid;
+}
+
+static char *fetch_index(unsigned long generation, unsigned char const *signature, unsigned long *size)
+{
+	char *text = NULL, *record = NULL;
+	unsigned long length;
+	int status;
+
+	if (platform_https_get(map_repository_provider.url, MAP_CATALOG_BYTES, 1, &status, &text, &length) &&
+		status == 200 && length && length <= MAP_CATALOG_BYTES && current(generation))
+	{
+		*size = P2P_SIGNATURE_SIZE + length;
+		record = malloc(*size);
+		if (record)
+		{
+			memcpy(record, signature, P2P_SIGNATURE_SIZE);
+			memcpy(record + P2P_SIGNATURE_SIZE, text, length);
+		}
+	}
+	free(text);
+	return record;
+}
+
 static void refresh(unsigned long generation, int online)
 {
-	char path[1080];
-	unsigned char cached[32], digest[32];
+	char path[1080], legacy[1080];
+	unsigned char digest[32], signature[P2P_SIGNATURE_SIZE];
 	struct map_catalog *catalog = NULL;
 	unsigned long serial = 0, size, saved_size;
-	char *saved, *text = NULL;
-	int status, state;
+	char *saved, *record = NULL;
+	int status, authenticated = 0, replaced = 0;
 
 	if (snprintf(path, sizeof(path), "%s/%s", platform_save_root(), map_repository_provider.cache) >= (int)sizeof(path))
 		path[0] = 0;
-	saved = cache_read(path, MAP_CATALOG_BYTES, cached, &saved_size);
+	saved = cache_read(path, MAP_CATALOG_BYTES + P2P_SIGNATURE_SIZE, digest, &saved_size);
 	if (saved)
-		catalog = map_catalog_parse(saved, saved_size);
+	{
+		catalog = signed_catalog(saved, saved_size);
+		authenticated = catalog != NULL;
+	}
+	else if (snprintf(legacy, sizeof(legacy), "%s/community-fractumseraph-v1.cache", platform_save_root()) < (int)sizeof(legacy))
+	{
+		/* Existing installations can still browse their last offline
+		list. Its serial must never overrule a signed revision. */
+		saved = cache_read(legacy, MAP_CATALOG_BYTES, digest, &saved_size);
+		if (saved)
+			catalog = map_catalog_parse(saved, saved_size);
+	}
 	if (catalog)
 	{
 		serial = catalog->serial;
@@ -286,42 +445,52 @@ static void refresh(unsigned long generation, int online)
 		return;
 	}
 
-	state = serial ? REPOSITORY_CACHED : REPOSITORY_UNAVAILABLE;
+	status = serial ? REPOSITORY_CACHED : REPOSITORY_UNAVAILABLE;
 	catalog = NULL;
-	if (platform_https_get(map_repository_provider.url, MAP_CATALOG_BYTES, 1, &status, &text, &size) &&
-		status == 200 && size && current(generation))
+	/* A matching signature already authenticates the saved bytes. */
+	if (fetch_signature(signature) && current(generation))
 	{
-		p2p_blake2b_256(text, size, digest);
-		if (serial && !memcmp(digest, cached, sizeof(digest)))
-			state = REPOSITORY_LIVE;
+		if (authenticated && !memcmp(saved, signature, sizeof(signature)))
+			status = REPOSITORY_LIVE;
+		else
+			record = fetch_index(generation, signature, &size);
+	}
+	if (record)
+	{
+		catalog = signed_catalog(record, size);
+		if (catalog && (!authenticated || catalog->serial > serial) && current(generation))
+		{
+			status = REPOSITORY_LIVE;
+			replaced = 1;
+			p2p_blake2b_256(record, size, digest);
+			if (!cache_write(path, digest, record, size))
+				platform_log("community maps: cannot save the signed catalogue");
+		}
 		else
 		{
-			catalog = map_catalog_parse(text, size);
-			if (catalog && catalog->serial > serial && current(generation))
-			{
-				state = REPOSITORY_LIVE;
-				if (!cache_write(path, digest, text, size))
-					platform_log("community maps: cannot save the catalogue");
-			}
-			else
-			{
-				free(catalog);
-				catalog = NULL;
-			}
+			platform_log("community maps: rejected invalid or superseded catalogue");
+			free(catalog);
+			catalog = NULL;
 		}
+		free(record);
 	}
-	free(text);
 	/* Each source can refresh independently against the last known
 	digests, including when the index server cannot be reached. */
 	if (!catalog && serial && current(generation))
-		catalog = map_catalog_parse(saved, saved_size);
+	{
+		unsigned long offset = authenticated ? P2P_SIGNATURE_SIZE : 0;
+
+		catalog = map_catalog_parse(saved + offset, saved_size - offset);
+		if (catalog)
+			catalog->authenticated = authenticated;
+	}
 	free(saved);
-	if (catalog && !supplements(catalog, generation, 1) && catalog->serial == serial)
+	if (catalog && !supplements(catalog, generation, 1) && !replaced)
 	{
 		free(catalog);
 		catalog = NULL;
 	}
-	publish(generation, catalog, state);
+	publish(generation, catalog, status);
 }
 
 /* The menu requests one job and waits for its reply before selecting the

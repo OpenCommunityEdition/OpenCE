@@ -34,6 +34,12 @@ void map_repository_close(void);
 /* returns a new snapshot to be freed by the caller, or NULL for no change */
 struct map_catalog *map_repository_take(int *state);
 
+/* A direct link is only a candidate. Compare the received file against
+the selected listing with map_listing_matches before accepting it. */
+enum { MAP_REPOSITORY_URL_SIZE = 256 };
+int map_repository_url(struct map_catalog const *catalog, struct map_listing const *listing,
+	char url[MAP_REPOSITORY_URL_SIZE]);
+
 /* Poll one local file at a time. Returns zero while busy, one on
 completion (empty digest if the file could not be read). */
 int map_repository_digest(char const *path, unsigned long bytes, char digest[65]);

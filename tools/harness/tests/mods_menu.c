@@ -5,6 +5,7 @@ The Mods list, its pending edits and the targets of the two tabs.
 */
 
 #include "harness.h"
+#include <wchar.h>
 
 #define NUMBEROF(a) (sizeof(a) / sizeof((a)[0]))
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
@@ -525,7 +526,7 @@ int main(int argc, char **argv)
 		hit(0, 0);
 		CHECK(!catalogue->matches && browser.state == REPOSITORY_LOADING, "loading");
 		pending = calloc(1, sizeof(*pending) + 6100 * sizeof(*last));
-		pending->serial = 10;
+		pending->serial = 100;
 		pending->count = 6100;
 		for (i = 0; i < pending->count; i++)
 		{
@@ -550,6 +551,7 @@ int main(int argc, char **argv)
 		menu_community_button(_gamepad_binary_button_start);
 		pending = calloc(1, sizeof(*pending) + 3 * sizeof(*last));
 		pending->serial = 11;
+		pending->authenticated = 1;
 		pending->count = 3;
 		memcpy(pending->maps, browser.index->maps + 1, 3 * sizeof(*last));
 		state = REPOSITORY_LIVE;
@@ -565,6 +567,20 @@ int main(int argc, char **argv)
 		browser.filter.format = COMMUNITY_UNVERIFIED;
 		refilter();
 		CHECK(catalogue->matches == 3 && community_selected(catalogue)->picture == NONE, "unknown preview");
+		enabled = TRUE;
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(browser.dialog == DOWNLOAD && strstr(browser.url, "map_0001.map") &&
+			!wcscmp(map_status(community_selected(catalogue)), L"Signed list. Downloads unavailable."), "signed version");
+		menu_community_button(_gamepad_analog_button_b);
+		browser.index->maps[0].shared_name = 1;
+		menu_community_button(_gamepad_analog_button_a);
+		CHECK(!*browser.url && !wcscmp(map_status(community_selected(catalogue)), L"No unique link for this version."),
+			"kept link after selecting a shared name");
+		pending = calloc(1, sizeof(*pending));
+		pending->serial = 100;
+		menu_community_button(_gamepad_analog_button_b);
+		hit(0, 0);
+		CHECK(browser.index->authenticated && browser.index->serial == 11, "unsigned downgrade");
 		menu_community_reset();
 	}
 	else CASE("versions")

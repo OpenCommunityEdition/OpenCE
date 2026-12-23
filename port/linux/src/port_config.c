@@ -658,9 +658,9 @@ static const struct config_setting config_settings[] =
 		"rider up (the turning, which moves where shots go, stays on in a\n"
 		"network game for every player)." },
 	{ "game.community_maps_online", _config_boolean, "false", "HALO_COMMUNITY_MAPS_ONLINE", _environment_value, _platform_all,
-		"Refresh Community Maps using FractumSeraph's map index, HaloMaps\n"
-		"archive and previews, plus the HaloNet (HAC2) map list.\n"
-		"Off uses only installed maps and the last cached list." },
+		"Refresh Community Maps using FractumSeraph's signed index on GitHub,\n"
+		"its HaloMaps archive and previews, and the HaloNet (HAC2) map list.\n"
+		"Off uses installed maps and cached listings and previews." },
 	{ "game.custom_edition", _config_boolean, "true", "HALO_CUSTOM_EDITION", _environment_value, _platform_all,
 		"Show Halo Custom Edition maps in the Custom Edition tab. Put maps\n"
 		"in custom_maps or one folder below it. Keep bitmaps.map, sounds.map\n"

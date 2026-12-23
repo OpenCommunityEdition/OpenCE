@@ -8,6 +8,7 @@ the player has left the tab and opened it again.
 #include "harness.h"
 #include "map_repository.h"
 #include "monocypher.h"
+#include "monocypher-ed25519.h"
 #include "map_jpeg.h"
 #define png_decode_rgba(...) NULL
 #include <pthread.h>
@@ -19,7 +20,9 @@ the player has left the tab and opened it again.
 
 static void *(*worker)(void *);
 static char const *answer;
-static int requests, reopen;
+enum { NO_SIGNATURE = 1, WRONG_CONTEXT, UNKNOWN_KEY, RECOVERY_KEY, BAD_HEX, SHORT_SIGNATURE, EXTRA_TEXT };
+static int requests, signatures, reopen, signing;
+static unsigned char catalogue_keys[2][32], signing_keys[3][64];
 static void *job;
 static char const *requested_url;
 static int maximum_bytes;
@@ -51,23 +54,56 @@ static int posix_stat(char const *path, struct posix_file_information *info)
 #define pthread_detach(thread) ((void)0)
 #define SDL_RenamePath(from, to) (remove(to), !rename(from, to))
 
+static char const *sign_index(void)
+{
+	static char hex[132];
+	char message[1024];
+	unsigned char sig[64];
+	int i, key = signing == UNKNOWN_KEY ? 2 : signing == RECOVERY_KEY ? 1 : 0;
+
+	if (!answer || signing == NO_SIGNATURE)
+		return NULL;
+	snprintf(message, sizeof(message), "fractum-halo-map-index 1\n%s", answer);
+	if (signing == WRONG_CONTEXT)
+		message[0] = 'X';
+	crypto_ed25519_sign(sig, signing_keys[key], (unsigned char *)message, strlen(message));
+	for (i = 0; i < 64; i++)
+		snprintf(hex + i * 2, 3, "%02x", sig[i]);
+	strcpy(hex + 128, "\n");
+	if (signing == BAD_HEX) hex[10] = 'z';
+	if (signing == SHORT_SIGNATURE) hex[127] = 0;
+	if (signing == EXTRA_TEXT) hex[128] = 'x';
+	return hex;
+}
+
+#define PUBLIC_INDEX "https://raw.githubusercontent.com/FractumSeraph/OpenCE/map-index/map_torrents.txt"
+
 static int platform_https_get(char const *url, int maximum, int fixed_origin, int *status, char **text, unsigned long *size)
 {
 	char const *body = answer;
 
-	requests++;
 	CHECK(fixed_origin, "redirects allowed");
-	if (requested_url)
+	if (!strcmp(url, PUBLIC_INDEX ".sig"))
+	{
+		CHECK(maximum == 130, "unbounded signature");
+		signatures++;
+		body = sign_index();
+	}
+	else if (requested_url)
+	{
+		requests++;
 		CHECK(!strcmp(url, requested_url) && maximum == maximum_bytes, "unapproved preview request");
+	}
 	else
 	{
+		requests++;
 		CHECK(maximum == MAP_CATALOG_BYTES, "wrong limit");
 		if (!strcmp(url, "https://halomaps.fractumseraph.net/"))
 			body = archive;
 		else if (!strcmp(url, "https://maps.halonet.net/index.php?fulllist=y"))
 			body = halonet;
 		else
-			CHECK(!strcmp(url, "https://halomaps.fractumseraph.net/maps/map_torrents.txt"), "unexpected request");
+			CHECK(!strcmp(url, PUBLIC_INDEX), "unexpected request");
 	}
 	if (reopen)
 	{
@@ -97,13 +133,75 @@ int main(int argc, char **argv)
 {
 	char const *case_name = argc > 1 ? argv[1] : "";
 	struct map_catalog *list;
-	int status;
+	int status, key;
 
+	for (key = 0; key < 3; key++)
+	{
+		unsigned char seed[32] = { 0 }, public_key[32];
+
+		seed[0] = (unsigned char)(key + 1);
+		crypto_ed25519_key_pair(signing_keys[key], public_key, seed);
+		if (key < 2)
+			memcpy(catalogue_keys[key], public_key, 32);
+	}
 	map_repository_open(FALSE);
 	finish();
 	CHECK(!map_repository_take(&status) && status == REPOSITORY_OFFLINE && !requests, "offline");
-	answer = INDEX "10" ROW;
-	CASE("preview")
+	answer = INDEX "1795803150" ROW;
+	CASE("unsigned")
+	{
+		signing = NO_SIGNATURE;
+		map_repository_open(TRUE);
+		finish();
+		list = map_repository_take(&status);
+		CHECK(!list && !requests && signatures == 1 && status == REPOSITORY_UNAVAILABLE, "a missing signature authorised an index");
+		return 0;
+	}
+	else CASE("signature")
+	{
+		int bad[] = { WRONG_CONTEXT, UNKNOWN_KEY, BAD_HEX, SHORT_SIGNATURE, EXTRA_TEXT };
+		size_t i;
+
+		for (i = 0; i < sizeof(bad) / sizeof(bad[0]); i++)
+		{
+			signing = bad[i];
+			map_repository_open(TRUE);
+			finish();
+			CHECK(!map_repository_take(&status) && status == REPOSITORY_UNAVAILABLE, "accepted invalid signature");
+		}
+		signing = RECOVERY_KEY;
+		answer = INDEX "1795803143" ROW;
+		map_repository_open(TRUE);
+		finish();
+		CHECK(!map_repository_take(&status), "accepted a release older than the build minimum");
+		answer = INDEX "1795803144" ROW;
+		map_repository_open(TRUE);
+		finish();
+		list = map_repository_take(&status);
+		CHECK(list && list->authenticated && status == REPOSITORY_LIVE, "recovery key");
+		free(list);
+		return 0;
+	}
+	else CASE("legacy")
+	{
+		char old[] = INDEX "4294967295" ROW;
+		unsigned char digest[32];
+
+		p2p_blake2b_256(old, strlen(old), digest);
+		CHECK(cache_write("community-fractumseraph-v1.cache", digest, old, strlen(old)), "legacy cache");
+		map_repository_open(FALSE);
+		finish();
+		list = map_repository_take(&status);
+		CHECK(list && !list->authenticated && status == REPOSITORY_CACHED && !requests && !signatures, "legacy offline");
+		free(list);
+		map_repository_open(TRUE);
+		finish();
+		list = map_repository_take(&status);
+		CHECK(list && list->authenticated && list->serial == 1795803150, "unsigned serial pinned the browser");
+		free(list);
+		return 0;
+	}
+	else CASE("preview")
 	{
 		struct map_listing listing = { 0 };
 		struct map_preview preview;
@@ -139,9 +237,35 @@ int main(int argc, char **argv)
 		CHECK(!map_repository_take_preview(&preview) && requests == 2, "published cancelled work");
 		return 0;
 	}
+	else CASE("address")
+	{
+		char url[MAP_REPOSITORY_URL_SIZE];
+		struct map_listing copy;
+		char file[512];
+
+		snprintf(file, sizeof(file), INDEX "1795803151\nIce #1 (80%%).map%s", strchr(ROW, '\t'));
+		answer = file;
+		map_repository_open(TRUE);
+		finish();
+		list = map_repository_take(&status);
+		CHECK(list && list->count == 1 && list->authenticated, "authenticated index");
+		strcpy(list->maps[0].display, "https://outside.example/");
+		strcpy(list->maps[0].halonet, "elsewhere.zip");
+		CHECK(map_repository_url(list, list->maps, url) &&
+			!strcmp(url, "https://halomaps.fractumseraph.net/maps/Ice%20%231%20%2880%25%29.map"), "direct URL");
+		copy = list->maps[0];
+		CHECK(!map_repository_url(list, &copy, url) && !*url, "detached listing");
+		list->maps[0].shared_name = 1;
+		CHECK(!map_repository_url(list, list->maps, url) && !*url, "same URL for two versions");
+		list->maps[0].shared_name = 0;
+		list->authenticated = 0;
+		CHECK(!map_repository_url(list, list->maps, url) && !*url, "unsigned catalogue");
+		free(list);
+		return 0;
+	}
 	else CASE("sources")
 	{
-		char row[] = INDEX "11" ROW;
+		char row[] = INDEX "1795803151" ROW;
 		char file[512];
 
 		row[strlen(row) - 1] = 0;
@@ -162,7 +286,7 @@ int main(int argc, char **argv)
 		map_repository_open(TRUE);
 		finish();
 		list = map_repository_take(&status);
-		CHECK(requests == 6 && list && list->count == 1 && list->maps[0].archived &&
+		CHECK(requests == 5 && list && list->count == 1 && list->maps[0].archived &&
 			list->maps[0].in_halonet && list->maps[0].category == MAP_MULTIPLAYER &&
 			status == REPOSITORY_CACHED, "failed independent refresh");
 		free(list);
@@ -171,13 +295,13 @@ int main(int argc, char **argv)
 		map_repository_open(TRUE);
 		finish();
 		list = map_repository_take(&status);
-		CHECK(requests == 9 && list && status == REPOSITORY_LIVE &&
+		CHECK(requests == 7 && signatures == 3 && list && status == REPOSITORY_LIVE &&
 			list->maps[0].category == MAP_MULTIPLAYER, "partial table replaced the saved copy");
 		free(list);
 		map_repository_open(FALSE);
 		finish();
 		list = map_repository_take(&status);
-		CHECK(requests == 9 && list && list->maps[0].in_halonet && !strcmp(list->maps[0].image, "x.jpg") &&
+		CHECK(requests == 7 && signatures == 3 && list && list->maps[0].in_halonet && !strcmp(list->maps[0].image, "x.jpg") &&
 			list->maps[0].category == MAP_MULTIPLAYER, "offline");
 		free(list);
 		return 0;
@@ -188,7 +312,7 @@ int main(int argc, char **argv)
 		map_repository_open(TRUE);
 		CHECK(!map_repository_take(&status) && status == REPOSITORY_LOADING, "blocked menu");
 		finish();
-		CHECK(!map_repository_take(&status) && status == REPOSITORY_OFFLINE && requests == 1, "late reply");
+		CHECK(!map_repository_take(&status) && status == REPOSITORY_OFFLINE && !requests && signatures == 1, "late reply");
 		return 0;
 	}
 	else CASE("digest")
@@ -210,19 +334,21 @@ int main(int argc, char **argv)
 	map_repository_open(TRUE);
 	finish();
 	list = map_repository_take(&status);
-	CHECK(list && list->serial == 10 && status == REPOSITORY_LIVE && requests == 1, "live");
+	CHECK(list && list->serial == 1795803150 && status == REPOSITORY_LIVE &&
+		requests == 1 && signatures == 1 && list->authenticated, "live");
 	free(list);
 	CASE("offline")
 	{
 		map_repository_open(FALSE);
 		finish();
 		list = map_repository_take(&status);
-		CHECK(list && status == REPOSITORY_CACHED && requests == 1, "offline requested refresh");
+		CHECK(list && status == REPOSITORY_CACHED && requests == 1 && signatures == 1 && list->authenticated, "offline requested refresh");
 		free(list);
 	}
 	else CASE("refresh")
 	{
-		char const *bad[] = { NULL, INDEX "9" ROW, INDEX "10" ROW "# changed\n", INDEX "11" ROW "bad\n" };
+		char const *bad[] = { NULL, INDEX "1795803149" ROW, INDEX "1795803150" ROW "# changed\n",
+			INDEX "1795803151" ROW "bad\n" };
 		int i;
 
 		for (i = 0; i < 4; i++)
@@ -231,15 +357,30 @@ int main(int argc, char **argv)
 			map_repository_open(TRUE);
 			finish();
 			list = map_repository_take(&status);
-			CHECK(list && list->serial == 10 && status == REPOSITORY_CACHED, "lost cached revision");
+			CHECK(list && list->serial == 1795803150 && status == REPOSITORY_CACHED, "lost cached revision");
 			free(list);
 		}
-		answer = INDEX "11" ROW;
+		answer = INDEX "1795803151" ROW;
 		map_repository_open(TRUE);
 		finish();
 		list = map_repository_take(&status);
-		CHECK(list && list->serial == 11 && status == REPOSITORY_LIVE, "failed replacement");
+		CHECK(list && list->serial == 1795803151 && status == REPOSITORY_LIVE, "failed replacement");
 		free(list);
+	}
+	else CASE("tamper")
+	{
+		unsigned char digest[32];
+		unsigned long size;
+		char *data = cache_read(map_repository_provider.cache, MAP_CATALOG_BYTES, digest, &size);
+
+		CHECK(data && size > 64, "signed cache missing");
+		data[0] ^= 1;
+		p2p_blake2b_256(data, size, digest);
+		CHECK(cache_write(map_repository_provider.cache, digest, data, size), "rewriting local checksum");
+		free(data);
+		map_repository_open(FALSE);
+		finish();
+		CHECK(!map_repository_take(&status), "local digest replaced provider signature");
 	}
 	else CASE("damaged")
 	{
