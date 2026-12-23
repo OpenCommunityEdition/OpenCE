@@ -284,6 +284,16 @@ static const struct config_setting config_settings[] =
 		"minute from \"5:00\" to \"1:00\", \" :30\", then \" :05 Remaining\" to \" :01\n"
 		"Remaining\", a line each second. Each player's own, in a network game\n"
 		"too." },
+	/* port: Halo PC's kill feed; the Xbox game told only the player who died
+	and their killer: game_engine.c's game_engine_kill_feed_show. Off by
+	default, for the Xbox game's lines */
+	{ "display.kill_feed", _config_boolean, "false", "HALO_KILL_FEED", _environment_value, _platform_all,
+		"In multiplayer, show every player's death in the HUD's messages, as Halo\n"
+		"PC does: \"Guven was killed by Chester\", \"Guven was killed by a\n"
+		"vehicle\", \"Guven was killed by the guardians\" (an AI enemy). false shows\n"
+		"only your own kills and deaths, as the Xbox game did. In\n"
+		"a network game the host can turn it off for everyone\n"
+		"(network.kill_feed)." },
 	{ "display.scoreboard_team_layout", _config_string, "\"teams\"", "HALO_SCOREBOARD_TEAM_LAYOUT", _environment_value,
 		_platform_all,
 		"How the scoreboard lists a team game's players: \"teams\" in a column for\n"
@@ -519,6 +529,10 @@ static const struct config_setting config_settings[] =
 	{ "network.allow_shield_look", _config_boolean, "false", "HALO_NET_ALLOW_SHIELD_LOOK", _environment_value, _platform_all,
 		"Allow each player to use display.shield_look in multiplayer. Otherwise\n"
 		"everyone sees Classic. Co-op always uses each player's own choice." },
+	{ "network.kill_feed", _config_boolean, "true", "HALO_NET_KILL_FEED", _environment_value, _platform_all,
+		"Host: let each player have the kill feed (display.kill_feed). false\n"
+		"turns it off for everyone: they see only their own kills and deaths, as\n"
+		"in the Xbox game." },
 	{ "network.fire_origins", _config_boolean, "true", "HALO_NET_FIRE_ORIGINS", _environment_value, _platform_all,
 		"Host: whether a reported hit the shooter's camera had no line of sight\n"
 		"to may still count from where their machine says the shot left, when\n"

@@ -196,6 +196,9 @@ enum
 
 	/* Permission to use a local shield look. Older builds ignore it. */
 	_distributed_message_shield_look = 113,
+	/* whether the players may have the kill feed (network.kill_feed). Older
+	builds ignore it. */
+	_distributed_message_kill_feed = 114,
 
 	NUMBER_OF_DISTRIBUTED_MESSAGES
 };
@@ -393,6 +396,9 @@ real distributed_vitality_unpack(word value);
 (machine_index; NONE: the host's own) */
 void distributed_send_notice(char const *text);
 void distributed_send_notice_to_machine(long machine_index, char const *text);
+/* a client may lack the actor that killed the player */
+boolean network_distributed_player_killed_by_biped(long dead_player_index);
+
 /* (the host) a player's multi-kill among everyone's chat lines, as the
 announcer names it (game_engine.c): two kills a Double Kill, three a Triple
 Kill, four or more a Killtacular; nothing on a client */

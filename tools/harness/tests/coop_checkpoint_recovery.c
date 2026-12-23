@@ -97,7 +97,7 @@ struct model { struct { short count; struct model_region *elements; } regions; }
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) (&(block)->elements[index])
 struct damage_network_state { boolean shield_depleted,shield_charging,shield_over_charging;
     real body_vitality,shield_vitality,current_body_damage,recent_body_damage,current_shield_damage,recent_shield_damage; };
-struct distributed_death { boolean valid,friendly_fire,killed_by_vehicle; long killing_player_index,dead_since; };
+struct distributed_death { boolean valid,friendly_fire,killed_by_vehicle,killed_by_biped; long killing_player_index,dead_since; };
 struct object_iterator { long index; int next,mask; };
 struct damage_data {
     long definition_index,owner_player_index,owner_object_index;
@@ -333,7 +333,7 @@ static void damage_replay_player_effect(long player,struct damage_data *data,rea
 static void damage_replay_aftermath(long object,struct damage_data *data,unsigned flags,real shield,real body,real multiplier,short part) {
     (void)object;(void)data;(void)flags;(void)shield;(void)body;(void)multiplier;(void)part;CHECK(0,"not an aftermath fixture");
 }
-static void distributed_set_death(short player,byte killer,boolean friendly,boolean vehicle) {(void)killer;(void)friendly;(void)vehicle;CHECK(player==0,"victim slot");}
+static void distributed_set_death(short player,byte killer,boolean friendly,boolean vehicle,boolean biped) {(void)killer;(void)friendly;(void)vehicle;(void)biped;CHECK(player==0,"victim slot");}
 static void damage_replay_kill(long index,struct damage_data *data,short node,short region,short material) {
     long player=unit_get(index)->unit.player_index;
     CHECK(damage_replaying_kill&&damage_replaying_killer==NONE&&damage_replaying_killer_score==0,"real replay context");

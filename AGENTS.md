@@ -237,9 +237,18 @@ read `xbox/include`. To add a name, follow `port/include/xdk/README.md`.
 ### Networking
 
 - Raise `HALO_PORT_NETWORK_VERSION` (`port/linux/include/halo_port_limits.h`)
-  with any change to what the machines send each other, or to anything they
-  must agree on, and say why in the commit. Machines of different versions
-  do not play together.
+  when peers can no longer read each other's messages or must agree on a
+  new rule to play correctly. Explain why in the commit. Update the accepted
+  version range and join checks for the affected modes and map formats.
+- Keep the version for an optional addition when older peers safely ignore
+  it or the sender negotiates support first, newer peers handle its absence,
+  and both sides can still play correctly. Check both readers before using
+  a spare bit. A fixed packet size alone doesn't prove compatibility.
+- Review the wire format diff before recording it with
+  `python tools/network_format.py --record`. Document the fallback in
+  [NETCODE.md](port/linux/NETCODE.md#versions). Test an older host with a
+  newer client and the reverse, including joining and playing. Report the
+  builds, results and any untested paths in the PR.
 - Only the host decides; clients predict their own players. Read
   `port/linux/NETCODE.md` before changing the netcode.
 - Internet play is the same code in every build, the web's too: a browser's

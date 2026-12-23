@@ -9,6 +9,8 @@ Host-replicated policies sent reliably to every client on ready and on change:
   co-op always uses each player's own;
 - permission to use a local shield look (_distributed_message_shield_look,
   113), independent of glow and overshield;
+- permission to show the kill feed (_distributed_message_kill_feed, 114): a
+  client whose host has not said, an older build's, goes by its own setting;
 - vehicle riding map choice & latched values (_distributed_message_vehicle_riding_map,
   107): the map's riding override and the host's latched riding tuning.
 */
@@ -40,6 +42,9 @@ static short sent_shield_effects = NONE;
 
 static boolean client_allows_shield_look;
 static short sent_shield_look = NONE;
+
+static boolean client_allows_kill_feed = TRUE;
+static short sent_kill_feed = NONE;
 
 static short sent_riding_map = NONE;
 static boolean sent_riding;
@@ -141,6 +146,8 @@ void network_host_policy_reset(void)
 	sent_shield_effects = NONE;
 	client_allows_shield_look = FALSE;
 	sent_shield_look = NONE;
+	client_allows_kill_feed = TRUE;
+	sent_kill_feed = NONE;
 	vehicle_riding_map_received(NONE);
 	vehicle_riding_latched_forget();
 	sent_riding_map = NONE;
@@ -191,6 +198,15 @@ boolean network_shield_look_allowed(void)
 	return TRUE;
 }
 
+boolean network_kill_feed_allowed(void)
+{
+	if (game_connection() == _game_connection_network_server)
+		return config_boolean("network.kill_feed") != 0;
+	if (game_connection() == _game_connection_network_client)
+		return client_allows_kill_feed;
+	return TRUE;
+}
+
 void network_host_policy_send(long machine_index)
 {
 	struct distributed_riding_map_message riding;
@@ -200,6 +216,7 @@ void network_host_policy_send(long machine_index)
 	host_policy_send_word(machine_index, _distributed_message_aim_assist_policy, (word)host_block_mouse());
 	host_policy_send_word(machine_index, _distributed_message_shield_effects, (word)host_shield_effects());
 	host_policy_send_word(machine_index, _distributed_message_shield_look, network_shield_look_allowed());
+	host_policy_send_word(machine_index, _distributed_message_kill_feed, network_kill_feed_allowed());
 	riding_map_fill(&riding);
 	distributed_send_to_machine_reliably(machine_index, &riding,
 		_distributed_message_vehicle_riding_map, 1, sizeof(riding));
@@ -217,6 +234,7 @@ void network_host_policy_update(void)
 	host_policy_update_word(&sent_aim_assist, _distributed_message_aim_assist_policy, host_block_mouse());
 	host_policy_update_word(&sent_shield_effects, _distributed_message_shield_effects, host_shield_effects());
 	host_policy_update_word(&sent_shield_look, _distributed_message_shield_look, network_shield_look_allowed());
+	host_policy_update_word(&sent_kill_feed, _distributed_message_kill_feed, network_kill_feed_allowed());
 	riding_map_fill(&riding);
 	if (!sent_riding || sent_riding_map != vehicle_riding_map() ||
 		memcmp(&sent_riding_values, &riding.values, sizeof(sent_riding_values)))
@@ -239,6 +257,7 @@ boolean network_host_policy_handles_message(word const *message, word size)
 	return header.type == _distributed_message_aim_assist_policy ||
 		header.type == _distributed_message_shield_effects ||
 		header.type == _distributed_message_shield_look ||
+		header.type == _distributed_message_kill_feed ||
 		header.type == _distributed_message_vehicle_riding_map;
 }
 
@@ -279,6 +298,16 @@ void network_host_policy_handle_message(long machine_index, word const *data, wo
 			message.value <= 1 && message.reserved == 0)
 		{
 			client_allows_shield_look = message.value != 0;
+		}
+	}
+	else if (header.type == _distributed_message_kill_feed)
+	{
+		struct host_policy_word_message message;
+
+		if (host_policy_accept(machine_index, data, size, FALSE, sizeof(message), &message) &&
+			message.value <= 1 && message.reserved == 0)
+		{
+			client_allows_kill_feed = message.value != 0;
 		}
 	}
 	else if (header.type == _distributed_message_vehicle_riding_map)

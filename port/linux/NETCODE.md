@@ -258,7 +258,11 @@ passing unit checks alone does not establish every-map compatibility.
 
 The native builds' network code has a version, an unsigned 16-bit number
 (`HALO_PORT_NETWORK_VERSION` in `port/linux/include/halo_port_limits.h`),
-raised with any change to what the machines send each other. A host puts a
+raised for incompatible message changes or new rules both peers must
+understand. Optional messages and flags can keep the version if older
+peers ignore them safely or never receive them and newer peers can play
+without them. Check both host and client combinations before recording a
+format change. A host puts a
 version in its game's advertisement (reserved bytes that hosts built before
 there was a version send as zeros, so they are version 0). A build plays
 with a range of versions, from `HALO_PORT_NETWORK_VERSION_OLDEST` to its own
@@ -588,6 +592,20 @@ with a host that sends no policy. Earlier builds discard the unknown
 message. Message 91 still controls glow and overshield independently.
 Co-op uses each player's settings. No arc, shader or simulation state
 crosses the connection.
+
+The kill feed (`display.kill_feed`) has an optional host policy too
+(distributed message 114, `network.kill_feed`), sent as Shield Look's is: 1
+lets each player's own setting decide, 0 turns the feed off for everyone. A
+client starts with 1, so with a host that sends none it goes by its own
+setting. Earlier builds discard the message; they have no kill feed to turn
+off. The network version stays 46.
+
+A player killed by a biped that is no player's (an AI enemy) is told to the
+clients as one killed by an empty vehicle is: a bit of the dead player's state
+(4, a living player's shield bit) and one of the killing blow's flags (3).
+Only the extra line for bystanders uses this hint. The victim keeps the
+ordinary death message. Earlier builds ignore both bits, and older hosts
+leave them clear. The network version stays 46.
 
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the

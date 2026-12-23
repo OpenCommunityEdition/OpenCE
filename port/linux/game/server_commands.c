@@ -797,7 +797,7 @@ static char const *const settable_settings[] =
 	"network.public_address", "network.coop_friendly_fire", "network.coop_player_collisions",
 	"network.vehicle_riding", "server.vehicle_riding_override_gametype",
 	"network.coop_ally_friendly_fire", "network.coop_team_wipe", "network.shield_effects",
-	"network.allow_shield_look", "network.fire_origins",
+	"network.allow_shield_look", "network.kill_feed", "network.fire_origins",
 };
 
 /* those of them the owner's console alone changes (the standard input, the
