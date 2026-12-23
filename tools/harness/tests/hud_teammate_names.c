@@ -52,6 +52,14 @@ static void hud_draw_player_name(long index, boolean ally, boolean indicator, re
 		enemies++;
 }
 
+static const struct { const char *name; } config_settings[] =
+{
+	{ "controls.jump" }, { "controls.vote_yes" }, { "controls.teammate_names" }, { "game.name" }
+};
+static struct { const char *string; } config_values[] = { { "Space" }, { "F1" }, { "F3" }, { "F3" } };
+#define NUMBER_OF_CONFIG_SETTINGS 4
+#define BOOL int
+
 #include "under_test.inc"
 
 /* a frame with the key down or up: the allies' and enemies' names drawn */
@@ -113,6 +121,19 @@ static int settings(void)
 
 int main(int argc, char **argv)
 {
+	if (argc == 2 && !strcmp(argv[1], "upgrade"))
+	{
+		CHECK(!config_f3_bound(2));
+		config_values[0].string = "F3";
+		CHECK(config_f3_bound(2));
+		config_values[0].string = "Space, f3 ";
+		CHECK(config_f3_bound(2));
+		config_values[0].string = "F30, F13";
+		CHECK(!config_f3_bound(2));
+		config_values[1].string = " F3 , F1";
+		CHECK(config_f3_bound(2));
+		return 0;
+	}
 	if (argc == 2 && !strcmp(argv[1], "toggle"))
 		return toggle();
 	if (argc == 2 && !strcmp(argv[1], "settings"))

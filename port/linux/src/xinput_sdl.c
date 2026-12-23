@@ -920,6 +920,19 @@ unsigned long halo_keyboard_actions(short controller_index)
 	return controller_index == 0 ? keyboard_actions_held : 0;
 }
 
+/* shared by split-screen views and kept across maps until the game exits */
+int halo_teammate_names_shown(void)
+{
+	static BOOL hidden = FALSE;
+	static BOOL was_down = FALSE;
+	BOOL down = (halo_keyboard_actions(0) & (1UL << HALO_KEYBOARD_TEAMMATE_NAMES)) != 0;
+
+	if (down && !was_down)
+		hidden = !hidden;
+	was_down = down;
+	return !hidden;
+}
+
 unsigned long halo_keyboard_menu_chat_actions(void)
 {
 	return keyboard_menu_chat_held;

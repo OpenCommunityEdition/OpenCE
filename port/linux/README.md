@@ -268,7 +268,7 @@ grenades switched with the left bumper (the flashlight moves to X).
 | type a chat line to your team | Y |
 | vote yes in the vote running (to kick a player, to end the game) | F1 (a controller: the D-pad's left, while the vote runs) |
 | vote no in the vote running | F2 (a controller: the D-pad's right, while the vote runs) |
-| hide teammates' names above their heads, or show them again | F3 |
+| hide teammates' names above their heads, or show them again | F3 (unbound on upgrade if another action uses F3) |
 | while typing a chat line: to everyone, the team or the vehicle, in turn | Tab |
 
 With a controller, D-pad Up, or the touch controls' Chat button, opens the text

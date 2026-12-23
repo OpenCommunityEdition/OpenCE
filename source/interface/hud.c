@@ -1243,28 +1243,10 @@ static void hud_draw_player_name(
 	return;
 }
 
-/* port: controls.teammate_names (F3) hides allies' names, and shows them
-again, as in Custom Edition: once a press, however long it is held (the
-keyboard's actions are none while a menu, the console or a chat line has
-it). Shown when the game starts, and kept from one map to the next. */
-static boolean hud_teammate_names_shown(
-	void)
-{
-	static boolean hidden = FALSE;
-	static boolean was_down = FALSE;
-	boolean down = TEST_FLAG(halo_keyboard_actions(0), HALO_KEYBOARD_TEAMMATE_NAMES);
-
-	if (down && !was_down)
-		hidden = !hidden;
-	was_down = down;
-
-	return !hidden;
-}
-
 static void hud_draw_player_names(
 	void)
 {
-	boolean teammates_shown = hud_teammate_names_shown();
+	boolean teammates_shown = halo_teammate_names_shown(); /* port: controls.teammate_names */
 	short setting = hud_player_names_setting();
 	long player_index = local_player_get_player_index(render.local_player_index);
 	struct data_iterator iterator;

@@ -19,12 +19,14 @@ NEGATIVE_CONTROLS = {
 
 def generated(fault=None):
     hud = read("source/interface/hud.c")
-    code = "\n".join(function(hud, name) for name in ("hud_teammate_names_shown", "hud_draw_player_names"))
+    code = "\n".join((function(read("port/linux/src/port_config.c"), "config_f3_bound"),
+                      function(read("port/linux/src/xinput_sdl.c"), "halo_teammate_names_shown"),
+                      function(hud, "hud_draw_player_names")))
     return (("under_test.inc", mutated(code, *fault) if fault else code),
             ("halo_keyboard.h", read("port/linux/include/halo_keyboard.h")))
 
 
-@pytest.mark.parametrize("case", ["toggle", "settings"])
+@pytest.mark.parametrize("case", ["toggle", "settings", "upgrade"])
 def test_case(case):
     status, output = run(build("hud_teammate_names", generated()), case)
     assert status == 0, output
