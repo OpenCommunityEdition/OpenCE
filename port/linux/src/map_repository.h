@@ -1,8 +1,8 @@
 /*
 MAP_REPOSITORY.H
 
-Only the Community Maps tab requests a catalogue. Closing it invalidates
-pending replies without waiting for an HTTPS request to return.
+The Community Maps tab or a lobby source prompt owns the catalogue.
+Closing it invalidates pending replies without waiting for HTTPS.
 */
 
 #ifndef MAP_REPOSITORY_H

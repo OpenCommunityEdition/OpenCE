@@ -192,6 +192,24 @@ and **Filters** (X) on the left, **Details** (Start) in the centre and
   Switching tabs keeps the selected map, search, filters and pending mod
   changes until you leave Mods.
 
+### Downloading a map while joining
+
+When you join a LAN or Internet game without its Custom Edition map,
+OpenCE checks the host's offer against the online catalogue. Leave
+**Download Maps** on in Network Setup. The host must have **Share Maps** on.
+
+- **Community Maps** (A) installs the matching version in
+  `custom_maps/Community Maps`. You can remove it later with **Manage**.
+- **Host** (X) downloads the map from the game's players. You can choose
+  this while the catalogue loads or if the repository download fails.
+- **Cancel** (B) leaves the game.
+
+The catalogue must have a signed match for the file name, size and full
+sharing hash. A different version already using the name also rules out a
+browser install. **Host** can keep both versions. With the catalogue
+offline, the game downloads from players as before. Missing resource maps
+always come from players. Joining continues when the files are ready.
+
 ### What the catalogue tells you
 
 The browser combines three sources. The **Source** filter changes which

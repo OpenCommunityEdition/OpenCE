@@ -153,7 +153,12 @@ int main(int argc, char **argv)
 			"", "..", "..\\other", "folder\\arena", "a/b", "C:arena", "arena.", "arena ", "a\nb", "NUL.x", "COM1",
 		};
 		size_t index;
+		char message[128];
 
+		join_map_message(message, sizeof(message), "''Arena''", "Missing map", "Copy to custom_maps.");
+		CHECK(!strcmp(message, "Missing map\r''Arena''.map\rCopy to custom_maps."), "missing map layout");
+		join_map_message(message, sizeof(message), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "Missing map", "Copy to custom_maps.");
+		CHECK(!strcmp(message, "Missing map\rABCDEFG...UVWXYZ.map\rCopy to custom_maps."), "long name layout");
 		CHECK(custom_edition_download_available("''Arena'' (2) + Friends!.map"), "browser refused a valid map");
 		CHECK(network_game_client_map_name_is_valid(name, sizeof(name)), "lobby refused a browser download");
 		CHECK(!network_game_client_map_name_is_valid(name, (long)strlen(name)), "unterminated settings field");

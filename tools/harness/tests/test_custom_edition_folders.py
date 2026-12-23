@@ -27,6 +27,7 @@ def folder_tool():
                                              "downloaded_maps_list_contains", "downloaded_maps_listed",
                                              "downloaded_maps_append", "downloaded_maps_mark", "map_share_preserve_download")),
         function(files, "rename_beside"),
+        function(cache, "join_map_message"),
         function(cache, "custom_edition_level_name"),
         function(read("source/networking/network_client_manager.c"), "network_game_client_map_name_is_valid"),
     ])

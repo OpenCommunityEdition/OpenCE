@@ -660,7 +660,8 @@ static const struct config_setting config_settings[] =
 	{ "game.community_maps_online", _config_boolean, "true", "HALO_COMMUNITY_MAPS_ONLINE", _environment_value, _platform_all,
 		"Refresh Community Maps using FractumSeraph's signed index on GitHub,\n"
 		"its HaloMaps archive and previews, and the HaloNet (HAC2) map list.\n"
-		"Online, choose Download to confirm a map and its destination.\n"
+		"Online, you can also choose Community Maps when joining a game\n"
+		"if the host offers a map matching a signed listing.\n"
 		"Native builds can also try HaloNet and its mirrors for the same version.\n"
 		"Off uses installed maps and cached listings and previews." },
 	{ "game.custom_edition", _config_boolean, "true", "HALO_CUSTOM_EDITION", _environment_value, _platform_all,
@@ -948,11 +949,10 @@ static const struct config_setting config_settings[] =
 		"sends of maps to other players (16 to 10240: 10 MB/s)." },
 	{ "network.map_download", _config_boolean, "true", "HALO_NET_MAP_DOWNLOAD", _environment_value, _platform_all,
 		"Allow map downloads when joining. MCC asks before downloading from\n"
-		"the host; Custom Edition downloads from the game's players.\n"
-		"For a Custom Edition map this machine does not have:\n"
-		"download it (and the resource maps it needs) from the game's players\n"
-		"into custom_maps, if its host shares it (network.map_share); false\n"
-		"leaves the game, saying which map is missing." },
+		"the host. For Custom Edition, choose Community Maps for a matching\n"
+		"online download or Host to download from the game's players. The\n"
+		"players also supply missing resource maps if the host shares them.\n"
+		"Off leaves a Custom Edition game if you lack its map." },
 	{ "network.map_share_compress", _config_boolean, "true", "HALO_NET_MAP_SHARE_COMPRESS", _environment_value,
 		_platform_all,
 		"Compress shared CE and MCC map transfers with zlib when both peers\n"

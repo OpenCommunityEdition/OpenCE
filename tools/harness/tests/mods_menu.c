@@ -168,7 +168,7 @@ static unsigned char *png_decode_rgba(unsigned char const *bytes, unsigned long 
 #define custom_edition_maps_download_name(name) (strlen(name) <= 51 && strcmp(name, "stock"))
 #define map_share_name_base_length(name) strlen(name)
 static boolean online_setting;
-#define config_boolean(name) online_setting
+#define config_boolean(name) (strcmp(name, "debug.null_renderer") && online_setting)
 #define config_write_boolean(name, value) (online_setting = (value), 1)
 enum { _resource_map_bitmaps = 1, _resource_map_sounds, _resource_map_locale, NUMBER_OF_RESOURCE_MAP_TYPES };
 static unsigned long resources;
@@ -307,7 +307,8 @@ int map_download_remove(void)
 #define custom_edition_maps_local_description(frame) L""
 #define widget_instance_get_topmost_parent(widget) active
 #define ui_mouse_label_text_right(label, bounds) NONE
-#define ui_mouse_press(button) menu_mods_button(button)
+static int presses;
+#define ui_mouse_press(button) (presses++, menu_mods_button(button))
 #define event_for_this_widget 1
 #define MAXIMUM_NUMBER_OF_LOCAL_PLAYERS 4
 #define DPAD_EVENT_REPEAT_MILLISECONDS 250
@@ -328,6 +329,38 @@ struct test_event
 	short type, controller_index;
 	struct { struct { short index, value; } button; point2d stick; } data;
 };
+
+/* The lobby uses the same worker as the tab. Supply its results a frame
+at a time. A mismatch changes only the last byte of the file hash. */
+#include "map_share_community.h"
+#define MAP_SHARE_HASH_BYTES 32
+#define tag_loaded(type, name) 1
+#define ui_widget_load_by_name_or_tag(...) (&list)
+#define ui_widget_port_go_back(widget) map_share_community_closed()
+#define custom_edition_maps_look_again() (scans++)
+#define map_share_map_hash_remember(path, hash) ((void)0)
+#define map_share_piece_count(size) 1
+#define map_share_pieces_hash(path, owner) ((void)0)
+static byte supplied_hash[MAP_SHARE_HASH_BYTES];
+#define map_share_file_hash_of_pieces(size, pieces, count, result) memcpy(result, supplied_hash, sizeof(supplied_hash))
+
+static boolean map_share_pieces_hashed(long owner, byte **pieces, long *count, unsigned long *size)
+{
+	CHECK(owner == 8, "checked another download");
+	*pieces = calloc(1, MAP_SHARE_HASH_BYTES);
+	*count = 1;
+	*size = 4000;
+	return TRUE;
+}
+
+/* Measure characters in cells so an explicit break and a space can be
+checked with the same line width. */
+#define csmemcpy memcpy
+static void draw_unicode_string_compute_bounds(rectangle2d const *bounds, wchar_t const *line,
+	rectangle2d *text, rectangle2d *cursor)
+{
+	cursor->x0 = (short)(bounds->x0 + wcslen(line));
+}
 
 #include "under_test.inc"
 
@@ -397,6 +430,96 @@ int main(int argc, char **argv)
 	screen.definition_tag_index = 0;
 	CHECK(!pc_menu_mods_active(&screen), "intercepted another map's widget");
 	CHECK(!menu_mods_community() && !menu_mods_button(_gamepad_analog_button_a), "did not open on installed");
+	if (!strcmp(case_name, "warning"))
+	{
+		rectangle2d bounds = { 3, 0, 20, 10 };
+		wchar_t name[] = L"Missing map\rWideName.map\rCopy";
+		wchar_t words[] = L"Missing map\r\nCopy";
+
+		CHECK(!ui_widget_port_text_wrap(name, &bounds, 11), "missed wide file before break");
+		CHECK(ui_widget_port_text_wrap(words, &bounds, 8) && !wcscmp(words, L"Missing\rmap\r\nCopy"),
+			"last word before a line break");
+		return 0;
+	}
+	if (!strncmp(case_name, "join-", 5))
+	{
+		point2d offset = { 0, 0 };
+		byte hash[MAP_SHARE_HASH_BYTES] = { 1 };
+		unsigned long received = 0;
+		struct map_listing *map;
+		short result;
+
+		CHECK(map_share_community_update("Arena", 4000, hash, TRUE, 8, &received) == COMMUNITY_JOIN_HOST &&
+			!requests, "offline join opened the catalogue");
+		online_setting = TRUE;
+		pending = calloc(1, sizeof(*pending) + sizeof(*map));
+		pending->count = 1;
+		map = pending->maps;
+		strcpy(map->filename, "Arena.map");
+		strcpy(map->version, "12345678");
+		map->bytes = 4000;
+		memset(map->share, '0', 64);
+		map->share[1] = '1';
+		CHECK(!offered_map(pending, map->filename, 4000, hash), "unsigned match");
+		pending->authenticated = 1;
+		hash[31] = 2;
+		CHECK(!offered_map(pending, map->filename, 4000, hash), "matched only the short version");
+		hash[31] = 0;
+		CHECK(!offered_map(pending, "Other.map", 4000, hash) && !offered_map(pending, map->filename, 4001, hash),
+			"wrong name or size");
+		CHECK(map_share_community_update("Arena", 4000, hash, TRUE, 8, &received) == COMMUNITY_JOIN_WAIT &&
+			prompt.view.available && prompt.view.resources && !started, "did not wait for a choice");
+		if (!strcmp(case_name, "join-source"))
+		{
+			screen.name = "community_download";
+			screen.definition_tag_index = 1;
+			active = &screen;
+			CHECK(pc_menu_mods_buttons(&screen) && !pc_menu_mods_active(&screen), "join screen input");
+			menu_mods_hover(365, 310);
+			menu_community_join_draw(&list, offset, 0);
+			CHECK(targets == 3 && target[0].button == _gamepad_analog_button_a &&
+				target[1].button == _gamepad_analog_button_x && target[2].button == _gamepad_analog_button_b &&
+				target[0].bounds.x1 < target[1].bounds.x0 && target[1].bounds.x1 < target[2].bounds.x0 &&
+				highlighted == 1 && highlight_x == target[1].bounds.x0, "join targets or hover");
+			ui_mouse_target_count = 0;
+			click_miss();
+			CHECK(!presses && !started, "miss accepted");
+			map_share_community_action(COMMUNITY_JOIN_HOST);
+			CHECK(map_share_community_update("Arena", 4000, hash, TRUE, 8, &received) == COMMUNITY_JOIN_HOST &&
+				!started, "host choice opened a repository");
+			map_share_community_end();
+			return 0;
+		}
+		map_share_community_action(COMMUNITY_JOIN_DOWNLOAD);
+		CHECK(map_share_community_update("Arena", 4000, hash, TRUE, 8, &received) == COMMUNITY_JOIN_WAIT &&
+			started == 1 && received == 49 && !installed, "download not started");
+		if (!strcmp(case_name, "join-cancel"))
+		{
+			map_share_community_action(COMMUNITY_JOIN_CANCEL);
+			CHECK(map_share_community_update("Arena", 4000, hash, TRUE, 8, &received) == COMMUNITY_JOIN_CANCEL,
+				"cancel ignored");
+			map_share_community_end();
+			CHECK(!prompt.screen && !prompt.catalog && !transfer && !installed, "cancel left a transfer");
+			return 0;
+		}
+		memcpy(supplied_hash, hash, sizeof(hash));
+		if (!strcmp(case_name, "join-mismatch"))
+			supplied_hash[31] = 1;
+		transfer = MAP_DOWNLOAD_READY;
+		result = map_share_community_update("Arena", 4000, hash, TRUE, 8, &received);
+		if (!strcmp(case_name, "join-mismatch"))
+		{
+			CHECK(result == COMMUNITY_JOIN_WAIT && !installed && !recorded && prompt.view.problem &&
+				!prompt.view.available, "another version was installed");
+			map_share_community_action(COMMUNITY_JOIN_HOST);
+			CHECK(map_share_community_update("Arena", 4000, hash, TRUE, 8, &received) == COMMUNITY_JOIN_HOST,
+				"lost host fallback");
+		}
+		else
+			CHECK(result == COMMUNITY_JOIN_INSTALLED && installed == 1 && recorded == 1, "verified install");
+		map_share_community_end();
+		return 0;
+	}
 	CASE("switch")
 	{
 		CHECK(mods_move(&row, 1) && focused == MOD_ROWS - 1 && mods_screen.first == 1, "scroll");

@@ -19,6 +19,7 @@ short menu_community_category(void);
 boolean menu_community_button(short button);
 boolean menu_community_click(short x, short y);
 boolean menu_community_scroll(short steps);
+void menu_community_join_draw(struct widget_instance *widget, point2d offset, short port);
 void menu_community_draw(struct widget_instance *list, point2d offset, short port);
 
 #endif

@@ -5562,13 +5562,8 @@ static boolean ui_widget_port_text_wrap(
 	{
 		wchar_t character = text[index];
 
-		if (character == L'\r' || character == L'\n')
-		{
-			line_start = index + 1;
-			last_space = NONE;
-			continue;
-		}
-		if (character == L' ' || character == 0)
+		/* port: measure the last word before an explicit line break too. */
+		if (character == L' ' || character == L'\r' || character == L'\n' || character == 0)
 		{
 			wchar_t line[256];
 			long length = MIN(index - line_start, (long)NUMBEROF(line) - 1);
@@ -5592,7 +5587,13 @@ static boolean ui_widget_port_text_wrap(
 				fits = FALSE;
 			if (character == 0)
 				break;
-			last_space = index;
+			if (character == L' ')
+				last_space = index;
+			else
+			{
+				line_start = index + 1;
+				last_space = NONE;
+			}
 		}
 	}
 
@@ -5841,6 +5842,7 @@ static void widget_instance_render_text_box(
 		short width = (short)(definition->bounds.x1 - definition->bounds.x0);
 		short height = (short)(definition->bounds.y1 - definition->bounds.y0 - 2 * definition->vertical_offset);
 		wchar_t wrapped[512];
+		rectangle2d measure = bounds;
 		rectangle2d text_bounds;
 		rectangle2d cursor_bounds;
 
@@ -5849,7 +5851,9 @@ static void widget_instance_render_text_box(
 		width = (short)(width - 4 * definition->horizontal_offset);
 		ustrncpy(wrapped, *text, NUMBEROF(wrapped) - 1);
 		wrapped[NUMBEROF(wrapped) - 1] = 0;
-		if (!ui_widget_port_text_wrap(wrapped, &bounds, width) ||
+		/* port: measure before the renderer clips a long file name. */
+		measure.x1 = SHORT_MAX;
+		if (!ui_widget_port_text_wrap(wrapped, &measure, width) ||
 			(draw_unicode_string_compute_bounds(&bounds, wrapped, &text_bounds, &cursor_bounds),
 			cursor_bounds.y1 - bounds.y0 > height))
 		{
@@ -5861,7 +5865,7 @@ static void widget_instance_render_text_box(
 				draw_string_set_draw_mode(font_index, NONE, justification, 0, &color);
 			}
 		}
-		ui_widget_port_text_wrap(*text, &bounds, width);
+		ui_widget_port_text_wrap(*text, &measure, width);
 	}
 	/* port: MCC owns these text boxes; wrap their instance copies to the panel
 	 * width without changing the map's objective strings or other menus. */
@@ -7053,8 +7057,8 @@ static void ui_mouse_fit_button_targets(
 
 		if (target->kind != _ui_mouse_target_button || !ui_mouse_pointer_is_touch)
 			continue;
-		/* port: Mods supplies complete touch rectangles for two stacked rows */
-		if (target->widget && pc_menu_mods_active(widget_instance_get_topmost_parent(target->widget)))
+		/* port: Mods and the download prompt supply complete touch rectangles. */
+		if (target->widget && pc_menu_mods_buttons(widget_instance_get_topmost_parent(target->widget)))
 			continue;
 		if (target->bounds.y1 >= 400)
 		{
@@ -7703,8 +7707,8 @@ static void ui_widgets_process_mouse(
 			ui_mouse_hover_pending = FALSE;
 			previous_hover = ui_mouse_hover_row;
 			ui_mouse_hover_row = NULL;
-			/* port: the Mods tabs also draw buttons without a widget of their own */
-			if (!ui_mouse_pointer_is_touch && pc_menu_mods_active(ui_mouse_menu()))
+			/* port: the Mods tabs and join prompt draw their own buttons. */
+			if (!ui_mouse_pointer_is_touch && pc_menu_mods_buttons(ui_mouse_menu()))
 				menu_mods_hover(ui_mouse_hover_x, ui_mouse_hover_y);
 			target = ui_mouse_target_at(ui_mouse_hover_x, ui_mouse_hover_y);
 			if (target)
@@ -7847,7 +7851,7 @@ static void ui_widgets_process_mouse(
 				}
 				/* port: Mods handles its own rows and dialog choices. A miss
 				must not activate the current download or removal choice. */
-				if (index == ui_mouse_target_count && !pc_menu_mods_active(ui_mouse_menu()))
+				if (index == ui_mouse_target_count && !pc_menu_mods_buttons(ui_mouse_menu()))
 					ui_mouse_press(_gamepad_analog_button_a);
 			}
 		}

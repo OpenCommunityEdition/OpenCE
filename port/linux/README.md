@@ -649,7 +649,7 @@ the setting for one start of the game. It has priority over the file.
 | `paths.custom_maps` | `""` | `HALO_CUSTOM_MAPS_ROOT` | The folder for loose Custom Edition maps, map folders, shared resources and downloads. Leave empty for `custom_maps` in the data root. |
 | `paths.mcc_maps` | `""` | `HALO_MCC_MAPS_ROOT` | The folder for local MCC maps, packages, shared resources and downloads. Leave empty for `mcc_maps` in the data root. |
 | `paths.custom_edition` | `""` | `HALO_CUSTOM_EDITION_ROOT` | The Halo Custom Edition installation containing `maps`. OpenCE checks it after `custom_maps`. An explicit path overrides discovery, even when discovery is off. |
-| `game.community_maps_online` | `true` | `HALO_COMMUNITY_MAPS_ONLINE` | Refresh FractumSeraph's signed index on GitHub, its HaloMaps archive and the HaloNet (HAC2) list together in [Community Maps](../../docs/mods.md#community-maps) and allow confirmed downloads from FractumSeraph and, on native builds, HaloNet and its mirrors. Off uses installed maps and cached listings and previews. |
+| `game.community_maps_online` | `true` | `HALO_COMMUNITY_MAPS_ONLINE` | Refresh FractumSeraph's signed index on GitHub, its HaloMaps archive and the HaloNet (HAC2) list together in [Community Maps](../../docs/mods.md#community-maps) and allow confirmed downloads from FractumSeraph and, on native builds, HaloNet and its mirrors. Off uses installed maps and cached listings and previews. When joining, off uses the host for missing maps. |
 | `game.custom_edition_discovery` | `true` | `HALO_CUSTOM_EDITION_DISCOVERY` | On Windows and Linux, find Halo Custom Edition when `paths.custom_edition` is empty and `game.custom_edition` is on. If absent, use MCC's Custom Edition resources. Off for older configuration files. Restart after changing it. |
 | `game.mcc_campaigns` | `true` | `HALO_MCC_CAMPAIGNS` | Use explicit MCC campaign metadata for discovery, mission titles, authored ordering and progression. In co-op only the host chooses the next mission. Reopen the map list after changing this. |
 | `game.mcc_collections` | `true` | `HALO_MCC_COLLECTIONS` | Group MCC packages by the bundled Workshop collection list, including imported packages identified by a sidecar. Reopen the map list after changing this. |
@@ -696,7 +696,7 @@ the setting for one start of the game. It has priority over the file.
 | `network.map_share_upload` | `1024` | `HALO_NET_MAP_SHARE_UPLOAD` | When you host: the most kilobytes per second that the game sends of maps (`16` to `256000`, 250 MB/s). UPLOAD LIMIT in Server Setup > Map Sharing writes its choice here. |
 | `network.map_seed` | `true` | `HALO_NET_MAP_SEED` | When you play in the game of another machine: help send its map to players who join without it. HELP SEND MAPS in Settings > Network Setup > Map Sharing. |
 | `network.map_seed_upload` | `256` | `HALO_NET_MAP_SEED_UPLOAD` | When you play in the game of another machine: the most kilobytes per second that the game sends of maps to other players (`16` to `10240`, 10 MB/s). UPLOAD LIMIT in Settings > Network Setup > Map Sharing. |
-| `network.map_download` | `true` | `HALO_NET_MAP_DOWNLOAD` | DOWNLOAD MAPS in Settings > Network Setup > Map Sharing. CE downloads from players as before; MCC permits a host offer and asks before transferring files. Off: CE leaves a missing-map game; MCC offers manual/Workshop installation and cancellation. |
+| `network.map_download` | `true` | `HALO_NET_MAP_DOWNLOAD` | DOWNLOAD MAPS in Settings > Network Setup > Map Sharing. For Custom Edition, choose Community Maps for an exact online match or Host to download from players. MCC asks before downloading from a host. Off leaves a Custom Edition game with a missing map and keeps MCC's manual and Workshop options. |
 | `network.map_share_compress` | `true` | `HALO_NET_MAP_SHARE_COMPRESS` | COMPRESS TRANSFERS in Settings > Network Setup > Map Sharing. Compress shared map transfers with zlib when both peers support it; falls back automatically to uncompressed transfers for older builds or incompressible blocks. Files on disk stay unchanged. Changing this setting takes effect on the next CE connection or MCC package transfer. |
 | `network.coop_public` | `false` | `HALO_NET_COOP_PUBLIC` | `true`: an online co-op game (Create Game > Internet, a SINGLEPLAYER map) starts as PUBLIC. `false`: it starts as PRIVATE. LISTING in co-op's Server Setup writes its choice here. Refer to "Server browser". |
 | `network.coop_team_wipe` | `"auto"` | `HALO_NET_COOP_TEAM_WIPE` | TEAM WIPE in Server Setup > Co-op Options: `"auto"` reverts the checkpoint in a PRIVATE game and only respawns the team in a PUBLIC game (a dedicated server's: `server.public` with internet play). `"revert"` or `"respawn"` overrides visibility; a password does not make a PUBLIC game private. Changed players/machine assignments fall back to position-only respawn with a host diagnostic. A missing checkpoint also uses position-only respawn. Scripted mission failures keep their existing revert behavior. |
@@ -1591,11 +1591,12 @@ for bounds, lifecycle and network version **44**.
 
 ### Map sharing
 
-When you join a game on a Custom Edition map that you do not have, the game
-downloads the map from the players of the game, if the host shares its maps
-(SHARE MAPS in Server Setup > Map Sharing, `network.map_share`, on by
-default). This operates on a local network and
-on the internet. It also downloads the resource maps that the map needs
+When you lack a Custom Edition map, **Share Maps** on the host lets you
+download it on LAN or Internet. With the catalogue online, choose
+[Community Maps](../../docs/mods.md#downloading-a-map-while-joining) for
+a matching repository copy or **Host** to download from players. With
+the catalogue offline, OpenCE uses the host automatically. Players also
+supply the resource maps the map needs
 (`bitmaps.map`, `sounds.map`, `loc.map`) if you do not have them and the
 host can share them. For Custom Edition games, hosts and players who
 help send maps can supply those three files from MCC's
@@ -1605,9 +1606,9 @@ resource files local because their source is ambiguous. A line at
 the top of the screen shows the progress. In the lobby, the game starts when
 every player has the map. If the game already operates, you join it when
 the download is complete. If no player sends any of the map for a minute,
-you leave the game, and the main menu tells you why. If the downloaded map
-cannot be played, the game deletes the files that it downloaded, and you
-leave the game.
+you leave the game, and the main menu tells you why. If the map cannot
+be played, OpenCE rolls back the files supplied by players and leaves
+the game. An installed Community Maps copy stays in your library.
 
 All the players help (HELP SEND MAPS in Settings > Network Setup > Map
 Sharing, `network.map_seed`), as the peers of a torrent do:

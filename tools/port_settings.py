@@ -2233,6 +2233,17 @@ SETUP_OPTION_SCREENS = [
 ]
 
 
+def _community_download() -> list:
+    """The join dialog draws its choices and progress like the Community Maps tab."""
+    return _widget(f"{MT}/lobby/community_download", [("width", 640), ("height", 480)],
+                   ['<on event="a" run="port community download"/>',
+                    '<on event="start" run="port community download"/>',
+                    '<on event="x" run="port community host"/>',
+                    '<on event="b" run="port community cancel"/>',
+                    '<on event="back" run="port community cancel"/>',
+                    '<on event="deleted" run="port community closed"/>'])
+
+
 def _lobby() -> list:
     """the lobby the host's and the joining players wait in (the Xbox's
     pregame's functions, which need no widget of theirs): up to the port's
@@ -2747,7 +2758,7 @@ def multiplayer_files() -> dict:
     return {
         f"{MT}/join_game".replace("/", ".") + ".port.xml": head + _join_game_extras() + ["</menus>", ""],
         f"{MT}/server_settings".replace("/", ".") + ".xml": head + _server_settings() + ["</menus>", ""],
-        f"{MT}/lobby".replace("/", ".") + ".xml": head + _lobby() + ["</menus>", ""],
+        f"{MT}/lobby".replace("/", ".") + ".xml": head + _lobby() + _community_download() + ["</menus>", ""],
         f"{MT}/coop".replace("/", ".") + ".xml": head + _coop() + ["</menus>", ""],
         "main_menu/new_select".replace("/", ".") + ".port.xml": head + _map_kind() + ["</menus>", ""],
         "main_menu/settings_select/multiplayer_setup/item_options_edit".replace("/", ".") + ".port.xml": head + _item_options_extras() + ["</menus>", ""],

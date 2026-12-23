@@ -18,6 +18,7 @@ the menu thread replaces the list, between frames and outside dialogs.
 #include "../src/map_download.h"
 #include "../src/port_config.h"
 #include "map_share.h"
+#include "map_share_community.h"
 #include "cache_file_formats.h"
 #include <stdlib.h>
 #include "input/input.h"
@@ -1738,15 +1739,35 @@ static void progress_bar(rectangle2d box, unsigned long received, unsigned long 
 	}
 }
 
-static void transfer_dialog(struct widget_instance *list, short port, point2d offset, struct community_map const *map)
+static void download_progress(point2d offset, struct map_download const *download, unsigned long total)
 {
 	static wchar_t const *const sources[] =
 	{
 		L"FractumSeraph", L"HaloNet (HAC2)", L"HaloNet - Mirror 2", L"HaloNet - Mirror 1"
 	};
-	rectangle2d box = mods_box(166, 170, 474, 198, offset);
+	rectangle2d box;
 	wchar_t text[48];
 	char value[48];
+	unsigned long received = download->received;
+	unsigned long done = (received + 50000) / 100000, mb = (total + 50000) / 100000;
+	unsigned long percent = (unsigned long)((unsigned long long)received * 100 / total);
+
+	box = mods_box(158, 198, 482, 222, offset);
+	menu_panel_text(&box, sources[download->source], FALSE, TRUE, 0.94f, MAP_LIGHT);
+	box = mods_box(174, 231, 466, 239, offset);
+	progress_bar(box, received, total);
+	box = mods_box(174, 245, 466, 272, offset);
+	snprintf(value, sizeof(value), "%lu.%lu / %lu.%lu MB", done / 10, done % 10, mb / 10, mb % 10);
+	mods_wide_text(value, text, NUMBEROF(text));
+	menu_panel_text(&box, text, FALSE, FALSE, 0.96f, MAP_LIGHT);
+	snprintf(value, sizeof(value), "%lu%%", percent);
+	mods_wide_text(value, text, NUMBEROF(text));
+	menu_panel_label(&box, text, FALSE, MENU_PANEL_RIGHT, 0.96f, MAP_LIGHT);
+}
+
+static void transfer_dialog(struct widget_instance *list, short port, point2d offset, struct community_map const *map)
+{
+	rectangle2d box = mods_box(166, 170, 474, 198, offset);
 	boolean failed = browser.dialog == FAILED;
 
 	menu_panel_name(&box, map->name, MENU_PANEL_CENTER, 0.96f, MAP_BLUE, FALSE, FALSE);
@@ -1756,25 +1777,59 @@ static void transfer_dialog(struct widget_instance *list, short port, point2d of
 		menu_panel_name(&box, browser.problem, MENU_PANEL_CENTER, 0.87f, MAP_LIGHT, FALSE, FALSE);
 	}
 	else
-	{
-		unsigned long received = browser.download.received, total = map->bytes;
-		unsigned long done = (received + 50000) / 100000, mb = (total + 50000) / 100000;
-		unsigned long percent = (unsigned long)((unsigned long long)received * 100 / total);
-
-		box = mods_box(158, 198, 482, 222, offset);
-		menu_panel_text(&box, sources[browser.download.source], FALSE, TRUE, 0.94f, MAP_LIGHT);
-		box = mods_box(174, 231, 466, 239, offset);
-		progress_bar(box, received, total);
-		box = mods_box(174, 245, 466, 272, offset);
-		snprintf(value, sizeof(value), "%lu.%lu / %lu.%lu MB", done / 10, done % 10, mb / 10, mb % 10);
-		mods_wide_text(value, text, NUMBEROF(text));
-		menu_panel_text(&box, text, FALSE, FALSE, 0.96f, MAP_LIGHT);
-		snprintf(value, sizeof(value), "%lu%%", percent);
-		mods_wide_text(value, text, NUMBEROF(text));
-		menu_panel_label(&box, text, FALSE, MENU_PANEL_RIGHT, 0.96f, MAP_LIGHT);
-	}
+		download_progress(offset, &browser.download, map->bytes);
 	box = mods_box(262, 288, 378, 313, offset);
 	action_button(list, port, box, _gamepad_analog_button_b, failed ? L"BACK" : L"CANCEL", TRUE, TRUE);
+}
+
+void menu_community_join_draw(struct widget_instance *widget, point2d offset, short port)
+{
+	struct community_join_view const *view = map_share_community_view();
+	boolean active = view->transfer != MAP_DOWNLOAD_IDLE;
+	rectangle2d box = mods_box(108, 108, 532, 352, offset);
+	wchar_t const *title = !active ? L"DOWNLOAD MAP" :
+		view->transfer == MAP_DOWNLOAD_CHECKING ? L"VERIFYING" :
+		view->transfer == MAP_DOWNLOAD_EXTRACTING ? L"EXTRACTING" :
+		view->progress.received ? L"DOWNLOADING" : L"CONNECTING";
+
+	menu_panel_draw(&box);
+	box = mods_box(128, 120, 512, 150, offset);
+	menu_panel_name(&box, title, MENU_PANEL_CENTER, 1.0f, MAP_BLUE, FALSE, FALSE);
+	map_file_name(offset, 174, view->filename, 0xFFFFFFFF);
+	if (active)
+	{
+		download_progress(offset, &view->progress, view->bytes);
+		box = mods_box(262, 300, 378, 326, offset);
+	}
+	else
+	{
+		unsigned long mb = (view->bytes + 50000) / 100000;
+		char value[48];
+		wchar_t text[48];
+
+		snprintf(value, sizeof(value), "%lu.%lu MB", mb / 10, mb % 10);
+		mods_wide_text(value, text, NUMBEROF(text));
+		box = mods_box(128, 195, 512, 218, offset);
+		menu_panel_text(&box, text, FALSE, TRUE, 0.95f, MAP_LIGHT);
+		box = mods_box(121, 229, 519, 254, offset);
+		menu_panel_name(&box, view->problem ? view->problem : view->available ?
+			L"Choose a download source to join the game." : L"Checking Community Maps...",
+			MENU_PANEL_CENTER, 0.9f, MAP_LIGHT, FALSE, FALSE);
+		if (view->resources)
+		{
+			offset_rectangle2d(&box, 0, 23);
+			menu_panel_text(&box, L"The host supplies missing resource maps.", FALSE, TRUE, 0.87f, MAP_LIGHT);
+		}
+		if (!view->problem)
+		{
+			box = mods_box(123, 300, 315, 326, offset);
+			action_button(widget, port, box, _gamepad_analog_button_a, L"COMMUNITY MAPS", TRUE, view->available);
+		}
+		box = view->problem ? mods_box(199, 300, 315, 326, offset) : mods_box(323, 300, 401, 326, offset);
+		action_button(widget, port, box, _gamepad_analog_button_x, L"HOST", !view->available, TRUE);
+		box = view->problem ? mods_box(325, 300, 441, 326, offset) : mods_box(409, 300, 517, 326, offset);
+	}
+	action_button(widget, port, box, _gamepad_analog_button_b, L"CANCEL", active, TRUE);
 }
 
 void menu_community_draw(struct widget_instance *list, point2d offset, short port)

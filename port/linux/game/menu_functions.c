@@ -121,6 +121,7 @@ their handlers open opens.
 #include "menu_map_selection.h"
 #include "menu_mods.h"
 #include "menu_community_maps.h"
+#include "map_share_community.h"
 #include "text/draw_string.h"
 /* (internet play's server browser: the platform layer's) */
 #include "../src/p2p.h"
@@ -3241,6 +3242,18 @@ static short mods_wrap(char const *text, char *wrapped, size_t size, short box, 
 	return line;
 }
 
+static boolean community_download_screen(struct widget_instance *screen)
+{
+	return screen && screen->name && !strcmp(screen->name, "community_download") &&
+		pc_menu_tag(screen->definition_tag_index);
+}
+
+/* These screens draw the buttons that also supply their pointer targets. */
+boolean pc_menu_mods_buttons(struct widget_instance *screen)
+{
+	return pc_menu_mods_active(screen) || community_download_screen(screen);
+}
+
 boolean pc_menu_mods_active(struct widget_instance *screen)
 {
 	return screen && screen->name && !strcmp(screen->name, "mods_screen") && pc_menu_tag(screen->definition_tag_index);
@@ -4689,6 +4702,11 @@ boolean pc_menu_map_selection_draw(struct widget_instance *widget, point2d offse
 {
 	struct widget_instance *parent = widget->parent;
 
+	if (community_download_screen(widget))
+	{
+		menu_community_join_draw(widget, offset, controller_of(widget));
+		return TRUE;
+	}
 	if (!parent || !widget->name)
 		return FALSE;
 	if (pc_menu_mods_active(parent))
@@ -11011,6 +11029,14 @@ boolean pc_menu_event_function_invoke(
 		{
 			settings_each(screen_of(widget), setting_keep);
 		}
+		else if (!strcmp(name, "port community download"))
+			map_share_community_action(COMMUNITY_JOIN_DOWNLOAD);
+		else if (!strcmp(name, "port community host"))
+			map_share_community_action(COMMUNITY_JOIN_HOST);
+		else if (!strcmp(name, "port community cancel"))
+			map_share_community_action(COMMUNITY_JOIN_CANCEL);
+		else if (!strcmp(name, "port community closed"))
+			map_share_community_closed();
 		else if (!strcmp(name, "port mods init") || !strcmp(name, "port mods close"))
 		{
 			return mods_screen_reset();

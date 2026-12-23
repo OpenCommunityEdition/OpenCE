@@ -34,6 +34,7 @@ struct mods_view
 };
 
 boolean pc_menu_mods_active(struct widget_instance *screen);
+boolean pc_menu_mods_buttons(struct widget_instance *screen);
 void menu_mods_reset(void);
 boolean menu_mods_community(void);
 boolean menu_mods_details(void);

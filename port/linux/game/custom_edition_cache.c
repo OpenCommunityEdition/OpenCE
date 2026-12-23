@@ -1203,6 +1203,18 @@ unsigned long custom_edition_map_version(
 	return version;
 }
 
+/* The join dialog fits four lines above Continue. Leave one for the
+host's reply and keep long file names from running into the border. */
+static void join_map_message(char *message, long size, char const *name, char const *problem, char const *action)
+{
+	long length = (long)strlen(name);
+
+	if (length > 16)
+		snprintf(message, size, "%s\r%.7s...%s.map\r%s", problem, name, name + length - 6, action);
+	else
+		snprintf(message, size, "%s\r%s.map\r%s", problem, name, action);
+}
+
 boolean custom_edition_cache_present(
 	char const *level_name,
 	unsigned long version,
@@ -1226,20 +1238,17 @@ boolean custom_edition_cache_present(
 		{
 			error(_error_silent, "custom edition: '%s' is another version of the host's map (the host's %08lx)", path,
 				version);
-			snprintf(message, message_size,
-				"Your %.64s.map is a different version from the host's. Copy the host's into custom_maps.", name);
+			join_map_message(message, message_size, name, "Different map version", "Get the host's version.");
 			return FALSE;
 		}
-		snprintf(message, message_size, "You don't have the map %.*s.map. If you have it, copy it into custom_maps.",
-			(int)MIN(64, map_share_name_base_length(name)), name);
+		join_map_message(message, message_size, name, "Missing map", "Copy to custom_maps.");
 		return FALSE;
 	}
 	if (!halo_custom_edition_tag_cache())
 	{
 		error(_error_silent, "custom edition: the map '%s' cannot be played: %s", level_name,
 			custom_edition_unavailable_reason());
-		snprintf(message, message_size, "The map %.64s can't be played: Custom Edition maps can't run (see debug.txt).",
-			name);
+		join_map_message(message, message_size, name, "Custom Edition unavailable", "See debug.txt for details.");
 		return FALSE;
 	}
 	if (custom_edition_file_open(&file, path))
@@ -1259,7 +1268,7 @@ boolean custom_edition_cache_present(
 		error(_error_silent, "custom edition: '%s' cannot be played: %s", path,
 			status != _cache_file_status_ok ? cache_file_status_describe(status) :
 			"it is not a Halo Custom Edition cache");
-		snprintf(message, message_size, "Your %.64s.map can't be played (debug.txt says why).", name);
+		join_map_message(message, message_size, name, "Can't load this map", "See debug.txt for details.");
 		return FALSE;
 	}
 	for (type = _resource_map_bitmaps; type < NUMBER_OF_RESOURCE_MAP_TYPES; type++)
@@ -1270,8 +1279,7 @@ boolean custom_edition_cache_present(
 		{
 			error(_error_silent, "custom edition: the map '%s' needs %s.map, which no maps folder has", level_name,
 				resource_name);
-			snprintf(message, message_size,
-				"The map %.64s needs Custom Edition's %s.map in custom_maps.", name, resource_name);
+			join_map_message(message, message_size, resource_name, "Missing resource map", "Copy to custom_maps.");
 			return FALSE;
 		}
 	}

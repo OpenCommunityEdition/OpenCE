@@ -1,8 +1,8 @@
 /*
 MAP_DOWNLOAD.H
 
-The menu owns one transfer. Only its thread may accept a verified file,
-after checking the CE header and recording the downloaded map.
+The browser and join prompt share one transfer. Only the game thread
+can accept a verified file after checking the CE header and recording it.
 */
 
 #ifndef MAP_DOWNLOAD_H
