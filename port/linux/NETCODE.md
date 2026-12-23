@@ -81,6 +81,15 @@ with ideas from VALORANT's netcode articles, keeping the 30 Hz tick:
   beginning, and a client built before this ignores the time, so neither
   needs a new network version.
 
+  A client that misses a looping sound's stop can hear it over the next
+  one. The host can retry up to 32 stops at once, three times each, half a
+  second apart. Fresh event numbers let clients that heard later events
+  still apply the stop. Starting the same sound again cancels its retries.
+  A full retry list still allows an immediate stop. If the event queue is
+  full too, the host keeps the sound on its list until it can send or
+  queue the stop. Older clients already understand these events. Older
+  hosts send no extra retries.
+
   Script actions naming player0 also reach the players beyond player1.
   They use the same reverse datum order as the script's `(players)` list,
   skipping players without units, so a scripted BSP transition does not

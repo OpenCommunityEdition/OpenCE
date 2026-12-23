@@ -174,6 +174,16 @@ int main(int argc,char **argv)
   send(_coop_sound_looping_start,ONCE);send(_coop_sound_looping_stop,ONCE);
   CHECK(!is_playing(ONCE)&&client_looping_sounds.count==0,"the host's stop left it playing or remembered");
  }
+ else if(!strcmp(name,"late-stop"))
+ {
+  send(_coop_sound_looping_start,MUSIC);
+  send(_coop_sound_looping_start,ONCE);
+  CHECK(is_playing(MUSIC)&&is_playing(ONCE),"fixture: the missed stop did not leave both playing");
+  send(_coop_sound_looping_stop,MUSIC);
+  send(_coop_sound_looping_stop,MUSIC);
+  resend(ONCE);
+  CHECK(!is_playing(MUSIC)&&is_playing(ONCE)&&starts[ONCE]==1,"a late stop disturbed the new sound");
+ }
  else if(!strcmp(name,"joined-during"))
  {
   /* a client that joins 40 s into the cutscene's sound starts it from there */

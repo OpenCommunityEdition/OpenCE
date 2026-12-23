@@ -70,6 +70,7 @@ static void game_state_note_event(char const *note){(void)note;}
 static int coop_presentation,coop_events,host_devices,client_devices,client_names_differing[1];
 static int host_sent_transforms[1],host_sent_looks[1],host_sent_devices[1],host_player_structure_bsps[1],host_friendly_fire[1];
 static int host_sent_screen_effect,host_resend,players_vitality,host_attachment_count,host_looping_sound_count;
+static int host_looping_sound_stop_count;
 static struct {int definition_indices[4];} client_script_sounds;
 static struct {int count;} client_looping_sounds;
 static struct {int objective,nav_point_count;} host_hud_state;
@@ -131,12 +132,14 @@ int main(int argc,char **argv)
  } else CASE("new-map") {
   CHECK(network_coop_wipe_reverts(),"valid checkpoint rejected");
   host_attachment_count=3;host_looping_sound_count=2;client_looping_sounds.count=2;sound_syncs=2;
+  host_looping_sound_stop_count=1;
   spectate_resets=0;
   network_coop_new_game();
   CHECK(spectate_resets==1,"spectating survived a new game/map");
   CHECK(!network_coop_wipe_reverts(),"checkpoint metadata survived a new game/map");
   CHECK(host_attachment_count==0&&host_looping_sound_count==0&&client_looping_sounds.count==0,"attachment or sound history survived a new game/map");
   CHECK(sound_syncs==0,"a host's time for a sound survived a new game/map");
+  CHECK(!host_looping_sound_stop_count,"a pending stop survived a new game/map");
  } else CASE("delay") {
   main_lost_map();tick=91;main_lost_map_private();CHECK(!reverts&&!respawns,"rewound early");
   tick=92;main_lost_map_private();CHECK(reverts==1&&!main_globals.lost_map&&!main_globals.loss_timer,"wipe did not clear loss state");

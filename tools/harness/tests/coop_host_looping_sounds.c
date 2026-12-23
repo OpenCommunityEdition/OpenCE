@@ -33,7 +33,7 @@ static long coop_sound_sync_sound_milliseconds(long index)
 /* the map's looping sounds: 0 plays once (a cutscene's: a 10 s start and a
 60 s loop), 1 is music that loops, 2 plays once with sounds of no length,
 3 plays once with a sound longer than any could be */
-enum {ONCE=0,MUSIC=1,ONCE_NO_LENGTH=2,ONCE_HUGE=3,DEFINITIONS=4};
+enum {ONCE=0,MUSIC=1,ONCE_NO_LENGTH=2,ONCE_HUGE=3,FIRST_EXTRA,DEFINITIONS=FIRST_EXTRA+MAXIMUM_LOOPING_SOUNDS};
 static struct looping_sound_definition definitions[DEFINITIONS];
 static struct looping_sound_track tracks[DEFINITIONS];
 static struct looping_sound_definition *looping_sound_definition_get(long index)
@@ -72,6 +72,7 @@ static void scripted_music_stop_all(void){}
 /* the host's world: its clock, whether it draws, its resends and the events it sends */
 static long now;
 static long game_time_get(void){return now;}
+static boolean coop_host(void){return TRUE;}
 boolean debug_no_drawing;
 static struct {boolean refresh;} host_resend;
 static struct distributed_coop_event sent[1024];
@@ -216,6 +217,81 @@ int main(int argc,char **argv)
   scripted_looping_sound_start(ONCE_NO_LENGTH,NONE,1.0f);
   run_to(start+600*TICKS_PER_SECOND);
   CHECK(is_playing(ONCE_NO_LENGTH),"a sound of no length was ended at once");
+ }
+ else if(!strcmp(name,"missed-stop"))
+ {
+  int from;
+  scripted_looping_sound_start(MUSIC,NONE,1.0f);
+  from=sent_count;
+  scripted_looping_sound_stop(MUSIC);
+  CHECK(sent_of(from,_coop_sound_looping_stop,MUSIC)==1,"lost the immediate stop");
+  scripted_looping_sound_start(ONCE,NONE,1.0f);
+  /* Lose the original event and all its copies on consecutive ticks. */
+  run_to(now+3);
+  from=sent_count;
+  run_to(now+TICKS_PER_SECOND);
+  CHECK(sent_of(from,_coop_sound_looping_stop,MUSIC),"only the new music reached the client");
+  CHECK(!sent_of(from,_coop_sound_looping_stop,ONCE),"stopped the new sound");
+  run_to(now+5*TICKS_PER_SECOND);
+  CHECK(sent_of(from,_coop_sound_looping_stop,MUSIC)==3,"expected three later stops");
+  from=sent_count;
+  run_to(now+10*TICKS_PER_SECOND);
+  CHECK(!sent_of(from,_coop_sound_looping_stop,MUSIC),"kept sending stops indefinitely");
+ }
+ else if(!strcmp(name,"restart"))
+ {
+  int from;
+  scripted_looping_sound_start(MUSIC,NONE,1.0f);
+  scripted_looping_sound_stop(MUSIC);
+  run_to(now+4);
+  queue_full=TRUE;
+  scripted_looping_sound_start(MUSIC,NONE,1.0f);
+  queue_full=FALSE;
+  from=sent_count;
+  run_to(now+5*TICKS_PER_SECOND);
+  CHECK(!sent_of(from,_coop_sound_looping_stop,MUSIC),"an old stop reached the new sound");
+  CHECK(sent_of(from,_coop_sound_looping_start,MUSIC),"lost the restart while the queue was full");
+ }
+ else if(!strcmp(name,"both-full")||!strcmp(name,"retries-full"))
+ {
+  int index,from;
+  scripted_looping_sound_start(MUSIC,NONE,1.0f);
+  for(index=FIRST_EXTRA;index<DEFINITIONS;index++)
+  {
+   network_coop_note_sound(_coop_sound_looping_start,index,NONE,1.0f);
+   network_coop_note_sound(_coop_sound_looping_stop,index,NONE,0.0f);
+  }
+  CHECK(host_looping_sound_stop_count==MAXIMUM_LOOPING_SOUNDS,"fixture: retry list did not fill");
+  if(!strcmp(name,"both-full"))
+  {
+   queue_full=TRUE;
+   scripted_looping_sound_stop(MUSIC);
+   run_to(now+2*TICKS_PER_SECOND);
+   queue_full=FALSE;
+  }
+  else
+   definitions[MUSIC].runtime_scripting_sound_index=NONE;
+  from=sent_count;
+  run_to(now);
+  CHECK(sent_of(from,_coop_sound_looping_stop,MUSIC),"missed the first available tick for a stop");
+  run_to(now+4*TICKS_PER_SECOND);
+  CHECK(!sent_of(from,_coop_sound_looping_start,MUSIC),"restarted music while waiting to send its stop");
+ }
+ else if(!strcmp(name,"full-stop")||!strcmp(name,"ended-locally"))
+ {
+  int from;
+  scripted_looping_sound_start(MUSIC,NONE,1.0f);
+  queue_full=TRUE;
+  if(!strcmp(name,"full-stop"))
+   scripted_looping_sound_stop(MUSIC);
+  else
+   definitions[MUSIC].runtime_scripting_sound_index=NONE;
+  run_to(now+4*TICKS_PER_SECOND);
+  from=sent_count;
+  queue_full=FALSE;
+  run_to(now+TICKS_PER_SECOND);
+  CHECK(sent_of(from,_coop_sound_looping_stop,MUSIC),"a full queue lost the stop");
+  CHECK(!sent_of(from,_coop_sound_looping_start,MUSIC),"resent a stopped sound");
  }
  else if(!strcmp(name,"started-again"))
  {
