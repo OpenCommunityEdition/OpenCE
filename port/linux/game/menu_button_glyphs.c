@@ -279,8 +279,8 @@ boolean menu_xbox_prompts(void)
 }
 
 /* fit the legend inside the button's hit area even with a wider keycap */
-boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wchar_t const *caption,
-    boolean focused, real alpha, short alignment)
+static boolean xbox_prompt(rectangle2d bounds, short button, short port, wchar_t const *caption,
+    pixel32 color, boolean glow, real alpha, short alignment, boolean compact)
 {
     wchar_t label[64];
     rectangle2d icon;
@@ -288,8 +288,8 @@ boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wchar_t c
     short height = bounds.y1 - bounds.y0;
     short middle = (bounds.y0 + bounds.y1) / 2;
     boolean keyboard = menu_button_glyph_keyboard_active(port);
-    short half = MIN(height / 2, keyboard ? 10 : 13);
-    short width = keyboard ? menu_button_glyph_compact_key_width(button) : MIN(22, half * 2);
+    short half = MIN(height / 2, compact ? (keyboard ? 7 : 10) : (keyboard ? 10 : 13));
+    short width = keyboard ? menu_button_glyph_compact_key_width(button) : MIN(compact ? 18 : 22, half * 2);
     short text, space;
     real scale;
 
@@ -301,8 +301,9 @@ boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wchar_t c
     space = bounds.x1 - bounds.x0 - width - 4;
     if (space <= 0 || text <= 0)
         return FALSE;
-    scale = MIN(1.0f, (real)space / text);
-    space = MAX(0, space - text);
+    /* The four actions share one line. Match the ten-unit menu captions. */
+    scale = MIN(compact ? 10.0f / 13.0f : 1.0f, (real)space / text);
+    space = MAX(0, space - (short)(text * scale + 0.5f));
     icon.x1 = bounds.x0 + width;
     if (alignment == MENU_PANEL_CENTER)
         icon.x1 += space / 2;
@@ -311,11 +312,24 @@ boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wchar_t c
     icon.x0 = icon.x1 - (keyboard ? 16 : width);
     icon.y0 = middle - half;
     icon.y1 = middle + half;
-    if (!menu_button_draw(button, port, &icon, NULL, fade | 0xFFFFFF, menu_button_glyph_enabled(button, port), FALSE))
+    /* A prompt can also show a trigger. The stock face-button filter stops at Y. */
+    if (!menu_button_draw(button, port, &icon, NULL, fade | 0xFFFFFF, menu_button_glyph_enabled(0, port), FALSE))
         return FALSE;
     bounds.x0 = icon.x1 + 4;
-    menu_panel_name(&bounds, label, MENU_PANEL_LEFT, scale, fade | 0x2896FF, TRUE, focused);
+    menu_panel_name(&bounds, label, MENU_PANEL_LEFT, scale, fade | color, TRUE, glow);
     return TRUE;
+}
+
+boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wchar_t const *caption,
+    boolean focused, real alpha, short alignment)
+{
+    return xbox_prompt(bounds, button, port, caption, 0x2896FF, focused, alpha, alignment, FALSE);
+}
+
+boolean menu_xbox_action(rectangle2d bounds, short button, short port, wchar_t const *caption,
+    boolean focused, real alpha, short alignment)
+{
+    return xbox_prompt(bounds, button, port, caption, focused ? 0xFFFFFF : 0x2896FF, FALSE, alpha, alignment, TRUE);
 }
 
 /* The alert accepts the menu's confirm button as well as Start. */

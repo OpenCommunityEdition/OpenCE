@@ -527,9 +527,9 @@ the setting for one start of the game. It has priority over the file.
 | `input.auto_button_detection` | `true` | `HALO_AUTO_BUTTON_DETECTION` | Gamepads > Button Appearance uses the assigned controller's family until it disconnects. Off uses the manual style. When an older configuration first gains Controller Navigation, the game enables Auto Button Detection, Menu Glyphs and Keyboard Glyphs once. Later changes are saved. |
 | `display.menu_button_glyphs` | `true` | `HALO_MENU_BUTTON_GLYPHS` | PC menus show controller prompts or keyboard keycaps. PlayStation uses Dark Gems and Switch uses Gems. Keyboard controls are Return, Esc, Del and Tab. Press Enter or the controller's confirm button to dismiss a map load error or a system link disconnect alert. Start still works. At the carnage report the host can continue with Enter and anyone can leave with Esc. With Menu Glyphs off, Xbox prompts use Dark Gems, Black/White and the original Start and Back buttons. |
 | `display.menu_glyph_style` | `xbox_default` | `HALO_MENU_GLYPH_STYLE` | Choose Xbox A/B/X/Y in PC menus with Menu Glyphs on. Auto Button Detection requires a connected Xbox controller. With detection off, select any Xbox Button Style. Options are `xbox_default` (Dark Gems), `xbox_duke`, `xbox_slim`, `xbox_360` and `xbox_one`. Slim and 360 share the same art. Bumpers and Start/Back follow the player's Button Appearance settings. |
-| `input.controller_navigation` | `true` | `HALO_CONTROLLER_NAVIGATION` | Show shortcuts in PC menus with an assigned controller, or always with automatic detection off. Turning this off also applies to later connections. On Xbox, A opens a submenu or accepts changes after adjusting a value with the D-pad. In Server Setup, X starts the game from any row (Square on PlayStation, Y on Switch). For profiles and gametypes, X creates and Y asks to delete. The Xbox menu style uses Y to create and X to delete (Tab and Delete on the keyboard). In Mods, X moves down and Y moves up. Y restores settings defaults, X refreshes the server browser, bumpers change its filter and triggers turn browser and lobby pages. In a lobby, Y opens Game Setup for hosts or Add Player for clients. |
-| `display.map_selection_layout` | `"original"` on desktop and web, `"filmstrip"` on Android | `HALO_MAP_SELECTION_LAYOUT` | With Main Menu set to PC, Video Setup > User Interface > Menu Style offers Default (`"original"`), Modern (`"filmstrip"`) and Xbox (`"xbox"`). Original lists ten names for levels, maps and gametypes, and eleven for Multiplayer Color and profile selection, including co-op and lobby Add Player. Filmstrip shows five rows with thumbnails. Xbox shows three cards side by side and keeps the Xbox prompt format (for example, B =CANCEL) in menus, on the keyboard and in the carnage report. The glyph follows your input device. Settings on the main menu first asks which profile to edit. You can delete a profile there. Use Left and Right to browse, the bumpers or Q and E to change map format, and the triggers or Z and C to switch between Campaign and Multiplayer when hosting. All three styles support MCC folders. Xbox keeps the list for individual gametype options. Use the bumpers or Q and E to switch between Standard, OpenCE and Custom gametypes. All three layouts use the same Choose Difficulty screen. |
-| `display.map_thumbnail_style` | `"default"` | `HALO_MAP_THUMBNAIL_STYLE` | With Main Menu set to PC, Video Setup > User Interface > Thumbnail Style changes previews in lobbies, games in progress, map voting and the Default and Xbox selection layouts. `"default"` fades the picture into the panel. `"original"` shows the inset picture with square corners and a thin blue border. |
+| `input.controller_navigation` | `true` | `HALO_CONTROLLER_NAVIGATION` | Show shortcuts in PC menus with an assigned controller, or always with automatic detection off. Turning this off also applies to later connections. On Xbox, A opens a submenu or accepts changes after adjusting a value with the D-pad. In Server Setup, X starts the game from any row (Square on PlayStation, Y on Switch). For profiles and gametypes, X creates and Y asks to delete. The Xbox menu style uses Y to create and X to delete (Tab and Delete on the keyboard). In Installed Mods, the triggers change priority, Y opens Details and X saves. In Community Maps, Y searches or clears the search, X opens Filters and Start opens Details. Y restores settings defaults, X refreshes the server browser, bumpers change its filter and triggers turn browser and lobby pages. In a lobby, Y opens Game Setup for hosts or Add Player for clients. |
+| `display.map_selection_layout` | `"original"` on desktop and web, `"filmstrip"` on Android | `HALO_MAP_SELECTION_LAYOUT` | With Main Menu set to PC, Video Setup > User Interface > Menu Style offers Default (`"original"`), Modern (`"filmstrip"`) and Xbox (`"xbox"`). Original lists seven names in Installed Mods, ten for levels, maps and gametypes, and eleven for Multiplayer Color and profile selection, including co-op and lobby Add Player. Filmstrip shows five rows with thumbnails. Xbox shows three cards side by side and keeps the Xbox prompt format (for example, B =CANCEL) in menus, on the keyboard and in the carnage report. The glyph follows your input device. Settings on the main menu first asks which profile to edit. You can delete a profile there. Use Left and Right to browse, the bumpers or Q and E to change map format, and the triggers or Z and C to switch between Campaign and Multiplayer when hosting. All three styles support MCC folders. Xbox keeps the list for individual gametype options. Use the bumpers or Q and E to switch between Standard, OpenCE and Custom gametypes. All three layouts use the same Choose Difficulty screen. |
+| `display.map_thumbnail_style` | `"default"` | `HALO_MAP_THUMBNAIL_STYLE` | With Main Menu set to PC, Video Setup > User Interface > Thumbnail Style changes previews in lobbies, games in progress, map voting, both Mods tabs in all layouts and the Default and Xbox map selection layouts. `"default"` fades the picture into the panel. `"original"` shows the inset picture with square corners and a thin blue border. |
 | `display.keyboard_glyphs` | `true` | `HALO_KEYBOARD_GLYPHS` | Show keyboard bindings when automatic detection finds a keyboard and player one has no controller. On Android and the web, keyboard or mouse activity selects keycaps and touch restores native icons. With detection off, choose Keyboard in Button Style manually. See [keyboard prompts](../../docs/reading/keyboard_prompts.md). |
 | `display.hud_bumper_style` | `original` | `HALO_HUD_BUMPER_STYLE` | Gamepads > Button Appearance offers `original` (Original Xbox black/white), `modern` (LB/RB) and `slim` (OG Xbox Slim black/white) for Xbox Classic and Classic Gems. Shared by local players, including with automatic detection on. |
 | `display.hud_bumper_style_duke` | `original` | `HALO_HUD_BUMPER_STYLE_DUKE` | Xbox Duke bumpers. Choose `original` or `slim` for black/white, or `modern` for Xbox 360 LB/RB. |
@@ -649,6 +649,7 @@ the setting for one start of the game. It has priority over the file.
 | `paths.custom_maps` | `""` | `HALO_CUSTOM_MAPS_ROOT` | The folder for loose Custom Edition maps, map folders, shared resources and downloads. Leave empty for `custom_maps` in the data root. |
 | `paths.mcc_maps` | `""` | `HALO_MCC_MAPS_ROOT` | The folder for local MCC maps, packages, shared resources and downloads. Leave empty for `mcc_maps` in the data root. |
 | `paths.custom_edition` | `""` | `HALO_CUSTOM_EDITION_ROOT` | The Halo Custom Edition installation containing `maps`. OpenCE checks it after `custom_maps`. An explicit path overrides discovery, even when discovery is off. |
+| `game.community_maps_online` | `true` | `HALO_COMMUNITY_MAPS_ONLINE` | Refresh FractumSeraph's signed index on GitHub, its HaloMaps archive and the HaloNet (HAC2) list together in [Community Maps](../../docs/mods.md#community-maps) and allow confirmed downloads from FractumSeraph and, on native builds, HaloNet and its mirrors. Off uses installed maps and cached listings and previews. When joining, off uses the host for missing maps. |
 | `game.custom_edition_discovery` | `true` | `HALO_CUSTOM_EDITION_DISCOVERY` | On Windows and Linux, find Halo Custom Edition when `paths.custom_edition` is empty and `game.custom_edition` is on. If absent, use MCC's Custom Edition resources. Off for older configuration files. Restart after changing it. |
 | `game.mcc_campaigns` | `true` | `HALO_MCC_CAMPAIGNS` | Use explicit MCC campaign metadata for discovery, mission titles, authored ordering and progression. In co-op only the host chooses the next mission. Reopen the map list after changing this. |
 | `game.mcc_collections` | `true` | `HALO_MCC_COLLECTIONS` | Group MCC packages by the bundled Workshop collection list, including imported packages identified by a sidecar. Reopen the map list after changing this. |
@@ -695,7 +696,7 @@ the setting for one start of the game. It has priority over the file.
 | `network.map_share_upload` | `1024` | `HALO_NET_MAP_SHARE_UPLOAD` | When you host: the most kilobytes per second that the game sends of maps (`16` to `256000`, 250 MB/s). UPLOAD LIMIT in Server Setup > Map Sharing writes its choice here. |
 | `network.map_seed` | `true` | `HALO_NET_MAP_SEED` | When you play in the game of another machine: help send its map to players who join without it. HELP SEND MAPS in Settings > Network Setup > Map Sharing. |
 | `network.map_seed_upload` | `256` | `HALO_NET_MAP_SEED_UPLOAD` | When you play in the game of another machine: the most kilobytes per second that the game sends of maps to other players (`16` to `10240`, 10 MB/s). UPLOAD LIMIT in Settings > Network Setup > Map Sharing. |
-| `network.map_download` | `true` | `HALO_NET_MAP_DOWNLOAD` | DOWNLOAD MAPS in Settings > Network Setup > Map Sharing. CE downloads from players as before; MCC permits a host offer and asks before transferring files. Off: CE leaves a missing-map game; MCC offers manual/Workshop installation and cancellation. |
+| `network.map_download` | `true` | `HALO_NET_MAP_DOWNLOAD` | DOWNLOAD MAPS in Settings > Network Setup > Map Sharing. For Custom Edition, choose Community Maps for an exact online match or Host to download from players. MCC asks before downloading from a host. Off leaves a Custom Edition game with a missing map and keeps MCC's manual and Workshop options. |
 | `network.map_share_compress` | `true` | `HALO_NET_MAP_SHARE_COMPRESS` | COMPRESS TRANSFERS in Settings > Network Setup > Map Sharing. Compress shared map transfers with zlib when both peers support it; falls back automatically to uncompressed transfers for older builds or incompressible blocks. Files on disk stay unchanged. Changing this setting takes effect on the next CE connection or MCC package transfer. |
 | `network.coop_public` | `false` | `HALO_NET_COOP_PUBLIC` | `true`: an online co-op game (Create Game > Internet, a SINGLEPLAYER map) starts as PUBLIC. `false`: it starts as PRIVATE. LISTING in co-op's Server Setup writes its choice here. Refer to "Server browser". |
 | `network.coop_team_wipe` | `"auto"` | `HALO_NET_COOP_TEAM_WIPE` | TEAM WIPE in Server Setup > Co-op Options: `"auto"` reverts the checkpoint in a PRIVATE game and only respawns the team in a PUBLIC game (a dedicated server's: `server.public` with internet play). `"revert"` or `"respawn"` overrides visibility; a password does not make a PUBLIC game private. Changed players/machine assignments fall back to position-only respawn with a host diagnostic. A missing checkpoint also uses position-only respawn. Scripted mission failures keep their existing revert behavior. |
@@ -791,7 +792,7 @@ the setting for one start of the game. It has priority over the file.
 | `debug.gpu_stats`, `debug.gpu_trace_frame`, `debug.gpu_trace_constants`, `debug.gpu_dump_shaders`, `debug.texture_dump_directory`, `debug.texture_log`, `debug.gl_debug`, `debug.texture_no_cache` | off | `HALO_GPU_STATS`, `HALO_GPU_TRACE`, `HALO_GPU_TRACE_CONSTANTS`, `HALO_GPU_DUMP_SHADERS`, `HALO_TEXTURE_DUMP`, `HALO_TEXTURE_LOG`, `HALO_GL_DEBUG`, `HALO_TEXTURE_NO_CACHE` | Tools to find problems in the graphics: counts for each frame, all the GL state of one frame, the GLSL code, the textures. |
 | `debug.menu_open` | `""` | `HALO_MENU_OPEN` | Start on this screen of the menus (`main_menu/settings_select/...`, as `port/assets/menus` names it), a player profile being edited, to look at it. |
 | `debug.gpu_skip_vertex_shaders`, `debug.gpu_debug_expression`, `debug.gpu_debug_flat`, `debug.gpu_debug_texture0` | off | `HALO_GPU_SKIP_VS`, `HALO_GPU_DEBUG_EXPR`, `HALO_GPU_DEBUG_FLAT`, `HALO_GPU_DEBUG_T0` | Tools to find problems in the graphics: skip the draws of a vertex shader, or replace the output of all pixel shaders with a GLSL expression (for example `t0.rgb`). |
-| `debug.network_test`, `debug.network_test_start`, `debug.network_test_kill`, `debug.network_test_score`, `debug.network_test_shoot`, `debug.network_test_vehicle`, `debug.network_test_pickup`, `debug.network_test_pickup_weapon`, `debug.network_test_chat`, `debug.network_test_name`, `debug.network_test_public`, `debug.test_input` | off | `HALO_NETWORK_TEST`, `HALO_NETWORK_TEST_START`, `HALO_NETWORK_TEST_KILL`, `HALO_NETWORK_TEST_SCORE`, `HALO_NETWORK_TEST_SHOOT`, `HALO_NETWORK_TEST_VEHICLE`, `HALO_NETWORK_TEST_PICKUP`, `HALO_NETWORK_TEST_PICKUP_WEAPON`, `HALO_NETWORK_TEST_CHAT`, `HALO_NETWORK_TEST_NAME`, `HALO_NETWORK_TEST_PUBLIC`, `HALO_TEST_INPUT` | Automatic tests of system link, or (`log`) a log of the game one machine plays (`game/network_test.c`). Refer to `NETCODE.md`. `debug.test_input = "menu:a down down a"` presses menu buttons one a second (`a`, `b`, `x`, `y`, `up`, `down`, `left`, `right`, `start`, `back` or `wait`), for testing the menus. |
+| `debug.network_test`, `debug.network_test_start`, `debug.network_test_kill`, `debug.network_test_score`, `debug.network_test_shoot`, `debug.network_test_vehicle`, `debug.network_test_pickup`, `debug.network_test_pickup_weapon`, `debug.network_test_chat`, `debug.network_test_name`, `debug.network_test_public`, `debug.test_input` | off | `HALO_NETWORK_TEST`, `HALO_NETWORK_TEST_START`, `HALO_NETWORK_TEST_KILL`, `HALO_NETWORK_TEST_SCORE`, `HALO_NETWORK_TEST_SHOOT`, `HALO_NETWORK_TEST_VEHICLE`, `HALO_NETWORK_TEST_PICKUP`, `HALO_NETWORK_TEST_PICKUP_WEAPON`, `HALO_NETWORK_TEST_CHAT`, `HALO_NETWORK_TEST_NAME`, `HALO_NETWORK_TEST_PUBLIC`, `HALO_TEST_INPUT` | Automatic tests of system link, or (`log`) a log of the game one machine plays (`game/network_test.c`). Refer to `NETCODE.md`. `debug.test_input = "menu:a down down a"` presses menu buttons one a second (`a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `up`, `down`, `left`, `right`, `start`, `back` or `wait`), for testing the menus. |
 | `debug.virtual_gamepads`, `debug.virtual_gamepad_script` | `0`, empty | `HALO_VIRTUAL_GAMEPADS`, `HALO_VIRTUAL_GAMEPAD_SCRIPT` | Desktop: attach this many SDL virtual gamepads (`0` to `4`), which the game takes for gamepads plugged in, and press their buttons from a script of `<seconds> <pad> <what>` entries separated by semicolons: the seconds from when the network lobby first opens, the pad `1` to `4` (`0`: the keyboard, whose `a` is SPACE and `start` Enter), and a button (`a`, `b`, `x`, `y`, `start`, `back`, `up`, `down`, `left`, `right`, `lb`, `rb`, `lt`, `rt`), `walk` (the sticks move from then on) or `still`. For testing split screen without four controllers, for example `"3 2 start; 6 2 a; 8 0 a; 10 1 a; 11 1 a; 14 0 start"` with `debug.network_test = "host:bloodgulch"`. |
 | `debug.network_test_cues`, `debug.network_test_cue_players` | none, `1` | `HALO_NETWORK_TEST_CUES`, `HALO_NETWORK_TEST_CUE_PLAYERS` | Console lines a test runs at their seconds, from the first tick that many players are in (`"<second> <line>\|..."`; not on the web). |
 | `debug.bot_trace` | `0` | `HALO_BOT_TRACE` | Every this many seconds, each bot's state is written to the log: where it is and where it goes, its path, its target and its weapon. `0`: never. |
@@ -1590,11 +1591,12 @@ for bounds, lifecycle and network version **44**.
 
 ### Map sharing
 
-When you join a game on a Custom Edition map that you do not have, the game
-downloads the map from the players of the game, if the host shares its maps
-(SHARE MAPS in Server Setup > Map Sharing, `network.map_share`, on by
-default). This operates on a local network and
-on the internet. It also downloads the resource maps that the map needs
+When you lack a Custom Edition map, **Share Maps** on the host lets you
+download it on LAN or Internet. With the catalogue online, choose
+[Community Maps](../../docs/mods.md#downloading-a-map-while-joining) for
+a matching repository copy or **Host** to download from players. With
+the catalogue offline, OpenCE uses the host automatically. Players also
+supply the resource maps the map needs
 (`bitmaps.map`, `sounds.map`, `loc.map`) if you do not have them and the
 host can share them. For Custom Edition games, hosts and players who
 help send maps can supply those three files from MCC's
@@ -1604,9 +1606,9 @@ resource files local because their source is ambiguous. A line at
 the top of the screen shows the progress. In the lobby, the game starts when
 every player has the map. If the game already operates, you join it when
 the download is complete. If no player sends any of the map for a minute,
-you leave the game, and the main menu tells you why. If the downloaded map
-cannot be played, the game deletes the files that it downloaded, and you
-leave the game.
+you leave the game, and the main menu tells you why. If the map cannot
+be played, OpenCE rolls back the files supplied by players and leaves
+the game. An installed Community Maps copy stays in your library.
 
 All the players help (HELP SEND MAPS in Settings > Network Setup > Map
 Sharing, `network.map_seed`), as the peers of a torrent do:
@@ -2002,9 +2004,31 @@ them: sounds, bitmaps, string lists and models that play over the maps' tags
 of the same names, on this machine only (a high-res audio or texture pack, a
 translation, higher-detail models that keep the map's nodes, markers and
 regions). Every mod in the folder is on, in alphabetical order moved as the
-mods ask (`load_after`, `load_before`); the main menu's Mods lists them as a
-resource pack list does, the mod at the top playing over those below it,
-turns them off and moves them, and keeps that in `mods/load_order.toml`.
+mods ask (`load_after`, `load_before`). **Mods > Installed Mods** lists them
+with the mod at the top playing over those below it. Switch tabs with Q
+and E, the bumpers or a click or tap. Your changes stay pending until you
+choose **OK** (**Save** with Controller Navigation or Xbox cards) to save
+them in `mods/load_order.toml` or **Cancel** to discard them. The menu
+uses the same style as map selection.
+For a preview, put a [PNG, JPEG or BMP](../../docs/mods.md#a-mods-folder) beside
+`mod.toml`.
+
+[**Mods > Community Maps**](../../docs/mods.md#community-maps) shows installed
+Custom Edition maps and refreshes all sources by default. Choose **Filters >
+Catalogue > Offline** and **OK** to use only installed maps and cached
+listings and previews. Search by title, file name or author, filter by source, category
+or format, and sort by name or file size.
+Online, choose [**Download**](../../docs/mods.md#downloading-a-map) to
+review the version, select a folder and confirm. If a direct copy is
+unavailable, OpenCE can try HaloNet and its mirrors for the same version.
+The web build supports direct copies only. OpenCE checks the entire map
+against the signed index before installing it. The default folder is
+`custom_maps/Community Maps`. **Manage** shows where a map is installed
+and whether it needs a shared resource. You can also
+[**Remove**](../../docs/mods.md#removing-a-map) a verified browser
+download, even offline. Other files in the folder stay in place.
+**Back** returns to your pending mod changes.
+
 Mods that say they cannot be played together (`incompatible`) are asked
 about at startup. The console's `mods_list` lists them, `mods_reload` reads
 their files again and `mods_enable false` plays the maps' own tags. The game

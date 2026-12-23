@@ -173,9 +173,17 @@ To install the data from a computer:
 | Item | Location in `/sdcard/Android/data/com.halo.decomp/files` |
 | --- | --- |
 | Saved games (`z:\` and `u:\`) | `save` |
-| Mods (`docs/mods.md`) | `mods`: `adb push <mod folder> /sdcard/Android/data/com.halo.decomp/files/mods/`; the main menu's Mods orders them and turns them off |
+| [Mods](../../docs/mods.md) | `mods` (use `adb push <mod folder> /sdcard/Android/data/com.halo.decomp/files/mods/`) |
+| Custom Edition maps | `custom_maps`, with `bitmaps.map`, `sounds.map` and `loc.map` at the top level |
+| [Community Maps downloads](../../docs/mods.md#downloading-a-map) | `custom_maps/Community Maps` by default |
 | Log | `debug.txt` |
 | Settings | `config.toml` |
+
+In the PC menus, tap **Mods > Installed Mods** to change the load
+order or turn off a mod. Switch to **Community Maps** to browse your
+maps and refresh all sources by default. Choose **Filters > Catalogue >
+Offline** and **OK** to use only installed maps and cached listings. Check the file name and destination before confirming a download.
+**Manage > Remove** removes only the selected verified download.
 
 To make a copy of the saved games, enter
 `adb pull /sdcard/Android/data/com.halo.decomp/files/save/u` (the profiles).

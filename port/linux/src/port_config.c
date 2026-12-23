@@ -199,9 +199,9 @@ static const struct config_setting config_settings[] =
 		"Xbox menu A/B/X/Y buttons: xbox_default (Dark Gems), xbox_duke, xbox_slim, xbox_360 or xbox_one.\n"
 		"Requires menu_button_glyphs and a detected or manually selected Xbox style. Slim and 360 share artwork." },
 	{ "display.map_selection_layout", _config_string, MAP_SELECTION_LAYOUT, "HALO_MAP_SELECTION_LAYOUT", _environment_value, _platform_all,
-		"Levels, maps, gametypes, profiles and multiplayer colours. original lists names, filmstrip shows five rows with pictures, xbox shows three cards." },
+		"Levels, maps, mods, gametypes, profiles and multiplayer colours. original lists names, filmstrip shows five rows with pictures, xbox shows three cards." },
 	{ "display.map_thumbnail_style", _config_string, "\"default\"", "HALO_MAP_THUMBNAIL_STYLE", _environment_value, _platform_all,
-		"Pictures in lobbies, voting and the original and xbox map selection layouts. default fades the picture into the panel.\n"
+		"Pictures in lobbies, voting, both Mods tabs in all layouts and the original and xbox map selection layouts. default fades the picture into the panel.\n"
 		"original shows a smaller picture with a thin border." },
 	{ "display.keyboard_glyphs", _config_boolean, "true", "HALO_KEYBOARD_GLYPHS", _environment_value, _platform_all,
 		"Show keyboard bindings when a keyboard is detected and player one has\n"
@@ -657,6 +657,13 @@ static const struct config_setting config_settings[] =
 		"false: the original animations, which freeze the legs and stand a\n"
 		"rider up (the turning, which moves where shots go, stays on in a\n"
 		"network game for every player)." },
+	{ "game.community_maps_online", _config_boolean, "true", "HALO_COMMUNITY_MAPS_ONLINE", _environment_value, _platform_all,
+		"Refresh Community Maps using FractumSeraph's signed index on GitHub,\n"
+		"its HaloMaps archive and previews, and the HaloNet (HAC2) map list.\n"
+		"Online, you can also choose Community Maps when joining a game\n"
+		"if the host offers a map matching a signed listing.\n"
+		"Native builds can also try HaloNet and its mirrors for the same version.\n"
+		"Off uses installed maps and cached listings and previews." },
 	{ "game.custom_edition", _config_boolean, "true", "HALO_CUSTOM_EDITION", _environment_value, _platform_all,
 		"Show Halo Custom Edition maps in the Custom Edition tab. Put maps\n"
 		"in custom_maps or one folder below it. Keep bitmaps.map, sounds.map\n"
@@ -942,11 +949,10 @@ static const struct config_setting config_settings[] =
 		"sends of maps to other players (16 to 10240: 10 MB/s)." },
 	{ "network.map_download", _config_boolean, "true", "HALO_NET_MAP_DOWNLOAD", _environment_value, _platform_all,
 		"Allow map downloads when joining. MCC asks before downloading from\n"
-		"the host; Custom Edition downloads from the game's players.\n"
-		"For a Custom Edition map this machine does not have:\n"
-		"download it (and the resource maps it needs) from the game's players\n"
-		"into custom_maps, if its host shares it (network.map_share); false\n"
-		"leaves the game, saying which map is missing." },
+		"the host. For Custom Edition, choose Community Maps for a matching\n"
+		"online download or Host to download from the game's players. The\n"
+		"players also supply missing resource maps if the host shares them.\n"
+		"Off leaves a Custom Edition game if you lack its map." },
 	{ "network.map_share_compress", _config_boolean, "true", "HALO_NET_MAP_SHARE_COMPRESS", _environment_value,
 		_platform_all,
 		"Compress shared CE and MCC map transfers with zlib when both peers\n"
@@ -1504,8 +1510,8 @@ static const struct config_setting config_settings[] =
 		"\"bot:<seed>\" plays controller 1 with a scripted pattern (automated\n"
 		"network tests); \"look:<seed>\" stands still, only turning and looking\n"
 		"up and down; \"menu:<buttons>\" presses menu buttons one a second (a,\n"
-		"b, x, y, up, down, left, right, start, back or wait, separated by\n"
-		"spaces or commas), for testing the menus; empty for none." },
+		"b, x, y, lb, rb, lt, rt, up, down, left, right, start, back or wait,\n"
+		"separated by spaces or commas), for testing the menus; empty for none." },
 	{ "debug.virtual_gamepads", _config_integer, "0", "HALO_VIRTUAL_GAMEPADS", _environment_value, _platform_desktop,
 		"Attach this many SDL virtual gamepads (0 to 4), which the game takes for\n"
 		"gamepads plugged in, for testing split screen; debug.virtual_gamepad_script\n"

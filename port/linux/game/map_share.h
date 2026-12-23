@@ -65,6 +65,10 @@ when it ends in none) */
 short map_share_name_base_length(
 	char const *name);
 
+/* Record the destination before publishing a new map, while it is absent. */
+boolean downloaded_maps_mark(
+	char const *map_path);
+
 boolean map_share_preserve_download(
 	char const *from,
 	char const *to);

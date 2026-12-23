@@ -67,6 +67,9 @@ which shows maps added since). */
 void custom_edition_maps_look_again(
 	void);
 
+/* Community Maps refreshes the list without queuing old downloads for renaming. */
+void custom_edition_maps_browse(void);
+
 /* the display index of an entry in the latest level list */
 short custom_edition_maps_level_display_index(
 	short level_index);
@@ -105,17 +108,24 @@ short custom_edition_maps_display_index_of(
 
 /* the level name to load for a display index, or NULL */
 boolean custom_edition_maps_sidecar_only(short display_index);
+/* The folder of the copy in the CE menu, empty for loose maps.
+TRUE for maps supplied by the separate Halo Custom Edition install. */
+boolean custom_edition_maps_location(short display_index, char folder[CUSTOM_EDITION_FOLDER_SIZE],
+	unsigned long *file_size, char const **version);
 char const *custom_edition_maps_level_name(
 	short display_index);
 
 /* whether the display index is one of Halo PC's own multiplayer maps (Ice
 Fields, Death Island and so on), which are listed as VANILLA */
+boolean custom_edition_maps_download_name(char const *name);
+boolean custom_edition_maps_room(boolean campaign);
 boolean custom_edition_maps_stock(
 	short display_index);
 
 /* name and description for a display index, or NULL (text_group.c) */
 wchar_t *custom_edition_maps_name(
 	short display_index);
+wchar_t const *custom_edition_maps_local_description(short display_index);
 wchar_t *custom_edition_maps_description(
 	short display_index);
 

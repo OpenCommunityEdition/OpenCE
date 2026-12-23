@@ -68,14 +68,22 @@ enum
 
 /* the mod at a place in the load order (0 loads first), or -1 */
 long port_mods_at(long position);
-/* a mod's name (its mod.toml's, else its folder's), and whether it is on */
-const char *port_mods_name(long index);
 int port_mods_on(long index);
+
+/* Borrowed until the next scan. A missing map list means every map. */
+struct port_mod_info
+{
+	const char *name, *authors, *version, *description, *folder;
+	const char *const *maps;
+	long map_count;
+};
+
+int port_mods_info(long index, struct port_mod_info *info);
+int port_mods_changed(void);
+/* RGBA pixels owned by the caller, or NULL if no preview could be read. */
+unsigned char *port_mods_preview(long index, unsigned long *width, unsigned long *height);
 /* what is wrong with a mod, and a line saying so into text (else empty) */
 int port_mods_status(long index, char *text, unsigned long size);
-/* what its mod.toml says of a mod, a line each (its version, authors,
-folder and maps), then its description; 0 if there is no such mod */
-int port_mods_details(long index, char *text, unsigned long size);
 /* moves the mod at `position` by `places` (later: positive): its place now */
 long port_mods_move(long position, long places);
 /* turns a mod on or off */

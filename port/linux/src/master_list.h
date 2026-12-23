@@ -57,6 +57,11 @@ int master_list_client_masters(char (*urls)[MASTER_LIST_URL_SIZE], unsigned char
 answer came, with its status and its body (malloc'd, NUL terminated after
 its size: the caller frees it; 1 MB at most). Any thread; it may block */
 int master_list_get(const char *url, int *status, char **body, unsigned long *size);
+/* A byte range from a fixed origin. With total, require an exact
+Content-Range and a consistent file length across requests. */
+int platform_https_range(const char *url, unsigned long first, int length, char **body, unsigned long *total);
+/* same transports with a caller's byte limit for larger public catalogues */
+int platform_https_get(const char *url, int maximum, int fixed_origin, int *status, char **body, unsigned long *size);
 
 /* the server browser open (asked every 30 seconds) or closed */
 void master_list_browse(int on);

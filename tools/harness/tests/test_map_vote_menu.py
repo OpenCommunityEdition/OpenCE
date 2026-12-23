@@ -38,6 +38,10 @@ def ballot(fault=None):
     code.extend(function(vote, name) for name in ("menu_original_thumbnails", "thumbnail_bordered", "vote_original_picture"))
     code.extend([structure(vote, "thumbnail_stop"),
                  function(vote, "menu_panel_picture"), function(vote, "menu_map_thumbnail"), "#define menu_map_thumbnail record_thumbnail"])
+    mods = read("port/linux/game/menu_mods.c")
+    code.append(structure(read("port/linux/game/menu_mods.h"), "mod_picture"))
+    code.extend(function(mods, name) for name in ("mods_picture_draw", "mods_card_picture_bounds", "mods_row_picture_bounds",
+                                                 "mods_preview_bounds", "mods_picture_number"))
     code.append(function(read("port/linux/game/network_lobby.c"), "network_lobby_map_format"))
     code.extend(function(vote, name) for name in ("vote_map_format", "menu_panel_map_glyph", "menu_panel_fade", "menu_map_vote_choice", "vote_line",
                                                  "menu_map_vote_details"))
@@ -51,7 +55,7 @@ def ballot(fault=None):
 
 
 @pytest.mark.parametrize("case", ["glyphs", "bounds", "focus", "arrows", "connection", "session", "winner", "gametypes",
-                                  "menu-clock", "pictures", "preview", "fade", "scroll", "original", "corners"])
+                                  "menu-clock", "pictures", "preview", "fade", "scroll", "original", "artwork", "thumbnail-style", "corners"])
 def test_map_vote_menu(case):
     status, output = run(ballot(), case)
     assert status == 0, output
@@ -74,6 +78,8 @@ def test_map_vote_menu(case):
     ("fade", "{.35f,255}", "{.4f,255}"),
     ("corners", "1.7859f, 2.9002f", "2.2f, 3.4f"),
     ("corners", "1.7859f, 2.9002f", "1.4f, 2.5f"),
+    ("artwork", "source.x0 += (w - crop) / 2;", "source.x0 = 0;"),
+    ("thumbnail-style", "picture.y0 += 7;", "picture.y0 -= 1;"),
     ("original", "offset_rectangle2d(&bounds, width + 1, 0);", "offset_rectangle2d(&bounds, width, 0);"),
 ])
 def test_vote_negative_control(case, original, broken):

@@ -17,6 +17,9 @@ The loose and installed files are switched on separately.
 #endif
 #define CUSTOM_EDITION_MAP_DIRECTORY "d:\\custom_maps\\"
 #define CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "h:\\maps\\"
+#define MAXIMUM_MAP_NAME_LENGTH 51
+#define NUMBEROF(a) (sizeof(a) / sizeof(*(a)))
+static struct { const char *file; } const stock_maps[] = { { "bloodgulch" } };
 #define MAP_FILE_EXTENSION ".map"
 #define MAP_SHARE_NAME_DIGITS 8
 #define MAP_PATH_SIZE 256
@@ -33,6 +36,7 @@ static boolean read_only, moved;
 #define csstrncpy strncpy
 #define tag_name_strip_path(name) (strrchr(name, '\\') + 1)
 #define custom_edition_install_present() TRUE
+#define custom_edition_map_file_named(name, path) map_by_name(name, 0, path)
 
 /* No loose files with a hash suffix. */
 typedef struct { char cFileName[256]; int dwFileAttributes; } WIN32_FIND_DATAA;
@@ -58,6 +62,8 @@ static boolean file_path_exists(const char *path)
 	if (!strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY "arena.map"))
 		return loose;
 	return !strcmp(path, CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "arena.map") ||
+		!strcmp(path, CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "installed.map") ||
+		!strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY "variant.txt") ||
 		strstr(path, "\\Alpha Pack\\") || strstr(path, "\\Zulu\\");
 }
 
@@ -72,6 +78,8 @@ static FILE *open_list(const char *path, const char *mode)
 {
 	if (read_only && !strcmp(mode, "ab"))
 		return NULL;
+	if (!strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\" DOWNLOADED_MAPS_FILE))
+		return fopen("Zulu/" DOWNLOADED_MAPS_FILE, mode);
 	return !strcmp(path, CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE) ? fopen(DOWNLOADED_MAPS_FILE, mode) : NULL;
 }
 
@@ -99,8 +107,15 @@ int main(int argc, char **argv)
 		CHECK(!custom_edition_map_find_version("custom_maps\\other", 9, path), "trusted suffix alone");
 		CHECK(!map_by_hash("other", 0, path), "ambiguous unversioned choice");
 	}
+	CASE("relocated")
+	{
+		CHECK(downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "sorted.map") &&
+			downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "Alpha Pack\\sorted.map"), "moved download");
+	}
 	CASE("restrictions")
 	{
+		CHECK(!custom_edition_download_available("bloodgulch_00000001.map"), "stock with suffix");
+		CHECK(downloaded_maps_mark(CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\sorted.map"), "browser markers");
 		CHECK(downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\arena.map"), "lost script restrictions");
 		CHECK(!downloaded_maps_listed(CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "arena.map"), "affected installation");
 		CHECK(!downloaded_maps_listed(CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\other.map"), "unlisted file");
@@ -118,6 +133,49 @@ int main(int argc, char **argv)
 		read_only = TRUE;
 		CHECK(!rename_beside(CUSTOM_EDITION_MAP_DIRECTORY, "other_12345678", "other", ".map") && !moved,
 			"renamed despite failed marker");
+	}
+	CASE("download")
+	{
+		CHECK(custom_edition_download_available("new.map"), "new map refused");
+		CHECK(!custom_edition_download_available("installed.map"), "would hide the CE installation");
+		CHECK(!custom_edition_download_available("variant.map"), "would hide a Forge variant");
+		CHECK(!custom_edition_download_available("arena.map"), "would hide another folder's map");
+		CHECK(!custom_edition_download_available("CON.map") && !custom_edition_download_available("..\\new.map"),
+			"unsafe name");
+		CHECK(!rename("Alpha Pack/arena.map", "Alpha Pack/new.map"), "move fixture");
+		CHECK(!custom_edition_download_available("new.map"), "did not recheck before publication");
+	}
+	CASE("lobby")
+	{
+		char name[128] = CUSTOM_EDITION_LEVEL_NAME_PREFIX "''Arena'' (2) + Friends!";
+		static char const *const invalid[] =
+		{
+			"", "..", "..\\other", "folder\\arena", "a/b", "C:arena", "arena.", "arena ", "a\nb", "NUL.x", "COM1",
+		};
+		size_t index;
+		char message[128];
+
+		join_map_message(message, sizeof(message), "''Arena''", "Missing map", "Copy to custom_maps.");
+		CHECK(!strcmp(message, "Missing map\r''Arena''.map\rCopy to custom_maps."), "missing map layout");
+		join_map_message(message, sizeof(message), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "Missing map", "Copy to custom_maps.");
+		CHECK(!strcmp(message, "Missing map\rABCDEFG...UVWXYZ.map\rCopy to custom_maps."), "long name layout");
+		CHECK(custom_edition_download_available("''Arena'' (2) + Friends!.map"), "browser refused a valid map");
+		CHECK(network_game_client_map_name_is_valid(name, sizeof(name)), "lobby refused a browser download");
+		CHECK(!network_game_client_map_name_is_valid(name, (long)strlen(name)), "unterminated settings field");
+		for (index = 0; index < NUMBEROF(invalid); index++)
+		{
+			strcpy(name + sizeof(CUSTOM_EDITION_LEVEL_NAME_PREFIX) - 1, invalid[index]);
+			CHECK(!network_game_client_map_name_is_valid(name, sizeof(name)), "unsafe level: %s", name);
+		}
+		memset(name + sizeof(CUSTOM_EDITION_LEVEL_NAME_PREFIX) - 1, 'a', MAXIMUM_MAP_NAME_LENGTH + 1);
+		name[CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH + 1] = 0;
+		CHECK(!network_game_client_map_name_is_valid(name, sizeof(name)), "level would be truncated");
+		name[CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH] = 0;
+		CHECK(network_game_client_map_name_is_valid(name, sizeof(name)), "longest level refused");
+		strcpy(name, "levels\\test\\carousel\\carousel");
+		CHECK(network_game_client_map_name_is_valid(name, sizeof(name)), "Xbox path refused");
+		strcpy(name, "levels\\test\\''Arena''");
+		CHECK(!network_game_client_map_name_is_valid(name, sizeof(name)), "relaxed scenario path rules");
 	}
 	CASE("rescan")
 	{

@@ -74,6 +74,8 @@ extern unsigned char network_vote_pad_open(void);
 (co-op, or split screen in a network game) */
 extern unsigned char pc_menu_split_players(void);
 extern unsigned char ui_widget_map_selection_active(void);
+extern unsigned char ui_widget_community_maps_active(void);
+extern unsigned char menu_community_dialog(void);
 /* port/linux/game/network_test.c: the game's time in seconds while one runs,
 else -1 */
 extern double network_test_game_seconds(void);
@@ -605,7 +607,18 @@ static void keyboard_gamepad(const struct platform_input_state *input, XINPUT_GA
 		return;
 	}
 
-	if (k[SDL_SCANCODE_D]) x++;
+	/* (the search field itself takes typed characters above) */
+	if ((k[SDL_SCANCODE_F] || k[SDL_SCANCODE_SLASH] || k[SDL_SCANCODE_D]) && ui_widget_community_maps_active())
+	{
+		/* D must neither confirm a prompt as Start nor move its selection as Right. */
+		if (!menu_community_dialog())
+		{
+			pad->bAnalogButtons[XINPUT_GAMEPAD_X] |= analog(k[SDL_SCANCODE_F]);
+			pad->bAnalogButtons[XINPUT_GAMEPAD_Y] |= analog(k[SDL_SCANCODE_SLASH]);
+			if (k[SDL_SCANCODE_D]) pad->wButtons |= XINPUT_GAMEPAD_START;
+		}
+	}
+	else if (k[SDL_SCANCODE_D]) x++;
 	if (k[SDL_SCANCODE_A]) x--;
 	if (k[SDL_SCANCODE_W]) y++;
 	if (k[SDL_SCANCODE_S]) y--;
@@ -1018,8 +1031,8 @@ void test_input_press(unsigned long buttons)
 }
 
 /* debug.test_input "menu:<buttons>": the buttons pressed one a second, from
-the first poll, for testing the menus: a, b, x, y, up, down, left, right,
-start, back, or wait (none), separated by spaces or commas */
+the first poll, for testing the menus: a, b, x, y, lb, rb, lt, rt, up, down,
+left, right, start, back, or wait (none), separated by spaces or commas */
 static char test_input_menu[512];
 static Uint64 test_input_menu_since;
 
@@ -1036,6 +1049,10 @@ static void test_input_menu_gamepad(XINPUT_GAMEPAD *pad)
 		{ "b", XINPUT_GAMEPAD_B, 0 },
 		{ "x", XINPUT_GAMEPAD_X, 0 },
 		{ "y", XINPUT_GAMEPAD_Y, 0 },
+		{ "lb", XINPUT_GAMEPAD_WHITE, 0 },
+		{ "rb", XINPUT_GAMEPAD_BLACK, 0 },
+		{ "lt", XINPUT_GAMEPAD_LEFT_TRIGGER, 0 },
+		{ "rt", XINPUT_GAMEPAD_RIGHT_TRIGGER, 0 },
 		{ "up", -1, XINPUT_GAMEPAD_DPAD_UP },
 		{ "down", -1, XINPUT_GAMEPAD_DPAD_DOWN },
 		{ "left", -1, XINPUT_GAMEPAD_DPAD_LEFT },

@@ -66,6 +66,7 @@ what it says it has grows.
 #include "custom_edition_cache.h"
 #include "custom_edition_maps.h"
 #include "map_share.h"
+#include "map_share_community.h"
 #include "mcc_share.h"
 #include "server_director.h"
 #include "../src/p2p.h"
@@ -401,6 +402,9 @@ struct download
 	download that fails */
 	char message[256];
 	byte wanted;
+	/* One plus the offered map's index until a source has been chosen.
+	No connections may bind the file indices while the list can change. */
+	short choosing;
 	boolean in_progress;
 	short file_count;
 	struct download_file files[MAXIMUM_FILES];
@@ -823,7 +827,7 @@ static short download_file_with_hash(
 	struct download *download = &map_share_globals.download;
 	short index;
 
-	if (download->state != _download_transferring)
+	if (download->state != _download_transferring || download->choosing)
 		return NONE;
 	for (index = 0; index < download->file_count; index++)
 	{
@@ -1379,6 +1383,8 @@ static void download_end(
 	struct download *download = &globals->download;
 	short index;
 
+	if (download->choosing)
+		map_share_community_end();
 	for (index = 0; index < MAXIMUM_CONNECTIONS; index++)
 	{
 		struct connection *connection = &globals->connections[index];
@@ -1418,8 +1424,15 @@ static void download_end(
 	csmemset(download, 0, sizeof(*download));
 }
 
-/* the download failed: the player told why when the main menu comes, and
-the game left */
+static void download_leave(void)
+{
+	download_report(_progress_failed);
+	download_end(FALSE);
+	map_share_globals.download.state = _download_failed;
+	network_game_abort();
+}
+
+/* Tell the player why a download failed. Cancelling needs no error. */
 static void download_fail(
 	char const *reason)
 {
@@ -1429,15 +1442,12 @@ static void download_fail(
 	short index;
 
 	error(_error_silent, "map sharing: the download of %s failed: %s", download->level_name, reason);
-	snprintf(message, sizeof(message), "%s\r\n\r\n%s", download->message, reason);
+	snprintf(message, sizeof(message), "%s\r%s", download->message, reason);
 	for (index = 0; message[index] && index < NUMBEROF(text) - 1; index++)
 		text[index] = (wchar_t)(unsigned char)message[index];
 	text[index] = 0;
-	download_report(_progress_failed);
-	download_end(FALSE);
-	download->state = _download_failed;
 	display_error_text_when_main_menu_loaded(text);
-	network_game_abort();
+	download_leave();
 }
 
 static void download_report(
@@ -1633,12 +1643,12 @@ static void download_offered(
 		return;
 	if (offer->result == _offer_off)
 	{
-		download_fail("The host does not share its maps.");
+		download_fail("Host sharing is off.");
 		return;
 	}
 	if (offer->result != _offer_ok || !offer->file_count || offer->file_count > MAXIMUM_FILES)
 	{
-		download_fail("The host cannot share this map.");
+		download_fail("Host map unavailable.");
 		return;
 	}
 	download->in_progress = TEST_FLAG(offer->flags, _offer_in_progress_bit);
@@ -1664,7 +1674,7 @@ static void download_offered(
 			(file->kind == _map_share_file_map && map_share_hash_version(file->hash) != download->version))
 		{
 			download->file_count = index;
-			download_fail("The host's offer was not of this map.");
+			download_fail("Wrong map offered.");
 			return;
 		}
 		offered |= (byte)FLAG(file->kind);
@@ -1691,14 +1701,18 @@ static void download_offered(
 		if (!file->have || !file->asked)
 		{
 			download->file_count = index + 1;
-			download_fail("There is not enough memory to download the map.");
+			download_fail("Not enough memory.");
 			return;
 		}
 		download->total_bytes += file->size;
 	}
 	/* (the hashes come first: no piece can be checked without them) */
 	for (index = 0; index < download->file_count; index++)
+	{
 		download->files[index].state = _file_awaiting_hashes;
+		if (download->files[index].kind == _map_share_file_map)
+			download->choosing = index + 1;
+	}
 	download->state = _download_transferring;
 	download->progress_at = system_milliseconds();
 	download->offered_at = download->progress_at;
@@ -1860,7 +1874,7 @@ static void download_piece_had(
 	if (!file->stream || fseek(file->stream, (long)offset, SEEK_SET) != 0 ||
 		fwrite(data, 1, bytes, file->stream) != bytes)
 	{
-		download_fail("The map could not be written (is the disk full?).");
+		download_fail("Check free disk space.");
 		return;
 	}
 	file->have[piece >> 3] |= (byte)(1 << (piece & 7));
@@ -1992,26 +2006,39 @@ static int downloaded_maps_listed(
 	return downloaded_maps_list_contains(CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE, name, NULL);
 }
 
-static boolean downloaded_maps_mark(
-	char const *map_path)
+static boolean downloaded_maps_append(
+	char const *list_path,
+	char const *name)
 {
-	char list_path[MAP_SHARE_PATH_SIZE];
-	char const *name = downloaded_maps_file_name(map_path);
 	FILE *stream;
 	boolean written, needs_newline = FALSE;
-	int listed;
+	int listed = downloaded_maps_list_contains(list_path, name, &needs_newline);
 
-	if (GetFileAttributesA(map_path) != (unsigned long)-1 ||
-		!downloaded_maps_list_path(map_path, list_path, sizeof(list_path)))
-		return FALSE;
-	listed = downloaded_maps_list_contains(list_path, name, &needs_newline);
 	if (listed)
 		return listed > 0;
 	stream = fopen(list_path, "ab");
 	if (!stream)
 		return FALSE;
 	written = fprintf(stream, "%s%s\r\n", needs_newline ? "\r\n" : "", name) > 0;
-	return !fclose(stream) && written && downloaded_maps_listed(map_path) > 0;
+	return !fclose(stream) && written && downloaded_maps_list_contains(list_path, name, NULL) > 0;
+}
+
+boolean downloaded_maps_mark(
+	char const *map_path)
+{
+	char list_path[MAP_SHARE_PATH_SIZE];
+	char const *name = downloaded_maps_file_name(map_path);
+	size_t prefix = sizeof(CUSTOM_EDITION_MAP_DIRECTORY) - 1;
+
+	if (GetFileAttributesA(map_path) != (unsigned long)-1 ||
+		!downloaded_maps_list_path(map_path, list_path, sizeof(list_path)))
+		return FALSE;
+	/* (the root list follows the file between folders, even in other
+	forks using this library. Older builds also look beside the map) */
+	if ((size_t)(name - map_path) > prefix && !_strnicmp(map_path, CUSTOM_EDITION_MAP_DIRECTORY, prefix) &&
+		!downloaded_maps_append(CUSTOM_EDITION_MAP_DIRECTORY DOWNLOADED_MAPS_FILE, name))
+		return FALSE;
+	return downloaded_maps_append(list_path, name);
 }
 
 /* Record the new name first. A failed move must leave the old name protected. */
@@ -2074,13 +2101,13 @@ static void download_finish(
 		if (file->kind == _map_share_file_map && !downloaded_maps_mark(file->final_path))
 		{
 			download_unfinish(index);
-			download_fail("Could not record the map in downloaded_maps.txt.");
+			download_fail("Could not record the map.");
 			return;
 		}
 		if (!MoveFileA(file->part_path, file->final_path))
 		{
 			download_unfinish(index);
-			download_fail("The downloaded map could not be put in custom_maps (a file of its name is there).");
+			download_fail("Could not save the map.");
 			return;
 		}
 		if (!csstrcasecmp(map_share_globals.kept_part, file->part_path))
@@ -2093,7 +2120,7 @@ static void download_finish(
 	{
 		csstrncpy(download->message, message, sizeof(download->message) - 1);
 		download_unfinish(download->file_count);
-		download_fail("The map was downloaded, but cannot be played.");
+		download_fail("Installation failed.");
 		return;
 	}
 	error(_error_silent, "map sharing: downloaded %s (%lu bytes)", download->level_name, download->done_bytes);
@@ -2726,7 +2753,7 @@ static void frame_hashes(
 	file->piece_hashes = file->hashes_coming;
 	file->hashes_coming = NULL;
 	if (!download_file_open(file, connection->download_file[body[0]]))
-		download_fail("The map could not be written to custom_maps.");
+		download_fail("Check folder access.");
 }
 
 /* the frames read in, handled */
@@ -3323,6 +3350,53 @@ static unsigned long download_rate(
 		(unsigned long)((unsigned long long)download->last_window_bytes * 1000 / download->last_window_time) : 0;
 }
 
+/* Leave the host's resource files in the offer. A repository install
+already has its own receipt and must never be moved or rolled back as
+one of the host's part files. */
+static boolean download_choose_source(struct download *download, unsigned long now)
+{
+	short index = download->choosing - 1;
+	struct download_file *file = &download->files[index];
+	unsigned long received = 0;
+	short action = map_share_community_update(tag_name_strip_path(download->level_name), file->size,
+		file->hash, download->file_count > 1, download->serial << 3 | index, &received);
+
+	if (action == COMMUNITY_JOIN_WAIT)
+	{
+		if (received > download->done_bytes)
+		{
+			download->done_bytes = received;
+			download->progress_at = now;
+		}
+		if (elapsed(download->progress_at, now, STALL_TIMEOUT))
+			download_fail("Download timed out.");
+		else if (elapsed(download->reported_at, now, PROGRESS_INTERVAL))
+			download_report(_progress_downloading);
+		return FALSE;
+	}
+	if (action == COMMUNITY_JOIN_CANCEL)
+	{
+		download_leave();
+		return FALSE;
+	}
+	map_share_community_end();
+	download->choosing = 0;
+	download->offered_at = now;
+	download->progress_at = now;
+	download->done_bytes = 0;
+	if (action == COMMUNITY_JOIN_INSTALLED)
+	{
+		error(_error_silent, "map sharing: installed %s from Community Maps", download->level_name);
+		download->done_bytes = file->size;
+		free(file->have);
+		free(file->asked);
+		download->file_count--;
+		if (index != download->file_count)
+			*file = download->files[download->file_count];
+	}
+	return TRUE;
+}
+
 static void download_update(
 	void)
 {
@@ -3334,7 +3408,7 @@ static void download_update(
 	if (download->state != _download_asking && download->state != _download_transferring)
 		return;
 	/* (the game left, or its map changed) */
-	if (!game || csstrcmp(game->map.name, download->level_name))
+	if (!game || csstrcmp(game->map.name, download->level_name) || (unsigned long)game->map.version != download->version)
 	{
 		error(_error_silent, "map sharing: the download of %s stopped: the game is on another map now",
 			download->level_name);
@@ -3344,9 +3418,11 @@ static void download_update(
 	if (download->state == _download_asking)
 	{
 		if (elapsed(download->asked_at, now, OFFER_TIMEOUT))
-			download_fail("The host did not answer the request for the map.");
+			download_fail("No reply from host.");
 		return;
 	}
+	if (download->choosing && !download_choose_source(download, now))
+		return;
 	for (index = 0; index < download->file_count; index++)
 	{
 		struct download_file *file = &download->files[index];
@@ -3384,7 +3460,7 @@ static void download_update(
 			/* (unreadable, or changed meanwhile: made anew) */
 			else if (!download_file_create(file))
 			{
-				download_fail("The map could not be written to custom_maps.");
+				download_fail("Check folder access.");
 				return;
 			}
 			download->progress_at = now;
@@ -3406,7 +3482,7 @@ static void download_update(
 	}
 	if (elapsed(download->progress_at, now, STALL_TIMEOUT))
 	{
-		download_fail("The download stopped: no player sent any of the map for a minute.");
+		download_fail("Download stalled.");
 		return;
 	}
 	download_reach_sources();
@@ -3956,6 +4032,8 @@ void map_share_render(
 	long percent;
 
 	mcc_share_game_render();
+	if (download->choosing)
+		return;
 	if (download->state != _download_asking && download->state != _download_transferring)
 		return;
 	font_tag_index = interface_get_tag_index(_interface_font_terminal);

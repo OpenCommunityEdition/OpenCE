@@ -2580,6 +2580,13 @@ static boolean network_game_client_map_name_is_valid(
 
 	if (!memchr(map_name, '\0', size))
 		return FALSE;
+	/* port: a Custom Edition level names one file, even when each player
+	keeps it in a different folder. Check it as map sharing does. */
+	if (custom_edition_level_name(map_name))
+	{
+		return csstrlen(map_name) <= CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH &&
+			map_share_name_safe(map_name + sizeof(CUSTOM_EDITION_LEVEL_NAME_PREFIX) - 1);
+	}
 	for (character = map_name; *character; character++)
 	{
 		if (!((*character >= 'a' && *character <= 'z') || (*character >= 'A' && *character <= 'Z') ||

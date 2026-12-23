@@ -332,6 +332,9 @@ int master_list_verify(const char *body, unsigned long size, const char *signatu
 
 struct fetched
 {
+	int fixed_origin;
+	int range_start; /* One past the zero-based offset, or zero for a whole file. */
+	char headers[64], range[64];
 	int status;
 	char *body;
 	unsigned long size;
@@ -395,9 +398,9 @@ struct web_fetch_slot
 	char key[32];
 };
 /* (url: a copy the page frees once read) */
-void web_js_fetch(char *url, struct web_fetch_slot *slot, int id);
+void web_js_fetch(char *url, struct web_fetch_slot *slot, int id, int maximum, int fixed_origin, int range_start);
 
-static int fetch(const char *url, struct fetched *fetched)
+static int fetch(const char *url, struct fetched *fetched, int maximum)
 {
 	/* (one slot, which the page writes into: one fetch at a time, a thread
 	of an earlier opening of the browser's included) */
@@ -417,7 +420,7 @@ static int fetch(const char *url, struct fetched *fetched)
 		next_id = 1;
 	id = next_id;
 	__atomic_store_n(&slot.id, id, __ATOMIC_SEQ_CST);
-	web_js_fetch(url_copy, &slot, id);
+	web_js_fetch(url_copy, &slot, id, maximum, fetched->fixed_origin, fetched->range_start);
 	for (waited = 0; !__atomic_load_n(&slot.done, __ATOMIC_ACQUIRE) && waited < 500; waited++)
 	{
 		struct timespec pause = { 0, 20 * 1000 * 1000 };
@@ -456,9 +459,9 @@ static int fetch(const char *url, struct fetched *fetched)
 #elif defined(HALO_ANDROID)
 /* the app's host (port/android/host/host_https.c) */
 int host_https_get(const char *url, int *status, char *headers, int headers_size, char *body, int body_capacity,
-	int *body_size, char *error, int error_size);
+	int *body_size, char *error, int error_size, const char *request_headers);
 
-static int fetch(const char *url, struct fetched *fetched)
+static int fetch(const char *url, struct fetched *fetched, int maximum)
 {
 	enum { HEADERS_SIZE = 4096 };
 	/* (each call's own: a thread of an earlier opening of the browser's may
@@ -467,9 +470,10 @@ static int fetch(const char *url, struct fetched *fetched)
 	char error[256];
 	int body_size = 0;
 
-	fetched->body = malloc(MAXIMUM_ANSWER + 1);
+	fetched->body = malloc(maximum + 1);
 	if (!headers || !fetched->body || !host_https_get(url, &fetched->status, headers, HEADERS_SIZE, fetched->body,
-		MAXIMUM_ANSWER, &body_size, error, sizeof(error)))
+		maximum, &body_size, error, sizeof(error), fetched->range_start ? fetched->headers : NULL) ||
+		body_size < 0 || body_size > maximum)
 	{
 		free(headers);
 		free(fetched->body);
@@ -478,18 +482,20 @@ static int fetch(const char *url, struct fetched *fetched)
 	}
 	fetched->body[body_size] = 0;
 	fetched->size = (unsigned long)body_size;
+	header_value(headers, "Content-Range", fetched->range, sizeof(fetched->range));
 	header_value(headers, "Signature", fetched->signature, sizeof(fetched->signature));
 	header_value(headers, "Signature-Key", fetched->key, sizeof(fetched->key));
 	free(headers);
 	return 1;
 }
 #else
-static int fetch(const char *url, struct fetched *fetched)
+static int fetch(const char *url, struct fetched *fetched, int maximum)
 {
 	struct update_response response;
 	char error[256];
 
-	if (!update_https_request("GET", url, NULL, NULL, 0, MAXIMUM_ANSWER, &response, error, sizeof(error)))
+	if (!update_https_request("GET", url, fetched->range_start ? fetched->headers : NULL, NULL, 0,
+		maximum, &response, error, sizeof(error)))
 	{
 		platform_log("server browser: %s: %s", url, error);
 		return 0;
@@ -497,21 +503,65 @@ static int fetch(const char *url, struct fetched *fetched)
 	fetched->status = response.status;
 	fetched->body = response.body;
 	fetched->size = response.body_size;
+	header_value(response.headers, "Content-Range", fetched->range, sizeof(fetched->range));
 	header_value(response.headers, "Signature", fetched->signature, sizeof(fetched->signature));
 	header_value(response.headers, "Signature-Key", fetched->key, sizeof(fetched->key));
 	return 1;
 }
 #endif
 
-int master_list_get(const char *url, int *status, char **body, unsigned long *size)
+/* The caller checks the digest of the assembled file. Accept a whole
+response only when the first request covers the entire file. */
+int platform_https_range(const char *url, unsigned long first, int length, char **body, unsigned long *total)
+{
+	struct fetched fetched = { 0 };
+
+	*body = NULL;
+	if (length < 1 || length > 4 * 1024 * 1024 || first > 0x7fffffffUL - length)
+		return 0;
+	fetched.fixed_origin = 1;
+	fetched.range_start = (int)first + 1;
+	snprintf(fetched.headers, sizeof(fetched.headers), "Range: bytes=%lu-%lu\r\n", first, first + length - 1);
+	if (!fetch(url, &fetched, length) || fetched.size != (unsigned long)length ||
+		(fetched.status != 206 && (first || fetched.status != 200)))
+	{
+		free(fetched.body);
+		return 0;
+	}
+	if (total)
+	{
+		char prefix[64];
+		const char *p;
+		unsigned long size = 0;
+
+		snprintf(prefix, sizeof(prefix), "bytes %lu-%lu/", first, first + length - 1);
+		p = fetched.range + strlen(prefix);
+		if (fetched.status == 206 && !strncmp(fetched.range, prefix, strlen(prefix)))
+		{
+			while (*p >= '0' && *p <= '9' && size <= (0x7fffffffUL - (*p - '0')) / 10)
+				size = size * 10 + *p++ - '0';
+		}
+		if (*p || size < first + length || (*total && size != *total))
+		{
+			free(fetched.body);
+			return 0;
+		}
+		*total = size;
+	}
+	*body = fetched.body;
+	return 1;
+}
+
+int platform_https_get(const char *url, int maximum, int fixed_origin, int *status, char **body, unsigned long *size)
 {
 	struct fetched fetched;
 
 	memset(&fetched, 0, sizeof(fetched));
+	fetched.fixed_origin = fixed_origin;
 	*status = 0;
 	*body = NULL;
 	*size = 0;
-	if (!fetch(url, &fetched))
+	if (maximum < 1 || maximum > 0x7ffffffe || !fetch(url, &fetched, maximum))
 	{
 		free(fetched.body);
 		return 0;
@@ -520,6 +570,11 @@ int master_list_get(const char *url, int *status, char **body, unsigned long *si
 	*body = fetched.body;
 	*size = fetched.size;
 	return 1;
+}
+
+int master_list_get(const char *url, int *status, char **body, unsigned long *size)
+{
+	return platform_https_get(url, MAXIMUM_ANSWER, 0, status, body, size);
 }
 
 int master_list_client_masters(char (*urls)[MASTER_LIST_URL_SIZE], unsigned char (*keys)[MASTER_LIST_KEY_SIZE])
@@ -532,7 +587,7 @@ int master_list_client_masters(char (*urls)[MASTER_LIST_URL_SIZE], unsigned char
 		struct fetched fetched;
 
 		memset(&fetched, 0, sizeof(fetched));
-		if (fetch("masters.json", &fetched) && fetched.status == 200)
+		if (fetch("masters.json", &fetched, MAXIMUM_ANSWER) && fetched.status == 200)
 			count = master_list_read_json(fetched.body, fetched.size, urls, keys, MASTER_LIST_MAXIMUM_MASTERS);
 		free(fetched.body);
 	}
@@ -653,7 +708,7 @@ static void *list_thread_main(void *argument)
 
 			memset(&fetched, 0, sizeof(fetched));
 			snprintf(url, sizeof(url), "%s/v1/servers", urls[index]);
-			if (!fetch(url, &fetched))
+			if (!fetch(url, &fetched, MAXIMUM_ANSWER))
 			{
 				platform_log("server browser: no answer from %s", urls[index]);
 			}

@@ -228,6 +228,12 @@ static void connection_close(struct connection *connection, char const *reason)
 	connection->used = FALSE;
 }
 
+static int choices_closed;
+static void map_share_community_end(void)
+{
+	choices_closed++;
+}
+
 #include "under_test.inc"
 
 /* the download's file 0 of `piece_count` pieces, being fetched */
@@ -345,7 +351,9 @@ int main(int argc, char **argv)
 		connection = connection_setup();
 		piece_frame(frame_have, connection, 0);
 		CHECK(connection->remote_pieces[0] && connection->remote_piece_count[0] == 1, "a piece had was not kept");
+		map_share_globals.download.choosing = 1;
 		download_end(FALSE);
+		CHECK(choices_closed == 1 && !map_share_globals.download.choosing, "kept an old source choice");
 		CHECK(connection->used, "another machine's connection was not kept");
 		CHECK(!connection->remote_pieces[0] && !connection->remote_piece_count[0],
 			"the pieces the other end had of the last download's file were kept");

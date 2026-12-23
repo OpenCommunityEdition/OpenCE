@@ -916,7 +916,11 @@ as any other, with these differences, all on the host's side:
 A client may join a game on a Custom Edition map it does not have
 (`port/linux/game/map_share.c`, `map_share_files.c`). A game's level name is
 the map's own (`custom_maps\hugeass`). The folder under `custom_maps` is
-local to each machine. A client checks its loose copy, grouped copies
+local to each machine. The lobby, Community Maps and map sharing check
+the part after `custom_maps\` as one file name. Apostrophes and other
+printable punctuation in a valid file name are allowed. Older clients
+may refuse these names even when they have the map installed.
+A client checks its loose copy, grouped copies
 and installed copy for the host's version before downloading. Downloads
 stay at the root, with a hash suffix if a grouped copy has that name.
 The game record's map version is the first 32 bits of the
@@ -970,6 +974,15 @@ its name alone beside it, has its name given back as the map lists find it.
   at an address of the host's kind (a private network's if the host's is,
   loopback only if the host's is; never 0.0.0.0, multicast or internet
   play's), so that a host cannot send its players anywhere.
+- **Choosing a source.** The online Community Maps prompt waits for a
+  validated host offer. It matches the map's file name, byte count and
+  complete sharing hash against the signed catalogue. The client sends
+  progress while the player chooses or the browser downloads. It checks
+  the downloaded file against the signed digest, the host's full piece
+  hash and the Custom Edition header before installation. Only then does
+  it remove the map from the pending transfer. Resource maps remain in
+  the offer. A failed repository download leaves the host choice open.
+  Changing levels, disconnecting or cancelling closes the pending request.
 - **The swarm.** The client connects to the host and up to eight of the
   others on port 5153 (of two downloading, the one of the lower machine
   connects). Each end says which files it has, whole or by piece, and tells

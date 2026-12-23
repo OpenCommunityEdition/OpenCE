@@ -31,6 +31,7 @@ where its offset falls in their combined offset space.
 #include "game/game.h"
 #include "cache_file_formats.h"
 #include "custom_edition_cache.h"
+#include "custom_edition_maps.h"
 #include "map_loading.h"
 #include "custom_edition_errors.h"
 #include "modern_shadows.h"
@@ -999,6 +1000,46 @@ static boolean custom_edition_cache_identify(
 	return identified;
 }
 
+/* A new loose or sorted copy could hide another folder's map, the
+installed game's copy or a Forge variant with the same level name. */
+boolean custom_edition_download_available(
+	char const *filename)
+{
+	char name[64], path[MAP_PATH_SIZE];
+	size_t length = strlen(filename);
+
+	if (length < 5 || length >= sizeof(name) || csstrcasecmp(filename + length - 4, ".map"))
+		return FALSE;
+	strcpy(name, filename);
+	name[length - 4] = 0;
+	if (!map_share_name_safe(name) || !custom_edition_maps_download_name(name))
+		return FALSE;
+	custom_edition_map_paths_forget();
+	return !custom_edition_map_file_named(name, path) && !maps_folder_has(maps_folder(0), name, ".txt", path);
+}
+
+boolean custom_edition_download_valid(
+	char const *path,
+	unsigned long bytes,
+	unsigned long checksum,
+	boolean *campaign)
+{
+	struct custom_edition_file file;
+	struct cache_file_identity identity;
+	boolean valid;
+
+	if (!halo_custom_edition_tag_cache() || !custom_edition_file_open(&file, path))
+		return FALSE;
+	valid = cache_file_identify(&file.source, &identity) == _cache_file_status_ok &&
+		identity.format == _cache_file_format_custom_edition_cache &&
+		(identity.scenario_type == _scenario_type_solo || identity.scenario_type == _scenario_type_multiplayer) &&
+		identity.file_size == bytes && bytes <= COMBINED_DECODED_OFFSET && identity.checksum == checksum;
+	if (valid)
+		*campaign = identity.scenario_type == _scenario_type_solo;
+	custom_edition_file_close(&file);
+	return valid;
+}
+
 static void custom_edition_cache_report_log(
 	struct custom_edition_load_report const *report)
 {
@@ -1162,6 +1203,18 @@ unsigned long custom_edition_map_version(
 	return version;
 }
 
+/* The join dialog fits four lines above Continue. Leave one for the
+host's reply and keep long file names from running into the border. */
+static void join_map_message(char *message, long size, char const *name, char const *problem, char const *action)
+{
+	long length = (long)strlen(name);
+
+	if (length > 16)
+		snprintf(message, size, "%s\r%.7s...%s.map\r%s", problem, name, name + length - 6, action);
+	else
+		snprintf(message, size, "%s\r%s.map\r%s", problem, name, action);
+}
+
 boolean custom_edition_cache_present(
 	char const *level_name,
 	unsigned long version,
@@ -1185,20 +1238,17 @@ boolean custom_edition_cache_present(
 		{
 			error(_error_silent, "custom edition: '%s' is another version of the host's map (the host's %08lx)", path,
 				version);
-			snprintf(message, message_size,
-				"Your %.64s.map is a different version from the host's. Copy the host's into custom_maps.", name);
+			join_map_message(message, message_size, name, "Different map version", "Get the host's version.");
 			return FALSE;
 		}
-		snprintf(message, message_size, "You don't have the map %.*s.map. If you have it, copy it into custom_maps.",
-			(int)MIN(64, map_share_name_base_length(name)), name);
+		join_map_message(message, message_size, name, "Missing map", "Copy to custom_maps.");
 		return FALSE;
 	}
 	if (!halo_custom_edition_tag_cache())
 	{
 		error(_error_silent, "custom edition: the map '%s' cannot be played: %s", level_name,
 			custom_edition_unavailable_reason());
-		snprintf(message, message_size, "The map %.64s can't be played: Custom Edition maps can't run (see debug.txt).",
-			name);
+		join_map_message(message, message_size, name, "Custom Edition unavailable", "See debug.txt for details.");
 		return FALSE;
 	}
 	if (custom_edition_file_open(&file, path))
@@ -1218,7 +1268,7 @@ boolean custom_edition_cache_present(
 		error(_error_silent, "custom edition: '%s' cannot be played: %s", path,
 			status != _cache_file_status_ok ? cache_file_status_describe(status) :
 			"it is not a Halo Custom Edition cache");
-		snprintf(message, message_size, "Your %.64s.map can't be played (debug.txt says why).", name);
+		join_map_message(message, message_size, name, "Can't load this map", "See debug.txt for details.");
 		return FALSE;
 	}
 	for (type = _resource_map_bitmaps; type < NUMBER_OF_RESOURCE_MAP_TYPES; type++)
@@ -1229,8 +1279,7 @@ boolean custom_edition_cache_present(
 		{
 			error(_error_silent, "custom edition: the map '%s' needs %s.map, which no maps folder has", level_name,
 				resource_name);
-			snprintf(message, message_size,
-				"The map %.64s needs Custom Edition's %s.map in custom_maps.", name, resource_name);
+			join_map_message(message, message_size, resource_name, "Missing resource map", "Copy to custom_maps.");
 			return FALSE;
 		}
 	}
@@ -1246,22 +1295,21 @@ boolean custom_edition_cache_playable(
 	return custom_edition_level_name(level_name) && custom_edition_cache_identify(level_name, &identity);
 }
 
-boolean custom_edition_cache_campaign(
-	char const *map_name)
+boolean custom_edition_cache_map_info(
+	char const *map_name,
+	boolean *campaign,
+	unsigned long *file_size,
+	unsigned long *checksum)
 {
 	struct cache_file_identity identity;
 
-	return custom_edition_cache_identify(map_name, &identity) &&
-		identity.scenario_type == _scenario_type_solo;
-}
-
-boolean custom_edition_cache_multiplayer(
-	char const *map_name)
-{
-	struct cache_file_identity identity;
-
-	return custom_edition_cache_identify(map_name, &identity) &&
-		identity.scenario_type == _scenario_type_multiplayer;
+	if (!custom_edition_cache_identify(map_name, &identity) ||
+		(identity.scenario_type != _scenario_type_solo && identity.scenario_type != _scenario_type_multiplayer))
+		return FALSE;
+	*campaign = identity.scenario_type == _scenario_type_solo;
+	*file_size = identity.file_size;
+	*checksum = identity.checksum;
+	return TRUE;
 }
 
 struct cache_file_tag_header *custom_edition_cache_tags_load(

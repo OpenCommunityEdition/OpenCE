@@ -90,6 +90,14 @@ boolean custom_edition_map_file_present(
 (map_share_level_name_choose), else of the level's file; 0 if it has none. */
 unsigned long custom_edition_map_version(
 	char const *level_name);
+boolean custom_edition_download_available(
+	char const *filename);
+/* Check a staged file before giving it a level name. */
+boolean custom_edition_download_valid(
+	char const *path,
+	unsigned long bytes,
+	unsigned long checksum,
+	boolean *campaign);
 /* The file of the map `map_name` (a level name or a file name) in the
 Custom Edition maps folders, into `path` (256 characters): in a network game
 on that level, the file of the game's version
@@ -141,13 +149,13 @@ boolean custom_edition_cache_present(
 	char *message,
 	long message_size);
 
-/* Whether the file `file_name` (custom_maps\<file_name>.map) is a Custom
-Edition cache of a campaign map (a solo scenario, played alone or as
-network co-op), or of a multiplayer map (custom_edition_maps.c). */
-boolean custom_edition_cache_campaign(
-	char const *file_name);
-boolean custom_edition_cache_multiplayer(
-	char const *file_name);
+/* The menu lists only solo and multiplayer caches. Read the file size
+from the same identification used to decide which list the map goes in. */
+boolean custom_edition_cache_map_info(
+	char const *file_name,
+	boolean *campaign,
+	unsigned long *file_size,
+	unsigned long *checksum);
 
 /* Loads the Custom Edition map `map_name` names into its tag cache and
 converts its tags for this build, copying its cache header to `header`

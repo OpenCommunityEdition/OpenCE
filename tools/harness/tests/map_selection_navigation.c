@@ -14,6 +14,13 @@ static short visible_rows;
 #define config_changes() ((unsigned long)visible_rows)
 #define config_string(key) (visible_rows == 3 ? "xbox" : visible_rows == 5 ? "filmstrip" : "original")
 #define MAXIMUM_ROWS 16
+#define pc_menu_mods_active(screen) FALSE
+#define menu_mods_page(x, y, count) 0
+#define menu_mods_community() FALSE
+#define menu_community_click(x, y) FALSE
+#define menu_community_scroll(steps) FALSE
+#define mods_scroll(screen, delta, page, wheel) FALSE
+#define mods_direction(screen, button) FALSE
 #define NUMBER_OF_GAME_DIFFICULTY_LEVELS 4
 
 typedef struct { short x0, y0, x1, y1; } rectangle2d;
