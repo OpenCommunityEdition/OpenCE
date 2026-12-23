@@ -94,28 +94,53 @@ static int label_character(unsigned char const **next)
 		(code < 0x2028 || code > 0x202e) && (code < 0x2066 || code > 0x2069);
 }
 
+int map_label_valid(char const *text)
+{
+	unsigned char const *p = (unsigned char const *)text;
+
+	while (*p)
+		if (!label_character(&p))
+			return 0;
+	return 1;
+}
+
 /* Ignore unsupported names without losing other maps in the same revision.
 Names which cannot travel through CE's file APIs may still be displayed. */
 static int display_name(struct map_listing *map, char const *name)
 {
 	size_t length = strlen(name);
-	unsigned char const *p = (unsigned char const *)name;
 
 	if (length < 5 || length >= sizeof(map->filename) || compare_text(name + length - 4, ".map") ||
 		*name == '.' || *name == ' ' || name[length - 5] == '.' || name[length - 5] == ' ' ||
 		strpbrk(name, "\\/:*?\"<>|") || !compare_text(name, "bitmaps.map") || !compare_text(name, "loc.map") ||
 		!compare_text(name, "sounds.map") || !compare_text(name, "ui.map"))
 		return 0;
-	while (*p)
-		if (!label_character(&p))
-			return 0;
+	if (!map_label_valid(name))
+		return 0;
 	strcpy(map->filename, name);
 	return 1;
 }
 
+static void archive_field(struct map_listing *map, char const *field)
+{
+	unsigned long id;
+
+	if (!strncmp(field, "halomaps:", 9) && decimal(field + 9, &id) && id <= 9999999 && !map->halomaps)
+		map->halomaps = id;
+	if (!strncmp(field, "halonet:", 8) && !map->halonet[0])
+	{
+		char const *zip = field + 8;
+		size_t length = strlen(zip);
+
+		if (length > 4 && length < sizeof(map->halonet) && !compare_text(zip + length - 4, ".zip") &&
+			!strpbrk(zip, "/\\:") && map_label_valid(zip))
+			strcpy(map->halonet, zip);
+	}
+}
+
 static int parse_row(char *line, struct map_listing *map)
 {
-	char *fields[7];
+	char *fields[7], *archives = NULL;
 	unsigned long piece;
 	int i;
 
@@ -130,6 +155,8 @@ static int parse_row(char *line, struct map_listing *map)
 		{
 			*end = 0;
 			line = end + 1;
+			if (i == 6)
+				archives = line;
 		}
 	}
 	if (!hex_string(fields[1], 8) || !decimal(fields[2], &map->bytes) ||
@@ -140,6 +167,15 @@ static int parse_row(char *line, struct map_listing *map)
 		return -1;
 	if (!display_name(map, fields[0]))
 		return 0;
+	while (archives)
+	{
+		char *next = strchr(archives, '\t');
+
+		if (next)
+			*next++ = 0;
+		archive_field(map, archives);
+		archives = next;
+	}
 	strcpy(map->version, fields[1]);
 	for (i = 0; i < 64; i++)
 	{
@@ -212,6 +248,10 @@ struct map_catalog *map_catalog_parse(char const *text, unsigned long size)
 			if (previous->bytes != map->bytes || strcmp(previous->share, map->share) ||
 				compare_text(previous->version, map->version))
 				goto invalid;
+			if (!previous->halomaps)
+				previous->halomaps = map->halomaps;
+			if (!*previous->halonet)
+				strcpy(previous->halonet, map->halonet);
 			continue;
 		}
 		if (count != i)

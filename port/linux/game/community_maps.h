@@ -41,6 +41,8 @@ struct community_map
 	short format, other_version;
 	/* Local row plus one when this exact file is installed. */
 	short linked;
+	unsigned long sources;
+	struct map_listing const *listing;
 };
 
 struct community_filter

@@ -180,12 +180,15 @@ static void mods_back(struct widget_instance *list, point2d offset, short port)
 
 /* One screenful of pictures, including failed reads. Only the menu thread
 creates textures. The list releases them on close or a new mods scan. */
-static struct mod_picture
+static struct mod_picture pictures[MOD_ROWS], fallback;
+
+void mods_picture_dispose(struct mod_picture *entry)
 {
-	long index;
-	struct bitmap_data *bitmap;
-	rectangle2d source;
-} pictures[MOD_ROWS], fallback;
+	if (entry->bitmap)
+		bitmap_delete(entry->bitmap);
+	entry->bitmap = NULL;
+	entry->index = NONE;
+}
 
 static unsigned long picture_scan;
 static short next_picture;
@@ -195,15 +198,8 @@ static void mods_pictures_clear(void)
 	short i;
 
 	for (i = 0; i < NUMBEROF(pictures); i++)
-	{
-		if (pictures[i].bitmap)
-			bitmap_delete(pictures[i].bitmap);
-		pictures[i].index = NONE;
-		pictures[i].bitmap = NULL;
-	}
-	if (fallback.bitmap)
-		bitmap_delete(fallback.bitmap);
-	fallback.bitmap = NULL;
+		mods_picture_dispose(&pictures[i]);
+	mods_picture_dispose(&fallback);
 	picture_scan = port_mods_scans();
 	next_picture = 0;
 }
@@ -229,7 +225,7 @@ static pixel32 mods_package_pixel(int x, int y)
 	return 0xFF011327 + (pixel32)light * 0x000103;
 }
 
-static void mods_picture_create(struct mod_picture *entry, unsigned char const *rgba,
+void mods_picture_create(struct mod_picture *entry, unsigned char const *rgba,
 	unsigned long width, unsigned long height)
 {
 	enum { TEXTURE_WIDTH = 512, TEXTURE_HEIGHT = 256, ARGB = 11 };
@@ -290,10 +286,8 @@ static void mods_picture(long mod, rectangle2d box, short style, rectangle2d con
 
 		entry = &pictures[next_picture];
 		next_picture = (short)((next_picture + 1) % NUMBEROF(pictures));
-		if (entry->bitmap)
-			bitmap_delete(entry->bitmap);
+		mods_picture_dispose(entry);
 		entry->index = mod;
-		entry->bitmap = NULL;
 		if (rgba)
 		{
 			mods_picture_create(entry, rgba, width, height);
@@ -306,6 +300,11 @@ static void mods_picture(long mod, rectangle2d box, short style, rectangle2d con
 			mods_picture_create(&fallback, NULL, 512, 256);
 		entry = &fallback;
 	}
+	mods_picture_draw(entry, box, style, join);
+}
+
+void mods_picture_draw(struct mod_picture *entry, rectangle2d box, short style, rectangle2d const *join)
+{
 	if (!entry->bitmap)
 		return;
 	if (style == MENU_THUMBNAIL_BORDERED)

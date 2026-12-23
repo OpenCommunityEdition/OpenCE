@@ -124,7 +124,25 @@ static unsigned long resources;
 #define custom_edition_resource_map_file_path(type, path) ((void)(path), FALSE)
 #define custom_edition_map_file_named(name, path) (strcpy(path, name), TRUE)
 struct map_provider const map_repository_provider = { "provider", L"Provider", "", "" };
-static int requests, busy;
+struct map_provider const map_metadata_sources[2] =
+{
+	{ "archive", L"Archive", "", "" }, { "second", L"Second", "", "" }
+};
+static int requests, busy, previews;
+static char last_preview[65];
+static int last_details;
+#define mods_picture_dispose(picture) ((void)0)
+#define mods_picture_create(...) ((void)0)
+static struct bitmap_data { int unused; } artwork, unknown;
+#define menu_map_picture(frame, source) ((frame) == 2 ? &artwork : &unknown)
+int map_repository_request(struct map_listing const *listing, int details)
+{
+	previews++;
+	last_details = details;
+	strcpy(last_preview, listing->digest);
+	return 1;
+}
+int map_repository_take_preview(struct map_preview *result) { return 0; }
 static char pressed;
 static struct map_catalog *pending;
 static int state;
@@ -349,7 +367,7 @@ int main(int argc, char **argv)
 		struct community_catalogue *maps = &browser.catalogue;
 
 		menu_mods_button(_gamepad_analog_button_black);
-		CHECK(maps->count == 12 && maps->source_count == 3 && maps->entries[10].picture == 12 &&
+		CHECK(maps->count == 12 && maps->source_count == 5 && maps->entries[10].picture == 12 &&
 			maps->entries[10].campaign && maps->entries[10].bytes == 88, "CE list");
 		CHECK(!strcmp(maps->entries[1].folder, "Halo Custom Edition") &&
 			!strcmp(maps->entries[2].folder, "Friday") && !*maps->entries[0].folder, "winning copy");
@@ -424,6 +442,69 @@ int main(int argc, char **argv)
 		CHECK(browser.dialog == DETAILS && menu_community_scroll(-1) && browser.catalogue.chosen == 7, "details");
 		menu_mods_button(hit(530, 425));
 		CHECK(!menu_community_dialog(), "return");
+	}
+	else CASE("previews")
+	{
+		struct community_catalogue *catalogue = &browser.catalogue;
+		int frame;
+
+		enabled = FALSE;
+		xbox = TRUE;
+		menu_mods_button(_gamepad_analog_button_black);
+		pending = calloc(1, sizeof(*pending) + 12 * sizeof(*pending->maps));
+		pending->serial = 10;
+		pending->count = 12;
+		for (i = 0; i < 12; i++)
+		{
+			struct map_listing *map = &pending->maps[i];
+
+			snprintf(map->digest, sizeof(map->digest), "%ld", i);
+			snprintf(map->filename, sizeof(map->filename), "level_%02ld.map", i);
+			strcpy(map->version, "12345678");
+			strcpy(map->creator, i ? "A" : "Author");
+			map->category = MAP_SOLO;
+			map->archived = TRUE;
+			map->in_halonet = i == 0;
+			map->halomaps = i + 1;
+			strcpy(map->image, "test.jpg");
+		}
+		hit(0, 0);
+		CHECK(previews == 1 && !strcmp(last_preview, "0") && !last_details, "selected image first");
+		hit(0, 0);
+		CHECK(previews == 2 && last_details, "selected description");
+		for (frame = 0; frame < 12; frame++)
+			hit(0, 0);
+		CHECK(previews == 6 && !strcmp(last_preview, "2"), "visible cards only");
+		menu_community_query("author");
+		CHECK(catalogue->matches == 1 && community_selected(catalogue)->campaign, "creator search");
+		menu_community_button(_gamepad_analog_button_y);
+		browser.filter.source = browser.halonet;
+		refilter();
+		CHECK(catalogue->matches == 1, "HaloNet filter");
+		browser.filter.source = browser.archive;
+		refilter();
+		CHECK(catalogue->matches == 12, "archive filter");
+		browser.filter.source = 0;
+		refilter();
+		CHECK(catalogue->matches == 12, "multiple copies for the same file");
+		xbox = FALSE;
+		layout = 10;
+		catalogue->chosen = 6;
+		for (frame = 0; frame < 10; frame++)
+			hit(0, 0);
+		CHECK(previews == 8 && !strcmp(last_preview, "6"), "original fetched hidden pictures");
+		layout = 5;
+		for (frame = 0; frame < 10; frame++)
+			hit(0, 0);
+		CHECK(previews == 12, "filmstrip visible rows");
+		catalogue->entries[6].picture = 1;
+		CHECK(!has_local_picture(catalogue->results[6]), "placeholder hid the online preview");
+		catalogue->entries[6].picture = 2;
+		CHECK(has_local_picture(catalogue->results[6]), "local art missed after verification");
+		previews_clear();
+		hit(0, 0);
+		CHECK(previews == 13 && last_details, "fetched an image despite local art");
+		menu_community_reset();
 	}
 	else CASE("refresh")
 	{

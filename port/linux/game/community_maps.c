@@ -147,7 +147,8 @@ static int by_size(void const *left, void const *right)
 
 static int matches(struct community_map const *entry, struct community_filter const *filter)
 {
-	if ((filter->source && entry->source != filter->source) ||
+	if ((filter->source && entry->source != filter->source &&
+		(filter->source < 1 || filter->source > COMMUNITY_SOURCE_LIMIT || !(entry->sources & (1UL << filter->source)))) ||
 		(filter->format && filter->format != entry->format) ||
 		(filter->category && filter->category != entry->campaign + 1) ||
 		(filter->show && filter->show != (entry->installed ? COMMUNITY_INSTALLED : COMMUNITY_AVAILABLE)))

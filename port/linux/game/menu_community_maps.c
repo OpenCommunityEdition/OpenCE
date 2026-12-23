@@ -39,10 +39,19 @@ enum { PREVIOUS_PAGE = -1, NEXT_PAGE = -2, RESET_FILTERS = -3 };
 static struct
 {
 	boolean opened, failed, online, draft_online, keyboard, unsaved;
+	short archive, halonet;
 	struct map_catalog *index;
 	int state;
 	short local_count, provider, verify, before_source, key, missing;
 	char before_query[65], path[256];
+	struct browser_preview
+	{
+		char digest[65];
+		struct mod_picture picture;
+		wchar_t description[320];
+		boolean image_requested, details_requested;
+	} previews[MOD_ROWS];
+	short next_preview;
 	struct community_catalogue catalogue;
 	struct community_filter filter, draft;
 	short dialog, option;
@@ -103,12 +112,23 @@ static boolean local_catalogue(struct community_catalogue *catalogue)
 	return TRUE;
 }
 
+static void previews_clear(void)
+{
+	short i;
+
+	for (i = 0; i < NUMBEROF(browser.previews); i++)
+		mods_picture_dispose(&browser.previews[i].picture);
+	memset(browser.previews, 0, sizeof(browser.previews));
+	browser.next_preview = 0;
+}
+
 void menu_community_reset(void)
 {
 	if (browser.dialog == SEARCH)
 		mods_search_end(FALSE);
 	if (browser.opened)
 		map_repository_close();
+	previews_clear();
 	free(browser.index);
 	community_catalogue_free(&browser.catalogue);
 	memset(&browser, 0, sizeof(browser));
@@ -150,6 +170,8 @@ static boolean replace_list(struct map_catalog *index)
 		struct community_map local = old->entries[i];
 
 		local.linked = FALSE;
+		local.listing = NULL;
+		local.author = NULL;
 		if (!community_add(&next, &local))
 			goto failed;
 	}
@@ -157,7 +179,7 @@ static boolean replace_list(struct map_catalog *index)
 	{
 		struct map_listing *listing = &index->maps[i];
 		struct community_map entry = { 0 };
-		char name[64], title[80];
+		char name[80], title[96];
 		int j;
 
 		strcpy(name, listing->filename);
@@ -165,9 +187,12 @@ static boolean replace_list(struct map_catalog *index)
 		entry.format = map_share_name_safe(name) &&
 			strlen(name) + sizeof(CUSTOM_EDITION_LEVEL_NAME_PREFIX) - 1 <= CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH ?
 			COMMUNITY_UNVERIFIED : COMMUNITY_UNSUPPORTED;
-		for (j = 0; name[j]; j++)
-			if (name[j] == '_')
-				name[j] = ' ';
+		if (*listing->display)
+			strcpy(name, listing->display);
+		else
+			for (j = 0; name[j]; j++)
+				if (name[j] == '_')
+					name[j] = ' ';
 		if ((i && !csstrcasecmp(listing->filename, listing[-1].filename)) ||
 			(i + 1 < index->count && !csstrcasecmp(listing->filename, listing[1].filename)))
 			snprintf(title, sizeof(title), "%s (%.8s)", name, listing->digest);
@@ -175,11 +200,21 @@ static boolean replace_list(struct map_catalog *index)
 			strcpy(title, name);
 		mods_wide_text(title, listing->title, NUMBEROF(listing->title));
 		entry.source = browser.provider;
+		entry.listing = listing;
+		if (listing->archived)
+			entry.sources |= 1UL << browser.archive;
+		if (listing->in_halonet)
+			entry.sources |= 1UL << browser.halonet;
+		if (*listing->creator)
+		{
+			mods_wide_text(listing->creator, listing->author, NUMBEROF(listing->author));
+			entry.author = listing->author;
+		}
 		entry.id = listing->digest;
 		entry.version = listing->version;
 		entry.bytes = listing->bytes;
 		entry.name = listing->title;
-		entry.campaign = NONE;
+		entry.campaign = listing->category == MAP_UNKNOWN ? NONE : listing->category == MAP_SOLO;
 		strcpy(entry.filename, listing->filename);
 		if (!community_add(&next, &entry))
 			goto failed;
@@ -187,6 +222,7 @@ static boolean replace_list(struct map_catalog *index)
 	community_filter_apply(&next, &browser.filter);
 	if (selected)
 		select_copy(&next, selected->source, selected->id);
+	previews_clear();
 	community_catalogue_free(old);
 	free(browser.index);
 	browser.index = index;
@@ -245,6 +281,8 @@ static void compare_local(void)
 			/* All sources keeps the local row in place. The provider's
 			own list shows the same file under its published name. */
 			map->linked = browser.verify;
+			local->listing = map->listing;
+			local->author = map->author;
 			refilter();
 			if (selected && !browser.filter.source)
 				select_copy(list, local->source, local->id);
@@ -260,7 +298,7 @@ static void repository_update(void)
 
 	if (index)
 	{
-		if (browser.index && browser.index->serial >= index->serial)
+		if (browser.index && browser.index->serial > index->serial)
 			free(index);
 		else if (!replace_list(index))
 		{
@@ -308,6 +346,10 @@ void menu_community_open(void)
 		browser.local_count = browser.catalogue.count;
 		browser.provider = community_source(&browser.catalogue, map_repository_provider.id,
 			map_repository_provider.name);
+		browser.archive = community_source(&browser.catalogue, map_metadata_sources[MAP_ARCHIVE].id,
+			map_metadata_sources[MAP_ARCHIVE].name);
+		browser.halonet = community_source(&browser.catalogue, map_metadata_sources[MAP_HALONET].id,
+			map_metadata_sources[MAP_HALONET].name);
 		browser.online = config_boolean("game.community_maps_online");
 		map_repository_open(browser.online);
 		strcpy(browser.destination, "Community");
@@ -384,6 +426,7 @@ static void filter_option(short option, short step)
 		{
 			browser.online = browser.draft_online;
 			browser.unsaved = !config_write_boolean("game.community_maps_online", browser.online);
+			previews_clear();
 			map_repository_open(browser.online);
 		}
 		browser.filter = *filter;
@@ -592,12 +635,114 @@ boolean menu_community_click(short x, short y)
 
 /* ---------- list, cards and details */
 
+/* The game thread owns a screenful of textures. A worker only ever sees
+a copy of the request, so replacing the catalogue cannot invalidate it. */
+static struct browser_preview *find_preview(char const *digest)
+{
+	short i;
+
+	for (i = 0; i < NUMBEROF(browser.previews); i++)
+		if (!strcmp(browser.previews[i].digest, digest))
+			return &browser.previews[i];
+	return NULL;
+}
+
+static struct browser_preview *preview_for(struct community_map const *map)
+{
+	return map->listing && map->listing->archived ? find_preview(map->listing->digest) : NULL;
+}
+
+/* Discovery can finish matching a local copy after the remote
+picture has already arrived. Prefer the player's art in either order. */
+static boolean has_local_picture(struct community_map const *map)
+{
+	rectangle2d source;
+	struct bitmap_data *local;
+
+	if (map->picture == NONE)
+		return FALSE;
+	local = menu_map_picture(map->picture, &source);
+	return local && local != menu_map_picture(NONE, &source);
+}
+
+static boolean request_preview(struct community_map const *map, boolean details)
+{
+	struct map_listing const *listing = map->listing;
+	struct browser_preview *preview;
+	boolean *requested;
+
+	if (!listing || !listing->archived || (!details && !*listing->image))
+		return FALSE;
+	preview = preview_for(map);
+	if (!preview)
+	{
+		preview = &browser.previews[browser.next_preview];
+		browser.next_preview = (browser.next_preview + 1) % NUMBEROF(browser.previews);
+		mods_picture_dispose(&preview->picture);
+		memset(preview, 0, sizeof(*preview));
+		strcpy(preview->digest, listing->digest);
+	}
+	requested = details ? &preview->details_requested : &preview->image_requested;
+	if (*requested)
+		return FALSE;
+	if (!details && has_local_picture(map))
+	{
+		*requested = TRUE;
+		return FALSE;
+	}
+	*requested = map_repository_request(listing, details);
+	return TRUE;
+}
+
+static void visible_previews(struct community_map const *selected)
+{
+	struct map_preview result;
+	short rows = menu_map_selection_rows();
+	short first = community_first(&browser.catalogue, rows), i;
+
+	if (map_repository_take_preview(&result))
+	{
+		struct browser_preview *entry = find_preview(result.digest);
+
+		if (entry && result.rgba && entry->image_requested)
+			mods_picture_create(&entry->picture, result.rgba, result.width, result.height);
+		if (entry && result.details && entry->details_requested)
+			mods_wide_text(result.description, entry->description, NUMBEROF(entry->description));
+		free(result.rgba);
+	}
+	if (!selected || request_preview(selected, FALSE) || request_preview(selected, TRUE))
+		return;
+	if (browser.dialog != BROWSE || (rows != 3 && rows != 5))
+		return;
+	for (i = first; i < first + rows && i < browser.catalogue.matches; i++)
+		if (request_preview(browser.catalogue.results[i], FALSE))
+			return;
+	if (rows == 3)
+		for (i = first; i < first + rows && i < browser.catalogue.matches; i++)
+			if (request_preview(browser.catalogue.results[i], TRUE))
+				return;
+}
+
+static wchar_t const *map_source(struct community_map const *map)
+{
+	short source = browser.filter.source ? browser.filter.source : map->source;
+
+	return browser.catalogue.sources[source].name;
+}
+
 static void picture(struct community_map const *map, rectangle2d box, short style, rectangle2d const *join)
 {
-	rectangle2d source = { 0 };
-	struct bitmap_data *bitmap = menu_map_picture(map->picture, &source);
+	struct browser_preview *entry = preview_for(map);
 
-	menu_panel_picture(bitmap, source, &box, style, join ? join->y0 : 0, join ? join->y1 : 0);
+	if (entry && entry->picture.bitmap && !has_local_picture(map))
+		mods_picture_draw(&entry->picture, box, style, join);
+	else
+	{
+		rectangle2d source = { 0 };
+		struct bitmap_data *bitmap = menu_map_picture(map->picture, &source);
+
+		menu_panel_picture(bitmap, source, &box, style, join ? join->y0 : 0, join ? join->y1 : 0);
+	}
 	menu_panel_map_glyph(box, P2P_MAP_CE, 0xFFFFFFFF, TRUE);
 }
 
@@ -667,7 +812,7 @@ static void map_facts(struct community_map const *map, rectangle2d panel)
 		L"Source", map->installed ? L"Installed in" : L"File size" };
 	wchar_t const *values[] = { map->campaign == NONE ? L"Unknown" : map->campaign ? L"Campaign" : L"Multiplayer",
 		map->players ? map->players : map->version ? version : L"Custom Edition",
-		browser.catalogue.sources[map->source].name, last };
+		map_source(map), last };
 
 	if (map->version)
 		mods_wide_text(map->version, version, NUMBEROF(version));
@@ -680,10 +825,14 @@ static void map_facts(struct community_map const *map, rectangle2d panel)
 
 static wchar_t const *map_description(struct community_map const *map)
 {
+	struct browser_preview *entry = preview_for(map);
+
 	if (map->other_version)
 		return L"A different version is installed.";
 	if (map->format == COMMUNITY_UNSUPPORTED)
 		return L"Unsupported file name.";
+	if (entry && *entry->description && (!map->installed || !*map->description))
+		return entry->description;
 	if (!map->installed && !*map->description)
 		return L"Compatibility unverified.";
 	return map->description;
@@ -724,7 +873,7 @@ static void map_card(struct community_map const *map, rectangle2d box, boolean s
 	mods_lines(part, map_description(map), 4, selected ? MAP_LIGHT : 0xFF58B8FF, FALSE);
 	part.y0 = y + 270;
 	part.y1 = part.y0 + 18;
-	menu_panel_text(&part, browser.catalogue.sources[map->source].name, FALSE, FALSE, 0.9f, MAP_LIGHT);
+	menu_panel_text(&part, map_source(map), FALSE, FALSE, 0.9f, MAP_LIGHT);
 	offset_rectangle2d(&part, 0, 19);
 	state_text(map, part, TRUE);
 }
@@ -948,14 +1097,18 @@ static void no_maps(point2d offset)
 {
 	rectangle2d box = mods_box(35, 185, 605, 218, offset);
 	boolean empty = !browser.catalogue.count;
+	boolean missing = browser.index &&
+		((browser.filter.source == browser.archive && !(browser.index->supplements & (1 << MAP_ARCHIVE))) ||
+		(browser.filter.source == browser.halonet && !(browser.index->supplements & (1 << MAP_HALONET))));
 
 	menu_panel_name(&box, browser.failed ? L"Cannot open the map list" :
 		browser.state == REPOSITORY_LOADING ? L"Retrieving catalogue..." : empty ? L"No community maps available" :
 		L"No maps found", MENU_PANEL_CENTER, 1.0f, MAP_BLUE, FALSE, FALSE);
 	offset_rectangle2d(&box, 0, 30);
-	menu_panel_text(&box, !halo_custom_edition_tag_cache() ? L"Enable Custom Edition to browse installed maps." :
+	menu_panel_text(&box, missing ? L"No listings from this source. Try All sources." :
+		!halo_custom_edition_tag_cache() ? L"Enable Custom Edition to browse installed maps." :
 		browser.state == REPOSITORY_UNAVAILABLE ? L"Repository unavailable. Reopen Mods to retry." :
-		empty && !browser.online ? L"Open Filters to browse FractumSeraph online." :
+		empty && !browser.online ? L"Open Filters to browse all sources online." :
 		empty ? L"Looking for maps..." :
 		L"Try a different name or reset the filters.", FALSE, TRUE, 1.0f, MAP_LIGHT);
 	if (!empty)
@@ -1004,7 +1157,7 @@ static void filters_dialog(point2d offset)
 	{
 		rectangle2d note = mods_box(151, 305, 489, 337, offset);
 
-		menu_panel_text(&note, browser.draft_online ? L"Refresh from FractumSeraph over HTTPS." :
+		menu_panel_text(&note, browser.draft_online ? L"FractumSeraph, HaloMaps and HaloNet." :
 			L"Use installed maps and the cached list.", FALSE, TRUE, 0.90f, MAP_LIGHT);
 	}
 	for (i = 0; i < 3; i++)
@@ -1085,7 +1238,7 @@ static void map_dialog(struct widget_instance *list, point2d offset, struct comm
 
 	menu_panel_name(&box, map->name, MENU_PANEL_CENTER, 0.96f, MAP_BLUE, FALSE, FALSE);
 	offset_rectangle2d(&box, 0, 29);
-	menu_panel_text(&box, browser.catalogue.sources[map->source].name, FALSE, TRUE, 0.95f, MAP_LIGHT);
+	menu_panel_text(&box, map_source(map), FALSE, TRUE, 0.95f, MAP_LIGHT);
 	size_text(map, size);
 	offset_rectangle2d(&box, 0, 22);
 	if (map->version && *map->version)
@@ -1130,6 +1283,8 @@ void menu_community_draw(struct widget_instance *list, point2d offset, short por
 	if (!menu_community_dialog())
 		repository_update();
 	map = community_selected(&browser.catalogue);
+	if (browser.dialog == BROWSE || browser.dialog == DETAILS)
+		visible_previews(map);
 	browser.targets = 0;
 	if (!menu_community_dialog())
 	{

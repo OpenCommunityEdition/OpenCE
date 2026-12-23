@@ -649,7 +649,7 @@ the setting for one start of the game. It has priority over the file.
 | `paths.custom_maps` | `""` | `HALO_CUSTOM_MAPS_ROOT` | The folder for loose Custom Edition maps, map folders, shared resources and downloads. Leave empty for `custom_maps` in the data root. |
 | `paths.mcc_maps` | `""` | `HALO_MCC_MAPS_ROOT` | The folder for local MCC maps, packages, shared resources and downloads. Leave empty for `mcc_maps` in the data root. |
 | `paths.custom_edition` | `""` | `HALO_CUSTOM_EDITION_ROOT` | The Halo Custom Edition installation containing `maps`. OpenCE checks it after `custom_maps`. An explicit path overrides discovery, even when discovery is off. |
-| `game.community_maps_online` | `false` | `HALO_COMMUNITY_MAPS_ONLINE` | Refresh [FractumSeraph's catalogue](https://halomaps.fractumseraph.net/maps/) when opening [Community Maps](../../docs/mods.md#community-maps). Off uses installed maps and the last cached list. |
+| `game.community_maps_online` | `false` | `HALO_COMMUNITY_MAPS_ONLINE` | Refresh FractumSeraph's index, its HaloMaps archive and the HaloNet (HAC2) list together in [Community Maps](../../docs/mods.md#community-maps). Off uses installed maps and cached listings and previews. |
 | `game.custom_edition_discovery` | `true` | `HALO_CUSTOM_EDITION_DISCOVERY` | On Windows and Linux, find Halo Custom Edition when `paths.custom_edition` is empty and `game.custom_edition` is on. If absent, use MCC's Custom Edition resources. Off for older configuration files. Restart after changing it. |
 | `game.mcc_campaigns` | `true` | `HALO_MCC_CAMPAIGNS` | Use explicit MCC campaign metadata for discovery, mission titles, authored ordering and progression. In co-op only the host chooses the next mission. Reopen the map list after changing this. |
 | `game.mcc_collections` | `true` | `HALO_MCC_COLLECTIONS` | Group MCC packages by the bundled Workshop collection list, including imported packages identified by a sidecar. Reopen the map list after changing this. |
@@ -2013,8 +2013,9 @@ For a preview, put [`preview.png`](../../docs/mods.md#a-mods-folder) beside
 
 [**Mods > Community Maps**](../../docs/mods.md#community-maps) shows installed
 Custom Edition maps and the last saved catalogue. Choose **Filters >
-Catalogue > Online** and **OK** to refresh FractumSeraph's list. Search by
-name, filter by source, category or format, and sort by name or file size.
+Catalogue > Online** and **OK** to refresh all sources and load available
+previews. Search by title, file name or author, filter by source, category
+or format, and sort by name or file size.
 **Manage** shows where a map is installed. Downloads are unavailable.
 **Back** returns to your pending mod changes.
 

@@ -13,6 +13,18 @@ struct widget_instance;
 
 #define MOD_ROWS 7
 
+struct mod_picture
+{
+	long index;
+	struct bitmap_data *bitmap;
+	rectangle2d source;
+};
+
+void mods_picture_create(struct mod_picture *entry, unsigned char const *rgba,
+	unsigned long width, unsigned long height);
+void mods_picture_draw(struct mod_picture *entry, rectangle2d box, short style, rectangle2d const *join);
+void mods_picture_dispose(struct mod_picture *entry);
+
 struct mods_view
 {
 	short first, chosen, count;

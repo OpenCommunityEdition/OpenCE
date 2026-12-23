@@ -117,17 +117,17 @@ and descriptions as map selection. It leaves out stock maps and Forge
 entries that have only a sidecar file. Close Mods and open it again to
 pick up changes on disk.
 
-To browse [FractumSeraph's catalogue](https://halomaps.fractumseraph.net/maps/),
-open **Filters**, switch **Catalogue** to **Online** and choose **OK**.
-This saves `game.community_maps_online` in `config.toml`. The default is
-**Offline**. The browser reads the last saved list even when offline.
-**Installed Mods** alone never requests the list.
+Open **Filters**, switch **Catalogue** to **Online** and choose **OK** to
+refresh all sources together. This saves `game.community_maps_online` in
+`config.toml`. The default is **Offline**, which uses installed maps and
+cached listings, descriptions and previews. Opening **Installed Mods**
+alone makes no catalogue requests.
 
-**Online** refreshes the list in the background the first time you open
-Community Maps after entering Mods. **Live** means the list is current.
-**Cached** means you are viewing a saved copy. If the repository is
-unavailable, you can keep browsing the saved list and local maps. Close
-and reopen Mods to retry. Searches run on your machine.
+**Online** refreshes the catalogue in the background the first time you
+open Community Maps after entering Mods. **Live** means the main index
+is current. If a source is unavailable, the others can still refresh
+against the last usable index. **Cached** means you're browsing a saved
+index. Close and reopen Mods to retry. Searches run on your machine.
 
 **Default** shows ten names and uses your thumbnail style for the
 preview. **Modern** shows five rows with pictures. Use Up and Down to
@@ -161,10 +161,27 @@ through the list or click or tap an arrow to change pages.
 
 ### What the catalogue tells you
 
-The [published index](https://halomaps.fractumseraph.net/maps/map_torrents.txt)
-lists files, sizes and checksums. Maps without a known category appear
-only in **All Maps**. A question mark stands in for a missing preview.
-The index supplies no pictures, authors, descriptions or player counts.
+The browser combines three sources. The **Source** filter changes which
+maps you see. It doesn't turn individual repositories on or off.
+
+- [FractumSeraph's map index](https://halomaps.fractumseraph.net/maps/map_torrents.txt)
+  identifies each version by its file digest and lists its size and checksum.
+- [The HaloMaps archive on FractumSeraph](https://halomaps.fractumseraph.net/)
+  supplies published titles, authors, categories, screenshots and descriptions
+  for entries with matching archive IDs.
+- [HaloNet (HAC2)](https://maps.halonet.net/) supplies categories for
+  Custom Edition entries linked by the index's ZIP references.
+
+One version can appear under several sources. **All sources** shows it
+once. A matching file name alone can't add another source. Listings without
+a reliable category appear only in **All Maps**. Installed maps keep their
+local categories and pictures.
+
+The selected map's picture loads first. Online, the browser requests
+missing pictures for the visible rows or cards and descriptions for the
+selected map or visible Xbox cards. These requests identify the relevant
+archive items to FractumSeraph. A question mark stands in for missing,
+ambiguous or unsupported artwork.
 
 Different versions of one file have separate entries. **Version** is the
 header checksum. When a name repeats, the eight characters in parentheses
@@ -174,11 +191,14 @@ local copy once. Select **FractumSeraph** to see it under its published
 name with an **Installed** mark.
 
 OpenCE reads up to 4 MiB and 16,384 entries from the fixed HTTPS index.
-It keeps the last usable revision in `community-fractumseraph-v1.cache`
-in the save folder. A local digest detects an incomplete cache. The index
-doesn't authenticate a release for installation. **Download** shows file
-information and a folder choice only. It can't fetch, install, overwrite
-or remove a map.
+The save folder holds a copy of each list and a rotating cache of up to
+128 pictures and 128 descriptions. Images must be supported baseline JPEGs
+or PNGs up to 512 KiB and 1,024 pixels per side. A description page can
+be up to 128 KiB. A local digest detects incomplete cache files.
+
+The index doesn't authenticate a release for installation. **Download**
+shows file information and a folder choice only. It can't fetch, install,
+overwrite or remove a map.
 
 ## The load order
 
