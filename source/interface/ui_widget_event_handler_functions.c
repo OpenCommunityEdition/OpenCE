@@ -2054,9 +2054,6 @@ static boolean multiplayer_type_menu_initialize(
 	struct event_record *event,
 	boolean *widget_deleted)
 {
-	/* port: backing out of the PC map picker ends the local game. */
-	if (network_game_is_splitscreen_local() && pc_menu_tag(widget->definition_tag_index))
-		clear_multiplayer_player_joins(widget, event, widget_deleted);
 	player_spawn_count = 1;
 	/* port: and no co-op player's controller, which one player with one
 	gamepad gives back to the keyboard's (xinput_sdl.c's port_gamepad): its

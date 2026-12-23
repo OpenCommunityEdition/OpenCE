@@ -82,6 +82,11 @@ int main(int argc, char **argv)
         splitscreen = quickstart = TRUE;
         expected = "splitscreen_pregame_wrapper_normal";
     }
+    else CASE("pc-quickstart")
+    {
+        menu_tags.loaded = splitscreen = quickstart = TRUE;
+        expected = "splitscreen_pregame_wrapper_normal";
+    }
     else CASE("mcc-restart") { restart = TRUE; campaign = FALSE; }
     else CASE("mcc-split-restart")
     {

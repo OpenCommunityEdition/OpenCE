@@ -3831,7 +3831,11 @@ static boolean multiplayer_host(struct widget_instance *widget, struct event_rec
 	multiplayer.game_private = !config_boolean("network.host_public");
 	p2p_set_hosting_public(multiplayer.mode == _multiplayer_mode_host_internet && !multiplayer.game_private);
 	multiplayer.cooperative_maximum_players_set = FALSE;
-	return ui_widget_port_host(widget, event, widget_deleted, multiplayer.mode == _multiplayer_mode_split_screen);
+	if (ui_widget_port_host(widget, event, widget_deleted, multiplayer.mode == _multiplayer_mode_split_screen))
+		return TRUE;
+	if (multiplayer.mode == _multiplayer_mode_split_screen)
+		player_ui_local_player_left_multiplayer_game(controller);
+	return FALSE;
 }
 
 /* ---------- Select Map */
@@ -4173,6 +4177,16 @@ static boolean map_list_back(struct widget_instance *list, boolean *widget_delet
 	{
 		map_step_open(list, MAP_STEP_MAPS, custom->chosen);
 		return TRUE;
+	}
+	/* (the gametype editor also runs "mp type menu initialize". Only leaving
+	the map picker ends setup. Keep the active profile for the next game.) */
+	if (network_game_is_splitscreen_local())
+	{
+		short controller;
+
+		for (controller = 0; controller < MAXIMUM_LOCAL_PLAYERS; controller++)
+			player_ui_local_player_left_multiplayer_game(controller);
+		game_function("shutdown network game", list, NULL, widget_deleted);
 	}
 	ui_widget_port_go_back(list);
 	*widget_deleted = TRUE;

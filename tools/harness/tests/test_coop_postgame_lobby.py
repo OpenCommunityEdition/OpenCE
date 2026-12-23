@@ -22,7 +22,7 @@ def generated(fault=False):
 
 @pytest.mark.parametrize("case", ["coop", "multiplayer", "ce-new-game", "not-campaign", "client", "missing-game",
                                  "splitscreen", "pc-split", "pc-mcc-split-restart",
-                                 "quickstart", "mcc-restart", "mcc-split-restart"])
+                                 "quickstart", "pc-quickstart", "mcc-restart", "mcc-split-restart"])
 def test_lobby(case):
     status, output = run(build("coop_postgame_lobby", generated()), case)
     assert status == 0, output

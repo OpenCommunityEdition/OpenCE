@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import build, enum_with, function, read, run  # noqa: E402
+from harness import build, constant, enum_with, function, read, run  # noqa: E402
 
 
 def generated():
@@ -17,16 +17,19 @@ def generated():
     code = "\n".join((
         function(globals_c, "network_game_accept_remote_connections"),
         function(globals_c, "network_game_is_splitscreen_local"),
-        function(events, "clear_multiplayer_player_joins"),
+        function(events, "network_game_cancel"),
         function(events, "multiplayer_type_menu_initialize"),
         function(events, "split_screen_game_initialize"),
         function(events, "network_game_start_new_server"),
         function(events, "ui_widget_port_host"),
+        function(menus, "map_list_back"),
         function(menus, "multiplayer_mode_set"),
         function(menus, "multiplayer_host"),
         function(read("source/networking/network_client_manager.c"), "check_networking_and_generate_error"),
     ))
-    return (("modes.inc", enum_with(menus, "_multiplayer_mode_host_lan")), ("under_test.inc", code))
+    modes = enum_with(menus, "_multiplayer_mode_host_lan")
+    maximum = constant(read("source/game/players.h"), "MAXIMUM_LOCAL_PLAYERS")
+    return (("modes.inc", f"{modes}\n#define MAXIMUM_LOCAL_PLAYERS {maximum}\n"), ("under_test.inc", code))
 
 
 @pytest.fixture
