@@ -1742,33 +1742,21 @@ a split-screen view's keeps the Xbox's six rows): SCOREBOARD_SCALE times the
 HUD's text, centred, on a panel (display.scoreboard_background). A team game's
 players in a column for each team (display.scoreboard_team_layout), else in
 order of score in one column, or two when one has too few rows; each with
-the player's score, kills and deaths (as Halo PC's has them), and ping in a
+the player's score, optionally kills and deaths, and the ping in a
 network game (the host's measure: network_distributed.c). More players than
 a page are scrolled to with the mouse wheel and Page Up/Down
 (platform_scoreboard_scroll), a footer telling which are shown; opened, it
-shows the viewer's own player's page. Network co-op's campaign, with no game engine, lists its players as they joined,
+shows the viewer's own player's page. Network co-op's campaign, with no game
+engine, lists its players as they joined,
 with only their names and pings. */
 enum
 {
-	/* the rows' widths (in the scoreboard's text, before it is scaled):
-	place, name, score, kills, deaths, ping (the last as wide as "Ping" or
-	three digits, so that the columns centred are their text centred),
-	each as wide as its English heading, or a time of three-digit minutes:
-	longer text would wrap; two columns and their gap fit a 16:10 screen,
-	and are drawn smaller on a narrower one (scoreboard_scale) */
+	/* widths in the scoreboard's text, before scaling */
 	SCOREBOARD_PLACE_WIDTH = 55,
 	SCOREBOARD_NAME_WIDTH = 150,
-	SCOREBOARD_SCORE_WIDTH = 68,
-	SCOREBOARD_KILLS_WIDTH = 52,
-	SCOREBOARD_DEATHS_WIDTH = 70,
+	SCOREBOARD_SCORE_WIDTH = 95,
 	SCOREBOARD_PING_WIDTH = 40,
-	SCOREBOARD_COLUMN_WIDTH = SCOREBOARD_PLACE_WIDTH + SCOREBOARD_NAME_WIDTH + SCOREBOARD_SCORE_WIDTH +
-		SCOREBOARD_KILLS_WIDTH + SCOREBOARD_DEATHS_WIDTH + SCOREBOARD_PING_WIDTH,
-	/* (network co-op's campaign: a blank between the names and the pings) */
-	SCOREBOARD_CAMPAIGN_BLANK_WIDTH = 95,
-	SCOREBOARD_CAMPAIGN_COLUMN_WIDTH = SCOREBOARD_PLACE_WIDTH + SCOREBOARD_NAME_WIDTH +
-		SCOREBOARD_CAMPAIGN_BLANK_WIDTH + SCOREBOARD_PING_WIDTH,
-	SCOREBOARD_COLUMN_GAP = 20,
+	SCOREBOARD_COLUMN_GAP = 40,
 	/* the rows a column has: as many as fit between 6 rows of the screen
 	from its top and 2 from its bottom (the motion sensor); the scoreboard
 	is centred on the screen, but never nearer its top than 4 rows (the
@@ -1784,9 +1772,14 @@ enum
 #define SCOREBOARD_SCALE 0.75f
 #define SCOREBOARD_MINIMUM_SCALE 0.6f
 
-/* the scoreboard's scale this frame: SCOREBOARD_SCALE, or as much smaller as
-two columns need on a narrow (4:3) screen */
-static real scoreboard_scale = SCOREBOARD_SCALE;
+/* port: drawing and picking use the same layout for the frame. */
+static struct
+{
+	real scale;
+	short score_width;
+	short kills_width;
+	short deaths_width;
+} scoreboard_layout;
 
 /* network_distributed.c's */
 long distributed_player_ping(short player_index);
@@ -1872,13 +1865,12 @@ static void scoreboard_draw_row(
 	tab_stops[0] = left;
 	tab_stops[1] = (short)(left + SCOREBOARD_PLACE_WIDTH);
 	tab_stops[2] = (short)(tab_stops[1] + SCOREBOARD_NAME_WIDTH);
-	/* (the campaign's score, kills and deaths are empty: one blank) */
-	tab_stops[3] = (short)(tab_stops[2] + (game_engine ? SCOREBOARD_SCORE_WIDTH : SCOREBOARD_CAMPAIGN_BLANK_WIDTH));
-	tab_stops[4] = (short)(tab_stops[3] + (game_engine ? SCOREBOARD_KILLS_WIDTH : 0));
-	tab_stops[5] = (short)(tab_stops[4] + (game_engine ? SCOREBOARD_DEATHS_WIDTH : 0));
-	draw_string_set_tab_stops(tabs ? tab_stops : NULL, tabs ? NUMBEROF(tab_stops) : 0);
+	tab_stops[3] = (short)(tab_stops[2] + scoreboard_layout.score_width);
+	tab_stops[4] = (short)(tab_stops[3] + scoreboard_layout.kills_width);
+	tab_stops[5] = (short)(tab_stops[4] + scoreboard_layout.deaths_width);
+	draw_string_set_tab_stops(tabs ? tab_stops : NULL, tabs ? (scoreboard_layout.kills_width ? 6 : 4) : 0);
 	/* (the row as wide as the screen once scaled) */
-	bounds.x1 = (short)(bounds.x0 + (bounds.x1 - bounds.x0) / scoreboard_scale);
+	bounds.x1 = (short)(bounds.x0 + (bounds.x1 - bounds.x0) / scoreboard_layout.scale);
 	if (!tabs)
 		bounds.x0 = left;
 	bounds.y0 = (short)(top + row_index * line_height);
@@ -2072,10 +2064,10 @@ static void scoreboard_rectangle(
 	long row_index,
 	long row_count)
 {
-	rectangle->x0 = (short)(bounds_left + (left - bounds_left) * scoreboard_scale);
-	rectangle->x1 = (short)(rectangle->x0 + width * scoreboard_scale);
-	rectangle->y0 = (short)(top + row_index * line_height * scoreboard_scale);
-	rectangle->y1 = (short)(top + (row_index + row_count) * line_height * scoreboard_scale);
+	rectangle->x0 = (short)(bounds_left + (left - bounds_left) * scoreboard_layout.scale);
+	rectangle->x1 = (short)(rectangle->x0 + width * scoreboard_layout.scale);
+	rectangle->y0 = (short)(top + row_index * line_height * scoreboard_layout.scale);
+	rectangle->y1 = (short)(top + (row_index + row_count) * line_height * scoreboard_layout.scale);
 }
 
 static boolean scoreboard_point_in(
@@ -2130,13 +2122,85 @@ static void scoreboard_menu_pick(
 	scoreboard_menu.player_index = NONE;
 }
 
+/* port: allow for the map's translated headings. A heading wider than
+the available space falls back to the ordinary scoreboard. */
+static short scoreboard_heading_width(
+	wchar_t const *heading,
+	short minimum)
+{
+	rectangle2d bounds = { 0 };
+	rectangle2d ink;
+	rectangle2d cursor;
+
+	if (!heading[0])
+		return minimum;
+	bounds.x1 = 4096;
+	bounds.y1 = 4096;
+	draw_unicode_string_compute_bounds(&bounds, heading, &ink, &cursor);
+	return (short)MAX(minimum, ink.x1 + 6);
+}
+
+static short scoreboard_column_width(
+	boolean stats,
+	short available,
+	wchar_t const *score,
+	wchar_t const *kills,
+	wchar_t const *deaths)
+{
+	short fixed_width = SCOREBOARD_PLACE_WIDTH + SCOREBOARD_NAME_WIDTH + SCOREBOARD_PING_WIDTH;
+
+	scoreboard_layout.scale = SCOREBOARD_SCALE;
+	if (stats)
+	{
+		/* Keep room for a time with three digits of minutes. */
+		short score_width = scoreboard_heading_width(score, 68);
+		short kills_width = scoreboard_heading_width(kills, 52);
+		short deaths_width = scoreboard_heading_width(deaths, 70);
+		long width = fixed_width + score_width + kills_width + deaths_width;
+
+		if (width * SCOREBOARD_SCALE <= available)
+		{
+			scoreboard_layout.score_width = score_width;
+			scoreboard_layout.kills_width = kills_width;
+			scoreboard_layout.deaths_width = deaths_width;
+			return (short)width;
+		}
+	}
+	scoreboard_layout.score_width = SCOREBOARD_SCORE_WIDTH;
+	scoreboard_layout.kills_width = 0;
+	scoreboard_layout.deaths_width = 0;
+	return (short)(fixed_width + SCOREBOARD_SCORE_WIDTH);
+}
+
+static void scoreboard_fit_columns(
+	short available,
+	short column_width,
+	short gap)
+{
+	real fit = (real)available / (2 * column_width + gap + 1);
+
+	if (fit >= SCOREBOARD_MINIMUM_SCALE && fit < SCOREBOARD_SCALE)
+		scoreboard_layout.scale = fit;
+}
+
+static long scoreboard_scroll_position(
+	long position,
+	long notches,
+	long pages,
+	long page,
+	long total)
+{
+	position += notches * SCOREBOARD_WHEEL_STEP + pages * page;
+	return PIN(position, 0, MAX(total - page, 0));
+}
+
 /* the rows of players a column has at the scoreboard's scale */
 static long scoreboard_row_count(
 	rectangle2d const *bounds,
 	long line_height,
 	long extra_rows)
 {
-	long rows = (long)((bounds->y1 - SCOREBOARD_LAYOUT_TOP_ROWS * line_height) / scoreboard_scale / line_height) - 2 -
+	long rows = (long)((bounds->y1 - SCOREBOARD_LAYOUT_TOP_ROWS * line_height) / scoreboard_layout.scale / line_height) - 2 -
 		SCOREBOARD_BOTTOM_ROWS - extra_rows;
 
 	return MAX(rows, 1);
@@ -2176,7 +2240,9 @@ static void game_engine_rasterize_scoreboard(
 	long page;
 	long shown_rows;
 	long index;
-	short column_width = campaign ? SCOREBOARD_CAMPAIGN_COLUMN_WIDTH : SCOREBOARD_COLUMN_WIDTH;
+	boolean stats = !campaign && config_boolean("display.scoreboard_stats");
+	short column_width;
+	short gap;
 	short width;
 	short left;
 	short top;
@@ -2230,22 +2296,30 @@ static void game_engine_rasterize_scoreboard(
 		ranked_count = populate_statistic_buffer(ranked, _postgame_statistic_ranking, FALSE);
 		statistic_buffer_in_game_only = FALSE;
 	}
-	/* (laid out at full size, then drawn scaled about the title's top left:
-	the screen holds 1/scoreboard_scale as much) */
-	scoreboard_scale = SCOREBOARD_SCALE;
+	string_list_index = tag_loaded('ustr', "ui\\multiplayer_game_text");
+	column_name = string_list_index != NONE && !campaign ? unicode_string_list_get_string(string_list_index, 0x43) : L"";
+	score_name = string_list_index != NONE ? unicode_string_list_get_string(string_list_index, 0x44) : L"";
+	/* (the carnage report's names for them) */
+	kills_name = string_list_index != NONE && stats ? unicode_string_list_get_string(string_list_index, 0x45) : L"";
+	deaths_name = string_list_index != NONE && stats ? unicode_string_list_get_string(string_list_index, 0x47) : L"";
+	ping_name = string_list_index != NONE ? unicode_string_list_get_string(string_list_index, 191) : L"";
+	score_string[0] = 0;
+	if (!campaign)
+		game_engine->format_score_name(score_string);
+	/* port: scale both columns together on narrow screens. */
+	if (stats)
+		draw_string_set_draw_mode(font_index, NONE, 0, 0, global_real_argb_white);
+	column_width = scoreboard_column_width(stats, (short)(bounds.x1 - bounds.x0), score_string, kills_name, deaths_name);
+	stats = scoreboard_layout.kills_width != 0;
+	gap = stats ? 20 : SCOREBOARD_COLUMN_GAP;
 	rows = scoreboard_row_count(&bounds, line_height, extra_rows);
-	if ((has_teams && scoreboard_team_columns()) || ranked_count > rows)
+	if (stats && ((has_teams && scoreboard_team_columns()) || ranked_count > rows))
 	{
-		real fit = (real)(bounds.x1 - bounds.x0) / (2 * column_width + SCOREBOARD_COLUMN_GAP + 1);
-
-		if (fit >= SCOREBOARD_MINIMUM_SCALE && fit < SCOREBOARD_SCALE)
-		{
-			scoreboard_scale = fit;
-			rows = scoreboard_row_count(&bounds, line_height, extra_rows);
-		}
+		scoreboard_fit_columns((short)(bounds.x1 - bounds.x0), column_width, gap);
+		rows = scoreboard_row_count(&bounds, line_height, extra_rows);
 	}
-	width = (short)((bounds.x1 - bounds.x0) / scoreboard_scale);
-	team_columns = has_teams && scoreboard_team_columns() && width >= 2 * column_width + SCOREBOARD_COLUMN_GAP;
+	width = (short)((bounds.x1 - bounds.x0) / scoreboard_layout.scale);
+	team_columns = has_teams && scoreboard_team_columns() && width >= 2 * column_width + gap;
 	for (index = 0; index < ranked_count; index++)
 	{
 		struct player_datum *player = player_try_and_get(ranked[index].player_index);
@@ -2263,7 +2337,7 @@ static void game_engine_rasterize_scoreboard(
 	}
 	else
 	{
-		columns = list_counts[0] > rows && width >= 2 * column_width + SCOREBOARD_COLUMN_GAP ? 2 : 1;
+		columns = list_counts[0] > rows && width >= 2 * column_width + gap ? 2 : 1;
 		total = list_counts[0];
 		page = rows * columns;
 	}
@@ -2289,10 +2363,9 @@ static void game_engine_rasterize_scoreboard(
 				}
 			}
 		}
-		scoreboard_scroll += notches * SCOREBOARD_WHEEL_STEP + pages * page;
-		scoreboard_scroll = PIN(scoreboard_scroll, 0, MAX(total - page, 0));
+		scoreboard_scroll = scoreboard_scroll_position(scoreboard_scroll, notches, pages, page, total);
 	}
-	left = (short)(bounds.x0 + (width - (columns * column_width + (columns - 1) * SCOREBOARD_COLUMN_GAP)) / 2);
+	left = (short)(bounds.x0 + (width - (columns * column_width + (columns - 1) * gap)) / 2);
 	/* (centred on the rows shown: the title's, the heading's, the longest
 	column's, and the footer telling where the scroll is) */
 	shown_rows = MIN(rows, total);
@@ -2300,16 +2373,16 @@ static void game_engine_rasterize_scoreboard(
 		shown_rows++;
 	shown_rows += extra_rows;
 	{
-		real height = (2 + shown_rows) * line_height * scoreboard_scale;
+		real height = (2 + shown_rows) * line_height * scoreboard_layout.scale;
 
 		top = (short)(bounds.y0 + ((bounds.y1 - bounds.y0) - height) / 2);
 		top = MAX(top, (short)(SCOREBOARD_MINIMUM_TOP_ROWS * line_height));
 		/* (the panel behind it, half a row beyond its text, fading with it) */
 		{
 			pixel32 background = scoreboard_background_color();
-			real padding = 0.5f * line_height * scoreboard_scale;
-			real block_width = (columns * column_width + (columns - 1) * SCOREBOARD_COLUMN_GAP) * scoreboard_scale;
-			real block_left = bounds.x0 + (left - bounds.x0) * scoreboard_scale;
+			real padding = 0.5f * line_height * scoreboard_layout.scale;
+			real block_width = (columns * column_width + (columns - 1) * gap) * scoreboard_layout.scale;
+			real block_left = bounds.x0 + (left - bounds.x0) * scoreboard_layout.scale;
 
 			if (background >> 24)
 			{
@@ -2318,14 +2391,14 @@ static void game_engine_rasterize_scoreboard(
 
 				panel.x0 = (short)(block_left - padding);
 				/* (the ping, nearly as wide as its column, given room) */
-				panel.x1 = (short)(block_left + block_width + padding + 8.0f * scoreboard_scale);
+				panel.x1 = (short)(block_left + block_width + padding + 8.0f * scoreboard_layout.scale);
 				panel.y0 = (short)(top - padding);
 				panel.y1 = (short)(top + height + padding);
 				draw_quad(&panel, ((pixel32)panel_alpha << 24) | (background & 0x00FFFFFF));
 			}
 		}
 	}
-	rasterizer_text_set_scale(scoreboard_scale, (real)bounds.x0, (real)top);
+	rasterizer_text_set_scale(scoreboard_layout.scale, (real)bounds.x0, (real)top);
 
 	/* port: the pointer's click, on the menu's items (where they are
 	drawn), else on a player's row (below); one elsewhere closes the menu */
@@ -2336,7 +2409,7 @@ static void game_engine_rasterize_scoreboard(
 	clicked = pointer_state > 0 && pointer.left_clicks > 0;
 	/* (the menu opens below its row, beyond the scoreboard if need be, but
 	above the motion sensor's rows) */
-	last_row = (long)((bounds.y1 - top) / (line_height * scoreboard_scale)) - SCOREBOARD_BOTTOM_ROWS;
+	last_row = (long)((bounds.y1 - top) / (line_height * scoreboard_layout.scale)) - SCOREBOARD_BOTTOM_ROWS;
 	if (pointer_state <= 0 || (scoreboard_menu.player_index != NONE && !player_try_and_get(scoreboard_menu.player_index)))
 		scoreboard_menu.player_index = NONE;
 	if (scoreboard_menu.player_index != NONE)
@@ -2382,19 +2455,13 @@ static void game_engine_rasterize_scoreboard(
 	color.red = color.green = color.blue = 0.7f;
 	scoreboard_draw_row(title_string, FALSE, &color, 0, top, left, FALSE);
 
-	string_list_index = tag_loaded('ustr', "ui\\multiplayer_game_text");
-	column_name = string_list_index != NONE && !campaign ? unicode_string_list_get_string(string_list_index, 0x43) : L"";
-	score_name = string_list_index != NONE ? unicode_string_list_get_string(string_list_index, 0x44) : L"";
-	/* (the carnage report's names for them) */
-	kills_name = string_list_index != NONE && !campaign ? unicode_string_list_get_string(string_list_index, 0x45) : L"";
-	deaths_name = string_list_index != NONE && !campaign ? unicode_string_list_get_string(string_list_index, 0x47) : L"";
-	ping_name = string_list_index != NONE ? unicode_string_list_get_string(string_list_index, 191) : L"";
-	score_string[0] = 0;
-	if (!campaign)
-		game_engine->format_score_name(score_string);
 	/* port: bounded (the map's column names) */
-	usnprintf(row_string, NUMBEROF(row_string), L"\t%s\t%s\t%s\t%s\t%s\t%s", column_name, score_name, score_string,
-		kills_name, deaths_name, network ? ping_name : L"");
+	if (stats)
+		usnprintf(row_string, NUMBEROF(row_string), L"\t%s\t%s\t%s\t%s\t%s\t%s", column_name, score_name,
+			score_string, kills_name, deaths_name, network ? ping_name : L"");
+	else
+		usnprintf(row_string, NUMBEROF(row_string), L"\t%s\t%s\t%s\t%s", column_name, score_name, score_string,
+			network ? ping_name : L"");
 	row_string[NUMBEROF(row_string) - 1] = 0;
 	{
 		long column;
@@ -2415,7 +2482,7 @@ static void game_engine_rasterize_scoreboard(
 				color.red = color.green = color.blue = 0.5f;
 			}
 			scoreboard_draw_row(row_string, FALSE, &color, 1, top,
-				(short)(left + column * (column_width + SCOREBOARD_COLUMN_GAP)), TRUE);
+				(short)(left + column * (column_width + gap)), TRUE);
 		}
 	}
 
@@ -2443,12 +2510,8 @@ static void game_engine_rasterize_scoreboard(
 		color.alpha = alpha;
 		score_string[0] = 0;
 		status_string = score_string;
-		kills_string[0] = 0;
-		deaths_string[0] = 0;
 		if (!campaign)
 		{
-			usprintf(kills_string, L"%d", (long)player->statistics.kills[0]);
-			usprintf(deaths_string, L"%d", (long)player->statistics.deaths);
 			game_engine->format_player_score(entry->player_index, score_string);
 			if (game_engine_player_is_out_of_lives(entry->player_index))
 				status_string = string_list_index != NONE ? unicode_string_list_get_string(string_list_index, 0x8A) : L"";
@@ -2473,16 +2536,16 @@ static void game_engine_rasterize_scoreboard(
 		/* port: with the latency meter on, a known ping is drawn on its own,
 		in the meter's colour for it (display.latency_meter) */
 		ping_colored = ping != NONE && latency_meter_shown();
-		usnprintf(
-			row_string,
-			NUMBEROF(row_string),
-			L"\t%s\t%s\t%s\t%s\t%s\t%s",
-			campaign ? L"" : get_place_string(entry),
-			player->name,
-			status_string,
-			kills_string,
-			deaths_string,
-			ping_colored ? L"" : ping_string);
+		if (stats)
+		{
+			usprintf(kills_string, L"%d", (long)player->statistics.kills[0]);
+			usprintf(deaths_string, L"%d", (long)player->statistics.deaths);
+			usnprintf(row_string, NUMBEROF(row_string), L"\t%s\t%s\t%s\t%s\t%s\t%s", get_place_string(entry),
+				player->name, status_string, kills_string, deaths_string, ping_colored ? L"" : ping_string);
+		}
+		else
+			usnprintf(row_string, NUMBEROF(row_string), L"\t%s\t%s\t%s\t%s", campaign ? L"" : get_place_string(entry),
+				player->name, status_string, ping_colored ? L"" : ping_string);
 		row_string[NUMBEROF(row_string) - 1] = 0;
 		row_color = has_teams ? &team_colors[PIN(player->team_index, 0, 1)] : &color;
 		/* port: a player talking (or muted) in voice chat, its speaker just
@@ -2492,7 +2555,7 @@ static void game_engine_rasterize_scoreboard(
 		{
 			rectangle2d icon;
 			rectangle2d text;
-			short row_left = (short)(left + column * (column_width + SCOREBOARD_COLUMN_GAP));
+			short row_left = (short)(left + column * (column_width + gap));
 			short size;
 			short middle;
 
@@ -2510,10 +2573,10 @@ static void game_engine_rasterize_scoreboard(
 			text.y1 = (short)(text.y0 + line_height);
 			draw_string_set_draw_mode(font_index, NONE, 0, 0, row_color);
 			draw_unicode_string_compute_bounds(&text, player->name, &ink, &cursor);
-			middle = (short)(top + (draw_unicode_string_capital_middle(&text, player->name) - top) * scoreboard_scale);
+			middle = (short)(top + (draw_unicode_string_capital_middle(&text, player->name) - top) * scoreboard_layout.scale);
 			scoreboard_rectangle(&icon, bounds.x0, top, line_height, text.x0, SCOREBOARD_NAME_WIDTH, 2 + row, 1);
 			size = (short)((icon.y1 - icon.y0) * 2 / 3);
-			name_end = (short)(bounds.x0 + (MAX(ink.x1, text.x0) - bounds.x0) * scoreboard_scale);
+			name_end = (short)(bounds.x0 + (MAX(ink.x1, text.x0) - bounds.x0) * scoreboard_layout.scale);
 			icon.x0 = (short)MIN(name_end + 4, icon.x1 - size);
 			icon.x1 = (short)(icon.x0 + size);
 			icon.y0 = (short)(middle - size / 2);
@@ -2527,7 +2590,7 @@ static void game_engine_rasterize_scoreboard(
 		{
 			rectangle2d rectangle;
 			rectangle2d menu_rectangle;
-			short row_left = (short)(left + column * (column_width + SCOREBOARD_COLUMN_GAP));
+			short row_left = (short)(left + column * (column_width + gap));
 
 			scoreboard_rectangle(&rectangle, bounds.x0, top, line_height, row_left, column_width,
 				2 + row, 1);
@@ -2550,7 +2613,7 @@ static void game_engine_rasterize_scoreboard(
 			row_color,
 			2 + row,
 			top,
-			(short)(left + column * (column_width + SCOREBOARD_COLUMN_GAP)),
+			(short)(left + column * (column_width + gap)),
 			TRUE);
 		if (ping_colored)
 		{
@@ -2558,7 +2621,7 @@ static void game_engine_rasterize_scoreboard(
 
 			latency_meter_color(ping, &ping_color);
 			ping_color.alpha = alpha;
-			usnprintf(row_string, NUMBEROF(row_string), L"\t\t\t\t\t\t%s", ping_string);
+			usnprintf(row_string, NUMBEROF(row_string), stats ? L"\t\t\t\t\t\t%s" : L"\t\t\t\t%s", ping_string);
 			row_string[NUMBEROF(row_string) - 1] = 0;
 			scoreboard_draw_row(
 				row_string,
@@ -2566,7 +2629,7 @@ static void game_engine_rasterize_scoreboard(
 				&ping_color,
 				2 + row,
 				top,
-				(short)(left + column * (column_width + SCOREBOARD_COLUMN_GAP)),
+				(short)(left + column * (column_width + gap)),
 				TRUE);
 		}
 	}
