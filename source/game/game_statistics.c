@@ -24,6 +24,7 @@ symbols in this file:
 #include "game/players.h"
 #include "memory/data.h"
 #include "units/units.h"
+#include "network_coop.h" /* port: port/linux/game/network_coop.c */
 
 /* ---------- constants */
 
@@ -102,7 +103,11 @@ void game_statistics_record_kill(
 		/* only player victims are tallied (NONE otherwise); the later HCEA build
 		   still indexes kills[] and assists[] through this NONE-or-zero value */
 		if (dead_player_index == NONE)
+		{
+			/* port: the co-op scoreboard also counts enemy kills */
+			network_coop_record_kill(dead_unit_index, killing_player_index);
 			statistic_index = NONE;
+		}
 		else
 			statistic_index = 0;
 

@@ -3501,6 +3501,76 @@ void network_coop_reset_recovery(void)
 	skip_vote_clear();
 }
 
+/* The host counts for all clients, each of which can show the scoreboard.
+A corpse shot to pieces no longer has an actor. */
+void network_coop_record_kill(
+	long dead_unit_index,
+	long killing_player_index)
+{
+	struct unit_datum *dead_unit;
+	struct player_datum *killing_player;
+
+	if (killing_player_index == NONE || !coop_host())
+		return;
+	dead_unit = (struct unit_datum *)object_try_and_get_and_verify_type(dead_unit_index, _object_mask_biped);
+	if (!dead_unit || (dead_unit->unit.actor_index == NONE && dead_unit->unit.swarm_actor_index == NONE))
+		return;
+	killing_player = player_get(killing_player_index);
+	if (game_team_is_enemy((short)killing_player->team_index, dead_unit->object.owner_team_index) &&
+		killing_player->statistics.kills[0] < SHORT_MAX)
+	{
+		killing_player->statistics.kills[0]++;
+	}
+}
+
+/* The session keeps the same slots across a revert. Only the scoreboard
+counts survive a failed attempt. */
+static struct
+{
+	boolean valid;
+	short kills;
+	short deaths;
+} reverting_statistics[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
+
+void network_coop_reverting(
+	void)
+{
+	short slot;
+
+	csmemset(reverting_statistics, 0, sizeof(reverting_statistics));
+	if (!coop_host())
+		return;
+	for (slot = 0; slot < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; slot++)
+	{
+		struct player_datum *player = distributed_player(slot);
+
+		if (!player || player->quit_out_of_game)
+			continue;
+		reverting_statistics[slot].valid = TRUE;
+		reverting_statistics[slot].kills = player->statistics.kills[0];
+		reverting_statistics[slot].deaths = player->statistics.deaths;
+	}
+}
+
+static void coop_restore_statistics(
+	void)
+{
+	short slot;
+
+	for (slot = 0; slot < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; slot++)
+	{
+		struct player_datum *player = distributed_player(slot);
+
+		if (!reverting_statistics[slot].valid || !player || player->quit_out_of_game)
+			continue;
+		player->statistics.kills[0] = reverting_statistics[slot].kills;
+		/* players.c recognises a first spawn by no unit and no deaths. */
+		if (player->unit_index != NONE || player->statistics.deaths != 0)
+			player->statistics.deaths = reverting_statistics[slot].deaths;
+	}
+	csmemset(reverting_statistics, 0, sizeof(reverting_statistics));
+}
+
 /* The host reverted its game state, clock included. The clock is
 put back, since clients and the netcode expect it to only go forward, and
 the script threads' wake times move by the same amount so they still wake
@@ -3525,6 +3595,7 @@ void network_coop_reverted(
 		game_state_port_restamp_revert_time();
 		hs_runtime_port_shift_sleep_times(ticks);
 	}
+	coop_restore_statistics();
 	/* (the dropships' riders kept are of the game state reverted from) */
 	coop_enemies_reset();
 	network_distributed_reverted();

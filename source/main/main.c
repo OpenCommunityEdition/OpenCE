@@ -2102,6 +2102,8 @@ static boolean main_coop_host_revert(
 	}
 	revert_times[0] = revert_times[1];
 	revert_times[1] = milliseconds;
+	/* port: keep co-op kills and deaths across the revert */
+	network_coop_reverting();
 	game_state_revert();
 	network_coop_reverted(now);
 	ui_widgets_disable_pause_game(30);
