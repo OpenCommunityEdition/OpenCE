@@ -161,7 +161,7 @@ def test_setting_and_menu():
     assert re.search(r'"display\.kill_feed", _config_boolean, "false", "HALO_KILL_FEED"',
                      read('port/linux/src/port_config.c'))
     menu = read('port/assets/menus/ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.'
-                'user_interface.xml')
+                'multiplayer_hud.xml')
     assert 'setting="display.kill_feed" values="true|false"' in menu
     # (an AI enemy's kill is told in the map's own words)
     assert 'killed by a guardian' not in read('source/game/game_engine.c')

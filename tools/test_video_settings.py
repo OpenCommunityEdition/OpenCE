@@ -46,7 +46,7 @@ def test_video_and_mouse_pages(platform):
             y = int(child.get("y"))
             height = int(widgets[name].get("height"))
             assert y + height <= int(widgets[base + "/help"].get("top"))
-            if folder == "video_settings/display":
+            if folder in ("video_settings/display", "video_settings/multiplayer_hud"):
                 assert all(abs(y - other) >= height for other in positions if other != y)
             positions.setdefault(y, []).append(name.split("/")[-1])
             row = widgets[name]
@@ -72,6 +72,11 @@ def test_video_and_mouse_pages(platform):
         expected = ["video_settings/display"] if platform == "desktop" else []
         assert locations.get("display." + key, []) == expected
     assert locations.get("display.dithering", []) == (["video_settings/screen_effects"] if platform == "desktop" else [])
+    for key in ("display.player_names", "display.player_name_scale", "display.scoreboard_team_layout",
+                "display.scoreboard_stats", "display.scoreboard_background", "display.kill_feed", "display.text_chat",
+                "display.chat_style", "display.match_timer", "display.time_remaining", "audio.talking_timer",
+                "audio.timer_volume"):
+        assert locations[key] == ["video_settings/multiplayer_hud"]
     for key in ("viewmodel_shield", "first_person_legs", "shield_look"):
         assert locations["display." + key] == ["video_settings/extra_effects"]
 
