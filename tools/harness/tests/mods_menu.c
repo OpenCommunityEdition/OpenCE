@@ -56,7 +56,7 @@ static short ui_offset;
 
 static boolean menu_xbox_selection(void) { return xbox; }
 #define menu_xbox_prompts() menu_xbox_selection()
-static boolean controller, bordered;
+static boolean controller, bordered, keyboard_glyphs = TRUE;
 #define menu_original_thumbnails() bordered
 static wchar_t const *captions[16];
 static rectangle2d caption_boxes[16];
@@ -88,7 +88,7 @@ static short highlighted, plasma, highlight_x, caption_y;
 	if (highlighted && (box)->x0 == highlight_x && !(large)) \
 		caption_y = (box)->y0 + (box)->y1; \
 } while (0)
-#define menu_panel_action(...) ((void)0)
+#define menu_panel_action(box, button, port, label, focused) ((void)(focused), caption(*(box), button, label))
 #define menu_panel_draw(box) ((void)(box))
 #define menu_panel_join(...) ((void)0)
 #define menu_selection_cards(selected, offset, count, arrows) ((void)(arrows))
@@ -99,7 +99,7 @@ static short highlighted, plasma, highlight_x, caption_y;
 #define mods_row(...) ((void)0)
 struct mod_label { long mod; };
 #define mods_lines(...) ((void)0)
-#define menu_button_glyph_keyboard_active(port) TRUE
+#define menu_button_glyph_keyboard_active(port) keyboard_glyphs
 #define ustrcat wcscat
 #define menu_panel_width(s, large, scale) ((short)(wcslen(s) * 12))
 #define mods_search_field(list, query, length) (typed ? typed : (query))
@@ -877,20 +877,32 @@ int main(int argc, char **argv)
 		menu_community_query("Requested");
 		CHECK(maps->matches == 1, "filter");
 		menu_community_button(_gamepad_analog_button_a);
-		CHECK(browser.removable && !browser.option && hit(390, 330) == _gamepad_analog_button_b, "safe default");
+		menu_mods_hover(390, 330);
+		CHECK(browser.removable && hit(390, 330) == _gamepad_analog_button_b, "manage back target");
+		CHECK(captions[0] && !wcscmp(captions[0], L"REMOVE") && captions[1] && !wcscmp(captions[1], L"BACK"),
+			"missing Manage shortcuts");
 		CHECK(menu_community_click(250, 325) && browser.dialog == REMOVE_MAP, "remove target");
-		CHECK(!browser.option && hit(390, 360) == _gamepad_analog_button_b &&
-			!menu_community_click(250, 325), "double click removed map");
-		menu_community_button(_gamepad_analog_button_a);
-		CHECK(browser.dialog == BROWSE && !verified && !removed, "default confirmation");
+		CHECK(hit(390, 360) == _gamepad_analog_button_b && !menu_community_click(250, 325), "double click removed map");
+		menu_community_button(_gamepad_analog_button_b);
+		CHECK(browser.dialog == BROWSE && !verified && !removed, "cancel confirmation");
 		for (i = 0; i < 4; i++)
 		{
+			controller = i % 2;
+			xbox = i >= 2;
+			keyboard_glyphs = FALSE;
 			menu_community_button(_gamepad_analog_button_a);
-			menu_community_button(_gamepad_binary_button_dpad_left);
 			menu_community_button(_gamepad_analog_button_a);
-			CHECK(browser.dialog == REMOVE_MAP && !browser.option, "kept destructive focus");
-			hit(0, 0);
-			CHECK(menu_community_click(246, 360) && browser.dialog == CHECK_REMOVE && !removed, "confirmation");
+			CHECK(browser.dialog == REMOVE_MAP && !removed, "A should open confirmation");
+			menu_community_button(_gamepad_binary_button_dpad_right);
+			menu_community_button(_gamepad_binary_button_start);
+			menu_mods_hover(390, 360);
+			CHECK(hit(390, 360) == _gamepad_analog_button_b && captions[0] && !wcscmp(captions[0], L"REMOVE") &&
+				captions[1] && !wcscmp(captions[1], L"CANCEL"), "missing shortcuts while hovering over Cancel");
+			if (!i)
+				CHECK(menu_community_click(246, 360), "confirmation target");
+			else
+				menu_community_button(_gamepad_analog_button_a);
+			CHECK(browser.dialog == CHECK_REMOVE && !removed, "confirmation");
 			if (!i)
 			{
 				menu_community_button(_gamepad_analog_button_b);
@@ -992,9 +1004,7 @@ int main(int argc, char **argv)
 			"exact installed version");
 		menu_community_button(_gamepad_analog_button_a);
 		CHECK(browser.dialog == MANAGE && browser.removable && !saved && !applied, "manage after install");
-		menu_community_button(_gamepad_binary_button_dpad_left);
 		menu_community_button(_gamepad_analog_button_a);
-		menu_community_button(_gamepad_binary_button_dpad_left);
 		menu_community_button(_gamepad_analog_button_a);
 		transfer = MAP_DOWNLOAD_VERIFIED;
 		hit(0, 0);

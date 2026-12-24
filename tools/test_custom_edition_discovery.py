@@ -149,18 +149,34 @@ def test_retail_and_invalid_install(standard_install, detect):
     assert detect() is None
 
 
-def test_upgrade_keeps_discovery_off(tmp_path, standard_install, detect):
+@pytest.mark.parametrize("initial", [None, "", "[game]\ncustom_edition = true\n", '[paths]\ncustom_edition = ""\n'])
+def test_discovery_defaults_on(tmp_path, standard_install, detect, initial):
     config = tmp_path / "config.toml"
+    if initial is not None:
+        config.write_text(initial)
     assert detect() == standard_install
-    assert "custom_edition_discovery = true" in config.read_text()
-    config.write_text("[game]\ncustom_edition = true\n")
-    assert detect() is None
-    assert "custom_edition_discovery = false" in config.read_text()
-    assert detect(HALO_CUSTOM_EDITION_DISCOVERY="1") == standard_install
-    assert detect() is None
-    config.write_text("[game]\ncustom_edition_discovery = true\n")
+    assert config.read_text().count("custom_edition_discovery = true") == 1
+    assert detect(HALO_CUSTOM_EDITION_DISCOVERY="0") is None
     assert detect() == standard_install
-    assert "custom_edition_discovery = true" in config.read_text()
+
+
+def test_discovery_when_config_cannot_be_completed(tmp_path, standard_install, detect):
+    config = tmp_path / "config.toml"
+    initial = "[game]\ncustom_edition = true\ninvalid =\n"
+    config.write_text(initial)
+    assert detect() == standard_install
+    assert config.read_text() == initial
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_explicit_discovery_setting(tmp_path, standard_install, detect, enabled):
+    config = tmp_path / "config.toml"
+    setting = f"custom_edition_discovery = {str(enabled).lower()}"
+    config.write_text(f"[game]\n{setting}\n")
+    assert detect() == (standard_install if enabled else None)
+    assert detect(HALO_CUSTOM_EDITION_DISCOVERY="0" if enabled else "1") == (None if enabled else standard_install)
+    assert detect() == (standard_install if enabled else None)
+    assert config.read_text().count(setting) == 1
 
 
 @pytest.mark.skipif(not WINDOWS, reason="Windows registry views")

@@ -304,7 +304,7 @@ static void panel_prompt(rectangle2d const *bounds, short button, short port, wc
 	}
 	if (!(controller ? menu_controller_shortcut(button, port, &icon, 0xFFFFFFFFUL) :
 		menu_button_glyph_legend(button, port, &icon)))
-		menu_panel_text(&icon, button == 0 ? L"A" : L"X", TRUE, TRUE, 1.0f, 0xFFFFFFFFUL);
+		menu_panel_text(&icon, button == 0 ? L"A" : button == 1 ? L"B" : L"X", TRUE, TRUE, 1.0f, 0xFFFFFFFFUL);
 	rasterizer_draw_unicode_string_scaled_offset(&measure, after, scale, x - suffix.x0 * scale, y);
 	panel_text_end(&saved);
 }

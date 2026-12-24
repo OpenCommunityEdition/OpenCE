@@ -707,14 +707,12 @@ static void dialog_button(short button)
 	}
 	else if (browser.removable && (browser.dialog == MANAGE || browser.dialog == REMOVE_MAP))
 	{
-		if (horizontal)
-			browser.option = step < 0;
-		else if (back || (confirm && !browser.option))
+		if (back)
 		{
 			map_download_cancel();
 			dialog(BROWSE);
 		}
-		else if (confirm)
+		else if (button == _gamepad_analog_button_a)
 			remove_choice();
 	}
 	else if (back)
@@ -1567,14 +1565,29 @@ static wchar_t const *map_status(struct community_map const *map)
 
 static void remove_buttons(struct widget_instance *list, short port, point2d offset, short y, wchar_t const *back)
 {
-	rectangle2d box = mods_box(181, y, 315, y + 25, offset);
+	short i;
 
-	note_choice(box, offset, REMOVE_MAP);
-	/* A confirms the selected option. Opening the dialog leaves Back selected. */
-	mods_panel_button(box, port, browser.option ? _gamepad_analog_button_a : NONE,
-		L"REMOVE", browser.option != 0, TRUE);
-	box = mods_box(325, y, 459, y + 25, offset);
-	action_button(list, port, box, _gamepad_analog_button_b, back, !browser.option, TRUE);
+	for (i = 0; i < 2; i++)
+	{
+		short button = i ? _gamepad_analog_button_b : _gamepad_analog_button_a;
+		wchar_t const *label = i ? back : L"REMOVE";
+		rectangle2d box = mods_box(181 + i * 144, y, 315 + i * 144, y + 25, offset);
+		boolean focus = mods_button_focus(box, !i);
+
+		if (i)
+			ui_widget_port_button_target(list, &box, button);
+		else
+			note_choice(box, offset, REMOVE_MAP);
+		if (menu_xbox_selection())
+		{
+			if (menu_xbox_action(box, button, port, label, focus, 1.0f, MENU_PANEL_CENTER))
+				continue;
+		}
+		else if ((menu_controller_navigation(port) || !menu_button_glyph_keyboard_active(port)) &&
+			menu_controller_caption(box, button, port, label, focus, 1.0f))
+			continue;
+		menu_panel_action(&box, button, port, label, focus);
+	}
 }
 
 /* Show both ends of long names. Two files can differ only in the last

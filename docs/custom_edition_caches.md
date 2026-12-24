@@ -58,9 +58,10 @@ folder, so its scripts keep their restrictions. When OpenCE restores a
 download's original name, it records that name before moving the file.
 If the list cannot be updated, the download keeps its suffix.
 
-Windows and Linux look for an installation automatically with a new
-`config.toml`. To enable this in an older file, set
-`game.custom_edition_discovery = true` and restart OpenCE. Windows checks
+Windows and Linux look for an installation by default, including when
+`game.custom_edition_discovery` is missing from `config.toml`. An existing
+`false` value keeps discovery off. Set `custom_edition_discovery = true`
+under `[game]` and restart OpenCE to turn it back on. Windows checks
 the registered installation, then `Microsoft Games\Halo Custom Edition`
 under Program Files. Linux checks `drive_c` in `$WINEPREFIX` and then
 `$HOME/.wine`, under both `Program Files (x86)` and `Program Files`.

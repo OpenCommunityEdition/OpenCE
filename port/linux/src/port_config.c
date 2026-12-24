@@ -666,15 +666,18 @@ static const struct config_setting config_settings[] =
 		"Off uses installed maps and cached listings and previews." },
 	{ "game.custom_edition", _config_boolean, "true", "HALO_CUSTOM_EDITION", _environment_value, _platform_all,
 		"Show Halo Custom Edition maps in the Custom Edition tab. Put maps\n"
-		"in custom_maps or one folder below it. Keep bitmaps.map, sounds.map\n"
-		"and loc.map in custom_maps. Maps requiring OpenSauce cannot run.\n"
+		"in custom_maps or one folder below it. Put any local copies of\n"
+		"bitmaps.map, sounds.map and loc.map at the top of custom_maps.\n"
+		"Maps requiring OpenSauce cannot run.\n"
 		"Set to false to refuse Custom Edition maps (docs/custom_edition_caches.md)." },
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 	{ "game.custom_edition_discovery", _config_boolean, "true", "HALO_CUSTOM_EDITION_DISCOVERY",
 		_environment_value, _platform_desktop,
-		"With paths.custom_edition empty, find Halo Custom Edition or, if absent,\n"
-		"use MCC's bitmaps.map, sounds.map and loc.map for CE maps. Restart after\n"
-		"changing this. Off when upgrading an older file." },
+		"Find Halo Custom Edition automatically when paths.custom_edition is empty.\n"
+		"Windows checks the registry and Program Files. Linux checks Wine prefixes.\n"
+		"If no installation is found, look for bitmaps.map, sounds.map and loc.map\n"
+		"in MCC's halo1/maps/custom_edition folder through Steam (paths.steam).\n"
+		"On by default. Set to false to disable both searches. Restart after changes." },
 #endif
 	{ "bots.count", _config_integer, "0", "HALO_BOTS", _environment_value, _platform_all,
 		"Computer players (bots) in a local (split screen) Slayer game: 0 to 15\n"
@@ -792,18 +795,19 @@ static const struct config_setting config_settings[] =
 		"Where saved games and profiles go; empty for the usual place\n"
 		"(~/.local/share/halo-linux, or %APPDATA%\\halo on Windows)." },
 	{ "paths.custom_edition", _config_string, "\"\"", "HALO_CUSTOM_EDITION_ROOT", _environment_value, _platform_desktop,
-		"A Halo Custom Edition install whose maps folder is looked in after the\n"
-		"custom_maps folder for Custom Edition maps and their bitmaps.map,\n"
-		"sounds.map and loc.map (game.custom_edition). Set the folder containing\n"
-		"maps. Leave empty to use game.custom_edition_discovery on desktop." },
+		"The Halo Custom Edition folder containing maps. OpenCE checks it after\n"
+		"custom_maps for maps, bitmaps.map, sounds.map and loc.map. Leave empty\n"
+		"for automatic discovery, including MCC resources (game.custom_edition_discovery).\n"
+		"A path overrides both searches. Use single quotes for Windows paths,\n"
+		"for example 'D:\\Games\\Halo Custom Edition'." },
 	{ "paths.logs", _config_string, "\"\"", "HALO_LOG_ROOT", _environment_value, _platform_desktop,
 		"Where debug.txt, bans.txt, cheaters.txt and ops.txt go; empty for the data\n"
 		"folder. Lets the data folder be read-only (a dedicated server's maps\n"
 		"mounted so)." },
 	{ "paths.custom_maps", _config_string, "\"\"", "HALO_CUSTOM_MAPS_ROOT", _environment_value, _platform_desktop,
-		"Custom Edition maps, loose or one folder deep. Keep bitmaps.map,\n"
-		"sounds.map and loc.map at the top. Leave empty for custom_maps\n"
-		"in the data folder." },
+		"Custom Edition maps, loose or one folder deep. Local bitmaps.map,\n"
+		"sounds.map and loc.map at the top take priority over installed copies.\n"
+		"Leave empty for custom_maps in the data folder." },
 	{ "paths.mcc_maps", _config_string, "\"\"", "HALO_MCC_MAPS_ROOT", _environment_value, _platform_desktop,
 		"The folder for local MCC maps, packages, shared resources and downloads.\n"
 		"Leave empty for mcc_maps in the data folder. Steam stays separate." },
@@ -1940,13 +1944,7 @@ static char *config_add_missing(const char *text, toml_datum_t table)
 
 		if (!(setting->platforms & CONFIG_PLATFORM) || !dot || toml_seek(table, setting->name).type != TOML_UNKNOWN)
 			continue;
-		if (!strcmp(setting->name, "game.custom_edition_discovery"))
-		{
-			upgrade = *setting;
-			upgrade.default_value = "false";
-			setting = &upgrade;
-		}
-		else if (!strcmp(setting->name, "controls.teammate_names") &&
+		if (!strcmp(setting->name, "controls.teammate_names") &&
 			config_values[index].string && !config_values[index].string[0])
 		{
 			upgrade = *setting;
@@ -2847,11 +2845,6 @@ static void config_load(void)
 		toml_result_t result;
 		int skipped = 0;
 
-#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
-		/* An older file never opted into searching outside custom_maps.
-		Keep that choice even when config_add_missing cannot write it. */
-		config_values[config_setting_index("game.custom_edition_discovery")].boolean = 0;
-#endif
 		if (joined)
 		{
 			free(text);

@@ -7,14 +7,19 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import build, constant, enum_with, function, read, run  # noqa: E402
+from harness import build, constant, enum_with, function, read, run, structure  # noqa: E402
 
 
 def generated():
     menus = read("port/linux/game/menu_functions.c")
     events = read("source/interface/ui_widget_event_handler_functions.c")
     globals_c = read("source/networking/network_game_globals.c")
+    engine = read("source/game/game_engine.c")
     code = "\n".join((
+        structure(engine, "game_engine_stage"),
+        "static struct game_engine_stage global_stage;",
+        function(engine, "game_engine_playlist_next"),
+        function(engine, "game_engine_playlist_initialize"),
         function(globals_c, "network_game_accept_remote_connections"),
         function(globals_c, "network_game_is_splitscreen_local"),
         function(events, "network_game_cancel"),
