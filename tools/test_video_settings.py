@@ -12,7 +12,7 @@ import port_settings  # noqa: E402
 
 
 @pytest.mark.parametrize("platform", ["desktop", "android", "web"])
-def test_video_and_mouse_pages(platform):
+def test_video_mouse_and_network_pages(platform):
     menus = ROOT / "port/assets/menus"
     files = json.loads((menus / "menus.json").read_text())["files"]
     screens = port_settings.settings_files()
@@ -52,8 +52,12 @@ def test_video_and_mouse_pages(platform):
             row = widgets[name]
             target = row.find("on[@event='a']")
             if target is not None:
+                assert row.find("on[@event='start']").get("open") == target.get("open")
                 path = target.get("open").removeprefix(port_settings.PE + "/")
-                visit(path.rsplit("/", 1)[0])
+                page = path.rsplit("/", 1)[0]
+                # The download list and Steam Workshop have no settings rows.
+                if page not in ("network_setup/mcc_downloads", "network_setup/steam_workshop"):
+                    visit(page)
             for item in row.findall("child"):
                 key = widgets[item.get("widget")].get("setting")
                 if key:
@@ -63,6 +67,8 @@ def test_video_and_mouse_pages(platform):
 
     visit("video_settings")
     visit("mouse_settings")
+    visit("network_setup")
+    visit("network_setup/in_game")
     assert locations.get("display.direct_camera", []) == ([] if platform == "android" else ["mouse_settings"])
     for key in ("menus", "map_selection_layout", "map_thumbnail_style", "high_res_hud", "high_res_text", "widescreen_loading"):
         assert locations["display." + key] == ["video_settings/user_interface"]
