@@ -1,7 +1,7 @@
 /*
 MAP_REPOSITORY.H
 
-The Community Maps tab or a lobby source prompt owns the catalogue.
+The Community Maps tab, a lobby source prompt or the visible menu owns the catalogue.
 Closing it invalidates pending replies without waiting for HTTPS.
 */
 
@@ -32,6 +32,9 @@ extern struct map_provider const map_repository_provider;
 extern struct map_provider const map_metadata_sources[2];
 void map_repository_open(int online);
 void map_repository_close(void);
+/* menu previews yield to Community Maps or a join prompt, even while images are pending */
+void map_repository_open_previews(int online);
+int map_repository_previews_active(void);
 /* returns a new snapshot to be freed by the caller, or NULL for no change */
 struct map_catalog *map_repository_take(int *state);
 
@@ -65,7 +68,7 @@ struct map_preview
 	int details;
 };
 
-/* The ballot has a map digest but no catalogue or network session.
+/* An installed map's receipt can supply a digest without opening the catalogue.
 The caller owns the returned RGBA pixels. */
 unsigned char *map_repository_cached_picture(char const *digest, unsigned long *width, unsigned long *height);
 

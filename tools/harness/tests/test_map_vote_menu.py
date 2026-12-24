@@ -23,6 +23,13 @@ def ballot(fault=None):
         enum_with(read("port/linux/game/menu_map_vote.h"), "MENU_MAP_GLYPH_WIDTH"),
         enum_with(read("port/linux/game/menu_map_vote.h"), "MENU_PANEL_CENTER"),
         structure(network, "network_map_vote_status"),
+        structure(read("port/linux/game/menu_mods.h"), "mod_picture"),
+        '#include "map_repository.h"',
+        '#include "custom_edition_folders.h"',
+        enum_with(read("port/linux/game/menu_map_vote.h"), "MENU_PREVIEW_BROWSER"),
+        enum_with(read("port/linux/src/p2p.h"), "P2P_LISTING_MAP_SIZE"),
+        "void menu_map_previews_dispose(short screen);",
+        "void menu_map_vote_previews_update(struct network_map_vote_status const *status);",
         function(read("source/math/integer_math.c"), "set_rectangle2d"),
         function(read("source/math/integer_math.c"), "offset_rectangle2d"),
         function(vote, "vote_columns"), function(vote, "menu_map_vote_column"),
@@ -30,7 +37,7 @@ def ballot(fault=None):
         function(vote, "vote_gametype"),
         menu[menu.index("#define MAP_VOTE_WINNER_MILLISECONDS"):menu.index("static void map_vote_begin(")],
     ]
-    handlers = ["scenario_name", "menu_map_display_index", "browser_map_level", "lobby_browser_map_state",
+    handlers = ["scenario_name", "menu_map_display_index", "browser_map_level", "browser_ce_preview", "lobby_browser_map_state",
                 "focused_row", "focus_row", "map_vote_begin", "map_vote_new", "map_vote_lobby_check",
                 "map_vote_open", "map_vote_update", "map_vote_focus", "pc_menu_map_vote_scroll"]
     code = [function(menu, name) for name in handlers]
@@ -39,11 +46,13 @@ def ballot(fault=None):
     code.extend([structure(vote, "thumbnail_stop"),
                  function(vote, "menu_panel_picture"), function(vote, "menu_map_thumbnail"), "#define menu_map_thumbnail record_thumbnail"])
     mods = read("port/linux/game/menu_mods.c")
-    code.append(structure(read("port/linux/game/menu_mods.h"), "mod_picture"))
+    catalog = read("port/linux/src/map_catalog.c")
+    code.extend(function(catalog, name) for name in ("lower", "map_catalog_compare"))
     code.extend(function(mods, name) for name in ("mods_picture_draw", "mods_card_picture_bounds", "mods_row_picture_bounds",
                                                  "mods_preview_bounds", "mods_picture_number"))
     code.append(function(read("port/linux/game/network_lobby.c"), "network_lobby_map_format"))
-    code.extend(function(vote, name) for name in ("vote_map_format", "menu_panel_map_glyph", "menu_panel_fade", "menu_map_vote_choice", "vote_line",
+    code.append(vote[vote.index("static int vote_map_format("):vote.index("void menu_map_vote_choice(")])
+    code.extend(function(vote, name) for name in ("menu_panel_map_glyph", "menu_panel_fade", "menu_map_vote_choice", "vote_line",
                                                  "menu_map_vote_details"))
     code.append(function(read("port/linux/game/menu_lobby.c"), "browser_map_label"))
     code.append("#undef menu_map_thumbnail")
@@ -51,10 +60,12 @@ def ballot(fault=None):
     code = "\n".join(code)
     if fault:
         code = mutated(code, *fault)
-    return build("map_vote_menu", (("vote.h", "\n".join(parts)), ("handlers.h", code)))
+    headers = tuple((name, read("port/linux/src/" + name)) for name in
+                    ("map_catalog.h", "map_repository.h", "custom_edition_folders.h"))
+    return build("map_vote_menu", headers + (("vote.h", "\n".join(parts)), ("handlers.h", code)))
 
 
-@pytest.mark.parametrize("case", ["glyphs", "bounds", "focus", "arrows", "connection", "session", "winner", "gametypes",
+@pytest.mark.parametrize("case", ["community", "servers", "glyphs", "bounds", "focus", "arrows", "connection", "session", "winner", "gametypes",
                                   "menu-clock", "pictures", "preview", "fade", "scroll", "original", "artwork", "thumbnail-style", "corners"])
 def test_map_vote_menu(case):
     status, output = run(ballot(), case)
@@ -62,6 +73,9 @@ def test_map_vote_menu(case):
 
 
 @pytest.mark.parametrize("case, original, broken", [
+    ("servers", "strlen(map) < P2P_LISTING_MAP_SIZE", "strlen(map) <= P2P_LISTING_MAP_SIZE"),
+    ("servers", "result.rgba && *entry->digest && !strcmp(result.digest, entry->digest)", "result.rgba"),
+    ("community", "!map->shared_name && map->archived", "map->archived"),
     ("glyphs", "status->has_level_names ?", "TRUE ?"),
     ("glyphs", "if (status->count >= 6)\n\t\tmenu_panel_map_glyph", "if (status->count >= 5)\n\t\tmenu_panel_map_glyph"),
     ("glyphs", "if (glow)", "if (FALSE)"),
@@ -72,7 +86,8 @@ def test_map_vote_menu(case):
     ("bounds", "item->visible = row < status->count;", "item->visible = TRUE;"),
     ("arrows", "if (grid && focused)", "if (focused)"),
     ("arrows", "title_scale, MENU_BLUE, FALSE, focused", "title_scale, MENU_BLUE, FALSE, TRUE"),
-    ("connection", "joined.y0, joined.y1", "joined.y0, 0"),
+    ("connection", "menu_map_thumbnail(level, box, style, join ? join->y0 : 0, join ? join->y1 : 0)",
+     "menu_map_thumbnail(level, box, style, join ? join->y0 : 0, 0)"),
     ("connection", "panel->x0 + 3, card.y1 - 2", "panel->x0 + 2, card.y1 - 2"),
     ("connection", "card.y1 == panel->y1 ? 12 : 2", "card.y1 == panel->y1 ? 12 : 3"),
     ("fade", "{.35f,255}", "{.4f,255}"),

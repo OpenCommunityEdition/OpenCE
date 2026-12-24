@@ -331,7 +331,7 @@ int main(int argc, char **argv)
 		free(list);
 		return 0;
 	}
-	else CASE("sources")
+	else if (!strcmp(case_name, "sources") || !strcmp(case_name, "ballot"))
 	{
 		char row[] = INDEX "1795803151" ROW;
 		char file[512];
@@ -342,6 +342,36 @@ int main(int argc, char **argv)
 		archive = "<div class=\"card\"><a href=\"html/5.html\"><img loading=lazy src=\"img/lg/x.jpg\"></a>"
 			"<div class=\"b\"><a href=\"html/5.html\"><b>Bridge</b></a></div></div>\n</html>";
 		halonet = "<tr><td><a href=\"/maps/Map.zip\">Map</a></td><td>CE</td><td>Campaign</td></tr>\n</table>";
+		CASE("ballot")
+		{
+			map_repository_open_previews(TRUE);
+			CHECK(!map_repository_previews_active(), "ballot interrupted the browser");
+			map_repository_close();
+			map_repository_open_previews(FALSE);
+			finish();
+			CHECK(!map_repository_take(&status) && status == REPOSITORY_UNAVAILABLE && !requests && !signatures,
+				"offline ballot without a cache");
+			map_repository_close();
+			map_repository_open_previews(TRUE);
+			finish();
+			list = map_repository_take(&status);
+			CHECK(map_repository_previews_active() && list && list->authenticated &&
+				!strcmp(list->maps[0].image, "x.jpg") && requests == 2 && signatures == 1,
+				"cold ballot needs only the signed index and archive");
+			free(list);
+			map_repository_close();
+			map_repository_open_previews(TRUE);
+			finish();
+			list = map_repository_take(&status);
+			CHECK(list && list->maps[0].archived && requests == 2 && signatures == 1,
+				"next ballot fetched the same listings");
+			free(list);
+			map_repository_open(FALSE);
+			finish();
+			CHECK(!map_repository_previews_active(), "ballot retained the join prompt's repository");
+			free(map_repository_take(&status));
+			return 0;
+		}
 		map_repository_open(TRUE);
 		finish();
 		list = map_repository_take(&status);

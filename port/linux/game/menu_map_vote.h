@@ -60,6 +60,18 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 	wchar_t const *after, boolean highlighted);
 void menu_panel_action(rectangle2d const *bounds, short button, short port, wchar_t const *caption, boolean focused);
 
+/* overlapping menus in order from back to front */
+enum
+{
+	MENU_PREVIEW_BROWSER = 1,
+	MENU_PREVIEW_LOBBY,
+	MENU_PREVIEW_VOTE
+};
+
+void menu_map_previews_dispose(short screen);
+char const *menu_ce_preview_name(char const *level);
+void menu_lobby_thumbnail(short screen, char const *level, char const *name, rectangle2d const *box, short style);
+void menu_map_vote_previews_update(struct network_map_vote_status const *status);
 short menu_map_vote_column(short count, short choice);
 void menu_map_vote_bounds(short count, short choice, rectangle2d *bounds);
 short menu_map_vote_move(short count, short row, short column, short dx, short dy);

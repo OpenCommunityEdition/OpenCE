@@ -106,9 +106,13 @@ static void lobby_fill(rectangle2d const *s, short x, short y, short right, shor
 static boolean original;
 static boolean menu_original_thumbnails(void) { return original; }
 #define menu_panel_fade(color, elapsed, duration) (color)
-static void menu_map_thumbnail(char const *name, rectangle2d const *r, short style, short top, short bottom)
+#define MENU_PREVIEW_LOBBY 2
+#define menu_ce_preview_name(level) (!strcmp(level, "custom_maps\\two") ? "two" : NULL)
+static void menu_lobby_thumbnail(short screen, char const *name, char const *advertised, rectangle2d const *r, short style)
 {
-	CHECK(!top && !bottom, "ballot connection in lobby");
+	CHECK(screen == MENU_PREVIEW_LOBBY && name, "wrong lobby picture source");
+	if (!strcmp(name, "custom_maps\\two"))
+		CHECK(advertised && !strcmp(advertised, "two"), "missing CE map bypassed Community Maps");
 	preview = *r;
 	if (original)
 	{
@@ -208,7 +212,7 @@ int main(int argc, char **argv)
 	struct network_game game = { 0 };
 	struct lobby_view view = { 0 };
 	struct network_preview page = { 0 };
-	struct lobby_summary summary = { L"Game", "map", L"CO-OP CAMPAIGN", 16, 3 };
+	struct lobby_summary summary = { L"Game", "custom_maps\\two", L"CO-OP CAMPAIGN", 16, 3 };
 	rectangle2d screen = { 0, 0, 640, 480 };
 	short i;
 

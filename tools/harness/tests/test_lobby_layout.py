@@ -62,6 +62,9 @@ def test_lobby_layout_negative_control(case, fault):
 def test_ballot_widgets():
     xml = ET.fromstring(read("port/assets/menus/ce/main_menu.multiplayer_type_select.lobby.xml"))
     widgets = {widget.get("name").split("/")[-1]: widget for widget in xml.findall("widget")}
+    assert widgets["map_vote_screen"].find("on[@event='deleted']").get("run") == "port map vote dispose"
+    for screen in ("preview_screen", "lobby_screen"):
+        assert widgets[screen].find("on[@event='deleted']").get("run") == "port lobby dispose"
     children = widgets["map_vote_list"].findall("child")
     choices = [f"list_item_{i}" for i in range(8)]
     assert [item.get("widget").split("/")[-1] for item in children] == choices + ["map_vote_button_lobby"]

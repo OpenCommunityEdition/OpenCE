@@ -2266,6 +2266,7 @@ def _lobby() -> list:
                                              ("flags", "pass_unhandled_to_focused_child main_menu_if_no_history"),
                                              ("bitmap", "bitmaps/gradient")],
                     ['<on event="created" run="port lobby open"/>',
+                     '<on event="deleted" run="port lobby dispose"/>',
                      '<on event="created" run="net server accept conx"/>',
                      '<on event="created" run="net server allow start"/>',
                      '<on event="b" run="port lobby leave" back="true"/>',
@@ -2353,6 +2354,7 @@ def _lobby() -> list:
                                                  ("flags", "pass_unhandled_to_focused_child"),
                                                  ("bitmap", "bitmaps/gradient")],
                      ['<on event="b" back="true"/>', '<on event="back" back="true"/>',
+                      '<on event="deleted" run="port map vote dispose"/>',
                       f'<child widget="{vote}/map_vote_list"/>',
                       f'<child widget="{vote}/map_vote_right_item"/>',
                       f'<child widget="{vote}/map_vote_title"/>'])
@@ -2416,6 +2418,7 @@ def _lobby() -> list:
                                                 ("flags", "pass_unhandled_to_focused_child"),
                                                 ("bitmap", "bitmaps/gradient")],
                      ['<on event="created" run="port lobby open"/>',
+                      '<on event="deleted" run="port lobby dispose"/>',
                       '<on event="b" run="port lobby preview leave" back="true"/>',
                       '<on event="back" run="port lobby preview leave" back="true"/>',
                       '<on event="start" run="port lobby preview add"/>',

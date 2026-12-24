@@ -522,8 +522,8 @@ static void lobby_map(rectangle2d const *screen, struct lobby_view const *view, 
 	}
 	if (!original)
 		box = lobby_box(screen, 402, 85, 618, 261);
-	menu_map_thumbnail(level, &box,
-		original ? MENU_THUMBNAIL_BORDERED : MENU_THUMBNAIL_PREVIEW, 0, 0);
+	menu_lobby_thumbnail(MENU_PREVIEW_LOBBY, level, menu_ce_preview_name(level), &box,
+		original ? MENU_THUMBNAIL_BORDERED : MENU_THUMBNAIL_PREVIEW);
 	menu_panel_map_glyph(box, format, LOBBY_BLUE, TRUE);
 	if (view->cooperative)
 	{
@@ -908,13 +908,13 @@ void menu_browser_draw(rectangle2d const *screen, struct browser_view const *vie
 	if (menu_original_thumbnails())
 	{
 		box = lobby_box(screen, left + 9, 385, left + 65, 431);
-		menu_map_thumbnail(view->map, &box, MENU_THUMBNAIL_BORDERED, 0, 0);
+		menu_lobby_thumbnail(MENU_PREVIEW_BROWSER, view->map, view->ce_map, &box, MENU_THUMBNAIL_BORDERED);
 		left += 75;
 	}
 	else
 	{
 		box = lobby_box(screen, left, 383, left + 101, 433);
-		menu_map_thumbnail(view->map, &box, MENU_THUMBNAIL_ROW, 0, 0);
+		menu_lobby_thumbnail(MENU_PREVIEW_BROWSER, view->map, view->ce_map, &box, MENU_THUMBNAIL_ROW);
 		left += 90;
 	}
 	end = right - (row->bots < 0 ? 308 : 167);
