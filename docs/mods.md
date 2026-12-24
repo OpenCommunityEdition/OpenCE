@@ -343,11 +343,10 @@ verified refresh. They can't supply map links or block a signed update.
 
 ### Removing a map
 
-Select an installed map and open **Manage**. Choose **Remove**, check
-the folder and file name, then choose **Remove** again. Both prompts
-start on the safe choice (**Back**, then **Cancel**). With a controller,
-press Left and A at each prompt. You can cancel while OpenCE checks the
-file. This also works offline.
+Select an installed map and open **Manage**. Press A or choose **Remove**
+to see the folder and file name. Press A or choose **Remove** again to
+confirm. B backs out of either prompt. You can also cancel while OpenCE
+checks the file. This works offline.
 
 OpenCE removes only the selected `.map` and its installation record,
 then refreshes the list. It keeps the folder, other maps, previews,
