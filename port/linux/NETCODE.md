@@ -1337,7 +1337,9 @@ validation gates; native results do not establish browser compatibility.
    seconds beyond the velocity it took of the client, whichever is more,
    no more than 3 world units a tick, and a tenth more a tick, with the
    blend distance; its velocity no faster, without the tenth, so that the
-   client's word does not raise it, so a vehicle falls no faster than
+   client's word does not raise it, and a vehicle its own effect pushes on
+   the host too, a boost, as fast as that push takes it from there, which
+   its drag ends; so a vehicle falls no faster than
    that and a tick's gravity: a long fall's last moves are the host's; a
    teleporter falls back to the tolerance); a vehicle that does not fly,
    float or stay (not a Banshee, a boat or a turret), in the air, no
@@ -1410,6 +1412,15 @@ validation gates; native results do not establish browser compatibility.
      client's projectiles deal nothing (the report does), but once that
      client has left the game they deal what they hit, as its own do (a
      hit the client reported just before it left may so be dealt twice).
+   - A vehicle's own looping effect that pushes it (the boost of
+     Extinction's Spectre, every tick) a client gives the vehicle its player
+     drives itself, at once, and leaves out the host's word of the same push
+     for two seconds after. The push goes away from a point on the vehicle
+     and turns it, which steadies it only from how it stands now: replayed a
+     round trip late, it turned the vehicle over. What harm the effect does
+     stays the host's. An attached looping effect that only deals damage
+     therefore stays when a client discards what it predicted before the
+     host's snapshot (`effects_discard_gameplay`).
    - The host sends its clients the damage it dealt to units, and a client
      replays what it does besides the harm (which the units' states
      bring): the player's screen flash and shake, the unit's flinch, pain

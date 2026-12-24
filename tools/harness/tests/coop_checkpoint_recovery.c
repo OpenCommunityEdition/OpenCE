@@ -341,6 +341,11 @@ static void damage_replay_kill(long index,struct damage_data *data,short node,sh
     kill_calls++;unit_kill_no_statistics(index);object_damage_update(index);
     if(player!=NONE)network_player_detach_unit(player);
 }
+/* (no vehicle's own push in this fixture: test_vehicle_own_push) */
+enum { MAXIMUM_PREDICTED_PUSHES=8 };
+boolean damage_from_looping_effect;
+struct { long vehicle_index,definition_index,time; } damage_predicted_pushes[MAXIMUM_PREDICTED_PUSHES];
+static boolean distributed_push_was_predicted(struct damage_data const *data,long index) {(void)data;(void)index;return FALSE;}
 static void players_show_telefragged(long player) {(void)player;CHECK(0,"not a telefrag fixture");}
 static boolean static_target(long index) {(void)index;return FALSE;}
 static long static_target_near(real_point3d const *point,real reach) {(void)point;(void)reach;CHECK(0,"not a static fixture");return NONE;}

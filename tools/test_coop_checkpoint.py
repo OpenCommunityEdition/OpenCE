@@ -226,7 +226,7 @@ static long objects_host_rest_times[3]={99,99,99};
 static struct {long checksum,weapons_checksum,time,carried_time,ammunition_time;} objects_host_inventories[3];
 static struct {int count;} objects_host_viewers={2};
 static struct {long time;} objects_host_machines[2]={{99},{88}};
-static struct {int valid;long accepted_vehicle_index,ground_vehicle_index,rest_vehicle_index;} objects_host_vehicle_predictions[3];
+static struct {int valid;long accepted_vehicle_index,ground_vehicle_index,rest_vehicle_index,pushed_vehicle_index;} objects_host_vehicle_predictions[3];
 static struct {long object_index,time;} objects_client_dead[3];
 static struct {long object_index,time;float interval;} objects_client_unsteered_path[3];
 static int host_damage_animation_count=3,client_damage_animations[3]={1,2,3};
@@ -260,7 +260,7 @@ int main(void){
   assert(objects_host_inventories[i].carried_time==NONE && objects_host_inventories[i].ammunition_time==NONE);
   assert(!objects_host_state_moving[i] && objects_host_rest_times[i]==NONE);
   assert(!objects_host_vehicle_predictions[i].valid && objects_host_vehicle_predictions[i].accepted_vehicle_index==NONE);
-  assert(objects_host_vehicle_predictions[i].ground_vehicle_index==NONE && objects_host_vehicle_predictions[i].rest_vehicle_index==NONE);
+  assert(objects_host_vehicle_predictions[i].pushed_vehicle_index==NONE && objects_host_vehicle_predictions[i].ground_vehicle_index==NONE && objects_host_vehicle_predictions[i].rest_vehicle_index==NONE);
   assert(objects_client_dead[i].object_index==NONE && objects_client_unsteered_path[i].object_index==NONE);
   assert(objects_client_unsteered_path[i].time==NONE && !objects_client_unsteered_path[i].interval);
   assert(!client_damage_animations[i]);
@@ -359,7 +359,9 @@ def test_delayed_effect_producers_follow_normal_deletion(tmp_path, fault):
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) (&((type *)(block)->elements)[index])
 typedef int boolean;
 struct data_array {int valid;};
-struct effect_datum {long definition_index;long location_datum_indices[2];};
+enum {_effect_loop_bit=1};
+#define TEST_FLAG(flags,bit) (((flags)&(1<<(bit)))!=0)
+struct effect_datum {struct {unsigned short flags;} header;long definition_index,object_index;long location_datum_indices[2];};
 struct effect_location_datum {long next_instance_location_index;};
 struct effect_part_definition {unsigned long runtime_base_class_tag;struct {long index;} reference;};
 struct block {long count;void *elements;};
@@ -388,7 +390,7 @@ static void datum_delete(struct data_array *data,long i){
 int main(void){
  int i,j;
  for(i=0;i<6;i++){
-  alive[i]=1;datums[i].definition_index=i;datums[i].location_datum_indices[0]=i*2;datums[i].location_datum_indices[1]=NONE;
+  alive[i]=1;datums[i].definition_index=i;datums[i].object_index=NONE;datums[i].location_datum_indices[0]=i*2;datums[i].location_datum_indices[1]=NONE;
   definitions[i].locations.count=1;definitions[i].events.count=2;definitions[i].events.elements=events[i];
   for(j=0;j<2;j++){
    events[i][j].parts.count=1;events[i][j].parts.elements=&parts[i][j];parts[i][j].runtime_base_class_tag='snd!';parts[i][j].reference.index=1;

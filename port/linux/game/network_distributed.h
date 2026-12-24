@@ -565,6 +565,8 @@ void network_objects_vehicle_written(long object_index, real_point3d const *befo
 	real_vector3d const *before_forward, real_vector3d const *before_up, short kind);
 /* a unit in the vehicle's seat as the host has it (NONE: in none) */
 void network_objects_set_seat(long unit_index, long vehicle_index, short seat_index);
+/* (the host) a vehicle's own looping effect pushes it this tick */
+void network_objects_note_own_push(long vehicle_index);
 /* (the host) the ticks between sends to a machine of a unit at position, by
 how near that machine's players are (network_actors.c) */
 short network_objects_send_period(long machine_index, real_point3d const *position);

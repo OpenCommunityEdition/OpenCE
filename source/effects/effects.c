@@ -160,6 +160,7 @@ symbols in this file:
 #include "game/game_globals.h"
 #include "objects/damage.h"
 #include "objects/damage_effect_definitions.h"
+void network_damage_from_looping_effect(boolean dealing); /* port: port/linux/game/network_damage.c */
 #include "objects/light_definitions.h"
 #include "objects/object_definitions.h"
 #include "objects/object_lights.h"
@@ -697,7 +698,10 @@ void effect_delete(
 
 /* port: a client checkpoint boundary retires delayed damage and object
 creation from its discarded prediction. Use the same validated part classes
-as effect_generate_part; the deterministic flag also covers harmless lights. */
+as effect_generate_part; the deterministic flag also covers harmless lights.
+An object's attached looping effect that only deals damage is not of that
+prediction, and is made once, with its object: it stays (a vehicle's boost,
+which its driver's machine deals itself: network_damage.c). */
 void effects_discard_gameplay(void)
 {
 	long effect_index;
@@ -708,7 +712,9 @@ void effects_discard_gameplay(void)
 		effect_index != NONE;
 		effect_index = data_next_index(effect_data, effect_index))
 	{
-		struct effect_definition *definition = effect_definition_get(effect_get(effect_index)->definition_index);
+		struct effect_datum const *effect = effect_get(effect_index);
+		struct effect_definition *definition = effect_definition_get(effect->definition_index);
+		boolean attached = effect->object_index != NONE && TEST_FLAG(effect->header.flags, _effect_loop_bit);
 		boolean gameplay = FALSE;
 		short event_index;
 
@@ -724,7 +730,7 @@ void effects_discard_gameplay(void)
 					&event->parts, part_index, struct effect_part_definition);
 
 				if (part->reference.index != NONE && (part->runtime_base_class_tag == OBJECT_DEFINITION_TAG ||
-					part->runtime_base_class_tag == DAMAGE_EFFECT_DEFINITION_TAG))
+					(part->runtime_base_class_tag == DAMAGE_EFFECT_DEFINITION_TAG && !attached)))
 				{
 					gameplay = TRUE;
 					break;
@@ -1798,7 +1804,12 @@ static void effect_generate_part(
 			damage.epicenter = *world_point;
 			damage.direction = *world_forward;
 
+			/* port: a client gives the vehicle its player drives its own
+			looping effect's push (port/linux/game/network_damage.c) */
+			network_damage_from_looping_effect(effect->object_index != NONE &&
+				TEST_FLAG(effect->header.flags, _effect_loop_bit));
 			area_of_effect_cause_damage(&damage, NONE);
+			network_damage_from_looping_effect(FALSE);
 			break;
 		}
 

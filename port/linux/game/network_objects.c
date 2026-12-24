@@ -422,6 +422,10 @@ static struct
 	long anchor_host_time;
 	real_point3d anchor_position;
 	real_vector3d accepted_velocity;
+	/* the vehicle its own looping effect last pushed (NONE: none), and when
+	(network_objects_note_own_push) */
+	long pushed_vehicle_index;
+	long pushed_time;
 	long speed_time;
 	real speeds[2];
 	/* the vehicle it last had on the ground (NONE: none), how high, and how
@@ -2053,6 +2057,28 @@ void network_objects_handle_vehicle_prediction(
 	}
 }
 
+/* (the host) a vehicle a client's player drives is pushed this tick by its
+own looping effect (its boost: network_damage.c) */
+void network_objects_note_own_push(
+	long vehicle_index)
+{
+	struct unit_datum *vehicle =
+		(struct unit_datum *)object_try_and_get_and_verify_type(vehicle_index, _object_mask_vehicle);
+	struct unit_datum *driver;
+	short player_index;
+
+	if (!vehicle || vehicle->unit.driver_object_index == NONE)
+		return;
+	driver = unit_get(vehicle->unit.driver_object_index);
+	if (driver->unit.player_index == NONE)
+		return;
+	player_index = (short)DATUM_INDEX_TO_ABSOLUTE_INDEX(driver->unit.player_index);
+	if (player_index < 0 || player_index >= MAXIMUM_TRACKED_PLAYERS)
+		return;
+	objects_host_vehicle_predictions[player_index].pushed_vehicle_index = vehicle_index;
+	objects_host_vehicle_predictions[player_index].pushed_time = game_time_get();
+}
+
 /* (the host) where a client's player's vehicle, which that player drives,
 left the ground (network_objects_vehicle_below_ceiling): noted each tick,
 from the host's copy */
@@ -2134,7 +2160,11 @@ faster: as fast as twice its tag's top speed, or as the host's own ticks
 sent its copy lately (thrown), whichever is faster. What they sent it is
 its speed less as much as the velocity it took of the client was faster
 than twice the top speed: a client that says it goes faster gains nothing
-by it (its gravity on a copy said to hover and fall). A teleporter moves
+by it (its gravity on a copy said to hover and fall). But one the host's
+own ticks pushed since with the vehicle's own effect (a boost, which takes
+it far past twice the top speed) may go as fast as those ticks sent it from
+there: no faster than the boost takes it, where its drag is as much as the
+push. A teleporter moves
 the host's copy too, further than it goes since the last taken: it is
 measured from where the host has it only, a new anchor. In the air it is
 no higher than network_objects_vehicle_below_ceiling says. Which of the
@@ -2202,8 +2232,13 @@ void network_objects_apply_vehicle_predictions(
 				real_vector3d const *taken = &objects_host_vehicle_predictions[player_index].accepted_velocity;
 				real taken_speed = (real)sqrt(taken->i * taken->i + taken->j * taken->j + taken->k * taken->k);
 
-				if (taken_speed > top_speed)
+				if (taken_speed > top_speed &&
+					(objects_host_vehicle_predictions[player_index].pushed_vehicle_index != state->object_index ||
+						objects_host_vehicle_predictions[player_index].pushed_time <
+							objects_host_vehicle_predictions[player_index].accepted_host_time))
+				{
 					host_speed -= taken_speed - top_speed;
+				}
 			}
 			/* (the most of each span; so written that a speed not a number
 			is none) */
@@ -3934,6 +3969,7 @@ void network_objects_reverted(
 	{
 		objects_host_vehicle_predictions[index].accepted_vehicle_index = NONE;
 		objects_host_vehicle_predictions[index].ground_vehicle_index = NONE;
+		objects_host_vehicle_predictions[index].pushed_vehicle_index = NONE;
 		objects_host_vehicle_predictions[index].rest_vehicle_index = NONE;
 	}
 	objects_client_synchronized = FALSE;
