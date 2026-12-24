@@ -254,6 +254,7 @@ static void unit_drop_item(long unit,long item) {(void)unit;object_detach(item);
 static short unit_weapon_next_index(long index,long previous,int direction) {
     int i;(void)previous;(void)direction;for(i=0;i<MAXIMUM_WEAPONS_PER_UNIT;i++)if(unit_get(index)->unit.weapon_object_indices[i]!=NONE)return (short)i;return NONE;
 }
+static boolean weapon_put_away(long weapon,boolean immediate) {(void)weapon;CHECK(immediate,"a dropped weapon still in hand");return TRUE;}
 static void first_person_weapon_message_from_unit(long index,int message) {(void)index;CHECK(message==13,"weapon removal");}
 static void unit_exit_seat_end(long index) {object_detach(index);unit_get(index)->unit.parent_seat_index=NONE;}
 static void unit_set_actively_controlled(long index,int active) {(void)index;(void)active;}
