@@ -90,7 +90,7 @@ static short highlighted, plasma, highlight_x, highlight_y, caption_y;
 #define menu_xbox_prompt(box, button, port, label, ...) ((void)(label))
 #define menu_xbox_action(box, button, port, label, focused, ...) ((void)(focused), caption(box, button, label))
 #define menu_panel_label(box, text, large, align, scale, color) do { \
-	if (highlighted && (box)->x0 == highlight_x && !(large)) \
+	if (highlighted && (box)->x0 == highlight_x && (box)->y0 == highlight_y && !(large)) \
 		caption_y = (box)->y0 + (box)->y1; \
 } while (0)
 #define menu_panel_action(box, button, port, label, focused) ((void)(focused), caption(*(box), button, label))
@@ -486,6 +486,8 @@ int main(int argc, char **argv)
 				target[1].button == _gamepad_analog_button_x && target[2].button == _gamepad_analog_button_b &&
 				target[0].bounds.y1 < target[1].bounds.y0 && target[1].bounds.y1 < target[2].bounds.y0 &&
 				highlighted == 1 && highlight_y == target[1].bounds.y0, "join targets or hover");
+			CHECK(caption_y == target[1].bounds.y0 + target[1].bounds.y1 - 2,
+				"Host caption missed the visible outline");
 			CHECK(target[0].bounds.y0 >= text_bottom + 12 && panel_bottom >= target[2].bounds.y1 + 12,
 				"join choices crowded the resource notice or panel border");
 			CHECK(target[0].bounds.x0 + target[0].bounds.x1 == 640 &&

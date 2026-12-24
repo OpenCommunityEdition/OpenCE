@@ -1808,7 +1808,7 @@ void menu_community_join_draw(struct widget_instance *widget, point2d offset, sh
 		view->transfer == MAP_DOWNLOAD_EXTRACTING ? L"EXTRACTING" :
 		view->progress.received ? L"DOWNLOADING" : L"CONNECTING";
 
-	/* Keep the panel centred as the resource notice and source choices change. */
+	/* (the choices and the transfer progress share the same centre) */
 	offset.y -= (cancel_y - 300) / 2;
 	box = mods_box(108, 108, 532, cancel_y + 52, offset);
 	menu_panel_draw(&box);
