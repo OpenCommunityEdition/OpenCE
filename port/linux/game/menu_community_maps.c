@@ -1799,12 +1799,18 @@ void menu_community_join_draw(struct widget_instance *widget, point2d offset, sh
 {
 	struct community_join_view const *view = map_share_community_view();
 	boolean active = view->transfer != MAP_DOWNLOAD_IDLE;
-	rectangle2d box = mods_box(108, 108, 532, 352, offset);
+	short first_y = view->resources ? 294 : 270;
+	short host_y = view->problem ? first_y : first_y + 32;
+	short cancel_y = active ? 300 : host_y + 32;
+	rectangle2d box;
 	wchar_t const *title = !active ? L"DOWNLOAD MAP" :
 		view->transfer == MAP_DOWNLOAD_CHECKING ? L"VERIFYING" :
 		view->transfer == MAP_DOWNLOAD_EXTRACTING ? L"EXTRACTING" :
 		view->progress.received ? L"DOWNLOADING" : L"CONNECTING";
 
+	/* Keep the panel centred as the resource notice and source choices change. */
+	offset.y -= (cancel_y - 300) / 2;
+	box = mods_box(108, 108, 532, cancel_y + 52, offset);
 	menu_panel_draw(&box);
 	box = mods_box(128, 120, 512, 150, offset);
 	menu_panel_name(&box, title, MENU_PANEL_CENTER, 1.0f, MAP_BLUE, FALSE, FALSE);
@@ -1835,12 +1841,14 @@ void menu_community_join_draw(struct widget_instance *widget, point2d offset, sh
 		}
 		if (!view->problem)
 		{
-			box = mods_box(123, 300, 315, 326, offset);
+			short half_width = menu_controller_navigation(port) ? 86 : 76;
+
+			box = mods_box(320 - half_width, first_y, 320 + half_width, first_y + 26, offset);
 			action_button(widget, port, box, _gamepad_analog_button_a, L"COMMUNITY MAPS", TRUE, view->available);
 		}
-		box = view->problem ? mods_box(199, 300, 315, 326, offset) : mods_box(323, 300, 401, 326, offset);
+		box = mods_box(266, host_y, 374, host_y + 26, offset);
 		action_button(widget, port, box, _gamepad_analog_button_x, L"HOST", !view->available, TRUE);
-		box = view->problem ? mods_box(325, 300, 441, 326, offset) : mods_box(409, 300, 517, 326, offset);
+		offset_rectangle2d(&box, 0, 32);
 	}
 	action_button(widget, port, box, _gamepad_analog_button_b, L"CANCEL", active, TRUE);
 }
