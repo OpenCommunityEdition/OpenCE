@@ -448,7 +448,7 @@
 		<string text="Other players in the game will never show up on your\nMotion Tracker." map="5"/>
 		<string text="Green triangles will appear over the heads of your\nteammates as a reminder that you should not shoot\nthem." map="6"/>
 		<string text="Your teammates will only be denoted by the color of\ntheir armor." map="7"/>
-		<string text="Players choose whether to see who killed whom,\nunder Video Setup &gt; User Interface."/>
+		<string text="Players choose whether to see who killed whom,\nunder Video Setup &gt; Multiplayer HUD."/>
 		<string text="No kill feed for anyone. Players see only their\nown kills and deaths."/>
 	</strings>
 	<strings name="main_menu/settings_select/multiplayer_setup/indicator_options_edit/indicator_options_labels" map="ui\shell\main_menu\settings_select\multiplayer_setup\indicator_options_edit\indicator_options_labels">
@@ -1427,8 +1427,8 @@
 		<string text="Set this profile's controller\nsensitivity and layouts.\n\nProfile:"/>
 		<string text="Adjust the mouse's sensitivity\nand aiming.\n\nProfile:"/>
 		<string text="Adjust the volume of the music\nand of everything else.\n\nProfile:"/>
-		<string text="Choose a window or the full\nscreen, the frame rate and more.\n\nProfile:"/>
-		<string text="Internet play, updates and the\nmultiplayer HUD.\n\nProfile:"/>
+		<string text="The display, the graphics and\nthe multiplayer HUD.\n\nProfile:"/>
+		<string text="Internet play, map sharing\nand updates.\n\nProfile:"/>
 		<string text="Change the current profile's\nfree-for-all multiplayer color.\n\nProfile:" map="7"/>
 		<string text="Halo: Combat Evolved, the Xbox\ngame, on this computer.\n\nProfile:"/>
 	</strings>

@@ -428,6 +428,7 @@ static char const *const port_function_names[] =
 	"port controller clear", "port controller cancel",
 	"port team red", "port team blue",
 	"port lan direct init", "port lan direct submit", "port lan direct dispose",
+	"port map vote dispose", "port lobby dispose",
 };
 
 /* the PC version's game data functions that the Xbox's have not, from
@@ -2494,10 +2495,10 @@ static boolean pause_settings_item_hidden(long tag_index)
 }
 
 /* in a game (a multiplayer map's pause menu, a campaign's in co-op),
-Network Setup opens its pages alone (PAUSE_NETWORK_SCREEN: map sharing, the
-multiplayer HUD and the text chat, streamer mode: tools/port_settings.py),
-not the rows that would drop the game (internet play) or are for the main
-menu (the router, the clipboard, the updates) */
+Network Setup opens its pages alone (PAUSE_NETWORK_SCREEN: map sharing,
+streamer mode, the Discord account: tools/port_settings.py), not the rows
+that would drop the game (internet play) or are for the main menu (the
+router, the clipboard, the updates) */
 static void pause_network_patch(void)
 {
 	long item_widget = widget_named(PAUSE_NETWORK_ITEM);

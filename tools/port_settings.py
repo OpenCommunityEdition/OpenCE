@@ -58,6 +58,8 @@ SCREENS = {
              "Model detail, draw distance, anti-aliasing,\ndynamic lighting and shadows."),
             ("USER INTERFACE:", "video_settings/user_interface",
              "Main menu, HUD, text and loading screens."),
+            ("MULTIPLAYER HUD:", "video_settings/multiplayer_hud",
+             "Players' names, scoreboard, kill feed, text chat,\nmatch clock and talking timer."),
             ("FOV AND VIEW:", "video_settings/fov_viewmodels",
              "Field of view, reticle, first-person weapon\nand passenger camera."),
             ("EXTRA EFFECTS:", "video_settings/extra_effects",
@@ -138,18 +140,6 @@ SCREENS = {
             ("SHOW SERVER IN DISCORD:", "discord.show_server", ON_OFF,
              "Show the server you play on, its players and its\ninvite in your Discord status. OFF hides them.",
              "desktop"),
-            ("PLAYER NAMES:", "display.player_names",
-             [("ALL", "all"), ("ALLIES", "allies"), ("ENEMIES", "enemies"), ("NONE", "none")],
-             "In multiplayer, whose names are drawn above their\nheads.", None),
-            ("PLAYER NAME SIZE:", "display.player_name_scale",
-             [(f"{value:g}x", f"{value:g}") for value in (0.5, 0.75, 1, 1.25, 1.5, 2)],
-             "How large the players' names are drawn.", None),
-            ("SCOREBOARD LAYOUT:", "display.scoreboard_team_layout", [("TEAMS", "teams"), ("BY SCORE", "score")],
-             "A team game's scoreboard: a column for each team,\nor every player in order of score.", None),
-            ("KILLS AND DEATHS:", "display.scoreboard_stats", ON_OFF,
-             "Show kills and deaths on the full-screen\nmultiplayer scoreboard.", None),
-            ("SCOREBOARD PANEL:", "display.scoreboard_background", ON_OFF,
-             "Draw a panel behind the scoreboard, for clearer\ntext.", None),
         ],
     },
     "gamepad_setup": {
@@ -319,9 +309,44 @@ SCREENS["video_settings/user_interface"] = {
          "Draw text and titles with high-res fonts; off\ndraws the game's own.", None),
         ("WIDESCREEN LOADING:", "display.widescreen_loading", ON_OFF,
          "Widen the original loading screen, keeping its\nstock sweep and glow trails.", None),
+    ],
+}
+# What multiplayer adds to the screen: the players' names, the scoreboard, the
+# kill feed, the text chat (port/linux/game/network_chat.c) and the clocks.
+# (twelve places: Display's 24 and its help, so that the last is clear of it)
+SCREENS["video_settings/multiplayer_hud"] = {
+    "screen": "multiplayer_hud_settings_screen", "header": _video_header, "spacing": 24, "compact": True,
+    "help_top": 366, "help_height": 46,
+    "rows": [
+        ("PLAYER NAMES:", "display.player_names",
+         [("ALL", "all"), ("ALLIES", "allies"), ("ENEMIES", "enemies"), ("NONE", "none")],
+         "In multiplayer, whose names are drawn above their\nheads.", None),
+        ("PLAYER NAME SIZE:", "display.player_name_scale",
+         [(f"{value:g}x", f"{value:g}") for value in (0.5, 0.75, 1, 1.25, 1.5, 2)],
+         "How large the players' names are drawn.", None),
+        ("SCOREBOARD LAYOUT:", "display.scoreboard_team_layout", [("TEAMS", "teams"), ("BY SCORE", "score")],
+         "A team game's scoreboard: a column for each team,\nor every player in order of score.", None),
+        ("KILLS AND DEATHS:", "display.scoreboard_stats", ON_OFF,
+         "Show kills and deaths on the full-screen\nmultiplayer scoreboard.", None),
+        ("SCOREBOARD PANEL:", "display.scoreboard_background", ON_OFF,
+         "Draw a panel behind the scoreboard, for clearer\ntext.", None),
         # (Halo PC's: game_engine.c's game_engine_kill_feed_show)
         ("KILL FEED:", "display.kill_feed", ON_OFF,
          "Show who killed whom in the HUD's messages, as\nHalo PC does. OFF: your own kills and deaths.", None),
+        ("TEXT CHAT:", "display.text_chat", [("SHOW", "true"), ("HIDE", "false")],
+         "SHOW the text chat, or HIDE it: no lines, and\nits keys and D-pad Up open nothing.", None),
+        ("CHAT TEXT:", "display.chat_style", [("COLORS", "colors"), ("WHITE", "white")],
+         "The text chat's colors: COLORS, names in their\nteam's color; WHITE, as Custom Edition.", None),
+        ("MATCH TIMER:", "display.match_timer", ON_OFF,
+         "Draw a clock at the bottom right in multiplayer,\ncounting up from the start of the game.", None),
+        # (Halo PC's countdown: game_engine.c's
+        # game_engine_update_time_remaining)
+        ("TIME REMAINING:", "display.time_remaining", ON_OFF,
+         "Count down a time limit's end in the HUD's\nmessages, as Halo PC does.", None),
+        ("TALKING TIMER:", "audio.talking_timer", ON_OFF,
+         "Call the game clock aloud in multiplayer: the\nseconds left, a countdown, and each new minute.", None),
+        ("TIMER VOLUME:", "audio.timer_volume", VOLUMES,
+         "The talking timer's voice: 8 plays it as\nrecorded, 10 is 25% louder.", None),
     ],
 }
 SCREENS["video_settings/graphics"] = {
@@ -488,17 +513,11 @@ _audio["categories"] = [
 # part in another's game, a screen of its own (a category, as Video Setup's)
 SEED_UPLOADS = (64, 128, 256, 512, 1024, 2048, 4096, 8192, 10240)
 _network = SCREENS["network_setup"]
-# (and the multiplayer HUD's rows, and streamer mode, screens of their own:
-# Network Setup has room for ten places, at its spacing of 27)
-_hud_settings = ("display.player_names", "display.player_name_scale", "display.scoreboard_team_layout",
-                 "display.scoreboard_stats", "display.scoreboard_background")
-_hud_rows = [row for row in _network["rows"] if row[1] in _hud_settings]
-_network["rows"] = [row for row in _network["rows"] if row[1] not in _hud_settings]
+# (and streamer mode, a screen of its own: Network Setup has room for ten
+# places, at its spacing of 27)
 _network["categories"] = [
     ("MAP SHARING:", "network_setup/map_sharing",
      "Download CE maps or approved MCC packages.\nManage sharing and downloaded MCC copies."),
-    ("MULTIPLAYER HUD:", "network_setup/multiplayer_hud",
-     "Players' names above their heads, the\nscoreboard, the text chat, the match clock and\nthe talking timer."),
     ("STREAMER MODE:", "network_setup/streamer_mode",
      "Hide offensive words in names and text from\nother players, maps and mods, as stars."),
     ("SERVER BROWSER:", "network_setup/server_browser",
@@ -605,28 +624,6 @@ SCREENS["network_setup/discord_account"] = {
     "words": ["NOT LINKED", "LINKED AS", "WAITING: CODE", "REVOKED", "EXPIRED:", "OF", "A SERVER NEEDS IT", "NONE"],
 }
 
-# Network Setup's multiplayer HUD: its rows, moved from Network Setup, and the
-# text chat's (port/linux/game/network_chat.c)
-SCREENS["network_setup/multiplayer_hud"] = {
-    "screen": "multiplayer_hud_settings_screen", "header": _network["header"], "spacing": 25, "compact": True,
-    "rows": _hud_rows + [
-        ("TEXT CHAT:", "display.text_chat", [("SHOW", "true"), ("HIDE", "false")],
-         "SHOW the text chat, or HIDE it: no lines, and\nits keys and D-pad Up open nothing.", None),
-        ("CHAT TEXT:", "display.chat_style", [("COLORS", "colors"), ("WHITE", "white")],
-         "The text chat's colors: COLORS, names in their\nteam's color; WHITE, as Custom Edition.", None),
-        ("MATCH TIMER:", "display.match_timer", ON_OFF,
-         "Draw a clock at the bottom right in multiplayer,\ncounting up from the start of the game.", None),
-        # (Halo PC's countdown: game_engine.c's
-        # game_engine_update_time_remaining)
-        ("TIME REMAINING:", "display.time_remaining", ON_OFF,
-         "Count down a time limit's end in the HUD's\nmessages, as Halo PC does.", None),
-        ("TALKING TIMER:", "audio.talking_timer", ON_OFF,
-         "Call the game clock aloud in multiplayer: the\nseconds left, a countdown, and each new minute.", None),
-        ("TIMER VOLUME:", "audio.timer_volume", VOLUMES,
-         "The talking timer's voice: 8 plays it as\nrecorded, 10 is 25% louder.", None),
-    ],
-}
-
 # Network Setup's streamer mode (port/linux/game/text_filter.c): words hidden
 # in what other players, maps and mods show, each group from a severity of
 # Surge AI's on (port/assets/text_filter)
@@ -723,8 +720,8 @@ STRING_OVERRIDES = {
         "Set this profile's controller\\nsensitivity and layouts.\\n\\nProfile:",
         "Adjust the mouse's sensitivity\\nand aiming.\\n\\nProfile:",
         "Adjust the volume of the music\\nand of everything else.\\n\\nProfile:",
-        "Choose a window or the full\\nscreen, the frame rate and more.\\n\\nProfile:",
-        "Internet play, updates and the\\nmultiplayer HUD.\\n\\nProfile:",
+        "The display, the graphics and\\nthe multiplayer HUD.\\n\\nProfile:",
+        "Internet play, map sharing\\nand updates.\\n\\nProfile:",
         "Change the current profile's\\nfree-for-all multiplayer color.\\n\\nProfile:",
         "Halo: Combat Evolved, the Xbox\\ngame, on this computer.\\n\\nProfile:",
     ],
@@ -1172,7 +1169,7 @@ OPENCE_ITEM = f"{PLAYLIST_EDIT}/playlist_edit_opence_item"
 # copy only, as AIM ASSIST's
 KILL_FEED_ROWS = [
     ("kill_feed", "KILL FEED:", ["PLAYER'S CHOICE", "FORCED OFF"], [
-        "Players choose whether to see who killed whom,\\nunder Video Setup > User Interface.",
+        "Players choose whether to see who killed whom,\\nunder Video Setup > Multiplayer HUD.",
         "No kill feed for anyone. Players see only their\\nown kills and deaths."]),
 ]
 
@@ -2266,6 +2263,7 @@ def _lobby() -> list:
                                              ("flags", "pass_unhandled_to_focused_child main_menu_if_no_history"),
                                              ("bitmap", "bitmaps/gradient")],
                     ['<on event="created" run="port lobby open"/>',
+                     '<on event="deleted" run="port lobby dispose"/>',
                      '<on event="created" run="net server accept conx"/>',
                      '<on event="created" run="net server allow start"/>',
                      '<on event="b" run="port lobby leave" back="true"/>',
@@ -2353,6 +2351,7 @@ def _lobby() -> list:
                                                  ("flags", "pass_unhandled_to_focused_child"),
                                                  ("bitmap", "bitmaps/gradient")],
                      ['<on event="b" back="true"/>', '<on event="back" back="true"/>',
+                      '<on event="deleted" run="port map vote dispose"/>',
                       f'<child widget="{vote}/map_vote_list"/>',
                       f'<child widget="{vote}/map_vote_right_item"/>',
                       f'<child widget="{vote}/map_vote_title"/>'])
@@ -2416,6 +2415,7 @@ def _lobby() -> list:
                                                 ("flags", "pass_unhandled_to_focused_child"),
                                                 ("bitmap", "bitmaps/gradient")],
                      ['<on event="created" run="port lobby open"/>',
+                      '<on event="deleted" run="port lobby dispose"/>',
                       '<on event="b" run="port lobby preview leave" back="true"/>',
                       '<on event="back" run="port lobby preview leave" back="true"/>',
                       '<on event="start" run="port lobby preview add"/>',

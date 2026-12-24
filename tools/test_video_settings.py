@@ -12,7 +12,7 @@ import port_settings  # noqa: E402
 
 
 @pytest.mark.parametrize("platform", ["desktop", "android", "web"])
-def test_video_and_mouse_pages(platform):
+def test_video_mouse_and_network_pages(platform):
     menus = ROOT / "port/assets/menus"
     files = json.loads((menus / "menus.json").read_text())["files"]
     screens = port_settings.settings_files()
@@ -46,14 +46,18 @@ def test_video_and_mouse_pages(platform):
             y = int(child.get("y"))
             height = int(widgets[name].get("height"))
             assert y + height <= int(widgets[base + "/help"].get("top"))
-            if folder == "video_settings/display":
+            if folder in ("video_settings/display", "video_settings/multiplayer_hud"):
                 assert all(abs(y - other) >= height for other in positions if other != y)
             positions.setdefault(y, []).append(name.split("/")[-1])
             row = widgets[name]
             target = row.find("on[@event='a']")
             if target is not None:
+                assert row.find("on[@event='start']").get("open") == target.get("open")
                 path = target.get("open").removeprefix(port_settings.PE + "/")
-                visit(path.rsplit("/", 1)[0])
+                page = path.rsplit("/", 1)[0]
+                # The download list and Steam Workshop have no settings rows.
+                if page not in ("network_setup/mcc_downloads", "network_setup/steam_workshop"):
+                    visit(page)
             for item in row.findall("child"):
                 key = widgets[item.get("widget")].get("setting")
                 if key:
@@ -63,6 +67,8 @@ def test_video_and_mouse_pages(platform):
 
     visit("video_settings")
     visit("mouse_settings")
+    visit("network_setup")
+    visit("network_setup/in_game")
     assert locations.get("display.direct_camera", []) == ([] if platform == "android" else ["mouse_settings"])
     for key in ("menus", "map_selection_layout", "map_thumbnail_style", "high_res_hud", "high_res_text", "widescreen_loading"):
         assert locations["display." + key] == ["video_settings/user_interface"]
@@ -72,6 +78,11 @@ def test_video_and_mouse_pages(platform):
         expected = ["video_settings/display"] if platform == "desktop" else []
         assert locations.get("display." + key, []) == expected
     assert locations.get("display.dithering", []) == (["video_settings/screen_effects"] if platform == "desktop" else [])
+    for key in ("display.player_names", "display.player_name_scale", "display.scoreboard_team_layout",
+                "display.scoreboard_stats", "display.scoreboard_background", "display.kill_feed", "display.text_chat",
+                "display.chat_style", "display.match_timer", "display.time_remaining", "audio.talking_timer",
+                "audio.timer_volume"):
+        assert locations[key] == ["video_settings/multiplayer_hud"]
     for key in ("viewmodel_shield", "first_person_legs", "shield_look"):
         assert locations["display." + key] == ["video_settings/extra_effects"]
 
