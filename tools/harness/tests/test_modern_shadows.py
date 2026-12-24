@@ -14,7 +14,8 @@ def test_immutable_caster_mask():
     textures = read('port/linux/src/xbox_textures.c')
     code = bridge[bridge.index('#define MCC_TEXTURE_BUCKETS'):bridge.index('int config_boolean')]
     code += function(textures, 'xgpu_upload_shadow_mask')
-    code += bridge[bridge.index('static unsigned long shadow_mask_bytes;'):bridge.index('#endif\n\nvoid mcc_texture_bridge_dispose')]
+    mask = bridge.index('static unsigned long shadow_mask_bytes;')
+    code += bridge[mask:bridge.index('#endif', mask)]
     code += function(bridge, 'mcc_texture_bridge_dispose')
     status, output = run(build('shadow_mask', (('under_test.inc', code),)), 'mask')
     assert status == 0, output

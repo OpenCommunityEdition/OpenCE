@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # root build script: writes build.ninja for the native ports (Linux, Windows,
-# Android) and the web port
+# Android, macOS) and the web port
 
 import argparse
 import io
@@ -86,6 +86,9 @@ parser.add_argument(
     help="detect the Android NDK automatically, require the Android build or skip it",
 )
 parser.add_argument(
+    "--macos", action="store_true", help="build the ARM guest for the Apple Silicon host instead of Android",
+)
+parser.add_argument(
     "--android-ndk",
     type=str,
     help="Android NDK for `ninja android` (default: ANDROID_NDK_HOME, or the newest under the Android SDK)",
@@ -133,6 +136,8 @@ if not is_windows():
     )
 
 args = parser.parse_args()
+if args.macos and args.android == "on":
+    parser.error("--macos and --android=on require different ARM toolchains")
 try:
     check_profile_options(args.profile, args.pgo)
 except ValueError as error:
@@ -149,6 +154,7 @@ sln = SimpleNamespace(
     port_portable=args.portable,
     port_pgo=args.pgo,
     port_pgo_profile=args.pgo_profile,
+    macos=args.macos,
     android_ndk=args.android_ndk,
     android_guest_cc=args.android_guest_cc,
     web_emcc=args.web_emcc,
@@ -176,7 +182,8 @@ n.variable("python", f'"{sys.executable}"')
 n.newline()
 
 generate_linux_build(n, sln)
-if args.android != "off":
+# macOS shares the ARM guest build, even when the Android target is disabled.
+if args.macos or args.android != "off":
     generate_android_build(n, sln, required=args.android == "on")
 generate_windows_build(n, sln)
 generate_web_build(n, sln)
@@ -196,6 +203,7 @@ n.build(
         Path("tools/ninja_syntax.py"),
         *linux_configure_inputs(),
         *android_configure_inputs(),
+        *([Path("tools/macos_build.py"), Path("port/macos/host"), Path("port/macos/metal")] if args.macos else []),
         *windows_configure_inputs(),
         *web_configure_inputs(),
     ],
@@ -204,7 +212,7 @@ n.newline()
 
 # the build for this computer, where it could be generated (the Windows
 # build is left out when SDL cannot be fetched, for instance)
-default = "windows" if is_windows() or sln.windows_cross else "linux"
+default = "macos" if args.macos else ("windows" if is_windows() or sln.windows_cross else "linux")
 if f"\nbuild {default}: " in out.getvalue():
     n.comment("Default rule: the build for this computer")
     n.default(default)

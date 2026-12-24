@@ -40,7 +40,11 @@ copy is written to maps.partial (emptied first of what an earlier attempt
 left) and given the name maps only when every file is complete.
 */
 
+#if defined(HALO_MACOS) && !defined(HALO_ARM64_GUEST)
+void platform_log(const char *format, ...);
+#else
 #include "platform.h"
+#endif
 #include "xiso.h"
 
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)

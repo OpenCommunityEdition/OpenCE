@@ -1,6 +1,6 @@
 name: Build
 
-# Debug and release builds of the native ports (Linux, Windows, Android) and
+# Debug and release builds of the native ports (Linux, Windows, macOS, Android) and
 # the web port for every pushed commit, uploaded as artifacts.
 # tools/ci_build.py does each build; see it for the options.
 #
@@ -79,7 +79,7 @@ jobs:
           retention-days: 3
 
   # Other branches skip version and still build. A failed version check on
-  # main stops all four builds before any release is stamped.
+  # main stops all builds before any release is stamped.
   linux:
     needs: version
     if: ${{ !cancelled() && !failure() }}
@@ -371,6 +371,70 @@ jobs:
           path: dist/halo-windows-release-symbols
           retention-days: 3
 
+  macos:
+    needs: version
+    # Standard Mac runners are free for public repositories.
+    if: ${{ !cancelled() && !failure() && github.event.repository.visibility == 'public' }}
+    env:
+      HALO_BUILD_VERSION: ${{ needs.version.outputs.version }}
+      MACOSX_DEPLOYMENT_TARGET: '26.0'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Apple Silicon toolchain
+        run: brew install ninja llvm@22 lld@22 sdl3
+
+      # Cache the archive so configure.py verifies musl again on every runner.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/android/third_party/musl-*.tar.gz
+            build/android/third_party/SDL3
+          key: macos-third-party-${{ hashFiles('tools/android_build.py', 'port/android/patches/**') }}
+
+      - name: Debug
+        run: python3 tools/ci_build.py macos debug
+
+      - name: Release
+        run: python3 tools/ci_build.py macos release
+
+      - name: Check both apps as players extract them
+        run: |
+          for config in debug release; do
+            ditto -x -k "dist/halo-macos-$config.zip" "$RUNNER_TEMP/$config"
+            app="$RUNNER_TEMP/$config/OpenCE.app"
+            codesign --verify --deep --strict "$app"
+            test -x "$app/Contents/MacOS/OpenCE"
+            test -s "$app/Contents/Resources/opence_guest.elf"
+            grep -F "$GITHUB_SHA" "$app/Contents/Resources/BuildInfo.txt"
+            for file in "$app/Contents/MacOS/OpenCE" "$app/Contents/Frameworks/libSDL3.0.dylib"; do
+              lipo "$file" -verify_arch arm64
+              if otool -L "$file" | grep -E '^[[:space:]]+/(opt/homebrew|usr/local)/'; then
+                echo "::error::The app still depends on Homebrew"
+                exit 1
+              fi
+            done
+          done
+
+      # Upload the exact ZIPs we checked, preserving the app's executable bits.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/halo-macos-debug.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 3
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/halo-macos-release.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 3
+
   web:
     needs: version
     if: ${{ !cancelled() && !failure() }}
@@ -458,7 +522,7 @@ jobs:
           retention-days: 3
 
   release:
-    # The eight builds (and the Windows builds' PDBs) as a release, tagged
+    # All builds (and the Windows builds' PDBs) as a release, tagged
     # build-<run number> and marked latest
     # (every file keeps its name from release to release, for the README's
     # latest/download links), with their SHA256SUMS and, when the
@@ -466,8 +530,11 @@ jobs:
     # key (SHA256SUMS.sig; the public key is deploy/release-key.pub); then all
     # but the newest five build-* releases go, tags and all. Only for main,
     # and only when every platform built.
-    needs: [version, linux, android, windows, web]
-    if: ${{ github.ref == 'refs/heads/main' }}
+    needs: [version, linux, android, windows, macos, web]
+    # A private fork skips the Mac job and can still publish its other builds.
+    if: >-
+      !cancelled() && !failure() && github.ref == 'refs/heads/main' &&
+      (needs.macos.result == 'success' || github.event.repository.visibility != 'public')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -488,8 +555,23 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: halo-*
+          pattern: 'halo-!(*.zip)'
           path: artifacts
+
+      # Keep the signed app bundles in their original ZIPs through publication.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.macos.result == 'success'
+        with:
+          name: halo-macos-debug.zip
+          path: release
+          skip-decompress: true
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.macos.result == 'success'
+        with:
+          name: halo-macos-release.zip
+          path: release
+          skip-decompress: true
 
       - uses: actions/download-artifact@v4
         with:
@@ -497,7 +579,7 @@ jobs:
 
       - name: Package
         run: |
-          mkdir release
+          mkdir -p release
           for build in artifacts/*/; do
             name="$(basename "$build")"
             # Artifact downloads lose the executable bits in a Linux release.
@@ -652,7 +734,7 @@ jobs:
     # without it): green when every platform built, red when one did not,
     # with each platform's result, this run's release (main only), and links
     # to the latest release's builds and the site.
-    needs: [version, linux, android, windows, web, release, pages]
+    needs: [version, linux, android, windows, macos, web, release, pages]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -663,6 +745,7 @@ jobs:
           LINUX: ${{ needs.linux.result }}
           ANDROID: ${{ needs.android.result }}
           WINDOWS: ${{ needs.windows.result }}
+          MACOS: ${{ needs.macos.result }}
           WEB: ${{ needs.web.result }}
           PAGES: ${{ needs.pages.result }}
           SITE_URL: https://halocombatevolved.com/
@@ -689,13 +772,18 @@ jobs:
               *) echo "➖ Skipped" ;;
             esac
           }
-          if [ "$LINUX" = success ] && [ "$ANDROID" = success ] && [ "$WINDOWS" = success ] && [ "$WEB" = success ]; then
+          if [ "$LINUX" = success ] && [ "$ANDROID" = success ] && [ "$WINDOWS" = success ] &&
+             [ "$WEB" = success ] && { [ "$MACOS" = success ] || [ "$MACOS" = skipped ]; }; then
             title="Build succeeded"; color=5763719
           else
             title="Build failed"; color=15548997
           fi
           latest="$SERVER/$REPOSITORY/releases/latest"
-          downloads="[Linux]($latest/download/halo-linux-release.zip) · [Windows]($latest/download/halo-windows-release.zip) · [Android]($latest/download/halo-android-release.zip) · [Web]($SITE_URL) ([all builds]($latest))"
+          downloads="[Linux]($latest/download/halo-linux-release.zip) · [Windows]($latest/download/halo-windows-release.zip)"
+          if [ "$MACOS" != skipped ]; then
+            downloads="$downloads · [macOS]($latest/download/halo-macos-release.zip)"
+          fi
+          downloads="$downloads · [Android]($latest/download/halo-android-release.zip) · [Web]($SITE_URL) ([all builds]($latest))"
           if [ -n "$RELEASE_TAG" ]; then
             release="[OpenCE $VERSION]($SERVER/$REPOSITORY/releases/tag/$RELEASE_TAG)"
             if [ "$PAGES" = success ]; then
@@ -710,13 +798,14 @@ jobs:
             --arg description "[\`${SHA:0:7}\`]($COMMIT_URL) $subject — $ACTOR ($BRANCH)" \
             --arg release "$release" --arg downloads "$downloads" \
             --arg linux "$(status "$LINUX")" --arg windows "$(status "$WINDOWS")" --arg android "$(status "$ANDROID")" \
-            --arg web "$(status "$WEB")" \
+            --arg macos "$(status "$MACOS")" --arg web "$(status "$WEB")" \
             --arg timestamp "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             '{embeds: [{
               title: $title, url: $url, color: $color, description: $description, timestamp: $timestamp,
               fields: [
                 {name: "Linux", value: $linux, inline: true},
                 {name: "Windows", value: $windows, inline: true},
+                {name: "macOS", value: $macos, inline: true},
                 {name: "Android", value: $android, inline: true},
                 {name: "Web", value: $web, inline: true},
                 {name: "Release", value: $release},

@@ -1,3 +1,6 @@
+#ifdef HALO_MACOS_NATIVE_METAL
+#include "../../macos/metal/xgpu.h"
+#else
 /*
 XGPU.H
 
@@ -454,6 +457,8 @@ first, and blurred there. Its color only; FALSE if its program does not
 build. */
 BOOL xgpu_post_shadow_blur(GLuint source_texture, unsigned long source_width, GLuint destination_texture,
 	GLuint destination, unsigned long width, unsigned long height, long scale);
+#endif
+
 #endif
 
 #endif

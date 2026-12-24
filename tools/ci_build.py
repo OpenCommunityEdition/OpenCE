@@ -4,11 +4,15 @@
 
     python tools/ci_build.py linux debug
     python tools/ci_build.py android release
+    python tools/ci_build.py macos release
     python tools/ci_build.py linux profile
     python tools/ci_build.py web release
 
-Builds are portable (any x86-64 processor), so they run on other
-computers. Debug builds skip link-time and profile-guided optimisation,
+The Mac build packages the signed Apple Silicon app with ditto, keeping
+its executable bits through artifact upload and download.
+
+The x86-64 builds are portable, so they run on other computers.
+Debug builds skip link-time and profile-guided optimisation,
 which only make the build slower; release builds use both, as a local
 release build does (profile-guided optimisation needs clang 22 or later,
 and is skipped with an older one). A profile build is a debug build with
@@ -48,6 +52,7 @@ OUTPUTS = {
     "linux": ["build/linux/opence", "build/linux/halo", "build/linux/libSDL3.so.0", "build/linux/SDL3-LICENSE.txt"],
     "windows": ["build/windows/OpenCE.exe", "build/windows/halo.exe", "build/windows/SDL3.dll"],
     "android": [],  # the APK, below
+    "macos": [],  # the app bundle, below
     "web": [],  # the site, below
 }
 APKS = {
@@ -81,6 +86,14 @@ def write_sums(folder: Path) -> int:
     return 0
 
 
+def configure_macos(*, debug: bool):
+    # The ARM guest uses the Mac LLVM adapter in place of the Android NDK.
+    command = [sys.executable, "configure.py", "--macos", "--android=off", "--pgo=off"]
+    if not debug:
+        command.append("--release")
+    run(command)
+
+
 def main() -> int:
     if len(sys.argv) == 3 and sys.argv[1] == "sums":
         return write_sums(Path(sys.argv[2]))
@@ -88,6 +101,22 @@ def main() -> int:
     parser.add_argument("platform", choices=sorted(OUTPUTS))
     parser.add_argument("config", choices=["debug", "release", "profile"])
     args = parser.parse_args()
+
+    # a build of main knows its number, which names its release (build-<n>),
+    # for the self-updater (port/linux/src/updater.c, and the Android app);
+    # other builds have none, and never look for updates
+    if os.environ.get("GITHUB_REF") == "refs/heads/main" and os.environ.get("GITHUB_RUN_NUMBER", "").isdigit():
+        os.environ["HALO_BUILD_NUMBER"] = os.environ["GITHUB_RUN_NUMBER"]
+        print(f"build number {os.environ['HALO_BUILD_NUMBER']}", flush=True)
+    if args.platform == "macos":
+        if args.config == "profile":
+            parser.error("macOS supports debug and release builds")
+        configure_macos(debug=args.config == "debug")
+        run([sys.executable, "tools/macos_build.py", "--configured"])
+        archive = ROOT / "dist" / f"halo-macos-{args.config}.zip"
+        archive.parent.mkdir(exist_ok=True)
+        run(["ditto", "-c", "-k", "--norsrc", "--keepParent", "build/macos/OpenCE.app", archive])
+        return 0
 
     android = "on" if args.platform == "android" else "off"
     configure = [sys.executable, "configure.py", "--portable", f"--android={android}"]
@@ -100,12 +129,6 @@ def main() -> int:
     launcher = os.environ.get("CI_COMPILER_LAUNCHER")
     if launcher:
         configure += ["--compiler-launcher", launcher]
-    # a build of main knows its number, which names its release (build-<n>),
-    # for the self-updater (port/linux/src/updater.c, and the Android app);
-    # other builds have none, and never look for updates
-    if os.environ.get("GITHUB_REF") == "refs/heads/main" and os.environ.get("GITHUB_RUN_NUMBER", "").isdigit():
-        os.environ["HALO_BUILD_NUMBER"] = os.environ["GITHUB_RUN_NUMBER"]
-        print(f"build number {os.environ['HALO_BUILD_NUMBER']}", flush=True)
     run(configure)
 
     if args.platform == "web":
@@ -149,46 +172,7 @@ def main() -> int:
         for pdb in [ROOT / "build/windows/OpenCE.pdb", *sorted((ROOT / "build/windows/third_party").glob("SDL3-*/lib/x86/SDL3.pdb"))]:
             shutil.copy2(pdb, symbols)
             print(f"{pdb.relative_to(ROOT)} -> {symbols.relative_to(ROOT)}", flush=True)
-    # OpenCE's own licence, the AGPL, which asks each copy to carry its text
-    shutil.copy2(ROOT / "LICENSE", dist / "LICENSE.txt")
-    # DualSense effect packing and SDL's PS5 output format/palette.
-    for name in ("TriggerEffectGenerator", "SDL"):
-        shutil.copy2(ROOT / f"port/third_party/dualsense/{name}-LICENSE.txt",
-                     dist / f"dualsense-{name}-LICENSE.txt")
-    if args.platform != "web":
-        # internet play's DTLS with browsers, and the Linux self-updater's TLS
-        # (port/third_party/mbedtls), whose Apache license asks the same
-        shutil.copy2(ROOT / "port/third_party/mbedtls/LICENSE", dist / "mbedtls-LICENSE.txt")
-    # internet play's UPnP (port/third_party/miniupnpc), in every build,
-    # whose BSD license asks binaries to carry its notice
-    shutil.copy2(ROOT / "port/third_party/miniupnpc/LICENSE", dist / "miniupnpc-LICENSE.txt")
-    # the text's fonts (port/assets/fonts), embedded in every build, whose
-    # SIL Open Font License asks each copy to carry it
-    shutil.copy2(ROOT / "port/assets/fonts/Overpass-OFL.txt", dist / "Overpass-OFL.txt")
-    # the menus' XML parser (port/third_party/expat), in every build, whose
-    # MIT license asks copies to carry its notice
-    shutil.copy2(ROOT / "port/third_party/expat/COPYING", dist / "expat-COPYING.txt")
-    # MCC's texture decoder is distributed under bcdec's MIT option.
-    shutil.copy2(ROOT / "port/third_party/bcdec/LICENSE", dist / "bcdec-LICENSE.txt")
-    if args.platform == "android":
-        # the Steam Workshop screen's Steam client (port/android/host/steam_*.c):
-        # Zstandard's decoder, whose BSD license asks binaries to carry its
-        # notice (the LZMA SDK's decoder is public domain)
-        shutil.copy2(ROOT / "port/third_party/zstd/LICENSE", dist / "zstd-LICENSE.txt")
-    # voice chat's codec (port/third_party/opus), in every build, whose BSD
-    # license asks binaries to carry its notice
-    shutil.copy2(ROOT / "port/third_party/opus/COPYING", dist / "opus-COPYING.txt")
-    # the JSON tokenizer (port/third_party/jsmn) of the server browser's
-    # lists and the dedicated server's API, in every build, whose MIT
-    # license asks copies to carry its notice
-    shutil.copy2(ROOT / "port/third_party/jsmn/LICENSE", dist / "jsmn-LICENSE.txt")
-    # voice chat's speaker icons and the Mods menu's warning icons
-    # (port/assets/icons/lucide, drawn into the menus' bitmaps), whose ISC
-    # license asks copies to carry its notice
-    shutil.copy2(ROOT / "port/assets/icons/lucide/LICENSE", dist / "lucide-LICENSE.txt")
-    # the talking timer's voice, shipped with every build: CC BY 4.0 asks
-    # copies to credit its creator
-    shutil.copy2(ROOT / "port/assets/sound/talking_timer/LICENSE", dist / "talking-timer-voice-LICENSE.txt")
+    copy_licenses(dist, args.platform)
     # internet play's MQTT brokers, a file beside the game (network.brokers_file;
     # Android's APK has its own copy)
     if args.platform != "android":
@@ -211,6 +195,48 @@ def main() -> int:
         shutil.copy2(ROOT / "deploy/halo-server", dist / "halo-server")
         shutil.copytree(ROOT / "deploy", dist / "deploy", ignore=shutil.ignore_patterns("*.zip", "__pycache__"))
     return 0
+
+
+def copy_licenses(dist: Path, platform: str):
+    # OpenCE's own licence, the AGPL, which asks each copy to carry its text
+    shutil.copy2(ROOT / "LICENSE", dist / "LICENSE.txt")
+    # DualSense effect packing and SDL's PS5 output format/palette.
+    for name in ("TriggerEffectGenerator", "SDL"):
+        shutil.copy2(ROOT / f"port/third_party/dualsense/{name}-LICENSE.txt",
+                     dist / f"dualsense-{name}-LICENSE.txt")
+    # internet play's DTLS with browsers, and the Linux self-updater's TLS
+    # (port/third_party/mbedtls), whose Apache license asks the same
+    shutil.copy2(ROOT / "port/third_party/mbedtls/LICENSE", dist / "mbedtls-LICENSE.txt")
+    # internet play's UPnP (port/third_party/miniupnpc), in every build,
+    # whose BSD license asks binaries to carry its notice
+    shutil.copy2(ROOT / "port/third_party/miniupnpc/LICENSE", dist / "miniupnpc-LICENSE.txt")
+    # the text's fonts (port/assets/fonts), embedded in every build, whose
+    # SIL Open Font License asks each copy to carry it
+    shutil.copy2(ROOT / "port/assets/fonts/Overpass-OFL.txt", dist / "Overpass-OFL.txt")
+    # the menus' XML parser (port/third_party/expat), in every build, whose
+    # MIT license asks copies to carry its notice
+    shutil.copy2(ROOT / "port/third_party/expat/COPYING", dist / "expat-COPYING.txt")
+    # MCC's texture decoder is distributed under bcdec's MIT option.
+    shutil.copy2(ROOT / "port/third_party/bcdec/LICENSE", dist / "bcdec-LICENSE.txt")
+    if platform in ("android", "macos"):
+        # the Steam Workshop screen's Steam client (port/android/host/steam_*.c):
+        # Zstandard's decoder, whose BSD license asks binaries to carry its
+        # notice (the LZMA SDK's decoder is public domain)
+        shutil.copy2(ROOT / "port/third_party/zstd/LICENSE", dist / "zstd-LICENSE.txt")
+    # voice chat's codec (port/third_party/opus), in every build, whose BSD
+    # license asks binaries to carry its notice
+    shutil.copy2(ROOT / "port/third_party/opus/COPYING", dist / "opus-COPYING.txt")
+    # the JSON tokenizer (port/third_party/jsmn) of the server browser's
+    # lists and the dedicated server's API, in every build, whose MIT
+    # license asks copies to carry its notice
+    shutil.copy2(ROOT / "port/third_party/jsmn/LICENSE", dist / "jsmn-LICENSE.txt")
+    # voice chat's speaker icons and the Mods menu's warning icons
+    # (port/assets/icons/lucide, drawn into the menus' bitmaps), whose ISC
+    # license asks copies to carry its notice
+    shutil.copy2(ROOT / "port/assets/icons/lucide/LICENSE", dist / "lucide-LICENSE.txt")
+    # the talking timer's voice, shipped with every build: CC BY 4.0 asks
+    # copies to credit its creator
+    shutil.copy2(ROOT / "port/assets/sound/talking_timer/LICENSE", dist / "talking-timer-voice-LICENSE.txt")
 
 
 if __name__ == "__main__":

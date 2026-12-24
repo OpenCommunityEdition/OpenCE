@@ -268,52 +268,63 @@ def android_configure_inputs() -> List[Path]:
 
 
 def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
+    macos = getattr(sln, "macos", False)
+    platform = "macOS" if macos else "Android"
+    build_root = Path("build/macos") if macos else BUILD
+
     def unavailable(reason: str) -> None:
-        if required:
-            raise SystemExit(f"Android build failed: {reason}")
+        if macos or required:
+            raise SystemExit(f"{platform} build failed: {reason}")
         n.comment(f"Android build disabled: {reason}")
 
     config_path = LINUX_DIR / "port.json"
     if not config_path.is_file() or not (PORT_DIR / "host").is_dir():
         unavailable("missing port configuration or Android host sources")
         return
-    ndk = Path(sln.android_ndk) if getattr(sln, "android_ndk", None) else _find_ndk()
-    if not ndk or not ndk.is_dir():
-        unavailable("no NDK found (set ANDROID_NDK_HOME or pass --android-ndk)")
-        return
+    if not macos:
+        ndk = Path(sln.android_ndk) if getattr(sln, "android_ndk", None) else _find_ndk()
+        if not ndk or not ndk.is_dir():
+            unavailable("no NDK found (set ANDROID_NDK_HOME or pass --android-ndk)")
+            return
     try:
         fetch_third_party()
     except (subprocess.CalledProcessError, OSError) as error:
-        if required:
-            raise SystemExit(f"Android dependency setup failed: {error}") from error
+        if macos or required:
+            raise SystemExit(f"{platform} dependency setup failed: {error}") from error
         print(f"Android build disabled: cannot fetch musl/SDL3 ({error})", file=sys.stderr)
         return
     import json
     config: Dict[str, Any] = json.loads(config_path.read_text(encoding="utf-8"))
 
-    prebuilt = ndk / "toolchains" / "llvm" / "prebuilt"
-    _host_tag = os.environ.get("ANDROID_NDK_HOST_TAG", "")
-    if not _host_tag:
-        if sys.platform == "darwin":
-            _host_tag = "darwin-x86_64"
-        elif os.name == "nt":
-            _host_tag = "windows-x86_64"
-        else:
-            _host_tag = "linux-x86_64"
-    if not (prebuilt / _host_tag).is_dir():
-        # an NDK that names its host folder differently: take the one there is
-        _tags = sorted(entry.name for entry in prebuilt.iterdir() if entry.is_dir()) if prebuilt.is_dir() else []
-        if not _tags:
-            unavailable("the NDK has no LLVM toolchain")
-            return
-        _host_tag = _tags[0]
-    toolchain = prebuilt / _host_tag
-    sysroot_include = toolchain / "sysroot" / "usr" / "include"
-    host_cc = toolchain / "bin" / f"aarch64-linux-android{ANDROID_API}-clang"
-    ndk_bin = toolchain / "bin"
-    guest_cc = getattr(sln, "android_guest_cc", None) or "clang"
+    if macos:
+        ndk_bin = (build_root / "toolchain/bin").resolve()
+        sysroot_include = None
+        guest_cc = "$python tools/macos_guest_cc.py"
+        host_cc = "clang"
+    else:
+        prebuilt = ndk / "toolchains" / "llvm" / "prebuilt"
+        _host_tag = os.environ.get("ANDROID_NDK_HOST_TAG", "")
+        if not _host_tag:
+            if sys.platform == "darwin":
+                _host_tag = "darwin-x86_64"
+            elif os.name == "nt":
+                _host_tag = "windows-x86_64"
+            else:
+                _host_tag = "linux-x86_64"
+        if not (prebuilt / _host_tag).is_dir():
+            # an NDK that names its host folder differently: take the one there is
+            _tags = sorted(entry.name for entry in prebuilt.iterdir() if entry.is_dir()) if prebuilt.is_dir() else []
+            if not _tags:
+                unavailable("the NDK has no LLVM toolchain")
+                return
+            _host_tag = _tags[0]
+        toolchain = prebuilt / _host_tag
+        sysroot_include = toolchain / "sysroot" / "usr" / "include"
+        host_cc = toolchain / "bin" / f"aarch64-linux-android{ANDROID_API}-clang"
+        ndk_bin = toolchain / "bin"
+        guest_cc = getattr(sln, "android_guest_cc", None) or "clang"
 
-    guest_dir = BUILD / "guest"
+    guest_dir = build_root / "guest"
     obj_dir = guest_dir / "obj"
     gen_dir = guest_dir / "gen"
     libc_include = guest_dir / "libc_include"
@@ -323,12 +334,12 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
     semantics_header = Path("build/linux/halo_msvc_semantics.h")
     platform_semantics_header = Path("build/linux/platform_msvc_semantics.h")
     prefix_header = LINUX_DIR / "include" / "halo_linux_prefix.h"
-    image = BUILD / "opence_guest.elf"
-    sdl_build = BUILD / "sdl3-build"
+    image = build_root / "opence_guest.elf"
+    sdl_build = build_root / "sdl3-build"
     libsdl = sdl_build / "libSDL3.so"
-    jni_dir = BUILD / "opence" / "jniLibs" / "arm64-v8a"
+    jni_dir = build_root / "opence" / "jniLibs" / "arm64-v8a"
     libopence = jni_dir / "libopence.so"
-    assets_dir = BUILD / "opence" / "assets"
+    assets_dir = build_root / "opence" / "assets"
     python = "$python"
 
     n.comment("Android build (ninja android); see port/android/README.md")
@@ -361,27 +372,28 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
     )
     n.build(outputs=version_h, rule="android_version_h")
 
-    # the NDK's OpenGL ES headers (C declarations only) for the guest
-    gl_stamp = gl_include / "stamp"
-    n.rule(
-        name="android_gl_include",
-        command=(f"mkdir -p {gl_include} && ln -sfn {sysroot_include}/GLES2 {gl_include}/GLES2 && "
-                 f"ln -sfn {sysroot_include}/GLES3 {gl_include}/GLES3 && "
-                 f"ln -sfn {sysroot_include}/KHR {gl_include}/KHR && touch $out"),
-        description="ANDROID GL HEADERS",
-    )
-    n.build(outputs=gl_stamp, rule="android_gl_include")
+    if not macos:
+        # the NDK's OpenGL ES headers (C declarations only) for the guest
+        gl_stamp = gl_include / "stamp"
+        n.rule(
+            name="android_gl_include",
+            command=(f"mkdir -p {gl_include} && ln -sfn {sysroot_include}/GLES2 {gl_include}/GLES2 && "
+                     f"ln -sfn {sysroot_include}/GLES3 {gl_include}/GLES3 && "
+                     f"ln -sfn {sysroot_include}/KHR {gl_include}/KHR && touch $out"),
+            description="ANDROID GL HEADERS",
+        )
+        n.build(outputs=gl_stamp, rule="android_gl_include")
 
-    guest_gl_c = gen_dir / "guest_gl.c"
-    gl_imports = gen_dir / "gl_imports.list"
-    n.rule(
-        name="android_gl_stubs",
-        command=(f"{python} tools/android_gl_stubs.py {LINUX_DIR}/src/gl.h {sysroot_include}/GLES3/gl32.h "
-                 f"{sysroot_include}/GLES2/gl2ext.h {guest_gl_c} {gl_imports}"),
-        description="ANDROID GL STUBS",
-    )
-    n.build(outputs=[guest_gl_c, gl_imports], rule="android_gl_stubs",
-            implicit=[Path("tools/android_gl_stubs.py"), LINUX_DIR / "src" / "gl.h"])
+        guest_gl_c = gen_dir / "guest_gl.c"
+        gl_imports = gen_dir / "gl_imports.list"
+        n.rule(
+            name="android_gl_stubs",
+            command=(f"{python} tools/android_gl_stubs.py {LINUX_DIR}/src/gl.h {sysroot_include}/GLES3/gl32.h "
+                     f"{sysroot_include}/GLES2/gl2ext.h {guest_gl_c} {gl_imports}"),
+            description="ANDROID GL STUBS",
+        )
+        n.build(outputs=[guest_gl_c, gl_imports], rule="android_gl_stubs",
+                implicit=[Path("tools/android_gl_stubs.py"), LINUX_DIR / "src" / "gl.h"])
 
     guest_posix_c = gen_dir / "guest_posix.c"
     posix_imports = gen_dir / "posix_imports.list"
@@ -394,18 +406,27 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
             implicit=[Path("tools/android_posix_stubs.py"), LINUX_DIR / "src" / "posix.h"])
 
     imports_s = gen_dir / "imports.s"
-    host_table_c = BUILD / "host" / "host_import_table.c"
+    host_table_c = build_root / "host" / "host_import_table.c"
     host_imports_list = PORT_DIR / "host_imports.list"
+    if macos:
+        n.rule(name="macos_imports", command="$python tools/macos_imports.py $in $out",
+               description="MAC HOST SERVICES")
+        services = gen_dir / "macos_imports.list"
+        n.build(outputs=services, rule="macos_imports", inputs=host_imports_list,
+                implicit=[Path("tools/macos_imports.py")])
+        imports = [services, posix_imports, Path("port/macos/host_imports.list"), Path("port/macos/metal_imports.list")]
+    else:
+        imports = [host_imports_list, posix_imports, gl_imports]
     n.rule(
         name="android_imports",
         command=f"{python} tools/android_imports.py --host-table {host_table_c} {imports_s} $in",
         description="ANDROID IMPORTS",
     )
     n.build(outputs=[imports_s, host_table_c], rule="android_imports",
-            inputs=[host_imports_list, posix_imports, gl_imports],
+            inputs=imports,
             implicit=[Path("tools/android_imports.py")])
 
-    generated_headers = [*xdk_headers(), alltypes, syscall_h, version_h, gl_stamp,
+    generated_headers = [*xdk_headers(), alltypes, syscall_h, version_h, *([] if macos else [gl_stamp]),
                          semantics_header, platform_semantics_header]
 
     # ---------- guest compilation: C -> Darwin assembly -> ELF assembly -> object
@@ -432,6 +453,15 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
     guest_abi = " ".join(GUEST_ABI_FLAGS + configuration_defines(sln))
     guest_code = " ".join(GUEST_CODE_FLAGS)
     tool_implicit = [Path("tools/android_asm_convert.py"), *generated_headers]
+    if macos:
+        # Use the shared 32-bit client and its reduced graphics feature set.
+        # The Mac target supplies the renderer and imports directly from Metal.
+        guest_code += " -DHALO_MACOS_NATIVE_METAL=1"
+        plugin = build_root / "guest_rebase.dylib"
+        n.rule(name="macos_rebase", command="$python tools/macos_setup.py --plugin", description="MACOS LLVM PASS")
+        n.build(outputs=plugin, rule="macos_rebase", inputs=[Path("port/macos/compiler/guest_rebase.cpp")],
+                implicit=[Path("tools/macos_setup.py")])
+        tool_implicit.extend([plugin, Path("tools/macos_guest_cc.py")])
     # profile-guided optimisation with the Linux build's profile (committed,
     # or trained by the Linux build with --pgo=train): the game and platform
     # code are the same, and functions that differ simply go without
@@ -442,8 +472,8 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
 
     def guest_object(source: Path, cflags: str, prefix: str = "") -> Path:
         obj = obj_dir / prefix / Path(str(source).lstrip("/")).with_suffix(".o")
-        if str(source).startswith(str(BUILD)):
-            obj = obj_dir / prefix / source.relative_to(BUILD).with_suffix(".o")
+        if str(source).startswith(str(build_root)):
+            obj = obj_dir / prefix / source.relative_to(build_root).with_suffix(".o")
         n.build(outputs=obj, rule="android_guest_cc", inputs=source, implicit=tool_implicit,
                 variables={"cflags": cflags})
         return obj
@@ -496,10 +526,16 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
         f"-include {prefix_header}", f"-include {platform_semantics_header}",
         f"-I{LINUX_DIR}/src", f"-I{LINUX_DIR}/include", f"-I{PORT_DIR}/guest/runtime",
         f"-I{PORT_DIR}/include", *THIRD_PARTY_INCLUDES, "-Isource -Isource/cseries",
-        f"-I{SDL_DIR}/include", f"-I{gl_include}", *libc_includes, f"-idirafter {XDK_INCLUDE}",
+        f"-I{SDL_DIR}/include", *([] if macos else [f"-I{gl_include}"]), *libc_includes, f"-idirafter {XDK_INCLUDE}",
     ])
     # memory_watch.c is replaced by guest_memory_watch.c.
     guest_excluded = {"memory_watch.c"} | DYNAMIC_LIGHTING_PLATFORM_SOURCES
+    if macos:
+        guest_excluded.update({"d3d8_gl.c", "gl_functions.c", "mcc_environment_shader_gl.c",
+                               "modern_shadows_gl.c", "nv2a_psh.c", "nv2a_vsh.c", "xbox_textures.c",
+                               "xgpu_post.c", "xgpu_texture_names.c", "shader_prepare.c"})
+        for source in sorted(Path("port/macos/metal").glob("*.c")):
+            objects.append(guest_object(source, platform_cflags))
     for source in sorted((LINUX_DIR / "src").glob("*.c")):
         if source.name.startswith("posix_") or source.name in guest_excluded:
             continue
@@ -546,7 +582,7 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
     runtime_cflags = " ".join([
         guest_abi, guest_code, "-std=gnu11", "-D_GNU_SOURCE",
         f"-I{PORT_DIR}/guest/runtime", f"-I{PORT_DIR}/include", f"-I{LINUX_DIR}/src",
-        f"-I{SDL_DIR}/include", f"-I{gl_include}", *libc_includes,
+        f"-I{SDL_DIR}/include", *([] if macos else [f"-I{gl_include}"]), *libc_includes,
     ])
     runtime_dir = PORT_DIR / "guest" / "runtime"
     for source in sorted(runtime_dir.glob("*.c")):
@@ -556,7 +592,8 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
             objects.append(guest_object(source, platform_cflags))
         else:
             objects.append(guest_object(source, runtime_cflags))
-    objects.append(guest_object(guest_gl_c, runtime_cflags))
+    if not macos:
+        objects.append(guest_object(guest_gl_c, runtime_cflags))
     objects.append(guest_object(guest_posix_c, runtime_cflags))
     imports_o = obj_dir / "gen" / "imports.o"
     n.build(outputs=imports_o, rule="android_guest_as", inputs=imports_s)
@@ -569,12 +606,18 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
         name="android_guest_link",
         command=(f"$android_ndk_bin/ld.lld -m aarch64linux -static -nostdlib -T {linker_script} "
                  f"-Map $out.map -o $out @$out.rsp {libguestc} "
-                 "$$($android_host_cc -print-libgcc-file-name)"),
+                 + ("" if macos else "$$($android_host_cc -print-libgcc-file-name)")),
         description="ANDROID LINK $out",
         rspfile="$out.rsp",
         rspfile_content="$in_newline",
     )
     n.build(outputs=image, rule="android_guest_link", inputs=objects, implicit=[libguestc, linker_script])
+
+    if macos:
+        from .macos_build import host_build
+        host_build(n, host_table_c, image)
+        n.build(outputs="macos_guest", rule="phony", inputs=image)
+        return
 
     # ---------- SDL3
 

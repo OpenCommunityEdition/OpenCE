@@ -1072,11 +1072,15 @@ void halo_menus_art_register(void const *texture, char const *png)
 	else
 	{
 		free(art[index].png);
+#ifdef HALO_MACOS_NATIVE_METAL
+        metal_menu_forget(index);
+#else
 		if (art[index].texture)
 		{
 			xgpu_gl_texture_deleted(art[index].texture);
 			glDeleteTextures(1, &art[index].texture);
 		}
+#endif
 	}
 	memset(&art[index], 0, sizeof(art[index]));
 	art[index].data = data;
@@ -1091,16 +1095,36 @@ void halo_menus_art_forget(void)
 	for (index = 0; index < art_count; index++)
 	{
 		free(art[index].png);
+#ifdef HALO_MACOS_NATIVE_METAL
+        metal_menu_forget(index);
+#else
 		if (art[index].texture)
 		{
 			xgpu_gl_texture_deleted(art[index].texture);
 			glDeleteTextures(1, &art[index].texture);
 		}
+#endif
 	}
 	art_count = 0;
 	memset(art_filter, 0, sizeof(art_filter));
 }
 
+#ifdef HALO_MACOS_NATIVE_METAL
+long metal_menu_find(unsigned long data)
+{
+    unsigned long bit = art_filter_bit(data);
+    if (art_filter[bit >> 3] & 1 << (bit & 7))
+        for (long i = 0; i < art_count; i++)
+            if (art[i].data == data && art[i].png && !art[i].failed)
+                return i;
+    return -1;
+}
+
+const unsigned char *metal_menu_png(long index, unsigned long *size)
+{
+    return file_data(art[index].png, size);
+}
+#else
 unsigned int menu_art_texture(unsigned long data, unsigned long *levels)
 {
 	unsigned long bit = art_filter_bit(data);
@@ -1132,3 +1156,5 @@ unsigned int menu_art_texture(unsigned long data, unsigned long *levels)
 	*levels = art[index].levels;
 	return art[index].texture;
 }
+
+#endif

@@ -11,12 +11,12 @@
 </p>
 
 <h2 align="center">
-Halo: Combat Evolved for Linux, Windows, Android and the web
+Halo: Combat Evolved for Linux, Windows, macOS, Android and the web
 </h2>
 
 <p align="center">
 <a href="https://github.com/OpenCommunityEdition/OpenCE">OpenCommunityEdition/OpenCE</a> is the Halo: Combat Evolved Xbox decompilation project targeting Linux, 
-Windows, Android and web browsers.
+Windows, macOS on Apple Silicon, Android and web browsers.
   <br>
   <br>
   <strong>No game data is included. You need your own copy of Halo: Combat Evolved for the original Xbox to get started.</strong>
@@ -31,8 +31,11 @@ Windows, Android and web browsers.
 ## Getting started
 
 1. Download a [**release build**](https://github.com/OpenCommunityEdition/OpenCE/releases) for your platform. Debug builds are intended for troubleshooting and stop when an assertion fails.
-2. Start `OpenCE.exe` on Windows, `opence` on Linux, or install `OpenCE.apk` on Android. Browser players use the site's import prompt.
+2. Start `OpenCE.exe` on Windows, `opence` on Linux or `OpenCE.app` on an Apple Silicon Mac. On Android, install `OpenCE.apk`. Browser players use the site's import prompt.
 3. Select your Xbox Halo disc image (`.iso` or `.xiso`) when prompted. OpenCE extracts the Xbox maps and starts the game. On Windows and Linux, you can also place the image beside the executable.
+
+For Apple Silicon, download `halo-macos-release.zip`.
+See the [Mac guide](port/macos/README.md) for signature checks, installation and building from source.
 
 **Upgrading an existing installation**
 
@@ -50,9 +53,9 @@ Xbox data goes in `maps`. Custom Edition and MCC content use their own folders:
 
 Keep these folders separate. Halo PC or MCC data does not replace the Xbox data needed to start OpenCE.
 
-For installation, controls and platform requirements, see the [Windows](port/windows/README.md), [Linux](port/linux/README.md), [Android](port/android/README.md) or [browser](port/web/README.md) guide. Settings are available in the menus and `config.toml`.
+For installation, controls and platform requirements, see the [Windows](port/windows/README.md), [Linux](port/linux/README.md), [macOS](port/macos/README.md), [Android](port/android/README.md) or [browser](port/web/README.md) guide. Settings are available in the menus and `config.toml`.
 
-Each release also has `SHA256SUMS`, the SHA-256 of each of its files, and
+Each release also has `SHA256SUMS` for the initial downloads and
 `SHA256SUMS.sig`, that file's Ed25519 signature by the project's release
 key, whose public key is [deploy/release-key.pub](deploy/release-key.pub).
 `sha256sum -c --ignore-missing SHA256SUMS` checks the downloads, and
@@ -261,7 +264,8 @@ Write the changelog in the PR description. To keep instructions for reviewers ou
 release notes, put them above a `# Changelog` or `# OpenCE 1.0.9 Changelog` heading.
 Everything below that heading is published. Without one, the whole description is published.
 
-After the merge, the Build workflow reads the PR once and publishes when all four platforms pass.
+After the merge, the Build workflow reads the PR once and publishes when Linux, Windows,
+[macOS](port/macos/README.md#release-builds), Android and web pass.
 The `build-<number>` tag keeps older installations and dedicated servers updating.
 If a push to `main` has no matching release PR, publication stops. For an emergency release,
 run Build on `main` with both the version and changelog inputs.

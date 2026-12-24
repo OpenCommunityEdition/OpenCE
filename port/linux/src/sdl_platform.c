@@ -11,7 +11,9 @@ and the debug keyboard that the game's console reads.
 
 #include "platform.h"
 #include "sdl_platform.h"
+#ifndef HALO_MACOS
 #include "gl.h"
+#endif
 #include "port_config.h"
 #include "keyboard_prompts.h"
 #include "driver_threading.h"
@@ -49,7 +51,9 @@ int win32_display_color_bits(SDL_DisplayID display);
 #endif
 
 static SDL_Window *platform_window;
+#ifndef HALO_MACOS
 static SDL_GLContext platform_gl_context;
+#endif
 static SDL_ThreadID platform_event_thread;
 static BOOL platform_sdl_started = FALSE;
 /* the game's window was asked for (platform_video_initialize): without one
@@ -65,11 +69,11 @@ static BOOL screenshot_requested;
 /* likewise the mouse buttons pressed since the last read, so that a click
 quicker than a frame still counts */
 static unsigned char mouse_buttons_pressed[PLATFORM_MOUSE_BUTTON_COUNT];
-#ifndef HALO_ANDROID
+#if !defined(HALO_ANDROID) || defined(HALO_MACOS)
 /* the menus' pointer (platform_ui_pointer_set_active), under input_lock */
 static struct platform_ui_pointer ui_pointer;
 static float ui_pointer_wheel;
-#ifndef HALO_WEB
+#if !defined(HALO_WEB) && !defined(HALO_MACOS)
 static int menu_has_direct_touch;
 #endif
 #endif
@@ -105,7 +109,7 @@ static Uint64 scoreboard_open_until_ms;
 static float scoreboard_wheel;
 static long scoreboard_notches;
 static long scoreboard_pages;
-#ifndef HALO_ANDROID
+#if !defined(HALO_ANDROID) || defined(HALO_MACOS)
 /* the scoreboard's pointer (platform_scoreboard_pointer): while the game
 offers it (a network game's scoreboard is open), a right click frees the
 mouse, whose pointer then picks a player; its motion and clicks go to it,
@@ -655,7 +659,7 @@ int halo_interpolation_enabled(void)
 	return enabled;
 }
 
-#ifndef HALO_ANDROID
+#if !defined(HALO_ANDROID) || defined(HALO_MACOS)
 /* the display mode (display.mode, else display.fullscreen's: borderless or
 the window) */
 enum
@@ -685,6 +689,8 @@ static BOOL platform_fullscreen_setting(void)
 	return !config_boolean("debug.hidden_window") && platform_display_mode() != _display_mode_windowed;
 }
 
+#endif
+#ifndef HALO_ANDROID
 /* a size as a setting has it, "<width>x<height>": whether it is one, and
 the Xbox's 640x480 or more */
 static BOOL platform_size_parse(const char *text, long *width, long *height)
@@ -1393,6 +1399,44 @@ static void menu_cursor_mouse_used(BOOL in_menus)
 #endif
 #endif
 
+#ifdef HALO_MACOS
+void host_sdl_window_mode(unsigned int window, int fullscreen);
+static int macos_window_mode;
+void platform_display_apply(void)
+{
+    if (platform_window && macos_window_mode != platform_display_mode())
+    {
+        macos_window_mode = platform_display_mode();
+        host_sdl_window_mode((unsigned int)platform_window, platform_fullscreen_setting());
+    }
+}
+unsigned int platform_video_native_window(void)
+{
+    return (unsigned int)platform_window;
+}
+
+BOOL platform_video_initialize(unsigned long width, unsigned long height)
+{
+    if (platform_window)
+        return TRUE;
+    platform_video_tried = TRUE;
+    if (!platform_sdl_initialize())
+        return FALSE;
+    macos_window_mode = platform_display_mode();
+    platform_event_thread = SDL_GetCurrentThreadID();
+    platform_window = SDL_CreateWindow("OpenCE", (int)width * 2, (int)height * 2,
+        SDL_WINDOW_METAL | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_RESIZABLE |
+        (platform_fullscreen_setting() ? SDL_WINDOW_FULLSCREEN : 0) |
+        (config_boolean("debug.hidden_window") ? SDL_WINDOW_HIDDEN : 0));
+    if (!platform_window)
+    {
+        platform_log("cannot open Metal window: %s", SDL_GetError());
+        return FALSE;
+    }
+    platform_mouse_capture(TRUE);
+    return TRUE;
+}
+#else
 /* the swap interval set, each change only (on the desktop
 platform_video_swap's: vsync while focused, none unfocused, its frames
 paced at the refresh instead) */
@@ -1619,6 +1663,7 @@ void platform_display_apply(void)
 	platform_swap_interval(config_boolean("display.vsync") ? 1 : 0);
 }
 
+#endif
 void platform_video_drawable_size(int *width, int *height)
 {
 	SDL_GetWindowSizeInPixels(platform_window, width, height);
@@ -1806,6 +1851,7 @@ static void platform_sleep_ns(Uint64 duration)
 
 void platform_video_swap(void)
 {
+#ifndef HALO_MACOS
 	Uint64 swap_time;
 	static Uint64 next_frame;
 	Uint64 interval, now;
@@ -1850,7 +1896,11 @@ void platform_video_swap(void)
 #ifdef HALO_WEB
 	web_frame_shown();
 #endif
-	interval = frame_interval_ns();
+#else
+    static Uint64 next_frame;
+    Uint64 interval, now;
+#endif
+    interval = frame_interval_ns();
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 	if (!interval && vsync && !focused)
 		interval = refresh_period_ns();
@@ -2412,7 +2462,7 @@ void platform_request_quit(void)
 #endif
 }
 
-#ifndef HALO_ANDROID
+#if !defined(HALO_ANDROID) || defined(HALO_MACOS)
 /* (under input_lock, on the event thread) the scoreboard's pointer on: the
 mouse freed, at the middle of the window's bottom edge (below the players'
 names, where a click picks no one), and nothing held for the triggers */
@@ -2472,7 +2522,7 @@ void platform_scoreboard_scroll(int open, long *notches, long *pages)
 		scoreboard_pages = 0;
 	}
 	scoreboard_open_until_ms = open ? now + SCOREBOARD_OPEN_MS : 0;
-#ifndef HALO_ANDROID
+#if !defined(HALO_ANDROID) || defined(HALO_MACOS)
 	if (!open)
 		scoreboard_pointer_offered = FALSE;
 #endif
@@ -2592,7 +2642,7 @@ void platform_pump_events(void)
 #endif
 	screen_keyboard_update();
 	pthread_mutex_lock(&input_lock);
-#ifndef HALO_ANDROID
+#if !defined(HALO_ANDROID) || defined(HALO_MACOS)
 	/* (the scoreboard closed, or no longer offering it: the pointer goes) */
 	if (scoreboard_pointer_active && (SDL_GetTicks() >= scoreboard_open_until_ms || !scoreboard_pointer_offered ||
 		input_state.ui_pointer))
@@ -2656,7 +2706,10 @@ void platform_pump_events(void)
 				platform_mouse_capture(!input_state.mouse_released && !input_state.ui_pointer &&
 					!scoreboard_pointer_active);
 			}
-#ifndef HALO_ANDROID
+#ifdef HALO_MACOS
+            if (event.key.down && !event.key.repeat && event.key.scancode == SDL_SCANCODE_F11)
+                host_sdl_window_mode((unsigned int)platform_window, -1);
+#elif !defined(HALO_ANDROID)
 			/* F11 switches between fullscreen and the window (SDL keeps the
 			window's size and place while fullscreen) */
 			if (event.key.down && !event.key.repeat && event.key.scancode == SDL_SCANCODE_F11)
@@ -2666,7 +2719,7 @@ void platform_pump_events(void)
 #endif
 			break;
 		case SDL_EVENT_MOUSE_MOTION:
-#ifndef HALO_ANDROID
+#if !defined(HALO_ANDROID) || defined(HALO_MACOS)
 #ifndef HALO_GLES
 			/* (not the warps: to the middle as a menu opens, and back to
 			where the mouse is held without relative mode) */
@@ -2689,7 +2742,7 @@ void platform_pump_events(void)
 				ui_pointer.moved = TRUE;
 				break;
 			}
-#ifndef HALO_WEB
+#if !defined(HALO_WEB) && !defined(HALO_MACOS)
 			if (mouse_warp_capture)
 			{
 				if ((int)event.motion.x == mouse_warp_x && (int)event.motion.y == mouse_warp_y)
@@ -2723,7 +2776,7 @@ void platform_pump_events(void)
 				binding_captured_input = INPUT_MOUSE + event.button.button;
 				break;
 			}
-#ifndef HALO_ANDROID
+#if !defined(HALO_ANDROID) || defined(HALO_MACOS)
 			/* the open scoreboard's pointer: a right click frees it (and
 			fires nothing), and another takes it back; its clicks pick */
 			if (!input_state.ui_pointer && SDL_GetTicks() < scoreboard_open_until_ms && scoreboard_pointer_offered &&
@@ -2794,7 +2847,7 @@ void platform_pump_events(void)
 				}
 				break;
 			}
-#ifndef HALO_ANDROID
+#if !defined(HALO_ANDROID) || defined(HALO_MACOS)
 			if (input_state.ui_pointer)
 			{
 				/* whole notches: smooth-scrolling wheels send fractions */
@@ -2841,7 +2894,7 @@ void platform_pump_events(void)
 		case SDL_EVENT_WINDOW_FOCUS_GAINED:
 			input_state.focused = TRUE;
 			look_at_clipboard = TRUE;
-#ifndef HALO_ANDROID
+#if !defined(HALO_ANDROID) || defined(HALO_MACOS)
 			if (!input_state.mouse_released && !input_state.ui_pointer && !scoreboard_pointer_active)
 				platform_mouse_capture(TRUE);
 #endif
@@ -2984,7 +3037,7 @@ int platform_menu_has_touchscreen(void)
 #endif
 }
 
-#ifndef HALO_ANDROID
+#if !defined(HALO_ANDROID) || defined(HALO_MACOS)
 /* ---------- the menus' pointer */
 
 /* While a menu is up the mouse is released, its pointer shows (centered when
@@ -3013,7 +3066,7 @@ void platform_ui_pointer_set_active(BOOL active)
 	{
 		int width, height;
 
-#ifndef HALO_WEB
+#if !defined(HALO_WEB) && !defined(HALO_MACOS)
 		int count = 0, index;
 		SDL_TouchID *devices = SDL_GetTouchDevices(&count);
 
@@ -3058,6 +3111,8 @@ void platform_video_window_size(int *width, int *height)
 	SDL_GetWindowSize(platform_window, width, height);
 }
 
+#endif
+#ifndef HALO_ANDROID
 /* ---------- the system's on-screen keyboard */
 
 /* A menu's text field is typed into (platform_text_field, xinput_sdl.c).
@@ -3140,6 +3195,7 @@ static void screen_keyboard_update(void)
 }
 
 #else
+#ifndef HALO_MACOS
 /* ---------- the menus' pointer (the touchscreen)
 
 While a menu is up, taps and drags go to the menus (touch_input.c,
@@ -3179,6 +3235,7 @@ void platform_video_window_size(int *width, int *height)
 	platform_video_drawable_size(width, height);
 }
 
+#endif
 /* ---------- the system's on-screen keyboard (Android's)
 
 While a name is typed, into the game's own keyboard (Change Name's:
