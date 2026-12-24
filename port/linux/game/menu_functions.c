@@ -1925,8 +1925,7 @@ static void video_rows_show(struct widget_instance *list)
 	}
 }
 
-/* (OK saves hidden spinners too, so keep an unsaved choice in reach
-when the window moves to an 8-bit display) */
+/* (OK saves hidden spinners too, so keep an unsaved choice in reach) */
 static void color_depth_row_show(struct widget_instance *list)
 {
 	struct widget_instance *spinner = named(list, "color_depth_spinner", 0);

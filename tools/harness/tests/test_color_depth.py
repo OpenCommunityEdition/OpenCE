@@ -13,8 +13,10 @@ CASES = ["window", "displays", "refused", "offered", "format", "menu", "web"]
 CONTROLS = {
     "display-ignored": ("window.inc", ("if (!bits || bits >= 10)", "if (bits >= 0)"), "window"),
     "refused-for-ever": ("window.inc", ("\tplatform_window_color = _window_color_8_bit;\n", ""), "refused"),
-    "cannot-turn-off": ("window.inc", ("if (config_integer(\"display.color_depth\") >= 10)\n\t\treturn TRUE;", ""),
+    "cannot-turn-off": ("window.inc", ("return config_integer(\"display.color_depth\") >= 10;", "return FALSE;"),
                         "offered"),
+    "still-offered": ("window.inc", ("return config_integer(\"display.color_depth\") >= 10;", "return TRUE;"),
+                      "offered"),
     "drawn-in-8-bits": ("format.inc", ("return GL_RGBA16;", "return GL_RGBA8;"), "format"),
 }
 
