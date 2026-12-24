@@ -6,7 +6,6 @@ the menus show the row, and the back buffer's format (d3d8_gl.c) */
 
 typedef int BOOL;
 typedef unsigned int GLenum;
-typedef unsigned long long Uint64;
 #define GL_RGBA8 0x8058
 #define GL_RGBA16 0x805B
 #define GL_RGBA16F 0x881A
@@ -17,9 +16,8 @@ enum
 };
 
 static long depth;
-static int hdr_on, display_bits, asked;
+static int hdr_on, display_bits;
 static int attributes[NUMBER_OF_ATTRIBUTES];
-static Uint64 ticks;
 static int destroyed;
 static int window_storage;
 static void *platform_window;
@@ -71,8 +69,7 @@ static BOOL config_boolean(const char *name)
 	CHECK(!strcmp(name, "display.hdr") || !strcmp(name, "display.hdr_output"), "unexpected setting %s", name);
 	return hdr_on;
 }
-static int platform_display_color_bits(SDL_DisplayID id) { asked++; return id == 1 ? display_bits : other_bits; }
-static Uint64 SDL_GetTicks(void) { return ticks; }
+static int platform_display_color_bits(SDL_DisplayID id) { return id == 1 ? display_bits : other_bits; }
 static const char *SDL_GetError(void) { return "refused"; }
 static void SDL_GL_SetAttribute(int attribute, int value) { attributes[attribute] = value; }
 static void SDL_DestroyWindow(void *window) { destroyed++; }
@@ -189,12 +186,15 @@ int main(int argc, char **argv)
 		row.child = &spinner;
 		row.next = &bar;
 		bar.parent = &list;
-		depth = 8;
-		display_bits = 10;
-		other_bits = 8;
+		depth = 10;
+		spinner.parameters.list.selected_index = 1;
 		color_depth_row_show(&list);
-		CHECK(row.visible, "missing on a 10-bit display");
-		display = 2;
+		CHECK(row.visible, "10 bits set, but no row to turn it off");
+		spinner.parameters.list.selected_index = 0;
+		color_depth_row_show(&list);
+		video_display_update(&list);
+		CHECK(row.visible && !rebuilt, "the row went before the choice was saved");
+		depth = 8;
 		spinner.parameters.list.selected_index = 1;
 		color_depth_row_show(&list);
 		CHECK(row.visible && list.focused_child == &row, "pending choice hidden");
@@ -205,9 +205,7 @@ int main(int argc, char **argv)
 		CHECK(rebuilt == 1 && focus == 0, "Custom Edition kept focus on the removed row");
 		color_depth_row_show(&list);
 		CHECK(!row.visible && list.focused_child == &previous, "focus stayed on a hidden row");
-		display = 1;
-		color_depth_row_show(&list);
-		CHECK(row.visible, "display change ignored until the cache expired");
+		depth = 10;
 		video_places[V_DEPTH] = NONE;
 		list.focused_child = previous.next = &bar;
 		video_display_update(&list);
@@ -216,19 +214,11 @@ int main(int argc, char **argv)
 	else if (!strcmp(name, "offered"))
 	{
 		depth = 8;
-		display_bits = 8;
-		CHECK(!platform_ten_bit_color_offered(), "offered on an 8-bit display");
 		display_bits = 10;
-		ticks = 100;
-		CHECK(!platform_ten_bit_color_offered() && asked == 1, "the system asked every frame");
-		ticks = 5000;
-		CHECK(platform_ten_bit_color_offered(), "not offered on a 10-bit display");
+		CHECK(!platform_ten_bit_color_offered(), "offered on a 10-bit display");
 		display_bits = 0;
-		ticks = 10000;
-		CHECK(platform_ten_bit_color_offered(), "not offered where the display does not say");
+		CHECK(!platform_ten_bit_color_offered(), "offered where the display does not say");
 		display_bits = 8;
-		ticks = 15000;
-		CHECK(!platform_ten_bit_color_offered(), "still offered once the display has 8 bits");
 		depth = 10;
 		CHECK(platform_ten_bit_color_offered(), "10 bits cannot be turned off again");
 	}

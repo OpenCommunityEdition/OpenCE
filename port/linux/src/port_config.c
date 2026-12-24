@@ -391,7 +391,8 @@ static const struct config_setting config_settings[] =
 		"Colour depth at startup. 8 as on Xbox, or 10 for smoother skies, fog\n"
 		"and glows. If the launch display only takes 8 bits, place the pointer\n"
 		"on a 10-bit display before starting to use it instead. Otherwise the\n"
-		"game falls back to 8 bits." },
+		"game falls back to 8 bits. Experimental: 10 can show black blocks for\n"
+		"a moment on some graphics cards, so the menus only show it once set." },
 	{ "display.dithering", _config_boolean, "false", "HALO_DITHERING", _environment_value, _platform_desktop,
 		"Draw the picture in 16 bits a channel and hide the steps between the\n"
 		"window's shades in a fine, still grain: smoother skies, fog and glows on\n"

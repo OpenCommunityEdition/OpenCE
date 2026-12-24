@@ -1094,25 +1094,9 @@ int platform_ten_bit_color_offered(void)
 #ifdef HALO_WEB
 	return FALSE;
 #else
-	static SDL_DisplayID last_display;
-	static Uint64 asked_at;
-	static int bits = -1;
-	SDL_DisplayID display;
-	Uint64 now;
-
-	/* (so that it can be turned off again on any display) */
-	if (config_integer("display.color_depth") >= 10)
-		return TRUE;
-	/* (the menu asks every frame, the system takes a while to answer) */
-	display = SDL_GetDisplayForWindow(platform_window);
-	now = SDL_GetTicks();
-	if (display != last_display || bits < 0 || now - asked_at >= 2000)
-	{
-		bits = platform_display_color_bits(display);
-		last_display = display;
-		asked_at = now;
-	}
-	return bits == 0 || bits >= 10;
+	/* (hidden for now: a 10-bit window showed black blocks for a moment on
+	an NVIDIA card. Shown while it is set, so that it can be turned off) */
+	return config_integer("display.color_depth") >= 10;
 #endif
 }
 
