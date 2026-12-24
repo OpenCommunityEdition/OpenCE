@@ -173,7 +173,7 @@ boolean controller_glyph_draw_with_release(short style, short index,
     cell_height = (start_back || slot < 6 ? 26.0f : slot < 8 ? 33.0f : 34.0f) * scale;
     width = entry->bounds[2] - entry->bounds[0];
     height = entry->bounds[3] - entry->bounds[1];
-    fit = MIN(cell_width / width, cell_height / height);
+    fit = MIN(cell_width / width, cell_height / height) * HUD_BUTTON_GAMEPLAY_SCALE;
     center = draw_unicode_string_capital_middle(cursor, L"");
     x = cursor->x0 + 4.0f * scale + (cell_width - width * fit) * 0.5f;
     y = center - height * fit * 0.5f;

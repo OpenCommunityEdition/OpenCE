@@ -1,8 +1,10 @@
 #ifndef HUD_BUTTON_LAYOUT_H
 #define HUD_BUTTON_LAYOUT_H
 
+#define HUD_BUTTON_GAMEPLAY_SCALE 0.9f
+
 /* Half-alpha bounds in the embedded 8x artwork. Match the visible Xbox
- * A/B/X/Y face (21x26), rather than its transparent texture padding.
+ * A/B/X/Y cell (21x26), rather than its transparent texture padding.
  * Black/White retain their existing layout. */
 static void hud_button_face_bounds(short style, short index,
     real *x, real *y, real *width, real *height)
@@ -71,6 +73,20 @@ static void hud_button_control_bounds(short slot, real *x, real *y, real *width,
     *y -= (slot < 8 ? 8.0f : 13.0f) * sy;
     *width = (slot < 8 ? 400.0f : 288.0f) * sx;
     *height = (slot < 8 ? 280.0f : 320.0f) * sy;
+}
+
+/* Keep the gameplay cell's center and advance. Apply texture padding last. */
+static void hud_button_gameplay_bounds(short style, short slot,
+    real *x, real *y, real *width, real *height)
+{
+    *x += *width * (1.0f - HUD_BUTTON_GAMEPLAY_SCALE) * 0.5f;
+    *y += *height * (1.0f - HUD_BUTTON_GAMEPLAY_SCALE) * 0.5f;
+    *width *= HUD_BUTTON_GAMEPLAY_SCALE;
+    *height *= HUD_BUTTON_GAMEPLAY_SCALE;
+    if (slot < 6)
+        hud_button_face_bounds(style, slot, x, y, width, height);
+    else
+        hud_button_control_bounds(slot, x, y, width, height);
 }
 
 #endif

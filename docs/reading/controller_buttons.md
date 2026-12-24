@@ -62,8 +62,10 @@ tokens independently of High-Res HUD. See [keyboard prompts](keyboard_prompts.md
    manual preference. Dynamic labels retain their help indices. Cancel,
    Defaults, disconnects and live family changes retain normal menu behavior.
 3. [controller_glyphs.c](../../port/linux/game/controller_glyphs.c) maps the viewport
-   to its local input port. It draws supplied artwork within the existing prompt
-   cells, preserving advances, centered anchoring and split-screen scale.
+   to its local input port. High-Res HUD draws controller prompts at 90% of
+   their fitted size on Xbox, Custom Edition and MCC maps. The scale in
+   [hud_button_layout.h](../../port/linux/game/hud_button_layout.h) preserves
+   each button's center, text spacing and split-screen proportions.
 4. [hud_hires_tags.c](../../port/linux/game/hud_hires_tags.c) identifies native and
    stock CE button entries before calling that renderer. Existing Xbox styles and
    low-resolution fallbacks keep their paths. The new cache is keyed by artwork,

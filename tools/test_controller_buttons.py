@@ -424,7 +424,8 @@ int main(void){
   y=drawn[0].position.y+(bounds[1]+bounds[3])*h/1024;
   cellw=(center||index<6?21:index<8?44:32)*scale;cellh=(center||index<6?26:index<8?33:34)*scale;
   near(x,104+(scale-1)*4+cellw/2);near(y,100);
-  assert((bounds[2]-bounds[0])*w/512<=cellw+.001f && (bounds[3]-bounds[1])*h/512<=cellh+.001f);
+  near(w,512.0f*.9f*MIN(cellw/(bounds[2]-bounds[0]),cellh/(bounds[3]-bounds[1])));
+  near(h,w);
   assert(cursor.x0==100+(short)((center||index<4?22:index<6?20:index<8?45:33)*scale));
   before=allocations;icon.flags=2;icon.color=0x40123456;
   assert(controller_glyph_draw(style,index,&icon,&cursor,0xffffffff));assert(drawn[0].color==0x40ffffff&&before==allocations);icon.flags=0;
