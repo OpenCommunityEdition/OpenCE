@@ -13,6 +13,8 @@ they are.
 #ifndef __GUEST_HOST_H
 #define __GUEST_HOST_H
 
+#include "host_https.h"
+
 /* ---------- process */
 
 /* performs a Linux system call on the guest's behalf, converting the
@@ -159,14 +161,6 @@ void host_touch_bindings(const int *controls);
 /* the overlay's devices: 1, a touchscreen; 2, a game controller; 0 until it
 has looked */
 int host_touch_devices(void);
-
-/* ---------- the server browser's master servers (host_https.c) */
-
-/* a GET of an https:// url (port/linux/src/master_list.c): 1 with the
-status, the headers ("Name: value" lines) and up to body_capacity bytes of
-the body (its size in body_size), else 0 and why in error */
-int host_https_get(const char *url, int *status, char *headers, int headers_size, char *body, int body_capacity,
-	int *body_size, char *error, int error_size, const char *request_headers);
 
 /* an MCC package's fingerprint (SHA-256 and CRC32) on the host's threads, with the CPU's
 instructions, and kept on the card (port/android/host/host_mcc_hash.c, which says what each
