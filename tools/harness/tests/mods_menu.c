@@ -72,24 +72,29 @@ static boolean caption(rectangle2d box, short slot, wchar_t const *label)
 #define menu_controller_caption(box, button, port, label, ...) caption(box, button, label)
 #define menu_button_glyph_tab(...) ((void)0)
 #define menu_panel_name(box, text, align, scale, ...) ((void)(scale))
-static short draw_text(void) { return 1; }
-#define menu_panel_text(...) draw_text()
-static short highlighted, plasma, highlight_x, caption_y;
+static short panel_bottom, text_bottom;
+static short draw_text(rectangle2d const *box)
+{
+	text_bottom = box->y1;
+	return 1;
+}
+#define menu_panel_text(box, ...) draw_text(box)
+static short highlighted, plasma, highlight_x, highlight_y, caption_y;
 #define menu_panel_bitmap(name, frame) (strstr(name, "text_button_background") ? ((frame) ? &artwork : &unknown) : NULL)
 #define draw_bitmap_in_rect(bitmap, box, source, clip, color, params, plain) (plasma += !(plain))
 #define ui_widget_port_draw_panel_section(bitmap, box, source) do { \
 	CHECK((bitmap) == &artwork, "focused frame"); \
-	highlighted++; plasma++; highlight_x = (box)->x0; \
+	highlighted++; plasma++; highlight_x = (box)->x0; highlight_y = (box)->y0; \
 } while (0)
 #define draw_gradient_quad(...) ((void)0)
 #define menu_xbox_prompt(box, button, port, label, ...) ((void)(label))
 #define menu_xbox_action(box, button, port, label, focused, ...) ((void)(focused), caption(box, button, label))
 #define menu_panel_label(box, text, large, align, scale, color) do { \
-	if (highlighted && (box)->x0 == highlight_x && !(large)) \
+	if (highlighted && (box)->x0 == highlight_x && (box)->y0 == highlight_y && !(large)) \
 		caption_y = (box)->y0 + (box)->y1; \
 } while (0)
 #define menu_panel_action(box, button, port, label, focused) ((void)(focused), caption(*(box), button, label))
-#define menu_panel_draw(box) ((void)(box))
+#define menu_panel_draw(box) (panel_bottom = (box)->y1)
 #define menu_panel_join(...) ((void)0)
 #define menu_selection_cards(selected, offset, count, arrows) ((void)(arrows))
 #define mods_label(label, ...) ((label)->mod = 0)
@@ -475,15 +480,31 @@ int main(int argc, char **argv)
 			screen.definition_tag_index = 1;
 			active = &screen;
 			CHECK(pc_menu_mods_buttons(&screen) && !pc_menu_mods_active(&screen), "join screen input");
-			menu_mods_hover(365, 310);
+			menu_mods_hover(320, 310);
 			menu_community_join_draw(&list, offset, 0);
 			CHECK(targets == 3 && target[0].button == _gamepad_analog_button_a &&
 				target[1].button == _gamepad_analog_button_x && target[2].button == _gamepad_analog_button_b &&
-				target[0].bounds.x1 < target[1].bounds.x0 && target[1].bounds.x1 < target[2].bounds.x0 &&
-				highlighted == 1 && highlight_x == target[1].bounds.x0, "join targets or hover");
+				target[0].bounds.y1 < target[1].bounds.y0 && target[1].bounds.y1 < target[2].bounds.y0 &&
+				highlighted == 1 && highlight_y == target[1].bounds.y0, "join targets or hover");
+			CHECK(caption_y == target[1].bounds.y0 + target[1].bounds.y1 - 2,
+				"Host caption missed the visible outline");
+			CHECK(target[0].bounds.y0 >= text_bottom + 12 && panel_bottom >= target[2].bounds.y1 + 12,
+				"join choices crowded the resource notice or panel border");
+			CHECK(target[0].bounds.x0 + target[0].bounds.x1 == 640 &&
+				target[0].bounds.x1 - target[0].bounds.x0 == 152 &&
+				target[1].bounds.x0 == target[2].bounds.x0 && target[1].bounds.x1 == target[2].bounds.x1 &&
+				target[2].bounds.x0 == 266 && target[2].bounds.x1 == 374, "join button widths");
 			ui_mouse_target_count = 0;
 			click_miss();
 			CHECK(!presses && !started, "miss accepted");
+			controller = TRUE;
+			targets = 0;
+			prompt.view.resources = FALSE;
+			menu_community_join_draw(&list, offset, 0);
+			CHECK(targets == 3 && panel_bottom >= target[2].bounds.y1 + 12 &&
+				caption_boxes[_gamepad_analog_button_a].y1 < caption_boxes[_gamepad_analog_button_x].y0 &&
+				caption_boxes[_gamepad_analog_button_x].y1 < caption_boxes[_gamepad_analog_button_b].y0,
+				"join captions without resource maps");
 			map_share_community_action(COMMUNITY_JOIN_HOST);
 			CHECK(map_share_community_update("Arena", 4000, hash, TRUE, 8, &received) == COMMUNITY_JOIN_HOST &&
 				!started, "host choice opened a repository");
@@ -495,6 +516,9 @@ int main(int argc, char **argv)
 			started == 1 && received == 49 && !installed, "download not started");
 		if (!strcmp(case_name, "join-cancel"))
 		{
+			menu_community_join_draw(&list, offset, 0);
+			CHECK(targets == 1 && target[0].button == _gamepad_analog_button_b &&
+				target[0].bounds.y0 == 300 && panel_bottom == 352, "transfer cancel moved");
 			map_share_community_action(COMMUNITY_JOIN_CANCEL);
 			CHECK(map_share_community_update("Arena", 4000, hash, TRUE, 8, &received) == COMMUNITY_JOIN_CANCEL,
 				"cancel ignored");
@@ -511,6 +535,10 @@ int main(int argc, char **argv)
 		{
 			CHECK(result == COMMUNITY_JOIN_WAIT && !installed && !recorded && prompt.view.problem &&
 				!prompt.view.available, "another version was installed");
+			menu_community_join_draw(&list, offset, 0);
+			CHECK(targets == 2 && target[0].button == _gamepad_analog_button_x &&
+				target[1].button == _gamepad_analog_button_b && target[0].bounds.y1 < target[1].bounds.y0,
+				"host fallback choices");
 			map_share_community_action(COMMUNITY_JOIN_HOST);
 			CHECK(map_share_community_update("Arena", 4000, hash, TRUE, 8, &received) == COMMUNITY_JOIN_HOST,
 				"lost host fallback");
