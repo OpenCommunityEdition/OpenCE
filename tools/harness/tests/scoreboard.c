@@ -30,6 +30,13 @@ int main(int argc, char **argv)
 		CHECK(width == 340 && scoreboard_layout.scale == 0.75f, "ordinary layout after a narrow game");
 		CHECK(!scoreboard_layout.kills_width && !scoreboard_layout.deaths_width, "extra tabs");
 	}
+	CASE("campaign")
+	{
+		short campaign_width = scoreboard_column_width(TRUE, 640, NULL, L"Kills", L"Deaths");
+
+		CHECK(!scoreboard_layout.score_width && campaign_width == width - 68, "a gap where the score would be");
+		CHECK(scoreboard_layout.kills_width && scoreboard_layout.deaths_width, "no kills and deaths");
+	}
 	CASE("wide")
 	{
 		scoreboard_fit_columns(854, width, 20);

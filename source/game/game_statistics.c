@@ -24,6 +24,8 @@ symbols in this file:
 #include "game/players.h"
 #include "memory/data.h"
 #include "units/units.h"
+#include "networking/network_game_globals.h"
+#include "network_coop.h" /* port: port/linux/game/network_coop.c */
 
 /* ---------- constants */
 
@@ -38,6 +40,31 @@ symbols in this file:
 static boolean game_statistics_active = FALSE;
 
 /* ---------- public code */
+
+/* port: network co-op's scoreboard counts the enemies each player killed,
+which the original tallied for no one: a living actor's biped, not one the
+player's team is friendly with, by the player who dealt the killing blow.
+(A corpse shot to pieces has no actor any more.) The host counts, and its
+clients are sent the count. */
+static void game_statistics_record_campaign_kill(
+	long dead_unit_index,
+	long killing_player_index)
+{
+	struct unit_datum *dead_unit;
+	struct player_datum *killing_player;
+
+	if (killing_player_index == NONE || !network_coop_active() || network_game_distributed_client())
+		return;
+	dead_unit = (struct unit_datum *)object_try_and_get_and_verify_type(dead_unit_index, _object_mask_biped);
+	if (!dead_unit || (dead_unit->unit.actor_index == NONE && dead_unit->unit.swarm_actor_index == NONE))
+		return;
+	killing_player = player_get(killing_player_index);
+	if (game_team_is_enemy((short)killing_player->team_index, dead_unit->object.owner_team_index) &&
+		killing_player->statistics.kills[0] < SHORT_MAX)
+	{
+		killing_player->statistics.kills[0]++;
+	}
+}
 
 void game_statistics_start(
 	void)
@@ -102,7 +129,10 @@ void game_statistics_record_kill(
 		/* only player victims are tallied (NONE otherwise); the later HCEA build
 		   still indexes kills[] and assists[] through this NONE-or-zero value */
 		if (dead_player_index == NONE)
+		{
+			game_statistics_record_campaign_kill(dead_unit_index, killing_player_index);
 			statistic_index = NONE;
+		}
 		else
 			statistic_index = 0;
 

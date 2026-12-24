@@ -3501,6 +3501,56 @@ void network_coop_reset_recovery(void)
 	skip_vote_clear();
 }
 
+/* the players' statistics (by their slots, which the session keeps) as the
+host reverts, for the scoreboard: a failed mission's deaths are not undone
+with it, and the kills are kept with them */
+static struct
+{
+	boolean valid;
+	struct game_statistics statistics;
+} reverting_statistics[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
+
+void network_coop_reverting(
+	void)
+{
+	short slot;
+
+	csmemset(reverting_statistics, 0, sizeof(reverting_statistics));
+	if (!coop_host())
+		return;
+	for (slot = 0; slot < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; slot++)
+	{
+		struct player_datum *player = distributed_player(slot);
+
+		if (!player || player->quit_out_of_game)
+			continue;
+		reverting_statistics[slot].valid = TRUE;
+		reverting_statistics[slot].statistics = player->statistics;
+	}
+}
+
+static void coop_restore_statistics(
+	void)
+{
+	short slot;
+
+	for (slot = 0; slot < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; slot++)
+	{
+		struct player_datum *player = distributed_player(slot);
+		boolean first_spawn;
+
+		if (!reverting_statistics[slot].valid || !player || player->quit_out_of_game)
+			continue;
+		/* (no deaths and no unit is how players.c knows a player's first
+		spawn on the level, which one the checkpoint has not spawned gets) */
+		first_spawn = player->unit_index == NONE && player->statistics.deaths == 0;
+		player->statistics = reverting_statistics[slot].statistics;
+		if (first_spawn)
+			player->statistics.deaths = 0;
+	}
+	csmemset(reverting_statistics, 0, sizeof(reverting_statistics));
+}
+
 /* The host reverted its game state, clock included. The clock is
 put back, since clients and the netcode expect it to only go forward, and
 the script threads' wake times move by the same amount so they still wake
@@ -3525,6 +3575,7 @@ void network_coop_reverted(
 		game_state_port_restamp_revert_time();
 		hs_runtime_port_shift_sleep_times(ticks);
 	}
+	coop_restore_statistics();
 	/* (the dropships' riders kept are of the game state reverted from) */
 	coop_enemies_reset();
 	network_distributed_reverted();

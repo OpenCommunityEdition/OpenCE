@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, enum_with, function, read, run  # noqa: E402
 
 
-@pytest.mark.parametrize("case", ["stock", "wide", "narrow", "translated", "overflow", "scroll"])
+@pytest.mark.parametrize("case", ["stock", "campaign", "wide", "narrow", "translated", "overflow", "scroll"])
 def test_scoreboard(case):
     source = read("source/game/game_engine.c")
     code = enum_with(source, "SCOREBOARD_PLACE_WIDTH") + "\n"

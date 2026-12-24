@@ -1748,8 +1748,8 @@ network game (the host's measure: network_distributed.c). More players than
 a page are scrolled to with the mouse wheel and Page Up/Down
 (platform_scoreboard_scroll), a footer telling which are shown; opened, it
 shows the viewer's own player's page. Network co-op's campaign, with no game
-engine, lists its players as they joined,
-with only their names and pings. */
+engine, lists its players as they joined, with their names and pings, and
+with display.scoreboard_stats the enemies they killed and their deaths. */
 enum
 {
 	/* widths in the scoreboard's text, before scaling */
@@ -2153,8 +2153,9 @@ static short scoreboard_column_width(
 	scoreboard_layout.scale = SCOREBOARD_SCALE;
 	if (stats)
 	{
-		/* Keep room for a time with three digits of minutes. */
-		short score_width = scoreboard_heading_width(score, 68);
+		/* Keep room for a time with three digits of minutes (the campaign has
+		no score: NULL, and no room). */
+		short score_width = score ? scoreboard_heading_width(score, 68) : 0;
 		short kills_width = scoreboard_heading_width(kills, 52);
 		short deaths_width = scoreboard_heading_width(deaths, 70);
 		long width = fixed_width + score_width + kills_width + deaths_width;
@@ -2241,7 +2242,7 @@ static void game_engine_rasterize_scoreboard(
 	long page;
 	long shown_rows;
 	long index;
-	boolean stats = !campaign && config_boolean("display.scoreboard_stats");
+	boolean stats = config_boolean("display.scoreboard_stats");
 	short column_width;
 	short gap;
 	short width;
@@ -2310,7 +2311,8 @@ static void game_engine_rasterize_scoreboard(
 	/* port: scale both columns together on narrow screens. */
 	if (stats)
 		draw_string_set_draw_mode(font_index, NONE, 0, 0, global_real_argb_white);
-	column_width = scoreboard_column_width(stats, (short)(bounds.x1 - bounds.x0), score_string, kills_name, deaths_name);
+	column_width = scoreboard_column_width(stats, (short)(bounds.x1 - bounds.x0), campaign ? NULL : score_string,
+		kills_name, deaths_name);
 	stats = scoreboard_layout.kills_width != 0;
 	gap = stats ? 20 : SCOREBOARD_COLUMN_GAP;
 	rows = scoreboard_row_count(&bounds, line_height, extra_rows);
@@ -2541,7 +2543,8 @@ static void game_engine_rasterize_scoreboard(
 		{
 			usprintf(kills_string, L"%d", (long)player->statistics.kills[0]);
 			usprintf(deaths_string, L"%d", (long)player->statistics.deaths);
-			usnprintf(row_string, NUMBEROF(row_string), L"\t%s\t%s\t%s\t%s\t%s\t%s", get_place_string(entry),
+			usnprintf(row_string, NUMBEROF(row_string), L"\t%s\t%s\t%s\t%s\t%s\t%s",
+				campaign ? L"" : get_place_string(entry),
 				player->name, status_string, kills_string, deaths_string, ping_colored ? L"" : ping_string);
 		}
 		else
@@ -4616,8 +4619,8 @@ void game_engine_post_rasterize(
 			break;
 		}
 	}
-	/* port: network co-op's campaign has the scoreboard too, of names and
-	pings (game_engine_rasterize_scoreboard) */
+	/* port: network co-op's campaign has the scoreboard too, of names, kills,
+	deaths and pings (game_engine_rasterize_scoreboard) */
 	else if (network_coop_active())
 	{
 		game_engine_post_rasterize_in_game();

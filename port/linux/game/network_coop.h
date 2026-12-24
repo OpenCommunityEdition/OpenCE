@@ -156,6 +156,8 @@ boolean network_coop_vote_skip(void);
 cinematic, or because the mission failed); now is the game time before the
 revert */
 void network_coop_reverted(long now);
+/* main.c: just before it does */
+void network_coop_reverting(void);
 void network_coop_reset_recovery(void);
 /* main.c: the skip vote is over once the skip has reverted */
 void network_coop_skip_done(void);
