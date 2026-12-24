@@ -7,8 +7,8 @@ by the project owner from the desktop folders `playstation button style`, `xbox 
 provenance, not an independent identification of their original artist.
 
 The existing Xbox Classic, Classic Gems and Dark Gems assets remain in their original
-folders and are not regenerated here. This set includes Xbox Flat (formerly
-Modern), Duke, Slim, 360, One, four PlayStation styles and three Switch styles. Face slots follow SDL's physical south, east,
+folders and are not regenerated here. This set includes Xbox Classic Flat (formerly
+Flat), Duke, Slim, 360, One, four PlayStation styles and three Switch styles. Face slots follow SDL's physical south, east,
 west and north positions. Switch therefore uses B, A, Y and X in that order.
 
 The Xbox Duke, Xbox 360 and Xbox One faces, OG Xbox Slim black/white buttons and five

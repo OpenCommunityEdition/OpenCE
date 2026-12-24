@@ -58,11 +58,11 @@ static wchar_t const *const gp_menu_style_names[] = { L"XBOX DEFAULT", L"XBOX DU
 static char const *const gp_menu_style_values[] = { "xbox_default", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one" };
 /* Automatic detection uses each family's part of the manual list. */
 enum { GP_MANUAL_PS = 7, GP_MANUAL_SWITCH = GP_MANUAL_PS + 4 };
-static wchar_t const *const gp_manual_names[] = { L"XBOX CLASSIC", L"XBOX CLASSIC GEMS", L"XBOX DUKE",
-	L"XBOX SLIM", L"XBOX 360", L"XBOX ONE", L"XBOX FLAT", L"PS DEFAULT", L"PS MODERN", L"PS GEMS",
+static wchar_t const *const gp_manual_names[] = { L"XBOX CLASSIC", L"XBOX CLASSIC GEMS", L"XBOX CLASSIC FLAT",
+	L"XBOX DUKE", L"XBOX SLIM", L"XBOX 360", L"XBOX ONE", L"PS DEFAULT", L"PS MODERN", L"PS GEMS",
 	L"PS DARK GEMS", L"SWITCH DEFAULT", L"SWITCH MODERN", L"SWITCH GEMS", L"KEYBOARD" };
-static char const *const gp_manual_values[] = { "classic", "gems", "xbox_duke", "xbox_slim", "xbox_360",
-	"xbox_one", "xbox_modern", "ps_classic", "ps_modern", "ps_gems", "ps_dark_gems", "switch_classic",
+static char const *const gp_manual_values[] = { "classic", "gems", "xbox_modern", "xbox_duke", "xbox_slim",
+	"xbox_360", "xbox_one", "ps_classic", "ps_modern", "ps_gems", "ps_dark_gems", "switch_classic",
 	"switch_modern", "switch_gems", "keyboard" };
 static wchar_t const *const gp_bumper_names[3] = { L"ORIGINAL XBOX", L"MODERN XBOX", L"OG XBOX SLIM" };
 static char const *const gp_bumper_values[3] = { "original", "modern", "slim" };

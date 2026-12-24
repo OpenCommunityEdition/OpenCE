@@ -6,7 +6,7 @@ Style to the controller assigned to the menu's player. Turning it off exposes al
 fourteen controller styles plus Keyboard; unknown or disconnected devices retain the saved manual choice.
 Device detection always runs, including when the option is off.
 
-Xbox offers Classic, Classic Gems, Duke, Slim, 360, One and Flat (formerly Modern). PlayStation offers Default,
+Xbox offers Classic, Classic Gems, Classic Flat (formerly Flat), Duke, Slim, 360 and One. PlayStation offers Default,
 Modern, Gems and Dark Gems. Switch offers Default, Modern and Gems. Default uses the
 former Classic artwork on both controllers. Each family remembers
 its preferred style. Labels use the detected family independently of artwork.
@@ -16,11 +16,11 @@ continues using the Xbox preference. Steam Input may expose an Xbox identity.
 | Xbox style | Bumper Style | Start/Back Style |
 | --- | --- | --- |
 | Classic, Classic Gems | Original Xbox (default), Modern Xbox (LB/RB), OG Xbox Slim | Original Xbox only |
+| Classic Flat | LB/RB only | Flat Menu and View only |
 | Duke | Original Xbox by default | Original Xbox by default |
 | Slim | OG Xbox Slim by default | OG Xbox Slim by default |
 | 360 | Xbox 360 by default | Xbox 360 by default |
 | One | LB/RB only | Menu and View only |
-| Flat | LB/RB only | Flat Menu and View only |
 
 Duke, Slim and 360 offer Original Xbox, OG Xbox Slim and Xbox 360 on both
 selectors. Original Xbox pairs black and white buttons with labelled Start
@@ -62,8 +62,11 @@ tokens independently of High-Res HUD. See [keyboard prompts](keyboard_prompts.md
    manual preference. Dynamic labels retain their help indices. Cancel,
    Defaults, disconnects and live family changes retain normal menu behavior.
 3. [controller_glyphs.c](../../port/linux/game/controller_glyphs.c) maps the viewport
-   to its local input port. It draws supplied artwork within the existing prompt
-   cells, preserving advances, centered anchoring and split-screen scale.
+   to its local input port. High-Res HUD draws controller prompts at 90% of
+   their fitted size on Xbox, Custom Edition and MCC maps. The scale in
+   [hud_button_layout.h](../../port/linux/game/hud_button_layout.h) keeps the
+   text spacing and split-screen proportions. Xbox Slim and Xbox 360 face
+   buttons sit one pixel lower at 1080p. Other buttons retain their centers.
 4. [hud_hires_tags.c](../../port/linux/game/hud_hires_tags.c) identifies native and
    stock CE button entries before calling that renderer. Existing Xbox styles and
    low-resolution fallbacks keep their paths. The new cache is keyed by artwork,

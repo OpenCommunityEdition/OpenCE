@@ -127,8 +127,8 @@ struct widget_instance {
 struct pc_menu_setting {int value_count;char const *values[15];short previous_index;};
 static struct pc_menu_setting settings[]={
  {2,{"true","false"}},
- {15,{"classic","gems","xbox_duke","xbox_slim","xbox_360","xbox_one","xbox_modern","ps_classic","ps_modern","ps_gems","ps_dark_gems","switch_classic","switch_modern","switch_gems","keyboard"}},
- {7,{"classic","gems","xbox_duke","xbox_slim","xbox_360","xbox_one","xbox_modern"}},
+ {15,{"classic","gems","xbox_modern","xbox_duke","xbox_slim","xbox_360","xbox_one","ps_classic","ps_modern","ps_gems","ps_dark_gems","switch_classic","switch_modern","switch_gems","keyboard"}},
+ {7,{"classic","gems","xbox_modern","xbox_duke","xbox_slim","xbox_360","xbox_one"}},
  {4,{"ps_classic","ps_modern","ps_gems","ps_dark_gems"}},
  {3,{"switch_classic","switch_modern","switch_gems"}}};
 static void setting_default_show(struct widget_instance *spinner,struct pc_menu_setting *setting) {
@@ -203,7 +203,7 @@ int main(void){
   assert(!kb.visible && nav.visible && menu.vertical_offset==103 && nav.vertical_offset==133 && r[k].vertical_offset==163);
   assert(bumper.visible==(k<2&&j<2));
   for(i=0;i<6;i++){
-   assert(pairs[i].visible==(k<2&&j==2+i/2));
+   assert(pairs[i].visible==(k<2&&j==3+i/2));
    if(!pairs[i].visible)continue;
    assert(pairs[i].vertical_offset==193+30*(i%2));
    assert(choices[i].parameters.list.selected_index==i/2);
@@ -220,7 +220,7 @@ int main(void){
   assert(r[0].visible && list.focused_child==&r[0]);
   assert(styles[k].parameters.list.selected_index==j);
   assert(bumper.visible==(styles[0].parameters.list.selected_index<2));
-  for(i=0;i<6;i++)assert(pairs[i].visible==(styles[0].parameters.list.selected_index==2+i/2));
+  for(i=0;i<6;i++)assert(pairs[i].visible==(styles[0].parameters.list.selected_index==3+i/2));
   assert(a.visible && !kb.visible && menu.vertical_offset==103 && nav.visible && nav.vertical_offset==133 && r[0].vertical_offset==163);
   assert((!bumper.visible || bumper.vertical_offset==193) && bar.vertical_offset==414);
  }
@@ -242,7 +242,7 @@ int main(void){
  list.focused_child=&strength;dualsense=0;controller_button_rows_show(&list);
  assert(!triggers.visible && !strength.visible && !lightbar.visible && list.focused_child==&r[0]);
  family=CONTROLLER_XBOX;keyboard=0;dualsense=1;menu_option.parameters.list.selected_index=0;
- styles[0].parameters.list.selected_index=2;
+ styles[0].parameters.list.selected_index=3;
  for(i=0;i<5;i++){
   controller_button_rows_show(&list);
   assert(faces.visible && pairs[1].visible && lightbar.visible && a.vertical_offset==73);
@@ -314,8 +314,8 @@ def test_menu_generated_and_default_on():
     assert len(options['display.hud_button_style']) == 15
     assert options['display.hud_button_style'][:7] == options['display.hud_button_style_xbox'] == [
         ('XBOX CLASSIC', 'classic'), ('XBOX CLASSIC GEMS', 'gems'),
-        ('XBOX DUKE', 'xbox_duke'), ('XBOX SLIM', 'xbox_slim'),
-        ('XBOX 360', 'xbox_360'), ('XBOX ONE', 'xbox_one'), ('XBOX FLAT', 'xbox_modern')]
+        ('XBOX CLASSIC FLAT', 'xbox_modern'), ('XBOX DUKE', 'xbox_duke'),
+        ('XBOX SLIM', 'xbox_slim'), ('XBOX 360', 'xbox_360'), ('XBOX ONE', 'xbox_one')]
     assert options['display.hud_button_style'][7:11] == options['display.hud_button_style_ps'] == [
         ('PS DEFAULT', 'ps_classic'), ('PS MODERN', 'ps_modern'),
         ('PS GEMS', 'ps_gems'), ('PS DARK GEMS', 'ps_dark_gems')]
@@ -423,8 +423,12 @@ int main(void){
   x=drawn[0].position.x+(bounds[0]+bounds[2])*w/1024;
   y=drawn[0].position.y+(bounds[1]+bounds[3])*h/1024;
   cellw=(center||index<6?21:index<8?44:32)*scale;cellh=(center||index<6?26:index<8?33:34)*scale;
-  near(x,104+(scale-1)*4+cellw/2);near(y,100);
-  assert((bounds[2]-bounds[0])*w/512<=cellw+.001f && (bounds[3]-bounds[1])*h/512<=cellh+.001f);
+  near(x,104+(scale-1)*4+cellw/2);
+  if(index<4 && (style==CONTROLLER_XBOX_360 || style==CONTROLLER_XBOX_SLIM))
+   near((y-100)*1080.0f/480.0f,scale);
+  else near(y,100);
+  near(w,512.0f*.9f*MIN(cellw/(bounds[2]-bounds[0]),cellh/(bounds[3]-bounds[1])));
+  near(h,w);
   assert(cursor.x0==100+(short)((center||index<4?22:index<6?20:index<8?45:33)*scale));
   before=allocations;icon.flags=2;icon.color=0x40123456;
   assert(controller_glyph_draw(style,index,&icon,&cursor,0xffffffff));assert(drawn[0].color==0x40ffffff&&before==allocations);icon.flags=0;

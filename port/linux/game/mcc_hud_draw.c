@@ -184,10 +184,9 @@ static void mcc_hud_button_draw(struct bitmap_data const *bitmap, real x, real b
         height=(index<8 ? 33.0f : 34.0f)*scale;
         y=bottom-13.0f*scale-height*0.5f;
         u=(index<8 ? 50.0f : 36.0f)/64.0f;v=(index<8 ? 35.0f : 40.0f)/64.0f;
-        hud_button_control_bounds(index,&x,&y,&width,&height);
     }
     if (config_boolean("display.high_res_hud"))
-        hud_button_face_bounds(mcc_buttons_style,index,&x,&y,&width,&height);
+        hud_button_gameplay_bounds(mcc_buttons_style,index,&x,&y,&width,&height);
     memset(&parameters,0,sizeof(parameters));
     parameters.map[0]=(struct bitmap_data *)bitmap;
     parameters.map_texture_scale[0].i=parameters.map_texture_scale[0].j=1.0f;
@@ -295,7 +294,7 @@ boolean mcc_hud_icon_draw(long bitmap_group_index, struct bitmap_data const *bit
         button_index=mcc_hud_button_index(icon);
         button=mcc_hud_button_bitmap(button_index);
         if (button) {
-            /* Match the native High-Res HUD's 21x26 face, capital center
+            /* Match the native High-Res HUD's 21x26 cell, capital center
              * and text advance. Low-res MCC retains its existing geometry. */
             boolean high_res=config_boolean("display.high_res_hud");
             real button_scale=viewport_scale*(high_res ? 1.0f : 20.0f/26.0f);

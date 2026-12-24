@@ -29,8 +29,8 @@ QUIT_ITEM_PLACE = (192, 427)
 YES_NO = [("YES", "true"), ("NO", "false")]
 ON_OFF = [("ON", "true"), ("OFF", "false")]
 XBOX_BUTTON_STYLES = [("XBOX CLASSIC", "classic"), ("XBOX CLASSIC GEMS", "gems"),
-                      ("XBOX DUKE", "xbox_duke"), ("XBOX SLIM", "xbox_slim"),
-                      ("XBOX 360", "xbox_360"), ("XBOX ONE", "xbox_one"), ("XBOX FLAT", "xbox_modern")]
+                      ("XBOX CLASSIC FLAT", "xbox_modern"), ("XBOX DUKE", "xbox_duke"),
+                      ("XBOX SLIM", "xbox_slim"), ("XBOX 360", "xbox_360"), ("XBOX ONE", "xbox_one")]
 PS_BUTTON_STYLES = [("PS DEFAULT", "ps_classic"), ("PS MODERN", "ps_modern"),
                     ("PS GEMS", "ps_gems"), ("PS DARK GEMS", "ps_dark_gems")]
 SWITCH_BUTTON_STYLES = [("SWITCH DEFAULT", "switch_classic"), ("SWITCH MODERN", "switch_modern"),
