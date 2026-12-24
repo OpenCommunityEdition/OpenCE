@@ -14,11 +14,11 @@ enum { MAP_CATALOG_BYTES = 4 * 1024 * 1024, MAP_CATALOG_LIMIT = 16384 };
 
 enum { MAP_ARCHIVE, MAP_HALONET };
 enum { MAP_UNKNOWN, MAP_MULTIPLAYER, MAP_SOLO };
-enum { MAP_IMAGE_NAME = 128 };
+enum { MAP_IMAGE_NAME = 128, MAP_CATALOG_FILENAME_SIZE = 64 };
 
 struct map_listing
 {
-	char filename[64], version[9], digest[65], share[65];
+	char filename[MAP_CATALOG_FILENAME_SIZE], version[9], digest[65], share[65];
 	unsigned long bytes;
 	/* Only a signed archive reference can attribute a listing to a source.
 	A filename match can suggest a ZIP to try, never a local path. */

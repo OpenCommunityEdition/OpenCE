@@ -249,13 +249,16 @@ even when you're offline. OpenCE checks the installation record for the
 map and uses the picture for that version while it remains in the cache.
 A local BMP takes priority.
 
-When a ballot has no local picture for a Custom Edition map, it can
-show the Community Maps picture even before you install the map. The
-host must supply the level path and the filename must identify a single
-version in the signed catalogue. With **Catalogue** set to **Online**,
-OpenCE can fetch missing listings and pictures from the archive. This
-reveals which pictures were requested to FractumSeraph. **Offline** uses
-only cached data. Voting never downloads the map itself.
+The selected server, lobby and map vote can show a Community Maps
+picture for a Custom Edition map you haven't installed. Local pictures
+take priority. The host must supply a complete Custom Edition map name
+that identifies a single version in the signed catalogue. OpenCE skips
+internet listings where the name might be cut short.
+
+With **Catalogue** set to **Online**, OpenCE can fetch missing listings
+and pictures. FractumSeraph can see which pictures you request.
+**Offline** uses only cached data. Showing a picture never downloads
+the map or marks it as installed.
 
 Different versions of one file have separate entries. **Version** is the
 header checksum. When a name repeats, the eight characters in parentheses

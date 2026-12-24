@@ -233,6 +233,13 @@ static void rasterizer_psuedo_dynamic_screen_quad_draw(struct rasterizer_dynamic
 				check_corner(corner_box.x1 - x, y - corner_box.y0);
 		}
 
+		if (separate_placeholder)
+		{
+			CHECK(quad[i].texture_coordinates.x >= -0.0001f && quad[i].texture_coordinates.x <= 1.0001f &&
+				quad[i].texture_coordinates.y >= -0.0001f && quad[i].texture_coordinates.y <= 1.0001f,
+				"sampled outside the local CE picture");
+			continue;
+		}
 		CHECK(quad[i].texture_coordinates.x >= -0.0001f && quad[i].texture_coordinates.x <= 139.001f / 256 &&
 			quad[i].texture_coordinates.y >= -0.0001f && quad[i].texture_coordinates.y <= 113.001f / 256,
 			"sampled atlas padding");
@@ -304,12 +311,12 @@ static struct map_catalog *catalogue;
 static int reading, requests, disposed;
 static struct map_preview pending;
 
-void map_repository_open_ballot(int online)
+void map_repository_open_previews(int online)
 {
 	CHECK(!online, "ignored offline catalogue");
 	reading = TRUE;
 }
-int map_repository_ballot_active(void) { return reading; }
+int map_repository_previews_active(void) { return reading; }
 void map_repository_close(void) { reading = FALSE; }
 
 struct map_catalog *map_repository_take(int *state)
@@ -354,6 +361,33 @@ static void mods_picture_dispose(struct mod_picture *entry)
 
 #include "handlers.h"
 
+static void preview_catalogue(void)
+{
+	char const *names[] = { "ambiguous.map", "missing.map", "Two.map" };
+	short row;
+
+	catalogue = calloc(1, sizeof(*catalogue) + 3 * sizeof(struct map_listing));
+	catalogue->authenticated = TRUE;
+	catalogue->count = 3;
+	for (row = 0; row < 3; row++)
+	{
+		struct map_listing *map = &catalogue->maps[row];
+
+		strcpy(map->filename, names[row]);
+		map->archived = TRUE;
+		map->halomaps = row + 1;
+		if (row != 1)
+			strcpy(map->image, "view.jpg");
+		map->digest[0] = 'a' + row;
+	}
+	catalogue->maps[0].shared_name = TRUE;
+}
+
+static void level_thumbnail(short screen, char const *level, rectangle2d const *box, short style)
+{
+	menu_lobby_thumbnail(screen, level, menu_ce_preview_name(level), box, style);
+}
+
 int main(int argc, char **argv)
 {
 	struct widget_instance list = {0}, rows[9] = {0};
@@ -372,10 +406,77 @@ int main(int argc, char **argv)
 	}
 	rows[8].name = "map_vote_button_lobby";
 	rows[8].visible = TRUE;
+	if (!strcmp(argv[1], "servers"))
+	{
+		rectangle2d card = { 10, 10, 93, 77 };
+		char const *name = browser_ce_preview("two", P2P_MAP_CE);
+		char clipped[P2P_LISTING_MAP_SIZE + 1];
+
+		memset(clipped, 'a', sizeof(clipped) - 1);
+		clipped[sizeof(clipped) - 1] = 0;
+		CHECK(name && !browser_ce_preview("two", P2P_MAP_UNKNOWN) &&
+			!browser_ce_preview("two", P2P_MAP_MCC) && !browser_ce_preview("two", P2P_MAP_XBOX) &&
+			!browser_ce_preview(clipped, P2P_MAP_CE), "guessed a CE filename");
+		separate_placeholder = TRUE;
+		level_thumbnail(MENU_PREVIEW_LOBBY, "custom_maps\\one", &card, MENU_THUMBNAIL_PREVIEW);
+		CHECK(!reading, "ignored local lobby art");
+		menu_map_previews_dispose(MENU_PREVIEW_LOBBY);
+		preview_catalogue();
+		menu_lobby_thumbnail(MENU_PREVIEW_BROWSER, NULL, name, &card, MENU_THUMBNAIL_ROW);
+		CHECK(!reading, "opened the catalogue while scrolling");
+		now += 250;
+		menu_lobby_thumbnail(MENU_PREVIEW_BROWSER, NULL, name, &card, MENU_THUMBNAIL_ROW);
+		CHECK(reading && requests == 1, "no preview for the selected internet game");
+		menu_lobby_thumbnail(MENU_PREVIEW_BROWSER, NULL, "missing", &card, MENU_THUMBNAIL_ROW);
+		pending.rgba = malloc(4);
+		now += 250;
+		menu_lobby_thumbnail(MENU_PREVIEW_BROWSER, NULL, "missing", &card, MENU_THUMBNAIL_ROW);
+		CHECK(!previews.entries[0].picture.bitmap && !pending.rgba && requests == 1,
+			"showed the previous server's picture");
+		level_thumbnail(MENU_PREVIEW_BROWSER, "custom_maps\\TWO", &card, MENU_THUMBNAIL_BORDERED);
+		now += 250;
+		level_thumbnail(MENU_PREVIEW_BROWSER, "custom_maps\\TWO", &card, MENU_THUMBNAIL_BORDERED);
+		CHECK(requests == 2 && previews.catalog, "did not reuse the catalogue for system link");
+		pending.rgba = malloc(4);
+		level_thumbnail(MENU_PREVIEW_BROWSER, "custom_maps\\TWO", &card, MENU_THUMBNAIL_BORDERED);
+		CHECK(sides == 4 && lobby_browser_map_state(name, P2P_MAP_CE) == P2P_LOBBY_MAP_DOWNLOADABLE,
+			"preview changed installation state or lost its border");
+		preview_catalogue();
+		level_thumbnail(MENU_PREVIEW_LOBBY, "custom_maps\\two", &card, MENU_THUMBNAIL_PREVIEW);
+		menu_map_previews_dispose(MENU_PREVIEW_BROWSER);
+		CHECK(requests == 3 && reading && disposed == 1, "browser closed the lobby's preview");
+		pending.rgba = malloc(4);
+		sides = 0;
+		level_thumbnail(MENU_PREVIEW_LOBBY, "custom_maps\\two", &card, MENU_THUMBNAIL_BORDERED);
+		CHECK(sides == 4, "missing lobby picture");
+		level_thumbnail(MENU_PREVIEW_LOBBY, "custom_maps\\one", &card, MENU_THUMBNAIL_PREVIEW);
+		CHECK(disposed == 2 && requests == 3, "rotation retained a stale picture");
+		menu_map_previews_dispose(MENU_PREVIEW_LOBBY);
+		CHECK(!reading && !previews.catalog, "lobby kept its catalogue");
+
+		preview_catalogue();
+		level_thumbnail(MENU_PREVIEW_LOBBY, "custom_maps\\two", &card, MENU_THUMBNAIL_PREVIEW);
+		CHECK(requests == 4 && reading, "no preview before join");
+		map_repository_close();
+		preview_catalogue();
+		level_thumbnail(MENU_PREVIEW_LOBBY, "custom_maps\\two", &card, MENU_THUMBNAIL_PREVIEW);
+		CHECK(requests == 5 && reading, "cancelled join left a preview stuck");
+		strcpy(pending.digest, "different");
+		pending.rgba = malloc(4);
+		level_thumbnail(MENU_PREVIEW_LOBBY, "custom_maps\\two", &card, MENU_THUMBNAIL_PREVIEW);
+		CHECK(!previews.entries[0].picture.bitmap, "accepted another version's picture");
+		menu_map_previews_dispose(MENU_PREVIEW_LOBBY);
+
+		preview_catalogue();
+		catalogue->authenticated = FALSE;
+		level_thumbnail(MENU_PREVIEW_LOBBY, "custom_maps\\two", &card, MENU_THUMBNAIL_PREVIEW);
+		CHECK(!reading && requests == 5, "used an unsigned listing for a lobby picture");
+		menu_map_previews_dispose(MENU_PREVIEW_LOBBY);
+		return 0;
+	}
 	if (!strcmp(argv[1], "community"))
 	{
 		rectangle2d card = { 10, 10, 93, 77 };
-		char const *names[] = { "ambiguous.map", "missing.map", "Two.map" };
 
 		separate_placeholder = TRUE;
 		heard.count = 6;
@@ -388,27 +489,14 @@ int main(int argc, char **argv)
 		map_vote_update(&list);
 		CHECK(!reading, "a legacy display name opened the repository");
 		heard.has_level_names = TRUE;
-		catalogue = calloc(1, sizeof(*catalogue) + 3 * sizeof(struct map_listing));
-		catalogue->authenticated = TRUE;
-		catalogue->count = 3;
-		for (row = 0; row < 3; row++)
-		{
-			struct map_listing *map = &catalogue->maps[row];
-
-			strcpy(map->filename, names[row]);
-			map->archived = TRUE;
-			if (row != 1)
-				strcpy(map->image, "view.jpg");
-			map->digest[0] = 'a' + row;
-		}
-		catalogue->maps[0].shared_name = TRUE;
+		preview_catalogue();
 		map_vote_update(&list);
-		CHECK(reading && requests == 1 && vote_preview_count == 3, "missing or duplicate ballot lookup");
+		CHECK(reading && requests == 1 && previews.count == 3, "missing or duplicate ballot lookup");
 		map_vote_update(&list);
 		CHECK(reading && requests == 1, "second request before the worker replied");
 		pending.rgba = malloc(4);
 		map_vote_update(&list);
-		CHECK(!reading && requests == 1 && vote_preview_for(heard.map_names[1])->picture.bitmap == &artwork,
+		CHECK(!reading && requests == 1 && preview_for("TWO.map")->picture.bitmap == &artwork,
 			"no preview for a missing map");
 		vote_thumbnail(heard.map_names[0], &card, MENU_THUMBNAIL_BORDERED, NULL);
 		CHECK(sides == 4 && drawn.x0 >= card.x0 && drawn.x1 <= card.x1, "ballot did not draw the image");
@@ -418,7 +506,7 @@ int main(int argc, char **argv)
 		strcpy(heard.map_names[1], "mcc_maps\\two");
 		strcpy(heard.map_names[2], "custom_maps\\one");
 		map_vote_update(&list);
-		CHECK(!reading && disposed == 1 && !vote_preview_count, "stale preview in a new vote");
+		CHECK(!reading && disposed == 1 && !previews.count, "stale preview in a new vote");
 		return 0;
 	}
 	if (!strcmp(argv[1], "glyphs"))

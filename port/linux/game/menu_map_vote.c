@@ -30,6 +30,7 @@ The dedicated server ballot. The list owns focus and click targets
 #include <stdlib.h>
 #include <string.h>
 
+unsigned long system_milliseconds(void);
 void menus_map_display_name(char const *map_name, wchar_t *text, short size);
 
 #define MENU_BLUE 0xFF2896FFUL
@@ -701,142 +702,263 @@ static int vote_map_format(struct network_map_vote_status const *status, short c
 
 /* ---------- Community Maps pictures */
 
-static struct vote_preview
+struct menu_map_preview
 {
-	char level[NETWORK_MAP_VOTE_LEVEL_SIZE];
-	struct map_listing listing;
+	char filename[MAP_CATALOG_FILENAME_SIZE];
+	char digest[65];
 	struct mod_picture picture;
-	boolean requested;
-} vote_previews[NETWORK_MAP_VOTE_MAXIMUM_CHOICES];
+	boolean checked;
+};
 
-static short vote_preview_count = NONE;
-static struct vote_preview *pending_preview;
+static struct
+{
+	short screen, count;
+	boolean finished;
+	unsigned long selected_at;
+	struct map_catalog *catalog;
+	struct menu_map_preview entries[NETWORK_MAP_VOTE_MAXIMUM_CHOICES];
+	struct menu_map_preview *pending;
+} previews;
 
-void menu_map_vote_previews_dispose(void)
+void menu_map_previews_dispose(short screen)
 {
 	short i;
 
-	if (map_repository_ballot_active())
+	if (!screen || screen != previews.screen)
+		return;
+	if (map_repository_previews_active())
 		map_repository_close();
-	for (i = 0; i < vote_preview_count; i++)
-		mods_picture_dispose(&vote_previews[i].picture);
-	memset(vote_previews, 0, sizeof(vote_previews));
-	vote_preview_count = NONE;
-	pending_preview = NULL;
+	for (i = 0; i < previews.count; i++)
+		mods_picture_dispose(&previews.entries[i].picture);
+	free(previews.catalog);
+	memset(&previews, 0, sizeof(previews));
 }
 
-static struct vote_preview *vote_preview_for(char const *level)
+/* a screen behind the ballot or the prejoin lobby can still draw */
+static boolean preview_screen(short screen)
 {
-	short i;
+	if (screen < previews.screen || config_boolean("debug.null_renderer"))
+		return FALSE;
+	if (screen != previews.screen)
+	{
+		menu_map_previews_dispose(previews.screen);
+		previews.screen = screen;
+	}
+	return TRUE;
+}
 
-	for (i = 0; i < vote_preview_count; i++)
-		if (!map_catalog_compare(level, vote_previews[i].level))
-			return &vote_previews[i];
+/* hosts give a filename but no hash. A shared name cannot identify
+a particular revision, even if only one version has a picture */
+static struct map_listing const *preview_listing(struct map_catalog const *catalog, char const *filename)
+{
+	int first = 0, end = catalog->count;
+
+	while (first < end)
+	{
+		int middle = (first + end) / 2;
+		struct map_listing const *map = &catalog->maps[middle];
+		int order = map_catalog_compare(filename, map->filename);
+
+		if (!order)
+			return !map->shared_name && map->archived && map->halomaps && *map->image ? map : NULL;
+		if (order < 0)
+			end = middle;
+		else
+			first = middle + 1;
+	}
 	return NULL;
 }
 
-static void vote_previews_begin(struct network_map_vote_status const *status)
+static void previews_update(void)
 {
-	short i;
-
-	vote_preview_count = 0;
-	for (i = 0; i < status->count; i++)
-	{
-		char const *level = status->map_names[i];
-		struct bitmap_data *local;
-		rectangle2d source;
-
-		if (vote_map_format(status, i) != P2P_MAP_CE || vote_preview_for(level))
-			continue;
-		local = menu_map_picture(menu_map_display_index(level), &source);
-		if (!local || local == menu_map_picture(NONE, &source))
-			strcpy(vote_previews[vote_preview_count++].level, level);
-	}
-	if (vote_preview_count)
-		map_repository_open_ballot(config_boolean("game.community_maps_online"));
-}
-
-/* (a ballot gives the filename but no hash. A shared name cannot
-identify a particular revision, even if only one has a picture) */
-static void vote_preview_listings(struct map_catalog const *catalog)
-{
-	short i;
-
-	if (!catalog->authenticated)
-		return;
-	for (i = 0; i < vote_preview_count; i++)
-	{
-		struct vote_preview *entry = &vote_previews[i];
-		char const *name = entry->level + sizeof(CUSTOM_EDITION_LEVEL_NAME_PREFIX) - 1;
-		char filename[sizeof(entry->listing.filename)];
-		int j;
-
-		if (strlen(name) + sizeof(".map") > sizeof(filename))
-			continue;
-		strcpy(filename, name);
-		strcat(filename, ".map");
-		for (j = 0; j < catalog->count; j++)
-		{
-			struct map_listing const *map = &catalog->maps[j];
-			int order = map_catalog_compare(filename, map->filename);
-
-			if (order > 0)
-				continue;
-			if (!order && !map->shared_name && map->archived && *map->image)
-				entry->listing = *map;
-			break;
-		}
-	}
-}
-
-void menu_map_vote_previews_update(struct network_map_vote_status const *status)
-{
-	struct map_catalog *catalog;
 	struct map_preview result;
 	short i;
 	int state;
 
-	if (vote_preview_count == NONE && status->has_level_names && !config_boolean("debug.null_renderer"))
-		vote_previews_begin(status);
-	if (!map_repository_ballot_active())
+	if (!previews.count || previews.finished)
 		return;
-	if (pending_preview)
+	if (!map_repository_previews_active())
 	{
+		/* (a join prompt can take the repository while a picture is pending) */
+		if (previews.pending)
+		{
+			previews.pending->checked = FALSE;
+			previews.pending = NULL;
+		}
+		free(previews.catalog);
+		previews.catalog = NULL;
+		map_repository_open_previews(config_boolean("game.community_maps_online"));
+		if (!map_repository_previews_active())
+			return;
+	}
+	if (previews.pending)
+	{
+		struct menu_map_preview *entry = previews.pending;
+
 		if (!map_repository_take_preview(&result))
 			return;
-		if (result.rgba && !strcmp(result.digest, pending_preview->listing.digest))
-			mods_picture_create(&pending_preview->picture, result.rgba, result.width, result.height);
+		/* (changing servers clears the previous selection's digest) */
+		if (result.rgba && *entry->digest && !strcmp(result.digest, entry->digest))
+			mods_picture_create(&entry->picture, result.rgba, result.width, result.height);
 		free(result.rgba);
-		pending_preview = NULL;
+		previews.pending = NULL;
 	}
-	catalog = map_repository_take(&state);
-	if (catalog)
+	if (!previews.catalog)
 	{
-		vote_preview_listings(catalog);
-		free(catalog);
-	}
-	for (i = 0; i < vote_preview_count; i++)
-	{
-		struct vote_preview *entry = &vote_previews[i];
-
-		if (!entry->requested && *entry->listing.image)
+		previews.catalog = map_repository_take(&state);
+		if (state == REPOSITORY_LOADING)
+			return;
+		if (!previews.catalog || !previews.catalog->authenticated)
 		{
-			if (map_repository_request(&entry->listing, FALSE))
-			{
-				entry->requested = TRUE;
-				pending_preview = entry;
-			}
+			free(previews.catalog);
+			previews.catalog = NULL;
+			previews.finished = TRUE;
+			map_repository_close();
 			return;
 		}
 	}
-	if (state != REPOSITORY_LOADING)
+	for (i = 0; i < previews.count; i++)
+	{
+		struct menu_map_preview *entry = &previews.entries[i];
+		struct map_listing const *map;
+
+		if (entry->checked)
+			continue;
+		map = preview_listing(previews.catalog, entry->filename);
+		if (map)
+		{
+			if (map_repository_request(map, FALSE))
+			{
+				strcpy(entry->digest, map->digest);
+				entry->checked = TRUE;
+				previews.pending = entry;
+			}
+			return;
+		}
+		entry->checked = TRUE;
+	}
+	/* (keep the listings while scrolling through servers) */
+	previews.finished = TRUE;
+	if (previews.screen != MENU_PREVIEW_BROWSER)
+	{
+		free(previews.catalog);
+		previews.catalog = NULL;
 		map_repository_close();
+	}
+}
+
+static boolean preview_filename(char *filename, char const *name)
+{
+	if (!name || !*name || strlen(name) + sizeof(".map") > MAP_CATALOG_FILENAME_SIZE)
+		return FALSE;
+	strcpy(filename, name);
+	strcat(filename, ".map");
+	return TRUE;
+}
+
+char const *menu_ce_preview_name(char const *level)
+{
+	return network_lobby_map_format(level) == P2P_MAP_CE ? level + sizeof(CUSTOM_EDITION_LEVEL_NAME_PREFIX) - 1 : NULL;
+}
+
+static struct bitmap_data *local_picture(char const *level, rectangle2d *source)
+{
+	struct bitmap_data *bitmap;
+	rectangle2d placeholder;
+
+	if (!level)
+		return NULL;
+	bitmap = menu_map_picture(menu_map_display_index(level), source);
+	return bitmap && bitmap != menu_map_picture(NONE, &placeholder) ? bitmap : NULL;
+}
+
+void menu_lobby_thumbnail(short screen, char const *level, char const *name, rectangle2d const *box, short style)
+{
+	struct menu_map_preview *entry = previews.entries;
+	char filename[MAP_CATALOG_FILENAME_SIZE];
+	struct bitmap_data *local;
+	rectangle2d source;
+
+	if (!preview_screen(screen))
+	{
+		menu_map_thumbnail(level, box, style, 0, 0);
+		return;
+	}
+	if (!preview_filename(filename, name))
+		filename[0] = 0;
+	if (map_catalog_compare(filename, entry->filename))
+	{
+		mods_picture_dispose(&entry->picture);
+		memset(entry, 0, sizeof(*entry));
+		strcpy(entry->filename, filename);
+		previews.selected_at = system_milliseconds();
+		previews.finished = FALSE;
+	}
+	if (!*filename)
+	{
+		menu_map_thumbnail(level, box, style, 0, 0);
+		return;
+	}
+	local = local_picture(level, &source);
+	if (local)
+	{
+		menu_panel_picture(local, source, box, style, 0, 0);
+		return;
+	}
+	/* (skip servers the player scrolls past) */
+	if (screen != MENU_PREVIEW_BROWSER || system_milliseconds() - previews.selected_at >= 200)
+	{
+		previews.count = 1;
+		previews_update();
+	}
+	if (entry->picture.bitmap)
+		mods_picture_draw(&entry->picture, *box, style, NULL);
+	else
+		menu_map_thumbnail(NULL, box, style, 0, 0);
+}
+
+static struct menu_map_preview *preview_for(char const *filename)
+{
+	short i;
+
+	for (i = 0; i < previews.count; i++)
+		if (!map_catalog_compare(filename, previews.entries[i].filename))
+			return &previews.entries[i];
+	return NULL;
+}
+
+void menu_map_vote_previews_update(struct network_map_vote_status const *status)
+{
+	short i;
+
+	if (!status->has_level_names || status->count > NUMBEROF(previews.entries))
+		return;
+	if (previews.screen != MENU_PREVIEW_VOTE)
+	{
+		if (!preview_screen(MENU_PREVIEW_VOTE))
+			return;
+		for (i = 0; i < status->count; i++)
+		{
+			char const *level = status->map_names[i];
+			char filename[MAP_CATALOG_FILENAME_SIZE];
+			rectangle2d source;
+
+			if (!preview_filename(filename, menu_ce_preview_name(level)) || preview_for(filename))
+				continue;
+			if (!local_picture(level, &source))
+				strcpy(previews.entries[previews.count++].filename, filename);
+		}
+	}
+	previews_update();
 }
 
 static void vote_thumbnail(char const *level, rectangle2d const *box, short style, rectangle2d const *join)
 {
-	struct vote_preview *entry = vote_preview_for(level);
+	struct menu_map_preview *entry = NULL;
+	char filename[MAP_CATALOG_FILENAME_SIZE];
 
+	if (previews.screen == MENU_PREVIEW_VOTE && preview_filename(filename, menu_ce_preview_name(level)))
+		entry = preview_for(filename);
 	if (entry && entry->picture.bitmap)
 		mods_picture_draw(&entry->picture, *box, style, join);
 	else

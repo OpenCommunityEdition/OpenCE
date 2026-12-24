@@ -26,7 +26,9 @@ def ballot(fault=None):
         structure(read("port/linux/game/menu_mods.h"), "mod_picture"),
         '#include "map_repository.h"',
         '#include "custom_edition_folders.h"',
-        "void menu_map_vote_previews_dispose(void);",
+        enum_with(read("port/linux/game/menu_map_vote.h"), "MENU_PREVIEW_BROWSER"),
+        enum_with(read("port/linux/src/p2p.h"), "P2P_LISTING_MAP_SIZE"),
+        "void menu_map_previews_dispose(short screen);",
         "void menu_map_vote_previews_update(struct network_map_vote_status const *status);",
         function(read("source/math/integer_math.c"), "set_rectangle2d"),
         function(read("source/math/integer_math.c"), "offset_rectangle2d"),
@@ -35,7 +37,7 @@ def ballot(fault=None):
         function(vote, "vote_gametype"),
         menu[menu.index("#define MAP_VOTE_WINNER_MILLISECONDS"):menu.index("static void map_vote_begin(")],
     ]
-    handlers = ["scenario_name", "menu_map_display_index", "browser_map_level", "lobby_browser_map_state",
+    handlers = ["scenario_name", "menu_map_display_index", "browser_map_level", "browser_ce_preview", "lobby_browser_map_state",
                 "focused_row", "focus_row", "map_vote_begin", "map_vote_new", "map_vote_lobby_check",
                 "map_vote_open", "map_vote_update", "map_vote_focus", "pc_menu_map_vote_scroll"]
     code = [function(menu, name) for name in handlers]
@@ -63,7 +65,7 @@ def ballot(fault=None):
     return build("map_vote_menu", headers + (("vote.h", "\n".join(parts)), ("handlers.h", code)))
 
 
-@pytest.mark.parametrize("case", ["community", "glyphs", "bounds", "focus", "arrows", "connection", "session", "winner", "gametypes",
+@pytest.mark.parametrize("case", ["community", "servers", "glyphs", "bounds", "focus", "arrows", "connection", "session", "winner", "gametypes",
                                   "menu-clock", "pictures", "preview", "fade", "scroll", "original", "artwork", "thumbnail-style", "corners"])
 def test_map_vote_menu(case):
     status, output = run(ballot(), case)
@@ -71,6 +73,8 @@ def test_map_vote_menu(case):
 
 
 @pytest.mark.parametrize("case, original, broken", [
+    ("servers", "strlen(map) < P2P_LISTING_MAP_SIZE", "strlen(map) <= P2P_LISTING_MAP_SIZE"),
+    ("servers", "result.rgba && *entry->digest && !strcmp(result.digest, entry->digest)", "result.rgba"),
     ("community", "!map->shared_name && map->archived", "map->archived"),
     ("glyphs", "status->has_level_names ?", "TRUE ?"),
     ("glyphs", "if (status->count >= 6)\n\t\tmenu_panel_map_glyph", "if (status->count >= 5)\n\t\tmenu_panel_map_glyph"),

@@ -30,7 +30,7 @@ struct browser_view
 	short sorted, header_focus, nav_focus;
 	boolean ascending;
 	long players, bots;
-	char const *map;
+	char const *map, *ce_map;
 	wchar_t const *source, *mode, *status;
 	wchar_t notice[128], reason[128];
 };

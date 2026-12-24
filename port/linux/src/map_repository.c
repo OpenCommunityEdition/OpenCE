@@ -128,7 +128,7 @@ static struct
 {
 	pthread_mutex_t lock;
 	unsigned long generation;
-	int running, open, online, ballot, state;
+	int running, open, online, previews, state;
 	struct map_catalog *pending;
 	int requesting, ready;
 	struct map_preview preview;
@@ -468,7 +468,7 @@ static int accept_revision(unsigned long serial, unsigned char const *digest)
 	return 1;
 }
 
-static void refresh(unsigned long generation, int online, int ballot)
+static void refresh(unsigned long generation, int online, int previews)
 {
 	char path[1080], legacy[1080];
 	unsigned char digest[32], signature[P2P_SIGNATURE_SIZE];
@@ -518,23 +518,23 @@ static void refresh(unsigned long generation, int online, int ballot)
 	if (catalog)
 	{
 		serial = catalog->serial;
-		if (ballot)
+		if (previews)
 		{
-			/* (only the archive supplies pictures. A vote needn't fetch
-			the listings again each round when both are cached) */
+			/* (only the archive supplies pictures. Reuse the signed
+			index and archive across menus when both are cached) */
 			supplement(catalog, MAP_ARCHIVE, generation, 0);
 			if (authenticated && (catalog->supplements & (1 << MAP_ARCHIVE)))
 				online = 0;
 		}
 		else
 			supplements(catalog, generation, 0);
-		if (ballot && online)
+		if (previews && online)
 			free(catalog);
 		else
 			publish(generation, catalog, revision.unsaved ? REPOSITORY_UNSAVED :
 				online ? REPOSITORY_REFRESHING : REPOSITORY_CACHED);
 	}
-	else if (ballot && !online)
+	else if (previews && !online)
 		publish(generation, NULL, REPOSITORY_UNAVAILABLE);
 	if (!online || !current(generation))
 	{
@@ -593,7 +593,7 @@ static void refresh(unsigned long generation, int online, int ballot)
 		free(saved);
 	if (revision.unsaved)
 		status = REPOSITORY_UNSAVED;
-	if (catalog && ballot)
+	if (catalog && previews)
 		supplement(catalog, MAP_ARCHIVE, generation, 1);
 	else if (catalog && !supplements(catalog, generation, 1) && !replaced)
 	{
@@ -772,10 +772,10 @@ static void *repository_thread(void *unused)
 	while (repository.open)
 	{
 		unsigned long generation = repository.generation;
-		int online = repository.online, ballot = repository.ballot;
+		int online = repository.online, previews = repository.previews;
 
 		pthread_mutex_unlock(&repository.lock);
-		refresh(generation, online, ballot);
+		refresh(generation, online, previews);
 		pthread_mutex_lock(&repository.lock);
 		if (repository.generation == generation)
 			break;
@@ -790,7 +790,7 @@ void map_repository_close(void)
 	pthread_mutex_lock(&repository.lock);
 	repository.generation++;
 	repository.open = 0;
-	repository.ballot = 0;
+	repository.previews = 0;
 	repository.checked = 0;
 	repository.ready = 0;
 	free(repository.preview.rgba);
@@ -801,14 +801,14 @@ void map_repository_close(void)
 	pthread_mutex_unlock(&repository.lock);
 }
 
-static void open_repository(int online, int ballot)
+static void open_repository(int online, int previews)
 {
 	map_repository_close();
 	pthread_mutex_lock(&repository.lock);
 	repository.online = online;
-	repository.ballot = ballot;
+	repository.previews = previews;
 	repository.open = 1;
-	repository.state = online || ballot ? REPOSITORY_LOADING : REPOSITORY_OFFLINE;
+	repository.state = online || previews ? REPOSITORY_LOADING : REPOSITORY_OFFLINE;
 	if (!repository.running)
 	{
 		pthread_t thread;
@@ -829,16 +829,16 @@ void map_repository_open(int online)
 	open_repository(online, 0);
 }
 
-/* (only the menu thread opens and closes the repository) */
-void map_repository_open_ballot(int online)
+/* only the menu thread opens and closes the repository */
+void map_repository_open_previews(int online)
 {
 	if (!repository.open)
 		open_repository(online, 1);
 }
 
-int map_repository_ballot_active(void)
+int map_repository_previews_active(void)
 {
-	return repository.ballot;
+	return repository.previews;
 }
 
 struct map_catalog *map_repository_take(int *state)

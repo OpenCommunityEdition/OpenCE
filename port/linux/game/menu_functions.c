@@ -6251,6 +6251,7 @@ static void browser_stop_join(void)
 /* "gamespy screen dispose" */
 static void lobby_browser_end(void)
 {
+	menu_map_previews_dispose(MENU_PREVIEW_BROWSER);
 	browser_stop_join();
 	if (multiplayer.mode == _multiplayer_mode_server_browser)
 		p2p_lobby_browse(FALSE);
@@ -6331,6 +6332,13 @@ static char const *browser_map_level(char const *map, int format)
 	if (format == P2P_MAP_MCC)
 		return NULL;
 	return map;
+}
+
+/* the internet listing can end in the middle of a name. Only use a
+complete CE filename for a picture, never a remembered format or title */
+static char const *browser_ce_preview(char const *map, int format)
+{
+	return format == P2P_MAP_CE && strlen(map) < P2P_LISTING_MAP_SIZE ? map : NULL;
 }
 
 static int lobby_browser_map_state(char const *map, int format)
@@ -7028,6 +7036,8 @@ static void browser_details(struct browser_view *view, unsigned long now, int st
 		if (masters_down)
 			browser_word(_browser_word_masters_down, view->reason, length);
 		view->map = game->local ? game->local->level : browser_map_level(game->map, game->map_format);
+		view->ce_map = game->local ? menu_ce_preview_name(view->map) :
+			browser_ce_preview(game->map, game->map_format);
 		view->mode = !game->engine_type ? L"CO-OP CAMPAIGN" :
 			game->engine_type == 1 && !game->kind ? L"CAPTURE THE FLAG" :
 			game->engine_type == 2 && !game->kind && game->has_teams ? L"TEAM SLAYER" :
@@ -8989,7 +8999,7 @@ static struct
 
 static void map_vote_begin(struct network_map_vote_status const *status)
 {
-	menu_map_vote_previews_dispose();
+	menu_map_previews_dispose(MENU_PREVIEW_VOTE);
 	map_vote_screen.opened_round = status->round;
 	map_vote_screen.session = status->session;
 	map_vote_screen.showing_winner = FALSE;
@@ -11159,9 +11169,9 @@ boolean pc_menu_event_function_invoke(
 			return FALSE;
 		}
 		else if (!strcmp(name, "port map vote dispose"))
-		{
-			menu_map_vote_previews_dispose();
-		}
+			menu_map_previews_dispose(MENU_PREVIEW_VOTE);
+		else if (!strcmp(name, "port lobby dispose"))
+			menu_map_previews_dispose(MENU_PREVIEW_LOBBY);
 		else if (!strcmp(name, "port map vote choose"))
 		{
 			return map_vote_choose(widget);

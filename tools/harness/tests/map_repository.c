@@ -344,23 +344,23 @@ int main(int argc, char **argv)
 		halonet = "<tr><td><a href=\"/maps/Map.zip\">Map</a></td><td>CE</td><td>Campaign</td></tr>\n</table>";
 		CASE("ballot")
 		{
-			map_repository_open_ballot(TRUE);
-			CHECK(!map_repository_ballot_active(), "ballot interrupted the browser");
+			map_repository_open_previews(TRUE);
+			CHECK(!map_repository_previews_active(), "ballot interrupted the browser");
 			map_repository_close();
-			map_repository_open_ballot(FALSE);
+			map_repository_open_previews(FALSE);
 			finish();
 			CHECK(!map_repository_take(&status) && status == REPOSITORY_UNAVAILABLE && !requests && !signatures,
 				"offline ballot without a cache");
 			map_repository_close();
-			map_repository_open_ballot(TRUE);
+			map_repository_open_previews(TRUE);
 			finish();
 			list = map_repository_take(&status);
-			CHECK(map_repository_ballot_active() && list && list->authenticated &&
+			CHECK(map_repository_previews_active() && list && list->authenticated &&
 				!strcmp(list->maps[0].image, "x.jpg") && requests == 2 && signatures == 1,
 				"cold ballot needs only the signed index and archive");
 			free(list);
 			map_repository_close();
-			map_repository_open_ballot(TRUE);
+			map_repository_open_previews(TRUE);
 			finish();
 			list = map_repository_take(&status);
 			CHECK(list && list->maps[0].archived && requests == 2 && signatures == 1,
@@ -368,7 +368,7 @@ int main(int argc, char **argv)
 			free(list);
 			map_repository_open(FALSE);
 			finish();
-			CHECK(!map_repository_ballot_active(), "ballot retained the join prompt's repository");
+			CHECK(!map_repository_previews_active(), "ballot retained the join prompt's repository");
 			free(map_repository_take(&status));
 			return 0;
 		}
