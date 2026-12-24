@@ -423,7 +423,10 @@ int main(void){
   x=drawn[0].position.x+(bounds[0]+bounds[2])*w/1024;
   y=drawn[0].position.y+(bounds[1]+bounds[3])*h/1024;
   cellw=(center||index<6?21:index<8?44:32)*scale;cellh=(center||index<6?26:index<8?33:34)*scale;
-  near(x,104+(scale-1)*4+cellw/2);near(y,100);
+  near(x,104+(scale-1)*4+cellw/2);
+  if(index<4 && (style==CONTROLLER_XBOX_360 || style==CONTROLLER_XBOX_SLIM))
+   near((y-100)*1080.0f/480.0f,scale);
+  else near(y,100);
   near(w,512.0f*.9f*MIN(cellw/(bounds[2]-bounds[0]),cellh/(bounds[3]-bounds[1])));
   near(h,w);
   assert(cursor.x0==100+(short)((center||index<4?22:index<6?20:index<8?45:33)*scale));

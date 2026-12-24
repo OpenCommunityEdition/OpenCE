@@ -64,8 +64,9 @@ tokens independently of High-Res HUD. See [keyboard prompts](keyboard_prompts.md
 3. [controller_glyphs.c](../../port/linux/game/controller_glyphs.c) maps the viewport
    to its local input port. High-Res HUD draws controller prompts at 90% of
    their fitted size on Xbox, Custom Edition and MCC maps. The scale in
-   [hud_button_layout.h](../../port/linux/game/hud_button_layout.h) preserves
-   each button's center, text spacing and split-screen proportions.
+   [hud_button_layout.h](../../port/linux/game/hud_button_layout.h) keeps the
+   text spacing and split-screen proportions. Xbox Slim and Xbox 360 face
+   buttons sit one pixel lower at 1080p. Other buttons retain their centers.
 4. [hud_hires_tags.c](../../port/linux/game/hud_hires_tags.c) identifies native and
    stock CE button entries before calling that renderer. Existing Xbox styles and
    low-resolution fallbacks keep their paths. The new cache is keyed by artwork,

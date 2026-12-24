@@ -3,9 +3,8 @@
 
 #define HUD_BUTTON_GAMEPLAY_SCALE 0.9f
 
-/* Half-alpha bounds in the embedded 8x artwork. Match the visible Xbox
- * A/B/X/Y cell (21x26), rather than its transparent texture padding.
- * Black/White retain their existing layout. */
+/* Fit A/B/X/Y by their half-alpha bounds in the embedded 8x artwork.
+ * Black and White keep their texture padding. */
 static void hud_button_face_bounds(short style, short index,
     real *x, real *y, real *width, real *height)
 {
@@ -75,7 +74,7 @@ static void hud_button_control_bounds(short slot, real *x, real *y, real *width,
     *height = (slot < 8 ? 280.0f : 320.0f) * sy;
 }
 
-/* Keep the gameplay cell's center and advance. Apply texture padding last. */
+/* Inset before adding texture padding so the visible art stays centered. */
 static void hud_button_gameplay_bounds(short style, short slot,
     real *x, real *y, real *width, real *height)
 {
