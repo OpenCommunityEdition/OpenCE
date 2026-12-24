@@ -90,16 +90,18 @@ int main(void) {
     }
     for (i = GP_STYLE_FIRST; i <= GP_STYLE_FIRST + CONTROLLER_XBOX; i++) {
         short *value = &gp_options[i].value;
+        assert(gp_value_find(&gp_options[i], "xbox_modern") == 2);
+        assert(!wcscmp(gp_options[i].shown[2], L"XBOX CLASSIC FLAT"));
         for (choice = 0; choice < 3; choice++) {
             int row = GP_PRESET_FIRST + 2 * choice;
-            gp_slider_set(i, value, choice + 2);
+            gp_slider_set(i, value, choice + 3);
             assert(gp_options[row].value == choice && gp_options[row+1].value == choice);
             gp_slider_set(row, &gp_options[row].value, (choice + 1) % 3);
             gp_slider_set(row+1, &gp_options[row+1].value, (choice + 2) % 3);
-            gp_slider_set(i, value, choice + 2);
+            gp_slider_set(i, value, choice + 3);
             assert(gp_options[row].value == (choice + 1) % 3 && gp_options[row+1].value == (choice + 2) % 3);
             gp_slider_set(i, value, 0);
-            gp_slider_set(i, value, choice + 2);
+            gp_slider_set(i, value, choice + 3);
             assert(gp_options[row].value == choice && gp_options[row+1].value == choice);
         }
     }
@@ -127,9 +129,10 @@ int main(void) {
                 gp_options[GP_AUTO_DETECT].value = automatic;
                 gp_options[GP_STYLE_FIRST].value = choice;
                 style = gp_button_style(gp_style_option());
-                assert((style == CONTROLLER_XBOX_DUKE) == (choice == 2));
-                assert((style == CONTROLLER_XBOX_SLIM) == (choice == 3));
-                assert((style == CONTROLLER_XBOX_360) == (choice == 4));
+                assert((style == CONTROLLER_XBOX_FLAT) == (choice == 2));
+                assert((style == CONTROLLER_XBOX_DUKE) == (choice == 3));
+                assert((style == CONTROLLER_XBOX_SLIM) == (choice == 4));
+                assert((style == CONTROLLER_XBOX_360) == (choice == 5));
                 assert((style >= 0 && style < 3) == (choice < 2));
                 gp_rows_build();
                 i = 0;
@@ -140,9 +143,9 @@ int main(void) {
                 if (!automatic || connected) assert(gp.rows[0][i++] == GP_NAVIGATION);
                 assert(gp.rows[0][i++] == GP_STYLE_FIRST);
                 if (style >= 0 && style < 3) assert(gp.rows[0][i++] == GP_BUMPER);
-                if (choice >= 2 && choice <= 4) {
-                    assert(gp.rows[0][i++] == GP_PRESET_FIRST + 2 * (choice - 2));
-                    assert(gp.rows[0][i++] == GP_PRESET_FIRST + 2 * (choice - 2) + 1);
+                if (choice >= 3 && choice <= 5) {
+                    assert(gp.rows[0][i++] == GP_PRESET_FIRST + 2 * (choice - 3));
+                    assert(gp.rows[0][i++] == GP_PRESET_FIRST + 2 * (choice - 3) + 1);
                 }
                 if (connected) {
                     assert(gp.rows[0][i++] == GP_ADAPTIVE_TRIGGERS);

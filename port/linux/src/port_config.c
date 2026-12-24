@@ -189,7 +189,7 @@ static const struct config_setting config_settings[] =
 		"false draws the maps' own bitmaps." },
 	{ "display.hud_button_style", _config_string, "\"classic\"", "HALO_HUD_BUTTON_STYLE", _environment_value, _platform_all,
 		"Manual high-res gameplay button style, preserved while automatic detection\n"
-		"is on. Xbox: classic, gems, xbox_duke, xbox_slim, xbox_360, xbox_one, xbox_modern (Flat).\n"
+		"is on. Xbox: classic, gems, xbox_modern (Classic Flat), xbox_duke, xbox_slim, xbox_360, xbox_one.\n"
 		"PlayStation: ps_classic (Default), ps_modern, ps_gems, ps_dark_gems.\n"
 		"Switch: switch_classic (Default), switch_modern, switch_gems. Controllers require high_res_hud.\n"
 		"keyboard selects binding-aware gameplay keycaps independently of high_res_hud." },
@@ -240,7 +240,7 @@ static const struct config_setting config_settings[] =
 	{ "input.controller_p4", _config_string, "\"\"", "HALO_CONTROLLER_P4", _environment_value, _platform_all,
 		"P4 custom controller buttons, same format as controller_p1. Empty uses the profile." },
 	{ "display.hud_button_style_xbox", _config_string, "\"classic\"", "HALO_HUD_BUTTON_STYLE_XBOX", _environment_value, _platform_all,
-		"Remembered automatic Xbox style: classic, gems, xbox_duke, xbox_slim, xbox_360, xbox_one, xbox_modern (Flat)." },
+		"Remembered automatic Xbox style: classic, gems, xbox_modern (Classic Flat), xbox_duke, xbox_slim, xbox_360, xbox_one." },
 	{ "display.hud_button_style_ps", _config_string, "\"ps_classic\"", "HALO_HUD_BUTTON_STYLE_PS", _environment_value, _platform_all,
 		"Remembered automatic PlayStation style: ps_classic (Default), ps_modern, ps_gems, ps_dark_gems." },
 	{ "display.hud_button_style_switch", _config_string, "\"switch_classic\"", "HALO_HUD_BUTTON_STYLE_SWITCH", _environment_value, _platform_all,
@@ -2414,9 +2414,9 @@ static const struct
 	{ "display.soft_shadow_filter", { "pcss", "fast", NULL }, NULL },
 	{ "display.anti_aliasing", { "off", "fxaa", "smaa", "ssaa2x", "msaa2x", "msaa4x", "msaa8x", NULL }, NULL },
 	{ "display.menu_glyph_style", { "xbox_default", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one", NULL }, NULL },
-	{ "display.hud_button_style", { "classic", "gems", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one", "xbox_modern",
+	{ "display.hud_button_style", { "classic", "gems", "xbox_modern", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one",
 		"ps_classic", "ps_gems", "ps_dark_gems", "ps_modern", "switch_classic", "switch_gems", "switch_modern", "keyboard", NULL }, NULL },
-	{ "display.hud_button_style_xbox", { "classic", "gems", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one", "xbox_modern", NULL }, NULL },
+	{ "display.hud_button_style_xbox", { "classic", "gems", "xbox_modern", "xbox_duke", "xbox_slim", "xbox_360", "xbox_one", NULL }, NULL },
 	{ "display.hud_bumper_style", { "original", "modern", "slim", NULL }, NULL },
 	{ "display.hud_bumper_style_duke", { "original", "slim", "modern", NULL }, NULL },
 	{ "display.hud_start_back_style_duke", { "original", "slim", "xbox_360", NULL }, NULL },

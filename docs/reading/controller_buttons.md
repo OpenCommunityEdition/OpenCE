@@ -6,7 +6,7 @@ Style to the controller assigned to the menu's player. Turning it off exposes al
 fourteen controller styles plus Keyboard; unknown or disconnected devices retain the saved manual choice.
 Device detection always runs, including when the option is off.
 
-Xbox offers Classic, Classic Gems, Duke, Slim, 360, One and Flat (formerly Modern). PlayStation offers Default,
+Xbox offers Classic, Classic Gems, Classic Flat (formerly Flat), Duke, Slim, 360 and One. PlayStation offers Default,
 Modern, Gems and Dark Gems. Switch offers Default, Modern and Gems. Default uses the
 former Classic artwork on both controllers. Each family remembers
 its preferred style. Labels use the detected family independently of artwork.
@@ -16,11 +16,11 @@ continues using the Xbox preference. Steam Input may expose an Xbox identity.
 | Xbox style | Bumper Style | Start/Back Style |
 | --- | --- | --- |
 | Classic, Classic Gems | Original Xbox (default), Modern Xbox (LB/RB), OG Xbox Slim | Original Xbox only |
+| Classic Flat | LB/RB only | Flat Menu and View only |
 | Duke | Original Xbox by default | Original Xbox by default |
 | Slim | OG Xbox Slim by default | OG Xbox Slim by default |
 | 360 | Xbox 360 by default | Xbox 360 by default |
 | One | LB/RB only | Menu and View only |
-| Flat | LB/RB only | Flat Menu and View only |
 
 Duke, Slim and 360 offer Original Xbox, OG Xbox Slim and Xbox 360 on both
 selectors. Original Xbox pairs black and white buttons with labelled Start
