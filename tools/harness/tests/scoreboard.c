@@ -34,8 +34,12 @@ int main(int argc, char **argv)
 	{
 		short campaign_width = scoreboard_column_width(TRUE, 640, NULL, L"Kills", L"Deaths");
 
-		CHECK(!scoreboard_layout.score_width && campaign_width == width - 68, "a gap where the score would be");
+		CHECK(!scoreboard_layout.score_width && campaign_width == width - 68 + SCOREBOARD_SCORE_WIDTH,
+			"campaign width includes a score");
 		CHECK(scoreboard_layout.kills_width && scoreboard_layout.deaths_width, "no kills and deaths");
+		CHECK(scoreboard_layout.name_width == SCOREBOARD_NAME_WIDTH + SCOREBOARD_SCORE_WIDTH, "long name clipped");
+		scoreboard_column_width(FALSE, 640, NULL, L"", L"");
+		CHECK(scoreboard_layout.name_width == SCOREBOARD_NAME_WIDTH, "stock name column widened");
 	}
 	CASE("wide")
 	{

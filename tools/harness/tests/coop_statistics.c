@@ -8,7 +8,7 @@
 enum { _object_mask_biped = 1, _object_mask_vehicle = 2 };
 enum { PLAYER_TEAM = 1, ENEMY_TEAM, MARINE_TEAM };
 
-struct game_statistics { short kills[4]; short deaths; };
+struct game_statistics { short kills[4]; short deaths, suicides; };
 struct player_datum { long team_index, unit_index; boolean quit_out_of_game; struct game_statistics statistics; };
 struct unit_datum
 {
@@ -20,11 +20,9 @@ struct unit_datum
 static struct player_datum players[4];
 static boolean present[4] = { TRUE, TRUE, TRUE, FALSE };
 static struct unit_datum target = { { ENEMY_TEAM }, { 5, NONE }, _object_mask_biped };
-static boolean coop = TRUE, client = FALSE, host = TRUE;
+static boolean coop = TRUE, client = FALSE;
 
-static boolean network_coop_active(void) { return coop; }
-static boolean network_game_distributed_client(void) { return client; }
-static boolean coop_host(void) { return host; }
+static boolean coop_host(void) { return coop && !client; }
 static struct player_datum *player_get(long index) { return &players[index]; }
 static struct player_datum *distributed_player(short slot) { return present[slot] ? &players[slot] : NULL; }
 static void *object_try_and_get_and_verify_type(long index, int mask) { return index == 7 && (target.mask & mask) ? &target : NULL; }
@@ -34,7 +32,7 @@ static boolean game_team_is_enemy(short ours, short theirs) { return ours != the
 
 static short kill(void)
 {
-	game_statistics_record_campaign_kill(7, 1);
+	network_coop_record_kill(7, 1);
 	return players[1].statistics.kills[0];
 }
 
@@ -57,7 +55,7 @@ int main(int argc, char **argv)
 	}
 	CASE("not-counted")
 	{
-		game_statistics_record_campaign_kill(7, NONE);
+		network_coop_record_kill(7, NONE);
 		target.object.owner_team_index = MARINE_TEAM;
 		CHECK(kill() == 0, "a marine");
 		target.object.owner_team_index = ENEMY_TEAM;
@@ -82,13 +80,16 @@ int main(int argc, char **argv)
 			players[index].statistics.kills[0] = (short)(10 + index);
 			players[index].statistics.deaths = (short)(3 + index);
 		}
+		players[0].statistics.suicides = 2;
 		network_coop_reverting();
 		/* the checkpoint's: 0 plays, 1 lay dead, 2 has not spawned yet, 3 is new */
 		memset(players, 0, sizeof(players));
 		present[3] = TRUE;
 		players[1].unit_index = players[2].unit_index = NONE;
 		players[1].statistics.deaths = 1;
+		players[0].statistics.suicides = 1;
 		coop_restore_statistics();
+		CHECK(players[0].statistics.suicides == 1, "unrelated statistics come from the checkpoint");
 		CHECK(players[0].statistics.kills[0] == 10 && players[0].statistics.deaths == 3, "one playing");
 		CHECK(players[1].statistics.kills[0] == 11 && players[1].statistics.deaths == 4, "one dead");
 		CHECK(players[2].statistics.kills[0] == 12 && players[2].statistics.deaths == 0, "a first spawn stays one");

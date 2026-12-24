@@ -1777,6 +1777,7 @@ enum
 static struct
 {
 	real scale;
+	short name_width;
 	short score_width;
 	short kills_width;
 	short deaths_width;
@@ -1865,7 +1866,7 @@ static void scoreboard_draw_row(
 	}
 	tab_stops[0] = left;
 	tab_stops[1] = (short)(left + SCOREBOARD_PLACE_WIDTH);
-	tab_stops[2] = (short)(tab_stops[1] + SCOREBOARD_NAME_WIDTH);
+	tab_stops[2] = (short)(tab_stops[1] + scoreboard_layout.name_width);
 	tab_stops[3] = (short)(tab_stops[2] + scoreboard_layout.score_width);
 	tab_stops[4] = (short)(tab_stops[3] + scoreboard_layout.kills_width);
 	tab_stops[5] = (short)(tab_stops[4] + scoreboard_layout.deaths_width);
@@ -2148,20 +2149,22 @@ static short scoreboard_column_width(
 	wchar_t const *kills,
 	wchar_t const *deaths)
 {
-	short fixed_width = SCOREBOARD_PLACE_WIDTH + SCOREBOARD_NAME_WIDTH + SCOREBOARD_PING_WIDTH;
+	short fixed_width = SCOREBOARD_PLACE_WIDTH + SCOREBOARD_PING_WIDTH;
 
 	scoreboard_layout.scale = SCOREBOARD_SCALE;
+	scoreboard_layout.name_width = SCOREBOARD_NAME_WIDTH;
 	if (stats)
 	{
-		/* Keep room for a time with three digits of minutes (the campaign has
-		no score: NULL, and no room). */
+		/* port: co-op has no score. Give its space to long names. */
+		short name_width = SCOREBOARD_NAME_WIDTH + (score ? 0 : SCOREBOARD_SCORE_WIDTH);
 		short score_width = score ? scoreboard_heading_width(score, 68) : 0;
 		short kills_width = scoreboard_heading_width(kills, 52);
 		short deaths_width = scoreboard_heading_width(deaths, 70);
-		long width = fixed_width + score_width + kills_width + deaths_width;
+		long width = fixed_width + name_width + score_width + kills_width + deaths_width;
 
 		if (width * SCOREBOARD_SCALE <= available)
 		{
+			scoreboard_layout.name_width = name_width;
 			scoreboard_layout.score_width = score_width;
 			scoreboard_layout.kills_width = kills_width;
 			scoreboard_layout.deaths_width = deaths_width;
@@ -2171,7 +2174,7 @@ static short scoreboard_column_width(
 	scoreboard_layout.score_width = SCOREBOARD_SCORE_WIDTH;
 	scoreboard_layout.kills_width = 0;
 	scoreboard_layout.deaths_width = 0;
-	return (short)(fixed_width + SCOREBOARD_SCORE_WIDTH);
+	return (short)(fixed_width + SCOREBOARD_NAME_WIDTH + SCOREBOARD_SCORE_WIDTH);
 }
 
 static void scoreboard_fit_columns(
@@ -2572,13 +2575,13 @@ static void game_engine_rasterize_scoreboard(
 			stop, then scaled as it is drawn, as scoreboard_rectangle has it;
 			within the name's column) */
 			text.x0 = (short)(row_left + SCOREBOARD_PLACE_WIDTH);
-			text.x1 = (short)(text.x0 + SCOREBOARD_NAME_WIDTH);
+			text.x1 = (short)(text.x0 + scoreboard_layout.name_width);
 			text.y0 = (short)(top + (2 + row) * line_height);
 			text.y1 = (short)(text.y0 + line_height);
 			draw_string_set_draw_mode(font_index, NONE, 0, 0, row_color);
 			draw_unicode_string_compute_bounds(&text, player->name, &ink, &cursor);
 			middle = (short)(top + (draw_unicode_string_capital_middle(&text, player->name) - top) * scoreboard_layout.scale);
-			scoreboard_rectangle(&icon, bounds.x0, top, line_height, text.x0, SCOREBOARD_NAME_WIDTH, 2 + row, 1);
+			scoreboard_rectangle(&icon, bounds.x0, top, line_height, text.x0, scoreboard_layout.name_width, 2 + row, 1);
 			size = (short)((icon.y1 - icon.y0) * 2 / 3);
 			name_end = (short)(bounds.x0 + (MAX(ink.x1, text.x0) - bounds.x0) * scoreboard_layout.scale);
 			icon.x0 = (short)MIN(name_end + 4, icon.x1 - size);

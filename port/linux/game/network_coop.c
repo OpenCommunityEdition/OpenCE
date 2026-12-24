@@ -3501,13 +3501,35 @@ void network_coop_reset_recovery(void)
 	skip_vote_clear();
 }
 
-/* the players' statistics (by their slots, which the session keeps) as the
-host reverts, for the scoreboard: a failed mission's deaths are not undone
-with it, and the kills are kept with them */
+/* The host counts for all clients, each of which can show the scoreboard.
+A corpse shot to pieces no longer has an actor. */
+void network_coop_record_kill(
+	long dead_unit_index,
+	long killing_player_index)
+{
+	struct unit_datum *dead_unit;
+	struct player_datum *killing_player;
+
+	if (killing_player_index == NONE || !coop_host())
+		return;
+	dead_unit = (struct unit_datum *)object_try_and_get_and_verify_type(dead_unit_index, _object_mask_biped);
+	if (!dead_unit || (dead_unit->unit.actor_index == NONE && dead_unit->unit.swarm_actor_index == NONE))
+		return;
+	killing_player = player_get(killing_player_index);
+	if (game_team_is_enemy((short)killing_player->team_index, dead_unit->object.owner_team_index) &&
+		killing_player->statistics.kills[0] < SHORT_MAX)
+	{
+		killing_player->statistics.kills[0]++;
+	}
+}
+
+/* The session keeps the same slots across a revert. Only the scoreboard
+counts survive a failed attempt. */
 static struct
 {
 	boolean valid;
-	struct game_statistics statistics;
+	short kills;
+	short deaths;
 } reverting_statistics[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];
 
 void network_coop_reverting(
@@ -3525,7 +3547,8 @@ void network_coop_reverting(
 		if (!player || player->quit_out_of_game)
 			continue;
 		reverting_statistics[slot].valid = TRUE;
-		reverting_statistics[slot].statistics = player->statistics;
+		reverting_statistics[slot].kills = player->statistics.kills[0];
+		reverting_statistics[slot].deaths = player->statistics.deaths;
 	}
 }
 
@@ -3537,16 +3560,13 @@ static void coop_restore_statistics(
 	for (slot = 0; slot < HALO_PORT_MAXIMUM_NETWORK_PLAYERS; slot++)
 	{
 		struct player_datum *player = distributed_player(slot);
-		boolean first_spawn;
 
 		if (!reverting_statistics[slot].valid || !player || player->quit_out_of_game)
 			continue;
-		/* (no deaths and no unit is how players.c knows a player's first
-		spawn on the level, which one the checkpoint has not spawned gets) */
-		first_spawn = player->unit_index == NONE && player->statistics.deaths == 0;
-		player->statistics = reverting_statistics[slot].statistics;
-		if (first_spawn)
-			player->statistics.deaths = 0;
+		player->statistics.kills[0] = reverting_statistics[slot].kills;
+		/* players.c recognises a first spawn by no unit and no deaths. */
+		if (player->unit_index != NONE || player->statistics.deaths != 0)
+			player->statistics.deaths = reverting_statistics[slot].deaths;
 	}
 	csmemset(reverting_statistics, 0, sizeof(reverting_statistics));
 }

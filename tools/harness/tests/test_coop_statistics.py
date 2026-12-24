@@ -14,7 +14,7 @@ def test_coop_statistics(case):
     coop = read("port/linux/game/network_coop.c")
     end = "} reverting_statistics[HALO_PORT_MAXIMUM_NETWORK_PLAYERS];"
     start = coop.rindex("static struct\n", 0, coop.index(end))
-    code = "\n".join((function(read("source/game/game_statistics.c"), "game_statistics_record_campaign_kill"),
+    code = "\n".join((function(coop, "network_coop_record_kill"),
                       coop[start:coop.index(end) + len(end)],
                       function(coop, "network_coop_reverting"), function(coop, "coop_restore_statistics")))
     status, output = run(build("coop_statistics", (("under_test.inc", code),)), case)
