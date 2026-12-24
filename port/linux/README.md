@@ -653,7 +653,7 @@ the setting for one start of the game. It has priority over the file.
 | `paths.mcc_maps` | `""` | `HALO_MCC_MAPS_ROOT` | The folder for local MCC maps, packages, shared resources and downloads. Leave empty for `mcc_maps` in the data root. |
 | `paths.custom_edition` | `""` | `HALO_CUSTOM_EDITION_ROOT` | The Halo Custom Edition installation containing `maps`. OpenCE checks it after `custom_maps`. An explicit path overrides discovery, even when discovery is off. |
 | `game.community_maps_online` | `true` | `HALO_COMMUNITY_MAPS_ONLINE` | Refresh FractumSeraph's signed index on GitHub, its HaloMaps archive and the HaloNet (HAC2) list together in [Community Maps](../../docs/mods.md#community-maps) and allow confirmed downloads from FractumSeraph and, on native builds, HaloNet and its mirrors. Off uses installed maps and cached listings and previews. When joining, off uses the host for missing maps. |
-| `game.custom_edition_discovery` | `true` | `HALO_CUSTOM_EDITION_DISCOVERY` | On Windows and Linux, find Halo Custom Edition when `paths.custom_edition` is empty and `game.custom_edition` is on. If absent, use MCC's Custom Edition resources. Off for older configuration files. Restart after changing it. |
+| `game.custom_edition_discovery` | `true` | `HALO_CUSTOM_EDITION_DISCOVERY` | On Windows and Linux, find Halo Custom Edition when `paths.custom_edition` is empty and `game.custom_edition` is on. If absent, use MCC's Custom Edition resources. On by default, including when the setting is missing. Restart after changing it. |
 | `game.mcc_campaigns` | `true` | `HALO_MCC_CAMPAIGNS` | Use explicit MCC campaign metadata for discovery, mission titles, authored ordering and progression. In co-op only the host chooses the next mission. Reopen the map list after changing this. |
 | `game.mcc_collections` | `true` | `HALO_MCC_COLLECTIONS` | Group MCC packages by the bundled Workshop collection list, including imported packages identified by a sidecar. Reopen the map list after changing this. |
 | `game.workshop_maps` | `true` | `HALO_WORKSHOP_MAPS` | Discover installed Halo CE Steam Workshop maps on desktop. Local MCC packages take precedence. Android and web use local packages. |
@@ -2118,12 +2118,12 @@ refused). Their own loader (`game/cache_file_formats.c`) reads them into
 their tag cache at 0x40440000 and converts what Custom Edition lays out
 differently, then the validator checks their tags and each of their BSPs as
 it checks this build's maps, before the game converts their models, BSP
-geometry and scripts. Put them with `bitmaps.map`, `sounds.map` and
-`loc.map` in `custom_maps`, beside `maps`. Windows and Linux also look for
-an installed copy of Halo Custom Edition. To choose one yourself, set
-`paths.custom_edition` to the folder containing `maps`. If discovery finds
-no installation, OpenCE can read all three resources from a Steam copy of
-MCC in `halo1/maps/custom_edition`. Files in `custom_maps` still win.
+geometry and scripts. Put maps in `custom_maps`, beside `maps`. Windows
+and Linux look for Halo Custom Edition by default. To choose an installation,
+set `paths.custom_edition` to the folder containing `maps`. If discovery finds
+no installation, OpenCE looks for `bitmaps.map`, `sounds.map` and `loc.map`
+in `halo1/maps/custom_edition` in your Steam copy of MCC. Copies at the top
+of `custom_maps` take priority.
 You can keep loose maps and folders together in `custom_maps`. For example,
 `custom_maps/Friday Night/icefields.map` appears in [Friday Night]. Place
 `icefields.bmp` and `icefields.txt` beside the map for its picture and
