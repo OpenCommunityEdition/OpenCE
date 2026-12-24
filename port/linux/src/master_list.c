@@ -20,7 +20,9 @@ The server browser's master servers (master_list.h).
 #include <string.h>
 #include <time.h>
 
-#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+#if defined(HALO_ANDROID)
+#include "guest_host.h"
+#elif !defined(HALO_WEB)
 #include <SDL3/SDL.h>
 #include "update.h"
 #endif
@@ -457,22 +459,17 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 	return fetched_one;
 }
 #elif defined(HALO_ANDROID)
-/* the app's host (port/android/host/host_https.c) */
-int host_https_get(const char *url, int *status, char *headers, int headers_size, char *body, int body_capacity,
-	int *body_size, char *error, int error_size, const char *request_headers);
-
 static int fetch(const char *url, struct fetched *fetched, int maximum)
 {
 	enum { HEADERS_SIZE = 4096 };
 	/* (each call's own: a thread of an earlier opening of the browser's may
 	be fetching too) */
 	char *headers = malloc(HEADERS_SIZE);
-	char error[256];
 	int body_size = 0;
 
 	fetched->body = malloc(maximum + 1);
 	if (!headers || !fetched->body || !host_https_get(url, &fetched->status, headers, HEADERS_SIZE, fetched->body,
-		maximum, &body_size, error, sizeof(error), fetched->range_start ? fetched->headers : NULL) ||
+		maximum, &body_size, fetched->range_start ? fetched->headers : NULL) ||
 		body_size < 0 || body_size > maximum)
 	{
 		free(headers);
