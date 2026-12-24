@@ -9,7 +9,8 @@ from harness import build, read, run, function, structure, mutated, CHECK_FAILED
 
 def generated(fault=None):
     source = read('port/linux/game/network_actors.c')
-    held = re.search(r'CONTROL_HELD_TICKS = [^,\n]+', source).group(0)
+    held = re.search(r'CONTROL_HELD_TICKS = [^,\n]+', source).group(0) + ', ' + \
+        re.search(r'THROW_HELD_TICKS = [^,\n]+', source).group(0)
     drive = function(source, 'actor_unit_valid') + '\n' + function(source, 'client_actor_release') + '\n' + \
         function(source, 'network_actors_drive')
     if fault == 'vehicles-skipped':
@@ -31,11 +32,16 @@ def generated(fault=None):
         # (out of the map, flown by itself from wherever it last was)
         drive = mutated(drive, 'if (vehicle && TEST_FLAG(object_get(actor->unit_index)->object.flags, '
                         '_object_outside_of_map_bit))', 'if (FALSE)')
+    if fault == 'throw-once':
+        # (as before: only what the latest entry says)
+        drive = mutated(drive, 'if (actor->throw_time != NONE)', 'if (FALSE)')
+    if fault == 'throw-kept':
+        drive = mutated(drive, 'now - actor->throw_time > THROW_HELD_TICKS', 'FALSE')
     return (('client_actor.inc', 'enum { ' + held + ' };\n' + structure(source, 'client_actor')),
             ('drive.inc', drive))
 
 
-@pytest.mark.parametrize('case', ['vehicle', 'biped', 'released', 'outside', 'leaves'])
+@pytest.mark.parametrize('case', ['vehicle', 'biped', 'released', 'outside', 'leaves', 'throw', 'throw-late'])
 def test_case(case):
     status, output = run(build('coop_actor_vehicles', generated()), case)
     assert status == 0, output
@@ -44,7 +50,8 @@ def test_case(case):
 @pytest.mark.parametrize('fault,case', [('vehicles-skipped', 'vehicle'), ('not-possessed', 'vehicle'),
                                         ('kept-possessed', 'released'), ('not-kept-active', 'vehicle'),
                                         ('kept-active', 'released'), ('driven-outside', 'outside'),
-                                        ('driven-outside', 'leaves')])
+                                        ('driven-outside', 'leaves'), ('throw-once', 'throw'),
+                                        ('throw-kept', 'throw-late')])
 def test_negative_control(fault, case):
     status, output = run(build('coop_actor_vehicles', generated(fault)), case)
     assert status == CHECK_FAILED, output

@@ -1301,7 +1301,8 @@ validation gates; native results do not establish browser compatibility.
      client moves the same weapon objects in and out of its units, which
      carry no grenades until the host says (not the unit tag's: a player
      spawned with the button held threw one the host's copy had not). A
-     change of weapons or grenades goes to every client at once; one of
+     change of weapons or grenades goes to every client at once, and
+     `INVENTORY_REPEATS` more times in case one is lost; one of
      ammunition only to the unit's player's machine at once, and to the
      others as often as they are sent that player. A client takes its own
      players' ammunition and grenade counts from the host only once a
@@ -1311,6 +1312,16 @@ validation gates; native results do not establish browser compatibility.
      unit or weapons have not come yet (the stream can trail the datagram)
      and applies it in full once they have, the newest of a unit's winning;
      one is dropped `EMPTY_INVENTORY_TICKS` after the newest came.
+   - No grenade is sent: each client's copy of a unit throws its own, from
+     the relayed button, and only if it has one. The host's count, less the
+     one thrown, can come before the button (a player's last grenade was
+     then never seen), or the button be lost: a count of another player's
+     one less than the host said before, with no throw here to account for
+     it (`GRENADE_THROW_TICKS`), is a throw the client missed, begun then
+     (`network_objects_client_grenade_count`). An AI unit's count tells
+     nothing (its grenades are unlimited), so its throw, a flag of one
+     tick, goes in `IMPULSE_REPEAT_TICKS` entries, and the client tries it
+     for `THROW_HELD_TICKS` or until its unit throws.
    - Players take the units the host spawns them with, seats are the
      host's (a client's own player's once it has ridden otherwise for
      longer than a round trip), and the CTF flags and oddballs are the same

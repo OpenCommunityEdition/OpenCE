@@ -62,6 +62,10 @@ enum
 	CONTROL_HELD_TICKS = 2 * TICKS_PER_SECOND,
 	/* an impulse is repeated in this many entries, in case one is lost */
 	IMPULSE_REPEAT_TICKS = 3,
+	/* a client tries a throw the host's unit began for this long: one tick's
+	flag, which the next entry clears, before the grenade it throws may have
+	come (an actor is given it as it throws) */
+	THROW_HELD_TICKS = 6,
 	/* the number of unit_start_animation_impulse impulses (private to units.c) */
 	NUMBER_OF_UNIT_ANIMATION_IMPULSES = 14,
 	NO_IMPULSE = 0xFF,
@@ -183,6 +187,8 @@ struct host_actor
 	struct unit_control_data control;
 	/* the control flags of the last tick's entry */
 	word sent_control_flags;
+	/* how many more entries carry the throw it began */
+	short throw_sends;
 	/* the latest impulse, how many more entries carry it, and its number */
 	short impulse;
 	short impulse_sends;
@@ -207,6 +213,8 @@ struct client_actor
 	long unit_index;
 	long received_time;
 	struct unit_control_data control;
+	/* when the host said it throws a grenade (NONE: not, or thrown here) */
+	long throw_time;
 	/* the impulse to play, and the number of the last one played */
 	short impulse;
 	byte impulse_number;
@@ -306,6 +314,7 @@ static struct client_actor *client_actor_for(
 		return NULL;
 	csmemset(&client_actors[client_actor_count], 0, sizeof(client_actors[0]));
 	client_actors[client_actor_count].unit_index = unit_index;
+	client_actors[client_actor_count].throw_time = NONE;
 	client_actors[client_actor_count].impulse = NONE;
 	client_actors[client_actor_count].speech_sound = NONE;
 	client_actors[client_actor_count].user_animation_graph = NONE;
@@ -462,6 +471,9 @@ static boolean actor_state_apply(
 	actor->control.animation_state = (char)state->animation_state;
 	actor->control.aiming_speed = (char)state->aiming_speed;
 	actor->control.control_flags = state->control_flags;
+	/* (kept past the entries after it, which may come before it is applied) */
+	if (TEST_FLAG(state->control_flags, _unit_control_throw_grenade_bit))
+		actor->throw_time = now;
 	actor->control.weapon_index = NONE;
 	actor->control.grenade_index = NONE;
 	actor->control.zoom_level = NONE;
@@ -757,7 +769,17 @@ void network_actors_host_tick(
 		urgent[state_count] = states[state_count].impulse != NO_IMPULSE || states[state_count].speech_sound != NONE ||
 			states[state_count].user_animation_graph != NONE ||
 			(states[state_count].control_flags & ~actor->sent_control_flags & ONE_SHOT_CONTROL_FLAGS) != 0;
+		/* (a throw goes in the next few entries, in case one is lost: a
+		client's unit already throwing ignores it) */
+		if (TEST_FLAG(states[state_count].control_flags & ~actor->sent_control_flags, _unit_control_throw_grenade_bit))
+			actor->throw_sends = IMPULSE_REPEAT_TICKS;
 		actor->sent_control_flags = states[state_count].control_flags;
+		if (actor->throw_sends > 0)
+		{
+			SET_FLAG(states[state_count].control_flags, _unit_control_throw_grenade_bit, TRUE);
+			urgent[state_count] = TRUE;
+			actor->throw_sends--;
+		}
 		state_count++;
 		actor->noted = FALSE;
 		if (actor->impulse_sends > 0)
@@ -876,6 +898,7 @@ void network_actors_drive(
 	for (index = 0; index < client_actor_count; index++)
 	{
 		struct client_actor *actor = &client_actors[index];
+		struct unit_control_data control;
 		boolean vehicle;
 
 		if (!actor_unit_valid(actor->unit_index) || now - actor->received_time > CONTROL_HELD_TICKS)
@@ -904,7 +927,18 @@ void network_actors_drive(
 			}
 			actor->driven = TRUE;
 		}
-		unit_control(actor->unit_index, &actor->control);
+		control = actor->control;
+		if (actor->throw_time != NONE)
+		{
+			if (now - actor->throw_time > THROW_HELD_TICKS ||
+				unit_get(actor->unit_index)->unit.grenade_throw_state != _unit_grenade_throw_idle)
+			{
+				actor->throw_time = NONE;
+			}
+			else
+				SET_FLAG(control.control_flags, _unit_control_throw_grenade_bit, TRUE);
+		}
+		unit_control(actor->unit_index, &control);
 		if (actor->impulse != NONE && actor->impulse_number != actor->played_impulse_number)
 		{
 			real_vector2d *alignment = actor->impulse_aligned ? &actor->impulse_alignment : NULL;
