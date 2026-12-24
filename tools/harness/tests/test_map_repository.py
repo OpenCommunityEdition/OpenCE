@@ -34,7 +34,7 @@ def repository(fault=None, web=False):
                                                "monocypher.c", "monocypher-ed25519.c"))
 
 
-@pytest.mark.parametrize("case", ["offline", "unsaved", "refresh", "damaged", "close", "digest", "preview", "picture", "sources", "unsigned",
+@pytest.mark.parametrize("case", ["ballot", "offline", "unsaved", "refresh", "damaged", "close", "digest", "preview", "picture", "sources", "unsigned",
                                    "signature", "legacy", "tamper", "address"])
 def test_repository(tmp_path, case):
     status, output = run(repository(), case, cwd=tmp_path)

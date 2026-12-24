@@ -662,6 +662,7 @@ static const struct config_setting config_settings[] =
 	{ "game.community_maps_online", _config_boolean, "true", "HALO_COMMUNITY_MAPS_ONLINE", _environment_value, _platform_all,
 		"Refresh Community Maps using FractumSeraph's signed index on GitHub,\n"
 		"its HaloMaps archive and previews, and the HaloNet (HAC2) map list.\n"
+		"Map votes can fetch previews even for maps you haven't installed.\n"
 		"Online, you can also choose Community Maps when joining a game\n"
 		"if the host offers a map matching a signed listing.\n"
 		"Native builds can also try HaloNet and its mirrors for the same version.\n"

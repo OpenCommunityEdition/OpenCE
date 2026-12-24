@@ -8989,6 +8989,7 @@ static struct
 
 static void map_vote_begin(struct network_map_vote_status const *status)
 {
+	menu_map_vote_previews_dispose();
 	map_vote_screen.opened_round = status->round;
 	map_vote_screen.session = status->session;
 	map_vote_screen.showing_winner = FALSE;
@@ -9106,6 +9107,8 @@ static void map_vote_update(struct widget_instance *list)
 
 	if (heard && map_vote_new(status))
 		map_vote_begin(status);
+	if (heard && !map_vote_screen.closing)
+		menu_map_vote_previews_update(status);
 	if (heard && status->winner != NONE && !map_vote_screen.showing_winner)
 	{
 		map_vote_screen.showing_winner = TRUE;
@@ -11154,6 +11157,10 @@ boolean pc_menu_event_function_invoke(
 			if (team && team->visible)
 				ui_widget_port_dispatch_event(team, BUTTON_A, controller, widget_deleted);
 			return FALSE;
+		}
+		else if (!strcmp(name, "port map vote dispose"))
+		{
+			menu_map_vote_previews_dispose();
 		}
 		else if (!strcmp(name, "port map vote choose"))
 		{

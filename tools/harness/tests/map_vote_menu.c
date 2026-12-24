@@ -6,6 +6,7 @@ Run the menu against a client's successive ballot snapshots.
 
 #include "harness.h"
 #include <wchar.h>
+#include <stdlib.h>
 #include <math.h>
 
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
@@ -95,7 +96,8 @@ static struct bitmap_data picture_bitmap = {256, 256};
 #define mcc_menu_preview_bitmap(index, source) NULL
 #define custom_edition_maps_campaign_level(frame) ((frame) == 0x3002 ? 2 : NONE)
 #define custom_edition_maps_picture(tag, frame) ((*(frame) == 0x4001 || *(frame) == 0x3002) ? &picture_bitmap : NULL)
-#define bitmap_group_get_bitmap_from_sequence(tag, sequence, frame) (&picture_bitmap)
+static boolean separate_placeholder;
+#define bitmap_group_get_bitmap_from_sequence(tag, sequence, frame) (separate_placeholder ? &panel_bitmap : &picture_bitmap)
 
 static rectangle2d connection;
 static rectangle2d arrows[6];
@@ -298,6 +300,58 @@ static boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wc
 	return TRUE;
 }
 
+static struct map_catalog *catalogue;
+static int reading, requests, disposed;
+static struct map_preview pending;
+
+void map_repository_open_ballot(int online)
+{
+	CHECK(!online, "ignored offline catalogue");
+	reading = TRUE;
+}
+int map_repository_ballot_active(void) { return reading; }
+void map_repository_close(void) { reading = FALSE; }
+
+struct map_catalog *map_repository_take(int *state)
+{
+	struct map_catalog *result = catalogue;
+
+	catalogue = NULL;
+	*state = REPOSITORY_CACHED;
+	return result;
+}
+
+int map_repository_request(struct map_listing const *listing, int details)
+{
+	CHECK(!details && !strcmp(listing->filename, "Two.map"), "wrong ballot image");
+	strcpy(pending.digest, listing->digest);
+	requests++;
+	return TRUE;
+}
+
+int map_repository_take_preview(struct map_preview *result)
+{
+	if (!pending.rgba)
+		return FALSE;
+	*result = pending;
+	pending.rgba = NULL;
+	return TRUE;
+}
+
+static void mods_picture_create(struct mod_picture *entry, unsigned char const *rgba,
+	unsigned long width, unsigned long height)
+{
+	entry->bitmap = &artwork;
+	set_rectangle2d(&entry->source, 0, 0, 512, 256);
+}
+
+static void mods_picture_dispose(struct mod_picture *entry)
+{
+	if (entry->bitmap)
+		disposed++;
+	entry->bitmap = NULL;
+}
+
 #include "handlers.h"
 
 int main(int argc, char **argv)
@@ -318,6 +372,55 @@ int main(int argc, char **argv)
 	}
 	rows[8].name = "map_vote_button_lobby";
 	rows[8].visible = TRUE;
+	if (!strcmp(argv[1], "community"))
+	{
+		rectangle2d card = { 10, 10, 93, 77 };
+		char const *names[] = { "ambiguous.map", "missing.map", "Two.map" };
+
+		separate_placeholder = TRUE;
+		heard.count = 6;
+		strcpy(heard.map_names[0], "custom_maps\\two");
+		strcpy(heard.map_names[1], "custom_maps\\TWO");
+		strcpy(heard.map_names[2], "mcc_maps\\two");
+		strcpy(heard.map_names[3], "two");
+		strcpy(heard.map_names[4], "custom_maps\\ambiguous");
+		strcpy(heard.map_names[5], "custom_maps\\missing");
+		map_vote_update(&list);
+		CHECK(!reading, "a legacy display name opened the repository");
+		heard.has_level_names = TRUE;
+		catalogue = calloc(1, sizeof(*catalogue) + 3 * sizeof(struct map_listing));
+		catalogue->authenticated = TRUE;
+		catalogue->count = 3;
+		for (row = 0; row < 3; row++)
+		{
+			struct map_listing *map = &catalogue->maps[row];
+
+			strcpy(map->filename, names[row]);
+			map->archived = TRUE;
+			if (row != 1)
+				strcpy(map->image, "view.jpg");
+			map->digest[0] = 'a' + row;
+		}
+		catalogue->maps[0].shared_name = TRUE;
+		map_vote_update(&list);
+		CHECK(reading && requests == 1 && vote_preview_count == 3, "missing or duplicate ballot lookup");
+		map_vote_update(&list);
+		CHECK(reading && requests == 1, "second request before the worker replied");
+		pending.rgba = malloc(4);
+		map_vote_update(&list);
+		CHECK(!reading && requests == 1 && vote_preview_for(heard.map_names[1])->picture.bitmap == &artwork,
+			"no preview for a missing map");
+		vote_thumbnail(heard.map_names[0], &card, MENU_THUMBNAIL_BORDERED, NULL);
+		CHECK(sides == 4 && drawn.x0 >= card.x0 && drawn.x1 <= card.x1, "ballot did not draw the image");
+		heard.round++;
+		heard.count = 3;
+		strcpy(heard.map_names[0], "two");
+		strcpy(heard.map_names[1], "mcc_maps\\two");
+		strcpy(heard.map_names[2], "custom_maps\\one");
+		map_vote_update(&list);
+		CHECK(!reading && disposed == 1 && !vote_preview_count, "stale preview in a new vote");
+		return 0;
+	}
 	if (!strcmp(argv[1], "glyphs"))
 	{
 		rectangle2d line = { 100, 20, 301, 37 }, panel = {400, 83, 620, 396}, card;

@@ -60,6 +60,8 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 	wchar_t const *after, boolean highlighted);
 void menu_panel_action(rectangle2d const *bounds, short button, short port, wchar_t const *caption, boolean focused);
 
+void menu_map_vote_previews_update(struct network_map_vote_status const *status);
+void menu_map_vote_previews_dispose(void);
 short menu_map_vote_column(short count, short choice);
 void menu_map_vote_bounds(short count, short choice, rectangle2d *bounds);
 short menu_map_vote_move(short count, short row, short column, short dx, short dy);
