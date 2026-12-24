@@ -2794,6 +2794,36 @@ void damage_replay_kill(
 	distributed_damage_authorized = FALSE;
 }
 
+/* ... a vehicle's death, once its copy is killed as an act of god kills: the
+regions that die with it destroyed, as object_damage_body destroys them (a
+kill dealt outright has the body dead before it looks for them), so that the
+copy shows the wreck the host's does */
+void damage_replay_dying_regions(
+	long object_index)
+{
+	struct object_datum *object = object_get(object_index);
+	long collision_model_index =
+		object_definition_get(object->definition_index)->object.collision_model.index;
+	struct damage_resistance const *damage_resistance;
+	short region_index;
+
+	if (collision_model_index == NONE || !TEST_FLAG(object->object.damage_flags, _object_dead_bit))
+		return;
+	damage_resistance = &collision_model_definition_get(collision_model_index)->resistance;
+	for (region_index = 0;
+		region_index < MIN(damage_resistance->regions.count, MAXIMUM_REGIONS_PER_OBJECT);
+		region_index++)
+	{
+		struct damage_region const *region = TAG_BLOCK_GET_ELEMENT(
+			&damage_resistance->regions,
+			region_index,
+			struct damage_region);
+
+		if (TEST_FLAG(region->flags, _object_region_dies_when_object_dies_bit))
+			object_destroy_region(object_index, region_index);
+	}
+}
+
 /* ... damage to scenery or a device, dealt as the host dealt it: the copy
 breaks, plays its effects and is destroyed as the host's was */
 void damage_replay_static(
