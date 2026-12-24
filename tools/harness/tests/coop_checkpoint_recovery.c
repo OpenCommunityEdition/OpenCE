@@ -1,7 +1,9 @@
 /* Real replica/create/delete and player-state code against a small fake world.
    Rendering, tag lookup and object construction are fixture boundaries. Datum
    allocation, lookup and deletion use memory/data.c, including full identifiers. */
+#ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
+#endif
 #define data_array harness_data_array
 #define datum_header harness_datum_header
 #define game_state_data_new harness_game_state_data_new
@@ -341,6 +343,13 @@ static void damage_replay_kill(long index,struct damage_data *data,short node,sh
     kill_calls++;unit_kill_no_statistics(index);object_damage_update(index);
     if(player!=NONE)network_player_detach_unit(player);
 }
+/* (no vehicle's own push in this fixture: test_vehicle_own_push) */
+enum { MAXIMUM_PREDICTED_PUSHES=8 };
+struct damage_data const *vehicle_effect_damage;
+boolean host_marks_vehicle_pushes;
+short next_predicted_push;
+struct { long vehicle_index; } damage_predicted_pushes[MAXIMUM_PREDICTED_PUSHES];
+static boolean distributed_push_was_predicted(struct damage_data const *data,long index) {(void)data;(void)index;return FALSE;}
 static void players_show_telefragged(long player) {(void)player;CHECK(0,"not a telefrag fixture");}
 static boolean static_target(long index) {(void)index;return FALSE;}
 static long static_target_near(real_point3d const *point,real reach) {(void)point;(void)reach;CHECK(0,"not a static fixture");return NONE;}

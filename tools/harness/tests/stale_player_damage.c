@@ -76,6 +76,8 @@ static boolean static_target_damage(struct damage_data const *damage) { return F
 static void distributed_damage_from_data(struct damage_data const *damage, struct damage_data *result) { *result = *damage; }
 static void object_get_origin(long index, real_point3d *point) { memset(point, 0, sizeof(*point)); }
 static long distributed_latest_host_time(void) { return 10; }
+/* (no vehicle's own push here: test_vehicle_own_push) */
+static void distributed_push_predict(struct damage_data const *damage, long index) { }
 static void distributed_damage_material(struct damage_data *damage, long index, short material) { material_calls++; }
 #define csmemset memset
 #include "under_test.inc"
