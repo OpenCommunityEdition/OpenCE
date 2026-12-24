@@ -360,8 +360,9 @@ def test_delayed_effect_producers_follow_normal_deletion(tmp_path, fault):
 typedef int boolean;
 struct data_array {int valid;};
 enum {_effect_loop_bit=1};
+static boolean network_damage_vehicle_effect(long i,long owner,long tag){(void)i;(void)owner;(void)tag;return FALSE;}
 #define TEST_FLAG(flags,bit) (((flags)&(1<<(bit)))!=0)
-struct effect_datum {struct {unsigned short flags;} header;long definition_index,object_index;long location_datum_indices[2];};
+struct effect_datum {struct {unsigned short flags;} header;long definition_index,object_index,owner_object_index;long location_datum_indices[2];};
 struct effect_location_datum {long next_instance_location_index;};
 struct effect_part_definition {unsigned long runtime_base_class_tag;struct {long index;} reference;};
 struct block {long count;void *elements;};

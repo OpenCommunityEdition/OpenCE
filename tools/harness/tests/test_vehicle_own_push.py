@@ -18,16 +18,15 @@ def generated(fault=None):
         structure(read('source/objects/objects.h'), 'location'),
         structure(read('source/objects/damage.h'), 'damage_data'),
         enum_with(effects, '_effect_loop_bit'),
-        'enum\n{\n' + re.search(r'^\tMAXIMUM_PREDICTED_PUSHES = [^\n]+\n\tPREDICTED_PUSH_TICKS = [^\n]+',
+        enum_with(network, '_damage_event_friendly_fire_bit ='),
+        'enum\n{\n' + re.search(r'^\tPREDICTED_PUSH_TICKS = [^\n]+\n\tMAXIMUM_PREDICTED_PUSHES = [^\n]+',
                               network, re.M).group() + '\n};',
     ])
     code = '\n'.join([
-        'static boolean damage_from_looping_effect;',
-        re.search(r'^static struct predicted_push\n\{.*?\} damage_predicted_pushes\[MAXIMUM_PREDICTED_PUSHES\];',
-                  network, re.M | re.S).group(),
+        network[network.index('static struct damage_data const *vehicle_effect_damage;'):
+                network.index('/* whether this machine deals the damage:')],
         *(function(network, name) for name in (
-            'network_damage_from_looping_effect', 'distributed_push_is_own', 'distributed_push_predict',
-            'distributed_push_was_predicted', 'network_damage_deals', 'network_damage_handle_events')),
+            'network_damage_deals', 'network_damage_aftermath', 'network_damage_handle_events')),
         function(effects, 'effects_discard_gameplay'),
     ])
     if fault:
@@ -36,7 +35,7 @@ def generated(fault=None):
 
 
 @pytest.mark.parametrize('case', ['own', 'late', 'foreign', 'passenger', 'weapon', 'impulse', 'unpredicted', 'expired',
-                                  'two', 'host', 'discard'])
+                                  'two', 'host', 'discard', 'separate', 'handoff', 'legacy', 'nested', 'no-push'])
 def test_case(case):
     status, output = run(build('vehicle_own_push', generated()), case)
     assert status == 0, output
@@ -44,15 +43,19 @@ def test_case(case):
 
 @pytest.mark.parametrize('before,after,case', [
     ('distributed_push_predict(damage, object_index);', ';', 'own'),
-    (' &&\n\t\t\t\t!distributed_push_was_predicted(&damage, event->object_index)', '', 'late'),
+    ('!distributed_push_was_predicted(&damage, event->object_index)', 'TRUE', 'late'),
     ('damage->owner_object_index != object_index', 'FALSE', 'foreign'),
-    ('distributed_player_is_local(driver->unit.player_index);', 'TRUE;', 'passenger'),
-    ('if (damage_from_looping_effect && distributed_push_is_own(', 'if (distributed_push_is_own(', 'impulse'),
-    ('if (damage_from_looping_effect && damage->', 'if (damage->', 'host'),
-    ('push->vehicle_index == object_index && push->definition_index == damage->definition_index &&',
-     'push->vehicle_index != NONE &&', 'unpredicted'),
-    ('game_time_get() - push->time <= PREDICTED_PUSH_TICKS', 'TRUE', 'expired'),
-    (' && !attached', '', 'discard'),
+    ('!distributed_player_is_local(driver->unit.player_index)', 'FALSE', 'passenger'),
+    ('damage == vehicle_effect_damage && ', '', 'impulse'),
+    ('!kill && distributed_vehicle_push(damage, object_index)', '!kill', 'host'),
+    ('push->definition_index == damage->definition_index && ', '', 'unpredicted'),
+    ('now - push->time <= PREDICTED_PUSH_TICKS', 'now >= 0', 'expired'),
+    ('!looping || !network_damage_vehicle_effect', 'TRUE || !network_damage_vehicle_effect', 'discard'),
+    ('push->vehicle_index = NONE;', ';', 'separate'),
+    ('!TEST_FLAG(event->kill_flags, _damage_event_vehicle_push_bit) ||', '', 'separate'),
+    ('!host_marks_vehicle_pushes || ', '', 'legacy'),
+    ('push->driver_index == driver_index &&', '', 'handoff'),
+    ('vehicle_effect_damage = previous;', 'vehicle_effect_damage = NULL; (void)previous;', 'nested'),
 ])
 def test_negative_control(before, after, case):
     status, output = run(build('vehicle_own_push', generated((before, after))), case)
@@ -62,6 +65,5 @@ def test_negative_control(before, after, case):
 def test_effect_says_when_it_loops():
     """The effect's damage is told from any other's only while it is dealt."""
     part = function(read('source/effects/effects.c'), 'effect_generate_part')
-    dealt = part.index('area_of_effect_cause_damage(&damage, NONE);')
-    assert part.index('network_damage_from_looping_effect(effect->object_index != NONE') < dealt
-    assert dealt < part.index('network_damage_from_looping_effect(FALSE);')
+    assert 'network_damage_from_effect(&damage, TEST_FLAG(effect->header.flags, _effect_loop_bit)' in part
+    assert 'effect->object_index : NONE' in part

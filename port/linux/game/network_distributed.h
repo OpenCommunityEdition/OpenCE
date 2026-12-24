@@ -573,6 +573,10 @@ short network_objects_send_period(long machine_index, real_point3d const *positi
 
 /* ---------- prototypes/NETWORK_DAMAGE.C */
 
+struct damage_data;
+boolean network_damage_vehicle_effect(long object_index, long owner_object_index, long definition_index);
+void network_damage_from_effect(struct damage_data *damage, long attached_object_index);
+
 void network_damage_new_game(void);
 /* the host: a grenade a player's unit threw (units.c), whose damage that
 player's machine reports */
