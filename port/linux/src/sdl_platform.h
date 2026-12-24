@@ -78,6 +78,10 @@ int platform_display_resolutions(long *widths, long *heights, int maximum);
 that fit the desktop, and display.window_size's; how many. None on
 Android. */
 int platform_window_sizes(long *widths, long *heights, int maximum);
+/* whether Video Setup shows Color Depth (display.color_depth): only where
+the setting is 10 already, from config.toml or the environment, to turn it
+off. FALSE on Android and in a browser. */
+int platform_ten_bit_color_offered(void);
 /* Settings > Audio's devices (port/linux/game/menu_tags.c): the names of
 the output (or, recording, input) devices SDL finds; how many. None on
 Android, which plays and records with the system's. */

@@ -125,7 +125,9 @@ Campaign Missions is on by default and uses the package's metadata for mission o
 
 ## Custom Edition maps
 
-Copy your Custom Edition maps into `custom_maps`, together with `bitmaps.map`, `sounds.map` and `loc.map` from either your Custom Edition or MCC (halo1/maps/custom_edition) installation. Select them under **Custom Singleplayer** or **Custom Multiplayer**.
+Put maps directly in `custom_maps` or group them one folder deep, such as `custom_maps/Friday Night/icefields.map`. Choose **Custom Edition** in the map list, open a folder to see its maps and press Back to return to the list.
+
+Keep `bitmaps.map`, `sounds.map` and `loc.map` together at the top of `custom_maps` if you supply them yourself. Windows and Linux can also [find the shared files](docs/custom_edition_caches.md) in a Custom Edition or MCC installation.
 
 The Gearbox multiplayer maps, such as Ice Fields and Death Island, can also be copied from your Custom Edition installation. They are not bundled with OpenCE. Maps that require OpenSauce are unsupported.
 
@@ -187,6 +189,7 @@ Settings include display and frame-rate options, FOV, smooth motion, controller 
 | RESOLUTION SCALING | Draw at the window's resolution, or at the Xbox's 640x480 and scale it up | Native resolution |
 | V-SYNC, FRAME RATE LIMIT | Wait for the display, or run free up to a frame cap; works with G-Sync and FreeSync | V-sync on |
 | SMOOTH MOTION | A frame for every refresh of the display (60, 120, 240 Hz and more), blended between the game's 30 ticks a second | On |
+| DITHERING | Hides the steps in skies, fog and glows in a fine grain, on any display (Windows and Linux; under Graphics > Screen Effects) | Off |
 | INSTANT AIM | In first person, the view turns the frame the mouse moves, not up to two ticks later | On |
 | MAIN MENU | Custom Edition's menus, or the original Xbox menus (no server browser, internet play or these settings there; Y or Tab on the Xbox main menu switches back) | PC |
 | FOV, VIEWMODEL FOV | Field of view of the view and of the weapon and hands, from 80 to 150 degrees | Stock |
@@ -223,13 +226,14 @@ Settings include display and frame-rate options, FOV, smooth motion, controller 
 
 ## Mods
 
-Loose-tag mods go in `mods` and can be enabled or reordered from the menu. They apply to Xbox and Custom Edition maps; MCC packages use their own authored resources. 
+Open **Mods** in the PC menus. Switch tabs with Q and E, the controller bumpers or a click or tap. Your selection and unsaved changes carry over when you switch.
 
-Each mod is a folder of Halo PC tag files, as the Halo Editing Kit and Invader make them, with a `mod.toml` describing it. Every mod in the folder is on by default. 
+- [**Installed Mods**](docs/mods.md#the-mods-menu) lets you turn mods on or off and change their order. The top mod takes priority. New mods start enabled. Open **Conflict** to check an incompatibility before turning a mod on.
+- [**Community Maps**](docs/mods.md#community-maps) refreshes all sources when you open it by default. Choose **Filters > Catalogue > Offline** and **OK** to search installed Custom Edition maps and cached listings offline. OpenCE checks each download against the signed catalogue before installing it.
 
-Mods in the main menu turns them on and off and sets their order. Think of it like a resource pack list, the mod at the top plays over the ones below it. The game also refuses mods that say they cannot be played together.
+Put each [mod](docs/mods.md#a-mods-folder) in its own folder under `mods` with a `mod.toml`, a `tags` folder of Halo PC tag files and an optional PNG, JPEG or BMP preview. Mods apply to Xbox and Custom Edition maps. MCC packages use their own resources.
 
-See the [mod guide](docs/mods.md).
+Downloads go into `custom_maps/Community Maps` by default. You can choose a different folder before confirming. [**Manage > Remove**](docs/mods.md#removing-a-map) removes one verified download and leaves the other maps in place. Supply your own [Custom Edition shared files](docs/custom_edition_caches.md).
 
 ## Building and contributing
 

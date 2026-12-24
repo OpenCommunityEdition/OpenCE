@@ -1014,6 +1014,9 @@ void _rasterizer_environment_lightmap_draw(
 		}
 		rasterizer_set_pixel_shader(&pixel_shader);
 
+		/* port: only the visible world supplies the player's surface bloom. */
+		if (global_window_parameters.rasterizer_target == _rasterizer_target_render_primary)
+			halo_surface_bloom_lightmap(shader->base.physics.material_type == _material_sand);
 		/* port: scope MCC's tag-selected attenuation to this lightmap draw. */
 		mcc_environment_shader_begin(shader_environment->environment.flags);
 		rasterizer_draw_dynamic_triangles_static_vertices2(
@@ -1046,6 +1049,7 @@ void _rasterizer_environment_lightmap_end(
 void _rasterizer_environment_lightmaps_end(
 	void)
 {
+	halo_surface_bloom_end(); /* port: later lighting passes must leave the mask alone */
 	rasterizer_profile_end(_rasterizer_profile_environment_lightmaps);
 	return;
 }

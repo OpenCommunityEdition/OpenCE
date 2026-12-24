@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32">
+  <title>Xbox Duke Y gem with slanted lettering</title>
+  <defs>
+    <linearGradient id="x360Y-shell" gradientUnits="userSpaceOnUse" x1="16" y1="0" x2="16" y2="32">
+      <stop offset="0" stop-color="#693201"/>
+      <stop offset="0.24" stop-color="#693201"/>
+      <stop offset="0.55" stop-color="#b16900"/>
+      <stop offset="0.66" stop-color="#b16900"/>
+      <stop offset="1" stop-color="#f69c00"/>
+    </linearGradient>
+    <radialGradient id="x360Y-dome" gradientUnits="userSpaceOnUse" cx="16" cy="1" r="20">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.76"/>
+      <stop offset="0.18" stop-color="#ffffff" stop-opacity="0.7"/>
+      <stop offset="0.39" stop-color="#ffffff" stop-opacity="0.486"/>
+      <stop offset="0.67" stop-color="#ffffff" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="x360Y-glint" gradientUnits="userSpaceOnUse" x1="16" y1="1" x2="16" y2="12">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.29"/>
+      <stop offset="0.4" stop-color="#ffffff" stop-opacity="0.135"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="x360Y-rim" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="32">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.56"/>
+      <stop offset="0.27" stop-color="#ffffff" stop-opacity="0.1"/>
+      <stop offset="0.72" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.21"/>
+    </linearGradient>
+    <linearGradient id="x360Y-ink" gradientUnits="userSpaceOnUse" x1="16" y1="6" x2="16" y2="25">
+      <stop offset="0" stop-color="#fff3cb"/>
+      <stop offset="0.22" stop-color="#fff3cb"/>
+      <stop offset="0.6" stop-color="#ffea98"/>
+      <stop offset="1" stop-color="#ffea98"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(16 16) matrix(.873 .0955 .0955 .992 0 0) translate(-16 -16)">
+  <circle cx="16" cy="16" r="16" fill="url(#x360Y-shell)"/>
+  <ellipse cx="16" cy="13.5" rx="13.43" ry="13.43" fill="url(#x360Y-dome)"/>
+  <path d="M4.14 10.2C5.71 4.71 10.31 1.02 16 1.02S26.3 4.71 27.86 10.2Q16 6.56 4.14 10.2Z" fill="url(#x360Y-glint)"/>
+  <circle cx="16" cy="16" r="15.74" fill="none" stroke="url(#x360Y-rim)" stroke-width=".46"/>
+  </g>
+  <g transform="translate(15.56 16.24) matrix(.687 0 -.092 .875 0 0) translate(-15.94 -16.35)">
+    <g fill-rule="evenodd">
+    <path d="M5.38 8.5H11.38L16.04 15.16 20.64 8.5H26.5L18.49 18.74V25.1H13.46V18.74Z" transform="translate(0 1.03)" fill="#6d3100" opacity=".19" stroke="#6d3100" stroke-width="1.14" stroke-linejoin="round"/>
+    <path d="M5.38 8.5H11.38L16.04 15.16 20.64 8.5H26.5L18.49 18.74V25.1H13.46V18.74Z" transform="translate(0 .74)" fill="#6d3100" opacity=".51"/>
+    <path d="M5.38 8.5H11.38L16.04 15.16 20.64 8.5H26.5L18.49 18.74V25.1H13.46V18.74Z" fill="url(#x360Y-ink)"/>
+  </g>
+  </g>
+</svg>

@@ -8,11 +8,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import build, enum_with, function, read, run, structure
 
 
-@pytest.mark.parametrize("case", ["globals", "caches", "solo", "network", "server", "resources", "statuses", "names",
+@pytest.mark.parametrize("case", ["globals", "caches", "solo", "network", "lobby", "server", "resources", "statuses", "names",
                                   "completion", "jet", "explosion", "reflection", "orphan", "rotation", "placements"])
 def test_load(case):
     cache = read("port/linux/game/custom_edition_cache.c")
-    header = read("port/linux/game/custom_edition_cache.h")
+    header = read("port/linux/src/custom_edition_folders.h")
     formats = read("port/linux/game/cache_file_formats.h")
     errors = read("port/linux/game/custom_edition_errors.c")
     particles = read("source/effects/particle_system_definitions.h")
@@ -28,6 +28,7 @@ def test_load(case):
         enum_with(formats, "_resource_map_none"),
         enum_with(formats, "_cache_file_status_ok"),
         function(cache, "custom_edition_level_name"), load,
+        function(read("source/networking/network_game_manager.c"), "network_game_end_and_load_ui"),
         function(network, "network_game_abort"), function(network, "network_game_abort_to_main_menu"), abort,
         function(read("source/scenario/scenario.c"), "scenario_load"),
         enum_with(particles, "_particle_system_type_disabled_bit"),

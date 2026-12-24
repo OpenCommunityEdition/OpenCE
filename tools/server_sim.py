@@ -317,6 +317,8 @@ def default_settings():
                           "players"]),
         _setting("network.allow_shield_look", "boolean", False, "Allow each player to choose their shield look.",
                  "HALO_NET_ALLOW_SHIELD_LOOK"),
+        _setting("network.kill_feed", "boolean", True, "Host: let each player have the kill feed.",
+                 "HALO_NET_KILL_FEED"),
         _setting("network.voice_lobby", "boolean", True, "Hosting: voice chat in the lobby, before and after a game.",
                  "HALO_NET_VOICE_LOBBY"),
         _setting("network.voice_mode", "string", "team_global_enemy_proximity", "Hosting: voice chat in a game.",

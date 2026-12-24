@@ -1251,10 +1251,12 @@ static void parse_and_apply_sidecar(char const *text_buf)
 
 static char *load_verified_sidecar_for_leaf(
 	char const *leaf,
+	boolean custom,
 	size_t *out_len,
 	int *out_used_prev)
 {
-	char const *const folders[] = {
+	char path[256];
+	char const *folders[] = {
 		CUSTOM_EDITION_MAP_DIRECTORY,
 		custom_edition_install_present() ? CUSTOM_EDITION_INSTALL_MAP_DIRECTORY : NULL,
 		"d:\\maps\\"
@@ -1268,6 +1270,19 @@ static char *load_verified_sidecar_for_leaf(
 	if (!forge_validate_map_leaf(leaf))
 		return NULL;
 
+	/* A grouped map's sidecar belongs to that copy alone. */
+	if (custom && custom_edition_map_file_named(leaf, path) &&
+		!strncmp(path, CUSTOM_EDITION_MAP_DIRECTORY, sizeof(CUSTOM_EDITION_MAP_DIRECTORY) - 1))
+	{
+		char *slash = strrchr(path, '\\');
+
+		if (slash && slash > path + sizeof(CUSTOM_EDITION_MAP_DIRECTORY) - 2)
+		{
+			slash[1] = 0;
+			folders[0] = path;
+			folders[1] = folders[2] = NULL;
+		}
+	}
 	for (f_i = 0; f_i < (int)NUMBEROF(folders); f_i++)
 	{
 		char xbox_path[256];
@@ -1418,7 +1433,8 @@ void forge_sidecar_prepare_map(char const *map_name)
 		forge_sidecar_clear_selection();
 	if (s_selected_sidecar_leaf[0])
 		leaf = s_selected_sidecar_leaf;
-	s_round_text = load_verified_sidecar_for_leaf(leaf, NULL, &used_prev);
+	s_round_text = load_verified_sidecar_for_leaf(leaf,
+		s_selected_sidecar_leaf[0] || custom_edition_level_name(map_name), NULL, &used_prev);
 	if (!s_round_text)
 		return;
 	/* Same-named files in different map families can refer to different levels. */
@@ -1503,7 +1519,7 @@ boolean forge_sidecar_choose_multiplayer_map(short level_index)
 	if (!level_name || display_index < 0x4000)
 		return ui_widget_port_multiplayer_map_choose(level_index);
 	leaf = leaf_from_path(level_name);
-	buf = load_verified_sidecar_for_leaf(leaf, NULL, NULL);
+	buf = load_verified_sidecar_for_leaf(leaf, TRUE, NULL, NULL);
 	if (!buf)
 	{
 		if (!custom_edition_maps_sidecar_only(display_index))

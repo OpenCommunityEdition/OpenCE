@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 32 32">
+  <title>Xbox One Menu</title>
+  <defs>
+    <linearGradient id="shell" x2="0" y2="1">
+      <stop stop-color="#000"/>
+      <stop offset=".48" stop-color="#070707"/>
+      <stop offset="1" stop-color="#271e20"/>
+    </linearGradient>
+  </defs>
+  <circle cx="16" cy="16" r="16" fill="url(#shell)"/>
+  <path d="M8 12H24 M8 16H24 M8 20H24" stroke="#888" stroke-width="1.6" fill="none"/>
+</svg>

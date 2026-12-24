@@ -103,10 +103,14 @@ CHILD_OFFSETS = {
        for row, y in port_settings.VEHICLE_OPTION_ROW_Y.items()},
     ("ui\\shell\\main_menu\\main_menu_select_list", "ui\\shell\\main_menu\\main_menu_item_quit_game"):
         port_settings.QUIT_ITEM_PLACE,
-    ("ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_select_list",
-     "ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_gametypes_item"): (0, 358),
+    # Keep every selectable row's 32-pixel hit area clear of its neighbours and the footer.
+    **{("ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_select_list",
+        f"ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_{item}_item"): (x, y)
+       for item, x, y in (("join_internet", 0, 104), ("join_lan", 0, 136), ("join_direct", 0, 168),
+                          ("create", -32, 200), ("create_internet", 0, 224), ("create_lan", 0, 256),
+                          ("gametypes", 0, 360))},
     ("ui\\shell\\main_menu\\multiplayer_type_select\\multiplayer_type_select_screen",
-     "ui\\shell\\main_menu\\blueline"): (64, 349),
+     "ui\\shell\\main_menu\\blueline"): (64, 356),
     # the browser's rows up under the column titles, into the place of the
     # scroll up button (hidden: the list does not scroll)
     **{("ui\\shell\\main_menu\\multiplayer_type_select\\join_game\\join_game_items_list",
@@ -177,6 +181,11 @@ XBOX_FRAMES = {
     "shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__0": 0,
     "shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__2": 1,
     "shell/main_menu/settings_select/player_setup/player_profile_edit/profile_options__7": 3,
+}
+# the frames drawn with another frame's painted redraw, whose PNG they name
+# (the multiplayer menu's LAN rows show the Internet rows' picture)
+SAME_PICTURES = {
+    "shell/main_menu/multiplayer_type_select/mp_options__1": "shell/main_menu/multiplayer_type_select/mp_options__0",
 }
 PLACEHOLDER_SCALE = 2
 
@@ -446,7 +455,8 @@ class Art:
             painted = self.painted(relative, index, len(data), width, height, self.shown.get(tag, []))
             if painted:
                 for png, platform, shown_width, shown_height in painted:
-                    self.pngs.append(png)
+                    if png not in self.pngs:
+                        self.pngs.append(png)
                     lines.append(f"\t\t<frame{attributes([('png', png), ('width', shown_width), ('height', shown_height), ('platform', platform)])}/>")
                 continue
             png = f"ce/{relative}__{index}.png"
@@ -465,8 +475,9 @@ class Art:
         the PNG covers the part of its frame the widgets show (as a
         placeholder does), at a whole multiple of it; the desktop's is the
         PNG, the other platforms' it reduced to fit MAXIMUM_SIZE
-        (PAINTED_PLATFORMS)"""
+        (PAINTED_PLATFORMS). A frame of SAME_PICTURES has the other's."""
         for name in self.frame_sources(relative, index, count):
+            name = SAME_PICTURES.get(name, name)
             source = self.redraws / f"{name}.png"
             if not source.is_file():
                 continue
@@ -484,8 +495,9 @@ class Art:
             small = max([factor for factor in range(1, scale + 1)
                          if scale % factor == 0 and max(shown_width, shown_height) * factor <= MAXIMUM_SIZE] or [1])
             frames = []
+            output = SAME_PICTURES.get(f"{relative}__{index}", f"{relative}__{index}")
             for platform, factor in zip(PAINTED_PLATFORMS, (scale, small)):
-                png = f"ce/{relative}__{index}.png" if factor == scale else f"ce/{relative}__{index}_{factor}x.png"
+                png = f"ce/{output}.png" if factor == scale else f"ce/{output}_{factor}x.png"
                 (MENUS / png).parent.mkdir(parents=True, exist_ok=True)
                 Image.fromarray(bleed(area_reduce(image, scale // factor)), "RGBA").save(MENUS / png, optimize=True)
                 frames.append((png, platform, shown_width, shown_height))

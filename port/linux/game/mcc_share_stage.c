@@ -162,6 +162,14 @@ static void stage_remove_parents(struct mcc_share_stage *stage, char const *leaf
     }
 }
 
+static void stage_unlock(struct mcc_share_stage *stage)
+{
+    if (stage->lock_descriptor>=0 && stage->io.unlock_stage) {
+        stage->io.unlock_stage(stage->lock_descriptor);
+        stage->lock_descriptor=-1;
+    }
+}
+
 static void stage_forget(struct mcc_share_stage *stage)
 {
     char path[512];
@@ -185,8 +193,9 @@ static void stage_forget(struct mcc_share_stage *stage)
         if (stage->companion_owned[i] && stage_path(path,sizeof(path),stage->stage_dir,stage_companions[i],"") &&
             stage->io.path_safe(path)) stage->io.delete_file(path);
     stage->io.remove_directory(stage->stage_dir);
-    stage->owns_directory=0; stage->owns_partial=0;
 finish:
+    stage->owns_directory=0; stage->owns_partial=0;
+    stage_unlock(stage);
     if (stage->direct_active) {
         stage->io.direct->finish(stage->stage_dir,0);
         stage->direct_active=0;
@@ -241,8 +250,10 @@ enum mcc_share_stage_result mcc_share_stage_begin(struct mcc_share_stage *stage,
     char staging[260];
     int length,i;
     memset(stage,0,sizeof(*stage));
+    stage->lock_descriptor=-1;
     if (!io || !io->make_directory || !io->remove_directory || !io->directory_exists || !io->move_file ||
         !io->delete_file || !io->path_safe || !io->publish_directory ||
+        (io->lock_stage && !io->unlock_stage) ||
         (io->direct && (!io->direct->begin || !io->direct->finish || !io->direct->flush)) || !root || !folder ||
         strlen(root)>=sizeof(stage->root) || strlen(folder)>40 || !stage_component(folder,(unsigned)strlen(folder)) ||
         !stage_manifest(stage->files,files,count,level)) return MCC_SHARE_STAGE_BAD_MANIFEST;
@@ -263,8 +274,18 @@ enum mcc_share_stage_result mcc_share_stage_begin(struct mcc_share_stage *stage,
     } else {
         length=snprintf(stage->stage_dir,sizeof(stage->stage_dir),"%s/%s",staging,folder);
         if (length<=0 || (unsigned)length>=sizeof(stage->stage_dir)) return stage_fail(stage,MCC_SHARE_STAGE_BAD_MANIFEST);
-        if (!io->path_safe(staging) || (!io->directory_exists(staging) && !io->make_directory(staging)) ||
-            !io->path_safe(stage->stage_dir) ||
+        if (!io->path_safe(staging) || (!io->directory_exists(staging) && !io->make_directory(staging)))
+            return stage_fail(stage,MCC_SHARE_STAGE_WRITE_FAILED);
+        /* (only the owner may treat a previous download as interrupted) */
+        if (io->lock_stage) {
+            char lock[sizeof(stage->stage_dir)+sizeof(".lock")];
+
+            snprintf(lock,sizeof(lock),"%s.lock",stage->stage_dir);
+            stage->lock_descriptor=io->lock_stage(lock);
+            if (stage->lock_descriptor<0) return stage_fail(stage,MCC_SHARE_STAGE_WRITE_FAILED);
+            if (io->directory_exists(stage->package_dir)) return stage_fail(stage,MCC_SHARE_STAGE_EXISTS);
+        }
+        if (!io->path_safe(stage->stage_dir) ||
             (!io->make_directory(stage->stage_dir) &&
             (!stage_clear_leftover(stage) || !io->make_directory(stage->stage_dir))))
             return stage_fail(stage,MCC_SHARE_STAGE_WRITE_FAILED);
@@ -415,6 +436,7 @@ enum mcc_share_stage_result mcc_share_stage_install(struct mcc_share_stage *stag
             !stage->io.path_safe(stage->stage_dir) || !stage->io.publish_directory(stage->stage_dir,stage->package_dir))
             return stage_fail(stage,MCC_SHARE_STAGE_INSTALL_FAILED);
     }
+    stage_unlock(stage);
     stage->owns_directory=0; stage->state=MCC_SHARE_STAGE_INSTALLED;
     return MCC_SHARE_STAGE_OK;
 }

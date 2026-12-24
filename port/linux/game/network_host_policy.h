@@ -28,4 +28,7 @@ void network_host_policy_handle_message(long machine_index, word const *message,
 boolean network_aim_assist_block_mouse(void);
 short network_shield_effects(void);
 boolean network_shield_look_allowed(void);
+/* whether this machine's players may have the kill feed (display.kill_feed):
+in a network game the host's network.kill_feed, else yes */
+boolean network_kill_feed_allowed(void);
 #endif

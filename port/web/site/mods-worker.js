@@ -3,8 +3,8 @@ MODS-WORKER.JS
 
 Copies a mod into the site's Origin Private File System, where the game
 finds it (/data/mods/<its folder>: port/linux/src/port_mods.c, docs/mods.md),
-from the folder the player chose: its mod.toml and its tags folder of Halo PC
-tag files (the rest of the folder is not the game's). It runs in a Worker,
+from the folder the player chose: its mod.toml, optional artwork and its
+tags folder of Halo PC tag files. It runs in a Worker,
 which can write with synchronous OPFS access handles, and replaces a mod of
 the same folder's name. The folder is the player's, so its paths are
 checked: no part of one empty, hidden, a parent's or with a separator in it,
@@ -23,6 +23,7 @@ name, files, bytes } or { type: 'error', message }.
 const MAXIMUM_FOLDER_LENGTH = 63;
 const MAXIMUM_FILES = 262144;
 const MAXIMUM_DEPTH = 24;
+const MAXIMUM_PREVIEW_BYTES = 4 * 1024 * 1024; // port_mods_preview
 const COPY_CHUNK = 4 * 1024 * 1024;
 
 // a part of a path a mod's file may have: a name of a folder or file, not
@@ -38,11 +39,12 @@ function plainFolder(name) {
 }
 
 // The mod in a chosen folder's files: { name, files: [{ parts, file }] }
-// of its mod.toml and its tags folder's files; throws why it is not one.
+// of its manifest, preview and tags folder's files; throws why it is not one.
 function modFiles(list) {
   let name = null;
   const files = [];
   let toml = false;
+  const previews = new Map();
   for (const file of list) {
     const parts = (file.webkitRelativePath || file.name).split('/');
     if (!parts.every(plainPart)) continue;
@@ -51,6 +53,9 @@ function modFiles(list) {
     if (parts.length === 2 && parts[1] === 'mod.toml') {
       toml = true;
       files.push({ parts: parts.slice(1), file });
+    } else if (parts.length === 2 && ['preview.png', 'preview.jpg', 'preview.jpeg', 'preview.bmp'].includes(parts[1]) &&
+               file.size > 0 && file.size <= MAXIMUM_PREVIEW_BYTES) {
+      previews.set(parts[1], file);
     } else if (parts.length >= 3 && parts.length <= MAXIMUM_DEPTH + 3 && parts[1] === 'tags') {
       files.push({ parts: parts.slice(1), file });
     }
@@ -59,6 +64,7 @@ function modFiles(list) {
   if (!plainFolder(name)) throw new Error(`"${name}" cannot be a mod's folder name: it must not be hidden, and be ${MAXIMUM_FOLDER_LENGTH} bytes at most.`);
   if (!toml) throw new Error(`${name} has no mod.toml: it is not a mod.`);
   if (files.length > MAXIMUM_FILES) throw new Error(`${name} has more files than the game reads.`);
+  for (const [picture, file] of previews) files.push({ parts: [picture], file });
   return { name, files };
 }
 

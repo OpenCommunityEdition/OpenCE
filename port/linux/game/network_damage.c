@@ -82,9 +82,9 @@ void damage_replay_kill(long object_index, struct damage_data *damage, short nod
 	short material_index);
 /* network_distributed.c's */
 void distributed_set_death(short dead_player_index, byte killing_player_index, boolean friendly_fire,
-	boolean killed_by_vehicle);
+	boolean killed_by_vehicle, boolean killed_by_biped);
 boolean distributed_get_death(short dead_player_index, byte *killing_player_index, boolean *friendly_fire,
-	boolean *killed_by_vehicle);
+	boolean *killed_by_vehicle, boolean *killed_by_biped);
 /* cache_files.c's */
 boolean tag_index_is_group(long tag_index, long group_tag);
 /* game_engine.c's */
@@ -128,6 +128,9 @@ enum
 	DAMAGE_RATE_CACHE_SIZE = 1024,
 	/* the damage events kept for killing blows */
 	RESERVED_KILL_EVENTS = 64,
+	/* Two pushes per local driver per tick, for up to two seconds of delay. */
+	PREDICTED_PUSH_TICKS = 2 * TICKS_PER_SECOND,
+	MAXIMUM_PREDICTED_PUSHES = 2 * MAXIMUM_LOCAL_PLAYERS * PREDICTED_PUSH_TICKS,
 	/* tags within tags followed looking for a damage effect */
 	MAXIMUM_TAG_DEPTH = 4,
 	/* the ticks of where players' units and vehicles were, a power of two
@@ -214,13 +217,17 @@ enum
 	_damage_source_attached_bit,
 };
 
-/* struct distributed_damage_event kill flags */
+/* struct distributed_damage_event kill_flags */
 enum
 {
 	_damage_event_friendly_fire_bit = 0,
 	_damage_event_killed_by_vehicle_bit,
 	/* a telefrag (players_update_after_game): its message to the player */
 	_damage_event_telefragged_bit,
+	/* by a biped that is no player's, an actor (an older build ignores it) */
+	_damage_event_killed_by_biped_bit,
+	/* Only on aftermath events. Older clients read flags only on kills. */
+	_damage_event_vehicle_push_bit,
 };
 
 /* what damage.c and projectiles.c have their tags' flags and choices as */
@@ -742,6 +749,129 @@ static void distributed_damage_material(
 	}
 }
 
+/* A boost turns the vehicle as well as pushing it. Replaying that turn a
+round trip late can tip it over. Predict only after the host has identified
+a push, so an older host's unmarked pushes are never applied twice. */
+static struct damage_data const *vehicle_effect_damage;
+static boolean host_marks_vehicle_pushes;
+static short next_predicted_push;
+static struct predicted_push
+{
+	long vehicle_index;
+	long driver_index;
+	long definition_index;
+	long time;
+} damage_predicted_pushes[MAXIMUM_PREDICTED_PUSHES];
+
+/* An attachment is made only once, often before the driver joins. */
+boolean network_damage_vehicle_effect(
+	long object_index,
+	long owner_object_index,
+	long definition_index)
+{
+	struct object_datum *vehicle;
+	struct object_definition *definition;
+
+	if (object_index == NONE || object_index != owner_object_index)
+		return FALSE;
+	vehicle = object_try_and_get_and_verify_type(object_index, _object_mask_vehicle);
+	if (!vehicle || vehicle->object.owner_player_index != NONE)
+		return FALSE;
+	definition = object_definition_get(vehicle->definition_index);
+	return definition->object.physics.index != NONE && definition->object.acceleration_scale > _real_epsilon &&
+		damage_effect_definition_get(definition_index)->damage.instantaneous_acceleration > _real_epsilon;
+}
+
+/* An explosion triggered by the effect may deal its own damage here. */
+void network_damage_from_effect(
+	struct damage_data *damage,
+	long attached_object_index)
+{
+	struct damage_data const *previous = vehicle_effect_damage;
+
+	vehicle_effect_damage = network_damage_vehicle_effect(attached_object_index, damage->owner_object_index,
+		damage->definition_index) ? damage : NULL;
+	area_of_effect_cause_damage(damage, NONE);
+	vehicle_effect_damage = previous;
+}
+
+static boolean distributed_vehicle_push(
+	struct damage_data const *damage,
+	long object_index)
+{
+	return damage == vehicle_effect_damage && damage->owner_object_index == object_index &&
+		damage->owner_player_index == NONE && !TEST_FLAG(unit_get(object_index)->unit.flags, _unit_impervious_bit);
+}
+
+static long distributed_push_driver(
+	struct damage_data const *damage,
+	long object_index)
+{
+	struct unit_datum *vehicle;
+	struct unit_datum *driver;
+
+	if (damage->owner_player_index != NONE || damage->owner_object_index != object_index)
+		return NONE;
+	vehicle = (struct unit_datum *)object_try_and_get_and_verify_type(object_index, _object_mask_vehicle);
+	if (!vehicle || vehicle->unit.driver_object_index == NONE)
+		return NONE;
+	driver = (struct unit_datum *)object_try_and_get_and_verify_type(vehicle->unit.driver_object_index,
+		_object_mask_unit);
+	if (!driver || driver->unit.player_index == NONE || !distributed_player_is_local(driver->unit.player_index))
+		return NONE;
+	return vehicle->unit.driver_object_index;
+}
+
+static void distributed_push_predict(
+	struct damage_data const *damage,
+	long object_index)
+{
+	struct predicted_push *push;
+	struct damage_data own;
+	long driver_index;
+
+	if (!host_marks_vehicle_pushes || !distributed_vehicle_push(damage, object_index))
+		return;
+	driver_index = distributed_push_driver(damage, object_index);
+	if (driver_index == NONE)
+		return;
+	push = &damage_predicted_pushes[next_predicted_push];
+	next_predicted_push = (next_predicted_push + 1) % MAXIMUM_PREDICTED_PUSHES;
+	push->vehicle_index = object_index;
+	push->driver_index = driver_index;
+	push->definition_index = damage->definition_index;
+	push->time = game_time_get();
+	own = *damage;
+	damage_replay_aftermath(object_index, &own, 0, 0.0f, 0.0f, 1.0f, NONE);
+}
+
+/* Consume one prediction per marked echo, oldest first. Unrelated damage
+may use the very same tag while the driver is boosting. */
+static boolean distributed_push_was_predicted(
+	struct damage_data const *damage,
+	long object_index)
+{
+	long driver_index = distributed_push_driver(damage, object_index);
+	long now = game_time_get();
+	short index;
+
+	host_marks_vehicle_pushes = TRUE;
+	if (driver_index == NONE)
+		return FALSE;
+	for (index = 0; index < MAXIMUM_PREDICTED_PUSHES; index++)
+	{
+		struct predicted_push *push = &damage_predicted_pushes[(next_predicted_push + index) % MAXIMUM_PREDICTED_PUSHES];
+
+		if (push->vehicle_index == object_index && push->driver_index == driver_index &&
+			push->definition_index == damage->definition_index && now - push->time <= PREDICTED_PUSH_TICKS)
+		{
+			push->vehicle_index = NONE;
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 /* whether this machine deals the damage: a client none (it reports its own
 players' hits instead), the host all but its clients' players' (but for
 their reports); authorized: a client carrying out the host's word. Where it
@@ -774,6 +904,7 @@ boolean network_damage_deals(
 
 			damage_replay_player_effect(unit->unit.player_index, &effect, 0.0f);
 		}
+		distributed_push_predict(damage, object_index);
 		/* a hit of this machine's own player's, on the host's object (not a
 		static target's own damage, which the host deals: static_target_damage) */
 		if (distributed_player_is_local(damage->owner_player_index) && !static_target_damage(damage) &&
@@ -910,6 +1041,7 @@ void network_damage_aftermath(
 	struct distributed_damage_event *event;
 	struct unit_datum *unit;
 	boolean kill;
+	boolean push;
 
 	if (game_connection() != _game_connection_network_server)
 		return;
@@ -931,10 +1063,15 @@ void network_damage_aftermath(
 		(victim_player_index != NONE ||
 			(TEST_FLAG(_object_mask_biped, unit->object.type) &&
 				!TEST_FLAG(being_damaged_flags, _object_being_damaged_body_destroyed_bit)));
+	/* Only the host's own admitted damage can raise the speed limit. */
+	push = !kill && distributed_vehicle_push(damage, object_index);
+	if (push)
+		network_objects_note_own_push(object_index);
 	event = damage_event_new(_damage_event_aftermath, object_index, damage, node_index, region_index, material_index,
 		kill);
 	if (!event)
 		return;
+	SET_FLAG(event->kill_flags, _damage_event_vehicle_push_bit, push);
 	event->being_damaged_flags = being_damaged_flags;
 	event->shield_damage = shield_damage;
 	event->body_damage = body_damage;
@@ -945,20 +1082,23 @@ void network_damage_aftermath(
 	{
 		boolean friendly_fire = FALSE;
 		boolean killed_by_vehicle = FALSE;
+		boolean killed_by_biped = FALSE;
 
 		event->kind = _damage_event_kill;
 		/* (no killer when the game noted none: a death it did not score, or
 		no player's) */
 		if (victim_player_index == NONE ||
 			!distributed_get_death((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(victim_player_index),
-				&event->player_index, &friendly_fire, &killed_by_vehicle))
+				&event->player_index, &friendly_fire, &killed_by_vehicle, &killed_by_biped))
 		{
 			event->player_index = NO_PLAYER;
 			friendly_fire = FALSE;
 			killed_by_vehicle = FALSE;
+			killed_by_biped = FALSE;
 		}
 		SET_FLAG(event->kill_flags, _damage_event_friendly_fire_bit, friendly_fire);
 		SET_FLAG(event->kill_flags, _damage_event_killed_by_vehicle_bit, killed_by_vehicle);
+		SET_FLAG(event->kill_flags, _damage_event_killed_by_biped_bit, killed_by_biped);
 		SET_FLAG(event->kill_flags, _damage_event_telefragged_bit,
 			victim_player_index != NONE && player_get(victim_player_index)->telefrag_timeout >= 90);
 		if (event->player_index != NO_PLAYER)
@@ -2722,7 +2862,9 @@ void network_damage_handle_events(
 		}
 		case _damage_event_aftermath:
 			if (network_objects_client_has(event->object_index) &&
-				object_try_and_get_and_verify_type(event->object_index, _object_mask_unit))
+				object_try_and_get_and_verify_type(event->object_index, _object_mask_unit) &&
+				(!TEST_FLAG(event->kill_flags, _damage_event_vehicle_push_bit) ||
+					!distributed_push_was_predicted(&damage, event->object_index)))
 			{
 				/* (what harm it did the units' states bring: no death from here) */
 				damage_replay_aftermath(event->object_index, &damage,
@@ -2747,7 +2889,8 @@ void network_damage_handle_events(
 				{
 					distributed_set_death((short)DATUM_INDEX_TO_ABSOLUTE_INDEX(unit->unit.player_index),
 						event->player_index, TEST_FLAG(event->kill_flags, _damage_event_friendly_fire_bit),
-						TEST_FLAG(event->kill_flags, _damage_event_killed_by_vehicle_bit));
+						TEST_FLAG(event->kill_flags, _damage_event_killed_by_vehicle_bit),
+						TEST_FLAG(event->kill_flags, _damage_event_killed_by_biped_bit));
 				}
 				/* (no player's, an actor's: nothing of it counted here, the
 				host's statistics come as they are) */
@@ -2970,6 +3113,11 @@ void network_damage_new_game(
 	damage_report_count = 0;
 	damage_dealing_report = FALSE;
 	damage_replaying_kill = FALSE;
+	vehicle_effect_damage = NULL;
+	host_marks_vehicle_pushes = FALSE;
+	next_predicted_push = 0;
+	for (player_index = 0; player_index < MAXIMUM_PREDICTED_PUSHES; player_index++)
+		damage_predicted_pushes[player_index].vehicle_index = NONE;
 	csmemset(damage_players, 0, sizeof(damage_players));
 	for (player_index = 0; player_index < TARGET_HISTORY_TICKS; player_index++)
 		damage_history[player_index].time = NONE;

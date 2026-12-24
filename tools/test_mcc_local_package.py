@@ -33,13 +33,20 @@ def local_tool(tmp_path_factory):
 typedef int BOOL;
 #define TRUE 1
 #define FALSE 0
-static const char *data_root;
+static const char *data_root, *steam = "", *disabled = "", *library = "";
 static const char *platform_data_root(void) {return data_root;}
 static const char *platform_save_root(void) {return data_root;}
 static const char *platform_custom_edition_root(void) {return "";}
 static void make_directories(const char *p) {(void)p;}
-int config_boolean(const char *p) {(void)p;return 0;}
-const char *config_string(const char *p) {(void)p;return "";}
+int config_boolean(const char *p) {
+    if(!strcmp(p,"game.workshop_maps"))return *steam != 0;
+    return strcmp(p,disabled) && (!strcmp(p,"game.custom_edition") || !strcmp(p,"game.custom_edition_discovery"));
+}
+const char *config_string(const char *p) {
+    if(!strcmp(p,"paths.mcc_maps"))return library;
+    if(!strcmp(p,"paths.steam"))return steam;
+    return !strcmp(p,disabled) ? "manual" : "";
+}
 #ifdef _WIN32
 int steam_workshop_windows_roots(char paths[][STEAM_WORKSHOP_PATH_SIZE],int n) {(void)paths;(void)n;return 0;}
 #endif
@@ -47,11 +54,47 @@ int steam_workshop_windows_roots(char paths[][STEAM_WORKSHOP_PATH_SIZE],int n) {
     native = (SRC / "xbox_files.c").read_text()
     driver += "\n".join(function(native, name) for name in
                          ("trim_separators", "names_match", "translate_workshop", "translate_elsewhere", "platform_translate_path"))
+    sharing = (SRC.parent / "game/mcc_share.c").read_text()
+    driver += r'''
+typedef union { uint64_t QuadPart; } ULARGE_INTEGER;
+static char volume[1024];
+static int GetDiskFreeSpaceExA(const char *name, ULARGE_INTEGER *available, ULARGE_INTEGER *total, ULARGE_INTEGER *free_total) {
+    platform_translate_path(name,volume,sizeof(volume));
+    available->QuadPart=1;
+    return 1;
+}
+'''
+    driver += function((ROOT / "port/linux/game/map_share_files.c").read_text(), "map_share_file_allowed")
+    driver += "\n".join(function(sharing, name) for name in ("mcc_share_io_publish", "mcc_share_free_bytes"))
     driver += r'''
 int main(int argc,char **argv) {
     char path[1024],reason[128];struct mcc_preview_image image;
     static struct mcc_menu_metadata metadata;static struct mcc_manifest campaign;
     const struct steam_workshop_map_text *map;
+    if(argc==6 && !strcmp(argv[1],"share")) {
+        FILE *file=fopen(argv[2],"rb");
+        const char *resource=argv[3][0] ? argv[3] : NULL;
+        library=argv[5];
+        if(!file)return 6;
+#ifdef _WIN32
+        printf("%d",map_share_file_allowed(_fileno(file),resource,atoi(argv[4])));
+#else
+        printf("%d",map_share_file_allowed(fileno(file),resource,atoi(argv[4])));
+#endif
+        fclose(file);
+        return 0;
+    }
+    if(argc==5 && !strcmp(argv[1],"ce")) {
+        FILE *file=NULL;
+        steam=argv[2];
+        disabled=argv[4];
+        if(steam_workshop_custom_edition_resource(argv[3],NULL)) {
+            if(!steam_workshop_custom_edition_resource(argv[3],&file))return 5;
+            putchar(fgetc(file));
+            fclose(file);
+        }
+        return 0;
+    }
     if(argc>=5 && !strcmp(argv[1],"png")) {
         FILE *f=fopen(argv[2],"rb"); unsigned char *buf,*rgba; long len;
         unsigned long w=99,h=88,mf=strtoul(argv[3],NULL,10),md=strtoul(argv[4],NULL,10);
@@ -80,7 +123,24 @@ int main(int argc,char **argv) {
         }
         return 0;
     }
-    if(argc!=3)return 2;data_root=argv[1];
+    if(argc==3 && !strcmp(argv[1],"publish")) {
+        data_root="."; library=argv[2];
+        posix_mcc_share_set_maps(library);
+        if(!mcc_share_free_bytes(NULL))return 7;
+        puts(volume);
+        printf("%d\n",mcc_share_io_publish("mcc_staging/dl_test","mcc_maps/dl_test"));
+        return 0;
+    }
+    if(argc==5 && !strcmp(argv[1],"resolve")) {
+        data_root="."; library=argv[2]; steam=argv[3];
+        posix_mcc_share_set_maps(library);
+        platform_translate_path(argv[4],path,sizeof(path));puts(path);
+        return 0;
+    }
+    if(argc==4)library=argv[3];
+    else if(argc!=3)return 2;
+    data_root=argv[1];
+    posix_mcc_share_set_maps(library);
     platform_translate_path(argv[2],path,sizeof(path));printf("%s\n",path);
     if(!mcc_manifest_package_root("mcc_maps\\35530909\\arena",path))return 3;
     if(mcc_menu_metadata_load(path,0,&metadata) && (map=mcc_menu_metadata_find(&metadata,"arena")))
@@ -108,10 +168,80 @@ int main(int argc,char **argv) {
     return exe
 
 
+def test_only_matching_ce_resources_can_be_shared_from_mcc(local_tool, tmp_path):
+    def shareable(path, kind, fallback=False, separate=False):
+        library = tmp_path / "External Library" if separate else ""
+        return subprocess.check_output([local_tool, "share", path, kind, str(int(fallback)), library]) == b"1"
+
+    installed = tmp_path / "Halo1/Maps/Custom_Edition/Loc.MAP"
+    installed.parent.mkdir(parents=True)
+    installed.write_bytes(b"MCC")
+    for name in ("bitmaps", "sounds", "loc", "arena"):
+        path = installed.with_name(name.capitalize() + ".MAP")
+        path.write_bytes(b"MCC")
+        assert shareable(path, name, True) == (name != "arena")
+        assert not shareable(path, "")
+    assert shareable(installed, "loc")
+    assert not shareable(installed, "sounds", True)
+    for folder in ("Halo1/Maps", "mcc_maps/_shared/multiplayer"):
+        base = tmp_path / folder / "bitmaps.map"
+        base.parent.mkdir(parents=True, exist_ok=True)
+        base.write_bytes(b"base")
+        assert not shareable(base, "bitmaps", True)
+        assert not shareable(base, "bitmaps")
+    for family in ("singleplayer", "multiplayer"):
+        base = tmp_path / "External Library/_shared" / family / "bitmaps.map"
+        base.parent.mkdir(parents=True)
+        base.write_bytes(b"base")
+        assert not shareable(base, "bitmaps", separate=True)
+    loose = tmp_path / "custom_maps/loc.map"
+    loose.parent.mkdir()
+    loose.write_bytes(b"CE")
+    assert shareable(loose, "loc")
+    assert shareable(loose, "loc", separate=True)
+    assert not shareable(loose, "loc", True)
+    if sys.platform != "win32":
+        link = loose.with_name("bitmaps.map")
+        link.symlink_to(installed)
+        assert not shareable(link, "bitmaps")
+    linked = loose.with_name("sounds.map")
+    linked.hardlink_to(installed)
+    assert not shareable(linked, "sounds")
+
+
+def test_custom_edition_resources(local_tool, tmp_path):
+    second = tmp_path / "library"
+    relative = Path("steamapps/common/Halo The Master Chief Collection/Halo1/Maps/Custom_Edition")
+    first = tmp_path / relative
+    other = second / relative
+    first.mkdir(parents=True)
+    other.mkdir(parents=True)
+    (tmp_path / "steamapps/libraryfolders.vdf").write_text(f'"path" "{second.as_posix()}"')
+    (first / "loc.map").write_bytes(b"A")
+    (first / "sounds.map").write_bytes(b"A")
+    (first / "bitmaps.map").mkdir()
+    for name in ("Loc", "Bitmaps", "Sounds", "arena"):
+        (other / f"{name}.MAP").write_bytes(b"B")
+
+    def read(name, disabled=""):
+        return subprocess.check_output([local_tool, "ce", tmp_path, name, disabled])
+
+    for name in ("loc", "bitmaps", "sounds"):
+        assert read(name) == b"B"
+    for disabled in ("game.custom_edition", "game.custom_edition_discovery", "paths.custom_edition"):
+        assert read("loc", disabled) == b""
+    for name in ("arena", "../bitmaps", "loc.map", "sounds/sub", ""):
+        assert read(name) == b""
+    (first / "bitmaps.map").rmdir()
+    (first / "bitmaps.map").write_bytes(b"A")
+    assert read("loc") == b"A"
+
+
 @pytest.mark.parametrize("nested", [False, True])
-@pytest.mark.parametrize("root", ["absolute", "."])
+@pytest.mark.parametrize("root", ["absolute", ".", "external"])
 def test_local_layout_metadata_resources_and_legacy_paths(local_tool, tmp_path, nested, root):
-    package = tmp_path / "mcc_maps/35530909"
+    library = tmp_path / "Shared Library" if root == "external" else tmp_path / "mcc_maps"
+    package = library / "35530909"
     maps = package / "Maps" if nested else package
     maps.mkdir(parents=True)
     (maps / "arena.map").write_bytes(b"map identity")
@@ -122,8 +252,8 @@ def test_local_layout_metadata_resources_and_legacy_paths(local_tool, tmp_path, 
     (package / "CampaignInfo.json").write_text(json.dumps({"Title": {"Neutral": "My Campaign"}, "CampaignMaps": ["arena.json"]}))
     (package / "thumb.png").write_bytes(png()[0])
     def run(request):
-        data_root = str(tmp_path) if root == "absolute" else root
-        result = subprocess.run([str(local_tool), data_root, request], cwd=tmp_path,
+        data_root = "." if root == "." else str(tmp_path)
+        result = subprocess.run([str(local_tool), data_root, request, str(library) if root == "external" else ""], cwd=tmp_path,
                                 capture_output=True, text=True, check=True)
         paths = result.stdout.splitlines()
         return tmp_path / paths[0], paths[1:]
@@ -140,6 +270,74 @@ def test_local_layout_metadata_resources_and_legacy_paths(local_tool, tmp_path, 
     for family in ("maps", "custom_maps"):
         assert run(family + "/arena.map")[0] == tmp_path / family / "arena.map"
     assert (package / "ModInfo.json").exists() and (maps / "arena.map").exists()
+
+
+def test_mcc_library_and_workshop_precedence(local_tool, tmp_path):
+    library = tmp_path / "Shared Library"
+    steam = tmp_path / "Steam"
+    item = steam / "steamapps/workshop/content/976730/35530909"
+    shared = steam / "steamapps/common/Halo The Master Chief Collection/halo1/maps/custom_edition"
+    for folder in (library, tmp_path / "mcc_maps/35530909", item / "maps", item / "halo1/maps", shared):
+        folder.mkdir(parents=True)
+    (item / "ModInfo.json").write_text(json.dumps({"Engine": "Halo1", "GameModContents": {"MultiplayerMaps": ["arena.json"]}}))
+    (item / "arena.json").write_text(json.dumps({"ScenarioFile": "levels/arena/arena"}))
+    (item / "maps/arena.map").touch()
+    (item / "halo1/maps/sounds.map").touch()
+    (shared / "bitmaps.map").touch()
+    (library / "Arena.MAP").touch()
+
+    def resolve(request, root=str(library) + "/", source=steam):
+        result = subprocess.check_output([local_tool, "resolve", root, source, request], cwd=tmp_path, text=True)
+        return tmp_path / result.strip() if result.strip() else None
+
+    assert resolve(r"d:\MCC_MAPS") == library
+    assert resolve("mcc_maps/arena.map") == library / "Arena.MAP"
+    assert resolve(r"D:\mcc_maps\arena.map", "Shared Library") == library / "Arena.MAP"
+    assert resolve("mcc_maps/bitmaps.map") == library / "bitmaps.map"
+    assert resolve("mcc_maps_extra/arena.map") == tmp_path / "mcc_maps_extra/arena.map"
+    assert resolve("mcc_staging/dl_test", "") == tmp_path / "mcc_staging/dl_test"
+    assert resolve("mcc_staging/dl_test") == library / ".mcc_staging/dl_test"
+    assert resolve(r"d:\mcc_staging\dl_test\arena.map") == library / ".mcc_staging/dl_test/arena.map"
+    assert resolve("mcc_maps/35530909/arena.map") == item / "maps/arena.map"
+    assert resolve("mcc_maps/35530909/sounds.map") == item / "halo1/maps/sounds.map"
+    assert resolve("mcc_maps/35530909/arena.map", source="") == library / "35530909/arena.map"
+    assert resolve("mcc_maps/35530909/arena.map", "") == tmp_path / "mcc_maps/35530909/arena.map"
+    assert resolve("mcc_maps/_shared/multiplayer/bitmaps.map") == shared / "bitmaps.map"
+    (library / "35530909").mkdir()
+    (library / "_shared/MultiPlayer").mkdir(parents=True)
+    (library / "_shared/MultiPlayer/BITMAPS.map").touch()
+    assert resolve("mcc_maps/35530909/arena.map") == library / "35530909/arena.map"
+    assert resolve("mcc_maps/35530909/sounds.map") == library / "35530909/sounds.map"
+    assert resolve("mcc_maps/_shared/multiplayer/bitmaps.map") == library / "_shared/MultiPlayer/BITMAPS.map"
+    assert resolve(r"D:\mcc_maps\_shared\multiplayer\bitmaps.map") == library / "_shared/MultiPlayer/BITMAPS.map"
+    assert resolve("mcc_maps/arena.map", "x" * 1024) is None
+
+
+@pytest.mark.parametrize("external", [True, False])
+def test_mcc_download_volume_and_publication(local_tool, tmp_path, external):
+    library = tmp_path / ("Game Library" if external else "mcc_maps")
+    staging = library / ".mcc_staging" if external else tmp_path / "mcc_staging"
+    package = staging / "dl_test"
+    library.mkdir()
+    package.mkdir(parents=True)
+    (package / "arena.map").write_bytes(b"download")
+
+    def publish():
+        out = subprocess.check_output([local_tool, "publish", library if external else ""], cwd=tmp_path, text=True)
+        volume, published = out.splitlines()
+        assert tmp_path / volume == (library if external else tmp_path)
+        return published == "1"
+
+    assert publish()
+    assert not package.exists()
+    package.mkdir()
+    (package / "arena.map").write_bytes(b"second")
+    assert not publish()
+    assert (library / "dl_test/arena.map").read_bytes() == b"download"
+    assert (package / "arena.map").read_bytes() == b"second"
+    if external:
+        assert not (tmp_path / "mcc_staging").exists()
+        assert not (tmp_path / "mcc_maps").exists()
 
 
 @pytest.mark.parametrize("campaign", [False, True])

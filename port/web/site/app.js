@@ -345,15 +345,20 @@ async function refreshCustomMaps() {
       let dir;
       try { dir = await root.getDirectoryHandle(folder); }
       catch (error) { if (error.name === 'NotFoundError') continue; throw error; }
+      if (kind === 'ce') {
+        counts.ce = await window.HaloMapStorage.countCustomMaps(dir);
+        continue;
+      }
       let scanned = 0;
       for await (const [name, handle] of dir.entries()) {
         if (++scanned > 4096) throw new Error('Too many stored map entries to list.');
-        if (kind === 'ce' && handle.kind === 'file' && /\.map$/i.test(name) && !/^(bitmaps|sounds|loc)\.map$/i.test(name)) counts.ce++;
-        if (kind === 'mcc' && handle.kind === 'directory' && name !== '_shared' &&
+        if (handle.kind === 'directory' && name !== '_shared' &&
             (await window.HaloMapStorage.dispatch('visible', { folder: name })).visible) counts.mcc++;
       }
     }
-    $('custom-maps-list').textContent = `${counts.ce} CE maps and ${counts.mcc} MCC packages in this browser.`;
+    const ce = counts.ce === 1 ? '1 CE map' : `${counts.ce} CE maps`;
+    const mcc = counts.mcc === 1 ? '1 MCC package' : `${counts.mcc} MCC packages`;
+    $('custom-maps-list').textContent = `${ce} and ${mcc} in this browser.`;
   } catch (error) { $('custom-maps-list').textContent = 'Could not list custom maps: ' + error.message; }
 }
 

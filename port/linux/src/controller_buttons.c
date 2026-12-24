@@ -62,19 +62,19 @@ void controller_device_read(void *handle, struct controller_device *device)
 
 int controller_button_style_index(char const *name)
 {
-    static char const *names[] = {"classic", "gems", "menu_gems", "xbox_modern",
+    static char const *names[] = {"classic", "gems", NULL, "xbox_modern",
         "ps_classic", "ps_gems", "ps_dark_gems", "ps_modern",
-        "switch_classic", "switch_gems", "switch_modern"};
+        "switch_classic", "switch_gems", "switch_modern", "xbox_360", "xbox_one", "xbox_duke", "xbox_slim"};
     int i;
-    if (!strcmp(name, "dark_gems")) return 2;
-    for (i = 0; i < 11; i++) if (!strcmp(name, names[i])) return i;
+    for (i = 0; i < CONTROLLER_BUTTON_STYLE_COUNT; i++) if (names[i] && !strcmp(name, names[i])) return i;
     return 0;
 }
 
 int controller_button_style_family(int style)
 {
-    return style < 0 || style >= 11 ? CONTROLLER_UNKNOWN :
-        style < 4 ? CONTROLLER_XBOX : style < 8 ? CONTROLLER_PLAYSTATION : CONTROLLER_SWITCH;
+    if (style < 0 || style >= CONTROLLER_BUTTON_STYLE_COUNT) return CONTROLLER_UNKNOWN;
+    if (style <= CONTROLLER_XBOX_FLAT || style >= CONTROLLER_XBOX_360) return CONTROLLER_XBOX;
+    return style < 8 ? CONTROLLER_PLAYSTATION : CONTROLLER_SWITCH;
 }
 
 char const *controller_button_family_setting(int family)
@@ -103,10 +103,23 @@ int controller_button_style_for_port(short port)
 
 int controller_menu_button_style(short port)
 {
-    switch (controller_button_style_family(controller_button_style_for_port(port)))
+    int style = controller_button_style_for_port(port);
+
+    switch (controller_button_style_family(style))
     {
+    case CONTROLLER_XBOX:
+        if (config_boolean("input.auto_button_detection"))
+        {
+            if (port < 0 || port >= 4 || controller_devices[port].family != CONTROLLER_XBOX)
+                return CONTROLLER_XBOX_MENU_GEMS;
+        }
+        else if (!strcmp(config_string("display.hud_button_style"), "keyboard"))
+            return CONTROLLER_XBOX_MENU_GEMS;
+        style = controller_button_style_index(config_string("display.menu_glyph_style"));
+        if (style == CONTROLLER_XBOX_ONE || controller_xbox_preset(style) >= 0) return style;
+        return CONTROLLER_XBOX_MENU_GEMS;
     case CONTROLLER_PLAYSTATION: return controller_button_style_index("ps_dark_gems");
     case CONTROLLER_SWITCH: return controller_button_style_index("switch_gems");
-    default: return controller_button_style_index("menu_gems");
+    default: return CONTROLLER_XBOX_MENU_GEMS;
     }
 }

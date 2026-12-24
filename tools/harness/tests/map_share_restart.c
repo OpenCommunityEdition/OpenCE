@@ -168,9 +168,11 @@ static void map_share_map_hash_remember(char const *path, byte const *hash)
 }
 
 /* (map_share.c's: a downloaded map named in custom_maps' list of them) */
-static void downloaded_maps_mark(char const *path)
+static boolean marker_failed;
+static boolean downloaded_maps_mark(char const *path)
 {
 	(void)path;
+	return !marker_failed;
 }
 
 static void custom_edition_maps_look_again(void)
@@ -224,6 +226,12 @@ static void connection_close(struct connection *connection, char const *reason)
 {
 	(void)reason;
 	connection->used = FALSE;
+}
+
+static int choices_closed;
+static void map_share_community_end(void)
+{
+	choices_closed++;
 }
 
 #include "under_test.inc"
@@ -343,7 +351,9 @@ int main(int argc, char **argv)
 		connection = connection_setup();
 		piece_frame(frame_have, connection, 0);
 		CHECK(connection->remote_pieces[0] && connection->remote_piece_count[0] == 1, "a piece had was not kept");
+		map_share_globals.download.choosing = 1;
 		download_end(FALSE);
+		CHECK(choices_closed == 1 && !map_share_globals.download.choosing, "kept an old source choice");
 		CHECK(connection->used, "another machine's connection was not kept");
 		CHECK(!connection->remote_pieces[0] && !connection->remote_piece_count[0],
 			"the pieces the other end had of the last download's file were kept");
@@ -418,6 +428,15 @@ int main(int argc, char **argv)
 		piece_frame(frame_refuse, connection, 100);
 		CHECK(!connection->request_count, "the refused piece is still asked for");
 		CHECK(fake_slack_intact(connection->remote_pieces[0]), "a bit was cleared beyond the bitmap");
+		return 0;
+	}
+	CASE("finish-unmarked")
+	{
+		finish_setup();
+		fake_playable = TRUE;
+		marker_failed = TRUE;
+		download_finish();
+		CHECK(fake_failed && !fake_exists("d:\\custom_maps\\hugeass_0e2b3ee4.map"), "published unmarked map");
 		return 0;
 	}
 	/* a download that can be played is left in custom_maps */

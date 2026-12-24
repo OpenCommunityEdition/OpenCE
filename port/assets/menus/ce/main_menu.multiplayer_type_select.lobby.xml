@@ -357,4 +357,12 @@
 	</widget>
 	<widget name="main_menu/multiplayer_type_select/lobby/join4_hint" type="text" width="345" height="24" font="ui\small_ui" color="#FF2896FF" text_flags="no_focus_test">
 	</widget>
+	<widget name="main_menu/multiplayer_type_select/lobby/community_download" width="640" height="480">
+		<on event="a" run="port community download"/>
+		<on event="start" run="port community download"/>
+		<on event="x" run="port community host"/>
+		<on event="b" run="port community cancel"/>
+		<on event="back" run="port community cancel"/>
+		<on event="deleted" run="port community closed"/>
+	</widget>
 </menus>

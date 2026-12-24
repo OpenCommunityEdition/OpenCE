@@ -83,8 +83,11 @@ rotation = 'mcc_maps\2898867177\Lava_Lab:slayer, mcc_maps\a10:coop'
 rotation_fallback = false
 ```
 
-Install local maps/packages under the data root's `mcc_maps`, or enable
-`game.workshop_maps` to discover this machine's installed MCC Workshop items.
+The server reads local MCC maps from the data root's `mcc_maps` by default.
+To share a library with other installations, set `mcc_maps` under `[paths]`
+in the server's config or set `HALO_MCC_MAPS_ROOT` to the folder itself.
+Keep the same rotation names even when the folder is on another drive.
+Enable `game.workshop_maps` to discover this machine's installed MCC Workshop items.
 An intact copied Workshop folder (`mcc_maps/<id>/maps/<level>.map`) and a
 manual package (`mcc_maps/<package>/<level>.map`) both use the rotation name
 `mcc_maps\<package>\<level>`: do not add the physical `maps` subfolder.
@@ -291,7 +294,7 @@ these settings, which `sv_settings` and `GET /api/settings` list:
 `network.map_share_upload`, `network.public_address`,
 `network.coop_friendly_fire`, `network.coop_player_collisions`,
 `network.coop_ally_friendly_fire`, `network.coop_team_wipe`, `network.shield_effects`,
-`network.allow_shield_look`,
+`network.allow_shield_look`, `network.kill_feed`,
 `network.fire_origins` and `network.vehicle_riding`. Of them,
 `server.status_file`, `server.auto_update` and `server.log_addresses` need
 the owner role: from the web's admin, `sv_set` of one of them (`POST
@@ -342,6 +345,7 @@ in either case, and is kept as the table spells it:
 | `network.coop_friendly_fire` | `off`, `on`, `shields_only`, `explosives_only` |
 | `network.coop_team_wipe` | `auto`, `revert`, `respawn` (`auto`: a public server, `server.public` with internet play, only respawns the team) |
 | `network.allow_shield_look` | `false` keeps Classic for everyone. `true` allows players to choose Enhanced. Co-op always allows the choice. |
+| `network.kill_feed` | `true` lets each player's `display.kill_feed` decide. `false` turns the kill feed off for everyone, at once: players see only their own kills and deaths. |
 | `network.shield_effects` | `stock`, `glow`, `light_show`, `overshield`, `glow_overshield`, `light_show_overshield`, `players` |
 | `network.vehicle_riding`, `server.vehicle_riding_override_gametype` | `true`, `false` (from the next map) |
 
@@ -966,7 +970,11 @@ a rotation that long is saved whole and read back after a restart.
 - The map is a multiplayer map's name (`bloodgulch`: the Xbox's
   `maps/<name>.map`, else a Custom Edition map of `custom_maps`),
   `custom_maps\<name>` (a Custom Edition map; `/` is taken for `\`), or a
-  level's path (`levels\test\bloodgulch\bloodgulch`). A campaign level is
+  level's path (`levels\test\bloodgulch\bloodgulch`). Leave out any
+  folder inside `custom_maps`. For example, `custom_maps/Pack/icefields.map`
+  uses `custom_maps\icefields:slayer`. A loose file wins over a grouped
+  copy, then folders are checked alphabetically, one level deep.
+  A campaign level is
   played as co-op only: `<level>:coop`, at `server.coop_difficulty`, or
   at its own with `+difficulty=easy` (`normal`, `hard`, `impossible`).
 - The gametype (`slayer` when there is none) is a built-in's name

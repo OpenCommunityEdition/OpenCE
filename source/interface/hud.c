@@ -115,6 +115,7 @@ symbols in this file:
 #include "network_chat.h" /* port: port/linux/game/network_chat.c */
 #include "network_votekick.h" /* port: port/linux/game/network_votekick.c */
 #include "headhunter.h" /* port: port/linux/game/headhunter.c */
+#include "halo_keyboard.h" /* port: port/linux/src/xinput_sdl.c */
 #include "text/font_group.h"
 #include "text/text_group.h"
 #include "units/unit_definitions.h"
@@ -1245,6 +1246,7 @@ static void hud_draw_player_name(
 static void hud_draw_player_names(
 	void)
 {
+	boolean teammates_shown = halo_teammate_names_shown(); /* port: controls.teammate_names */
 	short setting = hud_player_names_setting();
 	long player_index = local_player_get_player_index(render.local_player_index);
 	struct data_iterator iterator;
@@ -1269,7 +1271,8 @@ static void hud_draw_player_names(
 
 		if (iterator.datum_index == player_index || player->unit_index == NONE)
 			continue;
-		if ((ally && setting == _player_names_enemies) || (!ally && setting == _player_names_allies) ||
+		if ((ally && (setting == _player_names_enemies || !teammates_shown)) ||
+			(!ally && setting == _player_names_allies) ||
 			!game_engine_draw_object_in_motion_sensor(player->unit_index))
 		{
 			continue;

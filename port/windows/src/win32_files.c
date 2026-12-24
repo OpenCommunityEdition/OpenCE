@@ -11,6 +11,7 @@ turn into Xbox error codes.
 #include <windows.h>
 #include <errno.h>
 #include <io.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -103,6 +104,154 @@ static void fill_information(DWORD attributes, DWORD size_low, DWORD size_high,
 	split_time(modification, &information->modification_seconds, &information->modification_nanoseconds);
 	split_time(access, &information->access_seconds, &information->access_nanoseconds);
 	split_time(creation, &information->creation_seconds, &information->creation_nanoseconds);
+}
+
+int posix_open_file_path(int descriptor, char *path, posix_ulong size, int single_link)
+{
+	HANDLE handle = (HANDLE)_get_osfhandle(descriptor);
+	BY_HANDLE_FILE_INFORMATION info;
+	DWORD length;
+
+	if (handle == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(handle, &info) ||
+		(single_link && info.nNumberOfLinks != 1))
+		return 0;
+	length = GetFinalPathNameByHandleA(handle, path, size, FILE_NAME_NORMALIZED);
+	if (!length || length >= size)
+		return 0;
+	return 1;
+}
+
+void posix_download_unlock(int descriptor)
+{
+	if (descriptor >= 0)
+		_close(descriptor);
+}
+
+int posix_download_lock(const char *path)
+{
+	HANDLE file = CreateFileA(path, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS,
+		FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	BY_HANDLE_FILE_INFORMATION info;
+	int fd = -1;
+
+	if (file == INVALID_HANDLE_VALUE)
+		return -1;
+	if (GetFileInformationByHandle(file, &info) && info.nNumberOfLinks == 1 &&
+		!(info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE)))
+		fd = _open_osfhandle((intptr_t)file, _O_BINARY | _O_RDWR);
+	if (fd < 0)
+		CloseHandle(file);
+	return fd;
+}
+
+int posix_download_restore(const char *path, const char *expected)
+{
+	return 0;
+}
+
+/* A copied or replaced file can have the same path, size and contents.
+Keep its volume and file index as well as both timestamps. */
+static int download_stamp(HANDLE file, char *stamp)
+{
+	BY_HANDLE_FILE_INFORMATION info;
+
+	if (!GetFileInformationByHandle(file, &info) || info.nNumberOfLinks != 1 ||
+		(info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE)))
+		return 0;
+	snprintf(stamp, POSIX_DOWNLOAD_STAMP, "win-%08lx%08lx%08lx-%08lx%08lx-%08lx%08lx-%08lx%08lx",
+		info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow,
+		info.ftCreationTime.dwHighDateTime, info.ftCreationTime.dwLowDateTime,
+		info.ftLastWriteTime.dwHighDateTime, info.ftLastWriteTime.dwLowDateTime,
+		info.nFileSizeHigh, info.nFileSizeLow);
+	return 1;
+}
+
+int posix_download_identity(int descriptor, const char *path, char *identity)
+{
+	HANDLE file = descriptor >= 0 ? (HANDLE)_get_osfhandle(descriptor) :
+		CreateFileA(path, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
+			FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	int ok;
+
+	if (file == INVALID_HANDLE_VALUE)
+		return 0;
+	ok = download_stamp(file, identity);
+	if (ok)
+	{
+		/* (writing the file changes its size and last-write time) */
+		*strrchr(identity, '-') = 0;
+		*strrchr(identity, '-') = 0;
+	}
+	if (descriptor < 0)
+		CloseHandle(file);
+	return ok;
+}
+
+/* Rename through the checked handle. A path check followed by MoveFile
+would leave time for a different file to take the name. */
+int posix_publish_file(const char *from, const char *to, const char *expected)
+{
+	char stamp[POSIX_DOWNLOAD_STAMP], path[1024];
+	union { FILE_RENAME_INFO info; unsigned char storage[sizeof(FILE_RENAME_INFO) + 2048]; } data;
+	HANDLE file;
+	int length, ok = 0;
+
+	length = GetFullPathNameA(to, sizeof(path), path, NULL);
+	if (length <= 0 || length >= sizeof(path))
+		return 0;
+	memset(&data, 0, sizeof(data));
+	length = MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, path, -1, data.info.FileName, 1024);
+	if (length <= 1)
+		return 0;
+	data.info.FileNameLength = (length - 1) * sizeof(WCHAR);
+	file = CreateFileA(from, DELETE | FILE_READ_ATTRIBUTES, 0, NULL, OPEN_EXISTING,
+		FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	if (file == INVALID_HANDLE_VALUE)
+		return 0;
+	if (download_stamp(file, stamp) && !strcmp(stamp, expected))
+		ok = SetFileInformationByHandle(file, FileRenameInfo, &data.info, sizeof(data)) != 0;
+	CloseHandle(file);
+	return ok;
+}
+
+int posix_download_stamp(const char *path, char *stamp)
+{
+	HANDLE file = CreateFileA(path, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, NULL, OPEN_EXISTING,
+		FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	int ok;
+
+	if (file == INVALID_HANDLE_VALUE)
+		return 0;
+	ok = download_stamp(file, stamp);
+	CloseHandle(file);
+	return ok;
+}
+
+/* Delete through the same handle we checked, excluding writers and
+renames for the duration of the check. */
+int posix_remove_download(const char *path, const char *expected)
+{
+	char stamp[POSIX_DOWNLOAD_STAMP];
+	FILE_DISPOSITION_INFO disposition = { TRUE };
+	HANDLE file = CreateFileA(path, DELETE | FILE_READ_ATTRIBUTES, 0, NULL, OPEN_EXISTING,
+		FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+	int ok;
+
+	if (file == INVALID_HANDLE_VALUE)
+		return 0;
+	ok = download_stamp(file, stamp) && !strcmp(stamp, expected) &&
+		SetFileInformationByHandle(file, FileDispositionInfo, &disposition, sizeof(disposition));
+	CloseHandle(file);
+	return ok;
+}
+
+int posix_plain_entry(const char *path, int directory)
+{
+	DWORD attributes = GetFileAttributesA(path);
+
+	if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE)))
+		return 0;
+	return !!(attributes & FILE_ATTRIBUTE_DIRECTORY) == !!directory;
 }
 
 int posix_stat(const char *path, struct posix_file_information *information)

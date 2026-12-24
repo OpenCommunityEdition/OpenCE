@@ -94,6 +94,7 @@ def test_legacy_button_styles_toggle_and_dispose(tmp_path):
     state = source[start:end]
     names = ['hud_hires_button_bitmap', 'hud_hires_button_draw']
     routines = (ROOT/'port/linux/game/hud_button_layout.h').read_text() + '\n'.join(function(source, name) for name in names)
+    routines += '\n' + function((ROOT/'port/linux/game/mcc_hud_draw.c').read_text(), 'mcc_hud_button_draw')
     tags = [a['tag'] for a in json.loads((ROOT/'port/assets/buttons/buttons.json').read_text())['assets']
             if a['name'] in ['a_butn__0','b_butn__0','x_butn__0','y_butn__0','black_butn__0','white_butn__0'] or 'classic' in a or 'source_png' in a]
     prelude = r'''
@@ -124,13 +125,15 @@ static short controller_glyph_style(void) {return (short)gems;}
 #define controller_glyph_draw(style,index,icon,cursor,color) 0
 #define controller_glyphs_dispose() ((void)0)
 static pixel32 drawn_color;
-static int drawn_blend;
+static int drawn_blend,players=1;
+static short mcc_buttons_style;
+static struct dynamic_screen_vertex drawn[4];
 /* Tutorial controls must depend on High-Res HUD, never High-Res Text. */
 static int config_boolean(char const *key) {assert(!strcmp(key,"display.high_res_hud"));return enabled;}
 static char const *config_string(char const *key) {(void)key;return gems==2?"menu_gems":gems?"gems":"classic";}
 static long ticks;
 static long game_time_get(void) {return ticks;}
-static int local_player_count(void) {return 1;}
+static int local_player_count(void) {return players;}
 static int draw_unicode_string_capital_middle(rectangle2d *r,void const *s) {(void)r;(void)s;return 100;}
 static struct bitmap_data *bitmap_2d_new(int w,int h,int m,int f) {
     struct bitmap_data *b=calloc(1,sizeof(*b));assert((w==32||w==64)&&h==w&&!m&&f==11);live++;return b;
@@ -140,8 +143,8 @@ static void bitmap_delete(struct bitmap_data *b) {free(b);live--;}
 static void hud_hires_register_placeholder(long a,unsigned long const *t) {if(t)last_asset=(int)a;}
 static void rasterizer_psuedo_dynamic_screen_quad_draw(struct rasterizer_dynamic_screen_geometry_parameters *p,
     struct dynamic_screen_vertex *v) {
-    drawn_blend=p->framebuffer_blend_function;assert(drawn_blend==0||drawn_blend==7);assert(v[2].position.x-v[0].position.x>=21);
-    assert(v[2].position.y-v[0].position.y>=26);drawn_color=v[0].color;draws++;
+    drawn_blend=p->framebuffer_blend_function;assert(drawn_blend==0||drawn_blend==7);
+    memcpy(drawn,v,sizeof(drawn));drawn_color=v[0].color;draws++;
 }
 '''
     prelude += 'static char const *tags[]={' + ','.join(json.dumps(t) for t in tags) + '};\n'
@@ -175,6 +178,30 @@ static void rasterizer_psuedo_dynamic_screen_quad_draw(struct rasterizer_dynamic
         ce=0;assert(!hud_hires_button_draw(&buttons[0],&cursor,0xffffffff));
         enabled=1;assert(!hud_hires_button_draw(&unrelated,&cursor,0xffffffff));''')
     run_c(tmp_path, prelude + state + routines + r'''
+static void near(real a,real b) {assert(a-b<0.0001f && b-a<0.0001f);}
+static void check_quad(real x,real y,real w,real h) {
+    near(drawn[0].position.x,x);
+    near(drawn[0].position.y,y);
+    near(drawn[2].position.x,x+w);
+    near(drawn[2].position.y,y+h);
+}
+static void check_gameplay(struct icon_hud_element_definition *buttons,short index,short slot) {
+    rectangle2d cursor={100,0,0,0};
+    real scale=players==1 ? 1.0f : 0.75f;
+    real left=100+4*scale;
+    real w=(slot<6 ? 21 : slot<8 ? 44 : 32)*scale;
+    real h=(slot<6 ? 26 : slot<8 ? 33 : 34)*scale;
+    real x=left+0.05f*w,y=100-0.45f*h;
+    w*=0.9f;h*=0.9f;
+    if(slot<6) hud_button_face_bounds(gems,slot,&x,&y,&w,&h);
+    else hud_button_control_bounds(slot,&x,&y,&w,&h);
+    assert(hud_hires_button_draw(&buttons[index],&cursor,0xffffffff));
+    check_quad(x,y,w,h);
+    assert(cursor.x0==100+(short)((slot<4 ? 22 : slot<6 ? 20 : slot<8 ? 45 : 33)*scale));
+    mcc_buttons_style=gems;
+    mcc_hud_button_draw(NULL,left,100+13*scale,scale,0xffffffff,slot);
+    check_quad(x,y,w,h);
+}
 int main(void) {
     struct icon_hud_element_definition buttons[18]={0},unrelated;rectangle2d cursor={0};int i,j;
     globals.messaging.button_icons.count=18;globals.messaging.button_icons.address=buttons;
@@ -199,6 +226,18 @@ int main(void) {
         }
         assert(live==8);DISPOSE();
     }
+    for(players=1;players<=2;players++) for(gems=0;gems<3;gems++) {
+        for(i=0;i<8;i++) check_gameplay(buttons,i,i);
+        for(j=0;j<3;j++) {
+            ticks=10*j;
+            for(i=14;i<=15;i++) check_gameplay(buttons,i,i-6+2*j);
+        }
+        DISPOSE();
+    }
+    enabled=0;
+    mcc_hud_button_draw(NULL,102,110,20.0f/26.0f,0xffffffff,0);
+    check_quad(102,90,21.0f*20.0f/26.0f,20);
+    players=1;gems=0;
     OFF
     DISPOSE();DISPOSE();assert(live==0);return 0;
 }
@@ -261,11 +300,12 @@ def test_supplied_controls_and_animation():
         assert abs(y + bottom - height * 8) <= 1
 
 
-def test_dark_gems_label_keeps_existing_saved_value():
+def test_xbox_dark_gems_are_menu_only():
     import port_settings
     output = '\n'.join('\n'.join(lines) for lines in port_settings.settings_files().values())
     assert 'DARK GEMS' in output and 'MENU GEMS' not in output
-    assert 'menu_gems' in output
+    assert 'XBOX DARK GEMS' not in output and 'menu_gems' not in output
+    assert 'PS DARK GEMS' in output and 'ps_dark_gems' in output
 
 
 def test_control_visible_bounds_and_animation_slots(tmp_path):

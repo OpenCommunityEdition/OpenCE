@@ -25,6 +25,7 @@ folder:
 mods/
   hd_audio/
     mod.toml
+    preview.png
     tags/
       sound/sfx/weapons/assault rifle/fire.sound
       sound/dialog/...
@@ -41,6 +42,18 @@ then its group's extension, as the Halo Editing Kit and Invader keep them.
 not case-sensitive. The game only looks up the names of the map's tags among
 a mod's files: a mod cannot add tags, and no tag name of a map makes a path
 outside the mod.
+
+For artwork in **Installed Mods**, put a picture beside `mod.toml`.
+OpenCE uses the first picture it can read in this order.
+
+- `preview.png` (non-interlaced, 8-bit indexed, RGB or RGBA)
+- `preview.jpg` or `preview.jpeg` (baseline JPEG)
+- `preview.bmp` (uncompressed 24-bit or 32-bit BMP)
+
+Keep each file within 4 MiB and 2048 pixels on each side. Keep the subject
+near the centre because previews crop the edges to fill their frames.
+A missing or unreadable picture gets the same question mark as a map
+without a preview.
 
 `mod.toml` says what the mod is. Every key is optional:
 
@@ -75,6 +88,278 @@ The game's log is its output: the terminal on Linux, `halo.log` beside
 Limits: 256 mods, folder names of 63 bytes at most, 262144 files in all, 24
 folders deep under `tags`, and 64 maps in a mod's `maps`.
 
+## The Mods menu
+
+In the PC menus, **Mods** opens on **Installed Mods**. Click or tap a tab,
+press Q or E, or use the controller's bumpers to switch tabs. The list
+keeps your place and any changes to the order or to which mods are on.
+Priority 1 plays over every mod below it. Press Enter or A to turn the
+chosen mod on or off. With a mouse or touchscreen, choose a mod and
+click or tap it again to toggle it.
+
+**Video Setup > User Interface > Menu Style** also sets the Mods layout.
+
+- **Default** lists seven names. **Thumbnail Style** switches between
+  a wide preview and a smaller bordered picture.
+- **Modern** shows five rows with pictures and authors.
+- **Xbox** shows three cards. Use Left and Right to browse and the
+  triggers or Z and C to move a mod left or right.
+
+In the two list styles, use Up and Down to browse. Left and Right or
+**Move Up** and **Move Down** change priority. With Controller Navigation
+active, Up and Down wrap between the first and last rows. The scroll wheel
+moves through the list or cards, and the page arrows jump between groups.
+
+With Controller Navigation active, the footer groups the actions on one
+line in all three layouts. The triggers on the left change priority.
+**Details** (Y) and **Save** (X) sit in the middle. **Enable** or
+**Disable** (A) and **Cancel** (B) sit on the right.
+
+In any layout, **Details** (Y or Tab) shows which maps a mod applies
+to. Use Left and Right or **Previous** and **Next** to page through long
+lists. B or Esc takes you back.
+
+If a mod conflicts with one that's on, **Conflict** explains why.
+**Back** leaves it off. Choose **Enable Anyway** (X or Delete) to turn
+it on despite the warning. You can always turn a conflicting mod off.
+
+**Unsaved** appears when the order or enabled mods differ from the saved
+list. Choose **OK** or press X with Controller Navigation active to save.
+On Xbox cards, **Save** also works with Delete. Changes apply immediately,
+even on a loaded map. **Cancel** (B or Esc) discards them.
+
+## Community Maps
+
+Open **Mods > Community Maps** to browse your Custom Edition maps.
+With Custom Edition enabled, the browser uses the same folders, pictures
+and descriptions as map selection. It leaves out stock maps and Forge
+entries that have only a sidecar file. Close Mods and open it again to
+pick up changes on disk.
+
+The catalogue defaults to **Online**. The first time you open Community
+Maps after entering Mods, OpenCE refreshes all sources in the background.
+Opening **Installed Mods** alone makes no catalogue requests.
+
+To use only installed maps and cached listings, descriptions and previews,
+choose **Filters > Catalogue > Offline** and **OK**. OpenCE remembers your
+choice in `game.community_maps_online` in `config.toml`.
+
+**Live** means the main index is current. If a source is unavailable,
+the others can still refresh
+against the last usable index. **Cached** means you're browsing a saved
+index. **List unsaved** means the latest verified list couldn't be
+written to disk. OpenCE keeps it in memory and retries the save when
+you reopen Mods and return to Community Maps. If you quit before it
+succeeds, only the last list saved to disk survives. Searches run on
+your machine.
+
+**Default** shows ten names. **Modern** shows five rows with pictures.
+On both tabs, **Thumbnail Style > Original** adds a thin border to the
+large preview, Modern row pictures and Xbox card pictures. Installed Mods
+shows priority beside bordered Modern pictures and inside fading Modern
+pictures and Xbox cards.
+
+Use Up and Down to choose a map and Left and Right to turn pages. On
+**Xbox**, use Left and Right to move between the three cards. Scroll to move
+through the list or click or tap an arrow to change pages.
+
+With Controller Navigation active, all three layouts show **Search** (Y)
+and **Filters** (X) on the left, **Details** (Start) in the centre and
+**Download** or **Manage** (A) beside **Back** (B) on the right.
+
+- Choose **All Maps**, **Multiplayer** or **Campaign** with the triggers,
+  Z and C, or a click or tap.
+- **Search** (Y, Tab or /) finds part of a file name, map title or author
+  where supplied. Case doesn't matter. Type or paste up to 38 printable
+  ASCII characters and press Enter. On a controller, move with the pad,
+  press A to type, X to erase and Y or Start to search. **Clear** returns
+  to the previous selection if it's still in the list.
+- **Filters** (X, Delete or F) lets you select a source, show installed
+  or available maps, and filter by format. **CE detected** means OpenCE
+  recognised a local map header. **Unverified** means the catalogue alone
+  can't establish compatibility. OpenCE checks the file before
+  installing it. **Available** shows maps you haven't installed.
+- **Default** keeps local maps first. You can sort by name or put the
+  smallest files first. Use Up and Down to choose a row and Left and
+  Right to change it. **OK** applies changes. **Cancel** discards them.
+  With Controller Navigation active, Y resets the filters, X applies
+  them and B cancels.
+- **Details** (Start or D) shows the preview and map information.
+  **Manage** (A or Enter) shows the local folder, version, size and
+  any missing shared resource the game detects. Click or tap the selected
+  map again to open the same screen.
+- **Back** (B or Esc) closes a dialog or returns to **Installed Mods**.
+  Switching tabs keeps the selected map, search, filters and pending mod
+  changes until you leave Mods.
+
+### Downloading a map while joining
+
+When you join a LAN or Internet game without its Custom Edition map,
+OpenCE checks the host's offer against the online catalogue. Leave
+**Download Maps** on in Network Setup. The host must have **Share Maps** on.
+
+- **Community Maps** (A) installs the matching version in
+  `custom_maps/Community Maps`. You can remove it later with **Manage**.
+- **Host** (X) downloads the map from the game's players. You can choose
+  this while the catalogue loads or if the repository download fails.
+- **Cancel** (B) leaves the game.
+
+The catalogue must have a signed match for the file name, size and full
+sharing hash. A different version already using the name also rules out a
+browser install. **Host** can keep both versions. With the catalogue
+offline, the game downloads from players as before. Missing resource maps
+always come from players. Joining continues when the files are ready.
+
+### What the catalogue tells you
+
+The browser combines three sources. The **Source** filter changes which
+maps you see. It doesn't turn individual repositories on or off.
+
+- [FractumSeraph's signed map index](https://github.com/FractumSeraph/OpenCE/tree/map-index)
+  identifies each version by its file digest and lists its size and checksum.
+  OpenCE requests the signature from GitHub first. When it matches the
+  verified copy on disk, OpenCE can skip fetching the index again.
+- [The HaloMaps archive on FractumSeraph](https://halomaps.fractumseraph.net/)
+  supplies published titles, authors, categories, screenshots and descriptions
+  for entries with matching archive IDs.
+- [HaloNet (HAC2)](https://maps.halonet.net/) supplies categories for
+  Custom Edition entries linked by the index's ZIP references.
+
+The browser hides downloads that exceed Custom Edition's file size
+limit, use a file name OpenCE can't install or lack a distinct link
+for that version on your platform. If you already have an identical
+copy under a usable name, OpenCE can still recognise it as installed.
+
+One version can appear under several sources. **All sources** shows it
+once. A matching file name alone can't add another source. Listings without
+a reliable category appear only in **All Maps**. Installed maps keep their
+local categories and pictures.
+
+OpenCE uses a local description when the map supplies one. Otherwise
+it can show the matching archive description after installation.
+
+The selected map's picture loads first. Online, the browser requests
+missing pictures for the visible rows or cards and descriptions for the
+selected map or visible Xbox cards. These requests identify the relevant
+archive items to FractumSeraph. A question mark stands in for missing,
+ambiguous or unsupported artwork.
+
+Map selection and map voting can use a downloaded map's cached picture
+even when you're offline. OpenCE checks the installation record for the
+map and uses the picture for that version while it remains in the cache.
+A local BMP takes priority. Voting never requests pictures online.
+
+Different versions of one file have separate entries. **Version** is the
+header checksum. When a name repeats, the eight characters in parentheses
+come from the file digest. OpenCE checks installed files of matching size
+in the background. When the whole file matches, **All sources** shows the
+local copy once. Select **FractumSeraph** to see it under its published
+name with an **Installed** mark.
+
+OpenCE reads up to 4 MiB and 16,384 entries from the fixed HTTPS index.
+The save folder holds a copy of each list and a rotating cache of up to
+128 pictures and 128 descriptions. Images must be supported baseline JPEGs
+or PNGs up to 512 KiB and 1,024 pixels per side. A description page can
+be up to 128 KiB. A local digest detects incomplete cache files.
+
+### Downloading a map
+
+1. If you switched the catalogue off, choose **Filters > Catalogue >
+   Online** and **OK**. Enable `game.custom_edition` if you've turned it off.
+2. Select a map and choose **Download** (A or Enter). Check the file
+   name, version, size and destination. The published file name can
+   differ from the display title. Downloads go into `custom_maps/Community Maps`
+   by default. Use Left or Right, or click or tap **Save to**, to choose
+   loose files in `custom_maps` or a folder where OpenCE already found
+   Custom Edition maps. Existing maps stay where they are. This uses your
+   [custom maps folder](../port/linux/README.md#settings), including
+   `paths.custom_maps` if you share it with other installs.
+3. Choose **Download** again to start. The progress bar shows how many
+   megabytes of the map OpenCE has written, including when unpacking a
+   ZIP. The prompt names the current source. If OpenCE tries another
+   source, progress starts over. **Cancel** (B or Esc) stops the transfer
+   and all retries. The current request can finish before OpenCE removes
+   the partial file. After an interruption, OpenCE uses a record in
+   your save folder to clean up its own partial download. It leaves
+   files it can't identify alone.
+4. After verification, the browser refreshes and shows where the map was
+   installed. The **Available** filter hides it. Use **Manage** to check
+   its folder and any missing shared resource. The browser downloads the
+   map alone. You still need your own shared resource maps. If OpenCE
+   reports **Map saved** but the file is missing from the list, reopen
+   Mods to scan the folder again before retrying the download.
+
+If another map uses that name, OpenCE keeps it and declines the download.
+If a transfer fails, check your connection, folder access and free space,
+then select the map again. A file that differs from the signed list
+cannot be installed. Refresh the catalogue before trying again.
+
+### Checking a version
+
+**Signed list** means OpenCE checked who published the index. A signature
+covers the index only. The archive descriptions and pictures are separate,
+and a listed map may still be incompatible with OpenCE.
+
+On Windows, Linux and Android, OpenCE tries the
+[direct copy](https://halomaps.fractumseraph.net/maps/) first, then
+[HaloNet (HAC2)](https://maps.halonet.net/), Mirror 2 and Mirror 1 when
+a ZIP is available. The web build uses direct copies only. HaloNet
+doesn't allow the cross-origin requests the browser needs.
+
+If versions share a file name, OpenCE skips the common direct link.
+Only a ZIP reference in the signed entry can supply that version.
+For a unique file name without a ZIP reference, OpenCE can
+try a single matching name from HaloNet's Custom Edition list. That
+match doesn't change the map's category or which sources list it.
+
+A failed request, an unusable ZIP or a file that differs from the signed
+entry makes OpenCE discard that attempt and try the next source. A local
+write error or a name conflict stops the download. Every copy must match
+the selected entry's exact byte count and whole-file BLAKE2b-256 digest.
+Changing the source filter can't change which file matches.
+
+OpenCE requests up to 2 MiB at a time over HTTPS. For ZIPs, it reads
+the directory and streams one top-level, stored or deflated `.map` of
+the listed size into a temporary file. It skips bundled extras and
+uses the signed file name for installation. It rejects ambiguous matches,
+encrypted or split archives, ZIP64 and data descriptors. Archives are
+limited to 1 GiB, 256 entries and a directory and end record within the
+last 128 KiB.
+
+OpenCE checks the verified file's Custom Edition header, scenario type
+and version. Before making it available as a `.map`, OpenCE records its
+name in `downloaded_maps.txt` in the root of `custom_maps` and beside
+the file. The same script restrictions apply as for maps downloaded
+when joining a game, even if you move the file between folders under
+the same name.
+
+OpenCE checks a signed index whenever it loads it, even offline, using the
+[provider's Ed25519 keys](https://github.com/FractumSeraph/OpenCE/blob/7f6f687a02b373a155fe71eadf1b66dd9877b1df/port/linux/src/map_index_key.h)
+and its [signed format](https://github.com/FractumSeraph/OpenCE/blob/7f6f687a02b373a155fe71eadf1b66dd9877b1df/port/linux/src/map_list_index.h).
+It rejects revisions before 1795803144 and keeps the last verified index
+if a refresh fails, rolls back or changes the contents of the same
+revision. Older unsigned caches can still be browsed until the first
+verified refresh. They can't supply map links or block a signed update.
+
+### Removing a map
+
+Select an installed map and open **Manage**. Press A or choose **Remove**
+to see the folder and file name. Press A or choose **Remove** again to
+confirm. B backs out of either prompt. You can also cancel while OpenCE
+checks the file. This works offline.
+
+OpenCE removes only the selected `.map` and its installation record,
+then refreshes the list. It keeps the folder, other maps, previews,
+shared resources and `downloaded_maps.txt`, which protects against
+running scripts from downloads. Other installs that share the folder
+also lose access to the map you remove.
+
+**Remove** requires a matching record in `community-installs` in your
+save folder. OpenCE checks the local file again before removing it.
+Maps in use, manual copies, multiplayer downloads and older browser
+downloads without a record are left alone. If you move or edit a map,
+or OpenCE can't save its record, you can still manage the file yourself.
+
 ## The load order
 
 Every mod in the mods folder is on until you turn it off. The mods load in
@@ -86,22 +371,13 @@ later plays.
   asks to load after, and those that ask to load before it) are taken to
   just before it. Mods that ask in a ring (a after b, b after a) load
   alphabetically, and the game's log says so.
-- The main menu's **Mods** (in the PC version's menus, `display.menus =
-  "pc"`, the default) is laid out as the game lobby is: the mods on the
-  left as a resource pack list has them, the one at the top playing over
-  all those below it (the load order upside down: the mod loaded last is at
-  the top), and the chosen mod's details in the frame on the right (its
-  name, what is wrong with it, whether it is on, its priority, 1 the top,
-  and its version, authors, folder, maps and description). Choosing a mod
-  (A, or a click on the chosen one: the first click chooses it) turns it on
-  or off (ON, OFF); left and right, or **Move up** and **Move down**, move
-  the chosen mod (up: over one more mod). **OK** keeps the order and plays
-  it at once (on a map that is loaded, too); **Cancel** leaves it as it was.
+- The game loads the mods in reverse priority order. The last one loaded
+  has priority 1 and appears first in **Installed Mods**.
 - A warning sign beside a mod means it is on the wrong side of a mod it
   asks to load before or after (both on): a mod that loads after another is
-  above it in the menu. A red cross means a mod that is on says it cannot be
-  played with this one, or that it cannot be played at all (made for a later
-  build, or its `maps` names none): it stays off. The details say which.
+  above it in the menu. A red cross marks a conflict or a mod OpenCE
+  can't play. Mods made for a later build or with no matching names in
+  `maps` stay off. **Details** explains why.
 
 The menu keeps the order, and the mods turned off, in `mods/load_order.toml`,
 by the mods' folders' names:
@@ -151,7 +427,7 @@ game.
   `/sdcard/Android/data/com.halo.decomp/files/mods`, for example with
   `adb push hd_audio /sdcard/Android/data/com.halo.decomp/files/mods/`.
 - **Web**: on the page, **Mods**, **Add a mod folder…** copies a mod's
-  `mod.toml` and `tags` folder into the browser's storage for the site.
+  `mod.toml`, optional preview pictures and `tags` folder into the browser's storage for the site.
   **Remove** deletes it again.
 
 ## What a mod can replace

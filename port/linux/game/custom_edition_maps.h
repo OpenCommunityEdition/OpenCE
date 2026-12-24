@@ -22,6 +22,8 @@ ui_widget.c ask this file for their names, descriptions and pictures.
 #ifndef __CUSTOM_EDITION_MAPS_H
 #define __CUSTOM_EDITION_MAPS_H
 
+#include "../src/custom_edition_folders.h"
+
 /* ---------- constants */
 
 /* the most CE multiplayer maps the level list holds, which every map list
@@ -32,6 +34,23 @@ indices fit before the campaigns' (custom_edition_maps.c) */
 /* ---------- structures */
 
 struct bitmap_data;
+
+/* The menu groups the flat level list. The first folder_count rows each
+refer to a map in that folder, the remaining rows to playable maps. */
+struct custom_edition_map_browser
+{
+	boolean campaign;
+	short count, folder_count, chosen;
+	short entries[CUSTOM_EDITION_MAPS_MAXIMUM];
+	char folder[CUSTOM_EDITION_FOLDER_SIZE];
+	char selected[CUSTOM_EDITION_FOLDER_SIZE];
+};
+
+void custom_edition_browser_open(struct custom_edition_map_browser *browser, boolean campaign, short last_map);
+boolean custom_edition_browser_enter(struct custom_edition_map_browser *browser, short row);
+boolean custom_edition_browser_back(struct custom_edition_map_browser *browser);
+short custom_edition_browser_map(struct custom_edition_map_browser const *browser, short row);
+void custom_edition_browser_text(struct custom_edition_map_browser const *browser, short row, wchar_t *text, short size);
 
 /* ---------- prototypes/CUSTOM_EDITION_MAPS.C */
 
@@ -47,6 +66,9 @@ char **custom_edition_maps_level_list(
 which shows maps added since). */
 void custom_edition_maps_look_again(
 	void);
+
+/* Community Maps refreshes the list without queuing old downloads for renaming. */
+void custom_edition_maps_browse(void);
 
 /* the display index of an entry in the latest level list */
 short custom_edition_maps_level_display_index(
@@ -86,17 +108,24 @@ short custom_edition_maps_display_index_of(
 
 /* the level name to load for a display index, or NULL */
 boolean custom_edition_maps_sidecar_only(short display_index);
+/* The folder of the copy in the CE menu, empty for loose maps.
+TRUE for maps supplied by the separate Halo Custom Edition install. */
+boolean custom_edition_maps_location(short display_index, char folder[CUSTOM_EDITION_FOLDER_SIZE],
+	unsigned long *file_size, char const **version);
 char const *custom_edition_maps_level_name(
 	short display_index);
 
 /* whether the display index is one of Halo PC's own multiplayer maps (Ice
 Fields, Death Island and so on), which are listed as VANILLA */
+boolean custom_edition_maps_download_name(char const *name);
+boolean custom_edition_maps_room(boolean campaign);
 boolean custom_edition_maps_stock(
 	short display_index);
 
 /* name and description for a display index, or NULL (text_group.c) */
 wchar_t *custom_edition_maps_name(
 	short display_index);
+wchar_t const *custom_edition_maps_local_description(short display_index);
 wchar_t *custom_edition_maps_description(
 	short display_index);
 

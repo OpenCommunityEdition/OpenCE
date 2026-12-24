@@ -81,6 +81,15 @@ with ideas from VALORANT's netcode articles, keeping the 30 Hz tick:
   beginning, and a client built before this ignores the time, so neither
   needs a new network version.
 
+  A client that misses a looping sound's stop can hear it over the next
+  one. The host can retry up to 32 stops at once, three times each, half a
+  second apart. Fresh event numbers let clients that heard later events
+  still apply the stop. Starting the same sound again cancels its retries.
+  A full retry list still allows an immediate stop. If the event queue is
+  full too, the host keeps the sound on its list until it can send or
+  queue the stop. Older clients already understand these events. Older
+  hosts send no extra retries.
+
   Script actions naming player0 also reach the players beyond player1.
   They use the same reverse datum order as the script's `(players)` list,
   skipping players without units, so a scripted BSP transition does not
@@ -258,7 +267,11 @@ passing unit checks alone does not establish every-map compatibility.
 
 The native builds' network code has a version, an unsigned 16-bit number
 (`HALO_PORT_NETWORK_VERSION` in `port/linux/include/halo_port_limits.h`),
-raised with any change to what the machines send each other. A host puts a
+raised for incompatible message changes or new rules both peers must
+understand. Optional messages and flags can keep the version if older
+peers ignore them safely or never receive them and newer peers can play
+without them. Check both host and client combinations before recording a
+format change. A host puts a
 version in its game's advertisement (reserved bytes that hosts built before
 there was a version send as zeros, so they are version 0). A build plays
 with a range of versions, from `HALO_PORT_NETWORK_VERSION_OLDEST` to its own
@@ -589,6 +602,26 @@ message. Message 91 still controls glow and overshield independently.
 Co-op uses each player's settings. No arc, shader or simulation state
 crosses the connection.
 
+The kill feed (`display.kill_feed`) has an optional host policy too
+(distributed message 114, `network.kill_feed`), sent as Shield Look's is: 1
+lets each player's own setting decide, 0 turns the feed off for everyone. A
+client starts with 1, so with a host that sends none it goes by its own
+setting. Earlier builds discard the message; they have no kill feed to turn
+off. The network version stays 46.
+
+A player killed by a biped that is no player's (an AI enemy) is told to the
+clients as one killed by an empty vehicle is: a bit of the dead player's state
+(4, a living player's shield bit) and one of the killing blow's flags (3).
+Only the extra line for bystanders uses this hint. The victim keeps the
+ordinary death message. Earlier builds ignore both bits, and older hosts
+leave them clear. The network version stays 46.
+
+For a vehicle pushed by its own looping effect, the host marks bit 4 of
+`kill_flags` on the damage aftermath event. Earlier clients read those flags
+only on killing blows. Earlier hosts clear the flags on aftermath events.
+Until a client receives a marked push it replays the host's pushes without
+predicting them. The network version stays 46.
+
 `port/linux/network_format.txt` records the wire format of the current
 version (`tools/network_format.py`): `test_linux_port.py` fails when the
 sources' messages, kinds, bits, structs sent whole or the sizes of their
@@ -897,8 +930,15 @@ as any other, with these differences, all on the host's side:
 
 A client may join a game on a Custom Edition map it does not have
 (`port/linux/game/map_share.c`, `map_share_files.c`). A game's level name is
-the map's own (`custom_maps\hugeass`), which every screen and the server
-browser show, and the game record's map version is the first 32 bits of the
+the map's own (`custom_maps\hugeass`). The folder under `custom_maps` is
+local to each machine. The lobby, Community Maps and map sharing check
+the part after `custom_maps\` as one file name. Apostrophes and other
+printable punctuation in a valid file name are allowed. Older clients
+may refuse these names even when they have the map installed.
+A client checks its loose copy, grouped copies
+and installed copy for the host's version before downloading. Downloads
+stay at the root, with a hash suffix if a grouped copy has that name.
+The game record's map version is the first 32 bits of the
 map's hash (`map_share_hash_version`), which says which version of the map it
 is: a client plays its file of that name and version, so two versions never
 meet. A file's hash is BLAKE2b's (32 bytes) of a label, its size and the
@@ -926,6 +966,13 @@ its name alone beside it, has its name given back as the map lists find it.
   client told to start before its download is done (by a host of an earlier
   build) puts the start off until the map is there, rather than loading a
   map it does not have yet (the damaged disc error, which stops the game).
+- **Custom Edition resources.** A joiner with MCC's Custom Edition resources
+  omits them from the request. For a Custom Edition level, hosts and
+  seeding peers can supply the required `bitmaps.map`, `sounds.map` and
+  `loc.map` from MCC's `halo1/maps/custom_edition` folder. The catalog
+  identifies these files by kind. The desktop builds check the open file
+  before hashing and sending it. MCC package offers still exclude base
+  resources and copies of them.
 - **The offer.** A host that shares maps (`network.map_share`) hashes the
   map, and the resource maps the map needs (its tag index says which: a tag
   whose entry's word at 0x18 is set is held whole by bitmaps.map for a
@@ -942,6 +989,15 @@ its name alone beside it, has its name given back as the map lists find it.
   at an address of the host's kind (a private network's if the host's is,
   loopback only if the host's is; never 0.0.0.0, multicast or internet
   play's), so that a host cannot send its players anywhere.
+- **Choosing a source.** The online Community Maps prompt waits for a
+  validated host offer. It matches the map's file name, byte count and
+  complete sharing hash against the signed catalogue. The client sends
+  progress while the player chooses or the browser downloads. It checks
+  the downloaded file against the signed digest, the host's full piece
+  hash and the Custom Edition header before installation. Only then does
+  it remove the map from the pending transfer. Resource maps remain in
+  the offer. A failed repository download leaves the host choice open.
+  Changing levels, disconnecting or cancelling closes the pending request.
 - **The swarm.** The client connects to the host and up to eight of the
   others on port 5153 (of two downloading, the one of the lower machine
   connects). Each end says which files it has, whole or by piece, and tells
@@ -1084,12 +1140,17 @@ header is 12 bytes, including its checkpoint epoch.
   hashed separately from gameplay. Unreferenced files fail validation; invalid
   optional PNGs are discarded before publication, retaining placeholder art.
 - **Staging and identity.** Files are exclusively created in an owned
-  `mcc_staging/dl_<digest>` directory and checked in order. The staged gameplay
-  and required-metadata identities must match the advertised values. Native
-  publication atomically moves the complete directory to a separate
-  `mcc_maps/dl_<digest>` without replacing any destination. The exact installed
-  snapshot is rechecked before successful `DONE` and joining resumes; existing local and Steam
-  packages remain untouched. Cleanup is limited to owned staging entries.
+  `mcc_staging/dl_<digest>` directory and checked in order. With `paths.mcc_maps`
+  set, desktop clients check free space and stage in the selected library
+  (`.mcc_staging/dl_<digest>`) so publication stays on one filesystem.
+  Windows and Linux hold an exclusive lock beside each staging directory
+  through publication or cleanup. Another downloader can reclaim interrupted
+  files once the process exits. The empty lock file stays in place.
+  The staged gameplay and required-metadata identities must match the
+  advertised values. Native builds atomically move the complete directory
+  to `mcc_maps/dl_<digest>` without replacing an existing destination.
+  The client rechecks the installed snapshot before sending `DONE` and
+  resuming the join. Cleanup is limited to owned staging entries.
   Native path checks refuse symlinks/reparse points and special files. These
   checks address untrusted remote paths, not concurrent filesystem replacement
   by another process with the same local user's authority.
@@ -1282,7 +1343,9 @@ validation gates; native results do not establish browser compatibility.
    seconds beyond the velocity it took of the client, whichever is more,
    no more than 3 world units a tick, and a tenth more a tick, with the
    blend distance; its velocity no faster, without the tenth, so that the
-   client's word does not raise it, so a vehicle falls no faster than
+   client's word does not raise it. During a boost the host also allows
+   the speed its own copy reached under the vehicle's own push. A vehicle
+   falls no faster than
    that and a tick's gravity: a long fall's last moves are the host's; a
    teleporter falls back to the tolerance); a vehicle that does not fly,
    float or stay (not a Banshee, a boat or a turret), in the air, no
@@ -1355,6 +1418,15 @@ validation gates; native results do not establish browser compatibility.
      client's projectiles deal nothing (the report does), but once that
      client has left the game they deal what they hit, as its own do (a
      hit the client reported just before it left may so be dealt twice).
+   - A vehicle's boost can turn it as well as push it. A turn applied a
+     round trip late can tip it over. The driver's client predicts the push
+     from the vehicle's own looping effect. Each marked push from the host
+     cancels one pending prediction for that vehicle, driver and damage tag.
+     Predictions expire after two seconds. Other damage using the same tag
+     still plays. The host alone decides harm and how fast the vehicle may
+     go. A snapshot cannot recreate the attached boost, so the client keeps
+     it when discarding predicted effects. Effects that create objects are
+     still discarded.
    - The host sends its clients the damage it dealt to units, and a client
      replays what it does besides the harm (which the units' states
      bring): the player's screen flash and shake, the unit's flinch, pain

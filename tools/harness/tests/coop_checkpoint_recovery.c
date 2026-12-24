@@ -1,7 +1,9 @@
 /* Real replica/create/delete and player-state code against a small fake world.
    Rendering, tag lookup and object construction are fixture boundaries. Datum
    allocation, lookup and deletion use memory/data.c, including full identifiers. */
+#ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
+#endif
 #define data_array harness_data_array
 #define datum_header harness_datum_header
 #define game_state_data_new harness_game_state_data_new
@@ -97,7 +99,7 @@ struct model { struct { short count; struct model_region *elements; } regions; }
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) (&(block)->elements[index])
 struct damage_network_state { boolean shield_depleted,shield_charging,shield_over_charging;
     real body_vitality,shield_vitality,current_body_damage,recent_body_damage,current_shield_damage,recent_shield_damage; };
-struct distributed_death { boolean valid,friendly_fire,killed_by_vehicle; long killing_player_index,dead_since; };
+struct distributed_death { boolean valid,friendly_fire,killed_by_vehicle,killed_by_biped; long killing_player_index,dead_since; };
 struct object_iterator { long index; int next,mask; };
 struct damage_data {
     long definition_index,owner_player_index,owner_object_index;
@@ -254,6 +256,7 @@ static void unit_drop_item(long unit,long item) {(void)unit;object_detach(item);
 static short unit_weapon_next_index(long index,long previous,int direction) {
     int i;(void)previous;(void)direction;for(i=0;i<MAXIMUM_WEAPONS_PER_UNIT;i++)if(unit_get(index)->unit.weapon_object_indices[i]!=NONE)return (short)i;return NONE;
 }
+static boolean weapon_put_away(long weapon,boolean immediate) {(void)weapon;CHECK(immediate,"a dropped weapon still in hand");return TRUE;}
 static void first_person_weapon_message_from_unit(long index,int message) {(void)index;CHECK(message==13,"weapon removal");}
 static void unit_exit_seat_end(long index) {object_detach(index);unit_get(index)->unit.parent_seat_index=NONE;}
 static void unit_set_actively_controlled(long index,int active) {(void)index;(void)active;}
@@ -333,7 +336,7 @@ static void damage_replay_player_effect(long player,struct damage_data *data,rea
 static void damage_replay_aftermath(long object,struct damage_data *data,unsigned flags,real shield,real body,real multiplier,short part) {
     (void)object;(void)data;(void)flags;(void)shield;(void)body;(void)multiplier;(void)part;CHECK(0,"not an aftermath fixture");
 }
-static void distributed_set_death(short player,byte killer,boolean friendly,boolean vehicle) {(void)killer;(void)friendly;(void)vehicle;CHECK(player==0,"victim slot");}
+static void distributed_set_death(short player,byte killer,boolean friendly,boolean vehicle,boolean biped) {(void)killer;(void)friendly;(void)vehicle;(void)biped;CHECK(player==0,"victim slot");}
 static void damage_replay_kill(long index,struct damage_data *data,short node,short region,short material) {
     long player=unit_get(index)->unit.player_index;
     CHECK(damage_replaying_kill&&damage_replaying_killer==NONE&&damage_replaying_killer_score==0,"real replay context");
@@ -341,6 +344,13 @@ static void damage_replay_kill(long index,struct damage_data *data,short node,sh
     kill_calls++;unit_kill_no_statistics(index);object_damage_update(index);
     if(player!=NONE)network_player_detach_unit(player);
 }
+/* (no vehicle's own push in this fixture: test_vehicle_own_push) */
+enum { MAXIMUM_PREDICTED_PUSHES=8 };
+struct damage_data const *vehicle_effect_damage;
+boolean host_marks_vehicle_pushes;
+short next_predicted_push;
+struct { long vehicle_index; } damage_predicted_pushes[MAXIMUM_PREDICTED_PUSHES];
+static boolean distributed_push_was_predicted(struct damage_data const *data,long index) {(void)data;(void)index;return FALSE;}
 static void players_show_telefragged(long player) {(void)player;CHECK(0,"not a telefrag fixture");}
 static boolean static_target(long index) {(void)index;return FALSE;}
 static long static_target_near(real_point3d const *point,real reach) {(void)point;(void)reach;CHECK(0,"not a static fixture");return NONE;}

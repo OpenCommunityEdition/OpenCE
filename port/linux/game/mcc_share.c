@@ -27,6 +27,7 @@
 #include "mcc_share_package.h"
 #include "mcc_share_storage.h"
 #include "../src/mcc_share_metadata.h"
+#include "../src/mcc_local_package.h"
 #include "../src/posix.h"
 #include "tag_files/tag_groups.h"
 #include <stdlib.h>
@@ -155,6 +156,15 @@ static int mcc_share_io_safe(char const *path)
     platform_translate_path(path,native,sizeof(native));
     return posix_mcc_share_path_safe(native);
 }
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+static int mcc_share_io_lock(char const *path)
+{
+    char native[1024];
+    platform_translate_path(path,native,sizeof(native));
+    return posix_mcc_share_lock(native);
+}
+#endif
+
 static int mcc_share_io_publish(char const *from,char const *to)
 {
     char a[1024],b[1024];
@@ -342,9 +352,10 @@ static uint64_t mcc_share_free_bytes(
 	ULARGE_INTEGER available;
 	ULARGE_INTEGER total;
 	ULARGE_INTEGER free_total;
+	char const *directory = mcc_local_maps_override()[0] ? "d:\\mcc_maps" : "d:\\";
 
 	(void)user;
-	if (!GetDiskFreeSpaceExA("d:\\", &available, &total, &free_total))
+	if (!GetDiskFreeSpaceExA(directory, &available, &total, &free_total))
 		return 0;
 	return available.QuadPart;
 #endif
@@ -376,6 +387,10 @@ static int mcc_share_destination(void *user, char const *level,
     char hex[65];
     int i;
     (void)user;
+    /* The player has accepted. The library must exist before checking
+    space on its volume or making the staging folder inside it. */
+    if (mcc_local_maps_override()[0] && (!mcc_share_io_safe("mcc_maps") ||
+        (!mcc_share_io_exists("mcc_maps") && !mcc_share_io_make("mcc_maps")))) return 0;
     sha256_begin(&hash);
     sha256_add(&hash,mcc_share_digest,32);
     sha256_add(&hash,mcc_share_metadata,32);
@@ -1011,6 +1026,10 @@ void mcc_share_game_update(
 		env.io.delete_file = mcc_share_io_delete;
 		env.io.path_safe = mcc_share_io_safe;
 		env.io.publish_directory = mcc_share_io_publish;
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+		env.io.lock_stage = mcc_share_io_lock;
+		env.io.unlock_stage = posix_mcc_share_close;
+#endif
         env.io.open_native_read = mcc_share_open_native_said;
 #ifdef HALO_WEB
         web_mcc_share_io(&env.io);

@@ -226,7 +226,7 @@ static long objects_host_rest_times[3]={99,99,99};
 static struct {long checksum,weapons_checksum,time,carried_time,ammunition_time;} objects_host_inventories[3];
 static struct {int count;} objects_host_viewers={2};
 static struct {long time;} objects_host_machines[2]={{99},{88}};
-static struct {int valid;long accepted_vehicle_index,ground_vehicle_index,rest_vehicle_index;} objects_host_vehicle_predictions[3];
+static struct {int valid;long accepted_vehicle_index,ground_vehicle_index,rest_vehicle_index,pushed_vehicle_index;} objects_host_vehicle_predictions[3];
 static struct {long object_index,time;} objects_client_dead[3];
 static struct {long object_index,time;float interval;} objects_client_unsteered_path[3];
 static int host_damage_animation_count=3,client_damage_animations[3]={1,2,3};
@@ -260,7 +260,7 @@ int main(void){
   assert(objects_host_inventories[i].carried_time==NONE && objects_host_inventories[i].ammunition_time==NONE);
   assert(!objects_host_state_moving[i] && objects_host_rest_times[i]==NONE);
   assert(!objects_host_vehicle_predictions[i].valid && objects_host_vehicle_predictions[i].accepted_vehicle_index==NONE);
-  assert(objects_host_vehicle_predictions[i].ground_vehicle_index==NONE && objects_host_vehicle_predictions[i].rest_vehicle_index==NONE);
+  assert(objects_host_vehicle_predictions[i].pushed_vehicle_index==NONE && objects_host_vehicle_predictions[i].ground_vehicle_index==NONE && objects_host_vehicle_predictions[i].rest_vehicle_index==NONE);
   assert(objects_client_dead[i].object_index==NONE && objects_client_unsteered_path[i].object_index==NONE);
   assert(objects_client_unsteered_path[i].time==NONE && !objects_client_unsteered_path[i].interval);
   assert(!client_damage_animations[i]);
@@ -295,6 +295,7 @@ def test_coop_recovery_retires_queued_events_and_preserves_checkpoint_metadata(t
 #define csmemset memset
 static struct {int cinematic_started,host_camera,buffered[4];} coop_presentation;
 static struct {int count,applied_any,next_number,applied_number;} coop_events;
+static int host_looping_sound_stop_count;
 static int client_devices[4],client_names_differing[4],host_player_structure_bsps[4];
 static struct {int machine_count,joined,refresh;} host_resend;
 static struct {int voted,votes,client_heard_times[4],client_vote_times[4],cooldown_until;} skip_vote;
@@ -315,7 +316,9 @@ int main(void){
   memset(&coop_events,1,sizeof(coop_events));memset(client_devices,1,sizeof(client_devices));
   memset(client_names_differing,1,sizeof(client_names_differing));memset(&host_resend,1,sizeof(host_resend));
   memset(&skip_vote,1,sizeof(skip_vote));skip_vote.cooldown_until=77;
+  host_looping_sound_stop_count=2;
   network_coop_reset_recovery();
+  assert(!host_looping_sound_stop_count);
   assert(spectate_resets==phase+1);
   assert(!coop_events.count && !coop_events.applied_any && !coop_events.next_number && !coop_events.applied_number);
   assert(!coop_presentation.cinematic_started && !coop_presentation.host_camera && !coop_presentation.buffered[0]);
@@ -356,7 +359,10 @@ def test_delayed_effect_producers_follow_normal_deletion(tmp_path, fault):
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) (&((type *)(block)->elements)[index])
 typedef int boolean;
 struct data_array {int valid;};
-struct effect_datum {long definition_index;long location_datum_indices[2];};
+enum {_effect_loop_bit=1};
+static boolean network_damage_vehicle_effect(long i,long owner,long tag){(void)i;(void)owner;(void)tag;return FALSE;}
+#define TEST_FLAG(flags,bit) (((flags)&(1<<(bit)))!=0)
+struct effect_datum {struct {unsigned short flags;} header;long definition_index,object_index,owner_object_index;long location_datum_indices[2];};
 struct effect_location_datum {long next_instance_location_index;};
 struct effect_part_definition {unsigned long runtime_base_class_tag;struct {long index;} reference;};
 struct block {long count;void *elements;};
@@ -385,7 +391,7 @@ static void datum_delete(struct data_array *data,long i){
 int main(void){
  int i,j;
  for(i=0;i<6;i++){
-  alive[i]=1;datums[i].definition_index=i;datums[i].location_datum_indices[0]=i*2;datums[i].location_datum_indices[1]=NONE;
+  alive[i]=1;datums[i].definition_index=i;datums[i].object_index=NONE;datums[i].location_datum_indices[0]=i*2;datums[i].location_datum_indices[1]=NONE;
   definitions[i].locations.count=1;definitions[i].events.count=2;definitions[i].events.elements=events[i];
   for(j=0;j<2;j++){
    events[i][j].parts.count=1;events[i][j].parts.elements=&parts[i][j];parts[i][j].runtime_base_class_tag='snd!';parts[i][j].reference.index=1;

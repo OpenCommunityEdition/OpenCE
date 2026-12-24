@@ -80,10 +80,23 @@ def test_off_by_default():
 
 
 def test_scoreboard_ping_drawn_alone_in_its_colour():
-    # with the meter on, a known ping leaves the row and is drawn at the row's fourth tab stop in the meter's colour;
+    # with the meter on, a known ping leaves the row and is drawn at the row's last tab stop in the meter's colour;
     # with it off, or a ping not known ("-"), the row is drawn as before
     scoreboard = read("source/game/game_engine.c")
     assert "ping_colored = ping != NONE && latency_meter_shown();" in scoreboard
     assert "ping_colored ? L\"\" : ping_string);" in scoreboard
     drawn = scoreboard[scoreboard.index("if (ping_colored)\n"):]
-    assert drawn.index("latency_meter_color(ping, &ping_color);") < drawn.index("L\"\\t\\t\\t\\t%s\", ping_string")
+    assert drawn.index("latency_meter_color(ping, &ping_color);") < drawn.index("L\"\\t\\t\\t\\t\\t\\t%s\" : L\"\\t\\t\\t\\t%s\", ping_string")
+
+
+def test_scoreboard_has_kills_and_deaths_between_score_and_ping():
+    """Halo PC's order: score, kills, deaths, ping, in the heading and in each player's row, with a tab stop each"""
+    engine = read("source/game/game_engine.c")
+    start = engine.index("static void game_engine_rasterize_scoreboard(")
+    board = engine[start:
+                   engine.index("static void game_engine_rasterize_in_game_score(", start)]
+    assert "score_string, kills_name, deaths_name, network ? ping_name" in board
+    assert "status_string, kills_string, deaths_string, ping_colored" in board
+    assert "usprintf(kills_string, L\"%d\", (long)player->statistics.kills[0]);" in board
+    assert "usprintf(deaths_string, L\"%d\", (long)player->statistics.deaths);" in board
+    assert "short tab_stops[6];" in engine[engine.index("static void scoreboard_draw_row("):]

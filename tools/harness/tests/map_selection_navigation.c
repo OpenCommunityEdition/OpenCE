@@ -14,6 +14,13 @@ static short visible_rows;
 #define config_changes() ((unsigned long)visible_rows)
 #define config_string(key) (visible_rows == 3 ? "xbox" : visible_rows == 5 ? "filmstrip" : "original")
 #define MAXIMUM_ROWS 16
+#define pc_menu_mods_active(screen) FALSE
+#define menu_mods_page(x, y, count) 0
+#define menu_mods_community() FALSE
+#define menu_community_click(x, y) FALSE
+#define menu_community_scroll(steps) FALSE
+#define mods_scroll(screen, delta, page, wheel) FALSE
+#define mods_direction(screen, button) FALSE
 #define NUMBER_OF_GAME_DIFFICULTY_LEVELS 4
 
 typedef struct { short x0, y0, x1, y1; } rectangle2d;
@@ -64,7 +71,29 @@ static void gametype_bank_read(short bank)
 }
 #define ui_play_audio_feedback_sound(sound) ((void)0)
 #define mcc_map_browser_open(browser,campaign) ((void)0)
-#define map_kind_count(kind,mp) 31
+#include "custom_edition_folders.h"
+#include <wchar.h>
+#ifdef _WIN32
+#define csstrcasecmp _stricmp
+#else
+#include <strings.h>
+#define csstrcasecmp strcasecmp
+#endif
+#define ustrncpy wcsncpy
+#define CUSTOM_EDITION_MAP_DIRECTORY "d:\\custom_maps\\"
+#define CUSTOM_EDITION_MAPS_MAXIMUM 32
+#include "browser.inc"
+struct custom_edition_map { char folder[96], name[52]; wchar_t display_name[64]; };
+static struct { struct custom_edition_map maps[32], campaigns[32]; short count, campaign_count; }
+	custom_edition_maps_globals;
+static struct custom_edition_map_browser custom_solo_browser, custom_host_browsers[2];
+boolean custom_edition_browser_back(struct custom_edition_map_browser *browser);
+#define custom_edition_maps_count(sp) ((sp) ? custom_edition_maps_globals.campaign_count : custom_edition_maps_globals.count)
+static short custom_edition_maps_display_index_of(boolean campaign, short index)
+{
+	return index == NONE ? NONE : (campaign ? 0x6000 : 0x4000) + index;
+}
+#define map_kind_count(kind,mp,solo) 31
 #define map_step_count() 31
 #define map_step_open(list,step,entry) ((void)0)
 #define map_list_update(list) ((void)0)
@@ -393,6 +422,50 @@ int main(int argc, char **argv)
 	char const *case_name = argv[1];
 	short kind, chosen, first;
 
+	CASE("custom-folders")
+	{
+		struct custom_edition_map_browser *mp = custom_browser(MAP_KIND_CUSTOM_MULTIPLAYER, FALSE);
+		struct custom_edition_map_browser *sp = custom_browser(MAP_KIND_CUSTOM_SINGLEPLAYER, TRUE);
+		struct custom_edition_map *maps = custom_edition_maps_globals.maps;
+		wchar_t text[64];
+
+		strcpy(maps[0].folder, CUSTOM_EDITION_MAP_DIRECTORY "Zulu\\");
+		strcpy(maps[0].name, "a");
+		strcpy(maps[1].folder, CUSTOM_EDITION_MAP_DIRECTORY);
+		strcpy(maps[1].name, "loose");
+		strcpy(maps[2].folder, CUSTOM_EDITION_MAP_DIRECTORY "Alpha Pack\\");
+		strcpy(maps[2].name, "b");
+		strcpy(maps[3].folder, "h:\\maps\\");
+		strcpy(maps[3].name, "installed");
+		maps[4] = maps[0];
+		strcpy(maps[4].name, "second");
+		wcscpy(maps[4].display_name, L"Second");
+		custom_edition_maps_globals.count = 5;
+		custom_edition_maps_globals.campaigns[0] = maps[2];
+		custom_edition_maps_globals.campaign_count = 1;
+		custom_edition_browser_open(mp, FALSE, NONE);
+		custom_edition_browser_open(sp, TRUE, NONE);
+		CHECK(mp->count == 4 && sp->count == 1, "duplicate or empty folders");
+		custom_edition_browser_text(mp, 0, text, 64);
+		CHECK(!wcscmp(text, L"[Alpha Pack]"), "folder order or title");
+		CHECK(map_kind_display_index(MAP_KIND_CUSTOM_MULTIPLAYER, 0, FALSE) == NONE, "folder is a map");
+		CHECK(custom_edition_browser_map(mp, 2) == 1 && custom_edition_browser_map(mp, 3) == 3, "flat files");
+		CHECK(custom_edition_browser_enter(mp, 1) && mp->count == 2, "open folder");
+		CHECK(custom_edition_browser_enter(sp, 0) && sp->count == 1, "campaign folder");
+		CHECK(map_kind_display_index(MAP_KIND_CUSTOM_SINGLEPLAYER, 0, TRUE) == 0x6000, "solo index");
+		CHECK(map_kind_display_index(MAP_KIND_CUSTOM_MULTIPLAYER, 1, FALSE) == 0x4004, "MP index");
+		custom_edition_browser_text(mp, 1, text, 64);
+		CHECK(!wcscmp(text, L"Second") && !custom_edition_browser_enter(mp, 1), "map mistaken for folder");
+		custom_edition_browser_open(mp, FALSE, NONE);
+		CHECK(mp->chosen == 1 && custom_edition_browser_back(mp) && mp->chosen == 1, "lost selection");
+		CHECK(!custom_edition_browser_back(mp) && sp->folder[0], "Back left the wrong view");
+		custom_edition_browser_open(mp, FALSE, 4);
+		CHECK(mp->count == 2 && mp->chosen == 1, "last used map in a folder");
+		custom_edition_maps_globals.campaign_count = 0;
+		custom_edition_browser_open(sp, TRUE, NONE);
+		CHECK(!sp->folder[0] && !sp->count && !custom_edition_browser_enter(sp, 0), "stale campaign folder");
+		return 0;
+	}
 	CASE("progress")
 	{
 		short frame;

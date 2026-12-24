@@ -30,6 +30,21 @@ test('a mod: its mod.toml and its tags folder, the rest left', () => {
   ]);
 });
 
+test('optional artwork beside mod.toml respects the menu preview limit', () => {
+  for (const name of ['preview.png', 'preview.jpg', 'preview.jpeg', 'preview.bmp']) {
+    const files = chosen(['m/mod.toml', 'm/' + name, 'm/other/' + name, 'm/screen.png', 'm/preview.gif']);
+    for (const size of [0, 1, 4194304, 4194305]) {
+      files[1].size = size;
+      const names = mods.modFiles(files).files.map((entry) => entry.parts.join('/'));
+      assert.deepStrictEqual(names, size === 1 || size === 4194304 ? ['mod.toml', name] : ['mod.toml']);
+    }
+    assert.throws(() => mods.modFiles(files.slice(1)), /no mod\.toml/);
+  }
+  const mixed = chosen(['m/mod.toml', 'm/preview.bmp', 'm/preview.jpg', 'm/preview.png']);
+  assert.deepStrictEqual(mods.modFiles(mixed).files.map((entry) => entry.parts[0]),
+    ['mod.toml', 'preview.bmp', 'preview.jpg', 'preview.png']);
+});
+
 test('a folder without mod.toml is not a mod', () => {
   assert.throws(() => mods.modFiles(chosen(['textures/tags/a.bitmap'])), /no mod\.toml/);
   assert.throws(() => mods.modFiles(chosen(['textures/tags/mod.toml'])), /no mod\.toml/);

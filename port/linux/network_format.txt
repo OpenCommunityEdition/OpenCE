@@ -123,6 +123,7 @@ enum _distributed_message_fire_origins 93
 enum _distributed_message_game_state 7
 enum _distributed_message_hit_reports 11
 enum _distributed_message_inventories 4
+enum _distributed_message_kill_feed 114
 enum _distributed_message_lobby_chat_config 110
 enum _distributed_message_lobby_chat_down 109
 enum _distributed_message_lobby_chat_up 108
@@ -184,6 +185,7 @@ enum _distributed_to_host_reliably 3
 enum _distributed_unit_alive_bit 0
 enum _distributed_unit_camouflaged_bit 0
 enum _distributed_unit_friendly_fire_bit 2
+enum _distributed_unit_killed_by_biped_bit 4
 enum _distributed_unit_killed_by_vehicle_bit 3
 enum _distributed_unit_part_camouflage_bit 4
 enum _distributed_unit_part_damage_bit 2

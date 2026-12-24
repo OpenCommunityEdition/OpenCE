@@ -2026,16 +2026,11 @@ void main_roll_credits(
 	/* port: standalone MCC scenarios finish through their own menu transition. */
 	if (mcc_main_map_completed())
 		return;
-	/* port: a standalone Custom Edition level has no Xbox credits.
-	   Leave the menu's pending texture reads alone. */
-	if (custom_edition_cache_tags_loaded())
-	{
-		main_goto_main_menu();
-		return;
-	}
-	error(_error_silent, "congratulations, you won the game!");
-	main_menu_load();
-	game_end_credits_start();
+	/* port: even without a Bink decoder the movie would protect texture
+	cache pages while the menu's reads may still be writing to them */
+	if (!custom_edition_cache_tags_loaded())
+		error(_error_silent, "congratulations, you won the game!");
+	main_goto_main_menu();
 	return;
 }
 
@@ -2107,6 +2102,8 @@ static boolean main_coop_host_revert(
 	}
 	revert_times[0] = revert_times[1];
 	revert_times[1] = milliseconds;
+	/* port: keep co-op kills and deaths across the revert */
+	network_coop_reverting();
 	game_state_revert();
 	network_coop_reverted(now);
 	ui_widgets_disable_pause_game(30);

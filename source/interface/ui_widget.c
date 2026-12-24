@@ -633,6 +633,7 @@ struct widget_instance;
 #include "menu_button_glyphs.h" /* port: port/linux/game/menu_button_glyphs.c */
 #include "menu_switch.h" /* port: port/linux/game/menu_switch.c */
 #include "menu_map_selection.h" /* port: port/linux/game/menu_functions.c */
+#include "menu_mods.h" /* port: port/linux/game/menu_mods.c */
 #include "errors.h"
 #include "bitmaps/bitmap_group.h"
 #include "bitmaps/bitmaps.h"
@@ -5012,6 +5013,9 @@ void network_game_reset_to_pregame_ui(
 	void)
 {
 	boolean multiplayer_host;
+	/* port: a PC split-screen host uses the same map picker and lobby as a LAN host. */
+	boolean xbox_split_screen = network_game_is_splitscreen_local() &&
+		(!menu_tags_pc_loaded() || network_game_is_quickstart_local());
 
 	ui_widgets_close_all();
 	/* port: An MCC restart retains this round's settings and returns directly to
@@ -5020,7 +5024,7 @@ void network_game_reset_to_pregame_ui(
 
 		if (mcc_ui_network_restart_pregame())
 		{
-			char const *screen = network_game_is_splitscreen_local() ?
+			char const *screen = xbox_split_screen ?
 				"ui\\shell\\main_menu\\multiplayer_type_select\\split_screen\\pregame\\splitscreen_pregame_wrapper_normal" :
 				pc_menus_screen("ui\\shell\\main_menu\\multiplayer_type_select\\connected\\pregame\\connected_pregame_screen");
 			if (!ui_widget_load_by_name_or_tag(screen, NONE, NULL, NONE, NONE, NONE, NONE))
@@ -5037,7 +5041,7 @@ void network_game_reset_to_pregame_ui(
 		network_game_server_start_now(global_network_game_server_get());
 		return;
 	}
-	if (network_game_is_splitscreen_local())
+	if (xbox_split_screen) /* port: keep the Xbox screens for its own menus and quickstart. */
 	{
 		if (network_game_is_quickstart_local())
 		{
@@ -5561,13 +5565,8 @@ static boolean ui_widget_port_text_wrap(
 	{
 		wchar_t character = text[index];
 
-		if (character == L'\r' || character == L'\n')
-		{
-			line_start = index + 1;
-			last_space = NONE;
-			continue;
-		}
-		if (character == L' ' || character == 0)
+		/* port: measure the last word before an explicit line break too. */
+		if (character == L' ' || character == L'\r' || character == L'\n' || character == 0)
 		{
 			wchar_t line[256];
 			long length = MIN(index - line_start, (long)NUMBEROF(line) - 1);
@@ -5591,7 +5590,13 @@ static boolean ui_widget_port_text_wrap(
 				fits = FALSE;
 			if (character == 0)
 				break;
-			last_space = index;
+			if (character == L' ')
+				last_space = index;
+			else
+			{
+				line_start = index + 1;
+				last_space = NONE;
+			}
 		}
 	}
 
@@ -5599,12 +5604,12 @@ static boolean ui_widget_port_text_wrap(
 }
 
 /* port: labels a map's own screens have no string for (the controls screen's
-PAUSE MENU and votes), chosen by a string list index from 0x7000 up
-(menu_functions.c, control_label_strings) */
+PAUSE MENU, votes and TEAMMATE NAMES), chosen by a string list index from
+0x7000 up (menu_functions.c, control_label_strings) */
 #define CONTROL_LABEL_BASE 0x7000
 static wchar_t const *const control_labels[] =
 {
-	L"PAUSE MENU", L"VOTE YES", L"VOTE NO"
+	L"PAUSE MENU", L"VOTE YES", L"VOTE NO", L"TEAMMATE NAMES"
 };
 /* port: port/linux/game/menu_functions.c, including the active port message */
 boolean menu_functions_glyph_text(struct widget_instance *widget, rectangle2d const *bounds,
@@ -5840,6 +5845,7 @@ static void widget_instance_render_text_box(
 		short width = (short)(definition->bounds.x1 - definition->bounds.x0);
 		short height = (short)(definition->bounds.y1 - definition->bounds.y0 - 2 * definition->vertical_offset);
 		wchar_t wrapped[512];
+		rectangle2d measure = bounds;
 		rectangle2d text_bounds;
 		rectangle2d cursor_bounds;
 
@@ -5848,7 +5854,9 @@ static void widget_instance_render_text_box(
 		width = (short)(width - 4 * definition->horizontal_offset);
 		ustrncpy(wrapped, *text, NUMBEROF(wrapped) - 1);
 		wrapped[NUMBEROF(wrapped) - 1] = 0;
-		if (!ui_widget_port_text_wrap(wrapped, &bounds, width) ||
+		/* port: measure before the renderer clips a long file name. */
+		measure.x1 = SHORT_MAX;
+		if (!ui_widget_port_text_wrap(wrapped, &measure, width) ||
 			(draw_unicode_string_compute_bounds(&bounds, wrapped, &text_bounds, &cursor_bounds),
 			cursor_bounds.y1 - bounds.y0 > height))
 		{
@@ -5860,7 +5868,7 @@ static void widget_instance_render_text_box(
 				draw_string_set_draw_mode(font_index, NONE, justification, 0, &color);
 			}
 		}
-		ui_widget_port_text_wrap(*text, &bounds, width);
+		ui_widget_port_text_wrap(*text, &measure, width);
 	}
 	/* port: MCC owns these text boxes; wrap their instance copies to the panel
 	 * width without changing the map's objective strings or other menus. */
@@ -7052,6 +7060,9 @@ static void ui_mouse_fit_button_targets(
 
 		if (target->kind != _ui_mouse_target_button || !ui_mouse_pointer_is_touch)
 			continue;
+		/* port: Mods and the download prompt supply complete touch rectangles. */
+		if (target->widget && pc_menu_mods_buttons(widget_instance_get_topmost_parent(target->widget)))
+			continue;
 		if (target->bounds.y1 >= 400)
 		{
 			short bottom = 480;
@@ -7368,11 +7379,22 @@ static struct widget_instance *ui_mouse_menu(
 	return NULL;
 }
 
-/* port: Q/E and Z/C belong to the format and category tabs only here */
+/* port: Q/E and Z/C belong to the tabs on the selection and Mods screens */
 boolean ui_widget_map_selection_active(void)
 {
+	struct widget_instance *screen;
+
+	if (!widget_globals.initialized || widget_globals.initialization_thread)
+		return FALSE;
+	screen = ui_mouse_menu();
+	return pc_menu_map_selection_active(screen) || pc_menu_mods_active(screen);
+}
+
+/* port: the browser shortcuts belong only to the visible Community Maps tab */
+boolean ui_widget_community_maps_active(void)
+{
 	return widget_globals.initialized && !widget_globals.initialization_thread &&
-		pc_menu_map_selection_active(ui_mouse_menu());
+		menu_mods_community() && pc_menu_mods_active(ui_mouse_menu());
 }
 
 /* port: the map vote has only one button to the right of the chat */
@@ -7688,6 +7710,9 @@ static void ui_widgets_process_mouse(
 			ui_mouse_hover_pending = FALSE;
 			previous_hover = ui_mouse_hover_row;
 			ui_mouse_hover_row = NULL;
+			/* port: the Mods tabs and join prompt draw their own buttons. */
+			if (!ui_mouse_pointer_is_touch && pc_menu_mods_buttons(ui_mouse_menu()))
+				menu_mods_hover(ui_mouse_hover_x, ui_mouse_hover_y);
 			target = ui_mouse_target_at(ui_mouse_hover_x, ui_mouse_hover_y);
 			if (target)
 			{
@@ -7827,7 +7852,9 @@ static void ui_widgets_process_mouse(
 					if (ui_mouse_targets[index].kind != _ui_mouse_target_button)
 						break;
 				}
-				if (index == ui_mouse_target_count)
+				/* port: Mods handles its own rows and dialog choices. A miss
+				must not activate the current download or removal choice. */
+				if (index == ui_mouse_target_count && !pc_menu_mods_buttons(ui_mouse_menu()))
 					ui_mouse_press(_gamepad_analog_button_a);
 			}
 		}
@@ -8670,6 +8697,41 @@ static void widget_instance_process_one_event_recursive(
 	boolean event_for_this_widget = widget_takes_events_of_controller(widget, event->controller_index);
 	long audio_feedback = _ui_audio_feedback_none;
 
+	/* port: apply the original repeat interval before the Mods tab consumes the direction */
+	if (event->type == _event_type_button &&
+		event->data.button.value > 1 &&
+		event->controller_index >= 0 &&
+		event->controller_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS &&
+		event->data.button.index >= _widget_event_dpad_up &&
+		event->data.button.index <= _widget_event_dpad_right &&
+		widget_globals.current_system_milliseconds -
+			dpad_event_times[event->controller_index]
+				[event->data.button.index - _widget_event_dpad_up] >=
+			DPAD_EVENT_REPEAT_MILLISECONDS)
+	{
+		event->data.button.value = 1;
+	}
+	/* port: the Mods list retains focus while Community Maps owns the input */
+	if (event_for_this_widget && !widget->parent &&
+		(event->type == _event_type_button || event->type == _event_type_left_stick) && pc_menu_mods_active(widget))
+	{
+		boolean handled = menu_mods_community() || menu_mods_details();
+
+		if (event->type == _event_type_button && event->data.button.value == 1)
+			handled = menu_mods_button(event->data.button.index);
+		else if (event->type == _event_type_left_stick && menu_mods_community())
+			menu_mods_stick(event->data.stick.x, event->data.stick.y);
+		if (handled)
+		{
+			if (event->type == _event_type_button && event->data.button.value == 1 &&
+				event->controller_index >= 0 && event->controller_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS &&
+				event->data.button.index >= _widget_event_dpad_up && event->data.button.index <= _widget_event_dpad_right)
+				dpad_event_times[event->controller_index][event->data.button.index - _widget_event_dpad_up] =
+					widget_globals.current_system_milliseconds;
+			*return_widget_deleted = FALSE;
+			return;
+		}
+	}
 	/* port: a controller shortcut owns the press before the focused child can act on it */
 	if (event_for_this_widget && !widget->parent && event->type == _event_type_button &&
 		event->data.button.value == 1 && (event->data.button.physical ||
@@ -8690,19 +8752,6 @@ static void widget_instance_process_one_event_recursive(
 		/* port: (ui_mouse_hovered_last) */
 		ui_mouse_hovered_last = FALSE;
 		ui_mouse_hover_row = NULL;
-	}
-	if (event->type == _event_type_button &&
-		event->data.button.value > 1 &&
-		event->controller_index >= 0 &&
-		event->controller_index < MAXIMUM_NUMBER_OF_LOCAL_PLAYERS &&
-		event->data.button.index >= _widget_event_dpad_up &&
-		event->data.button.index <= _widget_event_dpad_right &&
-		widget_globals.current_system_milliseconds -
-			dpad_event_times[event->controller_index]
-				[event->data.button.index - _widget_event_dpad_up] >=
-			DPAD_EVENT_REPEAT_MILLISECONDS)
-	{
-		event->data.button.value = 1;
 	}
 	if (widget->close_if_local_player_controller_present == TRUE)
 	{

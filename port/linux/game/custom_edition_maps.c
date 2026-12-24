@@ -3,8 +3,8 @@ CUSTOM_EDITION_MAPS.C
 
 Lists Custom Edition maps for the menus (custom_edition_maps.h).
 
-Whenever a map list opens, the custom_maps folder and then the Halo Custom
-Edition install's maps folder are scanned for CE caches (.map; OpenSauce
+Whenever a map list opens, custom_maps, its immediate subfolders and then
+the installed game's maps folder are scanned for CE caches (.map; OpenSauce
 caches are refused by the loader, so not listed). Multiplayer maps join the
 level list after the Xbox levels, and the map lists' CUSTOM MULTIPLAYER;
 campaign maps (solo scenarios) are the map lists' CUSTOM SINGLEPLAYER,
@@ -48,6 +48,7 @@ Each map can have, beside it in its folder:
 #include "custom_edition_cache.h"
 #include "custom_edition_maps.h"
 #include "map_share.h"
+#include "../src/map_download.h"
 
 #include <stdio.h>
 #include <stdint.h>
@@ -120,10 +121,12 @@ typedef char verify_campaign_display_indices[
 
 struct custom_edition_map
 {
-	boolean sidecar_only;
+	boolean sidecar_only, default_text;
+	unsigned long file_size;
+	char version[9];
 	/* file name without extension, and the folder it was found in */
 	char name[MAXIMUM_MAP_NAME_LENGTH + 1];
-	char folder[32];
+	char folder[sizeof(CUSTOM_EDITION_MAP_DIRECTORY) + CUSTOM_EDITION_FOLDER_SIZE];
 	/* saved_game_file_remember_last_used_multiplayer_map writes
 	MAXIMUM_FILENAME_LENGTH+1 characters of a level name */
 	char level_name[MAXIMUM_FILENAME_LENGTH + 1];
@@ -579,6 +582,7 @@ static void custom_edition_map_description_read(
 
 	if (!length)
 	{
+		map->default_text = TRUE;
 		csmemcpy(map->description, default_description, sizeof(default_description));
 	}
 
@@ -636,11 +640,13 @@ isn't listed yet. */
 static void custom_edition_map_add(
 	char const *folder,
 	char const *name,
-	char const *extension)
+	char const *extension,
+	boolean restore_names)
 {
 	struct custom_edition_maps_globals *globals = &custom_edition_maps_globals;
 	struct custom_edition_map *map;
 	boolean campaign;
+	unsigned long file_size = 0, checksum = 0;
 	boolean is_sidecar_only = FALSE;
 	boolean is_mcc_base = FALSE;
 	short map_index;
@@ -678,15 +684,14 @@ static void custom_edition_map_add(
 		if (!halo_custom_edition_tag_cache())
 			return;
 		/* campaign maps go to co-op; anything that isn't multiplayer either is skipped */
-		campaign = custom_edition_cache_campaign(name);
-		if (!campaign && !custom_edition_cache_multiplayer(name))
+		if (!custom_edition_cache_map_info(name, &campaign, &file_size, &checksum))
 		{
 			return;
 		}
 	}
 	if (campaign)
 	{
-		if (globals->campaign_count == MAXIMUM_CUSTOM_EDITION_CAMPAIGNS || csstrlen(name) > MAXIMUM_MAP_NAME_LENGTH)
+		if (!custom_edition_maps_room(TRUE) || csstrlen(name) > MAXIMUM_MAP_NAME_LENGTH)
 		{
 			error(_error_silent, "custom edition: the campaign map '%s' is not listed (too many, or too long a name)",
 				name);
@@ -703,7 +708,7 @@ static void custom_edition_map_add(
 			MAXIMUM_MAP_NAME_LENGTH);
 		return;
 	}
-	else if (globals->map_count == CUSTOM_EDITION_MAPS_MAXIMUM)
+	else if (!custom_edition_maps_room(FALSE))
 	{
 		error(
 			_error_silent,
@@ -718,6 +723,8 @@ static void custom_edition_map_add(
 	}
 	csmemset(map, 0, sizeof(*map));
 	map->sidecar_only = is_sidecar_only;
+	map->file_size = file_size;
+	snprintf(map->version, sizeof(map->version), "%08lX", checksum);
 	csstrcpy(map->name, name);
 	csstrncpy(map->folder, folder, sizeof(map->folder) - 1);
 	csprintf(map->level_name, "%s%s", CUSTOM_EDITION_LEVEL_NAME_PREFIX, name);
@@ -743,7 +750,7 @@ static void custom_edition_map_add(
 	custom_edition_map_description_read(map);
 	/* (named for its hash by a build of before: its name given back,
 	map_share_files.c) */
-	if (!is_sidecar_only)
+	if (restore_names && !is_sidecar_only)
 		map_share_map_found(folder, name);
 
 	return;
@@ -832,54 +839,68 @@ static void custom_edition_maps_stock_first(void)
 	}
 }
 
+static void custom_edition_maps_in_folder(char const *folder, boolean restore_names)
+{
+	char pattern[MAXIMUM_FILENAME_LENGTH + 1];
+	WIN32_FIND_DATAA data;
+	HANDLE find;
+
+	/* A folder is listed through a handle of its own, never with
+	find_files_start and find_files_next: those keep their place in one
+	global, and as the game starts a thread of the menus' deletes the
+	files of folders with them (perform_filesystem_initialization in
+	ui_widget.c, directory_create_or_delete_contents). A listing here at
+	the same time takes that one's place, and the thread then deletes
+	the files of this folder: the maps. */
+	csprintf(pattern, "%s*.*", folder);
+	find = FindFirstFileA(pattern, &data);
+	if (find == INVALID_HANDLE_VALUE)
+		return;
+	do
+	{
+		char name[sizeof(data.cFileName) + 1];
+		char *extension;
+
+		if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+			continue;
+		csmemcpy(name, data.cFileName, sizeof(data.cFileName));
+		name[sizeof(data.cFileName)] = 0;
+		extension = strrchr(name, '.');
+		if (extension)
+		{
+			*extension++ = 0;
+			custom_edition_map_add(folder, name, extension, restore_names);
+		}
+	} while (FindNextFileA(find, &data));
+	CloseHandle(find);
+}
+
 static void custom_edition_maps_look_for(
-	void)
+	boolean restore_names)
 {
 	struct custom_edition_maps_globals *globals = &custom_edition_maps_globals;
-	char const *folders[] = { CUSTOM_EDITION_MAP_DIRECTORY, CUSTOM_EDITION_INSTALL_MAP_DIRECTORY };
-	short folder_index;
 
 	custom_edition_maps_forget();
 	globals->looked_for = TRUE;
 
-	/* the game's custom_maps first, so its copy wins */
-	for (folder_index = 0; folder_index < NUMBEROF(folders); folder_index++)
+	/* Same order as the cache loader. Pictures and descriptions stay
+	beside the winning copy of each map. */
+	custom_edition_maps_in_folder(CUSTOM_EDITION_MAP_DIRECTORY, restore_names);
+	if (halo_custom_edition_tag_cache())
 	{
-		char pattern[MAXIMUM_FILENAME_LENGTH + 1];
-		WIN32_FIND_DATAA data;
-		HANDLE find;
+		const struct custom_edition_folders *groups = custom_edition_map_folders();
+		int index;
 
-		/* (the install's only when there is one) */
-		if (folder_index && (!custom_edition_install_present() || !halo_custom_edition_tag_cache()))
-			continue;
-		/* A folder is listed through a handle of its own, never with
-		find_files_start and find_files_next: those keep their place in one
-		global, and as the game starts a thread of the menus' deletes the
-		files of folders with them (perform_filesystem_initialization in
-		ui_widget.c, directory_create_or_delete_contents). A listing here at
-		the same time takes that one's place, and the thread then deletes
-		the files of this folder: the maps. */
-		csprintf(pattern, "%s*.*", folders[folder_index]);
-		find = FindFirstFileA(pattern, &data);
-		if (find == INVALID_HANDLE_VALUE)
-			continue;
-		do
+		for (index = 0; index < groups->count; index++)
 		{
-			char name[sizeof(data.cFileName) + 1];
-			char *extension;
+			const struct custom_edition_folder_map *map = &groups->maps[index];
+			char folder[sizeof(CUSTOM_EDITION_MAP_DIRECTORY) + CUSTOM_EDITION_FOLDER_SIZE];
 
-			if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-				continue;
-			csmemcpy(name, data.cFileName, sizeof(data.cFileName));
-			name[sizeof(data.cFileName)] = 0;
-			extension = strrchr(name, '.');
-			if (extension)
-			{
-				*extension++ = 0;
-				custom_edition_map_add(folders[folder_index], name, extension);
-			}
-		} while (FindNextFileA(find, &data));
-		CloseHandle(find);
+			csprintf(folder, "%s%s\\", CUSTOM_EDITION_MAP_DIRECTORY, map->folder);
+			custom_edition_map_add(folder, map->name, "map", restore_names);
+		}
+		if (custom_edition_install_present())
+			custom_edition_maps_in_folder(CUSTOM_EDITION_INSTALL_MAP_DIRECTORY, restore_names);
 	}
 	qsort(globals->maps, globals->map_count, sizeof(globals->maps[0]), custom_edition_map_compare);
 	qsort(globals->campaigns, globals->campaign_count, sizeof(globals->campaigns[0]), custom_edition_map_compare);
@@ -890,6 +911,61 @@ static void custom_edition_maps_look_for(
 		globals->campaign_count);
 
 	return;
+}
+
+void custom_edition_maps_browse(void)
+{
+	custom_edition_maps_look_again();
+	custom_edition_maps_look_for(FALSE);
+}
+
+/* The ballot and map selection can outlive the browser. Only a receipt
+for this file can name its cached picture, and a local BMP takes priority. */
+static struct bitmap_data *downloaded_map_picture(struct custom_edition_map const *map)
+{
+	char path[MAXIMUM_FILENAME_LENGTH + 1], digest[65];
+	struct bitmap_data *bitmap;
+	unsigned char *rgba;
+	unsigned long width, height, w, h, x, y;
+
+	if (!map->file_size || strncmp(map->folder, CUSTOM_EDITION_MAP_DIRECTORY, sizeof(CUSTOM_EDITION_MAP_DIRECTORY) - 1))
+		return NULL;
+	csprintf(path, "%s%s.map", map->folder, map->name);
+	if (!map_download_picture_digest(path, map->file_size, digest))
+		return NULL;
+	rgba = map_repository_cached_picture(digest, &width, &height);
+	if (!rgba)
+		return NULL;
+
+	/* Match the centre crop of a player-supplied picture. */
+	w = MIN(width, MAX(1, height * LEVEL_PICTURE_SHAPE_WIDTH / LEVEL_PICTURE_SHAPE_HEIGHT));
+	h = MIN(height, MAX(1, width * LEVEL_PICTURE_SHAPE_HEIGHT / LEVEL_PICTURE_SHAPE_WIDTH));
+	bitmap = bitmap_2d_new(PICTURE_TEXTURE_SIZE, PICTURE_TEXTURE_SIZE, 0, _bitmap_format_a8r8g8b8);
+	if (bitmap && bitmap->base_address)
+	{
+		uint32_t *pixels = XBOX_POINTER(uint32_t, bitmap->base_address);
+
+		for (y = 0; y < PICTURE_TEXTURE_SIZE; y++)
+		{
+			unsigned long row = (height - h) / 2 + y * h / PICTURE_TEXTURE_SIZE;
+
+			for (x = 0; x < PICTURE_TEXTURE_SIZE; x++)
+			{
+				unsigned long column = (width - w) / 2 + x * w / PICTURE_TEXTURE_SIZE;
+				unsigned char const *p = rgba + (row * width + column) * 4;
+
+				*pixels++ = ((uint32_t)p[3] << 24) | (p[0] << 16) | (p[1] << 8) | p[2];
+			}
+		}
+		bitmap_rebuild(bitmap);
+	}
+	free(rgba);
+	if (bitmap && !bitmap->hardware_format)
+	{
+		bitmap_delete(bitmap);
+		bitmap = NULL;
+	}
+	return bitmap;
 }
 
 /* Loads the map's picture as a texture. Returns NULL if it has none, or if
@@ -915,9 +991,7 @@ static struct bitmap_data *custom_edition_map_picture_read(
 		stream = fopen(path, "rb");
 	}
 	if (!stream)
-	{
-		return NULL;
-	}
+		return downloaded_map_picture(map);
 	if (fseek(stream, 0, SEEK_END) == 0 &&
 		(size = ftell(stream)) >= 0 &&
 		size <= MAXIMUM_PICTURE_FILE_BYTES &&
@@ -1028,7 +1102,7 @@ char **custom_edition_maps_level_list(
 	once, and again when a map list opens: custom_edition_maps_look_again) */
 	if (!globals->looked_for)
 	{
-		custom_edition_maps_look_for();
+		custom_edition_maps_look_for(TRUE);
 	}
 	for (map_index = 0; map_index < globals->map_count; map_index++)
 	{
@@ -1065,7 +1139,7 @@ short custom_edition_maps_find_name(
 	short map_index;
 
 	if (!globals->looked_for)
-		custom_edition_maps_look_for();
+		custom_edition_maps_look_for(TRUE);
 	for (map_index = 0; map_index < globals->map_count; map_index++)
 	{
 		if (!csstrcasecmp(globals->maps[map_index].name, name))
@@ -1102,7 +1176,7 @@ short custom_edition_maps_display_index(
 	}
 	if (!globals->looked_for)
 	{
-		custom_edition_maps_look_for();
+		custom_edition_maps_look_for(TRUE);
 	}
 	/* (the map by its file: a network game's of its version, which may be
 	one of another name, <name>_<hash>.map, shown with its number) */
@@ -1157,7 +1231,7 @@ short custom_edition_maps_count(
 
 	if (!globals->looked_for)
 	{
-		custom_edition_maps_look_for();
+		custom_edition_maps_look_for(TRUE);
 	}
 
 	return campaign ? globals->campaign_count : globals->map_count;
@@ -1169,6 +1243,181 @@ short custom_edition_maps_display_index_of(
 {
 	return index < 0 || index >= custom_edition_maps_count(campaign) ? NONE :
 		(campaign ? FIRST_CUSTOM_CAMPAIGN_DISPLAY_INDEX : FIRST_DISPLAY_INDEX) + index;
+}
+
+/* A loose file and an installed file both appear at the top level. */
+static void browser_folder(struct custom_edition_map const *map, char *name)
+{
+	size_t prefix = sizeof(CUSTOM_EDITION_MAP_DIRECTORY) - 1;
+	size_t length = strlen(map->folder);
+
+	name[0] = 0;
+	if (length > prefix && !strncmp(map->folder, CUSTOM_EDITION_MAP_DIRECTORY, prefix))
+	{
+		memcpy(name, map->folder + prefix, length - prefix - 1);
+		name[length - prefix - 1] = 0;
+	}
+}
+
+boolean custom_edition_maps_location(short display_index, char folder[CUSTOM_EDITION_FOLDER_SIZE],
+	unsigned long *file_size, char const **version)
+{
+	struct custom_edition_map *map = custom_edition_map_get(display_index);
+
+	folder[0] = 0;
+	*file_size = map ? map->file_size : 0;
+	*version = map ? map->version : NULL;
+	if (!map)
+		return FALSE;
+	browser_folder(map, folder);
+	return !strcmp(map->folder, CUSTOM_EDITION_INSTALL_MAP_DIRECTORY);
+}
+
+static struct custom_edition_map *browser_maps(boolean campaign)
+{
+	return campaign ? custom_edition_maps_globals.campaigns : custom_edition_maps_globals.maps;
+}
+
+static void browser_add_folder(struct custom_edition_map_browser *browser, short index, char const *folder)
+{
+	struct custom_edition_map *maps = browser_maps(browser->campaign);
+	short first = 0, end = browser->folder_count;
+
+	while (first < end)
+	{
+		short middle = (short)((first + end) / 2);
+		char other[CUSTOM_EDITION_FOLDER_SIZE];
+		int order;
+
+		browser_folder(&maps[browser->entries[middle]], other);
+		order = csstrcasecmp(other, folder);
+		if (!order)
+			order = strcmp(other, folder);
+		if (!order)
+			return;
+		if (order < 0)
+			first = middle + 1;
+		else
+			end = middle;
+	}
+	memmove(&browser->entries[first + 1], &browser->entries[first],
+		(browser->folder_count - first) * sizeof(browser->entries[0]));
+	browser->entries[first] = index;
+	browser->folder_count++;
+}
+
+void custom_edition_browser_open(struct custom_edition_map_browser *browser, boolean campaign, short last_map)
+{
+	short count = custom_edition_maps_count(campaign);
+	struct custom_edition_map *maps = browser_maps(campaign);
+	short index;
+
+	browser->campaign = campaign;
+	if (last_map >= 0 && last_map < count)
+	{
+		browser_folder(&maps[last_map], browser->folder);
+		strcpy(browser->selected, maps[last_map].name);
+	}
+	browser->chosen = browser->folder_count = 0;
+	if (!browser->folder[0])
+	{
+		for (index = 0; index < count; index++)
+		{
+			char folder[CUSTOM_EDITION_FOLDER_SIZE];
+
+			browser_folder(&maps[index], folder);
+			if (folder[0])
+				browser_add_folder(browser, index, folder);
+		}
+	}
+	browser->count = browser->folder_count;
+	for (index = 0; index < count; index++)
+	{
+		char folder[CUSTOM_EDITION_FOLDER_SIZE];
+
+		browser_folder(&maps[index], folder);
+		if (strcmp(folder, browser->folder))
+			continue;
+		if (!csstrcasecmp(browser->selected, maps[index].name))
+			browser->chosen = browser->count;
+		browser->entries[browser->count++] = index;
+	}
+	/* The folder may have gone away since the list was last shown. */
+	if (!browser->count && browser->folder[0])
+		custom_edition_browser_back(browser);
+}
+
+short custom_edition_browser_map(struct custom_edition_map_browser const *browser, short row)
+{
+	return row >= browser->folder_count && row < browser->count ? browser->entries[row] : NONE;
+}
+
+boolean custom_edition_browser_enter(struct custom_edition_map_browser *browser, short row)
+{
+	struct custom_edition_map *maps = browser_maps(browser->campaign);
+
+	if (row < 0 || row >= browser->count)
+		return FALSE;
+	if (row >= browser->folder_count)
+	{
+		strcpy(browser->selected, maps[browser->entries[row]].name);
+		return FALSE;
+	}
+	browser_folder(&maps[browser->entries[row]], browser->folder);
+	browser->selected[0] = 0;
+	custom_edition_browser_open(browser, browser->campaign, NONE);
+	return TRUE;
+}
+
+boolean custom_edition_browser_back(struct custom_edition_map_browser *browser)
+{
+	struct custom_edition_map *maps = browser_maps(browser->campaign);
+	char previous[CUSTOM_EDITION_FOLDER_SIZE];
+	short row;
+
+	if (!browser->folder[0])
+		return FALSE;
+	strcpy(previous, browser->folder);
+	browser->folder[0] = browser->selected[0] = 0;
+	custom_edition_browser_open(browser, browser->campaign, NONE);
+	for (row = 0; row < browser->folder_count; row++)
+	{
+		char folder[CUSTOM_EDITION_FOLDER_SIZE];
+
+		browser_folder(&maps[browser->entries[row]], folder);
+		if (!strcmp(folder, previous))
+			browser->chosen = row;
+	}
+	return TRUE;
+}
+
+void custom_edition_browser_text(struct custom_edition_map_browser const *browser, short row, wchar_t *text, short size)
+{
+	struct custom_edition_map *map;
+
+	if (size <= 0)
+		return;
+	text[0] = 0;
+	if (size < 3 || row < 0 || row >= browser->count)
+		return;
+	map = &browser_maps(browser->campaign)[browser->entries[row]];
+	if (row < browser->folder_count)
+	{
+		char folder[CUSTOM_EDITION_FOLDER_SIZE];
+		short i;
+
+		browser_folder(map, folder);
+		text[0] = L'[';
+		for (i = 0; folder[i] && i < size - 3; i++)
+			text[i + 1] = (unsigned char)folder[i];
+		text[i + 1] = L']';
+		text[i + 2] = 0;
+	}
+	else
+	{
+		ustrncpy(text, map->display_name, size - 1);
+		text[size - 1] = 0;
+	}
 }
 
 boolean custom_edition_maps_sidecar_only(short display_index)
@@ -1191,6 +1440,17 @@ char const *custom_edition_maps_level_name(
 	return map ? map->level_name : NULL;
 }
 
+boolean custom_edition_maps_download_name(char const *name)
+{
+	return stock_map_index(name) == NONE && csstrlen(name) <= MAXIMUM_MAP_NAME_LENGTH;
+}
+
+boolean custom_edition_maps_room(boolean campaign)
+{
+	return campaign ? custom_edition_maps_globals.campaign_count < MAXIMUM_CUSTOM_EDITION_CAMPAIGNS :
+		custom_edition_maps_globals.map_count < CUSTOM_EDITION_MAPS_MAXIMUM;
+}
+
 boolean custom_edition_maps_stock(
 	short display_index)
 {
@@ -1211,6 +1471,13 @@ wchar_t *custom_edition_maps_name(
 	}
 
 	return map ? map->display_name : NULL;
+}
+
+wchar_t const *custom_edition_maps_local_description(short display_index)
+{
+	struct custom_edition_map *map = custom_edition_map_get(display_index);
+
+	return map && !map->default_text ? map->description : L"";
 }
 
 wchar_t *custom_edition_maps_description(

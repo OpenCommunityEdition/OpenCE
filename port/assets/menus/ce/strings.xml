@@ -363,6 +363,7 @@
 		<string text="Join a game by its invite link,\nor one a Discord invite\nreached."/>
 		<string text="Host a game on the Internet:\nplayers join by its invite\nlink or Discord."/>
 		<string text="Host a game on your LAN\nonly." map="4"/>
+		<string text="Play offline with 1 to 4\nplayers on this device."/>
 		<string text="Play the campaign with a\nfriend in split screen:\nplayer 2 on a gamepad."/>
 		<string text="Set all the attributes for your \nmultiplayer gametypes and\nkeep them for future use." map="5"/>
 	</strings>
@@ -375,6 +376,7 @@
 		<string text="EDIT GAMETYPES" map="5"/>
 		<string text="SERVER BROWSER"/>
 		<string text="CO-OP CAMPAIGN"/>
+		<string text="SPLIT SCREEN"/>
 	</strings>
 	<strings name="main_menu/multiplayer_type_select/server_settings/cap_server_settings_options" map="ui\shell\main_menu\multiplayer_type_select\server_settings\cap_server_settings_options">
 		<string text="Enter a name for your server." map="0"/>
@@ -446,6 +448,8 @@
 		<string text="Other players in the game will never show up on your\nMotion Tracker." map="5"/>
 		<string text="Green triangles will appear over the heads of your\nteammates as a reminder that you should not shoot\nthem." map="6"/>
 		<string text="Your teammates will only be denoted by the color of\ntheir armor." map="7"/>
+		<string text="Players choose whether to see who killed whom,\nunder Video Setup &gt; User Interface."/>
+		<string text="No kill feed for anyone. Players see only their\nown kills and deaths."/>
 	</strings>
 	<strings name="main_menu/settings_select/multiplayer_setup/indicator_options_edit/indicator_options_labels" map="ui\shell\main_menu\settings_select\multiplayer_setup\indicator_options_edit\indicator_options_labels">
 		<string text="OBJECTIVES INDICATOR:" map="0"/>

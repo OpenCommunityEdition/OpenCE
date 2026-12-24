@@ -17,6 +17,18 @@ STYLES = ['xbox_modern', 'ps_classic', 'ps_gems', 'ps_dark_gems', 'ps_modern',
           'switch_classic', 'switch_gems', 'switch_modern']
 
 
+# Each group starts at the corresponding generated C constant. The order in
+# each pair is Black/White (RB/LB) or Start/Back (Menu/View).
+XBOX_REDRAWS = {
+    'xbox_360_faces': [f'xbox_360_{i}' for i in range(4)],
+    'xbox_one_faces': [f'xbox_one_{i}' for i in range(4)],
+    'xbox_slim_bumpers': ['xbox_slim_black', 'xbox_slim_white'],
+    **{f'xbox_{style}_start_back': [f'xbox_{style}_start', f'xbox_{style}_back']
+       for style in ('original', 'slim', '360', 'one', 'flat')},
+    'xbox_duke_faces': [f'xbox_duke_{i}' for i in range(4)],
+}
+
+
 def sources():
     entries = []
     for style in STYLES:
@@ -41,6 +53,9 @@ def sources():
                 entry['label'] = (['R1', 'L1', 'L2', 'R2'] if family == 'ps' else ['R', 'L', 'ZL', 'ZR'])[slot - 4]
                 entry['trigger'] = slot >= 6
             entries.append(entry)
+    for names in XBOX_REDRAWS.values():
+        for name in names:
+            entries.append(dict(name=name, source=f'redraw/{name}.png', cell=[21, 26]))
     return entries
 
 
@@ -115,6 +130,10 @@ def build():
               'static struct controller_glyph_asset const controller_glyph_assets[] = {']
     for entry, box in zip(assets, bounds):
         header.append('    {' + json.dumps(entry['tag']) + ', {' + ', '.join(map(str, box)) + '}},')
+    header += ['};', '', 'enum controller_glyph_group', '{']
+    names = [entry['name'] for entry in assets]
+    for group, buttons in XBOX_REDRAWS.items():
+        header.append(f'    GLYPH_{group.upper()} = {names.index(buttons[0])},')
     header += ['};', '']
     (ROOT / 'port/linux/game/controller_glyph_assets.h').write_text('\n'.join(header))
 

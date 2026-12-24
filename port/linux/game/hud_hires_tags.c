@@ -582,7 +582,6 @@ boolean hud_hires_button_draw(struct icon_hud_element_definition const *icon,
 	height = 26.0f * scale;
 	advance = (short)(cursor->x0 + (index < 4 ? 22.0f : 20.0f) * viewport);
 	y -= height;
-	hud_button_face_bounds(style, (short)index, &x, &y, &width, &height);
 	u = 21.0f / 32.0f;
 	v = 26.0f / 32.0f;
 	if (slot >= 6)
@@ -594,8 +593,8 @@ boolean hud_hires_button_draw(struct icon_hud_element_definition const *icon,
 		u = (slot < 8 ? 50.0f : 36.0f) / 64.0f;
 		v = (slot < 8 ? 35.0f : 40.0f) / 64.0f;
 		advance = (short)(cursor->x0 + width + viewport);
-		hud_button_control_bounds(slot, &x, &y, &width, &height);
 	}
+	hud_button_gameplay_bounds(style, slot, &x, &y, &width, &height);
 	csmemset(&parameters, 0, sizeof(parameters));
 	parameters.map[0] = bitmap;
 	parameters.map_texture_scale[0].i = parameters.map_texture_scale[0].j = 1.0f;

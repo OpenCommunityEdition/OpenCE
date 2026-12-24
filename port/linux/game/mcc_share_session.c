@@ -984,6 +984,11 @@ int mcc_share_client_accept(struct mcc_share *share)
         client_fail(share,text);
         return 0;
     }
+    if (result==MCC_SHARE_STAGE_WRITE_FAILED && share->env.io.lock_stage) {
+        client_fail(share,"Could not prepare the MCC download folder. Check write access and whether "
+            "another copy of OpenCE is downloading this package.");
+        return 0;
+    }
     if (result!=MCC_SHARE_STAGE_OK) {
         client_fail(share,result==MCC_SHARE_STAGE_STORAGE_UNCERTAIN ?
             "Browser storage stopped responding. Close this page and reopen it to recover the download. Existing packages were kept." :

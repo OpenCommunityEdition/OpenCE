@@ -619,6 +619,246 @@
    "format": "a8r8g8b8",
    "scale": 8,
    "crc": 0
+  },
+  {
+   "name": "xbox_360_0",
+   "tag": "ui\\controller_buttons\\xbox_360_0",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_360_1",
+   "tag": "ui\\controller_buttons\\xbox_360_1",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_360_2",
+   "tag": "ui\\controller_buttons\\xbox_360_2",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_360_3",
+   "tag": "ui\\controller_buttons\\xbox_360_3",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_one_0",
+   "tag": "ui\\controller_buttons\\xbox_one_0",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_one_1",
+   "tag": "ui\\controller_buttons\\xbox_one_1",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_one_2",
+   "tag": "ui\\controller_buttons\\xbox_one_2",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_one_3",
+   "tag": "ui\\controller_buttons\\xbox_one_3",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_slim_black",
+   "tag": "ui\\controller_buttons\\xbox_slim_black",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_slim_white",
+   "tag": "ui\\controller_buttons\\xbox_slim_white",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_original_start",
+   "tag": "ui\\controller_buttons\\xbox_original_start",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_original_back",
+   "tag": "ui\\controller_buttons\\xbox_original_back",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_slim_start",
+   "tag": "ui\\controller_buttons\\xbox_slim_start",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_slim_back",
+   "tag": "ui\\controller_buttons\\xbox_slim_back",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_360_start",
+   "tag": "ui\\controller_buttons\\xbox_360_start",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_360_back",
+   "tag": "ui\\controller_buttons\\xbox_360_back",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_one_start",
+   "tag": "ui\\controller_buttons\\xbox_one_start",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_one_back",
+   "tag": "ui\\controller_buttons\\xbox_one_back",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_flat_start",
+   "tag": "ui\\controller_buttons\\xbox_flat_start",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_flat_back",
+   "tag": "ui\\controller_buttons\\xbox_flat_back",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_duke_0",
+   "tag": "ui\\controller_buttons\\xbox_duke_0",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_duke_1",
+   "tag": "ui\\controller_buttons\\xbox_duke_1",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_duke_2",
+   "tag": "ui\\controller_buttons\\xbox_duke_2",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
+  },
+  {
+   "name": "xbox_duke_3",
+   "tag": "ui\\controller_buttons\\xbox_duke_3",
+   "bitmap": 0,
+   "width": 64,
+   "height": 64,
+   "format": "a8r8g8b8",
+   "scale": 8,
+   "crc": 0
   }
  ]
 }

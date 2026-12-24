@@ -14,6 +14,8 @@ cache_file_formats.c.
 #ifndef __CUSTOM_EDITION_CACHE_H
 #define __CUSTOM_EDITION_CACHE_H
 
+#include "../src/custom_edition_folders.h"
+
 /* ---------- macros */
 
 /* DamnationCE's 64-bit builds keep Xbox addresses apart from pointers; in
@@ -29,17 +31,9 @@ this build's they are the same */
 /* Custom Edition maps and their resource maps (bitmaps.map, sounds.map,
 loc.map) are kept apart from the game's own maps: in the data root's
 custom_maps folder, then a Halo Custom Edition install's maps folder (the
-platform's h:\ drive, when paths.custom_edition names one). */
+platform's h:\ drive, when an installation is configured or found). */
 #define CUSTOM_EDITION_MAP_DIRECTORY "d:\\custom_maps\\"
 #define CUSTOM_EDITION_INSTALL_MAP_DIRECTORY "h:\\maps\\"
-
-/* A Custom Edition map's level name is this and its file's name
-(custom_maps\a30 for custom_maps\a30.map), which the game's own levels'
-never are: a map named as one of them (a30, bloodgulch) stays apart from it,
-in the menus, the loader and network games. The game engine keeps 63
-characters of a level name (game_engine.c, struct game_engine_stage). */
-#define CUSTOM_EDITION_LEVEL_NAME_PREFIX "custom_maps\\"
-#define CUSTOM_EDITION_MAXIMUM_LEVEL_NAME_LENGTH 63
 
 /* ---------- structures */
 
@@ -54,6 +48,9 @@ struct structure_bsp;
 boolean custom_edition_load_failed(char const *name, boolean network);
 
 /* ---------- prototypes/CUSTOM_EDITION_CACHE.C */
+
+/* The local map listing, valid until custom_edition_map_paths_forget. */
+const struct custom_edition_folders *custom_edition_map_folders(void);
 
 /* Whether a tag of the Custom Edition map loaded is one of Halo PC's own, as
 it shipped: read from bitmaps.map, sounds.map or loc.map. FALSE when no
@@ -93,6 +90,14 @@ boolean custom_edition_map_file_present(
 (map_share_level_name_choose), else of the level's file; 0 if it has none. */
 unsigned long custom_edition_map_version(
 	char const *level_name);
+boolean custom_edition_download_available(
+	char const *filename);
+/* Check a staged file before giving it a level name. */
+boolean custom_edition_download_valid(
+	char const *path,
+	unsigned long bytes,
+	unsigned long checksum,
+	boolean *campaign);
 /* The file of the map `map_name` (a level name or a file name) in the
 Custom Edition maps folders, into `path` (256 characters): in a network game
 on that level, the file of the game's version
@@ -119,9 +124,8 @@ boolean custom_edition_map_find_version(
 	char const *level_name,
 	unsigned long version,
 	char *path);
-/* The resource map of `type` (enum resource_map_type: bitmaps.map,
-sounds.map, loc.map) in the first maps folder that has it, into `path` (256
-characters); FALSE if none has it. */
+/* On success, an Xbox path (256 characters) or an empty string for an
+installed MCC resource, which can only be opened by its resource type. */
 boolean custom_edition_resource_map_file_path(
 	short type,
 	char *path);
@@ -145,13 +149,13 @@ boolean custom_edition_cache_present(
 	char *message,
 	long message_size);
 
-/* Whether the file `file_name` (custom_maps\<file_name>.map) is a Custom
-Edition cache of a campaign map (a solo scenario, played alone or as
-network co-op), or of a multiplayer map (custom_edition_maps.c). */
-boolean custom_edition_cache_campaign(
-	char const *file_name);
-boolean custom_edition_cache_multiplayer(
-	char const *file_name);
+/* The menu lists only solo and multiplayer caches. Read the file size
+from the same identification used to decide which list the map goes in. */
+boolean custom_edition_cache_map_info(
+	char const *file_name,
+	boolean *campaign,
+	unsigned long *file_size,
+	unsigned long *checksum);
 
 /* Loads the Custom Edition map `map_name` names into its tag cache and
 converts its tags for this build, copying its cache header to `header`
@@ -161,8 +165,7 @@ struct cache_file_tag_header *custom_edition_cache_tags_load(
 	char const *map_name,
 	void *header);
 
-/* whether a Halo Custom Edition install's maps folder is to be looked in
-(paths.custom_edition) */
+/* whether a Halo Custom Edition install's maps folder is to be looked in */
 boolean custom_edition_install_present(
 	void);
 

@@ -16,6 +16,10 @@
 - **The main menu's Halo logo**: NinjaMilez's own vector redraw, rendered
   with their own renderer, its surface texture traced from reference
   imagery (`port/assets/menus/svg/shell/main_menu/halo_logo.png`).
+- **The multiplayer menu's picture** (the red and blue Spartans and the
+  flag, for Internet and LAN games): Hispa's redraw, similar to Custom
+  Edition's
+  (`port/assets/menus/svg/shell/main_menu/multiplayer_type_select/mp_options__0.png`).
 
 ## Third-party art
 

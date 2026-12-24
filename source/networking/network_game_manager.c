@@ -330,6 +330,10 @@ void network_game_end_and_load_ui(
 {
 	if (game->local_data.game_objects_loaded)
 		main_load_ui_scenario(TRUE);
+	/* port: the lobby loaded as a client has no server queues for
+	the first local tick after disconnecting. */
+	else if (game_time_menu_scene())
+		main_menu_ensure_player_queues_exist();
 
 	csmemset(&game->local_data, 0, sizeof(game->local_data));
 

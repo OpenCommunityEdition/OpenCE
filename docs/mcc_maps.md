@@ -44,8 +44,25 @@ The same menu runs on every platform. See
 completion-record limits. Fork-specific Modern and Xbox-style menus are not
 part of this upstream contribution.
 
-Put the map in the game data root's `mcc_maps` directory, beside `maps` and
-`custom_maps`. For example:
+By default, put the map in the game data root's `mcc_maps` directory, beside
+`maps` and `custom_maps`. On Windows and Linux, several installations can
+share one library. Set `mcc_maps` to the folder itself under `[paths]` in
+each `config.toml` and restart OpenCE.
+
+```toml
+[paths]
+mcc_maps = 'D:\Halo\MCC Library'
+```
+
+`HALO_MCC_MAPS_ROOT` overrides the file for one run. An empty setting uses
+the default folder. A configured folder replaces the local library. OpenCE
+doesn't move existing files or search both folders. Use an absolute path
+when starting different builds from different working directories.
+
+In the examples below, `mcc_maps` means the selected folder. Put loose maps,
+packages and `_shared` directly inside it. Steam discovery remains separate.
+Level names in saves, server rotations and network games still start with
+`mcc_maps\` regardless of the folder's name.
 
 ```text
 maps/                 Xbox game data
@@ -216,18 +233,18 @@ platform. `tools/test_mcc_local_package.py` checks how the menu reads package
 metadata and chooses folder artwork. Discovery alone cannot establish whether
 a map plays correctly.
 
-Discovery defaults to off. Android and web use installed `mcc_maps` packages;
-they do not search for Steam. Local package folders take precedence regardless
-of their letter case. The path translation hook is necessary because the shared
-file reader opens virtual Xbox paths; it handles only `mcc_maps` requests and
-leaves `maps` and `custom_maps` on their established paths.
+Steam discovery is enabled by default on desktop. Android and web use installed
+`mcc_maps` packages and do not search for Steam. Local package folders take
+precedence regardless of their letter case. The shared file reader opens
+virtual Xbox paths. Redirecting MCC maps and downloads leaves `maps` and
+`custom_maps` on their established paths.
 
 Each map is the level `mcc_maps\<item id>\<map name>`, so it is the same
 package identity as a folder named by the item id (above), and the host's item
 id and title and a joiner's refusal text work as for any such package. The path
 translation (`platform_translate_path`) opens `mcc_maps\<item id>\` as the
 item's `maps` folder in Steam's library. A package folder of that name in the
-data root's `mcc_maps` wins, so a player can still override an item by hand.
+selected `mcc_maps` folder wins, so a player can still override an item by hand.
 The MCC menus show the map's Workshop title, and a package folder shows the
 item's title instead of its id. The resources a map needs (`bitmaps.map`,
 `sounds.map`) are selected independently. A Workshop resource beside the level
@@ -575,14 +592,17 @@ campaign from Workshop or a manual package for offline/rehosted progression,
 or rejoin the original host for its next mission.
 
 The receiver verifies files, metadata references and both advertised identities
-inside its owned `mcc_staging/dl_<digest>` directory. Native publication moves
-the whole directory without replacement into `mcc_maps/dl_<digest>`, preserving
-existing manual and Steam copies. It rechecks that installed snapshot before
-joining. These filesystem checks protect against remote paths; they are not a
-sandbox against a malicious process with the same local filesystem authority.
+inside its owned `mcc_staging/dl_<digest>` directory. With `paths.mcc_maps`
+set, OpenCE checks free space in that library and stages downloads in
+`.mcc_staging` inside it so the final move stays on the same drive.
+On desktop, OpenCE moves the whole directory into `mcc_maps/dl_<digest>`
+without replacing existing packages. It rechecks the installed snapshot
+before joining. These checks protect against remote paths. A local process
+with the same filesystem permissions can still modify the files.
 
-Managed snapshots are listed, stored and removed from the menus; removing one
-keeps the original package. See the
+The download menu lists the selected library's snapshots. Removing one
+affects every installation sharing that library and keeps the original
+package. See the
 [implementation walkthrough](reading/maps_and_resources.md#mcc-package-sharing-between-machines).
 
 ## Repository architecture and isolation

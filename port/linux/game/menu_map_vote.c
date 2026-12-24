@@ -260,8 +260,8 @@ void menu_panel_label(rectangle2d const *bounds, wchar_t const *text, boolean la
 	panel_text(bounds, text, large, alignment, scale, color, TRUE, FALSE);
 }
 
-void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before,
-	wchar_t const *after, boolean highlighted)
+static void panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before,
+	wchar_t const *after, pixel32 color, boolean highlighted)
 {
 	struct panel_text_state saved;
 	real_rectangle2d prefix, suffix, capitals;
@@ -270,7 +270,7 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 	short width, middle;
 	real gap, x, y, scale, words;
 
-	if (!panel_text_begin(&saved, FALSE, highlighted ? 0xFFFFFFFFUL : MENU_BLUE))
+	if (!panel_text_begin(&saved, FALSE, color))
 		return;
 	set_rectangle2d(&measure, 0, 0, 2048, 512);
 	rasterizer_unicode_string_ink_bounds(&measure, before, &prefix);
@@ -304,9 +304,20 @@ void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wcha
 	}
 	if (!(controller ? menu_controller_shortcut(button, port, &icon, 0xFFFFFFFFUL) :
 		menu_button_glyph_legend(button, port, &icon)))
-		menu_panel_text(&icon, button == 0 ? L"A" : L"X", TRUE, TRUE, 1.0f, 0xFFFFFFFFUL);
+		menu_panel_text(&icon, button == 0 ? L"A" : button == 1 ? L"B" : L"X", TRUE, TRUE, 1.0f, 0xFFFFFFFFUL);
 	rasterizer_draw_unicode_string_scaled_offset(&measure, after, scale, x - suffix.x0 * scale, y);
 	panel_text_end(&saved);
+}
+
+void menu_panel_prompt(rectangle2d const *bounds, short button, short port, wchar_t const *before,
+	wchar_t const *after, boolean highlighted)
+{
+	panel_prompt(bounds, button, port, before, after, highlighted ? 0xFFFFFFFFUL : MENU_BLUE, highlighted);
+}
+
+void menu_panel_action(rectangle2d const *bounds, short button, short port, wchar_t const *caption, boolean focused)
+{
+	panel_prompt(bounds, button, port, L"", caption, focused ? 0xFFFFFFFFUL : MENU_BLUE, FALSE);
 }
 
 /* ---------- the ballot */
@@ -443,7 +454,7 @@ static void thumbnail_bordered(struct bitmap_data *bitmap, rectangle2d *source, 
 	rectangle2d bounds = *box;
 	pixel32 outline = 0x8556AFF3UL;
 
-	draw_bitmap_in_rect(bitmap, &bounds, source, NULL, 0xFFFFFFFFUL, NULL, TRUE);
+	ui_widget_port_draw_portrait(bitmap, &bounds, source);
 	/* (the border in the map bitmap disappears on the smaller cards) */
 	set_rectangle2d(&bounds, x - 1, y - 1, x + width + 1, y);
 	draw_quad(&bounds, outline);

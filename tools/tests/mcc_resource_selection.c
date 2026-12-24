@@ -84,6 +84,20 @@ int main(int argc,char **argv) {
         return 0;
     }
 #endif
+    if(!strcmp(argv[1],"mp_base")) {
+        /* MCC package offers exclude the multiplayer base set and copies of it. */
+        memset(paths,0,sizeof(paths));
+        strcpy(paths[0],"mcc_maps/_shared/multiplayer/bitmaps.map");
+        strcpy(paths[1],"mcc_maps/_shared/multiplayer/sounds.map");
+        write_bytes(paths[0],"bmp1");write_bytes(paths[1],"snd1");
+        assert(base_resources(name,paths,&mask) && mask==3);
+        strcpy(paths[0],"mcc_maps/p/bitmaps.map");strcpy(paths[1],"mcc_maps/p/sounds.map");
+        write_bytes(paths[0],"bmp1");write_bytes(paths[1],"snd1");
+        assert(base_resources(name,paths,&mask) && mask==3);
+        write_bytes(paths[0],"mod1");stamps.files[0].written_low++;
+        assert(base_resources(name,paths,&mask) && mask==2);
+        return 0;
+    }
     if(!strcmp(argv[1],"cache")) {
         memset(paths,0,sizeof(paths));strcpy(paths[1],"mcc_maps/p/sounds.map");
         write_bytes(paths[1],"base");write_bytes("mcc_maps/sounds.map","base");

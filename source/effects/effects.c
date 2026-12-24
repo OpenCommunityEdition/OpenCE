@@ -163,6 +163,7 @@ symbols in this file:
 #include "objects/light_definitions.h"
 #include "objects/object_definitions.h"
 #include "objects/object_lights.h"
+#include "network_distributed.h" /* port: port/linux/game/network_damage.c */
 #include "muzzle_lighting.h" /* port: port/linux/game/muzzle_lighting.c */
 #include "objects/objects.h"
 #include "saved games/game_state.h"
@@ -697,7 +698,8 @@ void effect_delete(
 
 /* port: a client checkpoint boundary retires delayed damage and object
 creation from its discarded prediction. Use the same validated part classes
-as effect_generate_part; the deterministic flag also covers harmless lights. */
+as effect_generate_part; the deterministic flag also covers harmless lights.
+Keep a vehicle's own looping push. A snapshot cannot recreate it. */
 void effects_discard_gameplay(void)
 {
 	long effect_index;
@@ -708,7 +710,9 @@ void effects_discard_gameplay(void)
 		effect_index != NONE;
 		effect_index = data_next_index(effect_data, effect_index))
 	{
-		struct effect_definition *definition = effect_definition_get(effect_get(effect_index)->definition_index);
+		struct effect_datum const *effect = effect_get(effect_index);
+		struct effect_definition *definition = effect_definition_get(effect->definition_index);
+		boolean looping = TEST_FLAG(effect->header.flags, _effect_loop_bit);
 		boolean gameplay = FALSE;
 		short event_index;
 
@@ -724,7 +728,9 @@ void effects_discard_gameplay(void)
 					&event->parts, part_index, struct effect_part_definition);
 
 				if (part->reference.index != NONE && (part->runtime_base_class_tag == OBJECT_DEFINITION_TAG ||
-					part->runtime_base_class_tag == DAMAGE_EFFECT_DEFINITION_TAG))
+					(part->runtime_base_class_tag == DAMAGE_EFFECT_DEFINITION_TAG &&
+						(!looping || !network_damage_vehicle_effect(effect->object_index,
+							effect->owner_object_index, part->reference.index)))))
 				{
 					gameplay = TRUE;
 					break;
@@ -1798,7 +1804,9 @@ static void effect_generate_part(
 			damage.epicenter = *world_point;
 			damage.direction = *world_forward;
 
-			area_of_effect_cause_damage(&damage, NONE);
+			/* port: distinguish a vehicle's own loop from other damage using the same tag. */
+			network_damage_from_effect(&damage, TEST_FLAG(effect->header.flags, _effect_loop_bit) ?
+				effect->object_index : NONE);
 			break;
 		}
 

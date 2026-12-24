@@ -9,6 +9,31 @@ enum controller_family
     CONTROLLER_SWITCH
 };
 
+enum controller_button_style
+{
+    CONTROLLER_XBOX_CLASSIC,
+    CONTROLLER_XBOX_CLASSIC_GEMS,
+    CONTROLLER_XBOX_MENU_GEMS,
+    CONTROLLER_XBOX_FLAT,
+    CONTROLLER_XBOX_360 = 11,
+    CONTROLLER_XBOX_ONE,
+    CONTROLLER_XBOX_DUKE,
+    CONTROLLER_XBOX_SLIM,
+    CONTROLLER_BUTTON_STYLE_COUNT
+};
+
+/* paired bumper and Start/Back settings in menu order */
+static inline int controller_xbox_preset(int style)
+{
+    switch (style)
+    {
+    case CONTROLLER_XBOX_DUKE: return 0;
+    case CONTROLLER_XBOX_SLIM: return 1;
+    case CONTROLLER_XBOX_360: return 2;
+    default: return -1;
+    }
+}
+
 struct controller_device
 {
     int family;

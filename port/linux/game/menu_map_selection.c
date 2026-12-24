@@ -207,7 +207,7 @@ static void selection_picture(struct map_selection_view const *view, short index
 }
 
 /* the stock strings wrap mid-word. Only the player count and vehicle support start paragraphs */
-static wchar_t const *selection_line(wchar_t const *text, wchar_t line[128], boolean title,
+wchar_t const *selection_line(wchar_t const *text, wchar_t line[128], boolean title,
 	short width, real scale, boolean *paragraph)
 {
 	wchar_t const *next = text;
@@ -449,11 +449,11 @@ boolean menu_selection_header(char const *name, point2d offset)
 	return TRUE;
 }
 
-static void selection_cards(short selected, point2d offset)
+void menu_selection_cards(short selected, point2d offset, short count, rectangle2d const *arrows)
 {
 	short i;
 
-	for (i = 0; i < XBOX_SELECTION_CARDS; i++)
+	for (i = 0; i < MIN(count, XBOX_SELECTION_CARDS); i++)
 	{
 		struct bitmap_data *bitmap = menu_panel_bitmap("ui\\shell\\bitmaps\\spinner_list_3_wide_item_background", i == selected);
 		rectangle2d box, source;
@@ -473,18 +473,26 @@ static void selection_cards(short selected, point2d offset)
 		else
 			ui_widget_port_draw_portrait(bitmap, &box, &source);
 	}
-	for (i = 0; i < 2; i++)
+	for (i = 0; arrows && i < 2; i++)
 	{
 		struct bitmap_data *arrow = menu_panel_bitmap(i ? "ui\\shell\\bitmaps\\arrow_big_right" :
 			"ui\\shell\\bitmaps\\arrow_big_left", 0);
-		rectangle2d box, source;
+		rectangle2d box = arrows[i], source;
 
-		menu_selection_arrow_bounds(i, &box);
 		offset_rectangle2d(&box, offset.x, offset.y);
 		set_rectangle2d(&source, 0, 0, 18, 170);
 		if (arrow)
 			ui_widget_port_draw_portrait(arrow, &box, &source);
 	}
+}
+
+static void selection_cards(short selected, point2d offset)
+{
+	rectangle2d arrows[2];
+
+	menu_selection_arrow_bounds(FALSE, &arrows[0]);
+	menu_selection_arrow_bounds(TRUE, &arrows[1]);
+	menu_selection_cards(selected, offset, XBOX_SELECTION_CARDS, arrows);
 }
 
 static void card_title(rectangle2d box, wchar_t const *title, boolean selected)

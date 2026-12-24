@@ -6,6 +6,8 @@ boolean menu_controller_navigation(short port);
 boolean menu_xbox_prompts(void);
 boolean menu_xbox_prompt(rectangle2d bounds, short button, short port, wchar_t const *caption,
     boolean focused, real alpha, short alignment);
+boolean menu_xbox_action(rectangle2d bounds, short button, short port, wchar_t const *caption,
+    boolean focused, real alpha, short alignment);
 boolean menu_controller_shortcut(short button, short port, rectangle2d const *bounds, pixel32 color);
 boolean menu_controller_caption(rectangle2d bounds, short button, short port, wchar_t const *caption,
     boolean focused, real alpha);

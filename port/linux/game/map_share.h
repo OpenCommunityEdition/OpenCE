@@ -21,6 +21,8 @@ renamed: one a build of before named for its hash has its name given back.
 #ifndef __MAP_SHARE_H
 #define __MAP_SHARE_H
 
+#include <stdio.h>
+
 /* ---------- constants */
 
 enum
@@ -62,6 +64,14 @@ boolean map_share_name_safe(
 when it ends in none) */
 short map_share_name_base_length(
 	char const *name);
+
+/* Record the destination before publishing a new map, while it is absent. */
+boolean downloaded_maps_mark(
+	char const *map_path);
+
+boolean map_share_preserve_download(
+	char const *from,
+	char const *to);
 
 /* The map lists found the map file <folder><name>.map, a Custom Edition
 map, whose name ends in _ and a hash's first digits, as a build of before
@@ -174,6 +184,7 @@ struct map_share_file
 {
 	boolean used;
 	short kind;
+	/* Empty for an installed MCC resource. Its kind identifies the file. */
 	char path[MAP_SHARE_PATH_SIZE];
 	/* hashed: ready (pieces and hash known) or failed */
 	boolean ready;
@@ -185,6 +196,9 @@ struct map_share_file
 	byte hash[MAP_SHARE_HASH_BYTES];
 };
 
+FILE *map_share_file_open(
+	char const *path,
+	short kind);
 short map_share_file_hash(
 	char const *path,
 	short kind);

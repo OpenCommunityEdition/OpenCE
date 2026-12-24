@@ -26,13 +26,21 @@ static int quitting;
 #define server_director_quit(...) (quitting++)
 #define _stricmp strcmp
 #define errors_clear() (cleared++)
-static struct network_game { struct { char name[64]; } map; } session_game;
+static struct network_game
+{
+	struct { char name[64]; } map;
+	struct { int game_objects_loaded; } local_data;
+} session_game;
+static int menu_scene, queues_started;
 static struct { int client_started, quickstart_local, abort_menu_requested; } bss_004566dc;
 static struct network_game *global_network_game_client, *global_network_game_server;
 #define server_game() global_network_game_server
 #define network_game_client_get_game(client) (client)
 #define network_game_server_get_game(server) (server)
-#define network_game_end_and_load_ui(session) CHECK((session) == &session_game, "wrong session")
+#define csmemset memset
+#define game_time_menu_scene() menu_scene
+#define main_load_ui_scenario(precache) (loaded++)
+#define main_menu_ensure_player_queues_exist() (queues_started++)
 #define game_connection_set(connection) ((void)0)
 #define network_game_client_dispose(client) (aborted++)
 #define network_game_server_dispose(server) ((void)0)
@@ -178,9 +186,21 @@ int main(int argc, char **argv)
 		CHECK(prompts && !aborted && queued && cleared && !loaded, "re-entered menu during receive");
 		main_menu_load();
 		CHECK(network_game_client_start_frame() && aborted && queued == 1, "second menu closed the dialog");
+		CHECK(!queues_started, "started queues without a menu scene");
+		session_game.local_data.game_objects_loaded = TRUE;
 		global_network_game_client = &session_game;
 		network_game_abort();
 		CHECK(network_game_client_start_frame() && queued == 2, "lost ordinary disconnect");
+		CHECK(loaded == 2 && !queues_started && !session_game.local_data.game_objects_loaded,
+			"disconnect in a game should load the menu once");
+	}
+	CASE("lobby")
+	{
+		menu_scene = TRUE;
+		global_network_game_client = &session_game;
+		network_game_abort();
+		CHECK(network_game_client_start_frame() && aborted && queued, "lost lobby disconnect");
+		CHECK(queues_started == 1 && !loaded, "local tick resumed without the lobby's player queues");
 	}
 	CASE("server")
 	{
@@ -227,7 +247,7 @@ int main(int argc, char **argv)
 		CHECK(queued == 1 && !credits && !loaded, "MCC override lost");
 		mcc = 0;
 		main_roll_credits();
-		CHECK(credits && loaded, "Xbox credits lost");
+		CHECK(queued == 2 && !credits && !loaded, "Xbox completion started credits or reloaded the menu");
 	}
 	CASE("rotation")
 	{

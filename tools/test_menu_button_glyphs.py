@@ -12,8 +12,10 @@ def test_menu_glyph_policy_fitting_and_state(tmp_path):
     source = re.sub(r'^#include .*$', '', source, flags=re.M)
     renderer = (ROOT/'port/linux/game/keyboard_glyphs.c').read_text()
     constants = '\n'.join(re.findall(r'^#define KEYBOARD_GLYPH_COMPACT_.*$', (ROOT/'port/linux/game/keyboard_glyphs.h').read_text(), re.M))
+    buttons = (ROOT/'port/linux/src/controller_buttons.c').read_text()
+    source = function(buttons, 'controller_button_style_family') + source
     source = constants + '\n' + ''.join(function(renderer, name) for name in ('keyboard_glyph_draw_padded', 'keyboard_glyph_draw', 'keyboard_glyph_draw_compact')) + source
-    run_c(tmp_path, r"""
+    run_c(tmp_path, (ROOT/'port/linux/include/controller_buttons.h').read_text() + r"""
 #include <assert.h>
 #include <string.h>
 #include <wchar.h>
@@ -32,7 +34,7 @@ struct dynamic_screen_vertex {struct {real x,y;}position,texture_coordinates;pix
 struct rasterizer_dynamic_screen_geometry_parameters {
  struct bitmap_data *map[3];struct {real i,j;}map_texture_scale[3],map_scale[3];int framebuffer_blend_function;
 };
-static int enabled=1,keyboard=1,style_choice=7,fail,backgrounds,labels,quads;
+static int enabled=1,keyboard=1,style_choice=7,menu_choice=CONTROLLER_XBOX_ONE,fail,backgrounds,labels,quads;
 static short observed_port,observed_slot;
 static int modern_bumpers,legacy_bitmap;
 static char const *menus="pc";
@@ -52,8 +54,13 @@ static int cards,disconnect;
 static int menu_xbox_selection(void){return cards;}
 boolean menu_button_glyph_keyboard_active(short port);
 static wchar_t legend[64];
+static boolean legend_glow;
+static real legend_scale;
+static pixel32 legend_color;
 static void menu_panel_name(rectangle2d const *r,wchar_t const *text,short alignment,real scale,pixel32 color,boolean caps,boolean selected){
- assert(alignment==MENU_PANEL_LEFT && caps && scale>0 && scale<=1 && color==0x7f2896ffUL);
+ assert(alignment==MENU_PANEL_LEFT && caps && scale>0 && scale<=1);
+ assert(color==0x7f2896ffUL || (color==0x7fffffffUL && !wcscmp(text,L"=SAVE")));
+ legend_glow=selected;legend_color=color;legend_scale=scale;
  assert(r->x0<r->x1 && wcslen(text)*8*scale<=r->x1-r->x0+.01f);
  if(!wcscmp(text,L"=CONTINUE")){
   assert(!prompts && (keyboard ? !wcscmp(last_text,L"Enter") : observed_slot==0));
@@ -100,8 +107,8 @@ int config_boolean(char const *n){
 }
 char const *config_string(char const *n){assert(!strcmp(n,"display.menus"));return menus;}
 static int keyboard_prompt_enabled(short p){observed_port=p;return keyboard;}
-static int controller_button_style_for_port(short p){observed_port=p;return style_choice;}
-static int controller_menu_button_style(short p){observed_port=p;return style_choice<4?2:style_choice;}
+int controller_button_style_for_port(short p){observed_port=p;return style_choice;}
+int controller_menu_button_style(short p){observed_port=p;return menu_choice;}
 static long tag_loaded(long tag,char const *name){assert(!strcmp(name,"ui\\small_ui"));return fail==1?NONE:9;}
 static long draw_string_get_font(void){return current_font;}
 static void draw_string_get_color(real_argb_color *c){*c=current_color;}
@@ -126,9 +133,13 @@ static void rasterizer_unicode_string_ink_bounds(rectangle2d const *r,wchar_t co
 static int keyboard_glyph_background(int s,real x,real y,real w,real h,pixel32 color){
  assert(!s&&(color==0x802896ffUL||color==0x7f2896ffUL||color==0xff2896ffUL));bx=x;by=y;bw=w;bh=h;backgrounds++;return fail!=2;}
 static short draw_unicode_string_capital_middle(rectangle2d const *r,wchar_t const *s){return 100;}
-struct bitmap_data *hud_hires_button_bitmap(short s,short slot){assert(s<3&&slot>=0&&slot<6);observed_slot=slot;legacy_bitmap=1;return fail?NULL:&bitmap;}
+struct bitmap_data *hud_hires_button_bitmap(short s,short slot){assert(s<3&&slot>=0&&slot<6);if(!enabled)assert(s==CONTROLLER_XBOX_MENU_GEMS);observed_slot=slot;legacy_bitmap=1;return fail?NULL:&bitmap;}
 static struct bitmap_data *controller_glyph_bitmap(short s,short slot,real_rectangle2d *uv){
- assert(s>=0&&s<=10&&slot>=0&&slot<8);
+ assert(s>=0&&s<CONTROLLER_BUTTON_STYLE_COUNT&&slot>=0&&(slot<8||slot==14||slot==15));
+ if(slot<4 && enabled)assert(s==menu_choice);
+ if(slot>=4 && slot<8 && style_choice>=3 && enabled)assert(s==style_choice);
+ if(slot>=14){uv->x0=uv->y0=0;uv->x1=uv->y1=1;observed_slot=slot;assert(s==(enabled?style_choice:CONTROLLER_XBOX_MENU_GEMS));return s>=4 && s<=10 ? NULL : &bitmap;}
+ if(controller_xbox_preset(s)>=0 && (slot==4||slot==5) && !modern_bumpers)return NULL;
  if(s<3){assert(slot==4||slot==5);if(!modern_bumpers)return NULL;}
  observed_slot=slot;legacy_bitmap=0;uv->x0=uv->y0=.25f;uv->x1=.75f;uv->y1=.875f;return fail==1 || (fail==4 && slot==0) ? NULL : &bitmap;}
 static void rasterizer_psuedo_dynamic_screen_quad_draw(struct rasterizer_dynamic_screen_geometry_parameters *p,
@@ -184,22 +195,31 @@ int main(void){
  fail=2;assert(menu_button_glyph_draw(1,0,&box,&clip,0x80ffffff));restored();fail=0;
  cursor=box;assert(menu_button_glyph_inline(0,1,&cursor));assert(cursor.x0==146&&bx==104&&bw==42);restored();
  assert(!menu_button_glyph_inline(18,1,&cursor));assert(cursor.x0==146);
+ assert(!menu_button_glyph_inline(12,1,&cursor));assert(cursor.x0==146);
  keyboard=0;
- for(s=0;s<11;s++)for(b=0;b<4;b++){
-  style_choice=s;assert(menu_button_glyph_draw(b,3,&box,&clip,0x80ffffff));assert(observed_port==3);
+ for(s=0;s<CONTROLLER_BUTTON_STYLE_COUNT;s++)for(b=12;b<=13;b++){
+  style_choice=s;cursor=box;
+  assert(menu_button_glyph_inline(b-8,1,&cursor)==(controller_button_style_family(s)==CONTROLLER_XBOX));
+  cursor=box;before=quads;
+  if(s>=4&&s<=10){assert(!menu_button_glyph_inline(b,1,&cursor));assert(quads==before&&cursor.x0==100);}
+  else {assert(menu_button_glyph_inline(b,1,&cursor));assert(observed_slot==b+2&&cursor.x0==130&&quads==before+1);}
+ }
+ for(s=0;s<CONTROLLER_BUTTON_STYLE_COUNT;s++)for(b=0;b<4;b++){
+  style_choice=CONTROLLER_XBOX_SLIM;menu_choice=s<4?CONTROLLER_XBOX_MENU_GEMS:s;assert(menu_button_glyph_draw(b,3,&box,&clip,0x80ffffff));assert(observed_port==3);
   assert(drawn[0].position.x>=100&&drawn[2].position.x<=120&&drawn[0].position.y>=80&&drawn[2].position.y<=106);
   assert(drawn[0].color==0x80ffffff&&drawn[2].texture_coordinates.x<=1&&drawn[2].texture_coordinates.y<=1);
  }
+ menu_choice=CONTROLLER_XBOX_ONE;
  for(b=0;b<4;b++){
   static const short slots[]={5,4,6,7};
   rectangle2d tab={100,80,124,96};
   keyboard=1;menu_button_glyph_tab(b>=2,b&1,3,&tab);restored();
   assert(last_text[0]==L"QEZC"[b]&&!last_text[1]&&bx+bw/2==112&&by+bh/2==88);
   keyboard=0;
-  for(s=0;s<11;s++)for(modern_bumpers=0;modern_bumpers<2;modern_bumpers++){
+  for(s=0;s<CONTROLLER_BUTTON_STYLE_COUNT;s++)for(modern_bumpers=0;modern_bumpers<2;modern_bumpers++){
    style_choice=s;before=quads;menu_button_glyph_tab(b>=2,b&1,3,&tab);
    assert(quads==before+1&&observed_port==3&&observed_slot==slots[b]);
-   assert(legacy_bitmap==(s<3&&b<2&&!modern_bumpers));
+   assert(legacy_bitmap==((s<3||controller_xbox_preset(s)>=0)&&b<2&&!modern_bumpers));
    assert(drawn[0].position.x+drawn[2].position.x==224&&drawn[0].position.y+drawn[2].position.y==176);
   }
  }
@@ -209,6 +229,23 @@ int main(void){
   assert(quads==before+1&&observed_slot==slots[b]);
   assert(drawn[0].position.x+drawn[2].position.x==224&&drawn[0].position.y+drawn[2].position.y==176);
  }
+ enabled=0;modern_bumpers=1;menu_choice=CONTROLLER_XBOX_ONE;
+ for(keyboard=0;keyboard<2;keyboard++)for(s=0;s<CONTROLLER_BUTTON_STYLE_COUNT;s++){
+  style_choice=s;before=backgrounds;
+  assert(!menu_button_glyph_keyboard_active(0));
+  for(b=0;b<6;b++){
+   assert(menu_controller_shortcut(b,0,&box,0xffffffff) && observed_slot==b && legacy_bitmap);
+   cursor=box;assert(menu_button_glyph_inline(b,0,&cursor) && observed_slot==b && legacy_bitmap);
+  }
+  for(b=12;b<=13;b++){
+   cursor=box;assert(menu_button_glyph_inline(b,0,&cursor) && observed_slot==b+2);
+  }
+  menu_button_glyph_tab(0,0,0,&box);assert(legacy_bitmap && observed_slot==5);
+  menu_button_glyph_tab(0,1,0,&box);assert(legacy_bitmap && observed_slot==4);
+  assert(backgrounds==before);
+ }
+ enabled=1;keyboard=1;cursor=box;assert(menu_button_glyph_inline(0,0,&cursor)&&!wcscmp(last_text,L"Enter"));
+ assert(!menu_button_glyph_inline(4,0,&cursor) && !menu_button_glyph_inline(13,0,&cursor));
  keyboard=0;
  fail=1;before=quads;assert(!menu_button_glyph_draw(0,0,&box,0,0));assert(quads==before);
  fail=0;box.x1=355;box.y1=110;
@@ -241,8 +278,15 @@ int main(void){
   rectangle2d footer={380,415,508,439};
   assert(menu_xbox_prompt(footer,0,0,L"OK",FALSE,.5f,MENU_PANEL_CENTER) && !wcscmp(legend,L"=OK"));
   assert(menu_xbox_prompt(footer,1,0,L"CANCEL",TRUE,.5f,MENU_PANEL_CENTER) && !wcscmp(legend,L"=CANCEL"));
+  assert(legend_glow);
+  assert(menu_xbox_action(footer,2,0,L"SAVE",TRUE,.5f,MENU_PANEL_CENTER));
+  assert(!legend_glow && legend_color==0x7fffffffUL && legend_scale>.76f && legend_scale<.78f);
+  assert(menu_xbox_action(footer,2,0,L"SAVE",FALSE,.5f,MENU_PANEL_CENTER));
+  assert(!legend_glow && legend_color==0x7f2896ffUL);
   assert(menu_xbox_prompt(footer,2,0,L"BACKSPACE",FALSE,.5f,MENU_PANEL_LEFT) && !wcscmp(legend,L"=BACKSPACE"));
   assert(!wcscmp(last_text,L"Del"));restored();
+  assert(menu_xbox_prompt(footer,6,0,L"MOVE LEFT",FALSE,.5f,MENU_PANEL_LEFT) && !wcscmp(last_text,L"Z"));
+  assert(menu_xbox_prompt(footer,7,0,L"MOVE RIGHT",FALSE,.5f,MENU_PANEL_LEFT) && !wcscmp(last_text,L"C"));restored();
  }
  {
   rectangle2d dismiss={192,310,432,330};
@@ -287,8 +331,8 @@ def test_menu_toggle_defaults_on_and_generator_owns_screens():
 
 def test_controller_shortcuts_use_the_existing_menu_actions(tmp_path):
     source = (ROOT / 'port/linux/game/menu_functions.c').read_text()
-    functions = ('controller_child', 'controller_prompt_button', 'pc_menu_controller_button')
-    run_c(tmp_path, r"""
+    functions = ('controller_child', 'controller_prompt_button', 'pc_menu_mods_active', 'pc_menu_controller_button')
+    run_c(tmp_path, (ROOT/'port/linux/include/controller_buttons.h').read_text() + r"""
 #include <assert.h>
 #include <string.h>
 #include <wchar.h>
@@ -311,7 +355,6 @@ static int text_field_editing(struct widget_instance *row){return editing;}
 static int menu_xbox_selection(void){return xbox;}
 static int menu_controller_navigation(short port){return enabled && !port;}
 static int pc_menu_tag(int index){return 1;}
-static int mods_move(struct widget_instance *row,short places){pressed=row;dispatched=places;return 1;}
 static int pc_menu_string_index(int index){return index;}
 static int pc_menu_setting_get(int index){return index==1;}
 static int ui_widget_port_dispatch_event(struct widget_instance *w,short button,short port,boolean *deleted){
@@ -407,8 +450,16 @@ int main(void){
  screen.name="mods_screen";list.name="mods_list";
  assert(controller_prompt_button("button_bar","button_up",L"MOVE UP")==BUTTON_Y);
  assert(controller_prompt_button("button_bar","button_down",L"MOVE DOWN")==BUTTON_X);
- assert(pc_menu_controller_button(&screen,BUTTON_X,0,TRUE,&deleted)&&pressed==&row&&dispatched==1);
- assert(pc_menu_controller_button(&screen,BUTTON_Y,0,TRUE,&deleted)&&pressed==&row&&dispatched==-1);
+ bar.name="button_bar";bar.child=&ok;ok.name="button_ok";
+ assert(pc_menu_controller_button(&screen,BUTTON_X,0,TRUE,&deleted)&&pressed==&ok&&dispatched==BUTTON_A);
+ assert(!pc_menu_controller_button(&screen,BUTTON_X,0,FALSE,&deleted));
+ assert(!pc_menu_controller_button(&screen,BUTTON_Y,0,TRUE,&deleted));
+ xbox=1;
+ assert(pc_menu_controller_button(&screen,BUTTON_X,0,TRUE,&deleted)&&pressed==&ok&&dispatched==BUTTON_A);
+ assert(pc_menu_controller_button(&screen,BUTTON_X,0,FALSE,&deleted)&&pressed==&ok&&dispatched==BUTTON_A);
+ ok.disabled=1;
+ assert(!pc_menu_controller_button(&screen,BUTTON_X,0,TRUE,&deleted));
+ xbox=0;ok.disabled=0;
  screen.name="player_profile_manager";screen.focused_child=&manager;
  assert(controller_prompt_button("profile_manager_button_bar","profile_manager_button_new",L"CREATE NEW")==BUTTON_X);
  assert(controller_prompt_button("profile_manager_button_bar","profile_manager_button_delete",L"DELETE")==BUTTON_Y);
@@ -494,7 +545,7 @@ int main(void){
 
 def test_map_error_uses_the_visible_dismiss_target(tmp_path):
     draw = function((ROOT/"port/linux/game/menu_functions.c").read_text(), "menu_functions_glyph_text")
-    run_c(tmp_path, r"""
+    run_c(tmp_path, (ROOT/'port/linux/include/controller_buttons.h').read_text() + r"""
 #include <assert.h>
 #include <string.h>
 typedef int boolean;

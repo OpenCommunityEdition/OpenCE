@@ -67,6 +67,18 @@ int posix_disk_space(const char *path,
 /* permissions and directories */
 int posix_set_read_only(const char *path, int read_only);
 int posix_make_directory(const char *path);
+/* A directory (directory != 0) or regular file, excluding links and junctions. */
+int posix_plain_entry(const char *path, int directory);
+/* Publish a completed file in the same directory without replacing an existing one. */
+int posix_publish_file(const char *from, const char *to, const char *expected);
+/* A single regular file, including the file system's identity and write time. */
+#define POSIX_DOWNLOAD_STAMP 128
+int posix_download_lock(const char *path);
+void posix_download_unlock(int descriptor);
+int posix_download_identity(int descriptor, const char *path, char *identity);
+int posix_download_restore(const char *path, const char *expected);
+int posix_download_stamp(const char *path, char *stamp);
+int posix_remove_download(const char *path, const char *expected);
 
 /* directory enumeration; the handle is opaque */
 void *posix_directory_open(const char *path);
@@ -78,6 +90,9 @@ void posix_directory_close(void *directory);
 copies the on-disk spelling into result and returns nonzero if found */
 int posix_find_entry_case_insensitive(const char *directory, const char *name,
 	char *result, posix_ulong result_size);
+#ifdef _WIN32
+int win32_custom_edition_root(int view, char *path, unsigned long size);
+#endif
 
 /* MCC-owned bounded package reads (posix_mcc_preview.c). Returns bytes read,
  * or zero; metadata paths cannot escape root or traverse links. */
@@ -92,6 +107,13 @@ int posix_mcc_share_publish(const char *from, const char *to);
  * ABI boundary. The game/guest wraps it with its own fdopen and owns the stream. */
 int posix_mcc_share_open(const char *path);
 void posix_mcc_share_close(int descriptor);
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+/* Set once with the desktop data root, before package reads and downloads. */
+void posix_mcc_share_set_maps(const char *folder);
+int posix_mcc_share_lock(const char *path);
+/* Resolve the open file itself, including any links in the path used to open it. */
+int posix_open_file_path(int descriptor, char *path, posix_ulong size, int single_link);
+#endif
 /* Remove one safe native file (directory=0) or empty directory (directory=1). */
 int posix_mcc_share_remove(const char *path, int directory);
 

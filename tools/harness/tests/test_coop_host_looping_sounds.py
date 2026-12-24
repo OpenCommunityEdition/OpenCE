@@ -46,12 +46,12 @@ def generated(fault=None, faulty_function=None):
     for name in ('looping_sound_scale_modifiers', 'looping_sound_track', 'looping_sound_definition'):
         types += structure(definitions, name) + '\n'
     # the host's list of looping sounds, as network_coop.c declares it
-    host = re.search(r'^enum\n\{\n\tMAXIMUM_LOOPING_SOUNDS.*?^static short host_looping_sound_count;\n', coop, re.M | re.S)
+    host = re.search(r'^enum\n\{\n\tMAXIMUM_LOOPING_SOUNDS.*?^static short host_looping_sound_stop_count;\n', coop, re.M | re.S)
     assert host, 'host_looping_sounds not found in network_coop.c'
     types += host.group(0)
     code = ''
     for name in ('host_looping_sound_find', 'looping_sound_part_milliseconds', 'looping_sound_play_once_ticks',
-                 'host_send_looping_sounds', 'network_coop_note_sound'):
+                 'host_resend_looping_sound_stops', 'host_send_looping_sounds', 'network_coop_note_sound'):
         text = function(coop, name)
         if fault and name == faulty_function:
             text = mutated(text, *fault)
@@ -63,7 +63,8 @@ def generated(fault=None, faulty_function=None):
 
 
 @pytest.mark.parametrize('case', ['length', 'ended', 'not-resent-near-end', 'drawing-host', 'music', 'no-length',
-                                  'started-again', 'queue-full', 'resent-time'])
+                                  'started-again', 'queue-full', 'resent-time', 'missed-stop', 'restart', 'full-stop',
+                                  'ended-locally', 'both-full', 'retries-full'])
 def test_host_looping_sounds(case):
     status, output = run(build('coop_host_looping_sounds', generated()), case)
     assert status == 0, output

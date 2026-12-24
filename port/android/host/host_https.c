@@ -16,13 +16,14 @@ guest has no TLS of its own, and its memory is the host's to read and write.
 #include <string.h>
 
 int host_https_get(const char *url, int *status, char *headers, int headers_size, char *body, int body_capacity,
-	int *body_size, char *error, int error_size)
+	int *body_size, char *error, int error_size, const char *request_headers)
 {
 	struct update_response response;
 
 	*status = 0;
 	*body_size = 0;
-	if (!update_https_request("GET", url, NULL, NULL, 0, (unsigned long)body_capacity, &response, error, error_size))
+	if (!update_https_request("GET", url, request_headers, NULL, 0, (unsigned long)body_capacity,
+		&response, error, error_size))
 		return 0;
 	*status = response.status;
 	snprintf(headers, (size_t)headers_size, "%s", response.headers);

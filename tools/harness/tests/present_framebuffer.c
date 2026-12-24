@@ -27,6 +27,8 @@ static GLuint depth_images[16], depth_types[16], refuse_new_image_on;
 static unsigned int blits, clears, shader_presents;
 static int shader_success;
 static GLuint expected_texture;
+static int dithering;
+static float expected_steps;
 
 static void glGenFramebuffers(int count, GLuint *value)
 {
@@ -91,8 +93,9 @@ static void glBlitFramebuffer(int sx0, int sy0, int sx1, int sy1,
     blits++;
 }
 
-static int xgpu_post_present(GLuint texture, int x, int y, int width, int height, float white)
+static int xgpu_post_present(GLuint texture, int x, int y, int width, int height, float white, float steps)
 {
+    assert(steps == expected_steps);
     assert(draw_binding == 0 && texture == expected_texture);
     if (shader_success)
         shader_presents++;
@@ -103,7 +106,7 @@ static void present(GLuint texture, int floating)
 {
     struct test_buffer { struct { GLuint texture; GLenum format; int gl_width, gl_height; } target; } buffer;
     struct test_buffer *back_buffer = &buffer;
-    struct { int float_window; float sdr_white; } hdr = { 0, 1.0f };
+    struct { int float_window, dithering; float window_steps, sdr_white; } hdr = { 0, dithering, 255.0f, 1.0f };
     int x = 0, y = 0, width = 640, height = 480;
 
     buffer.target.texture = expected_texture = texture;
@@ -140,7 +143,9 @@ int main(int argc, char **argv)
         return 0;
     }
     floating = !strncmp(argv[1], "hdr", 3);
-    shader_success = !strcmp(argv[1], "hdr");
+    dithering = !strncmp(argv[1], "dither", 6);
+    expected_steps = dithering ? 255.0f : 0.0f;
+    shader_success = !strcmp(argv[1], "hdr") || !strcmp(argv[1], "dither");
     if (!strcmp(argv[1], "primed"))
         framebuffer_get(11, 0);
     if (!strcmp(argv[1], "changed"))
