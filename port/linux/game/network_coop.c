@@ -1311,16 +1311,20 @@ static short host_attachment_count;
 
 /* host: the HUD state the scripts set that a late joiner would lack: the
 objective, and the nav points active (their kind, nav index, target, marker
-and offset as the note was given), resent by host_send_hud_state */
+and offset as the note was given), resent by host_send_hud_state a few a
+tick, the last first (nav_points_to_resend are left): a full list at once
+would take half the queue that every other event shares */
 enum
 {
-	MAXIMUM_NAV_POINTS = 16,
+	MAXIMUM_NAV_POINTS = HALO_PORT_MAXIMUM_NAV_POINTS,
+	NAV_POINT_RESENDS_PER_TICK = 8,
 };
 
 static struct
 {
 	short objective;
 	short nav_point_count;
+	short nav_points_to_resend;
 	struct
 	{
 		short kind;
@@ -2282,6 +2286,7 @@ void network_coop_new_game(
 	coop_spectate_reset();
 	host_hud_state.objective = NONE;
 	host_hud_state.nav_point_count = 0;
+	host_hud_state.nav_points_to_resend = 0;
 	skip_vote_clear();
 	skip_vote.offered = FALSE;
 	skip_vote.voters = 0;
@@ -3109,10 +3114,10 @@ machine that joined (it shows on screen when it comes, so not more often) */
 static void host_send_hud_state(
 	void)
 {
-	short index;
+	short sent = 0;
 
-	if (!host_resend.refresh)
-		return;
+	if (host_resend.refresh)
+		host_hud_state.nav_points_to_resend = host_hud_state.nav_point_count;
 	if (host_resend.joined && host_hud_state.objective != NONE)
 	{
 		struct distributed_coop_event *event = event_new(_coop_event_hud);
@@ -3123,8 +3128,13 @@ static void host_send_hud_state(
 			event->value = host_hud_state.objective;
 		}
 	}
-	for (index = 0; index < host_hud_state.nav_point_count; index++)
+	while (sent < NAV_POINT_RESENDS_PER_TICK && host_hud_state.nav_points_to_resend > 0)
 	{
+		short index = --host_hud_state.nav_points_to_resend;
+
+		/* (some were taken off since the resend began) */
+		if (index >= host_hud_state.nav_point_count)
+			continue;
 		/* (not one on a dead object: a script rarely takes one off a dead
 		enemy, and resent, it flashed up on every client until the client
 		dropped it again) */
@@ -3133,6 +3143,7 @@ static void host_send_hud_state(
 		send_nav_point(host_hud_state.nav_points[index].kind, host_hud_state.nav_points[index].nav_index,
 			host_hud_state.nav_points[index].target, host_hud_state.nav_points[index].marker,
 			host_hud_state.nav_points[index].vertical_offset);
+		sent++;
 	}
 }
 

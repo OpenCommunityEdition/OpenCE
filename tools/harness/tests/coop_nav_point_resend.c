@@ -1,7 +1,7 @@
 #include "harness.h"
 
 #include "config.inc"
-enum { OBJECTS = 40, SENT = 64 };
+enum { OBJECTS = 100, SENT = 256 };
 struct object_datum { struct { unsigned short damage_flags; } object; };
 struct distributed_coop_event { long type, value; };
 static struct { boolean joined, refresh; } host_resend;
@@ -52,11 +52,18 @@ static boolean kept(long marker)
 	return FALSE;
 }
 
-/* a resend: what the host sends again every OBJECT_REFRESH_TICKS */
+/* a resend: what the host sends again every OBJECT_REFRESH_TICKS, and in the
+ticks after */
 static void resend(void)
 {
+	int tick;
+
 	sent_count = 0;
+	host_resend.refresh = TRUE;
 	host_send_hud_state();
+	host_resend.refresh = FALSE;
+	for (tick = 1; tick < 30; tick++)
+		host_send_hud_state();
 }
 
 int main(int argc, char **argv)
@@ -129,17 +136,58 @@ int main(int argc, char **argv)
 	}
 	CASE("full")
 	{
-		/* sixteen, one of them on a dead enemy: a new one takes that place */
+		/* a full list, one of them on a dead enemy: a new one takes that place */
 		for (index = 0; index < MAXIMUM_NAV_POINTS; index++)
 			add(_coop_nav_point_team_object, 10 + index);
 		objects[12].object.damage_flags = FLAG(_object_dead_bit);
-		add(_coop_nav_point_team_object, 30);
+		add(_coop_nav_point_team_object, 90);
 		CHECK(host_hud_state.nav_point_count == MAXIMUM_NAV_POINTS, "%d nav points", host_hud_state.nav_point_count);
-		CHECK(kept(30) && !kept(12), "the new nav point did not take the dead one's place");
-		/* all sixteen living: a seventeenth is not kept, as before */
+		CHECK(kept(90) && !kept(12), "the new nav point did not take the dead one's place");
+		/* all living: one more is not kept */
 		objects[12].object.damage_flags = 0;
 		add(_coop_nav_point_team_object, 12);
-		CHECK(!kept(12), "a seventeenth nav point replaced a living one");
+		CHECK(!kept(12), "a nav point past the last replaced a living one");
+	}
+	CASE("spread")
+	{
+		/* a full list is resent whole, each once, a few a tick */
+		int tick, before;
+
+		for (index = 0; index < MAXIMUM_NAV_POINTS; index++)
+			add(_coop_nav_point_team_object, 10 + index);
+		sent_count = 0;
+		for (tick = 0; tick < 30; tick++)
+		{
+			host_resend.refresh = tick == 0;
+			before = sent_count;
+			host_send_hud_state();
+			CHECK(sent_count - before <= NAV_POINT_RESENDS_PER_TICK, "%d resent in a tick", sent_count - before);
+		}
+		CHECK(sent_count == MAXIMUM_NAV_POINTS, "%d of %d resent", sent_count, MAXIMUM_NAV_POINTS);
+		for (index = 0; index < MAXIMUM_NAV_POINTS; index++)
+			CHECK(sent(10 + index), "nav point %ld not resent", index);
+	}
+	CASE("taken-off")
+	{
+		/* some taken off while the list is resent: the rest are all sent, and
+		none of those taken off */
+		int tick;
+
+		for (index = 0; index < MAXIMUM_NAV_POINTS; index++)
+			add(_coop_nav_point_team_object, 10 + index);
+		sent_count = 0;
+		host_send_hud_state();
+		host_resend.refresh = FALSE;
+		for (index = 0; index < 20; index++)
+			network_coop_note_nav_point(_coop_nav_point_team_object, NONE, 0, 10 + index, 0.f);
+		/* (their own notes, sent as they were taken off) */
+		sent_count = 0;
+		for (tick = 0; tick < 30; tick++)
+			host_send_hud_state();
+		for (index = 0; index < 20; index++)
+			CHECK(!sent(10 + index), "a nav point taken off was resent");
+		for (index = 20; index < MAXIMUM_NAV_POINTS - NAV_POINT_RESENDS_PER_TICK; index++)
+			CHECK(sent(10 + index), "nav point %ld not resent", index);
 	}
 	CASE("no-refresh")
 	{
