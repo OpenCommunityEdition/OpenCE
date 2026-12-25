@@ -20,6 +20,8 @@ struct mcc_runtime {
     uint32_t capacity;
     struct mcc_cache_source source;
     struct mcc_cache_report report;
+    /* The mode the level plays in: its package's list, else its header (mcc_menu_metadata.c). */
+    short scenario_type;
     /* Owned by the corresponding MCC adapter, released even on failed loads. */
     void *geometry;
     void *audio;

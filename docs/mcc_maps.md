@@ -331,8 +331,15 @@ shows the folder title and instructions, or a message for an empty category.
 Select **MCC** in **Load Level** for campaign missions. In **Select Map**,
 hosts can switch between **Campaign** for co-op and **Multiplayer** for
 competitive games. Local split screen offers multiplayer maps only.
-The cache header's scenario type determines the category. Both lists
-read `mcc_maps` and its immediate package folders.
+A package's lists determine the category, as in MCC: a level its
+`CampaignInfo.json` names is a campaign mission, and one only its
+`MultiplayerMaps` names is a multiplayer map, whatever its cache header
+says. The campaign wins for a level named in both, as in map sharing. A
+level with no package metadata, or named in neither list, takes its
+header's scenario type. The level then plays in its category's mode:
+the loader gives the converted scenario that type, and logs it when the
+header said the other. Both lists read `mcc_maps` and its immediate
+package folders.
 
 Use the bumpers or Q and E to switch formats. In **Select Map**, use
 the triggers or Z and C to switch categories. Open a folder to browse

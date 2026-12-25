@@ -188,6 +188,38 @@ static int mcc_map_order(void const *left, void const *right)
 		((struct mcc_menu_map const *)right)->file_name);
 }
 
+/* A package's lists, not the cache header, say whether a level is a campaign
+ * mission or a multiplayer map: MCC lists and launches a level by them. The
+ * first sort groups package paths, so each package is read once. */
+static void mcc_maps_listed_types(struct mcc_menu_map *maps, short count)
+{
+	static struct mcc_menu_metadata listing[2];
+	char previous[64] = "", package[64], root[1024];
+	short index;
+	for (index = 0; index < count; index++)
+	{
+		struct mcc_menu_map *map = &maps[index];
+		boolean campaign;
+		if (!mcc_workshop_package_folder(map->level_name, package)) continue;
+		if (csstrcasecmp(previous, package))
+		{
+			strcpy(previous, package);
+			memset(listing, 0, sizeof(listing));
+			if (mcc_manifest_package_root(map->level_name, root))
+			{
+				mcc_menu_metadata_load(root, 0, &listing[0]);
+				mcc_menu_metadata_load(root, 1, &listing[1]);
+			}
+		}
+		campaign = mcc_menu_metadata_listed_type(listing, strrchr(map->level_name, '\\') + 1,
+			map->campaign ? 0 : 1) == 0;
+		if (campaign == map->campaign) continue;
+		map->campaign = campaign;
+		/* The fallback description names the kind of map. */
+		mcc_map_description_read(map);
+	}
+}
+
 static void mcc_maps_campaign_metadata(struct mcc_menu_map *maps, short count)
 {
 	static struct mcc_manifest manifest;
@@ -368,6 +400,7 @@ static void mcc_maps_scan_directory(char const *package, boolean nested)
 static void mcc_map_titles(struct mcc_menu_map *maps, short count)
 {
     short i;
+    mcc_maps_listed_types(maps, count);
     /* (Android imports can supply a title without Steam. The level
     name remains the map's identity even when the label changes) */
     for (i=0;i<count;i++) {

@@ -94,6 +94,7 @@ manual package (`mcc_maps/<package>/<level>.map`) both use the rotation name
 Local packages work with Steam discovery disabled. Keep their metadata and
 authored resources together; the server resolves the same layout as clients.
 Campaign maps require `coop`; multiplayer maps require a multiplayer gametype.
+A package's lists decide which a level is, as in the menus ([mcc_maps.md](mcc_maps.md)).
 The MCC adapter checks version-13 headers without routing them through Xbox
 or CE loaders. Resource/content validation still occurs before gameplay.
 Base dependencies must be installed locally on the server and each player.

@@ -25,6 +25,7 @@
 #include "mcc_precache.h"
 #include "mcc_validation.h"
 #include "mcc_errors.h"
+#include "../src/mcc_menu_metadata.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -283,7 +284,7 @@ boolean mcc_cache_tags_loaded(void) { return mcc_loaded; }
 
 short mcc_cache_scenario_type(void)
 {
-    return mcc_loaded ? (short)mcc_loaded_cache.report.identity.scenario_type : NONE;
+    return mcc_loaded ? mcc_loaded_cache.scenario_type : NONE;
 }
 
 boolean mcc_cache_contains(void const *address, long bytes)
@@ -407,6 +408,16 @@ struct cache_file_tag_header *mcc_cache_tags_load(char const *name, void *header
     if (!mcc_tags_validate(runtime)) goto failed;
     scenario = mcc_validation_tag_get(NULL, runtime->report.scenario_handle, SCENARIO_TAG);
     if (!scenario) goto failed;
+    /* MCC plays a level in the mode of the list its package names it in,
+     * campaign or multiplayer, even where its header and scenario say the
+     * other. Peers agree: they are admitted only with the host's metadata
+     * (mcc_identity.c). The engine and the MCC code read the scenario's type. */
+    runtime->scenario_type = mcc_menu_metadata_level_type(runtime->level_name, identity.scenario_type);
+    if (scenario->type != runtime->scenario_type) {
+        error(_error_silent, "mcc: %s is listed as a %s map; it plays as one, not as its scenario type %d",
+            runtime->level_name, runtime->scenario_type ? "multiplayer" : "campaign", scenario->type);
+        ((struct scenario *)scenario)->type = runtime->scenario_type;
+    }
     if (!mcc_runtime_read(runtime, 0, MCC_CACHE_HEADER_BYTES, header)) {
         problem = "Its map header could not be read. Check that the complete file is accessible.";
         goto failed;

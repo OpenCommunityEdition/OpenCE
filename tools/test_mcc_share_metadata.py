@@ -59,6 +59,11 @@ int main(int argc,char **argv) {
   ok=mcc_menu_metadata_load(argv[2],atoi(argv[3]),&metadata);
   printf("%d %d\n",ok,metadata.count);
   for(i=0;i<metadata.count;i++) printf("%s\n",metadata.maps[i].name);
+ } else if(!strcmp(argv[1],"type")) {
+  static struct mcc_menu_metadata listing[2];
+  mcc_menu_metadata_load(argv[2],0,&listing[0]);
+  mcc_menu_metadata_load(argv[2],1,&listing[1]);
+  printf("%d\n",mcc_menu_metadata_listed_type(listing,argv[4],(short)atoi(argv[3])));
  } else if(!strcmp(argv[1],"digest")) {
   ok=mcc_share_metadata_digest(argv[2],atoi(argv[3]),argv[4],digest,reason);
   printf("%d\n",ok);for(i=0;i<32;i++)printf("%02x",digest[i]);printf("\n%s\n",reason);
@@ -417,3 +422,33 @@ def test_unsupported_campaign_kind_stays_refused(metadata_tool, tmp_path, kind):
                             capture_output=True, text=True, timeout=20)
     assert result.returncode == 0 and result.stdout.splitlines() == ["0"]
     assert "111" in result.stderr and "Unsupported campaign mission kind" in result.stderr
+
+
+def listed_type(tool, root, name, header):
+    return int(run(tool, "type", root, header, name)[0])
+
+
+def test_package_lists_decide_campaign_or_multiplayer(metadata_tool, tmp_path):
+    """MCC lists and plays a level by its package's lists, not its cache header."""
+    package(tmp_path, True)
+    (tmp_path / "ModInfo.json").write_text(json.dumps({"Engine": "Halo1", "GameModContents":
+        {"HasCampaign": True, "MultiplayerMaps": ["meta/arena.json", "meta/second.json"]}}))
+    (tmp_path / "meta/arena.json").write_text(json.dumps({"ScenarioFile": "levels/arena"}))
+    # A campaign mission whose header says multiplayer plays in the campaign.
+    assert listed_type(metadata_tool, tmp_path, "first", 1) == 0
+    # A multiplayer map whose header says campaign plays as multiplayer.
+    assert listed_type(metadata_tool, tmp_path, "arena", 0) == 1
+    # Both lists: the campaign wins, as map sharing chooses it.
+    assert listed_type(metadata_tool, tmp_path, "second", 1) == 0
+    # Neither list, or no metadata at all: the header decides.
+    assert listed_type(metadata_tool, tmp_path, "loose", 1) == 1
+    assert listed_type(metadata_tool, tmp_path, "loose", 0) == 0
+    assert listed_type(metadata_tool, tmp_path / "missing", "first", 1) == 1
+
+
+def test_unsupported_mission_kind_is_not_a_campaign_listing(metadata_tool, tmp_path):
+    package(tmp_path, True)
+    (tmp_path / "meta/first.json").write_text(json.dumps({"ScenarioFile": "levels/first",
+        "CampaignMapKind": "Firefight"}))
+    assert listed_type(metadata_tool, tmp_path, "first", 1) == 1
+    assert listed_type(metadata_tool, tmp_path, "second", 1) == 0
