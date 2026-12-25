@@ -79,6 +79,9 @@ char const *ui_widget_event_handler_function_name(long function_index);
 
 void menu_tags_loaded(char const *map_name);
 void menu_tags_unloaded(void);
+/* a local Forge session's map lifecycle (forge_hooks.c) */
+void forge_map_loaded(char const *map_name);
+void forge_map_unloaded(void);
 char const *pc_menus_root_name(void);
 char const *menu_tags_main_menu_name(void);
 boolean menu_tags_pc_chosen(void);
@@ -426,6 +429,8 @@ static char const *const port_function_names[] =
 	/* (a dedicated server's map vote: menu_functions.c) */
 	"port map vote open", "port map vote choose", "port map vote move",
 	"port controller clear", "port controller cancel",
+	/* (GAMEMODE selection screen: menu_functions.c) */
+	"gamemode menu init", "gamemode select standard", "gamemode select forge",
 	"port team red", "port team blue",
 	"port lan direct init", "port lan direct submit", "port lan direct dispose",
 	"port map vote dispose", "port lobby dispose",
@@ -466,6 +471,8 @@ static char const *const port_game_data_input_names[] =
 	/* (HDR Calibration's patterns, drawn by the renderer) */
 	"port hdr calibration",
 	"port shadow rows",
+	/* (GAMEMODE selection screen: menu_functions.c) */
+	"gamemode menu update", "mp type screen update",
 };
 
 static struct
@@ -2712,6 +2719,8 @@ void menu_tags_loaded(
 	boolean coop = game_map && network_coop_campaign_map();
 	boolean pc_menus = menu_switch_pc_for_map(!game_map);
 
+	/* (a local Forge session starts or ends with the map: forge_hooks.c) */
+	forge_map_loaded(map_name);
 	/* MCC owns its pause menus and uses these native Settings screens.
 	Do not patch embedded MCC campaign widgets. */
 	if (mcc_cache_tags_loaded())
@@ -2888,6 +2897,8 @@ done:
 void menu_tags_unloaded(
 	void)
 {
+	/* (and lets go of the map's Forge state: forge_hooks.c) */
+	forge_map_unloaded();
 	mcc_menu_preview_clear();
 	if (menu_tags.loaded || menu_tags.block_count)
 		menu_tags_release();

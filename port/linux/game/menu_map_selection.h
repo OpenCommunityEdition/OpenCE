@@ -36,6 +36,7 @@ wchar_t const *selection_line(wchar_t const *text, wchar_t line[128], boolean ti
 boolean menu_selection_header(char const *name, point2d offset);
 void menu_map_selection_bounds(boolean single_header, boolean difficulty, short row, rectangle2d *bounds);
 void menu_map_selection_tab(boolean gametype, boolean category, short tab, rectangle2d *bounds);
+void menu_forge_edit_tab(short tab, rectangle2d *bounds);
 boolean pc_menu_map_selection_active(struct widget_instance *screen);
 boolean pc_menu_map_selection_button(struct widget_instance *screen, short button);
 boolean pc_menu_map_selection_scroll(struct widget_instance *screen, short steps);
@@ -50,7 +51,7 @@ void ui_widget_port_editor_target(struct widget_instance *widget, rectangle2d co
 struct map_selection_view
 {
 	boolean solo, campaign, hosting, gametype;
-	boolean editor, locked;
+	boolean editor, locked, forge_edit;
 	struct widget_instance *controls[10];
 	wchar_t const *values[10];
 	short bank;
@@ -58,11 +59,21 @@ struct map_selection_view
 	struct mcc_map_browser const *browser;
 	wchar_t const *names[10];
 	short pictures[10];
+	short formats[10];
 	wchar_t title[64];
 	wchar_t description[512];
 	wchar_t publisher[128];
 	boolean finished[3];
 };
+
+/* port: Forge Edit Maps screen state supplied by forge_hooks.c */
+short forge_edit_maps_tab(void);
+void forge_edit_maps_select_state(short **first, short **chosen, short *count);
+void forge_edit_maps_on_selection_changed(void);
+boolean forge_edit_maps_change_tab(struct widget_instance *list, short tab);
+boolean forge_edit_maps_confirming_delete(void);
+void forge_edit_maps_entry_visual(short entry, short *picture, short *format);
+void forge_edit_maps_entry_description(short entry, wchar_t *out, short out_len);
 
 void menu_map_difficulty_draw(short chosen, point2d offset);
 void menu_map_difficulty_header(point2d offset);

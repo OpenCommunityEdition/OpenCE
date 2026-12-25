@@ -179,6 +179,33 @@ short halo_stick_dead_range(short stick);
 middle button, R and F are held, and the wheel's notches since the last call
 (port/linux/src/xinput_sdl.c) */
 int halo_linux_debug_camera_input(int *middle, int *up, int *down, float *wheel);
+/* OpenCE Forge session and Monitor state (port/linux/game/forge_runtime_tags.c,
+port/linux/game/forge_3d_mode.c) */
+extern int g_forge_session_enabled;
+int forge_is_unit_in_monitor_mode(long unit_index);
+int forge_should_skip_netgame_equipment_spawn(
+	long equipment_block_index,
+	long definition_index,
+	union real_point3d const *position);
+/* ... and the local Forge editor's hooks in the game's loop, camera, scripts
+and drawing (port/linux/game/forge_hooks.c) */
+struct render_lighting;
+struct real_matrix4x3;
+void forge_frame_update(void);
+void forge_hud_draw(short local_player_index);
+void forge_director_update(void);
+int forge_monitor_third_person(void);
+int forge_monitor_hides_player_view(void);
+int forge_suppresses_scripts(void);
+int forge_console_command(char const *expression);
+int forge_keeps_object_definition(void);
+void forge_post_rasterize_objects_begin(void);
+void forge_post_rasterize_objects_end(void);
+int forge_render_model(
+	long unique_identifier,
+	struct render_lighting const *lighting,
+	unsigned long flags,
+	struct real_matrix4x3 const **node_matrices);
 
 /* port/linux/src/shader_prepare.c, through the active GL backend. */
 void render_prepare_map(char const *name);

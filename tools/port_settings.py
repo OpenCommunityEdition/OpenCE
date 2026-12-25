@@ -655,8 +655,8 @@ SCREENS["network_setup/in_game"] = {
 
 # Controls Setup: the keyboard and mouse's actions, in groups (the order of
 # port/linux/game/menu_functions.c's table of them)
-CONTROL_GROUPS = ["MOVEMENT", "WEAPONS", "ACTIONS", "COMMUNICATION"]
-CONTROL_ROWS = 7
+CONTROL_GROUPS = ["MOVEMENT", "WEAPONS", "ACTIONS", "COMMUNICATION", "FORGE", "FORGE PAD"]
+CONTROL_ROWS = 11
 
 # the settings whose rows have the wider spinner (a device's name)
 WIDE_SETTINGS = {"audio.output_device", "audio.input_device", "streamer.slurs", "streamer.swearing",
@@ -924,7 +924,7 @@ def _setting_screen(folder: str, spec: dict) -> list:
 def _controls_screen() -> list:
     folder = "controls_setup"
     base = f"{PE}/{folder}"
-    spec = {"screen": "controls_settings_screen", "spacing": 30,
+    spec = {"screen": "controls_settings_screen", "spacing": 26, "help_top": 364, "help_height": 50,
             "header": ("header_profile_controls_settings", f"{base}/header_profile_controls_settings")}
     rows, extra = [(f"{base}/op_group", None)], []
     extra += _widget(f"{base}/op_group", [("width", 512), ("height", 28), ("flags", "pass_unhandled_to_focused_child"),
@@ -973,6 +973,8 @@ def _controls_screen() -> list:
     # (B cancels a key's setting first)
     return [line.replace('<on event="b" back="true"/>', '<on event="b" run="controls back handler"/>')
             .replace('<on event="back" back="true"/>', '<on event="back" run="controls back handler"/>')
+            .replace(f'<child widget="{base}/op_command_11" x="54" y="359"/>',
+                     f'<child widget="{base}/op_command_11" x="54" y="339"/>')
             for line in lines]
 
 
@@ -1553,6 +1555,9 @@ TITLES = {
     f"{MT}/lobby/header_lobby": "GAME LOBBY",
     f"{MT}/coop/header_player_2": "PLAYER 2 PROFILE",
     f"{MT}/lobby/header_add_player": "ADD PLAYER",
+    f"{MT}/header_standard": "STANDARD",
+    f"{MT}/header_forge": "FORGE",
+    f"{MT}/gamemode/header_gamemode": "GAMEMODE",
 }
 
 
@@ -3094,6 +3099,354 @@ def _mcc_downloads() -> list:
                           '<on event="left_mouse" run="mouse emit accept event"/>'])
     return lines
 
+
+def _gamemode_screen() -> list:
+    """GAMEMODE selection screen opened when clicking Multiplayer on the Main Menu:
+    Standard and Forge."""
+    base = f"{MT}/gamemode"
+    lines = _header(f"{MT}/header_standard", f"{MT}/header_standard")
+    lines += _header(f"{MT}/header_forge", f"{MT}/header_forge")
+    lines += _header(f"{base}/header_gamemode", f"{base}/header_gamemode")
+    lines += _widget(f"{base}/gamemode_options_pic",
+                     [("controller", 1), ("left", 307), ("top", 90), ("width", 256), ("height", 250),
+                      ("bitmap", f"{base}/gamemode_options")], [])
+    lines += _widget(f"{base}/gamemode_options_txt",
+                     [("type", "text"), ("controller", 1), ("left", 290), ("top", 285), ("width", 290), ("height", 105),
+                      ("font", "ui\\large_ui"), ("color", "#FF2896FF")], [])
+    lines += _widget(f"{base}/gamemode_ext_desc",
+                     [("controller", 1), ("left", 275), ("top", 78), ("width", 320), ("height", 322),
+                      ("bitmap", "bitmaps/list_field"), ("color", "#FF0080FF")],
+                     [f'<child widget="{base}/gamemode_options_pic"/>',
+                      f'<child widget="{base}/gamemode_options_txt"/>',
+                      '<child widget="main_menu/current_profile_name"/>'])
+    lines += _widget(f"{base}/gm_standard_item",
+                     [("type", "text"), ("left", 51), ("width", 232), ("height", 32),
+                      ("bitmap", "bitmaps/list_item_bkd_top"), ("text", "STANDARD"), ("font", "ui\\large_ui"),
+                      ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 5)],
+                     [f'<on event="a" run="gamemode select standard" open="{MT}/multiplayer_type_select_screen"/>',
+                      f'<on event="start" run="gamemode select standard" open="{MT}/multiplayer_type_select_screen"/>',
+                      '<on event="left_mouse" run="mouse emit accept event"/>'])
+    lines += _widget(f"{base}/gm_forge_item",
+                     [("type", "text"), ("left", 51), ("width", 232), ("height", 32),
+                      ("bitmap", "bitmaps/list_item_bkd"), ("text", "FORGE"), ("font", "ui\\large_ui"),
+                      ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 5)],
+                     ['<on event="a" run="gamemode select forge" open="main_menu/forge_select/forge_menu"/>',
+                      '<on event="start" run="gamemode select forge" open="main_menu/forge_select/forge_menu"/>',
+                      '<on event="left_mouse" run="mouse emit accept event"/>'])
+    lines += _widget(f"{base}/gamemode_button_bar",
+                     [("type", "column_list"), ("width", 640), ("height", 28),
+                      ("flags", "pass_unhandled_to_focused_child left_right_tabs_items")],
+                     ['<data input="common button bar update"/>',
+                      '<child widget="common_button_back" x="510" y="1"/>'])
+    lines += _widget(f"{base}/gamemode_select_list",
+                     [("type", "column_list"), ("width", 640), ("height", 480),
+                      ("flags", "pass_unhandled_to_focused_child up_down_tabs_items"),
+                      ("description", f"{base}/gamemode_ext_desc")],
+                     ['<data input="gamemode menu update"/>',
+                      '<on event="created" run="gamemode menu init"/>',
+                      f'<child widget="{base}/gm_standard_item" y="78"/>',
+                      f'<child widget="{base}/gm_forge_item" y="111"/>',
+                      f'<child widget="{base}/gamemode_button_bar" y="414"/>'])
+    lines += _widget(f"{base}/gamemode_select_screen",
+                     [("width", 640), ("height", 480), ("flags", "pass_unhandled_to_focused_child"),
+                      ("bitmap", "bitmaps/gradient")],
+                     ['<on event="b" back="true"/>',
+                      '<on event="back" back="true"/>',
+                      f'<child widget="{base}/header_gamemode"/>',
+                      f'<child widget="{base}/gamemode_select_list"/>',
+                      '<child widget="main_menu/blueline" x="64" y="349"/>'])
+    return lines
+
+
+def _forge_screens() -> list:
+    """Forge mode screens (opened from Multiplayer -> Forge):
+    1. main_menu/forge_select/forge_menu (Forge Hub styled identically to Gamemode Select)
+    2. main_menu/forge_select/forge_edit_maps_screen (User Created & Downloaded Forge maps browser)."""
+    fbase = "main_menu/forge_select"
+    gm_base = f"{MT}/gamemode"
+    lines = []
+
+    # 1. Forge Hub menu items
+    hub_items = [
+        ("forge_item_single_player", "SINGLE PLAYER", "bitmaps/list_item_bkd_top", [
+            '<on event="a" open="main_menu/multiplayer_type_select/mp_map_select/mp_map_select_screen"/>',
+            '<on event="start" open="main_menu/multiplayer_type_select/mp_map_select/mp_map_select_screen"/>',
+            '<on event="left_mouse" run="mouse emit accept event"/>',
+        ]),
+        ("forge_item_edit_maps", "EDIT MAPS", "bitmaps/list_item_bkd", [
+            f'<on event="a" open="{fbase}/forge_edit_maps_screen"/>',
+            f'<on event="start" open="{fbase}/forge_edit_maps_screen"/>',
+            '<on event="left_mouse" run="mouse emit accept event"/>',
+        ]),
+    ]
+    for item_name, label, bkd, handlers in hub_items:
+        lines += _widget(f"{fbase}/{item_name}",
+                         [("type", "text"), ("left", 51), ("width", 232), ("height", 32),
+                          ("bitmap", bkd), ("text", label), ("font", "ui\\large_ui"),
+                          ("color", "#FF2896FF"), ("text_x", 13), ("text_y", 5)],
+                         handlers)
+
+    lines += _widget(f"{fbase}/forge_menu_select_list",
+                     [("type", "column_list"), ("width", 640), ("height", 480),
+                      ("flags", "pass_unhandled_to_focused_child up_down_tabs_items"),
+                      ("description", f"{gm_base}/gamemode_ext_desc")],
+                     ['<data input="gamemode menu update"/>',
+                      '<on event="created" run="gamemode menu init"/>',
+                      *[f'<child widget="{fbase}/{item_name}" y="{78 + 33 * idx}"/>'
+                        for idx, (item_name, *_) in enumerate(hub_items)],
+                      f'<child widget="{gm_base}/gamemode_button_bar" y="414"/>'])
+    lines += _widget(f"{fbase}/forge_menu",
+                     [("width", 640), ("height", 480), ("flags", "pass_unhandled_to_focused_child"),
+                      ("bitmap", "bitmaps/gradient")],
+                     ['<on event="b" back="true"/>',
+                      '<on event="back" back="true"/>',
+                      f'<child widget="{MT}/header_forge"/>',
+                      f'<child widget="{fbase}/forge_menu_select_list"/>',
+                      '<child widget="main_menu/blueline" x="64" y="349"/>'])
+
+    # Shared DELETE + OPEN + BACK button bar for Forge Edit Maps browser
+    lines += _widget(f"{fbase}/forge_button_delete",
+                     [("type", "text"), ("width", 128), ("height", 24),
+                      ("bitmap", "bitmaps/text_button_background"), ("text", "DELETE"),
+                      ("font", "ui\\small_ui"), ("color", "#FFFFFFFF"), ("align", "center"), ("text_y", 2)],
+                     ['<on event="a" run="mouse emit x event"/>',
+                      '<on event="start" run="mouse emit x event"/>',
+                      '<on event="left_mouse" run="mouse emit x event"/>'])
+    lines += _widget(f"{fbase}/forge_button_open",
+                     [("type", "text"), ("width", 128), ("height", 24),
+                      ("bitmap", "bitmaps/text_button_background"), ("text", "OPEN"),
+                      ("font", "ui\\small_ui"), ("color", "#FFFFFFFF"), ("align", "center"), ("text_y", 2)],
+                     ['<on event="a" run="emit custom activation event"/>',
+                      '<on event="start" run="emit custom activation event"/>',
+                      '<on event="left_mouse" run="mouse emit accept event"/>'])
+    lines += _widget(f"{fbase}/forge_browser_button_bar",
+                     [("type", "column_list"), ("width", 640), ("height", 28),
+                      ("flags", "pass_unhandled_to_focused_child left_right_tabs_items")],
+                     ['<data input="common button bar update"/>',
+                      f'<child widget="{fbase}/forge_button_delete" x="250" y="1"/>',
+                      f'<child widget="{fbase}/forge_button_open" x="380" y="1"/>',
+                      '<child widget="common_button_back" x="510" y="1"/>'])
+
+    # 2. Forge Edit Maps Screen (uses OpenCE's shared map selection renderer)
+    lines += _widget(f"{fbase}/forge_edit_maps_list",
+                     [("type", "column_list"), ("width", 640), ("height", 480),
+                      ("flags", "pass_unhandled_to_focused_child up_down_tabs_children"),
+                      ("description", "main_menu/solo_level_select/solo_level_extended_desc")],
+                     ['<data input="load game list update"/>',
+                      '<on event="created" run="load game menu init"/>',
+                      '<on event="custom_activation" run="load game menu activated"/>',
+                      '<on event="x" run="load game menu delete request"/>',
+                      '<on event="b" run="port map list back"/>',
+                      '<on event="back" run="port map list back"/>',
+                      '<child widget="main_menu/new_select/list_item_0_map_kind" x="82" y="73"/>',
+                      *[f'<child widget="main_menu/new_select/list_item_{idx}" x="20" y="{103 + 30 * (idx - 1)}"/>'
+                        for idx in range(1, 11)],
+                      f'<child widget="{fbase}/forge_browser_button_bar" y="414"/>'])
+    lines += _widget(f"{fbase}/forge_edit_maps_screen",
+                     [("width", 640), ("height", 480), ("flags", "pass_unhandled_to_focused_child"),
+                      ("bitmap", "bitmaps/gradient")],
+                     ['<on event="b" run="port map list back"/>',
+                      '<on event="back" run="port map list back"/>',
+                      '<child widget="main_menu/new_select/sel_list_desc_bkd"/>',
+                      f'<child widget="{fbase}/forge_edit_maps_list"/>',
+                      f'<child widget="{MT}/header_forge"/>'])
+    return lines
+
+
+def forge_logo_svg() -> str:
+    """The Forge gamemode emblem SVG (256x256): hexagonal shield with outer
+    blue glow, double hexagonal frame, subtle horizontal scanlines, and central
+    Hammer & Anvil."""
+    scanlines = "\n".join(
+        f'    <line x1="88" y1="{y}" x2="168" y2="{y}" stroke="#0f3b6d" stroke-width="0.75"/>'
+        for y in range(50, 150, 6)
+    )
+    return "\n".join([
+        '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">',
+        "  <defs>",
+        '    <filter id="g1" filterUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">'
+        '<feGaussianBlur stdDeviation="1.82"/></filter>',
+        '    <filter id="g2" filterUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">'
+        '<feGaussianBlur stdDeviation="6.46"/></filter>',
+        '    <path id="outer_hex" d="M128,39 L176,66 L176,122 L128,160 L80,122 L80,66 Z"/>',
+        '    <path id="inner_hex" d="M128,46 L168,70 L168,118 L128,150.5 L88,118 L88,70 Z"/>',
+        '    <clipPath id="inner_clip"><use href="#inner_hex"/></clipPath>',
+        '    <path id="hammer" d="M106,62 L146,62 L150,68 L142,71 L139,69 L134,72 L134,106 L122,106 L122,72 L106,72 Z"/>',
+        '    <path id="anvil" d="M100,108 L156,108 L149,118 L140,118 L144,130 L112,130 L116,118 L107,118 Z"/>',
+        "  </defs>",
+        '  <use href="#outer_hex" fill="none" stroke="#2895ff" stroke-width="6.2" stroke-linejoin="round" '
+        'opacity="0.75" filter="url(#g2)"/>',
+        '  <use href="#outer_hex" fill="none" stroke="#2895ff" stroke-width="2.5" stroke-linejoin="round" '
+        'opacity="0.9" filter="url(#g1)"/>',
+        '  <use href="#outer_hex" fill="#000000" stroke="#2896ff" stroke-width="2" stroke-linejoin="round"/>',
+        '  <use href="#inner_hex" fill="#0c2c55" fill-opacity="0.98"/>',
+        '  <g clip-path="url(#inner_clip)">',
+        scanlines,
+        "  </g>",
+        '  <use href="#inner_hex" fill="none" stroke="#2896ff" stroke-width="1.5" stroke-linejoin="round"/>',
+        '  <use href="#hammer" fill="#000000" stroke="#2896ff" stroke-width="1.5" stroke-linejoin="round"/>',
+        '  <use href="#anvil" fill="#000000" stroke="#2896ff" stroke-width="1.5" stroke-linejoin="round"/>',
+        "</svg>",
+        "",
+    ])
+
+
+def forge_logo_frames() -> list:
+    """The (svg, width, height) frames for port_picture('gamemode/forge_logo', ...)."""
+    return [(forge_logo_svg(), 256, 256)]
+
+
+def _build_forge_logo_pngs(ce_dir: Path) -> None:
+    """Writes the Forge logo SVG to port/assets/menus/port_svg/ and renders its 4x PNG in ce/port/."""
+    import shutil
+    import subprocess
+    menus_dir = ce_dir.parent
+    port_svg_dir = menus_dir / "port_svg"
+    out_dir = ce_dir / "port"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    # Write SVG source definition to port/assets/menus/port_svg/
+    for name, frames in (("gamemode/forge_logo", forge_logo_frames()),):
+        for idx, (svg_text, width, height) in enumerate(frames):
+            svg_path = port_svg_dir / f"{name}__{idx}.svg"
+            svg_path.parent.mkdir(parents=True, exist_ok=True)
+            svg_path.write_text(svg_text, encoding="utf-8", newline="\n")
+            if shutil.which("rsvg-convert"):
+                png_path = out_dir / f"{name}__{idx}.png"
+                png_path.parent.mkdir(parents=True, exist_ok=True)
+                subprocess.run(
+                    ["rsvg-convert", "-w", str(width * 4), "-h", str(height * 4), "-o", str(png_path), str(svg_path)],
+                    check=True,
+                )
+
+
+def generate_forge_menu_assets() -> None:
+    """Updates the Gamemode & Forge menu XMLs, bitmaps.xml, and menus.json in port/assets/menus."""
+    import json
+    root = Path(__file__).resolve().parent.parent
+    menus_dir = root / "port/assets/menus"
+    ce_dir = menus_dir / "ce"
+
+    _build_forge_logo_pngs(ce_dir)
+
+    # 1. Update bitmaps.xml with header_standard, header_forge, header_gamemode, and gamemode_options
+    bitmaps_xml_path = ce_dir / "bitmaps.xml"
+    bitmaps_text = bitmaps_xml_path.read_text(encoding="utf-8")
+    extra_bitmaps = "\n".join([
+        f'\t<bitmap name="{MT}/header_standard">',
+        f'\t\t<frame png="ce/port/{MT}/header_standard.png" width="512" height="64"/>',
+        "\t</bitmap>",
+        f'\t<bitmap name="{MT}/header_forge">',
+        f'\t\t<frame png="ce/port/{MT}/header_forge.png" width="512" height="64"/>',
+        "\t</bitmap>",
+        f'\t<bitmap name="{MT}/gamemode/header_gamemode">',
+        f'\t\t<frame png="ce/port/{MT}/gamemode/header_gamemode.png" width="512" height="64"/>',
+        "\t</bitmap>",
+        f'\t<bitmap name="{MT}/gamemode/gamemode_options">',
+        '\t\t<frame png="ce/shell/main_menu/settings_select/multiplayer_setup/playlist_edit/game_type_select/rules_options__2.png" width="256" height="256"/>',
+        '\t\t<frame png="ce/port/gamemode/forge_logo__0.png" width="256" height="256"/>',
+        "\t</bitmap>",
+    ])
+    for bm_name in (
+        f"{MT}/header_standard",
+        f"{MT}/header_forge",
+        f"{MT}/gamemode/header_gamemode",
+        f"{MT}/gamemode/gamemode_options",
+    ):
+        bitmaps_text = re.sub(
+            rf'\t<bitmap name="{re.escape(bm_name)}">.*?\t</bitmap>\n?',
+            "",
+            bitmaps_text,
+            flags=re.DOTALL,
+        )
+    bitmaps_text = bitmaps_text.replace("</menus>", f"{extra_bitmaps}\n</menus>")
+    bitmaps_xml_path.write_text(bitmaps_text, encoding="utf-8", newline="\n")
+
+    # 2. Write main_menu.new_select.port.xml and controls_setup.xml
+    mp_generated = multiplayer_files()
+    for xml_name in ("main_menu/new_select".replace("/", ".") + ".port.xml",):
+        if xml_name in mp_generated:
+            (ce_dir / xml_name).write_text("\n".join(mp_generated[xml_name]), encoding="utf-8", newline="\n")
+    st_generated = settings_files()
+    controls_xml_name = f"{PE}/controls_setup".replace("/", ".") + ".xml"
+    if controls_xml_name in st_generated:
+        (ce_dir / controls_xml_name).write_text("\n".join(st_generated[controls_xml_name]), encoding="utf-8", newline="\n")
+
+    # 3. Update main_menu.xml and main_menu.profile_manager.xml so Multiplayer opens GAMEMODE
+    for menu_file in ("main_menu.xml", "main_menu.profile_manager.xml"):
+        menu_path = ce_dir / menu_file
+        t = menu_path.read_text(encoding="utf-8")
+        t = t.replace(
+            f'open="{MT}/multiplayer_type_select_screen"',
+            f'open="{MT}/gamemode/gamemode_select_screen"',
+        )
+        menu_path.write_text(t, encoding="utf-8", newline="\n")
+
+    # 4. Update main_menu.multiplayer_type_select.xml with GAMEMODE and FORGE screens
+    mp_select_path = ce_dir / "main_menu.multiplayer_type_select.xml"
+    mp_text = mp_select_path.read_text(encoding="utf-8")
+    cut_marker = "\t<!-- GAMEMODE & FORGE SCREENS -->"
+    if cut_marker in mp_text:
+        mp_text = mp_text.split(cut_marker)[0]
+    else:
+        mp_text = mp_text.replace("</menus>", "")
+    mp_list_replacement = "\n".join([
+        '\t<widget name="main_menu/multiplayer_type_select/multiplayer_type_select_list" type="column_list" width="640" height="480" flags="pass_unhandled_to_focused_child up_down_tabs_items" description="main_menu/multiplayer_type_select/multiplayer_type_list_ext_desc">',
+        '\t\t<data input="multiplayer type menu update desc"/>',
+        '\t\t<data input="mp type screen update"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/multiplayer_type_join_item" x="-32" y="78"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/multiplayer_type_join_internet_item" y="111"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/multiplayer_type_join_lan_item" y="144"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/multiplayer_type_join_direct_item" y="177"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/multiplayer_type_create_item" x="-32" y="210"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/multiplayer_type_create_internet_item" y="243"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/multiplayer_type_create_lan_item" y="276"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/multiplayer_type_coop_item" y="309"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/multiplayer_type_gametypes_item" y="358"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/multiplayer_type_button_bar" y="414"/>',
+        "\t</widget>",
+        '\t<widget name="main_menu/multiplayer_type_select/multiplayer_type_select_screen" width="640" height="480" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/gradient">',
+        '\t\t<on event="created" run="mp type menu initialize"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/header_multiplayer"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/header_standard"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/header_forge"/>',
+        '\t\t<child widget="main_menu/multiplayer_type_select/multiplayer_type_select_list"/>',
+        '\t\t<child widget="main_menu/blueline" x="64" y="349"/>',
+        "\t</widget>\n",
+    ])
+    mp_text = re.sub(
+        r'\t<widget name="main_menu/multiplayer_type_select/multiplayer_type_select_list".*?\t<widget name="main_menu/multiplayer_type_select/multiplayer_type_select_screen".*?\t</widget>\n?',
+        mp_list_replacement,
+        mp_text,
+        flags=re.DOTALL,
+    )
+    addition = (
+        [cut_marker]
+        + _gamemode_screen()
+        + _forge_screens()
+        + ["</menus>", ""]
+    )
+    mp_select_path.write_text(mp_text + "\n".join(addition), encoding="utf-8", newline="\n")
+
+    # 5. Register new PNGs in port/assets/menus/menus.json
+    menus_json_path = menus_dir / "menus.json"
+    if menus_json_path.is_file():
+        manifest = json.loads(menus_json_path.read_text(encoding="utf-8"))
+        manifest.pop("pngs", None)
+        files_set = set(manifest.get("files", []))
+        for new_entry in (
+            "ce/port/gamemode/forge_logo__0.png",
+            f"ce/port/{MT}/header_standard.png",
+            f"ce/port/{MT}/header_forge.png",
+            f"ce/port/{MT}/gamemode/header_gamemode.png",
+        ):
+            files_set.add(new_entry)
+        xml_entries = sorted(f for f in files_set if f.endswith(".xml"))
+        other_entries = sorted(f for f in files_set if not f.endswith(".xml"))
+        manifest["files"] = xml_entries + other_entries
+        menus_json_path.write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8", newline="\n")
+
+
 def _pause_team() -> list:
     """the choose team screen of the in-game pause menu, laid out as the main pause
     screen is (values read from its dump): the port's box (the teambox pictures,
@@ -3142,3 +3495,7 @@ def _pause_team() -> list:
                           ("color", "#FFFFFFFF"), ("align", "center"), ("text_y", 4)],
                          handlers + ['<on event="left_mouse" run="mouse emit accept event"/>'])
     return lines
+
+
+if __name__ == "__main__":
+    generate_forge_menu_assets()

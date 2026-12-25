@@ -214,6 +214,9 @@ void cinematic_dispose_from_old_map(
 void cinematic_start(
 	void)
 {
+	/* port: a Forge session plays no cutscenes (port/linux/game/forge_hooks.c) */
+	if (forge_suppresses_scripts())
+		return;
 	player_input_enable(FALSE);
 	ai_globals_dialogue_triggers_enabled(FALSE);
 	cinematic_globals->show_letterbox = TRUE;

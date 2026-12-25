@@ -1309,6 +1309,9 @@ void hs_runtime_port_shift_sleep_times(
 void hs_runtime_update(
 	void)
 {
+	/* port: a Forge session runs no scenario scripts (port/linux/game/forge_hooks.c) */
+	if (forge_suppresses_scripts())
+		return;
 	if (hs_runtime_globals.initialized)
 	{
 		long time = game_time_get();

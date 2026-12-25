@@ -31,6 +31,8 @@ static struct { long file_count; typeof(mods[0]) *mods; typeof(files[0]) *files;
 static struct mod_bitmap_override overrides[2];
 static struct { long override_count; struct mod_bitmap_override *overrides; } mod_bitmaps_globals = { 2, overrides };
 
+/* (no Forge Monitor: port/linux/game/forge_hooks.c) */
+static int forge_monitor_hides_player_view(void) { return 0; }
 #include "under_test.inc"
 
 static unsigned long geometry(unsigned long flags)

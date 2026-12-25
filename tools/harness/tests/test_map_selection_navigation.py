@@ -31,7 +31,8 @@ def navigation(fault=None):
         function(drawing, "menu_map_selection_rows"), function(drawing, "menu_xbox_selection"),
         function(drawing, "selection_card_bounds"), function(drawing, "menu_selection_arrow_bounds"),
         function(drawing, "menu_map_selection_bounds"),
-        function(drawing, "menu_map_selection_tab"), function(menu, "selection_first_visible"),
+        function(drawing, "menu_map_selection_tab"), function(drawing, "menu_forge_edit_tab"),
+        function(menu, "selection_first_visible"),
         function(drawing, "menu_player_selection_rows"), function(drawing, "menu_player_selection_bounds"),
         *(function(menu, name) for name in (
             "descendant", "named", "focused_row", "gametype_edit_profile", "focus_row", "visible_set", "map_kind_rows_update", "sibling_index", "menu_style_rows_show", "map_kind_tab", "map_kind_scroll", "map_kind_mcc",

@@ -64,6 +64,8 @@ static short players_in_game(void)
 }
 static boolean game_engine_player_is_odd_man_out(long player_index) { return FALSE; }
 static boolean game_engine_player_is_out_of_lives(long player_index) { return people[player_index].out_of_lives; }
+/* (no Forge session: port/linux/game/forge_hooks.c) */
+static int g_forge_session_enabled = 0;
 #include "under_test.inc"
 
 /* a player of a team: alive (a unit), dead and waiting to respawn, or out of
