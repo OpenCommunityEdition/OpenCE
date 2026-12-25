@@ -1,6 +1,7 @@
 """The host's co-op nav points resent to its clients skip one on an object that is gone or dead, as a player's HUD
 drops it: a marker a script left on a dead enemy flashed up on every client at each resend. The nav point is kept, so
-a checkpoint's revert, which brings the enemy back, brings its marker back too."""
+a checkpoint's revert, which brings the enemy back, brings its marker back too. A long list is resent a few a tick, so it
+leaves the event queue to the other events."""
 import re
 import sys
 from pathlib import Path
@@ -8,9 +9,9 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
+from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run
 
-CASES = ['alive', 'dead', 'gone', 'flag', 'mixed', 'revert', 'full', 'no-refresh']
+CASES = ['alive', 'dead', 'gone', 'flag', 'mixed', 'revert', 'full', 'spread', 'taken-off', 'no-refresh']
 
 
 def generated(fault=None):
@@ -21,6 +22,8 @@ def generated(fault=None):
     # (by their declarations: the file names some of them earlier)
     config += enum_with(coop, '\t_coop_event_hud,') + '\n'
     config += enum_with(header, '\t_coop_hud_objective,') + '\n'
+    maximum = constant(read('port/linux/include/halo_port_capacity.h'), 'HALO_PORT_MAXIMUM_NAV_POINTS')
+    config += f'#define HALO_PORT_MAXIMUM_NAV_POINTS {maximum}\n'
     config += enum_with(coop, '\tMAXIMUM_NAV_POINTS =') + '\n'
     state = re.search(r'^static struct\n\{\n\tshort objective;.*?^\} host_hud_state;\n', coop, re.M | re.S)
     if not state:
@@ -43,10 +46,12 @@ def test_case(case):
     # (the dead forgotten: a revert's enemy back without its marker)
     ('revert', ('\t\tif (host_nav_point_object_dead(index))\n\t\t\tcontinue;',
         '\t\tif (host_nav_point_object_dead(index))\n\t\t{\n'
-        '\t\t\thost_hud_state.nav_points[index--] = host_hud_state.nav_points[--host_hud_state.nav_point_count];\n'
+        '\t\t\thost_hud_state.nav_points[index] = host_hud_state.nav_points[--host_hud_state.nav_point_count];\n'
         '\t\t\tcontinue;\n\t\t}')),
     ('full', ('index < host_hud_state.nav_point_count && !host_nav_point_object_dead(index)',
         'index < host_hud_state.nav_point_count')),
+    ('spread', ('\t\tsent++;\n', '')),
+    ('no-refresh', ('\tif (host_resend.refresh)\n', '')),
 ])
 def test_negative_control(case, fault):
     status, output = run(build('coop_nav_point_resend', generated(fault)), case)

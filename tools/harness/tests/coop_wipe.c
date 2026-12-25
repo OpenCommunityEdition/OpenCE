@@ -73,7 +73,7 @@ static int host_sent_screen_effect,host_resend,players_vitality,host_attachment_
 static int host_looping_sound_stop_count;
 static struct {int definition_indices[4];} client_script_sounds;
 static struct {int count;} client_looping_sounds;
-static struct {int objective,nav_point_count;} host_hud_state;
+static struct {int objective,nav_point_count,nav_points_to_resend;} host_hud_state;
 static struct {boolean offered,skip_save_written;int voters,cooldown_until;} skip_vote;
 static void skip_vote_clear(void){}
 static void coop_enemies_new_game(void){}
