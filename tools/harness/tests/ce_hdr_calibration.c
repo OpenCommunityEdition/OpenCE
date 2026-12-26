@@ -5,7 +5,7 @@ page it opens, whose patterns take the values shown, and the way back */
 
 #include <stdlib.h>
 #define NUMBEROF(array) ((short)(sizeof(array) / sizeof((array)[0])))
-enum { V_HDR, V_OUTPUT, V_TONE, V_PAPER, V_PEAK, VIDEO_CHOICES };
+enum { V_HDR, V_OUTPUT, V_TONE, V_PAPER, V_PEAK, V_MENUS, V_MENU_STYLE, VIDEO_CHOICES };
 #include "pages.inc"
 enum { HDR_CALIBRATION_PEAK, HDR_CALIBRATION_PAPER_WHITE };
 
@@ -13,6 +13,7 @@ struct widget_instance
 {
 	struct widget_instance *parent, *child, *next, *previous, *focused_child;
 	struct { struct { short selected_index; } list; } parameters;
+	boolean visible;
 };
 struct video_choice
 {
@@ -28,6 +29,7 @@ static struct video_choice video_choices[VIDEO_CHOICES] =
 static struct { char const *key; } video_rows[VIDEO_CHOICES] =
 {
 	[V_HDR] = { "hdr" }, [V_OUTPUT] = { "output" }, [V_TONE] = { "tone" }, [V_PAPER] = { "paper" }, [V_PEAK] = { "peak" },
+	[V_MENUS] = { "menus" }, [V_MENU_STYLE] = { "style" },
 };
 static char const *paper_text = "0", *peak_text = "0";
 static boolean setting_text(char const *key, char *text, int size, boolean defaults)
@@ -37,6 +39,11 @@ static boolean setting_text(char const *key, char *text, int size, boolean defau
 }
 static short video_page;
 static struct widget_instance *video_entries[VIDEO_ENTRIES];
+static struct widget_instance *ce_video_list;
+static short video_places[VIDEO_CHOICES];
+enum { SOUND_FORWARD };
+static void ui_play_audio_feedback_sound(int sound) { }
+static void video_display_update(struct widget_instance *list) { }
 static struct widget_instance spinners[VIDEO_CHOICES];
 static int available, captured, builds, built_page, built_focus;
 static int shows, pattern_shown, paper_shown, peak_shown;
@@ -152,6 +159,26 @@ int main(int argc, char **argv)
 		video_page = VIDEO_EFFECTS;
 		video_leave(&list);
 		CHECK(built_page == VIDEO_MAIN && built_focus == VIDEO_EFFECTS - 1, "not back to the page's row");
+	}
+	else if (!strcmp(name, "frame"))
+	{
+		/* each frame's update: the page with the focus's own part, for Video Setup's list alone */
+		video_page = VIDEO_CALIBRATION;
+		list.focused_child = &rows[1];
+		video_pages_update(&list);
+		CHECK(!shows, "another list's");
+		ce_video_list = &list;
+		video_pages_update(&list);
+		CHECK(shows == 1 && pattern_shown == HDR_CALIBRATION_PAPER_WHITE, "the calibration's page shows no pattern");
+		video_page = VIDEO_HDR;
+		available = 1;
+		video_pages_update(&list);
+		CHECK(shows == 1 && builds == 1 && built_page == VIDEO_HDR, "the HDR page does not take the calibration's row");
+		/* A on the row, which steps its spinner */
+		video_entries[VIDEO_CALIBRATION - 1] = &entry;
+		entry.parameters.list.selected_index = 1;
+		video_pages_update(&list);
+		CHECK(builds == 2 && built_page == VIDEO_CALIBRATION, "the row does not open the calibration");
 	}
 	else
 		CHECK(0, "unknown case %s", name);

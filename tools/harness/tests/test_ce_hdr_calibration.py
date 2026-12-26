@@ -7,7 +7,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 
-CASES = ["row", "pattern", "between", "back"]
+CASES = ["row", "pattern", "between", "back", "frame"]
 CONTROLS = {
     "focus-kept": (("focus += shown ? -1 : 1;", ";"), "row"),
     "row-stays": (("video_entries[VIDEO_CALIBRATION - 1] != NULL", "halo_hdr_calibration_available() != 0"), "row"),
@@ -19,6 +19,9 @@ CONTROLS = {
     "farthest": (("number < distance", "number > distance"), "between"),
     "low-is-auto": (("wanted <= 0.0", "wanted < 100.0"), "between"),
     "back-to-main": (("page == VIDEO_CALIBRATION ? VIDEO_HDR : VIDEO_MAIN", "VIDEO_MAIN"), "back"),
+    "no-pattern": (("\t\tvideo_calibration_update(list);\n", ""), "frame"),
+    "row-never-comes": (("\t\tvideo_hdr_update(list);\n", ""), "frame"),
+    "any-list": (("list != ce_video_list", "list != ce_video_list && FALSE"), "frame"),
 }
 
 
@@ -30,7 +33,8 @@ def generated(control=None):
         function(read("port/linux/game/menu_functions.c"), "sibling_index"),
         function(read("port/linux/game/menu_functions.c"), "text_is_number"),
     ] + [function(menu, name) for name in (
-        "video_brightness_nearest", "video_values_read", "video_page_parent", "video_hdr_update", "video_number_shown", "video_calibration_update", "video_leave")])
+        "video_brightness_nearest", "video_values_read", "video_page_parent", "video_hdr_update", "video_number_shown", "video_calibration_update", "video_pages_update",
+        "video_leave")])
     if control:
         code = mutated(code, *CONTROLS[control][0])
     return (("pages.inc", enum_with(menu, "VIDEO_CALIBRATION")), ("calibration.inc", code))
