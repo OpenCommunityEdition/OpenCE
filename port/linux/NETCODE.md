@@ -54,6 +54,14 @@ with ideas from VALORANT's netcode articles, keeping the 30 Hz tick:
     host's is once that stops, or if they drift apart while it moves;
   - which named objects exist, so scripted creates and deletes match.
 
+  The host resends script nav points when a machine joins and every two
+  seconds, up to eight markers a tick. A team shares a list until a script
+  addresses an individual unit. Each player on that team then gets up to
+  64 markers for their unit. The last script call for a flag or object
+  wins, whether it addressed the team or the unit. A new unit starts with
+  its team's markers. A resend already in progress finishes before the
+  next begins. The event format and network version are unchanged.
+
   The camera sent is the host's first local player's. A dedicated server
   has no local player, so while the scripts have the camera
   (`camera_control`) its first observer films their camera as a player's

@@ -11,7 +11,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run
 
-CASES = ['alive', 'dead', 'gone', 'flag', 'mixed', 'revert', 'full', 'spread', 'taken-off', 'no-refresh']
+CASES = ['alive', 'dead', 'gone', 'flag', 'mixed', 'revert', 'full', 'spread', 'taken-off', 'no-refresh',
+         'overrides', 'separate', 'busy', 'during']
 
 
 def generated(fault=None):
@@ -25,11 +26,11 @@ def generated(fault=None):
     maximum = constant(read('port/linux/include/halo_port_capacity.h'), 'HALO_PORT_MAXIMUM_NAV_POINTS')
     config += f'#define HALO_PORT_MAXIMUM_NAV_POINTS {maximum}\n'
     config += enum_with(coop, '\tMAXIMUM_NAV_POINTS =') + '\n'
-    state = re.search(r'^static struct\n\{\n\tshort objective;.*?^\} host_hud_state;\n', coop, re.M | re.S)
+    state = re.search(r'^struct host_nav_points\n\{.*?^\} host_hud_state;\n', coop, re.M | re.S)
     if not state:
         raise LookupError('host_hud_state not found in the sources')
-    code = '\n'.join([function(coop, 'host_nav_point_object_dead'), function(coop, 'network_coop_note_nav_point'),
-        function(coop, 'host_send_hud_state')])
+    code = '\n'.join(function(coop, name) for name in ('host_nav_point_object_dead', 'host_note_nav_point',
+        'host_player_nav_points', 'network_coop_note_nav_point', 'host_resend_nav_points', 'host_send_hud_state'))
     if fault:
         code = mutated(code, *fault)
     return (('config.inc', config), ('state.inc', state.group(0)), ('under_test.inc', code))
@@ -44,12 +45,9 @@ def test_case(case):
 @pytest.mark.parametrize('case, fault', [
     ('dead', (' || TEST_FLAG(object->object.damage_flags, _object_dead_bit)', '')),
     # (the dead forgotten: a revert's enemy back without its marker)
-    ('revert', ('\t\tif (host_nav_point_object_dead(index))\n\t\t\tcontinue;',
-        '\t\tif (host_nav_point_object_dead(index))\n\t\t{\n'
-        '\t\t\thost_hud_state.nav_points[index] = host_hud_state.nav_points[--host_hud_state.nav_point_count];\n'
-        '\t\t\tcontinue;\n\t\t}')),
-    ('full', ('index < host_hud_state.nav_point_count && !host_nav_point_object_dead(index)',
-        'index < host_hud_state.nav_point_count')),
+    ('revert', ('if (host_nav_point_object_dead(list, index))\n\t\t{',
+        'if (host_nav_point_object_dead(list, index))\n\t\t{\n\t\t\tlist->count--;')),
+    ('full', ('index < list->count && !host_nav_point_object_dead(list, index)', 'index < list->count')),
     ('spread', ('\t\tsent++;\n', '')),
     ('no-refresh', ('\tif (host_resend.refresh)\n', '')),
 ])
