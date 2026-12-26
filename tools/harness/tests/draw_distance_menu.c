@@ -6,6 +6,8 @@ Graphics screen's, with the distance config.toml has: shown, kept by OK, and
 1024 written by Defaults */
 
 #define V_DRAW 0
+#define V_PAPER 1 /* (no row here) */
+#define V_PEAK 2
 #define VIDEO_CHOICES 1
 #define VIDEO_MAX 64
 #include "choice.inc"

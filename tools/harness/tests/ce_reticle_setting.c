@@ -3,6 +3,8 @@
 #include <wchar.h>
 
 #define V_RETICLE 0
+#define V_PAPER 1 /* (no row here) */
+#define V_PEAK 2
 #define VIDEO_CHOICES 1
 #define VIDEO_MAX 64
 #include "choice.inc"
