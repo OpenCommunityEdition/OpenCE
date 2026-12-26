@@ -2899,7 +2899,8 @@ static void distributed_client_dead_biped(
 }
 
 /* client: a vehicle the host says is dead is destroyed here too, with its
-explosion. No killing blow comes for vehicles, only for bipeds. */
+explosion and as the wreck it leaves. No killing blow comes for vehicles,
+only for bipeds. */
 static void distributed_client_dead_vehicle(
 	long object_index)
 {
@@ -2910,6 +2911,9 @@ static void distributed_client_dead_vehicle(
 		return;
 	unit_kill_no_statistics(object_index);
 	object_damage_update(object_index);
+	/* (unless its tag destroys it at once: gone) */
+	if (object_try_and_get_and_verify_type(object_index, _object_mask_vehicle))
+		damage_replay_dying_regions(object_index);
 }
 
 /* the facing a fraction t of the way from one sample to the next */
