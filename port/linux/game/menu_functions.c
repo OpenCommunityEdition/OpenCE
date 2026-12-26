@@ -30,7 +30,7 @@ calls them from PC_MENU_FUNCTION_BASE on):
   "port settings keep" (before one of the screen's pages opens in its
   place) keeps the values changed for the screen made again on the way
   back, "port settings help" the help of the row chosen (and Video Setup's
-  Resolution or Window Size, for the display mode shown; Display's HDR
+  Resolution or Window Size, for the display mode shown; HDR's HDR
   Calibration only with an HDR display);
 - HDR Calibration's: "port hdr calibration" has the renderer draw the
   pattern of the row chosen, at the peak and paper white its rows show,
@@ -551,8 +551,7 @@ static boolean setting_load(struct widget_instance *widget)
 		setting->loaded_index = setting_value_index(setting, "none");
 	/* (the value "port settings keep" kept: shown once, when the screen is
 	gone back to, not opened afresh after the menus closed on its page, and
-	not if the page saved the setting, as HDR Calibration saves Extra
-	Effects') */
+	not if the page saved the setting, as HDR Calibration saves HDR's) */
 	if (setting->kept_index != NONE && setting->kept_index < (short)widget->parameters.list.number_of_items &&
 		setting->loaded_index == kept_loaded_index && ui_widget_port_going_back())
 		widget->parameters.list.selected_index = setting->kept_index;
@@ -2153,7 +2152,7 @@ static void hud_button_style_row_show(struct widget_instance *list)
 	}
 }
 
-/* ---------- HDR Calibration (tools/port_settings.py): Display's row
+/* ---------- HDR Calibration (tools/port_settings.py): the HDR page's row
 for it is there only with an HDR display (display.hdr_output's window, the
 system's HDR on); on its screen the renderer draws the pattern of the row
 chosen, at the values the rows show, and the display takes them until the

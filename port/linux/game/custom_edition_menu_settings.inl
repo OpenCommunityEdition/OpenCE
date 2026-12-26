@@ -659,11 +659,12 @@ int platform_display_resolutions(long *widths, long *heights, int maximum);
 int platform_window_sizes(long *widths, long *heights, int maximum);
 
 #define VIDEO_MAX 64
-#define VIDEO_CHOICES 33
+#define VIDEO_CHOICES 38
 enum
 {
 	VIDEO_MAIN,
 	VIDEO_DISPLAY,
+	VIDEO_HDR,
 	VIDEO_GRAPHICS,
 	VIDEO_INTERFACE,
 	VIDEO_VIEW,
@@ -677,7 +678,7 @@ enum
 	V_MODE, V_RESOLUTION, V_WINDOW, V_SCALING, V_VSYNC, V_FPS, V_SMOOTH, V_MENUS, V_MENU_STYLE, V_THUMBNAIL_STYLE,
 	V_SHOW_FPS, V_HUD, V_TEXT, V_WIDE, V_AA, V_TEXFILTER, V_SHADOW, V_PPL, V_MODEL, V_DRAW, V_DITHER,
 	V_FOV, V_RETICLE, V_VMFOV, V_VIEWMODELS, V_PASSENGER, V_ARMSHIELD, V_SHIELDLOOK, V_LEGS,
-	V_OVERSHIELD, V_GLOW, V_GLOWINT, V_DEPTH
+	V_OVERSHIELD, V_GLOW, V_GLOWINT, V_DEPTH, V_HDR, V_HDRDISPLAY, V_TONE, V_PAPER, V_PEAK
 };
 
 static struct settings_row const video_rows[VIDEO_CHOICES] =
@@ -747,14 +748,25 @@ static struct settings_row const video_rows[VIDEO_CHOICES] =
 		L"Light Show: three times as far, at full from a\r\nthird of the flare. Online: the host's choice.", VIDEO_EFFECTS },
 	{ "display.color_depth", L"COLOR DEPTH:",
 		L"10-bit draws smoother skies, fog and glows on a\r\n10-bit display. From the next start.", VIDEO_DISPLAY },
+	{ "display.hdr", L"HDR:",
+		L"Let explosions, plasma and the sun shine brighter\r\nthan white, then fit them to the screen.", VIDEO_HDR },
+	{ "display.hdr_output", L"HDR DISPLAY:",
+		L"On an HDR display (Windows HDR on), show that\r\nlight truly brighter. From the next start.", VIDEO_HDR },
+	{ "display.hdr_tone_mapping", L"TONE CURVE:",
+		L"Neutral: as drawn. GT7: darker shadows, as film.\r\nACES: more contrast. Reinhard: softer.", VIDEO_HDR },
+	{ "display.hdr_paper_white", L"PAPER WHITE:",
+		L"With HDR Display, how bright white is, in nits.\r\nAuto: Windows' SDR content brightness.", VIDEO_HDR },
+	{ "display.hdr_peak_brightness", L"PEAK BRIGHTNESS:",
+		L"With HDR Display, your display's brightest, in\r\nnits. Auto: Windows' HDR calibration.", VIDEO_HDR },
 };
 
 /* (each entry opens the page one past its index) */
 static wchar_t const *const video_entry_labels[VIDEO_ENTRIES] =
-	{ L"DISPLAY:", L"GRAPHICS:", L"USER INTERFACE:", L"FOV AND VIEW:", L"EXTRA EFFECTS:" };
+	{ L"DISPLAY:", L"HDR:", L"GRAPHICS:", L"USER INTERFACE:", L"FOV AND VIEW:", L"EXTRA EFFECTS:" };
 static wchar_t const *const video_entry_helps[VIDEO_ENTRIES] =
 {
 	L"Resolution, V-Sync, frame rate and Smooth Motion.\r\nStep left or right to open.",
+	L"Light brighter than white, on any display.\r\nStep left or right to open.",
 	L"Model detail, draw distance and lighting.\r\nStep left or right to open.",
 	L"Main menu, HUD, text and loading screens.\r\nStep left or right to open.",
 	L"Field of view, reticle and passenger camera.\r\nStep left or right to open.",
@@ -884,7 +896,7 @@ static void video_choices_read(void)
 	static char const on_off[] = "OFF:false;ON:true";
 	long widths[VIDEO_MAX], heights[VIDEO_MAX];
 	int sizes;
-	long degrees;
+	long degrees, nits;
 
 	memset(video_choices, 0, sizeof(video_choices));
 	video_choice_list(&video_choices[V_MODE], "FULLSCREEN:fullscreen;BORDERLESS:borderless;WINDOWED:windowed");
@@ -931,6 +943,31 @@ static void video_choices_read(void)
 	video_choice_list(&video_choices[V_GLOW], on_off);
 	video_choice_list(&video_choices[V_GLOWINT], "DEFAULT:default;LIGHT SHOW:light_show");
 	video_choice_list(&video_choices[V_DEPTH], "8-BIT:8;10-BIT:10");
+	video_choice_list(&video_choices[V_HDR], on_off);
+	video_choice_list(&video_choices[V_HDRDISPLAY], on_off);
+	video_choice_list(&video_choices[V_TONE], "NEUTRAL:neutral;GT7:gt7;ACES:aces;REINHARD:reinhard");
+	/* (as port_settings.py's PAPER_WHITES and PEAK_BRIGHTNESSES) */
+	video_choice_add(&video_choices[V_PAPER], "AUTO", "0");
+	for (nits = 80; nits <= 400; nits++)
+	{
+		if ((nits < 200 && nits % 10 == 0) || nits == 200 || nits == 203 || nits == 250 ||
+			(nits >= 220 && nits % 20 == 0))
+			video_choice_number(&video_choices[V_PAPER], nits);
+	}
+	video_choice_add(&video_choices[V_PEAK], "AUTO", "0");
+	for (nits = 250; nits < 600; nits += 25)
+		video_choice_number(&video_choices[V_PEAK], nits);
+	for (nits = 600; nits < 1200; nits += 50)
+		video_choice_number(&video_choices[V_PEAK], nits);
+	for (nits = 1200; nits <= 2000; nits += 100)
+		video_choice_number(&video_choices[V_PEAK], nits);
+	video_choice_number(&video_choices[V_PEAK], 2500);
+	video_choice_number(&video_choices[V_PEAK], 3000);
+	video_choice_number(&video_choices[V_PEAK], 4000);
+	video_choice_number(&video_choices[V_PEAK], 5000);
+	video_choice_number(&video_choices[V_PEAK], 6000);
+	video_choice_number(&video_choices[V_PEAK], 8000);
+	video_choice_number(&video_choices[V_PEAK], 10000);
 }
 
 /* the spinner of a choice on the page shown, else NULL */
@@ -1014,7 +1051,7 @@ static boolean video_build(struct widget_instance *list, short page, short focus
 		if ((choice == V_MENU_STYLE || choice == V_THUMBNAIL_STYLE) && video_choices[V_MENUS].value != 0)
 			continue;
 #if defined(HALO_ANDROID) || defined(HALO_WEB)
-		if (choice == V_DITHER)
+		if (choice == V_DITHER || choice == V_HDRDISPLAY || choice == V_PAPER || choice == V_PEAK)
 			continue;
 #endif
 		if (choice == V_DEPTH && !video_choices[V_DEPTH].value && !platform_ten_bit_color_offered())
