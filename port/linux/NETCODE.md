@@ -54,6 +54,14 @@ with ideas from VALORANT's netcode articles, keeping the 30 Hz tick:
     host's is once that stops, or if they drift apart while it moves;
   - which named objects exist, so scripted creates and deletes match.
 
+  The host resends script nav points when a machine joins and every two
+  seconds, up to eight markers a tick. A team shares a list until a script
+  addresses an individual unit. Each player on that team then gets up to
+  64 markers for their unit. The last script call for a flag or object
+  wins, whether it addressed the team or the unit. A new unit starts with
+  its team's markers. A resend already in progress finishes before the
+  next begins. The event format and network version are unchanged.
+
   The camera sent is the host's first local player's. A dedicated server
   has no local player, so while the scripts have the camera
   (`camera_control`) its first observer films their camera as a player's
@@ -1301,7 +1309,8 @@ validation gates; native results do not establish browser compatibility.
      client moves the same weapon objects in and out of its units, which
      carry no grenades until the host says (not the unit tag's: a player
      spawned with the button held threw one the host's copy had not). A
-     change of weapons or grenades goes to every client at once; one of
+     change of weapons or grenades goes to every client at once, and
+     `INVENTORY_REPEATS` more times in case one is lost; one of
      ammunition only to the unit's player's machine at once, and to the
      others as often as they are sent that player. A client takes its own
      players' ammunition and grenade counts from the host only once a
@@ -1311,6 +1320,21 @@ validation gates; native results do not establish browser compatibility.
      unit or weapons have not come yet (the stream can trail the datagram)
      and applies it in full once they have, the newest of a unit's winning;
      one is dropped `EMPTY_INVENTORY_TICKS` after the newest came.
+   - No grenade is sent: each client's copy of a unit throws its own, from
+     the relayed button, and only if it has one. The host's count, less the
+     one thrown, can come before the button (a player's last grenade was
+     then never seen), or the button be lost: a count of another player's
+     one less than the host said before, with no throw here to account for
+     it (`GRENADE_THROW_TICKS`), is a throw the client missed, begun then
+     (`network_objects_client_grenade_count`). Until the grenade reaches
+     the hand, repeated counts leave that grenade in the inventory for
+     the hand to take. An AI unit's count tells
+     nothing (its grenades are unlimited), so its throw, a flag of one
+     tick, goes in `IMPULSE_REPEAT_TICKS` entries, and the client tries it
+     for `THROW_HELD_TICKS` or until its unit throws, even if no later
+     control clears the flag. The messages and version are unchanged.
+     Older hosts send each change once. Older clients apply the repeated
+     counts as usual but can still miss a throw.
    - Players take the units the host spawns them with, seats are the
      host's (a client's own player's once it has ridden otherwise for
      longer than a round trip), and the CTF flags and oddballs are the same

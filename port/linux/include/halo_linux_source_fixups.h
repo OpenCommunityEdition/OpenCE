@@ -12,6 +12,7 @@ The port's functions that the game's sources call, declared for them.
 
 /* port: port/linux/game/network_objects.c */
 void network_objects_preserve_scenery_permutations(short scenery_index, long object_index);
+void network_objects_note_grenade_throw(long unit_index, short grenade_type);
 
 /* Discard measured listener motion at camera cuts and lifecycle boundaries
 (source/sound/sound_manager.c). NONE resets every local listener. */

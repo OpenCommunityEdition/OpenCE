@@ -7,6 +7,7 @@ biped. */
 #include "harness.h"
 
 typedef struct { real i, j; } real_vector2d;
+#define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 struct unit_control_data { real_vector3d throttle; unsigned short control_flags; };
 enum { _object_type_biped, _object_type_vehicle };
 enum { _object_dead_bit };
@@ -26,12 +27,16 @@ struct fake_unit
 		boolean actively_controlled;
 		boolean possessed;
 		int controls;
+		int throws;
 		real throttle;
+		short grenade_throw_state;
 	} unit;
 };
 #define unit_datum fake_unit
 static struct fake_unit units[4];
 static long now;
+static boolean has_grenade;
+enum { _unit_grenade_throw_idle, _unit_control_throw_grenade_bit = 13 };
 
 static void *object_try_and_get_and_verify_type(long index, unsigned long mask)
 {
@@ -51,6 +56,13 @@ static void unit_control(long index, struct unit_control_data const *control)
 {
 	units[index].unit.controls++;
 	units[index].unit.throttle = control->throttle.i;
+	/* (units.c: thrown once it has a grenade) */
+	if (TEST_FLAG(control->control_flags, _unit_control_throw_grenade_bit) && has_grenade &&
+		units[index].unit.grenade_throw_state == _unit_grenade_throw_idle)
+	{
+		units[index].unit.grenade_throw_state = 1;
+		units[index].unit.throws++;
+	}
 }
 static void unit_melee_attack_begin(long unit, boolean player, real_vector2d *alignment) {}
 static void unit_leap_begin(long unit, real_vector2d *alignment) {}
@@ -95,6 +107,7 @@ static struct client_actor *received(long unit_index, real throttle)
 	actor->unit_index = unit_index;
 	actor->received_time = now;
 	actor->control.throttle.i = throttle;
+	actor->throw_time = NONE;
 	actor->impulse = NONE;
 	actor->speech_sound = NONE;
 	actor->user_animation_graph = NONE;
@@ -190,6 +203,47 @@ int main(int argc, char **argv)
 		CHECK(units[VEHICLE].unit.actively_controlled && units[VEHICLE].unit.possessed &&
 			units[VEHICLE].object.kept_active && units[VEHICLE].unit.controls == 2,
 			"a vehicle back in the map was not taken again");
+		return 0;
+	}
+	CASE("throw")
+	{
+		/* a throw the host began: the entry after it, without its flag, came
+		in the same tick, and the grenade comes two ticks on. Thrown once */
+		struct client_actor *actor;
+		int tick;
+
+		reset();
+		has_grenade = FALSE;
+		actor = received(BIPED, 0.5f);
+		actor->throw_time = now;
+		for (tick = 0; tick < 30; tick++, now++)
+		{
+			has_grenade = tick >= 2;
+			if (tick == 20)
+				units[BIPED].unit.grenade_throw_state = _unit_grenade_throw_idle;
+			network_actors_drive();
+		}
+		CHECK(units[BIPED].unit.throws == 1, "thrown %d times", units[BIPED].unit.throws);
+		CHECK(!TEST_FLAG(actor->control.control_flags, _unit_control_throw_grenade_bit), "the host's control changed");
+		return 0;
+	}
+	CASE("throw-late")
+	{
+		/* (no later control came to clear the host's throw flag) */
+		struct client_actor *actor;
+
+		reset();
+		has_grenade = FALSE;
+		actor = received(BIPED, 0.5f);
+		actor->throw_time = now;
+		SET_FLAG(actor->control.control_flags, _unit_control_throw_grenade_bit, TRUE);
+		network_actors_drive();
+		now += THROW_HELD_TICKS;
+		has_grenade = TRUE;
+		network_actors_drive();
+		now++;
+		network_actors_drive();
+		CHECK(!units[BIPED].unit.throws, "a throw after the retry window");
 		return 0;
 	}
 	fprintf(stderr, "no case %s\n", case_name);

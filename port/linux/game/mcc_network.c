@@ -22,7 +22,10 @@ struct mcc_network_history {
     byte counts[2];
     long changed[2];
     long sent;
+    short repeats;
 };
+/* a change goes again this many times, in case one is lost */
+enum { MCC_NETWORK_INVENTORY_REPEATS = 2 };
 static struct mcc_network_history mcc_network_sent[MAXIMUM_TRACKED_OBJECTS];
 static struct mcc_network_history mcc_network_own[MAXIMUM_TRACKED_OBJECTS];
 static long mcc_network_last_tick = NONE;
@@ -95,8 +98,10 @@ void mcc_network_host_tick(void)
         counts[0] = (byte)mcc_grenades_get(iterator.index, 2);
         counts[1] = (byte)mcc_grenades_get(iterator.index, 3);
         previous = &mcc_network_sent[slot];
-        if (previous->unit == iterator.index && previous->counts[0] == counts[0] && previous->counts[1] == counts[1] &&
-            previous->sent != NONE && now - previous->sent < TICKS_PER_SECOND) continue;
+        if (previous->unit != iterator.index || previous->counts[0] != counts[0] || previous->counts[1] != counts[1])
+            previous->repeats = MCC_NETWORK_INVENTORY_REPEATS + 1;
+        if (previous->repeats <= 0 && previous->sent != NONE && now - previous->sent < TICKS_PER_SECOND) continue;
+        if (previous->repeats > 0) previous->repeats--;
         previous->unit = iterator.index; previous->counts[0] = counts[0]; previous->counts[1] = counts[1]; previous->sent = now;
         message.entries[count].unit = iterator.index;
         message.entries[count].counts[0] = counts[0]; message.entries[count].counts[1] = counts[1];
@@ -152,6 +157,7 @@ void mcc_network_handle_inventories(void const *entries, short count)
         struct mcc_network_inventory inventory;
         struct unit_datum *unit;
         struct mcc_network_history *own = NULL;
+        boolean local;
         short type;
         real round_trip;
         csmemcpy(&inventory, (byte const *)entries + entry * sizeof(inventory), sizeof(inventory));
@@ -159,16 +165,21 @@ void mcc_network_handle_inventories(void const *entries, short count)
             !distributed_object_index_valid(inventory.unit) || !network_objects_client_has(inventory.unit)) continue;
         unit = object_try_and_get_and_verify_type(inventory.unit, _object_mask_unit);
         if (!unit) continue;
-        if (unit->unit.player_index != NONE && distributed_player_is_local(unit->unit.player_index))
+        local = unit->unit.player_index != NONE && distributed_player_is_local(unit->unit.player_index);
+        if (local)
             own = mcc_network_note_own(inventory.unit, TRUE);
         round_trip = distributed_own_round_trip_ticks();
         if (!(round_trip > 0.0f)) round_trip = 6.0f;
         if (round_trip > 60.0f) round_trip = 60.0f;
         for (type = 0; type < 2; ++type) {
             short current = mcc_grenades_get(inventory.unit, (short)(type + 2));
+            short host_count = inventory.counts[type];
+            /* another player's throw this machine missed is thrown now */
+            if (!local && !TEST_FLAG(unit->object.damage_flags, _object_dead_bit))
+                host_count = network_objects_client_grenade_count(inventory.unit, (short)(type + 2), host_count, TRUE);
             if (!own || inventory.counts[type] < current || own->changed[type] == NONE ||
                 game_time_get() - own->changed[type] > (long)ceil(round_trip) + 5)
-                mcc_grenades_set(inventory.unit, (short)(type + 2), inventory.counts[type]);
+                mcc_grenades_set(inventory.unit, (short)(type + 2), host_count);
         }
         if (own) mcc_network_note_own(inventory.unit, FALSE);
     }

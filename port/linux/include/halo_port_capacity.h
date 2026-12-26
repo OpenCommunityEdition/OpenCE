@@ -145,6 +145,15 @@ glows and 512 particles held four blades. Allow one blade per player in a
 #define HALO_PORT_MAXIMUM_GLOWS 256 /* (8) */
 #define HALO_PORT_MAXIMUM_GLOW_PARTICLES 16384 /* (512) */
 
+/* ---------- nav points
+
+The markers a map's scripts put on each local player's HUD, on a cutscene
+flag or an object, and what a co-op host keeps of them for a machine that
+joins (port/linux/game/network_coop.c). A multiplayer game's goals are not
+of them: they have no such limit (game_engine_render_nav_points). */
+
+#define HALO_PORT_MAXIMUM_NAV_POINTS 64 /* (4) */
+
 /* ---------- effects, particles, lights and sounds */
 
 #define HALO_PORT_MAXIMUM_EFFECTS 2048 /* (256) */
