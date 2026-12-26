@@ -510,6 +510,7 @@ the setting for one start of the game. It has priority over the file.
 | `display.vsync` | `true` | `HALO_NO_VSYNC=1` sets `false` | `true`: each frame waits for the display. |
 | `display.max_fps` | `0` | `HALO_MAX_FPS` | With vsync off, the most frames each second. `0`: twice the display's refresh rate. `-1`: no limit, which can hang some Intel graphics (Raptor Lake), resetting the desktop's graphics too. |
 | `display.nvidia_threading` | `"on"` | `HALO_NVIDIA_THREADING` | NVIDIA OpenGL on Windows and Linux. `"auto"` keeps your driver settings. `"on"` requests threaded optimisation at the next start. See [NVIDIA threading](#nvidia-threading). |
+| `display.nvidia_present` | `"auto"` | `HALO_NVIDIA_PRESENT` | Windows only, NVIDIA OpenGL. How the driver shows frames, from the next start. `"dxgi"` asks for its "Prefer layered on DXGI Swapchain" method: without it a fullscreen window takes the display out of HDR, which turns black, then oversaturated. `"auto"` asks for it where Windows has HDR on, on any display, or `display.hdr` and `display.hdr_output` are on. `"driver"` keeps your driver settings. See [NVIDIA threading](#nvidia-threading). |
 | `display.frames_in_flight` | `3` | `HALO_FRAMES_IN_FLIGHT` | Windows and Linux: the most frames the GPU has queued, 1 to 8. Each frame waits until the GPU has finished the frame this many before it, so that the frames come evenly when the GPU is slower than the game. `0`: the driver decides, which on a slow GPU can give a long frame every few frames. Refer to "Frame rate". |
 | `display.anti_aliasing` | `"off"` | `HALO_ANTI_ALIASING` | The smoothing of jagged edges, which the Xbox did not have. `"off"`: none, as on the Xbox. `"fxaa"` or `"smaa"`: a pass over the 3D view after the game draws it. The HUD and the menus stay sharp. SMAA is the sharper and costs more. `"ssaa2x"`: the game draws at two times the resolution in each direction (at most the GPU's largest texture), and the picture is scaled down. The GPU does four times the work. Not with `display.resolution_scaling = "original"`. `"msaa2x"`, `"msaa4x"` or `"msaa8x"`: each pixel of the 3D view has that many samples (at most the GPU's). On Android, `"smaa"` gives FXAA and `"ssaa2x"` none. A change applies from the next frame. Refer to "Anti-aliasing" in "What operates". |
 | `debug.gpu_flush_draws` | `-1` | `HALO_GPU_FLUSH_DRAWS` | Flush the GPU's pipeline every this many draws. `-1`: every 3 on Intel graphics with Mesa's driver, which can otherwise hang in the game's long runs of small draws and reset the desktop's graphics too. `0`: never. |
@@ -899,6 +900,11 @@ existing application profiles alone. If you already have a profile for
 `OpenCE.exe`, use **NVIDIA Control Panel → Manage 3D settings → Program
 Settings** to change Threaded optimisation for that profile. The same
 profile can apply to copies of `OpenCE.exe` in different folders.
+
+The same temporary profile asks for the "Vulkan/OpenGL present method"
+"Prefer layered on DXGI Swapchain" where HDR needs it
+(`display.nvidia_present`). If you already have a profile for `OpenCE.exe`,
+set it there yourself: the log says when the game could not.
 
 On Linux, OpenCE sets `__GL_THREADED_OPTIMIZATIONS=1` during graphics
 startup only. A value supplied by your launcher takes precedence.
