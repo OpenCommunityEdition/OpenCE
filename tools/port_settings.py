@@ -332,7 +332,7 @@ SCREENS["video_settings/hdr_calibration"] = {
     "inputs": ["port hdr calibration"],
     "rows": [
         ("PEAK BRIGHTNESS:", "display.hdr_peak_brightness", PEAK_BRIGHTNESSES,
-         "Raise it until the ring just disappears into\nthe square: the brightest your display shows.", None),
+         "Raise it until the ring disappears in the square.\nFar past your display's real peak? Keep Auto.", None),
         ("PAPER WHITE:", "display.hdr_paper_white", PAPER_WHITES,
          "How bright white is (the menus, the HUD, the\ngrey bars), in nits. Choose what looks right.", None),
     ],
