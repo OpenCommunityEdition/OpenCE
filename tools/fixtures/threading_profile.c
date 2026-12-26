@@ -9,7 +9,8 @@ static int cleared, receipt_status, receipt_writes;
 
 static struct driver_application application;
 static struct driver_profile profile;
-static struct driver_setting value;
+/* the settings by driver_requests' order; an id of 0: not in the profile */
+static struct driver_setting values[2];
 static int deleted, saved, read_status;
 
 void platform_log(const char *format, ...) {}
@@ -28,6 +29,7 @@ static int create_profile(void *session, struct driver_profile *info, void **out
 	assert(deleted);
 	deleted = 0;
 	profile = *info;
+	memset(values, 0, sizeof(values));
 	*out = &profile;
 	return 0;
 }
@@ -38,10 +40,15 @@ static int add_application(void *session, void *handle, struct driver_applicatio
 	profile.applications++;
 	return 0;
 }
-static int set_threading(void *session, void *handle, struct driver_setting *setting)
+static int setting_index(DWORD id)
+{
+	assert(id == driver_requests[0].id || id == driver_requests[1].id);
+	return id == driver_requests[1].id;
+}
+static int set(void *session, void *handle, struct driver_setting *setting)
 {
 	assert(handle == &profile);
-	value = *setting;
+	values[setting_index(setting->id)] = *setting;
 	profile.settings++;
 	return 0;
 }
@@ -61,9 +68,8 @@ static int info(void *session, void *handle, struct driver_profile *out)
 }
 static int get(void *session, void *handle, DWORD id, struct driver_setting *out)
 {
-	assert(id == THREAD_CONTROL);
-	*out = value;
-	return read_status;
+	*out = values[setting_index(id)];
+	return read_status ? read_status : out->id ? 0 : SETTING_MISSING;
 }
 static int delete_profile(void *session, void *handle)
 {
@@ -76,12 +82,13 @@ static void original(void)
 {
 	memset(&application, 0, sizeof(application));
 	memset(&profile, 0, sizeof(profile));
-	memset(&value, 0, sizeof(value));
+	memset(values, 0, sizeof(values));
 	profile_name(profile.name);
 	profile.applications = profile.settings = 1;
 	wcscpy(application.name, APP_NAME);
-	value.id = THREAD_CONTROL;
-	value.current[0] = THREAD_ON;
+	values[0].id = driver_requests[0].id;
+	values[0].current[0] = driver_requests[0].value;
+	wanted = DRIVER_THREADING;
 	read_status = cleared = deleted = saved = 0;
 	pending = 1;
 }
@@ -101,7 +108,7 @@ int main(void)
 	api.find = find;
 	api.create_profile = create_profile;
 	api.create_application = add_application;
-	api.set = set_threading;
+	api.set = set;
 	api.get = get;
 	api.info = info;
 	api.remove = delete_profile;
@@ -123,11 +130,42 @@ int main(void)
 	assert(deleted == 1 && saved == 2 && !pending && cleared == 1);
 	original();
 
-	/* A profile found before applying the request is never written. */
+	/* Both requests go into one profile, are read back, and leave with it. */
 	pending = 0;
-	assert(run_operation(apply));
-	value.current[0] = 0;
-	assert(!run_operation(apply));
+	deleted = 1;
+	receipt_writes = 0;
+	wanted = DRIVER_THREADING | DRIVER_DXGI_PRESENT;
+	assert(run_operation(apply) && run_operation(verify) && granted == wanted);
+	assert(profile.settings == 2 && values[0].current[0] == 1 && values[1].id == 0x20d690f8 && values[1].current[0] == 1);
+	assert(restore_profile());
+	assert(deleted == 1 && saved == 2 && !pending && cleared == 1);
+	/* ... and one alone holds nothing of the other. */
+	original();
+	pending = 0;
+	deleted = 1;
+	receipt_writes = 0;
+	wanted = DRIVER_DXGI_PRESENT;
+	assert(run_operation(apply) && run_operation(verify) && granted == wanted);
+	assert(profile.settings == 1 && !values[0].id && values[1].id);
+	assert(restore_profile() && deleted == 1);
+	/* A profile that lacks a request it was to have does not verify. */
+	original();
+	wanted = DRIVER_THREADING | DRIVER_DXGI_PRESENT;
+	assert(!run_operation(verify));
+	original();
+
+	/* A profile found before applying the request is never written: what it
+	already has counts, the rest is the player's. */
+	pending = 0;
+	assert(run_operation(apply) && granted == DRIVER_THREADING);
+	wanted = DRIVER_THREADING | DRIVER_DXGI_PRESENT;
+	assert(run_operation(apply) && granted == DRIVER_THREADING);
+	values[1].id = driver_requests[1].id;
+	values[1].current[0] = 1;
+	values[1].location = 1;
+	assert(run_operation(apply) && granted == wanted);
+	values[0].current[0] = 0;
+	assert(run_operation(apply) && granted == DRIVER_DXGI_PRESENT);
 	assert(!saved && !deleted && !pending);
 
 	/* Interrupted launch. Remove only an exact match for the receipt. */
@@ -144,6 +182,11 @@ int main(void)
 	keep_edit();
 	profile.settings++;
 	keep_edit();
+	/* (the player's own present method beside the game's threading) */
+	profile.settings++;
+	values[1].id = driver_requests[1].id;
+	values[1].current[0] = 2;
+	keep_edit();
 	application.predefined = 1;
 	keep_edit();
 	application.title[0] = L'X';
@@ -152,11 +195,11 @@ int main(void)
 	keep_edit();
 	application.flags = 1;
 	keep_edit();
-	value.current[0] = 0;
+	values[0].current[0] = 0;
 	keep_edit();
-	value.location = 1;
+	values[0].location = 1;
 	keep_edit();
-	value.predefined = 1;
+	values[0].predefined = 1;
 	keep_edit();
 	read_status = SETTING_MISSING;
 	keep_edit();

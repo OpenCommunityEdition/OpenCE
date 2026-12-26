@@ -1,7 +1,9 @@
 /*
 WIN32_THREADING.C
 
-The NVIDIA OpenGL driver reads the application profile at initialisation.
+The NVIDIA OpenGL driver reads the application profile at initialisation:
+its threads (display.nvidia_threading), and whether it presents frames
+through DXGI (display.nvidia_present), as HDR on a fullscreen window needs.
 Create a temporary profile only for an unclaimed OpenCE.exe. Read it back
 in a new session, then remove it after the first context. A per-user
 receipt allows the next start to recover an interrupted initialisation.
@@ -25,12 +27,23 @@ void platform_log(const char *format, ...);
 #define APP_NAME L"opence.exe"
 #define OWNER_KEY L"Software\\OpenCE"
 #define OWNER_VALUE L"PendingOpenGLProfile"
-#define THREAD_CONTROL 0x20c1221e
-#define THREAD_ON 1
 #define APPLICATION_MISSING (-166)
 #define SETTING_MISSING (-160)
 #define PROFILE_CHANGED 1
 #define VERSION(object, version) ((DWORD)sizeof(object) | ((version) << 16))
+
+/* the settings the game may ask for (driver_threading.h), each with its
+value: OGL_THREAD_CONTROL's on, OGL_CPL_PREFER_DXPRESENT's enabled */
+static const struct
+{
+	int request;
+	DWORD id, value;
+	const char *name;
+} driver_requests[] =
+{
+	{ DRIVER_THREADING, 0x20c1221e, 1, "Threaded optimisation" },
+	{ DRIVER_DXGI_PRESENT, 0x20d690f8, 1, "Vulkan/OpenGL present method" },
+};
 
 typedef wchar_t driver_string[2048];
 
@@ -81,6 +94,8 @@ static HANDLE startup_lock;
 static int initialized;
 static DWORD receipt[4];
 static int pending;
+/* the requests to make, and those the profile found has */
+static int wanted, granted;
 
 static int load_driver(void)
 {
@@ -125,27 +140,27 @@ enum operation
 	check_absent
 };
 
-/* a profile the player has edited or shared is no longer ours */
-static int owned(const struct driver_application *app, const struct driver_profile *info,
-	const struct driver_setting *setting)
+/* a profile the player has edited or shared is no longer ours. It holds
+nothing but settings of driver_requests (held: how many it has as the game
+sets them; an older version of the game asked for fewer) */
+static int owned(const struct driver_application *app, const struct driver_profile *info, DWORD held)
 {
 	wchar_t name[128];
 
 	profile_name(name);
-	return !info->predefined && info->applications == 1 && info->settings == 1 &&
+	return !info->predefined && info->applications == 1 && held && info->settings == held &&
 		!wcscmp(info->name, name) && !app->predefined && !_wcsicmp(app->name, APP_NAME) &&
-		!app->title[0] && !app->launcher[0] && !app->folder[0] && !app->flags && !app->command[0] &&
-		setting->id == THREAD_CONTROL && !setting->type && !setting->location &&
-		!setting->predefined && setting->current[0] == THREAD_ON;
+		!app->title[0] && !app->launcher[0] && !app->folder[0] && !app->flags && !app->command[0];
 }
 
 static int profile_operation(void *session, enum operation operation)
 {
 	struct driver_application app = { VERSION(app, 4) };
 	struct driver_profile info = { VERSION(info, 1) };
-	struct driver_setting setting = { VERSION(setting, 1) };
+	struct driver_setting setting;
 	void *profile = NULL;
-	int result;
+	DWORD held = 0;
+	int result, index;
 
 	result = api.find(session, APP_NAME, &profile, &app);
 	if (result == APPLICATION_MISSING)
@@ -164,11 +179,18 @@ static int profile_operation(void *session, enum operation operation)
 		result = api.create_application(session, profile, &app);
 		if (result)
 			return result;
-		setting.id = THREAD_CONTROL;
-		setting.current[0] = THREAD_ON;
-		result = api.set(session, profile, &setting);
-		if (result)
-			return result;
+		for (index = 0; index < ARRAYSIZE(driver_requests); index++)
+		{
+			if (!(wanted & driver_requests[index].request))
+				continue;
+			memset(&setting, 0, sizeof(setting));
+			setting.version = VERSION(setting, 1);
+			setting.id = driver_requests[index].id;
+			setting.current[0] = driver_requests[index].value;
+			result = api.set(session, profile, &setting);
+			if (result)
+				return result;
+		}
 		/* (write the recovery receipt before the only persistent change) */
 		result = RegSetKeyValueW(HKEY_CURRENT_USER, OWNER_KEY, OWNER_VALUE, REG_BINARY,
 			receipt, sizeof(receipt));
@@ -181,23 +203,34 @@ static int profile_operation(void *session, enum operation operation)
 		return result;
 	if (operation == check_absent)
 		return -1;
-	result = api.get(session, profile, THREAD_CONTROL, &setting);
-	if (result == SETTING_MISSING && operation == restore)
-		return PROFILE_CHANGED;
-	if (result)
-		return result;
-	if (operation == apply)
+	granted = 0;
+	for (index = 0; index < ARRAYSIZE(driver_requests); index++)
 	{
-		/* (a pre-existing driver profile always belongs to the player) */
-		if (!setting.type && setting.current[0] == THREAD_ON)
-			return 0;
-		platform_log("NVIDIA threading: keeping the existing OpenCE.exe profile");
-		return -1;
+		memset(&setting, 0, sizeof(setting));
+		setting.version = VERSION(setting, 1);
+		result = api.get(session, profile, driver_requests[index].id, &setting);
+		if (result && result != SETTING_MISSING)
+			return result;
+		if (!result && !setting.type && setting.current[0] == driver_requests[index].value)
+		{
+			granted |= driver_requests[index].request;
+			/* (set in this profile, not in the global one it inherits) */
+			if (!setting.location && !setting.predefined)
+				held++;
+		}
+		else if (operation == apply && (wanted & driver_requests[index].request))
+		{
+			/* (a pre-existing driver profile always belongs to the player) */
+			platform_log("NVIDIA profile: keeping the existing OpenCE.exe profile and its %s",
+				driver_requests[index].name);
+		}
 	}
+	if (operation == apply)
+		return 0;
 	result = api.info(session, profile, &info);
 	if (result)
 		return result;
-	if (!owned(&app, &info, &setting))
+	if (!owned(&app, &info, held) || (operation == verify && (granted & wanted) != wanted))
 		return PROFILE_CHANGED;
 	if (operation == verify)
 		return 0;
@@ -221,12 +254,12 @@ static int run_operation(enum operation operation)
 	{
 		/* A player edit ends ownership, even if the original value is
 		selected again later. Forget the receipt and leave the profile. */
-		platform_log("NVIDIA threading: keeping the edited profile");
+		platform_log("NVIDIA profile: keeping the edited profile");
 		pending = 0;
 		return 1;
 	}
 	if (result)
-		platform_log("NVIDIA threading: profile operation %d failed (%d)", operation, result);
+		platform_log("NVIDIA profile: operation %d failed (%d)", operation, result);
 	return !result;
 }
 
@@ -240,11 +273,11 @@ static int restore_profile(void)
 	{
 		if (!run_operation(check_absent))
 			return 0;
-		platform_log("NVIDIA threading: temporary OpenCE profile removed");
+		platform_log("NVIDIA profile: temporary OpenCE profile removed");
 		pending = 0;
 	}
 	if (RegDeleteKeyValueW(HKEY_CURRENT_USER, OWNER_KEY, OWNER_VALUE) != ERROR_SUCCESS)
-		platform_log("NVIDIA threading: could not clear the profile receipt");
+		platform_log("NVIDIA profile: could not clear the profile receipt");
 	return 1;
 }
 
@@ -284,14 +317,15 @@ static int game_executable(void)
 	return name && !_wcsicmp(name + 1, APP_NAME);
 }
 
-int win32_threading_start(int request)
+int win32_threading_start(int requests)
 {
 	HANDLE lock;
 	DWORD wait, bytes = sizeof(receipt);
 	LONG status;
 
+	wanted = requests;
 	if (!game_executable())
-		return !request;
+		return 0;
 	/* (even a default launch must not race another copy's temporary
 	profile between its creation and the first GL context) */
 	lock = CreateMutexW(NULL, FALSE, L"Local\\OpenCE.OpenGLStartup");
@@ -313,12 +347,10 @@ int win32_threading_start(int request)
 	if (status == ERROR_SUCCESS && bytes != sizeof(receipt))
 		return 0;
 	pending = status == ERROR_SUCCESS;
-	if (!request && !pending)
-		return 1;
-	if (!load_driver() || !restore_profile())
+	if (!requests && !pending)
 		return 0;
-	if (!request)
-		return 1;
+	if (!load_driver() || !restore_profile() || !requests)
+		return 0;
 	if (GetModuleHandleW(L"nvoglv32.dll"))
 		return 0;
 	if (!run_operation(apply) || (pending && !run_operation(verify)))
@@ -326,7 +358,7 @@ int win32_threading_start(int request)
 		restore_profile();
 		return 0;
 	}
-	platform_log("NVIDIA threading: verified On before OpenGL initialisation (%s profile)",
+	platform_log("NVIDIA profile: read back before OpenGL initialisation (%s profile)",
 		pending ? "temporary OpenCE" : "existing");
-	return 1;
+	return granted & requests;
 }

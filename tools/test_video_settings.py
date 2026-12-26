@@ -1,5 +1,6 @@
 """Check the settings players can reach on each platform, including shared row positions."""
 import json
+import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -74,6 +75,13 @@ def test_video_mouse_and_network_pages(platform):
         assert locations["display." + key] == ["video_settings/user_interface"]
     for key in ("resolution_scaling", "vsync", "max_fps", "interpolation"):
         assert locations["display." + key] == ["video_settings/display"]
+    for key in ("hdr", "hdr_tone_mapping"):
+        assert locations["display." + key] == ["video_settings/hdr"]
+    for key in ("hdr_output", "hdr_paper_white", "hdr_peak_brightness"):
+        expected = ["video_settings/hdr"] if platform == "desktop" else []
+        if platform == "desktop" and key != "hdr_output":
+            expected.append("video_settings/hdr_calibration")
+        assert locations.get("display." + key, []) == expected
     for key in ("mode", "resolution", "window_size", "color_depth"):
         expected = ["video_settings/display"] if platform == "desktop" else []
         assert locations.get("display." + key, []) == expected
@@ -87,13 +95,25 @@ def test_video_mouse_and_network_pages(platform):
         assert locations["display." + key] == ["video_settings/extra_effects"]
 
 
-def test_hdr_controls_are_hidden():
+def test_hdr_page():
+    """HDR has a page of its own, whose last row, the calibration, the game hides without an HDR display"""
     menus = ROOT / "port/assets/menus"
-    for name in json.loads((menus / "menus.json").read_text())["files"]:
-        if name.endswith(".xml"):
-            assert "hdr" not in (menus / name).read_text(encoding="utf-8").lower(), name
-    ce = (ROOT / "port/linux/game/custom_edition_menu_settings.inl").read_text()
-    assert "display.hdr" not in ce
+    base = port_settings.PE + "/video_settings/hdr"
+    name = (base + ".xml").replace("/", ".")
+    assert "ce/" + name in json.loads((menus / "menus.json").read_text())["files"]
+    widgets = {w.get("name"): w for w in ET.parse(menus / "ce" / name).iter("widget")}
+    assert widgets[base + "/hdr_settings_screen"] is not None
+    rows = port_settings.SCREENS["video_settings/hdr"]["rows"]
+    calibration = port_settings.SCREENS["video_settings/hdr"]["categories"]
+    assert [entry[1] for entry in calibration] == ["video_settings/hdr_calibration"]
+    # (a Custom Edition map's own Video Setup has the same settings, choices and order)
+    ce = (ROOT / "port/linux/game/custom_edition_menu_settings.inl").read_text(encoding="utf-8")
+    assert re.findall(r'\{ "(display\.\w+)", L"[^"]*",\s*L"[^"]*", VIDEO_HDR \}', ce) == [row[1] for row in rows]
+    tone = next(row for row in rows if row[1] == "display.hdr_tone_mapping")
+    assert ";".join(f"{shown}:{value}" for shown, value in tone[2]) in ce
+    # (the first choice is the default)
+    assert '"display.hdr_tone_mapping", _config_string, "\\"%s\\""' % tone[2][0][1] in (
+        ROOT / "port/linux/src/port_config.c").read_text(encoding="utf-8")
 
 
 def test_xbox_profile_selection_opens_settings():

@@ -70,6 +70,8 @@
   "ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.extra_effects.xml",
   "ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.fov_viewmodels.xml",
   "ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.graphics.xml",
+  "ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.hdr.xml",
+  "ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.hdr_calibration.xml",
   "ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.multiplayer_hud.xml",
   "ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.screen_effects.xml",
   "ce/main_menu.settings_select.player_setup.player_profile_edit.video_settings.shadows.xml",

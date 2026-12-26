@@ -30,7 +30,7 @@ calls them from PC_MENU_FUNCTION_BASE on):
   "port settings keep" (before one of the screen's pages opens in its
   place) keeps the values changed for the screen made again on the way
   back, "port settings help" the help of the row chosen (and Video Setup's
-  Resolution or Window Size, for the display mode shown; Display's HDR
+  Resolution or Window Size, for the display mode shown; HDR's HDR
   Calibration only with an HDR display);
 - HDR Calibration's: "port hdr calibration" has the renderer draw the
   pattern of the row chosen, at the peak and paper white its rows show,
@@ -2153,7 +2153,7 @@ static void hud_button_style_row_show(struct widget_instance *list)
 	}
 }
 
-/* ---------- HDR Calibration (tools/port_settings.py): Display's row
+/* ---------- HDR Calibration (tools/port_settings.py): the HDR page's row
 for it is there only with an HDR display (display.hdr_output's window, the
 system's HDR on); on its screen the renderer draws the pattern of the row
 chosen, at the values the rows show, and the display takes them until the
