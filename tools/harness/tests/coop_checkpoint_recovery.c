@@ -162,6 +162,7 @@ static void distributed_reset_checkpoint_state(boolean reset_received_times) {
     CHECK(!reset_received_times,"completion preserves ordered snapshot receive history");checkpoint_prediction_resets++;
 }
 static void distributed_send_fire_origins(void) { }
+static short network_objects_client_grenade_count(long unit_index,short type,short count,boolean may_have_thrown) {return count;}
 static struct object_datum *object_get(long index);
 static struct object_datum *object_try_and_get(long index);
 static void object_delete_recursive(long index,boolean siblings);
