@@ -6670,9 +6670,10 @@ snow, whose bitmaps' alpha is one), doubled it with each decal laid over
 another, and the snow's reflection under them was drawn that many times as
 bright. So such a draw (prepare_draw's key, hdr_alpha_clamp) is drawn
 again after itself, its program's alpha_clamp_pass set, the fragment one,
-with GL_MIN into the alpha alone, nothing else written: alpha stops at one,
-as on the Xbox; the colors keep the light past white. The location of the
-draw's program's alpha_clamp_pass, or -1: drawn once. */
+with GL_MIN into the alpha alone, nothing else written: alpha is one at most
+after each draw (the Xbox stopped it after each triangle, which differs only
+where a draw's own triangles overlap); the colors keep the light past white.
+The location of the draw's program's alpha_clamp_pass, or -1: drawn once. */
 static GLint alpha_clamp_uniform = -1;
 
 /* a blend factor's alpha, of the source's and the destination's alphas and
@@ -6856,8 +6857,9 @@ static struct program_entry *prepare_draw(BOOL immediate)
 #endif
 	/* a blend into the half-float back buffer that can leave alpha past
 	one, drawn again to stop it there (alpha_clamp_begin); not inside a
-	visibility test, which would count the second pass's samples */
-	key.hdr_alpha_clamp = target_unclamped && D3D__RenderState[D3DRS_ALPHABLENDENABLE] &&
+	visibility test, which would count the second pass's samples, nor with
+	source_blend, whose program has no such pass */
+	key.hdr_alpha_clamp = target_unclamped && !key.source_blend && D3D__RenderState[D3DRS_ALPHABLENDENABLE] &&
 		(D3D__RenderState[D3DRS_COLORWRITEENABLE] & D3DCOLORWRITEENABLE_ALPHA) &&
 		D3D__RenderState[D3DRS_BLENDOP] == D3DBLENDOP_ADD && !device.visibility_test_active &&
 		blend_alpha_past_one(D3D__RenderState[D3DRS_SRCBLEND], D3D__RenderState[D3DRS_DESTBLEND],
