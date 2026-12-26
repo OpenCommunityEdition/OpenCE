@@ -1318,10 +1318,15 @@ validation gates; native results do not establish browser compatibility.
      then never seen), or the button be lost: a count of another player's
      one less than the host said before, with no throw here to account for
      it (`GRENADE_THROW_TICKS`), is a throw the client missed, begun then
-     (`network_objects_client_grenade_count`). An AI unit's count tells
+     (`network_objects_client_grenade_count`). Until the grenade reaches
+     the hand, repeated counts leave that grenade in the inventory for
+     the hand to take. An AI unit's count tells
      nothing (its grenades are unlimited), so its throw, a flag of one
      tick, goes in `IMPULSE_REPEAT_TICKS` entries, and the client tries it
-     for `THROW_HELD_TICKS` or until its unit throws.
+     for `THROW_HELD_TICKS` or until its unit throws, even if no later
+     control clears the flag. The messages and version are unchanged.
+     Older hosts send each change once. Older clients apply the repeated
+     counts as usual but can still miss a throw.
    - Players take the units the host spawns them with, seats are the
      host's (a client's own player's once it has ridden otherwise for
      longer than a round trip), and the CTF flags and oddballs are the same

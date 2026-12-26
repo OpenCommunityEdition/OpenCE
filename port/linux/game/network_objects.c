@@ -520,6 +520,8 @@ static struct distributed_unit_grenades
 	long unit_index;
 	short host_counts[MAXIMUM_CLIENT_GRENADE_TYPES];
 	long throw_times[MAXIMUM_CLIENT_GRENADE_TYPES];
+	/* the grenade already spent on the host but still winding up here */
+	short counted_type;
 } objects_client_unit_grenades[MAXIMUM_TRACKED_OBJECTS];
 /* ... the weapon each of them last picked up (the host said so), its unit
 and when, until it is readied (definition NONE: none) */
@@ -3385,6 +3387,7 @@ static struct distributed_unit_grenades *distributed_client_unit_grenades(
 	if (grenades->unit_index != unit_index)
 	{
 		grenades->unit_index = unit_index;
+		grenades->counted_type = NONE;
 		for (grenade_type = 0; grenade_type < MAXIMUM_CLIENT_GRENADE_TYPES; grenade_type++)
 		{
 			grenades->host_counts[grenade_type] = NONE;
@@ -3406,7 +3409,10 @@ void network_objects_note_grenade_throw(
 		return;
 	grenades = distributed_client_unit_grenades(unit_index);
 	if (grenades)
+	{
+		grenades->counted_type = NONE;
 		grenades->throw_times[grenade_type] = game_time_get();
+	}
 }
 
 /* (a client) the host says how many grenades of the type another player's
@@ -3436,6 +3442,14 @@ short network_objects_client_grenade_count(
 	host_count = grenades->host_counts[grenade_type];
 	throw_time = grenades->throw_times[grenade_type];
 	grenades->host_counts[grenade_type] = count;
+	/* (the same count can arrive again before the hand takes its one) */
+	if (grenades->counted_type == grenade_type)
+	{
+		if (count == host_count && unit->unit.grenade_throw_state == _unit_grenade_throw_wind_up &&
+			unit->unit.current_grenade_index == grenade_type)
+			return count + 1;
+		grenades->counted_type = NONE;
+	}
 	if (host_count == NONE || count >= host_count)
 		return count;
 	grenades->throw_times[grenade_type] = NONE;
@@ -3464,8 +3478,13 @@ short network_objects_client_grenade_count(
 		grenades->throw_times[grenade_type] = NONE;
 	}
 	/* (not in its hand yet: counted there, unit_throw_grenade_move_to_hand) */
-	return unit->unit.grenade_throw_state == _unit_grenade_throw_wind_up &&
-		unit->unit.current_grenade_index == grenade_type ? host_count : count;
+	if (unit->unit.grenade_throw_state == _unit_grenade_throw_wind_up &&
+		unit->unit.current_grenade_index == grenade_type)
+	{
+		grenades->counted_type = grenade_type;
+		return host_count;
+	}
+	return count;
 }
 
 /* the unit carries what the host's does */

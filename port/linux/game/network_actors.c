@@ -927,17 +927,15 @@ void network_actors_drive(
 			}
 			actor->driven = TRUE;
 		}
-		control = actor->control;
-		if (actor->throw_time != NONE)
+		/* (the last control can outlive the throw if the next entry is lost) */
+		if (actor->throw_time != NONE &&
+			(now - actor->throw_time >= THROW_HELD_TICKS ||
+				unit_get(actor->unit_index)->unit.grenade_throw_state != _unit_grenade_throw_idle))
 		{
-			if (now - actor->throw_time > THROW_HELD_TICKS ||
-				unit_get(actor->unit_index)->unit.grenade_throw_state != _unit_grenade_throw_idle)
-			{
-				actor->throw_time = NONE;
-			}
-			else
-				SET_FLAG(control.control_flags, _unit_control_throw_grenade_bit, TRUE);
+			actor->throw_time = NONE;
 		}
+		control = actor->control;
+		SET_FLAG(control.control_flags, _unit_control_throw_grenade_bit, actor->throw_time != NONE);
 		unit_control(actor->unit_index, &control);
 		if (actor->impulse != NONE && actor->impulse_number != actor->played_impulse_number)
 		{

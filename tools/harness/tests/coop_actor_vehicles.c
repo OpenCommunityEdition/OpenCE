@@ -229,15 +229,21 @@ int main(int argc, char **argv)
 	}
 	CASE("throw-late")
 	{
-		/* no grenade ever came in time: not thrown long after the host's */
+		/* (no later control came to clear the host's throw flag) */
+		struct client_actor *actor;
+
 		reset();
 		has_grenade = FALSE;
-		received(BIPED, 0.5f)->throw_time = now;
+		actor = received(BIPED, 0.5f);
+		actor->throw_time = now;
+		SET_FLAG(actor->control.control_flags, _unit_control_throw_grenade_bit, TRUE);
 		network_actors_drive();
-		now += THROW_HELD_TICKS + 1;
+		now += THROW_HELD_TICKS;
 		has_grenade = TRUE;
 		network_actors_drive();
-		CHECK(!units[BIPED].unit.throws, "thrown %d ticks late", THROW_HELD_TICKS + 1);
+		now++;
+		network_actors_drive();
+		CHECK(!units[BIPED].unit.throws, "a throw after the retry window");
 		return 0;
 	}
 	fprintf(stderr, "no case %s\n", case_name);

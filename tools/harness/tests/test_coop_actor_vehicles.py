@@ -34,9 +34,10 @@ def generated(fault=None):
                         '_object_outside_of_map_bit))', 'if (FALSE)')
     if fault == 'throw-once':
         # (as before: only what the latest entry says)
-        drive = mutated(drive, 'if (actor->throw_time != NONE)', 'if (FALSE)')
+        drive = mutated(drive, 'SET_FLAG(control.control_flags, _unit_control_throw_grenade_bit, actor->throw_time != NONE);',
+                        '(void)0;')
     if fault == 'throw-kept':
-        drive = mutated(drive, 'now - actor->throw_time > THROW_HELD_TICKS', 'FALSE')
+        drive = mutated(drive, 'now - actor->throw_time >= THROW_HELD_TICKS', 'FALSE')
     return (('client_actor.inc', 'enum { ' + held + ' };\n' + structure(source, 'client_actor')),
             ('drive.inc', drive))
 

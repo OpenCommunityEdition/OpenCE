@@ -987,7 +987,6 @@ static void unit_drop_item(long unit_index, long item_index);
 boolean network_objects_creating_host_object(void);
 /* port/linux/game/network_damage.c's */
 void network_damage_note_grenade(long unit_index, short grenade_type);
-void network_objects_note_grenade_throw(long unit_index, short grenade_type);
 /* network_game_globals.c's */
 boolean network_game_distributed_client(void);
 static void unit_drop_grenades(

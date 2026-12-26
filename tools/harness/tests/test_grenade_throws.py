@@ -7,14 +7,14 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure
 
-CASES = ['count-first', 'button-first', 'old-throw', 'no-throw', 'busy']
+CASES = ['count-first', 'button-first', 'repeated-count', 'old-throw', 'no-throw', 'busy']
 CONTROLS = [
     ('if (!unit_throw_grenade_begin(unit_index, NULL))', 'if (TRUE)', 'count-first'),
     ('unit->unit.current_grenade_index = (char)grenade_type;', '(void)0;', 'count-first'),
     ('if (throw_time == NONE || game_time_get() - throw_time > GRENADE_THROW_TICKS)',
      'if (throw_time == NONE || TRUE)', 'button-first'),
-    ('unit->unit.current_grenade_index == grenade_type ? host_count : count;', 'FALSE ? host_count : count;',
-     'button-first'),
+    ('return host_count;', 'return count;', 'button-first'),
+    ('return count + 1;', 'return count;', 'repeated-count'),
     ('\tgrenades->throw_times[grenade_type] = NONE;\n\tif (count != host_count - 1)',
      '\tif (count != host_count - 1)', 'button-first'),
     (' || game_time_get() - throw_time > GRENADE_THROW_TICKS)', ')', 'old-throw'),

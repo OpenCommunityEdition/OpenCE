@@ -108,6 +108,30 @@ int main(int argc, char **argv)
 			CHECK(throws == 1 && carried(type) == 0, "type %d: thrown %d times, %d left", type, throws, carried(type));
 		}
 	}
+	/* Several inventories can arrive before one tick moves the grenade to
+	the hand. Only the first drop accounts for the throw. */
+	CASE("repeated-count")
+	{
+		for (type = 0; type < MAXIMUM_CLIENT_GRENADE_TYPES; type++)
+		{
+			throws = 0;
+			host_says(type, 2, TRUE);
+			if (type & 1)
+				button(type);
+			host_says(type, 1, TRUE);
+			host_says(type, 1, TRUE);
+			host_says(type, 1, TRUE);
+			hand();
+			CHECK(throws == 1 && carried(type) == 1, "type %d: %d throws, %d left", type, throws, carried(type));
+			host_says(type, 1, TRUE);
+			finish();
+			button(type);
+			host_says(type, 1, TRUE);
+			hand();
+			CHECK(throws == 2 && !carried(type), "type %d: the next throw was already counted", type);
+			finish();
+		}
+	}
 	/* the button first, as most come: the host's count is that throw's,
 	before the grenade is in the hand or after */
 	CASE("button-first")
