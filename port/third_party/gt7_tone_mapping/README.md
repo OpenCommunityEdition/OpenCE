@@ -11,7 +11,7 @@ https://blog.selfshadow.com/publications/s2025-shading-course/pdi/supplemental/g
 version 1.0 (2025-08-10), SHA-256
 94df7e7e310b9423ebb5aaaa29416f376ebbae66e0948fb259f8688314b29822. `gt7_tone_mapping.cpp` is copied unchanged.
 
-It is not compiled. `display.hdr_tone_mapping = "gt7"` (the default) runs
+It is not compiled. `display.hdr_tone_mapping = "gt7"` runs
 its operator, ICtCp variant, written again in GLSL in
 `port/linux/src/xgpu_post.c`'s tone mapping pass: GTToneMappingCurveV2 and
 GT7ToneMapping's parameters as they are here, applied to the game's linear

@@ -412,13 +412,13 @@ static const struct config_setting config_settings[] =
 	{ "display.hdr_exposure", _config_real, "1.0", "HALO_HDR_EXPOSURE", _environment_value, _platform_all,
 		"With display.hdr, the 3D view's brightness in linear light before it\n"
 		"is tone mapped, 0.25 to 4.0." },
-	{ "display.hdr_tone_mapping", _config_string, "\"gt7\"", "HALO_HDR_TONE_MAPPING", _environment_value,
+	{ "display.hdr_tone_mapping", _config_string, "\"neutral\"", "HALO_HDR_TONE_MAPPING", _environment_value,
 		_platform_all,
 		"With display.hdr, the curve that fits the brightest light into what the\n"
-		"display shows: \"gt7\" (Gran Turismo 7's: the brightest light turns to\n"
-		"white, as film shows it), \"neutral\" (the picture as drawn, its\n"
-		"brightest parts rolled off at their own colour), \"aces\" (filmic,\n"
-		"more contrast) or \"reinhard\" (softer, and darker throughout)." },
+		"display shows: \"neutral\" (the picture as drawn, only its brightest\n"
+		"light rolled off), \"gt7\" (Gran Turismo 7's: more contrast, with\n"
+		"darker shadows), \"aces\" (filmic, more contrast still) or\n"
+		"\"reinhard\" (softer, and darker throughout)." },
 	{ "display.hdr_output", _config_boolean, "false", "HALO_HDR_OUTPUT", _environment_value, _platform_desktop,
 		"With display.hdr, ask for a floating-point window (scRGB), so that an\n"
 		"HDR display shows what is past white brighter than the desktop's\n"

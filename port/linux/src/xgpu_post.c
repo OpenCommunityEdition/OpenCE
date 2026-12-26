@@ -266,21 +266,33 @@ static const char fxaa_source[] =
 	"\tresult = vec4(color_at(position + max(varies ? pixel_offset : 0.0, subpixel) * across), 1.0);\n"
 	"}\n";
 
-/* display.hdr's tone mapping. "neutral" leaves the picture as it is drawn
-up to KNEE of the peak and rolls off only what is brighter, by the largest
-channel (so that a colour keeps its hue and saturation), along an extended
+/* a floating-point buffer's channel as light can be: a blend can leave one
+that is not a number, or infinite, which a curve would show as a hole and
+bloom's blur would spread over the screen (no comparison holds for what is
+not a number) */
+static const char usable_light[] =
+	"float usable(float value)\n"
+	"{\n"
+	"\treturn value >= 0.0 ? min(value, 65504.0) : 0.0;\n"
+	"}\n";
+
+/* display.hdr's tone mapping. "neutral" (the default) leaves the picture as
+it is drawn up to KNEE of the peak and rolls off only what is brighter, by
+the largest channel (so that a colour keeps its hue), along an extended
 Reinhard curve that meets the line below it at the same slope and reaches
-the peak at WHITE times it. "aces" is Krzysztof Narkowicz's fit of the ACES
-filmic curve (more contrast; white itself comes out at 0.8), "reinhard" the
-extended Reinhard curve on luminance (softer, and darker throughout).
-"gt7" is Gran Turismo 7's (the default): the colour in Rec.2020 at its
+the peak at WHITE times it; the more the roll-off took, the more the colour
+fades to white, as in Khronos' PBR Neutral, so that a fire's or a plasma
+bolt's heart is not one flat colour. "aces" is Krzysztof Narkowicz's fit
+of the ACES filmic curve (more contrast; white itself comes out at 0.8),
+"reinhard" the extended Reinhard curve on luminance (softer, and darker
+throughout). "gt7" is Gran Turismo 7's: the colour in Rec.2020 at its
 brightness in nits (1.0 at paper white, from display.hdr_paper_white or
 Windows'), each channel along GT7's curve to the display's peak, blended
-with that curve's brightness at the colour's own hue in ICtCp, whose chroma
-fades out as the colour nears the peak: the brightest light goes to white,
-as film and the eye take it, and as the Xbox's 8 bits clipped it, in place
-of staying saturated. Without an HDR display, as GT7's SDR: 250 nits white,
-1.0 at it. */
+with that curve's brightness at the colour's own hue in ICtCp, whose
+chroma fades out as the colour nears the peak: the brightest light goes
+to white, as film and the eye take it, and as the Xbox's 8 bits clipped
+it, in place of staying saturated. Without an HDR display, as GT7's SDR:
+250 nits white, 1.0 at it. */
 /* HDR bloom is added in linear scene light. Exposure, the display peak and
 the selected tone curve then apply to the lamp and its halo together. */
 static const char hdr_bloom_composite[] =
@@ -307,10 +319,26 @@ static const char tone_map_source[] =
 	"const float GAMMA = 2.2;\n"
 	"const float KNEE = 0.8;\n"
 	"const float WHITE = 8.0;\n"
+	"const float FADE = 0.15;\n"
 	"\n"
 	"float extended_reinhard(float value, float white)\n"
 	"{\n"
 	"\treturn value * (1.0 + value / (white * white)) / (1.0 + value);\n"
+	"}\n"
+	"\n"
+	"/* neutral: the largest channel past the knee, rolled off to the peak */\n"
+	"float neutral_rolled(float largest, float peak)\n"
+	"{\n"
+	"\tfloat knee = KNEE * peak;\n"
+	"\tfloat range = peak - knee;\n"
+	"\n"
+	"\treturn min(knee + range * extended_reinhard((largest - knee) / range, (WHITE * peak - knee) / range), peak);\n"
+	"}\n"
+	"\n"
+	"/* and how much of the colour is white there */\n"
+	"float neutral_fade(float largest, float rolled, float peak)\n"
+	"{\n"
+	"\treturn 1.0 - 1.0 / (FADE * (largest - rolled) / peak + 1.0);\n"
 	"}\n"
 	"\n"
 	"/* GT7's tone mapping (port/third_party/gt7_tone_mapping, MIT, Polyphony\n"
@@ -387,7 +415,8 @@ static const char tone_map_source[] =
 
 	"void main()\n"
 	"{\n"
-	"\tvec3 color = pow(max(texelFetch(color_texture, ivec2(gl_FragCoord.xy), 0).rgb, vec3(0.0)), vec3(GAMMA));\n"
+	"\tvec3 encoded = texelFetch(color_texture, ivec2(gl_FragCoord.xy), 0).rgb;\n"
+	"\tvec3 color = pow(vec3(usable(encoded.r), usable(encoded.g), usable(encoded.b)), vec3(GAMMA));\n"
 	"#ifdef HDR_BLOOM\n"
 	"    color = add_bloom(color);\n"
 	"#endif\n"
@@ -396,15 +425,13 @@ static const char tone_map_source[] =
 	"\n"
 	"\tif (tone.x < 0.5)\n"
 	"\t{\n"
-	"\t\tfloat knee = KNEE * peak;\n"
 	"\t\tfloat largest = max(color.r, max(color.g, color.b));\n"
 	"\n"
-	"\t\tif (largest > knee)\n"
+	"\t\tif (largest > KNEE * peak)\n"
 	"\t\t{\n"
-	"\t\t\tfloat range = peak - knee;\n"
-	"\t\t\tfloat rolled = knee + range * extended_reinhard((largest - knee) / range, (WHITE * peak - knee) / range);\n"
+	"\t\t\tfloat rolled = neutral_rolled(largest, peak);\n"
 	"\n"
-	"\t\t\tcolor *= rolled / largest;\n"
+	"\t\t\tcolor = mix(color * (rolled / largest), vec3(rolled), neutral_fade(largest, rolled, peak));\n"
 	"\t\t}\n"
 	"\t}\n"
 	"\telse if (tone.x < 1.5)\n"
@@ -582,7 +609,7 @@ static const char *const bloom_brightness =
 floating-point pixel still reaches the tone mapper at full brightness. */
 static const char hdr_bloom_source_light[] =
 	"vec3 source_light(vec3 encoded) {\n"
-	"    vec3 light = pow(max(encoded, vec3(0.0)), vec3(2.2));\n"
+	"    vec3 light = pow(vec3(usable(encoded.r), usable(encoded.g), usable(encoded.b)), vec3(2.2));\n"
 	"    float peak = max(light.r, max(light.g, light.b));\n"
 	"    return light / (1.0 + 0.75 * max(peak - 1.0, 0.0));\n"
 	"}\n";
@@ -725,7 +752,7 @@ static GLuint program_build(int which)
 	{
 		if (which == _post_program_hdr_bloom_tone_map)
 			xgpu_text_append(&text, "#define HDR_BLOOM\n%s%s", bloom_brightness, hdr_bloom_composite);
-		xgpu_text_append(&text, "%s", tone_map_source);
+		xgpu_text_append(&text, "%s%s", usable_light, tone_map_source);
 	}
 	else if (which == _post_program_present)
 	{
@@ -743,13 +770,13 @@ static GLuint program_build(int which)
 	{
 		xgpu_text_append(&text, "#define SURFACE_BLOOM\n%s", bloom_brightness);
 		if (which == _post_program_hdr_surface_bloom_extract)
-			xgpu_text_append(&text, "#define HDR_BLOOM\n%s", hdr_bloom_source_light);
+			xgpu_text_append(&text, "#define HDR_BLOOM\n%s%s", usable_light, hdr_bloom_source_light);
 		xgpu_text_append(&text, "%s", bloom_sources[_post_program_bloom_extract - _post_program_bloom_downsample]);
 	}
 	else if (which == _post_program_hdr_bloom_scene || which == _post_program_hdr_bloom_extract)
 	{
 		int source = which == _post_program_hdr_bloom_scene ? _post_program_bloom_downsample : _post_program_bloom_extract;
-		xgpu_text_append(&text, "#define HDR_BLOOM\n%s%s%s", bloom_brightness, hdr_bloom_source_light,
+		xgpu_text_append(&text, "#define HDR_BLOOM\n%s%s%s%s", bloom_brightness, usable_light, hdr_bloom_source_light,
 			bloom_sources[source - _post_program_bloom_downsample]);
 	}
 	else if (which >= _post_program_bloom_downsample && which <= _post_program_bloom_composite)
