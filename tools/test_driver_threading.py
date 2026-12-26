@@ -1,4 +1,4 @@
-"""OpenCE requests threading only during driver startup."""
+"""OpenCE asks NVIDIA's driver for threading, and DXGI's presents, only during its startup."""
 import shutil
 import subprocess
 import sys
@@ -26,7 +26,8 @@ def test_driver_policy(tmp_path, windows):
                     ROOT / "tools/fixtures/driver_threading.c", "-o", exe], cwd=tmp_path, check=True)
     cases = ["server", "headless", "on", "auto", "invalid", "unsupported", "amd", "no-context",
              "denied", "cleanup"]
-    cases += ["busy"] if windows else ["inherited-on", "inherited-off"]
+    cases += ["busy", "windows-hdr", "game-hdr", "hdr-without-window", "dxgi",
+              "driver-present"] if windows else ["inherited-on", "inherited-off"]
     for case in cases:
         subprocess.run([exe, case], cwd=tmp_path, check=True, timeout=10)
 

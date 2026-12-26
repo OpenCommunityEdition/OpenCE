@@ -4,7 +4,8 @@ WIN32_WINDOW.C
 Keep borderless OpenGL windows on the desktop. NVIDIA's driver treats
 SDL's WS_POPUP fullscreen window as exclusive even without a display mode,
 which blanks the monitor when the player switches to another application.
-Also the bits a channel Windows sends a display (display.color_depth).
+Also the bits a channel Windows sends a display (display.color_depth), and
+whether one is in HDR.
 */
 
 #include <windows.h>
@@ -53,6 +54,32 @@ int win32_display_color_bits(SDL_DisplayID display)
 			bits = (int)color.bitsPerColorChannel;
 	}
 	return bits;
+}
+
+/* whether Windows has HDR on, on any display (asked before SDL starts, so
+before the game's own is known). A display whose colors Windows manages
+without HDR has advanced color on too, its wide gamut enforced. */
+int win32_display_hdr(void)
+{
+	static DISPLAYCONFIG_PATH_INFO paths[MAXIMUM_DISPLAY_PATHS];
+	static DISPLAYCONFIG_MODE_INFO modes[MAXIMUM_DISPLAY_PATHS * 3];
+	UINT32 path_count = MAXIMUM_DISPLAY_PATHS, mode_count = MAXIMUM_DISPLAY_PATHS * 3, index;
+
+	if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &path_count, paths, &mode_count, modes, NULL) != ERROR_SUCCESS)
+		return 0;
+	for (index = 0; index < path_count; index++)
+	{
+		DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO color = { 0 };
+
+		color.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO;
+		color.header.size = sizeof(color);
+		color.header.adapterId = paths[index].targetInfo.adapterId;
+		color.header.id = paths[index].targetInfo.id;
+		if (DisplayConfigGetDeviceInfo(&color.header) == ERROR_SUCCESS && color.advancedColorEnabled &&
+			!color.wideColorEnforced)
+			return 1;
+	}
+	return 0;
 }
 
 void win32_window_borderless_apply(SDL_Window *window)
