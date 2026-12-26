@@ -2794,10 +2794,8 @@ void damage_replay_kill(
 	distributed_damage_authorized = FALSE;
 }
 
-/* ... a vehicle's death, once its copy is killed as an act of god kills: the
-regions that die with it destroyed, as object_damage_body destroys them (a
-kill dealt outright has the body dead before it looks for them), so that the
-copy shows the wreck the host's does */
+/* port: an instant kill marks the client's vehicle dead before
+object_damage_body can destroy the regions that die with it */
 void damage_replay_dying_regions(
 	long object_index)
 {
