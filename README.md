@@ -36,6 +36,8 @@ Windows, Android and web browsers.
 
 **Upgrading an existing installation**
 
+Finish your current campaign level before updating from a build with the four-marker HUD limit. Builds with 64 script nav points cannot load those older checkpoints or cores.
+
 On Windows and Linux, close the game and extract the whole release over your existing installation. Keep both executables. Existing shortcuts and scripts can still start `halo.exe` or `halo`, which launches OpenCE from the same folder. Your maps, settings and saves stay where they are. The updater needs write access to the game folder. You can run the game from a folder you own without administrator rights.
 
 To roll back on desktop, close the game and restore the previous release together with its matching libraries. On Android, install the signed update over the existing app. Uninstalling the app deletes its data.

@@ -2155,6 +2155,11 @@ against what the game made at startup (`game_state_image_accept` in
 `saved games/game_state.c`): an image that does not match (a damaged or
 crafted file) is refused, and the level starts over.
 
+The HUD now stores 64 script nav points per local player. Checkpoints and
+cores saved with the four-point limit have a different allocation layout
+and cannot be loaded. The co-op host's lists for resending these markers
+are outside the saved game.
+
 The game state also holds the console's syntax and text, which the threads a
 checkpoint saves can still use (about 900 KB, `hs_console_state.inl`, added
 with the MCC maps): the checkpoints and cores of the builds before it have

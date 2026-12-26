@@ -73,7 +73,7 @@ static int host_sent_screen_effect,host_resend,players_vitality,host_attachment_
 static int host_looping_sound_stop_count;
 static struct {int definition_indices[4];} client_script_sounds;
 static struct {int count;} client_looping_sounds;
-static struct {int objective,nav_point_count,nav_points_to_resend;} host_hud_state;
+static struct {int objective,players[4],remaining;} host_hud_state;
 static struct {boolean offered,skip_save_written;int voters,cooldown_until;} skip_vote;
 static void skip_vote_clear(void){}
 static void coop_enemies_new_game(void){}
@@ -133,9 +133,11 @@ int main(int argc,char **argv)
   CHECK(network_coop_wipe_reverts(),"valid checkpoint rejected");
   host_attachment_count=3;host_looping_sound_count=2;client_looping_sounds.count=2;sound_syncs=2;
   host_looping_sound_stop_count=1;
+  host_hud_state.remaining=1;host_hud_state.players[0]=15;
   spectate_resets=0;
   network_coop_new_game();
   CHECK(spectate_resets==1,"spectating survived a new game/map");
+  CHECK(!host_hud_state.remaining && host_hud_state.players[0]==NONE,"nav points survived a new game/map");
   CHECK(!network_coop_wipe_reverts(),"checkpoint metadata survived a new game/map");
   CHECK(host_attachment_count==0&&host_looping_sound_count==0&&client_looping_sounds.count==0,"attachment or sound history survived a new game/map");
   CHECK(sound_syncs==0,"a host's time for a sound survived a new game/map");
