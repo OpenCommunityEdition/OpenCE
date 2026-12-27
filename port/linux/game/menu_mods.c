@@ -305,7 +305,8 @@ static void mods_picture(long mod, rectangle2d box, short style, rectangle2d con
 		if (rgba)
 		{
 			mods_picture_create(entry, rgba, width, height);
-			free(rgba);
+			/* (port_mods_preview allocates the pixels with the C library) */
+			(free)(rgba);
 		}
 	}
 	if (entry->bitmap)

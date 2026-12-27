@@ -188,8 +188,10 @@ struct map_provider const map_metadata_sources[2] =
 static int requests, busy, previews;
 static char last_preview[65];
 static int last_details;
+static struct map_preview reply;
+static int pictures_created;
 #define mods_picture_dispose(picture) ((void)0)
-#define mods_picture_create(...) ((void)0)
+#define mods_picture_create(...) (pictures_created++)
 static struct bitmap_data { int unused; } artwork, unknown;
 #define menu_map_picture(frame, source) ((frame) == 2 ? &artwork : &unknown)
 int map_repository_request(struct map_listing const *listing, int details)
@@ -199,7 +201,14 @@ int map_repository_request(struct map_listing const *listing, int details)
 	strcpy(last_preview, listing->digest);
 	return 1;
 }
-int map_repository_take_preview(struct map_preview *result) { return 0; }
+int map_repository_take_preview(struct map_preview *result)
+{
+	if (!reply.digest[0])
+		return 0;
+	*result = reply;
+	memset(&reply, 0, sizeof(reply));
+	return 1;
+}
 static char pressed;
 static struct map_catalog *pending;
 static int state;
@@ -836,10 +845,17 @@ int main(int argc, char **argv)
 		}
 		hit(0, 0);
 		CHECK(previews == 1 && !strcmp(last_preview, "0") && !last_details, "selected image first");
+		strcpy(reply.digest, last_preview);
+		reply.rgba = malloc(4);
 		hit(0, 0);
-		CHECK(previews == 2 && last_details, "selected description");
+		CHECK(pictures_created == 1 && previews == 2 && last_details, "selected picture then description");
+		strcpy(reply.digest, last_preview);
+		reply.details = TRUE;
+		strcpy(reply.description, "Archive description");
 		for (frame = 0; frame < 12; frame++)
 			hit(0, 0);
+		CHECK(pictures_created == 1 && find_preview("0") &&
+			!wcscmp(find_preview("0")->description, L"Archive description"), "description without pixels");
 		CHECK(previews == 6 && !strcmp(last_preview, "2"), "visible cards only");
 		menu_community_query("author");
 		CHECK(catalogue->matches == 1 && community_selected(catalogue)->campaign, "creator search");
