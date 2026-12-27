@@ -25,6 +25,7 @@ static DWORD refused_id, altered_id;
 void platform_log(const char *format, ...) {}
 static int open_session(void **session) { *session = &profile; return 0; }
 static int success(void *session) { return 0; }
+static int unload(void) { return 0; }
 static int save(void *session)
 {
 	assert(pending);
@@ -266,8 +267,54 @@ static void alterations(void)
 	altered_id = 0;
 }
 
+/* The start's own cleanup fails with its read back, and win32_threading_finish tries again.
+The player has had time to edit the profile by then, so only one that is
+exactly the receipt's goes. */
+static void retries(void)
+{
+	int edited, index;
+
+	for (edited = 0; edited <= 2; edited++)
+	{
+		pending = receipt_writes = cleared = saved = 0;
+		deleted = initialized = 1;
+		wanted = DRIVER_THREADING;
+		assert(run_operation(apply));
+		read_status = -137;
+		assert(!run_operation(verify) && !restore_profile());
+		assert(pending && !cleared && !deleted);
+		read_status = 0;
+		if (edited == 1)
+		{
+			/* (the player's own present method, beside the game's threading) */
+			profile.settings++;
+			values[1].id = driver_requests[1].id;
+			values[1].current[0] = 2;
+		}
+		else if (edited == 2)
+			values[0].current[0] = 2;
+		assert(win32_threading_finish());
+		assert(deleted == !edited && saved == 1 + !edited && !pending && cleared == 1);
+	}
+
+	/* (as many failures as there are, the last attempt is as strict) */
+	pending = receipt_writes = cleared = saved = 0;
+	deleted = initialized = 1;
+	assert(run_operation(apply));
+	read_status = -137;
+	assert(!run_operation(verify));
+	for (index = 0; index < 3; index++)
+		assert(!restore_profile() && pending);
+	read_status = 0;
+	values[0].current[0] = 0;
+	assert(win32_threading_finish());
+	assert(!deleted && !pending && cleared == 1);
+	initialized = 1;
+}
+
 int main(void)
 {
+	api.unload = unload;
 	api.create_session = open_session;
 	api.destroy_session = api.load = success;
 	api.save = save;
@@ -378,6 +425,7 @@ int main(void)
 	interruptions();
 	refusals();
 	alterations();
+	retries();
 	original();
 
 	/* A driver error tells us nothing about ownership. Retry next time. */

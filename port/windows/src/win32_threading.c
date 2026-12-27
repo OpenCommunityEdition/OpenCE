@@ -105,7 +105,7 @@ static struct
 	} settings[ARRAYSIZE(driver_requests)];
 } receipt;
 static int pending;
-/* the profile is this start's, not read back yet */
+/* the profile is this start's, not read back yet, nor its removal tried */
 static int unverified;
 /* the requests to make, and those the profile found has */
 static int wanted, granted;
@@ -334,9 +334,15 @@ static int run_operation(enum operation operation)
 
 static int restore_profile(void)
 {
+	int restored;
+
 	if (!pending)
 		return 1;
-	if (!initialized || !run_operation(restore))
+	restored = initialized && run_operation(restore);
+	/* (by its name alone only at once: before a later attempt the player can
+	have edited it, so that one needs the receipt's settings exactly) */
+	unverified = 0;
+	if (!restored)
 		return 0;
 	if (pending)
 	{
