@@ -359,7 +359,10 @@ static void mods_picture_dispose(struct mod_picture *entry)
 	entry->bitmap = NULL;
 }
 
+/* cseries.h redirects free to the game's tracking heap in debug builds. */
+#define free(pointer) CHECK(FALSE, "preview sent %p to debug_free", (void *)(pointer))
 #include "handlers.h"
+#undef free
 
 static void preview_catalogue(void)
 {
@@ -418,6 +421,9 @@ int main(int argc, char **argv)
 			!browser_ce_preview("two", P2P_MAP_MCC) && !browser_ce_preview("two", P2P_MAP_XBOX) &&
 			!browser_ce_preview(clipped, P2P_MAP_CE), "guessed a CE filename");
 		separate_placeholder = TRUE;
+		menu_lobby_thumbnail(MENU_PREVIEW_BROWSER, NULL, name, &card, MENU_THUMBNAIL_ROW);
+		menu_map_previews_dispose(MENU_PREVIEW_BROWSER);
+		CHECK(!reading && !previews.screen, "closing while scrolling kept the preview open");
 		level_thumbnail(MENU_PREVIEW_LOBBY, "custom_maps\\one", &card, MENU_THUMBNAIL_PREVIEW);
 		CHECK(!reading, "ignored local lobby art");
 		menu_map_previews_dispose(MENU_PREVIEW_LOBBY);
