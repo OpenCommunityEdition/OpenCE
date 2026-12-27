@@ -70,6 +70,7 @@ static struct pc_menu_setting *pc_menu_setting_get(long i)
 }
 static boolean main_menu_is_active(void) { return FALSE; }
 #define ui_widget_port_going_back() FALSE
+static struct pc_menu_setting *pc_menu_setting_kept(char const *name) { return NULL; }
 static boolean network_game_is_active(void) { return FALSE; }
 static void main_goto_main_menu(void) { CHECK(0,"lighting must not reload the frontend"); }
 static int soft_available=1;

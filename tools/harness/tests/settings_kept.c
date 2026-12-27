@@ -29,6 +29,8 @@ static boolean setting_text(char const *name,char *text,unsigned int size,boolea
 {int i=setting_index(name);(void)default_value;if(i<0)return FALSE;snprintf(text,size,"%s",config[i]);return TRUE;}
 static boolean setting_write(char const *name,char const *value)
 {int i=setting_index(name);if(i<0)return FALSE;snprintf(config[i],sizeof(config[i]),"%s",value);writes++;return TRUE;}
+static struct pc_menu_setting *pc_menu_setting_kept(char const *name)
+{for(int i=0;i<4;i++)if(settings[i].kept_index!=NONE&&!strcmp(settings[i].setting,name))return &settings[i];return NULL;}
 #include "under_test.inc"
 static struct widget_instance screen,row[2],spinner[2],item[2][3];
 static void screen_open(int first,int count)
@@ -101,6 +103,35 @@ int main(int argc,char **argv)
   spinner[0].parameters.list.selected_index=1;ok();
   audio_back();CHECK(shown(0)==1,"the page's saved MASTER replaced by the kept one: %s",settings[0].values[shown(0)]);
   ok();CHECK(!strcmp(config[0],"0.5"),"OK wrote the kept MASTER over the page's: %s",config[0]);
+ } else CASE("saved_elsewhere") {
+  audio_open();spinner[0].parameters.list.selected_index=0;sound_processing_row();
+  snprintf(config[0],sizeof(config[0]),"0.5");
+  audio_back();CHECK(shown(0)==1,"the kept MASTER shown over one saved since: %s",settings[0].values[shown(0)]);
+ } else CASE("page_shows") {
+  /* the page shows its screen's change that OK has not saved, and its Cancel leaves it to the screen */
+  audio_open();spinner[0].parameters.list.selected_index=0;
+  settings_each(&screen,setting_keep);screen_open(3,1);
+  CHECK(shown(0)==0,"the page shows %s, not the kept MASTER",settings[3].values[shown(0)]);
+  spinner[0].parameters.list.selected_index=1;
+  audio_back();CHECK(shown(0)==0&&!writes,"Cancel on the page: MASTER shows %s",settings[0].values[shown(0)]);
+  /* its OK saves it, shown there */
+  settings_each(&screen,setting_keep);screen_open(3,1);ok();
+  CHECK(writes==1&&!strcmp(config[0],"0"),"the page's OK saved %s",config[0]);
+  audio_back();CHECK(shown(0)==0,"MASTER shows %s",settings[0].values[shown(0)]);
+  ok();CHECK(writes==1,"OK wrote it again");
+ } else CASE("page_of_a_page") {
+  /* a page gone back to shows its own change, not that of the screen it opened from */
+  audio_open();spinner[0].parameters.list.selected_index=0;
+  settings_each(&screen,setting_keep);screen_open(3,1);
+  spinner[0].parameters.list.selected_index=1;sound_processing_row();
+  going_back=TRUE;screen_open(3,1);
+  CHECK(shown(0)==1,"the page shows %s, not its own change",settings[3].values[shown(0)]);
+ } else CASE("page_saved_value") {
+  /* the page's OK on the value saved already: nothing to write, and the screen's change is given up */
+  audio_open();spinner[0].parameters.list.selected_index=0;
+  settings_each(&screen,setting_keep);screen_open(3,1);
+  spinner[0].parameters.list.selected_index=2;ok();CHECK(!writes,"OK wrote %d",writes);
+  audio_back();CHECK(shown(0)==2,"the kept MASTER came back over the page's: %s",settings[0].values[shown(0)]);
  } else return 2;
  return 0;
 }

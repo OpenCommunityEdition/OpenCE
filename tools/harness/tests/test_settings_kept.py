@@ -9,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import port_settings  # noqa: E402
 from harness import CHECK_FAILED, build, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ['ok', 'unchanged', 'closed', 'page_saved']
+CASES = ['ok', 'unchanged', 'closed', 'page_saved', 'saved_elsewhere', 'page_shows',
+         'page_of_a_page', 'page_saved_value']
 
 
 def generated(fault=None):
@@ -36,7 +37,11 @@ def test_case(case):
     (('index != setting->loaded_index ? index : NONE', 'index != setting->loaded_index ? setting->loaded_index : NONE'),
      'ok'),
     (('ui_widget_port_going_back())', '(ui_widget_port_going_back() || TRUE))'), 'closed'),
-    (('setting->loaded_index == kept_loaded_index', '(kept_loaded_index || TRUE)'), 'page_saved'),
+    (('setting->loaded_index == kept_loaded_index', '(kept_loaded_index || TRUE)'), 'saved_elsewhere'),
+    (('if (!ui_widget_port_going_back() && (kept', 'if ((kept'), 'page_of_a_page'),
+    (('(kept = pc_menu_setting_kept(setting->setting)) != NULL)\n\t{',
+      '(kept = pc_menu_setting_kept(setting->setting)) != NULL && FALSE)\n\t{'), 'page_shows'),
+    (('kept->kept_index = NONE;', 'break;'), 'page_saved_value'),
 ])
 def test_negative_control(fault, case):
     status, output = run(build('settings_kept', generated(fault)), case)

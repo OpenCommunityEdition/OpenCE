@@ -3042,6 +3042,21 @@ struct pc_menu_setting *pc_menu_setting_get(
 	return NULL;
 }
 
+/* a setting of this name whose changed value its screen kept while a page is open (menu_functions.c's
+setting_keep), or NULL */
+struct pc_menu_setting *pc_menu_setting_kept(
+	char const *name)
+{
+	long index;
+
+	for (index = 0; index < menu_tags.setting_count; index++)
+	{
+		if (menu_tags.settings[index].kept_index != NONE && !strcmp(menu_tags.settings[index].setting, name))
+			return &menu_tags.settings[index];
+	}
+	return NULL;
+}
+
 /* Menu layout readers use this module's existing tag definition, not a second
  * private structure or hard-coded field offsets in the glyph feature. */
 void pc_menu_widget_text_bounds(long tag, rectangle2d *bounds, short *text_offset)
