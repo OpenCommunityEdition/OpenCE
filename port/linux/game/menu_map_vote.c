@@ -702,6 +702,9 @@ static int vote_map_format(struct network_map_vote_status const *status, short c
 
 /* ---------- Community Maps pictures */
 
+/* The repository allocates the catalogue and pixels with the C library. */
+#undef free
+
 struct menu_map_preview
 {
 	char filename[MAP_CATALOG_FILENAME_SIZE];

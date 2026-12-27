@@ -959,7 +959,8 @@ static struct bitmap_data *downloaded_map_picture(struct custom_edition_map cons
 		}
 		bitmap_rebuild(bitmap);
 	}
-	free(rgba);
+	/* (the repository allocates these pixels with the C library) */
+	(free)(rgba);
 	if (bitmap && !bitmap->hardware_format)
 	{
 		bitmap_delete(bitmap);

@@ -41,6 +41,9 @@ enum { INSTALLED_NOTICE = 1, UNMANAGED_NOTICE, REMOVED_NOTICE };
 enum { ONLINE, SOURCE, SHOW, FORMAT, SORT, DEFAULTS, APPLY, CANCEL };
 enum { PREVIOUS_PAGE = -1, NEXT_PAGE = -2, RESET_FILTERS = -3 };
 
+/* The repository allocates the catalogue and pixels with the C library. */
+#undef free
+
 static struct
 {
 	boolean opened, failed, online, draft_online, keyboard, unsaved;
