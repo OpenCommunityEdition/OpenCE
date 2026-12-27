@@ -12,6 +12,8 @@ Graphics screen's, with the distance config.toml has: shown, kept by OK, and
 #define VIDEO_MAX 64
 #include "choice.inc"
 static struct video_choice video_choices[VIDEO_CHOICES];
+enum { VIDEO_MAIN, VIDEO_CALIBRATION };
+static short video_page = VIDEO_MAIN, video_places[VIDEO_CHOICES];
 static const struct { char const *key; } video_rows[] = {{"display.draw_distance"}};
 static char current[24];
 static int writes;

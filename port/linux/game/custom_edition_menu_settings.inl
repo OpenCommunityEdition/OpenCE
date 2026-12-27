@@ -1027,26 +1027,34 @@ static short video_brightness_nearest(short choice, char const *text)
 	return nearest;
 }
 
+/* the value a setting has (or, with defaults, its default) */
+static short video_value_index(short choice, boolean defaults)
+{
+	char text[128];
+	short index, found = 0;
+
+	if (setting_text(video_rows[choice].key, text, sizeof(text), defaults))
+	{
+		for (index = 0; index < video_choices[choice].count; index++)
+		{
+			if (!strcmp(text, video_choices[choice].real[index]))
+				found = index;
+		}
+		if (!found && (choice == V_PAPER || choice == V_PEAK))
+			found = video_brightness_nearest(choice, text);
+	}
+	return found;
+}
+
 /* the values the settings have (or, with defaults, their defaults) */
 static void video_values_read(boolean defaults)
 {
-	short choice, index;
+	short choice;
 
 	for (choice = 0; choice < VIDEO_CHOICES; choice++)
 	{
-		char text[128];
-		short found = 0;
+		short found = video_value_index(choice, defaults);
 
-		if (setting_text(video_rows[choice].key, text, sizeof(text), defaults))
-		{
-			for (index = 0; index < video_choices[choice].count; index++)
-			{
-				if (!strcmp(text, video_choices[choice].real[index]))
-					found = index;
-			}
-			if (!found && (choice == V_PAPER || choice == V_PEAK))
-				found = video_brightness_nearest(choice, text);
-		}
 		video_choices[choice].value = found;
 		if (!defaults)
 			video_choices[choice].loaded = found;
@@ -1207,6 +1215,21 @@ static void video_calibration_update(struct widget_instance *list)
 	halo_hdr_calibration_show(pattern, video_number_shown(list, V_PAPER), video_number_shown(list, V_PEAK));
 }
 
+/* the calibration page's Defaults: its own rows' spinners alone. The values held stay, for its Cancel */
+static void video_calibration_defaults(struct widget_instance *list)
+{
+	short index;
+
+	for (index = 0; index < VIDEO_CALIBRATION_ROWS; index++)
+	{
+		short choice = video_calibration_rows[index].choice;
+		struct widget_instance *spinner = video_choice_spinner(list, choice);
+
+		if (spinner)
+			spinner->parameters.list.selected_index = video_value_index(choice, TRUE);
+	}
+}
+
 /* each frame (the description's update): an entry row stepped opens its page */
 static void video_pages_update(struct widget_instance *list)
 {
@@ -1292,7 +1315,9 @@ boolean pc_menu_video_back(struct widget_instance *widget)
 	list = settings_list(widget, "video_settings_screen", "video_options_menu");
 	if (!list)
 		return FALSE;
-	video_capture(list);
+	/* (Cancel on the calibration: its rows' values are not held, and the HDR page shows those it had) */
+	if (video_page != VIDEO_CALIBRATION)
+		video_capture(list);
 	video_leave(list);
 	return TRUE;
 }
@@ -1310,6 +1335,8 @@ static boolean video_inject(struct widget_instance *list)
 	return video_build(list, VIDEO_MAIN, 0);
 }
 
+/* OK: every value that changed, on any page; the calibration's, its own rows' alone, what the HDR page has
+changed staying unsaved until its own OK */
 static void video_save(void)
 {
 	short choice;
@@ -1319,6 +1346,8 @@ static void video_save(void)
 	{
 		short index = video_choices[choice].value;
 
+		if (video_page == VIDEO_CALIBRATION && video_places[choice] == NONE)
+			continue;
 		if (index < 0 || index >= video_choices[choice].count || index == video_choices[choice].loaded)
 			continue;
 		video_choices[choice].loaded = index;
@@ -1363,8 +1392,13 @@ short pc_menu_video_function(struct widget_instance *widget, word function, bool
 	}
 	else if (function == _halo_pc_function_video_defaults)
 	{
-		video_values_read(TRUE);
-		video_apply(list);
+		if (video_page == VIDEO_CALIBRATION)
+			video_calibration_defaults(list);
+		else
+		{
+			video_values_read(TRUE);
+			video_apply(list);
+		}
 	}
 	else
 		return NONE;
