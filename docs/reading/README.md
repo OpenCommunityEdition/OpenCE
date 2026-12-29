@@ -35,6 +35,9 @@ controller, Xbox-menu and disabled-feature paths.
 
 [DualSense feedback](dualsense.md) covers physical trigger mappings, player lights and feedback cleanup.
 
+[Split screen: controllers, players and profiles](split_screen_controllers.md) explains which gamepad
+is whose while players share a machine, and whose profile sets its controls.
+
 ## Shared audio processing
 
 [Sound channels and variation selection](audio_channels.md) explains music/speech
