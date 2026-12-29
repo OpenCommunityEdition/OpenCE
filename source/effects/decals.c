@@ -1822,7 +1822,7 @@ void decal_new_from_collision(
 		A corrupt tag chain must not loop forever or dereference an empty sprite. */
 		if (advanced_surface && (++advanced_chain_count > 32 ||
 			TEST_FLAG(definition->flags, _decal_definition_water_effect_bit) ||
-			!VALID_INDEX(definition->layer, _decal_layer_water) || !bitmap_group || !bitmap_group->bitmaps.address ||
+			!VALID_INDEX(definition->layer, (NUMBER_OF_DECAL_LAYERS - 1)) || !bitmap_group || !bitmap_group->bitmaps.address ||
 			bitmap_group->bitmaps.count <= 0 || (bitmap_group->type == _bitmap_group_type_sprites &&
 			(bitmap_group->sequences.count <= 0 || !bitmap_group->sequences.address))))
 			return;
