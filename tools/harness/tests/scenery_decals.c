@@ -279,7 +279,7 @@ int main(int argc, char **argv)
 	else CASE("plane_designators")
 	{
 		long effect_index = 0x12340001;
-		real_vector3d velocity = {0,1,0};
+		real_vector3d velocity = {0,1,0}; /* inward relative to the flipped plane */
 
 		bsp->bsp3d.planes.count = 2;
 		surface.plane_designator = 1;
@@ -393,27 +393,51 @@ int main(int argc, char **argv)
 	else CASE("impact")
 	{
 		long effect_index = 0x12340001;
-		real_vector3d velocity = {0,0,0};
+		real_vector3d velocity = {0,-1,0};
 		CHECK(decal_scenery_record_effect_impact(effect_index, &ray_hit), "confirmed impact lost");
 		/* Delayed event: change the object pose before generating the decal. */
 		matrix.position.y = 7;
 		matrix.position.x = 11;
 		CHECK(decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 2.0f),
-			"zero-velocity effect failed on retained collision");
+			"inward effect failed on retained collision");
 		CHECK(ray_count == 0 && created == 1 && created_type == _collision_result_object, "impact cast a second ray");
 		CHECK(created_collision.surface_index == ray_hit.surface_index && created_collision.object_index == object_index,
 			"wrong surface or object");
 		CHECK(created_collision.point.x == 11 && created_collision.point.y == 9 &&
 			created_collision.plane.n.j == 1 && created_collision.plane.d == 9, "impact did not follow node pose");
-		CHECK(created_radius == 2.0f && created_velocity.j == 0, "authored radius or velocity changed");
-		velocity.j = 1;
+		CHECK(created_radius == 2.0f && created_velocity.j == -1, "authored radius or velocity changed");
+		velocity.j = -0.01f;
 		CHECK(decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1.0f) &&
-			ray_count == 0 && created == 2 && created_velocity.j == 1, "outward velocity caused a second ray");
+			ray_count == 0 && created == 2 && created_velocity.j == -0.01f, "short inward velocity lost confirmed hit");
+	}
+	else CASE("impact_direction")
+	{
+		long effect_index = 0x12340001;
+		real_vector3d velocity = {0,0,0};
+
+		CHECK(decal_scenery_record_effect_impact(effect_index, &ray_hit), "valid impact refused");
+		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
+			"zero-velocity part forced onto scenery");
+		velocity.j = 1;
+		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
+			"outward part forced onto scenery");
+		velocity.j = 0;
+		velocity.i = 1;
+		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
+			"tangent part forced onto scenery");
+		CHECK(!created && !ray_count, "non-projecting parts created a retained decal");
+
+		/* A separate splatter effect which really projects into the model
+		can still use the same collision. The tag's name/type is irrelevant. */
+		velocity.j = -0.001f;
+		CHECK(decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
+			"grazing inward projection rejected");
+		CHECK(created == 1 && ray_count == 0, "inward part did not use retained collision");
 	}
 	else CASE("impact_lifetime")
 	{
 		long effect_index = 0x12340001;
-		real_vector3d velocity = {0,1,0};
+		real_vector3d velocity = {0,-1,0};
 		enabled = FALSE;
 		CHECK(!decal_scenery_record_effect_impact(effect_index, &ray_hit), "disabled setting retained impact");
 		enabled = TRUE;

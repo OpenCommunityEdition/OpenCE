@@ -2966,9 +2966,10 @@ void decal_scenery_forget_effect_impact(long effect_index)
 		scenery_decal_effect_impacts[index].effect_index = NONE;
 }
 
-/* port: use the retained hit when the part belongs to its node. The effect's
-authored decal tag, rotation input and size are unchanged. Other effect parts
-(and unattached or water decals) keep using the stock projection path. */
+/* port: use the retained hit for a part which actually projects into
+its surface. The effect's authored decal tag, projection velocity, rotation
+input and size are unchanged. A part pointing elsewhere (or scaled down to
+zero) keeps the ordinary directional test, as do unattached and water decals. */
 boolean decal_scenery_new_from_effect_impact(long effect_index, long object_index, short node_index,
 	long decal_definition_index, real_vector3d const *velocity, real radius_modifier)
 {
@@ -2979,6 +2980,7 @@ boolean decal_scenery_new_from_effect_impact(long effect_index, long object_inde
 	struct collision_surface const *surface;
 	real_matrix4x3 const *matrix;
 	real_plane3d local_plane;
+	real normal_projection;
 
 	if (!decals_enabled || !halo_decals_on_more_surfaces() || effect_index == NONE ||
 		!VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS) || decal_definition_index == NONE)
@@ -2997,9 +2999,22 @@ boolean decal_scenery_new_from_effect_impact(long effect_index, long object_inde
 	surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, collision.surface_index, struct collision_surface);
 	bsp3d_get_plane_from_designator(&bsp->bsp3d, surface->plane_designator, &local_plane);
 	matrix4x3_transform_plane(matrix, &local_plane, &collision.plane);
+
+	/* port: the original decal ray tests front-facing surfaces. A zero
+	velocity (including a part whose effect scale is zero), tangent or
+	outgoing velocity must not acquire a hit merely because its parent
+	projectile hit here. Let the ordinary projection find its own surface. */
+	normal_projection = dot_product3d(&collision.plane.n, velocity);
+	if (!(normal_projection < 0.0f))
+	{
+		if (debug_decals)
+			error(_error_silent, "scenery decals: directional fallback for %s (velocity %f, %f, %f; normal component %f)",
+				tag_get_name(decal_definition_index), velocity->i, velocity->j, velocity->k, normal_projection);
+		return FALSE;
+	}
 	if (debug_decals)
-		error(_error_silent, "scenery decals: projecting effect decal %s on retained surface %ld",
-			tag_get_name(decal_definition_index), collision.surface_index);
+		error(_error_silent, "scenery decals: projecting effect decal %s on retained surface %ld (normal component %f)",
+			tag_get_name(decal_definition_index), collision.surface_index, normal_projection);
 	decal_new_from_collision(decal_definition_index, &collision, velocity, radius_modifier, FALSE, NONE, NULL);
 	return TRUE;
 }
