@@ -375,6 +375,8 @@ SCREENS["video_settings/graphics"] = {
         ("DRAW DISTANCE:", "display.draw_distance",
          [("DEFAULT", "1024"), ("MEDIUM", "2048"), ("HIGH", "4096")],
          "How far the level is drawn, in world units:\nDefault 1024 as stock, Medium 2048, High 4096.", None),
+        ("DECALS ON MORE SURFACES:", "display.decals_on_more_surfaces", ON_OFF,
+         "Allow decals on Scenery objects with valid\ncollision geometry. Level decals are unchanged.", None),
     ],
     "categories": [
         ("DYNAMIC LIGHTING:", "video_settings/dynamic_lighting",
