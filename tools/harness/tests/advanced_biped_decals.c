@@ -117,13 +117,14 @@ static void matrix4x3_multiply(real_matrix4x3 const *a, real_matrix4x3 const *b,
 static struct object_mesh mesh;
 static struct object_mesh_vertex mesh_vertices[10];
 static real weights[10];
-static unsigned short triangles[4][3] = {{0,1,2},{1,3,2},{4,5,6},{0,0,0}};
+/* The engine treats clockwise model triangles as front-facing. */
+static unsigned short triangles[4][3] = {{0,2,1},{1,2,3},{4,6,5},{0,0,0}};
 static struct object_mesh_triangle_source sources[4] = {{0,0,0,0},{0,0,0,0},{0,0,0,1},{0,0,0,0}};
 static struct object_mesh lod_mesh;
 static boolean lod_enabled;
 static struct object_mesh_vertex lod_vertices[3];
 static real lod_weights[3] = {1.f,1.f,1.f};
-static unsigned short lod_triangles[1][3] = {{0,1,2}};
+static unsigned short lod_triangles[1][3] = {{0,2,1}};
 static struct object_mesh_triangle_source lod_sources[1] = {{0,0,1,0}};
 #include "mesh_lod.inc"
 struct object_mesh const *object_mesh_get_for_decals(long index) { return index == object_index ? &mesh : NULL; }
@@ -311,8 +312,8 @@ int main(int argc, char **argv)
 		mesh_vertices[8].position=(real_point3d){.1001f,.1001f,0};
 		mesh_vertices[9].position=(real_point3d){0,.2002f,0};
 		for(i=7;i<10;i++) { mesh_vertices[i].nodes[0]=0; mesh_vertices[i].nodes[1]=1; weights[i]=1.f; }
-		triangles[1][0]=8; triangles[1][1]=7; triangles[1][2]=3;
-		triangles[3][0]=9; triangles[3][1]=8; triangles[3][2]=3;
+		triangles[1][0]=8; triangles[1][1]=3; triangles[1][2]=7;
+		triangles[3][0]=9; triangles[3][1]=3; triangles[3][2]=8;
 		CHECK(create_mark(),"could not project split seam");
 		mark=advanced_decals_get(advanced_decals_first())->data;
 		CHECK(mark->triangle_count==3,"cut off at split edge or leaked onto disconnected layer");
@@ -323,6 +324,53 @@ int main(int argc, char **argv)
 		CHECK(biped_triangles_share_edge(&mesh,posed,0,1),"near duplicated edge refused");
 		for(i=7;i<10;i++) mesh_vertices[i].position.z=.003f;
 		CHECK(!biped_triangles_share_edge(&mesh,posed,0,1),"unrelated pieces touching in pose connected");
+	}
+	else CASE("impact_side")
+	{
+		struct collision_result collision = {_collision_result_object,0,0x12340000,{.09f,.09f,-.03f},{{0,0,1},-.03f}}, hit;
+		real_vector3d direction = {0,0,-1};
+		real_matrix4x3 basis = {1,{1,0,0},{0,1,0},{0,0,1},{0,0,0}};
+		real_rectangle2d extent = {-.025f,.025f,-.025f,.025f}, sprite = {0,1,0,1};
+		struct advanced_biped_decal_style style = {42,2,0,10,5.f,1.f,0xffffffffUL};
+		struct biped_decal const *mark;
+		short i;
+		/* Two oppositely facing walls, both inside the search segment.
+		The collision hull may be slightly inside the drawn body. */
+		for(i=4;i<7;i++) mesh_vertices[i].position.z=-.10f;
+		triangles[2][1]=5; triangles[2][2]=6;
+		CHECK(advanced_biped_prepare(&collision,&direction,&hit),"no chest hit");
+		CHECK(fabsf(hit.point.z)<.0001f && hit.plane.n.k>.999f,"chest impact selected the back");
+		basis.position=hit.point;
+		CHECK(advanced_biped_store(&style,&basis,&extent,&sprite,.025f),"no chest mark");
+		mark=advanced_decals_get(advanced_decals_first())->data;
+		CHECK(mark->triangle_count>0,"no chest triangles");
+		for(i=0;i<mark->triangle_count;i++) CHECK(mark->triangles[i].source.part_index==0,"chest mark contains back geometry");
+		advanced_decals_clear();
+		collision.point.z=-.07f; collision.plane.n.k=-1.f; collision.plane.d=.07f; direction.k=1.f;
+		CHECK(advanced_biped_prepare(&collision,&direction,&hit),"no back hit");
+		CHECK(fabsf(hit.point.z+.10f)<.0001f && hit.plane.n.k<-.999f,"back impact selected the chest");
+		basis.position=hit.point; basis.up=hit.plane.n; basis.left.j=-1.f;
+		CHECK(advanced_biped_store(&style,&basis,&extent,&sprite,.025f),"no back mark");
+		mark=advanced_decals_get(advanced_decals_first())->data;
+		CHECK(mark->triangle_count==1 && mark->triangles[0].source.part_index==1,"back mark contains chest geometry");
+		/* The front is missing: refuse the exit surface, not a decal on it. */
+		triangles[0][0]=4; triangles[0][1]=5; triangles[0][2]=6;
+		mesh.triangle_count=1;
+		collision.point.z=-.03f; collision.plane.n.k=1.f; collision.plane.d=-.03f; direction.k=-1.f;
+		CHECK(!advanced_biped_prepare(&collision,&direction,&hit),"missing chest projected onto the exit surface");
+	}
+	else CASE("lod_backface")
+	{
+		struct biped_decal const *mark;
+		setup_lod(-.015f);
+		/* A nearby lower-LOD exit surface is not a matching front surface. */
+		lod_triangles[0][1]=1; lod_triangles[0][2]=2;
+		CHECK(create_mark(),"lower backface prevented the original mark");
+		mark=advanced_decals_get(advanced_decals_first())->data;
+		CHECK(mark->triangle_count==2,"lower LOD backface acquired a decal");
+		advanced_biped_record_depth(object_index,&parts[2].vertex_buffer,&parts[2].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(!drawn_count,"lower LOD backface drew a decal");
 	}
 	else CASE("lod")
 	{
@@ -540,10 +588,11 @@ int main(int argc, char **argv)
 	}
 	else CASE("ray_clip")
 	{
-		real_point3d points[3]={{0,0,0},{.001f,0,0},{0,.001f,0}}, origin={.0002f,.0002f,.01f};
+		real_point3d points[3]={{0,0,0},{0,.001f,0},{.001f,0,0}}, origin={.0002f,.0002f,.01f};
 		real_vector3d inward={0,0,-1}, outward={0,0,1}, normal;
 		real distance;
 		CHECK(advanced_decal_ray_triangle(points,&origin,&inward,.02f,&distance,&normal),"small valid triangle rejected");
+		CHECK(normal.k > .999f,"clockwise triangle normal points inward");
 		CHECK(!advanced_decal_ray_triangle(points,&origin,&outward,.02f,&distance,&normal),"backface accepted");
 		CHECK(!advanced_decal_ray_triangle(points,&origin,&inward,.001f,&distance,&normal),"out of reach accepted");
 	}

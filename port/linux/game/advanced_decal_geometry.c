@@ -14,8 +14,10 @@ boolean advanced_decal_face_normal(real_point3d const points[3], real_vector3d *
 	cross_product3d(&ab, &ac, normal);
 	squared = magnitude_squared3d(normal);
 	if (!(squared > 1e-14f && valid_real(squared))) return FALSE;
-	/* the normalizer's world-distance epsilon would discard small model triangles */
-	scale_vector3d(normal, reciprocal_square_root(squared), normal);
+	/* The model depth pass culls CCW triangles. As in structure culling,
+	the outward normal is the negative cross product. Normalize without
+	the world-distance epsilon, which would discard small triangles. */
+	scale_vector3d(normal, -reciprocal_square_root(squared), normal);
 	return TRUE;
 }
 
