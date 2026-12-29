@@ -90,6 +90,9 @@ void decals_dispose(
 	void);
 void decals_dispose_from_old_map(
 	void);
+/* port: clear attachments outside the restored game state */
+void decals_forget_non_saved_attachments(void);
+boolean decal_collision_projection_enabled(void);
 void decals_update(
 	void);
 void decals_delete_permanent_from_cluster(

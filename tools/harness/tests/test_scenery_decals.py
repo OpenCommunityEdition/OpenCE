@@ -56,7 +56,7 @@ def code():
     return (("definitions.inc", "\n".join(structs)), ("under_test.inc", "\n".join(funcs)))
 
 
-@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "unit_movement", "unit_visibility", "unit_lifetime", "biped_exclusion"])
+@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "bsp_transition", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "unit_movement", "unit_visibility", "unit_lifetime", "biped_exclusion"])
 def test_scenery_decals(case):
     status, output = run(build("scenery_decals", code()), case)
     assert status == 0, output

@@ -12,6 +12,7 @@ changes saved in the menus rewrite an existing file.
 
 #include "platform.h"
 #include "port_config.h"
+#include "halo_decal_projection.h"
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 /* (the command line: --config, --server, --probe...) */
 #include "posix.h"
@@ -3381,20 +3382,25 @@ int config_boolean(const char *name)
 /* Both extended modes allow collision decals on the supported object types.
 Advanced will additionally project onto biped render meshes in a later phase.
 The menu can change this setting while the same map is running. */
-int halo_decals_on_more_surfaces(void)
+int halo_decal_projection_mode(void)
 {
-	static int enabled = -1;
+	static int mode = -1;
 	static unsigned long revision;
 
-	if (enabled < 0 || revision != config_changes())
+	if (mode < 0 || revision != config_changes())
 	{
-		const char *mode = config_string("display.decal_projection");
+		const char *value = config_string("display.decal_projection");
 
-		enabled = config_word_is(mode, strlen(mode), "basic") ||
-			config_word_is(mode, strlen(mode), "advanced");
+		mode = config_word_is(value, strlen(value), "advanced") ? _decal_projection_advanced :
+			config_word_is(value, strlen(value), "basic") ? _decal_projection_basic : _decal_projection_classic;
 		revision = config_changes();
 	}
-	return enabled;
+	return mode;
+}
+
+int halo_decals_on_more_surfaces(void)
+{
+	return halo_decal_projection_mode() != _decal_projection_classic;
 }
 
 int halo_fixed_step(void)

@@ -14,6 +14,7 @@ import port_settings
 def code():
     source = read("port/linux/src/port_config.c")
     types = [
+        enum_with(read("port/linux/include/halo_decal_projection.h"), "_decal_projection_classic"),
         enum_with(source, "_config_boolean,"),
         enum_with(source, "_environment_set_is_true,"),
         enum_with(source, "_platform_desktop = 1"),
@@ -25,7 +26,7 @@ def code():
             "config_append", "config_copy", "config_append_setting",
             "config_legacy_decal_projection_enabled", "config_add_missing",
             "config_set_from_file", "config_text_is_false", "config_environment",
-            "config_word_is", "halo_decals_on_more_surfaces",
+            "config_word_is", "halo_decal_projection_mode", "halo_decals_on_more_surfaces",
         )
     ]
     return (

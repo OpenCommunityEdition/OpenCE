@@ -110,7 +110,7 @@ static real_point3d ray_start;
 static real_vector3d ray_vector;
 
 #define DECAL_GET(index) (&test_decal)
-#define halo_decals_on_more_surfaces() (enabled)
+#define decal_collision_projection_enabled() (enabled)
 
 static void *object_try_and_get_and_verify_type(long index, unsigned long type_flags)
 {
@@ -428,6 +428,25 @@ int main(int argc, char **argv)
 		decal_object_discard(decal_index, &test_decal);
 		CHECK(discarded == 1 && !globals.locked_count &&
 			!TEST_FLAG(test_decal.flags, _decal_locked_bit), "locked attachment not discarded");
+	}
+	else CASE("bsp_transition")
+	{
+		/* A disconnected decal's saved world point can match the new pose,
+		but it still needs to be linked to the new BSP's clusters. */
+		CHECK(decal_object_update(decal_index, &test_decal), "initial object decal invalid");
+		test_decal.cluster_index = NONE;
+		CHECK(decal_object_update(decal_index, &test_decal) && reinserted_cluster == 1 && reinserted == 1,
+			"unchanged object not reattached after BSP switch");
+		test_decal.cluster_index = NONE;
+		matrices[0].position.x = 25;
+		CHECK(decal_object_update(decal_index, &test_decal) && object_decal_attachments[0].hidden_in_structure,
+			"valid object in unloaded/solid BSP lost its decal");
+		CHECK(!decal_object_render_matrix(decal_index, &resolved), "unlocated decal drawn");
+		matrices[0].position.x = 11;
+		CHECK(decal_object_update(decal_index, &test_decal) && reinserted_cluster == 2 &&
+			!object_decal_attachments[0].hidden_in_structure, "object decal not restored in new cluster");
+		object_index++;
+		CHECK(!decal_object_update(decal_index, &test_decal), "stale object persisted after BSP switch");
 	}
 	else CASE("impact")
 	{

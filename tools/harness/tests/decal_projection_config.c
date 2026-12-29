@@ -113,11 +113,11 @@ int main(int argc, char **argv)
 		free(value->string);
 		value->string = strdup("basic");
 		revision++;
-		CHECK(halo_decals_on_more_surfaces(), "Basic disabled object decals");
+		CHECK(halo_decals_on_more_surfaces() && halo_decal_projection_mode() == _decal_projection_basic, "Basic disabled object decals");
 		free(value->string);
 		value->string = strdup("Advanced");
 		revision++;
-		CHECK(halo_decals_on_more_surfaces(), "Advanced disabled collision decals");
+		CHECK(halo_decals_on_more_surfaces() && halo_decal_projection_mode() == _decal_projection_advanced, "Advanced disabled collision decals");
 		free(value->string);
 		value->string = strdup("invalid");
 		revision++;

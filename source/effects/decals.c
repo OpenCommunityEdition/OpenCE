@@ -213,6 +213,8 @@ symbols in this file:
 /* ---------- headers */
 
 #include "effects/decals.h"
+#include "advanced_decals.h" /* port: the independent render geometry pool */
+#include "interface/ui_widget.h" /* port: commit decal mode when the menus close */
 #include "cseries/cseries.h"
 #include "math/real_math.h"
 #include "physics/collision_bsp_definitions.h"
@@ -544,6 +546,25 @@ struct decal_wrap_parameters const decal_wrap_parameters[NUMBER_OF_DECAL_TYPES] 
 /* SECONDS_PER_TICK: name from the 2003 PC demo PDB and the HCEX PDB (decals file static const float) */
 static real const SECONDS_PER_TICK = 1.0f / TICKS_PER_SECOND;
 boolean debug_decals;
+static long advanced_decal_log_tick = NONE;
+
+/* port: use the committed mode, not a spinner value still being edited. */
+boolean decal_collision_projection_enabled(void)
+{
+	return advanced_decals_mode() != _decal_projection_classic;
+}
+
+/* port: attachments are not part of the saved game. The restored stock
+cache may contain object decal slots, which must be revalidated before draw. */
+void decals_forget_non_saved_attachments(void)
+{
+	advanced_decals_clear();
+	advanced_decal_log_tick = NONE;
+	csmemset(object_decal_attachments, 0, sizeof(object_decal_attachments));
+	csmemset(object_decal_effect_impacts, 0, sizeof(object_decal_effect_impacts));
+	unit_decal_depth_scene_index = NONE;
+}
+
 
 /* ---------- public code */
 
@@ -585,9 +606,8 @@ void decals_initialize_for_new_map(
 	decal_globals->locked_count = 0;
 	decal_globals->permanent_count = 0;
 
-	csmemset(object_decal_attachments, 0, sizeof(object_decal_attachments));
-	csmemset(object_decal_effect_impacts, 0, sizeof(object_decal_effect_impacts)); /* port: no attachments from the previous map */
-	unit_decal_depth_scene_index = NONE;
+	decals_forget_non_saved_attachments(); /* port: a new map cannot own the previous map's decals */
+	advanced_decals_begin_map(halo_decal_projection_mode());
 	data_make_valid(global_decal_data);
 	rasterizer_decals_initialize_for_new_map();
 
@@ -603,9 +623,8 @@ void decals_dispose_from_old_map(
 	match_assert("c:\\halo\\SOURCE\\effects\\decals.c", 777, global_decal_data);
 	match_assert("c:\\halo\\SOURCE\\effects\\decals.c", 778, decal_globals);
 	rasterizer_decals_dispose_from_old_map();
-	csmemset(object_decal_attachments, 0, sizeof(object_decal_attachments));
-	csmemset(object_decal_effect_impacts, 0, sizeof(object_decal_effect_impacts)); /* port: the cache was flushed */
-	unit_decal_depth_scene_index = NONE;
+	decals_forget_non_saved_attachments(); /* port: the cache was flushed */
+	advanced_decals_end_map();
 	data_make_invalid(global_decal_data);
 
 	return;
@@ -614,6 +633,7 @@ void decals_dispose_from_old_map(
 void decals_dispose(
 	void)
 {
+	advanced_decals_end_map(); /* port */
 	global_decal_data = NULL;
 	rasterizer_decals_dispose();
 
@@ -910,6 +930,20 @@ pixel32 real_a_rgb_color_to_pixel32(
 void decals_update(
 	void)
 {
+	/* port: menus stay open in multiplayer while the simulation advances. */
+	advanced_decals_update_mode(halo_decal_projection_mode(), ui_widgets_active());
+	if (debug_decals && advanced_decals_mode() == _decal_projection_advanced &&
+		(advanced_decal_log_tick == NONE || game_time_get() < advanced_decal_log_tick ||
+		game_time_get() - advanced_decal_log_tick >= 5 * TICKS_PER_SECOND))
+	{
+		struct advanced_decal_statistics const *stats = advanced_decals_statistics();
+		advanced_decal_log_tick = game_time_get();
+		error(_error_silent, "advanced decals: pool %u/%u, bytes %u/%u, peaks %u/%u, created %lu, evicted %lu, rejected %lu, allocation failures %lu",
+			stats->count, ADVANCED_DECAL_MAXIMUM_COUNT, stats->bytes, ADVANCED_DECAL_MAXIMUM_BYTES,
+			stats->peak_count, stats->peak_bytes, stats->created, stats->evicted, stats->rejected, stats->allocation_failures);
+	}
+	else if (!debug_decals || advanced_decals_mode() != _decal_projection_advanced)
+		advanced_decal_log_tick = NONE;
 	if (global_decal_data->valid)
 	{
 		struct data_iterator iterator;
@@ -1524,17 +1558,9 @@ void decals_disconnect_from_structure_bsp(
 	if (global_decal_data->valid)
 	{
 		short cluster_index;
-		struct data_iterator iterator;
-		struct decal_datum *decal;
-
-		/* port: object references cannot cross a structure BSP transition */
-		csmemset(object_decal_effect_impacts, 0, sizeof(object_decal_effect_impacts));
-		data_iterator_new(&iterator, global_decal_data);
-		while ((decal = data_iterator_next(&iterator)) != NULL)
-		{
-			if (TEST_FLAG(decal->flags, _decal_object_bit))
-				decal_object_discard(iterator.datum_index, decal);
-		}
+		/* port: object-local attachments survive a structure switch. Only
+		the cluster links below belong to the old BSP. */
+		unit_decal_depth_scene_index = NONE;
 
 		match_assert("c:\\halo\\SOURCE\\effects\\decals.c", 719, decal_globals);
 
@@ -1618,6 +1644,14 @@ void decals_reconnect_to_structure_bsp(
 
 			decal_check(decal_index, FALSE);
 
+			/* port: let decals_update reattach object decals after the BSP
+			and objects have finished reconnecting. Their old world positions
+			are not valid cluster anchors. */
+			if (TEST_FLAG(decal->flags, _decal_object_bit))
+			{
+				decal_index = next_decal_index;
+				continue;
+			}
 			scenario_location_from_point(&location, &decal->position);
 
 			if (location.cluster_index!=NONE)
@@ -1691,7 +1725,7 @@ void decal_new_from_collision(
 		struct location location;
 		struct collision_surface const *surface;
 
-		if (permanent || !halo_decals_on_more_surfaces() ||
+		if (permanent || !decal_collision_projection_enabled() ||
 			!decal_object_collision(collision, &attachment, &collision_bsp, &matrix))
 		{
 			if (debug_decals)
@@ -2510,7 +2544,7 @@ void decal_new(
 
 		/* port: only temporary non-water decals can choose object surfaces instead of structure */
 		if (!permanent && !editor_geometry && decal_definition_index != NONE &&
-			halo_decals_on_more_surfaces() &&
+			decal_collision_projection_enabled() &&
 			!TEST_FLAG(decal_definition_get(decal_definition_index)->flags, _decal_definition_water_effect_bit) &&
 			decal_object_test_vector(origin, velocity, &collision))
 		{
@@ -2954,7 +2988,7 @@ boolean decal_object_record_effect_impact(long effect_index, struct collision_re
 	struct collision_bsp *bsp;
 	real_matrix4x3 const *matrix;
 
-	if (!halo_decals_on_more_surfaces() || effect_index == NONE ||
+	if (!decal_collision_projection_enabled() || effect_index == NONE ||
 		!VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS) ||
 		collision->type != _collision_result_object ||
 		!object_try_and_get_and_verify_type(collision->object_index, DECAL_COLLISION_OBJECT_TYPE_MASK))
@@ -3003,7 +3037,7 @@ boolean decal_object_new_from_effect_impact(long effect_index, long object_index
 	real_plane3d local_plane;
 	real normal_projection;
 
-	if (!decals_enabled || !halo_decals_on_more_surfaces() || effect_index == NONE ||
+	if (!decals_enabled || !decal_collision_projection_enabled() || effect_index == NONE ||
 		!VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS) || decal_definition_index == NONE)
 		return FALSE;
 	impact = &object_decal_effect_impacts[index];
@@ -3064,7 +3098,7 @@ void decal_unit_record_model_depth(long object_index)
 
 	/* port: not every model's unique identifier is an object datum index.
 	Reject unsalted identifiers before datum_try_and_get (which asserts). */
-	if (!halo_decals_on_more_surfaces() || object_index == NONE ||
+	if (!decal_collision_projection_enabled() || object_index == NONE ||
 		!((unsigned long)object_index & 0xffff0000UL) ||
 		!VALID_INDEX(index, HALO_PORT_MAXIMUM_OBJECTS_PER_MAP) ||
 		!object_header_data || !object_header_data->valid)
@@ -3103,7 +3137,7 @@ boolean decal_object_render_matrix(long decal_index, real_matrix4x3 const **matr
 	if (!TEST_FLAG(decal->flags, _decal_object_bit))
 		return TRUE;
 	attachment = &object_decal_attachments[DATUM_INDEX_TO_ABSOLUTE_INDEX(decal_index)];
-	return halo_decals_on_more_surfaces() &&
+	return decal_collision_projection_enabled() &&
 		attachment->decal_index == decal_index &&
 		!attachment->hidden_in_structure &&
 		(!TEST_FLAG(_object_mask_unit, attachment->object_type) ||
@@ -3137,11 +3171,11 @@ static boolean decal_object_update(long decal_index, struct decal_datum *decal)
 
 	/* port: an occluded moving object still has a valid attachment. Do not use
 	the render visibility check to decide whether to delete it. */
-	if (!halo_decals_on_more_surfaces() || attachment->decal_index != decal_index ||
+	if (!decal_collision_projection_enabled() || attachment->decal_index != decal_index ||
 		!decal_object_bsp(attachment, &matrix))
 		return FALSE;
 	matrix4x3_transform_point(matrix, &attachment->position, &position);
-	if (!attachment->hidden_in_structure && position.x == decal->position.x &&
+	if (decal->cluster_index != NONE && !attachment->hidden_in_structure && position.x == decal->position.x &&
 		position.y == decal->position.y && position.z == decal->position.z)
 		return TRUE;
 	matrix4x3_transform_normal(matrix, &attachment->normal, &normal);
@@ -3149,7 +3183,8 @@ static boolean decal_object_update(long decal_index, struct decal_datum *decal)
 	{
 		/* port: a device or unit moving into a wall can emerge again. Keep
 		its lifetime ticking, but do not submit it in solid BSP. */
-		if (!TEST_FLAG((_object_mask_device | _object_mask_unit), attachment->object_type))
+		if (decal->cluster_index != NONE &&
+			!TEST_FLAG((_object_mask_device | _object_mask_unit), attachment->object_type))
 			return FALSE;
 		if (debug_decals && !attachment->hidden_in_structure)
 			error(_error_silent, "object decals: concealed moving object decal %ld on object %ld", decal_index, attachment->object_index);

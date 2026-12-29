@@ -903,7 +903,7 @@ long effect_new_attached_from_collision(
 		collision->object_index, collision->node_index, marker_count, marker_names,
 		marker_points, marker_forwards, scale_a, scale_b, color, impulse_field, collision);
 
-	if (effect_index == NONE && debug_decals && halo_decals_on_more_surfaces() &&
+	if (effect_index == NONE && debug_decals && decal_collision_projection_enabled() &&
 		object_try_and_get_and_verify_type(collision->object_index, DECAL_COLLISION_OBJECT_TYPE_MASK))
 	{
 		if (definition_index == NONE)
