@@ -132,6 +132,7 @@ symbols in this file:
 #include "memory/lruv_cache.h"
 #include "rasterizer/rasterizer.h"
 #include "rasterizer/rasterizer_console_vars.h"
+#include "render/render.h" /* port: per-view diagnostic limit */
 /* The XDK's stock D3DINLINE (static __forceinline) definitions supply both the
  * inline expansions used below and the out-of-line wrapper bodies January
  * retains in this object. Do not redefine D3DINLINE, take a wrapper's address
@@ -1007,6 +1008,13 @@ static void rasterizer_object_decal_draw(
 
 /* port: the advanced pool supplies posed world-space triangles. They share
 all stock depth, blending and texture state, but not the stock cache. */
+/* port: console-only diagnostics for the render-mesh path. The first mode
+draws independently of the decal shader; the other modes isolate depth
+and face culling. None changes the normal decal or model draw state. */
+short debug_advanced_decals;
+static long advanced_debug_scene = NONE;
+static short advanced_debug_triangles;
+
 static void rasterizer_draw_advanced_biped(struct advanced_biped_decal_style const *style, byte fade,
 	struct advanced_biped_draw_vertex const *vertices, short count)
 {
@@ -1017,7 +1025,27 @@ static void rasterizer_draw_advanced_biped(struct advanced_biped_decal_style con
 	short i;
 
 	if (!count || count % 3) return;
+	if (debug_advanced_decals == 1)
+	{
+		/* Queue a limited number of solid triangles in the engine's debug
+		geometry pass, with its own shader and depth test. */
+		if (advanced_debug_scene != render.scene_index)
+		{
+			advanced_debug_scene = render.scene_index;
+			advanced_debug_triangles = 0;
+		}
+		for (i = 0; i < count && advanced_debug_triangles < 96; i += 3)
+		{
+			rasterizer_debug_triangle(&vertices[i].position, &vertices[i + 1].position,
+				&vertices[i + 2].position, global_real_argb_magenta);
+			advanced_debug_triangles++;
+		}
+	}
 	rasterizer_decal_set_shader(&definition->shader, style->bitmap_index);
+	if (debug_advanced_decals == 2)
+		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_ZFUNC, D3DCMP_ALWAYS);
+	else if (debug_advanced_decals == 3)
+		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_CULLMODE, D3DCULL_NONE);
 	vertex_color[0] = (byte)(color >> 16);
 	vertex_color[1] = (byte)(color >> 8);
 	vertex_color[2] = (byte)color;
@@ -1038,6 +1066,10 @@ static void rasterizer_draw_advanced_biped(struct advanced_biped_decal_style con
 		}
 	}
 	IDirect3DDevice8_End(global_d3d_device);
+	if (debug_advanced_decals == 2)
+		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
+	else if (debug_advanced_decals == 3)
+		IDirect3DDevice8_SetRenderState(global_d3d_device, D3DRS_CULLMODE, D3DCULL_CCW);
 	if (rasterizer_debug_options.statistics_mode == _rasterizer_statistics_mode_geometry)
 	{
 		rasterizer_frame_statistics.decal_draw_count++;

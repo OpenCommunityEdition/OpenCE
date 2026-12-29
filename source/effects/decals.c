@@ -2091,7 +2091,9 @@ void decal_new_from_collision(
 				return;
 			}
 			if (debug_decals_verbose)
-				error(_error_silent, "advanced decals: created %s on biped %ld", tag_get_name(decal_definition_index), collision->object_index);
+				error(_error_silent, "advanced decals: created %s on biped %ld, layer %d, bitmap %d, radius %.4f, color %08lx, position %.3f %.3f %.3f",
+					tag_get_name(decal_definition_index), collision->object_index, style.layer, style.bitmap_index,
+					radius, (unsigned long)style.color, basis.position.x, basis.position.y, basis.position.z);
 			reuse_previous_geometry = TEST_FLAG(definition->flags, _decal_definition_geometry_inherited_by_next_decal_in_chain_bit);
 			decal_definition_index = definition->next_decal_in_chain.index;
 			continue;

@@ -535,7 +535,7 @@ void advanced_biped_draw(short layer, real zoffset, advanced_biped_draw_proc dra
 			for (j = 0; j < triangle->count; j++)
 			{
 				advanced_decal_barycentric_point(points, triangle->polygon[j].barycentric, &polygon[j].position);
-				point_from_line3d(&polygon[j].position, &normal, PIN(zoffset, 0.f, .003f), &polygon[j].position);
+				point_from_line3d(&polygon[j].position, &normal, PIN(zoffset, 0.f, .01f), &polygon[j].position);
 				polygon[j].texcoord = triangle->polygon[j].texcoord;
 			}
 			for (j = 1; j + 1 < triangle->count && count + 3 <= BIPED_DECAL_MAX_DRAW_VERTICES; j++)
