@@ -1,4 +1,4 @@
-/* Scenery decal collision indices, attachment lifetime and node-space submission. */
+/* Scenery and device decal collision indices, attachment lifetime and node-space submission. */
 #include "harness.h"
 #include <math.h>
 #include <limits.h>
@@ -54,16 +54,16 @@ static real_plane3d test_planes[2] = {{{1,0,0}, 1}, {{1,0,0}, 1}};
 static struct collision_edge edges[4];
 static struct collision_vertex vertices[4];
 static struct collision_bsp bsps[2];
-static struct collision_node node;
+static struct collision_node nodes[2];
 static struct collision_model model;
 static struct object_datum object;
-static real_matrix4x3 matrix;
+static real_matrix4x3 matrices[2];
 static byte permutations[MAXIMUM_REGIONS_PER_OBJECT];
 static long object_index = 0x12340000;
 static long decal_index = 0x56780000;
 static struct decal_datum test_decal;
-static struct scenery_decal_attachment scenery_decal_attachments[1];
-static struct scenery_decal_effect_impact scenery_decal_effect_impacts[HALO_PORT_MAXIMUM_EFFECTS];
+static struct object_decal_attachment object_decal_attachments[1];
+static struct object_decal_effect_impact object_decal_effect_impacts[HALO_PORT_MAXIMUM_EFFECTS];
 static boolean debug_decals;
 static struct decal_globals { long locked_count; } globals;
 static struct decal_globals *decal_globals = &globals;
@@ -108,15 +108,17 @@ static boolean collision_model_instance_new(struct collision_model_instance *ins
 	if (!has_collision || index != object_index)
 		return FALSE;
 	instance->model = &model;
-	instance->matrices = &matrix;
+	instance->matrices = &matrices[0];
 	instance->region_permutation_indices = permutations;
-	instance->node_count = 1;
+	instance->node_count = (short)model.nodes.count;
 	return TRUE;
 }
 
 static void scenario_location_from_point(struct location *location, real_point3d const *point)
 {
-	location->cluster_index = point->x >= 10.0f ? 2 : 1;
+	/* A simulated door pocket in solid BSP, with visible clusters on either side. */
+	location->cluster_index = point->x >= 20.0f && point->x < 30.0f ? NONE :
+		point->x >= 10.0f ? 2 : 1;
 }
 static void decal_unlink(long index, struct decal_datum *d)
 {
@@ -222,16 +224,16 @@ static void setup(void)
 	bsps[0].vertices = (struct tag_block){4, vertices};
 	bsps[0].bsp3d.planes = (struct tag_block){1, test_planes};
 	bsps[1] = bsps[0];
-	node.bsps = (struct tag_block){2, bsps};
-	model.nodes = (struct tag_block){1, &node};
+	nodes[0].bsps = (struct tag_block){2, bsps};
+	model.nodes = (struct tag_block){1, nodes};
 	object.definition_index = 42;
 	object.object.type = _object_type_scenery;
-	matrix.scale = 2.0f;
-	matrix.forward.j = 1.0f;
-	matrix.left.i = -1.0f;
-	matrix.up.k = 1.0f;
-	matrix.position.x = 3.0f;
-	test_decal.flags = FLAG(_decal_scenery_bit);
+	matrices[0].scale = 2.0f;
+	matrices[0].forward.j = 1.0f;
+	matrices[0].left.i = -1.0f;
+	matrices[0].up.k = 1.0f;
+	matrices[0].position.x = 3.0f;
+	test_decal.flags = FLAG(_decal_object_bit);
 	test_decal.cluster_index = 1;
 	ray_hit.type = _collision_result_object;
 	ray_hit.object_index = object_index;
@@ -240,9 +242,21 @@ static void setup(void)
 	stock_hit.type = _collision_result_structure;
 }
 
+static void setup_device_child(void)
+{
+	object.object.type = _object_type_machine;
+	nodes[1] = nodes[0];
+	nodes[1].region_index = 1;
+	model.nodes.count = 2;
+	matrices[1] = (real_matrix4x3){1.0f, {1,0,0}, {0,1,0}, {0,0,1}, {5,0,0}};
+	ray_hit.node_index = 1;
+	ray_hit.point = (real_point3d){6,0,0};
+	ray_hit.plane = (real_plane3d){{1,0,0}, 6};
+}
+
 int main(int argc, char **argv)
 {
-	struct scenery_decal_attachment attachment = {0};
+	struct object_decal_attachment attachment = {0};
 	struct collision_bsp *bsp;
 	real_matrix4x3 const *resolved;
 	struct collision_result hit;
@@ -251,30 +265,31 @@ int main(int argc, char **argv)
 	CHECK(argc == 2, "missing case");
 	case_name = argv[1];
 	setup();
-	CHECK(decal_scenery_collision(&ray_hit, &attachment, &bsp, &resolved), "valid scenery hit refused");
-	CHECK(bsp == &bsps[0] && resolved == &matrix, "wrong node BSP or transform");
+	CHECK(decal_object_collision(&ray_hit, &attachment, &bsp, &resolved), "valid scenery hit refused");
+	CHECK(bsp == &bsps[0] && resolved == &matrices[0], "wrong node BSP or transform");
 	attachment.decal_index = decal_index;
 	attachment.position.x = 1.0f;
-	scenery_decal_attachments[0] = attachment;
+	attachment.normal.i = 1.0f;
+	object_decal_attachments[0] = attachment;
 
 	CASE("surface")
 	{
-		CHECK(decal_scenery_surface_valid(bsp, 0), "valid polygon refused");
-		CHECK(!decal_scenery_surface_valid(bsp, 1), "invalid surface index accepted");
+		CHECK(decal_object_surface_valid(bsp, 0), "valid polygon refused");
+		CHECK(!decal_object_surface_valid(bsp, 1), "invalid surface index accepted");
 		surface.plane_designator = 1;
-		CHECK(!decal_scenery_surface_valid(bsp, 0), "invalid plane accepted");
+		CHECK(!decal_object_surface_valid(bsp, 0), "invalid plane accepted");
 		surface.plane_designator = 0;
 		edges[1].vertex_indices[1] = 4;
-		CHECK(!decal_scenery_surface_valid(bsp, 0), "invalid vertex accepted");
+		CHECK(!decal_object_surface_valid(bsp, 0), "invalid vertex accepted");
 		edges[1].vertex_indices[1] = 2;
 		edges[1].surface_indices[0] = NONE;
-		CHECK(!decal_scenery_surface_valid(bsp, 0), "unrelated edge accepted");
+		CHECK(!decal_object_surface_valid(bsp, 0), "unrelated edge accepted");
 		edges[1].surface_indices[0] = 0;
 		edges[2].vertex_indices[0] = 1;
-		CHECK(!decal_scenery_surface_valid(bsp, 0), "discontinuous ring accepted");
+		CHECK(!decal_object_surface_valid(bsp, 0), "discontinuous ring accepted");
 		edges[2].vertex_indices[0] = 2;
 		edges[2].edge_indices[0] = 1;
-		CHECK(!decal_scenery_surface_valid(bsp, 0), "open ring accepted");
+		CHECK(!decal_object_surface_valid(bsp, 0), "open ring accepted");
 	}
 	else CASE("plane_designators")
 	{
@@ -283,54 +298,56 @@ int main(int argc, char **argv)
 
 		bsp->bsp3d.planes.count = 2;
 		surface.plane_designator = 1;
-		CHECK(decal_scenery_surface_valid(bsp, 0), "valid nonzero plane index refused");
+		CHECK(decal_object_surface_valid(bsp, 0), "valid nonzero plane index refused");
 		surface.plane_designator = LONG_MIN | 1L;
-		CHECK(decal_scenery_surface_valid(bsp, 0), "valid flipped plane refused");
-		CHECK(decal_scenery_record_effect_impact(effect_index, &ray_hit), "flipped plane impact refused");
-		CHECK(decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
+		CHECK(decal_object_surface_valid(bsp, 0), "valid flipped plane refused");
+		CHECK(decal_object_record_effect_impact(effect_index, &ray_hit), "flipped plane impact refused");
+		CHECK(decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
 			"flipped plane decal refused");
 		CHECK(created == 1 && created_collision.plane.n.j == -1 && created_collision.plane.d == -2,
 			"flipped plane not transformed with its normal reversed");
 		surface.plane_designator = 2;
-		CHECK(!decal_scenery_surface_valid(bsp, 0), "out-of-range positive plane accepted");
+		CHECK(!decal_object_surface_valid(bsp, 0), "out-of-range positive plane accepted");
 		surface.plane_designator = LONG_MIN | 2L;
-		CHECK(!decal_scenery_surface_valid(bsp, 0), "out-of-range flipped plane accepted");
+		CHECK(!decal_object_surface_valid(bsp, 0), "out-of-range flipped plane accepted");
 		surface.plane_designator = NONE;
-		CHECK(!decal_scenery_surface_valid(bsp, 0), "invalid plane sentinel accepted");
+		CHECK(!decal_object_surface_valid(bsp, 0), "invalid plane sentinel accepted");
 	}
 	else CASE("flags")
 	{
 		surface.flags = FLAG(_collision_surface_invisible_bit);
-		CHECK(!decal_scenery_surface_valid(bsp, 0), "invisible surface accepted");
+		CHECK(!decal_object_surface_valid(bsp, 0), "invisible surface accepted");
 		surface.flags = FLAG(_collision_surface_two_sided_bit);
-		CHECK(!decal_scenery_surface_valid(bsp, 0), "two-sided surface accepted");
+		CHECK(!decal_object_surface_valid(bsp, 0), "two-sided surface accepted");
 		surface.flags = FLAG(_collision_surface_breakable_bit);
-		CHECK(!decal_scenery_surface_valid(bsp, 0), "breakable surface accepted");
+		CHECK(!decal_object_surface_valid(bsp, 0), "breakable surface accepted");
 		surface.flags = FLAG(_collision_surface_climbable_bit);
-		CHECK(decal_scenery_surface_valid(bsp, 0), "solid climbable surface refused");
+		CHECK(decal_object_surface_valid(bsp, 0), "solid climbable surface refused");
 	}
 	else CASE("ray")
 	{
 		real_point3d origin = {2, 3, 4};
 		real_vector3d velocity = {0, 0, -1};
-		CHECK(decal_scenery_test_vector(&origin, &velocity, &hit), "scenery ray refused");
+		CHECK(decal_object_test_vector(&origin, &velocity, &hit), "scenery ray refused");
 		CHECK((ray_flags & _collision_test_objects_all_types_flags) ==
-			FLAG(_collision_test_objects_scenery_bit), "ray targets non-scenery objects");
+			(FLAG(_collision_test_objects_scenery_bit) | FLAG(_collision_test_objects_machines_bit) |
+			FLAG(_collision_test_objects_controls_bit) | FLAG(_collision_test_objects_light_fixtures_bit)),
+			"ray targets unsupported objects or omits devices");
 		CHECK(TEST_FLAG(ray_flags, _collision_test_objects_bit) &&
 			TEST_FLAG(ray_flags, _collision_test_structure_bit) &&
 			TEST_FLAG(ray_flags, _collision_test_media_bit), "ray ignores object or occluder");
 		CHECK(fabsf(ray_start.z-4.002f) < 0.00001f &&
 			fabsf(ray_start.z+ray_vector.k-3.0f) < 0.00001f, "incorrect backed-up ray");
 		ray_hit.type = _collision_result_structure;
-		CHECK(!decal_scenery_test_vector(&origin, &velocity, &hit), "structure accepted as scenery");
+		CHECK(!decal_object_test_vector(&origin, &velocity, &hit), "structure accepted as scenery");
 		ray_hit.type = _collision_result_mesh;
-		CHECK(!decal_scenery_test_vector(&origin, &velocity, &hit), "render-only mesh accepted");
+		CHECK(!decal_object_test_vector(&origin, &velocity, &hit), "render-only mesh accepted");
 		ray_hit.type = _collision_result_object;
-		object.object.type = _object_type_machine;
-		CHECK(!decal_scenery_test_vector(&origin, &velocity, &hit), "device accepted");
+		object.object.type = _object_type_weapon;
+		CHECK(!decal_object_test_vector(&origin, &velocity, &hit), "weapon accepted");
 		object.object.type = _object_type_scenery;
 		has_collision = FALSE;
-		CHECK(!decal_scenery_test_vector(&origin, &velocity, &hit), "missing collision accepted");
+		CHECK(!decal_object_test_vector(&origin, &velocity, &hit), "missing collision accepted");
 	}
 	else CASE("routing")
 	{
@@ -360,33 +377,33 @@ int main(int argc, char **argv)
 	}
 	else CASE("attachment")
 	{
-		CHECK(decal_scenery_render_matrix(decal_index, &resolved) && resolved == &matrix, "attachment lost");
+		CHECK(decal_object_render_matrix(decal_index, &resolved) && resolved == &matrices[0], "attachment lost");
 		enabled = FALSE;
-		CHECK(!decal_scenery_render_matrix(decal_index, &resolved), "disabled scenery drawn");
+		CHECK(!decal_object_render_matrix(decal_index, &resolved), "disabled scenery drawn");
 		test_decal.flags = 0;
-		CHECK(decal_scenery_render_matrix(decal_index, &resolved) && !resolved, "stock decal changed");
-		test_decal.flags = FLAG(_decal_scenery_bit);
+		CHECK(decal_object_render_matrix(decal_index, &resolved) && !resolved, "stock decal changed");
+		test_decal.flags = FLAG(_decal_object_bit);
 		enabled = TRUE;
 		permutations[0] = 1;
-		CHECK(!decal_scenery_render_matrix(decal_index, &resolved), "old permutation drawn");
+		CHECK(!decal_object_render_matrix(decal_index, &resolved), "old permutation drawn");
 		permutations[0] = 0;
 		object_index++;
-		CHECK(!decal_scenery_render_matrix(decal_index, &resolved), "replaced object drawn");
+		CHECK(!decal_object_render_matrix(decal_index, &resolved), "replaced object drawn");
 		object_index--;
-		scenery_decal_attachments[0].decal_index += 0x10000;
-		CHECK(!decal_scenery_render_matrix(decal_index, &resolved), "reused decal slot drawn");
+		object_decal_attachments[0].decal_index += 0x10000;
+		CHECK(!decal_object_render_matrix(decal_index, &resolved), "reused decal slot drawn");
 	}
 	else CASE("movement")
 	{
-		CHECK(decal_scenery_update(decal_index, &test_decal), "valid decal discarded");
+		CHECK(decal_object_update(decal_index, &test_decal), "valid decal discarded");
 		CHECK(test_decal.position.x == 3 && test_decal.position.y == 2 && !unlinked, "wrong translated/rotated position");
-		matrix.position.x = 11;
-		CHECK(decal_scenery_update(decal_index, &test_decal), "moved decal discarded");
+		matrices[0].position.x = 11;
+		CHECK(decal_object_update(decal_index, &test_decal), "moved decal discarded");
 		CHECK(unlinked == 1 && reinserted == 1 && reinserted_cluster == 2 &&
 			test_decal.position.x == 11, "decal not moved to new cluster");
 		test_decal.flags |= FLAG(_decal_locked_bit);
 		globals.locked_count = 1;
-		decal_scenery_discard(decal_index, &test_decal);
+		decal_object_discard(decal_index, &test_decal);
 		CHECK(discarded == 1 && !globals.locked_count &&
 			!TEST_FLAG(test_decal.flags, _decal_locked_bit), "locked attachment not discarded");
 	}
@@ -394,11 +411,11 @@ int main(int argc, char **argv)
 	{
 		long effect_index = 0x12340001;
 		real_vector3d velocity = {0,-1,0};
-		CHECK(decal_scenery_record_effect_impact(effect_index, &ray_hit), "confirmed impact lost");
+		CHECK(decal_object_record_effect_impact(effect_index, &ray_hit), "confirmed impact lost");
 		/* Delayed event: change the object pose before generating the decal. */
-		matrix.position.y = 7;
-		matrix.position.x = 11;
-		CHECK(decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 2.0f),
+		matrices[0].position.y = 7;
+		matrices[0].position.x = 11;
+		CHECK(decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 2.0f),
 			"inward effect failed on retained collision");
 		CHECK(ray_count == 0 && created == 1 && created_type == _collision_result_object, "impact cast a second ray");
 		CHECK(created_collision.surface_index == ray_hit.surface_index && created_collision.object_index == object_index,
@@ -407,7 +424,7 @@ int main(int argc, char **argv)
 			created_collision.plane.n.j == 1 && created_collision.plane.d == 9, "impact did not follow node pose");
 		CHECK(created_radius == 2.0f && created_velocity.j == -1, "authored radius or velocity changed");
 		velocity.j = -0.01f;
-		CHECK(decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1.0f) &&
+		CHECK(decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1.0f) &&
 			ray_count == 0 && created == 2 && created_velocity.j == -0.01f, "short inward velocity lost confirmed hit");
 	}
 	else CASE("impact_direction")
@@ -415,22 +432,22 @@ int main(int argc, char **argv)
 		long effect_index = 0x12340001;
 		real_vector3d velocity = {0,0,0};
 
-		CHECK(decal_scenery_record_effect_impact(effect_index, &ray_hit), "valid impact refused");
-		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
+		CHECK(decal_object_record_effect_impact(effect_index, &ray_hit), "valid impact refused");
+		CHECK(!decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
 			"zero-velocity part forced onto scenery");
 		velocity.j = 1;
-		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
+		CHECK(!decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
 			"outward part forced onto scenery");
 		velocity.j = 0;
 		velocity.i = 1;
-		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
+		CHECK(!decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
 			"tangent part forced onto scenery");
 		CHECK(!created && !ray_count, "non-projecting parts created a retained decal");
 
 		/* A separate splatter effect which really projects into the model
 		can still use the same collision. The tag's name/type is irrelevant. */
 		velocity.j = -0.001f;
-		CHECK(decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
+		CHECK(decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
 			"grazing inward projection rejected");
 		CHECK(created == 1 && ray_count == 0, "inward part did not use retained collision");
 	}
@@ -439,31 +456,143 @@ int main(int argc, char **argv)
 		long effect_index = 0x12340001;
 		real_vector3d velocity = {0,-1,0};
 		enabled = FALSE;
-		CHECK(!decal_scenery_record_effect_impact(effect_index, &ray_hit), "disabled setting retained impact");
+		CHECK(!decal_object_record_effect_impact(effect_index, &ray_hit), "disabled setting retained impact");
 		enabled = TRUE;
-		CHECK(decal_scenery_record_effect_impact(effect_index, &ray_hit), "valid impact refused");
-		CHECK(!decal_scenery_new_from_effect_impact(effect_index + 0x10000, object_index, 0, 1, &velocity, 1),
+		CHECK(decal_object_record_effect_impact(effect_index, &ray_hit), "valid impact refused");
+		CHECK(!decal_object_new_from_effect_impact(effect_index + 0x10000, object_index, 0, 1, &velocity, 1),
 			"reused effect slot consumed old impact");
-		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 1, 1, &velocity, 1), "wrong node accepted");
-		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index + 1, 0, 1, &velocity, 1), "wrong object accepted");
+		CHECK(!decal_object_new_from_effect_impact(effect_index, object_index, 1, 1, &velocity, 1), "wrong node accepted");
+		CHECK(!decal_object_new_from_effect_impact(effect_index, object_index + 1, 0, 1, &velocity, 1), "wrong object accepted");
 		enabled = FALSE;
-		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1), "disabled setting created impact");
+		CHECK(!decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1), "disabled setting created impact");
 		enabled = TRUE;
 		test_definition.flags = FLAG(_decal_definition_water_effect_bit);
-		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1), "water decal redirected");
+		CHECK(!decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1), "water decal redirected");
 		test_definition.flags = 0;
 		permutations[0] = 1;
-		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1), "stale permutation accepted");
+		CHECK(!decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1), "stale permutation accepted");
 		permutations[0] = 0;
-		decal_scenery_forget_effect_impact(effect_index);
-		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1), "deleted effect retained impact");
+		decal_object_forget_effect_impact(effect_index);
+		CHECK(!decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1), "deleted effect retained impact");
 		CHECK(!created && !ray_count, "invalid impact reached creation");
+	}
+	else CASE("device_types")
+	{
+		short type;
+		real_vector3d velocity = {0,-1,0};
+		real_point3d origin = ray_hit.point;
+		long effect_index = 0x12340001;
+		for (type = 0; type < NUMBER_OF_OBJECT_TYPES; type++)
+		{
+			boolean eligible = type == _object_type_scenery || type == _object_type_machine ||
+				type == _object_type_control || type == _object_type_light_fixture;
+			object.object.type = type;
+			CHECK(decal_object_test_vector(&origin, &velocity, &hit) == eligible,
+				"incorrect object type eligibility in ray");
+			CHECK(decal_object_record_effect_impact(effect_index, &ray_hit) == eligible,
+				"incorrect object type eligibility in effect");
+			if (eligible)
+			{
+				int rays_before = ray_count;
+				CHECK(decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
+					"supported type could not project impact");
+				CHECK(ray_count == rays_before && created_collision.object_index == object_index,
+					"retained effect cast a second ray");
+				decal_object_forget_effect_impact(effect_index);
+			}
+		}
+		CHECK(created == 4, "unexpected number of supported object types");
+	}
+	else CASE("device_movement")
+	{
+		long effect_index = 0x12340001;
+		real_vector3d velocity = {-1,0,0};
+		struct decal_vertex quad[4] = {{{1,0,0}, 123}, {{1,1,0}, 9}, {{1,0,1}, 9}, {{1,1,1}, 42}};
+		byte color[4] = {17, 0, 0, 0};
+		setup_device_child();
+		CHECK(decal_object_collision(&ray_hit, &attachment, &bsp, &resolved) &&
+			resolved == &matrices[1], "door did not resolve its moving collision node");
+		CHECK(decal_object_record_effect_impact(effect_index, &ray_hit), "door collision not retained");
+		attachment.decal_index = decal_index;
+		attachment.position = (real_point3d){1,0,0};
+		attachment.normal = (real_vector3d){1,0,0};
+		object_decal_attachments[0] = attachment;
+		CHECK(decal_object_update(decal_index, &test_decal) && test_decal.position.x == 6,
+			"door attachment initialized at wrong world point");
+
+		/* The child turns 90 degrees and slides across a cluster boundary;
+		the root remains stationary. Delayed impact parts follow the child too. */
+		matrices[1] = (real_matrix4x3){1.0f, {0,1,0}, {-1,0,0}, {0,0,1}, {11,4,0}};
+		velocity = (real_vector3d){0,-1,0};
+		CHECK(decal_object_new_from_effect_impact(effect_index, object_index, 1, 1, &velocity, 1) &&
+			created == 1 && ray_count == 0 && created_collision.point.x == 11 &&
+			created_collision.point.y == 5 && created_collision.plane.n.j == 1,
+			"delayed device effect failed to follow animated node");
+		CHECK(decal_object_update(decal_index, &test_decal) && test_decal.position.x == 11 &&
+			test_decal.position.y == 5 && reinserted == 1 && reinserted_cluster == 2,
+			"door decal did not follow animation across clusters");
+		CHECK(decal_object_render_matrix(decal_index, &resolved) && resolved == &matrices[1],
+			"door decal resolved the wrong render matrix");
+		rasterizer_object_decal_draw(quad, 4, color, resolved);
+		CHECK(submitted == 4 && emitted[0].x == 11 && emitted[0].y == 5 &&
+			emitted[1].x == 10 && emitted[1].y == 5 && quad[0].position.x == 1,
+			"moving door quad did not follow child pose or cache was modified");
+
+		/* A wall pocket is not a deletion of the device. Do not draw the decal
+		while it is inside solid geometry; when it emerges, reinsert it. */
+		matrices[1].position.x = 25;
+		CHECK(decal_object_update(decal_index, &test_decal) &&
+			!decal_object_render_matrix(decal_index, &resolved) && discarded == 0,
+			"door decal was discarded or rendered in solid BSP");
+		CHECK(decal_object_update(decal_index, &test_decal) && discarded == 0,
+			"stationary concealed door decal discarded");
+		matrices[1].position.x = 4;
+		CHECK(decal_object_update(decal_index, &test_decal) &&
+			decal_object_render_matrix(decal_index, &resolved) && resolved == &matrices[1] &&
+			test_decal.cluster_index == 1 && reinserted == 2 && discarded == 0,
+			"door decal did not reappear after emerging from wall");
+	}
+	else CASE("device_lifetime")
+	{
+		setup_device_child();
+		CHECK(decal_object_collision(&ray_hit, &attachment, &bsp, &resolved),
+			"valid device hit refused");
+		attachment.decal_index = decal_index;
+		attachment.position = (real_point3d){1,0,0};
+		attachment.normal = (real_vector3d){1,0,0};
+		object_decal_attachments[0] = attachment;
+		permutations[1] = 1;
+		CHECK(!decal_object_update(decal_index, &test_decal), "stale device permutation retained");
+		permutations[1] = 0;
+		enabled = FALSE;
+		CHECK(!decal_object_update(decal_index, &test_decal), "disabled setting retained device decal");
+		enabled = TRUE;
+		object.object.flags = FLAG(_object_invisible_bit);
+		CHECK(!decal_object_render_matrix(decal_index, &resolved), "hidden device rendered decal");
+		object.object.flags = FLAG(_object_no_collisions_bit);
+		CHECK(!decal_object_update(decal_index, &test_decal), "disabled collision retained device decal");
+		object.object.flags = FLAG(_object_forge_phased_bit);
+		CHECK(!decal_object_update(decal_index, &test_decal), "phased device retained decal");
+		object.object.flags = 0;
+		has_collision = FALSE;
+		CHECK(!decal_object_update(decal_index, &test_decal), "missing collision model retained decal");
+		has_collision = TRUE;
+		model.nodes.count = 1;
+		CHECK(!decal_object_update(decal_index, &test_decal), "missing child node retained decal");
+		model.nodes.count = 2;
+		object_index++;
+		CHECK(!decal_object_update(decal_index, &test_decal), "reused device datum retained decal");
+		object_index--;
+		object.object.type = _object_type_control;
+		CHECK(!decal_object_update(decal_index, &test_decal), "changed object type retained decal");
+		object.object.type = _object_type_machine;
+		CHECK(decal_object_update(decal_index, &test_decal), "unchanged valid device refused");
 	}
 	else CASE("render")
 	{
 		struct decal_vertex quad[4] = {{{1,0,0}, 123}, {{0,1,0}, 9}, {{0,0,1}, 9}, {{1,1,1}, 42}};
 		byte color[4] = {17, 0, 0, 0};
-		rasterizer_scenery_decal_draw(quad, 4, color, &matrix);
+		rasterizer_object_decal_draw(quad, 4, color, &matrices[0]);
 		CHECK(submitted == 4 && !drawing, "incorrect quad submission");
 		CHECK(emitted[0].x == 3 && emitted[0].y == 2 && emitted[1].x == 1 &&
 			emitted[2].z == 2 && emitted[3].y == 2, "node transform not applied");

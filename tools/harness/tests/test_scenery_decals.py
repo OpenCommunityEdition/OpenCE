@@ -1,4 +1,4 @@
-"""Check the real scenery decal helpers without map assets or a renderer."""
+"""Check the real scenery and device decal helpers without map assets or a renderer."""
 import sys
 from pathlib import Path
 
@@ -19,6 +19,8 @@ def code():
     structs = [
         next(line for line in read("source/cseries/cseries.h").splitlines()
              if line.startswith("#define VALID_INDEX(")),
+        next(line for line in read("source/effects/decals.h").splitlines()
+             if line.startswith("#define DECAL_COLLISION_OBJECT_TYPE_MASK ")),
         enum_with(decals, "_decal_locked_bit"),
         enum_with(decals, "_collision_surface_two_sided_bit"),
         enum_with(read("source/effects/decal_definitions.h"), "_decal_definition_water_effect_bit"),
@@ -30,8 +32,8 @@ def code():
         f"enum {{ MAXIMUM_REGIONS_PER_OBJECT = {constant(read('source/objects/object_definitions.h'), 'MAXIMUM_REGIONS_PER_OBJECT')}, MAXIMUM_CLUSTERS_PER_STRUCTURE = {constant(read('source/structures/structures.h'), 'MAXIMUM_CLUSTERS_PER_STRUCTURE')} }};",
         *(structure(definitions, name) for name in ("collision_surface", "collision_edge", "collision_vertex", "collision_bsp", "collision_node")),
         structure(read("source/physics/collision_models.h"), "collision_model_instance"),
-        structure(decals, "scenery_decal_attachment"),
-        structure(decals, "scenery_decal_effect_impact"),
+        structure(decals, "object_decal_attachment"),
+        structure(decals, "object_decal_effect_impact"),
     ]
     funcs = [
         *(function(collision, name) for name in ("collision_surface_edge_ring_continues", "collision_bsp_valid_surface_index")),
@@ -42,17 +44,17 @@ def code():
             "matrix4x3_transform_point", "matrix4x3_inverse_transform_point",
             "matrix4x3_transform_normal", "matrix4x3_transform_plane")),
         *(function(decals, name) for name in (
-            "decal_collision_edge_vertices_valid", "decal_scenery_surface_valid",
-            "decal_scenery_bsp", "decal_scenery_collision", "decal_scenery_test_vector",
-            "decal_scenery_record_effect_impact", "decal_scenery_forget_effect_impact",
-            "decal_scenery_new_from_effect_impact",
-            "decal_scenery_render_matrix", "decal_scenery_update", "decal_scenery_discard", "decal_new")),
-        *(function(renderer, name) for name in ("rasterizer_decal_set_vertex", "rasterizer_scenery_decal_draw")),
+            "decal_collision_edge_vertices_valid", "decal_object_surface_valid",
+            "decal_object_bsp", "decal_object_collision", "decal_object_test_vector",
+            "decal_object_record_effect_impact", "decal_object_forget_effect_impact",
+            "decal_object_new_from_effect_impact",
+            "decal_object_render_matrix", "decal_object_find_cluster", "decal_object_update", "decal_object_discard", "decal_new")),
+        *(function(renderer, name) for name in ("rasterizer_decal_set_vertex", "rasterizer_object_decal_draw")),
     ]
     return (("definitions.inc", "\n".join(structs)), ("under_test.inc", "\n".join(funcs)))
 
 
-@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "render", "impact", "impact_direction", "impact_lifetime"])
+@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "render", "impact", "impact_direction", "impact_lifetime", "device_types", "device_movement", "device_lifetime"])
 def test_scenery_decals(case):
     status, output = run(build("scenery_decals", code()), case)
     assert status == 0, output
@@ -63,3 +65,17 @@ def test_scenery_decal_rejects_stale_attachment():
     broken = mutated(functions, "attachment->decal_index == decal_index &&", "TRUE &&")
     status, output = run(build("scenery_decals", (definitions, (name, broken))), "attachment")
     assert status == 1 and "reused decal slot drawn" in output
+
+
+def test_device_type_mask_regression():
+    (name, definitions), functions = code()
+    broken = mutated(definitions, "(_object_mask_scenery | _object_mask_device)", "(_object_mask_scenery)")
+    status, output = run(build("scenery_decals", ((name, broken), functions)), "device_types")
+    assert status == 1 and "incorrect object type eligibility" in output
+
+
+def test_device_decal_survives_wall_pocket():
+    definitions, (name, functions) = code()
+    broken = mutated(functions, "!TEST_FLAG(_object_mask_device, attachment->object_type)", "TRUE")
+    status, output = run(build("scenery_decals", (definitions, (name, broken))), "device_movement")
+    assert status == 1 and "door decal was discarded or rendered in solid BSP" in output

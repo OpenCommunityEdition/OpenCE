@@ -693,7 +693,7 @@ void effect_delete(
 			}
 		}
 
-		decal_scenery_forget_effect_impact(effect_index); /* port: the effect's slot can be reused */
+		decal_object_forget_effect_impact(effect_index); /* port: the effect's slot can be reused */
 		datum_delete(effect_data, effect_index);
 	}
 
@@ -802,7 +802,7 @@ static long effect_new_attached_from_markers_internal(
 		effect->object_index = object_index;
 
 		/* port: the event may generate decal parts now or after a delay */
-		if (collision && decal_scenery_record_effect_impact(effect_index, collision) && debug_decals)
+		if (collision && decal_object_record_effect_impact(effect_index, collision) && debug_decals)
 		{
 			struct effect_definition *definition = effect_definition_get(definition_index);
 			long event_index, part_index, decal_count = 0;
@@ -820,7 +820,7 @@ static long effect_new_attached_from_markers_internal(
 						decal_count++;
 				}
 			}
-			error(_error_silent, "scenery decals: effect %s has %ld decal parts",
+			error(_error_silent, "object decals: effect %s has %ld decal parts",
 				tag_get_name(definition_index), decal_count);
 		}
 
@@ -904,12 +904,12 @@ long effect_new_attached_from_collision(
 		marker_points, marker_forwards, scale_a, scale_b, color, impulse_field, collision);
 
 	if (effect_index == NONE && debug_decals && halo_decals_on_more_surfaces() &&
-		object_try_and_get_and_verify_type(collision->object_index, _object_mask_scenery))
+		object_try_and_get_and_verify_type(collision->object_index, DECAL_COLLISION_OBJECT_TYPE_MASK))
 	{
 		if (definition_index == NONE)
-			error(_error_silent, "scenery decals: projectile hit has no effect for material %d", collision->material_type);
+			error(_error_silent, "object decals: projectile hit has no effect for material %d", collision->material_type);
 		else
-			error(_error_silent, "scenery decals: could not allocate effect %s", tag_get_name(definition_index));
+			error(_error_silent, "object decals: could not allocate effect %s", tag_get_name(definition_index));
 	}
 	return effect_index;
 }
@@ -1665,7 +1665,7 @@ static long effect_allocate(
 			{
 				struct effect_datum *effect = effect_get(effect_index);
 
-				decal_scenery_forget_effect_impact(effect_index); /* port: no impact from an earlier use of the slot */
+				decal_object_forget_effect_impact(effect_index); /* port: no impact from an earlier use of the slot */
 				effect->definition_index = definition_index;
 				effect->owner_object_index = owner_object_index;
 				effect->local_player_index = NONE;
@@ -1852,7 +1852,7 @@ static void effect_generate_part(
 				part_definition->radius_modifier_upper_bound);
 
 			/* port: prefer the original hit to a second ray from its marker */
-			if (!decal_scenery_new_from_effect_impact(effect_index, effect->object_index,
+			if (!decal_object_new_from_effect_impact(effect_index, effect->object_index,
 				instance->node_designator, part_definition->reference.index, &velocity, radius_modifier))
 			{
 				decal_new(

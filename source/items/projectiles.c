@@ -1246,7 +1246,7 @@ static void projectile_effect_new(
 {
 	if (collision->type == _collision_result_object)
 	{
-		/* port: preserve the already-tested scenery surface for decal parts */
+		/* port: preserve the already-tested object surface for decal parts */
 		effect_new_attached_from_collision(
 			definition_index,
 			projectile_index,
