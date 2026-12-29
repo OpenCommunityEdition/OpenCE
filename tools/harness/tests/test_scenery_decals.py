@@ -14,7 +14,11 @@ def code():
     definitions = read("source/physics/collision_bsp_definitions.h")
     objects = read("source/objects/objects.h")
     renderer = read("source/rasterizer/xbox/rasterizer_xbox_decals.c")
+    # Import the engine macro rather than a more permissive test substitute.
+    # VALID_INDEX historically does not parenthesize its arguments.
     structs = [
+        next(line for line in read("source/cseries/cseries.h").splitlines()
+             if line.startswith("#define VALID_INDEX(")),
         enum_with(decals, "_decal_locked_bit"),
         enum_with(decals, "_collision_surface_two_sided_bit"),
         enum_with(read("source/effects/decal_definitions.h"), "_decal_definition_water_effect_bit"),
@@ -31,7 +35,9 @@ def code():
     ]
     funcs = [
         *(function(collision, name) for name in ("collision_surface_edge_ring_continues", "collision_bsp_valid_surface_index")),
-        inline(read("source/math/real_math.h"), "dot_product3d"),
+        *(inline(read("source/math/real_math.h"), name) for name in (
+            "dot_product3d", "negate_vector3d", "plane3d_negate")),
+        inline(read("source/physics/bsp3d.h"), "bsp3d_get_plane_from_designator"),
         *(function(read("source/math/matrix_math.c"), name) for name in (
             "matrix4x3_transform_point", "matrix4x3_inverse_transform_point",
             "matrix4x3_transform_normal", "matrix4x3_transform_plane")),
@@ -46,7 +52,7 @@ def code():
     return (("definitions.inc", "\n".join(structs)), ("under_test.inc", "\n".join(funcs)))
 
 
-@pytest.mark.parametrize("case", ["surface", "flags", "ray", "routing", "attachment", "movement", "render", "impact", "impact_lifetime"])
+@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "render", "impact", "impact_lifetime"])
 def test_scenery_decals(case):
     status, output = run(build("scenery_decals", code()), case)
     assert status == 0, output

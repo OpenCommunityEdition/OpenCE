@@ -3,7 +3,12 @@
 #include <math.h>
 #include <limits.h>
 
-#define VALID_INDEX(i, n) ((i) >= 0 && (i) < (n))
+/* The engine uses signed 32-bit plane designators even in this fixture
+when it is compiled natively on an LP64 host. */
+#undef LONG_MAX
+#undef LONG_MIN
+#define LONG_MAX 2147483647L
+#define LONG_MIN (-2147483647L-1L)
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define PIN(i, a, b) MIN(MAX(i, a), b)
@@ -45,7 +50,7 @@ struct decal_editor_geometry;
 struct decal_definition { unsigned long flags; };
 
 static struct collision_surface surface = {0};
-static real_plane3d test_plane = {{1,0,0}, 1};
+static real_plane3d test_planes[2] = {{{1,0,0}, 1}, {{1,0,0}, 1}};
 static struct collision_edge edges[4];
 static struct collision_vertex vertices[4];
 static struct collision_bsp bsps[2];
@@ -171,12 +176,6 @@ static boolean collision_test_vector(unsigned long flags, real_point3d const *st
 	return TRUE;
 }
 
-static void bsp3d_get_plane_from_designator(struct bsp3d const *bsp, long designator, real_plane3d *plane)
-{
-	CHECK(designator == 0 && bsp->planes.count == 1, "unexpected plane");
-	*plane = *(real_plane3d *)bsp->planes.address;
-}
-
 static void decal_new_from_collision(long index, struct collision_result const *collision,
 	real_vector3d const *velocity, real radius, boolean permanent, short sequence,
 	struct decal_editor_geometry *editor)
@@ -221,7 +220,7 @@ static void setup(void)
 	bsps[0].surfaces = (struct tag_block){1, &surface};
 	bsps[0].edges = (struct tag_block){4, edges};
 	bsps[0].vertices = (struct tag_block){4, vertices};
-	bsps[0].bsp3d.planes = (struct tag_block){1, &test_plane};
+	bsps[0].bsp3d.planes = (struct tag_block){1, test_planes};
 	bsps[1] = bsps[0];
 	node.bsps = (struct tag_block){2, bsps};
 	model.nodes = (struct tag_block){1, &node};
@@ -276,6 +275,28 @@ int main(int argc, char **argv)
 		edges[2].vertex_indices[0] = 2;
 		edges[2].edge_indices[0] = 1;
 		CHECK(!decal_scenery_surface_valid(bsp, 0), "open ring accepted");
+	}
+	else CASE("plane_designators")
+	{
+		long effect_index = 0x12340001;
+		real_vector3d velocity = {0,1,0};
+
+		bsp->bsp3d.planes.count = 2;
+		surface.plane_designator = 1;
+		CHECK(decal_scenery_surface_valid(bsp, 0), "valid nonzero plane index refused");
+		surface.plane_designator = LONG_MIN | 1L;
+		CHECK(decal_scenery_surface_valid(bsp, 0), "valid flipped plane refused");
+		CHECK(decal_scenery_record_effect_impact(effect_index, &ray_hit), "flipped plane impact refused");
+		CHECK(decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
+			"flipped plane decal refused");
+		CHECK(created == 1 && created_collision.plane.n.j == -1 && created_collision.plane.d == -2,
+			"flipped plane not transformed with its normal reversed");
+		surface.plane_designator = 2;
+		CHECK(!decal_scenery_surface_valid(bsp, 0), "out-of-range positive plane accepted");
+		surface.plane_designator = LONG_MIN | 2L;
+		CHECK(!decal_scenery_surface_valid(bsp, 0), "out-of-range flipped plane accepted");
+		surface.plane_designator = NONE;
+		CHECK(!decal_scenery_surface_valid(bsp, 0), "invalid plane sentinel accepted");
 	}
 	else CASE("flags")
 	{

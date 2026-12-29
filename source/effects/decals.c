@@ -2807,13 +2807,17 @@ collision polygon, including its adjacent polygons during wrapping. */
 static boolean decal_scenery_surface_valid(struct collision_bsp const *bsp, long surface_index)
 {
 	struct collision_surface const *surface;
+	long plane_index;
 	long edge_index, previous_vertex = NONE, first_vertex = NONE;
 	short edge_count = 0;
 
 	if (!collision_bsp_valid_surface_index(bsp, surface_index))
 		return FALSE;
 	surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, surface_index, struct collision_surface);
-	if (!VALID_INDEX(surface->plane_designator & LONG_MAX, bsp->bsp3d.planes.count) ||
+	/* port: strip the orientation bit before VALID_INDEX, whose arguments
+	are not parenthesized. Passing the bitwise expression rejected every plane. */
+	plane_index = surface->plane_designator & LONG_MAX;
+	if (!VALID_INDEX(plane_index, bsp->bsp3d.planes.count) ||
 		(surface->flags & (FLAG(_collision_surface_two_sided_bit) |
 			FLAG(_collision_surface_invisible_bit) | FLAG(_collision_surface_breakable_bit))))
 		return FALSE;
@@ -2898,7 +2902,27 @@ static boolean decal_scenery_collision(
 	attachment->node_index = collision->node_index;
 	attachment->bsp_index = collision->bsp_index;
 	*bsp = decal_scenery_bsp(attachment, matrix);
-	return *bsp && decal_scenery_surface_valid(*bsp, collision->surface_index);
+	if (!*bsp)
+	{
+		if (debug_decals)
+			error(_error_silent, "scenery decals: could not resolve collision model %s (object flags 0x%lx, node %d, bsp %d)",
+				tag_get_name(object->definition_index), object->object.flags,
+				attachment->node_index, attachment->bsp_index);
+		return FALSE;
+	}
+	if (!decal_scenery_surface_valid(*bsp, collision->surface_index))
+	{
+		if (debug_decals && VALID_INDEX(collision->surface_index, (*bsp)->surfaces.count))
+		{
+			struct collision_surface const *surface =
+				TAG_BLOCK_GET_ELEMENT(&(*bsp)->surfaces, collision->surface_index, struct collision_surface);
+			error(_error_silent, "scenery decals: rejected polygon %ld (plane 0x%lx of %ld, first edge %ld of %ld, flags 0x%x)",
+				collision->surface_index, (unsigned long)surface->plane_designator, (*bsp)->bsp3d.planes.count,
+				surface->first_edge_index, (*bsp)->edges.count, surface->flags);
+		}
+		return FALSE;
+	}
+	return TRUE;
 }
 
 /* port: the real projectile collision, recorded before the attached effect
