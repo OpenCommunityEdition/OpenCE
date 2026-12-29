@@ -2470,7 +2470,7 @@ static boolean decal_object_test_vector(
 		FLAG(_collision_test_objects_bit) | FLAG(_collision_test_objects_scenery_bit) |
 		FLAG(_collision_test_objects_machines_bit) | FLAG(_collision_test_objects_controls_bit) |
 		FLAG(_collision_test_objects_light_fixtures_bit) |
-		FLAG(_collision_test_objects_bipeds_bit) | FLAG(_collision_test_objects_vehicles_bit) |
+		FLAG(_collision_test_objects_vehicles_bit) |
 		FLAG(_collision_test_try_to_keep_location_valid_bit),
 		&start, &vector, NONE, collision) &&
 		decal_object_collision(collision, &attachment, &bsp, &matrix);
@@ -3070,7 +3070,8 @@ void decal_unit_record_model_depth(long object_index)
 		!object_header_data || !object_header_data->valid)
 		return;
 	unit = unit_try_and_get(object_index);
-	if (!unit || unit->unit.active_camouflage > 0.0f)
+	if (!unit || !TEST_FLAG(DECAL_COLLISION_OBJECT_TYPE_MASK, unit->object.type) ||
+		unit->unit.active_camouflage > 0.0f)
 		return;
 
 	if (unit_decal_depth_scene_index != render.scene_index)

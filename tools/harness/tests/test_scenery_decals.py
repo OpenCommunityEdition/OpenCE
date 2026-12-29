@@ -56,7 +56,7 @@ def code():
     return (("definitions.inc", "\n".join(structs)), ("under_test.inc", "\n".join(funcs)))
 
 
-@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "unit_movement", "unit_visibility", "unit_lifetime"])
+@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "unit_movement", "unit_visibility", "unit_lifetime", "biped_exclusion"])
 def test_scenery_decals(case):
     status, output = run(build("scenery_decals", code()), case)
     assert status == 0, output
@@ -71,7 +71,7 @@ def test_scenery_decal_rejects_stale_attachment():
 
 def test_unit_type_mask_regression():
     (name, definitions), functions = code()
-    broken = mutated(definitions, "(_object_mask_scenery | _object_mask_device | _object_mask_unit)", "(_object_mask_scenery | _object_mask_device)")
+    broken = mutated(definitions, "(_object_mask_scenery | _object_mask_device | _object_mask_vehicle)", "(_object_mask_scenery | _object_mask_device)")
     status, output = run(build("scenery_decals", ((name, broken), functions)), "object_types")
     assert status == 1 and "incorrect object type eligibility" in output
 
@@ -95,3 +95,11 @@ def test_unit_decal_invalidates_raw_permutation():
     broken = mutated(functions, "permutation != attachment->region_permutation", "FALSE")
     status, output = run(build("scenery_decals", (definitions, (name, broken))), "unit_lifetime")
     assert status == 1 and "changed region with same BSP retained" in output
+
+
+def test_collision_decals_do_not_target_bipeds():
+    (name, definitions), functions = code()
+    broken = mutated(definitions, "(_object_mask_scenery | _object_mask_device | _object_mask_vehicle)",
+                     "(_object_mask_scenery | _object_mask_device | _object_mask_unit)")
+    status, output = run(build("scenery_decals", ((name, broken), functions)), "biped_exclusion")
+    assert status == 1 and "biped ray accepted" in output
