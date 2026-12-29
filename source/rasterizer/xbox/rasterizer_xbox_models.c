@@ -102,7 +102,6 @@ symbols in this file:
 #include "cseries/errors.h"
 #define REAL_MATH_EXTERNAL_POINT_FROM_LINE3D
 #include "bitmaps/bitmap_color_conversion.h"
-#include "bitmaps/bitmap_group.h" /* port: Advanced decal receiver coverage */
 #include "math/periodic_functions.h"
 #include "math/real_math.h"
 #undef REAL_MATH_EXTERNAL_POINT_FROM_LINE3D
@@ -1073,49 +1072,18 @@ static void set_environment_shader_pixel_shader(
 	return;
 }
 
-/* port: Alpha-tested model parts can have holes even though the part writes
-   depth. Until the decal pass can sample the receiver's alpha, accept the
-   alpha-tested path only when every base-map permutation is provably opaque.
-   DXT1, in particular, can encode transparent texels. The format values are
-   those in bitmaps.c; this does not load textures or change their render state. */
-static boolean rasterizer_model_decal_opaque_bitmap_group(long bitmap_group_index)
-{
-	enum { bitmap_format_y8 = 1, bitmap_format_r5g6b5 = 6, bitmap_format_x8r8g8b8 = 10 };
-	struct bitmap_group const *group;
-	long i;
-
-	if (bitmap_group_index == NONE) return FALSE;
-	group = bitmap_group_get(bitmap_group_index);
-	if (!group || !group->bitmaps.address || group->bitmaps.count <= 0 || group->bitmaps.count > 2048)
-		return FALSE;
-	for (i = 0; i < group->bitmaps.count; i++)
-	{
-		struct bitmap_data const *bitmap = TAG_BLOCK_GET_ELEMENT(&group->bitmaps, i, struct bitmap_data);
-		if (!bitmap || (bitmap->format != bitmap_format_y8 && bitmap->format != bitmap_format_r5g6b5 &&
-			bitmap->format != bitmap_format_x8r8g8b8))
-			return FALSE;
-	}
-	return TRUE;
-}
-
-/* port: called only by the strict Advanced decal mesh reader, which must
-   agree with the model renderer's depth writes and alpha test. */
+/* port: Advanced decals use depth-writing model parts. Alpha testing
+   is a per-texel test, not evidence that a whole part is transparent:
+   ordinary opaque scenery and vehicles also use alpha-capable textures.
+   Do not discard those meshes based on their bitmap format. */
 boolean rasterizer_model_advanced_decal_receiver(struct shader const *shader)
 {
 	if (shader->base.type == _shader_type_model)
 	{
 		struct shader_model_definition const *model = (struct shader_model_definition const *)shader;
-		if (TEST_FLAG(model->model.flags, _shader_model_alpha_blended_decal_bit)) return FALSE;
-		return TEST_FLAG(model->model.flags, _shader_model_not_alpha_tested_bit) ||
-			rasterizer_model_decal_opaque_bitmap_group(model->model.base_map.index);
+		return !TEST_FLAG(model->model.flags, _shader_model_alpha_blended_decal_bit);
 	}
-	if (shader->base.type == _shader_type_environment)
-	{
-		struct shader_environment_definition const *environment = (struct shader_environment_definition const *)shader;
-		return !TEST_FLAG(environment->environment.flags, _shader_environment_alpha_tested_bit) ||
-			rasterizer_model_decal_opaque_bitmap_group(environment->environment.diffuse.base_map.index);
-	}
-	return FALSE;
+	return shader->base.type == _shader_type_environment;
 }
 
 /* port: record normally posed render geometry and the separately posed local

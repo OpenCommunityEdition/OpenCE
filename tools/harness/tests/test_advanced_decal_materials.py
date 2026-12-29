@@ -1,4 +1,4 @@
-"""The actual Advanced material filter must match the model's depth and alpha-test paths."""
+"""The actual Advanced material filter must match the model's depth-writing path without rejecting alpha-tested meshes."""
 import sys
 from pathlib import Path
 
@@ -14,13 +14,12 @@ def code():
     return (("under_test.inc", "\n".join((
         enum_with(renderer, "_shader_model_not_alpha_tested_bit"),
         enum_with(renderer, "_shader_environment_alpha_tested_bit"),
-        function(renderer, "rasterizer_model_decal_opaque_bitmap_group"),
         function(renderer, "rasterizer_model_advanced_decal_receiver"),
         function(mesh, "object_mesh_shader_eligible"),
     ))),)
 
 
-@pytest.mark.parametrize("case", ["overlay", "cutout", "environment", "missing"])
+@pytest.mark.parametrize("case", ["overlay", "compressed_model", "environment", "missing"])
 def test_advanced_decal_materials(case):
     status, output = run(build("advanced_decal_materials", code()), case)
     assert status == 0, output

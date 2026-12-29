@@ -62,7 +62,7 @@ static long object_mesh_key(
 }
 
 /* The waist reader keeps its original eligibility rules. Only the strict
-   decal reader needs to exclude non-depth-writing and cutout materials. */
+   decal reader also excludes non-depth-writing overlays. */
 static boolean object_mesh_shader_eligible(struct shader const *shader, boolean strict)
 {
 	return shader && shader_type_is_valid_for_model(shader->base.type) &&

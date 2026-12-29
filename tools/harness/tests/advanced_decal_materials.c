@@ -43,34 +43,36 @@ int main(int argc, char **argv)
 		CHECK(object_mesh_shader_eligible(&model.shader, FALSE), "legacy mesh eligibility changed");
 		CHECK(!bitmap_lookups, "unneeded bitmap lookup");
 	}
-	else CASE("cutout")
+	else CASE("compressed_model")
 	{
-		CHECK(object_mesh_shader_eligible(&model.shader, TRUE), "alpha-tested model with opaque bitmaps rejected");
-		bitmaps[1].format = 14; /* DXT1 can encode transparent texels. */
-		CHECK(!object_mesh_shader_eligible(&model.shader, TRUE), "potential cutout permutation accepted");
-		CHECK(object_mesh_shader_eligible(&model.shader, FALSE), "legacy cutout eligibility changed");
+		/* Ordinary opaque models often leave alpha testing enabled and use
+		   DXT1 or DXT5. Neither the flag nor the format proves a cutout. */
+		short formats[] = {1, 6, 10, 11, 14, 15, 16};
+		int i;
+		for (i = 0; i < (int)(sizeof(formats) / sizeof(formats[0])); i++)
+		{
+			bitmaps[0].format = bitmaps[1].format = formats[i];
+			CHECK(object_mesh_shader_eligible(&model.shader, TRUE), "depth-writing model rejected by texture format");
+			CHECK(object_mesh_shader_eligible(&model.shader, FALSE), "legacy model eligibility changed");
+		}
 		model.model.flags = FLAG(_shader_model_not_alpha_tested_bit);
-		CHECK(object_mesh_shader_eligible(&model.shader, TRUE), "opaque model using DXT1 rejected");
+		CHECK(object_mesh_shader_eligible(&model.shader, TRUE), "non-alpha-tested DXT5 model rejected");
+		CHECK(!bitmap_lookups, "material filter accessed a bitmap tag");
 	}
 	else CASE("environment")
 	{
 		bitmaps[0].format = 16; /* DXT5 */
 		CHECK(object_mesh_shader_eligible(&environment.shader, TRUE), "non-alpha-tested environment rejected");
 		environment.environment.flags = FLAG(_shader_environment_alpha_tested_bit);
-		CHECK(!object_mesh_shader_eligible(&environment.shader, TRUE), "environment cutout accepted");
-		bitmaps[0].format = 1; /* Y8 */
-		CHECK(object_mesh_shader_eligible(&environment.shader, TRUE), "opaque environment bitmaps rejected");
+		CHECK(object_mesh_shader_eligible(&environment.shader, TRUE), "alpha-tested environment mesh rejected by texture format");
+		CHECK(!bitmap_lookups, "material filter accessed a bitmap tag");
 	}
 	else CASE("missing")
 	{
+		/* A missing bitmap is not a reason to fetch a tag from the mesh
+		   reader. The renderer owns material/texture fallback. */
 		model.model.base_map.index = NONE;
-		CHECK(!object_mesh_shader_eligible(&model.shader, TRUE) && !bitmap_lookups, "missing bitmap looked up or accepted");
-		model.model.base_map.index = 17;
-		group.bitmaps.address = NULL;
-		CHECK(!object_mesh_shader_eligible(&model.shader, TRUE), "missing bitmap block accepted");
-		group.bitmaps.address = bitmaps;
-		group.bitmaps.count = 0;
-		CHECK(!object_mesh_shader_eligible(&model.shader, TRUE), "empty bitmap block accepted");
+		CHECK(object_mesh_shader_eligible(&model.shader, TRUE) && !bitmap_lookups, "mesh reader accessed a missing bitmap");
 		CHECK(!object_mesh_shader_eligible(NULL, TRUE), "missing shader accepted");
 		CHECK(!object_mesh_shader_eligible(&transparent, TRUE) && !object_mesh_shader_eligible(&transparent, FALSE),
 			"unsupported transparent shader accepted");
