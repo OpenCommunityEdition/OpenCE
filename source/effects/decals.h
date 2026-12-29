@@ -54,6 +54,9 @@ boolean decal_object_new_from_effect_impact(long effect_index, long object_index
 	long decal_definition_index, real_vector3d const *velocity, real radius_modifier);
 void decal_object_debug_drawn(long decal_index);
 void decal_object_note_no_effect(void);
+/* port: project an existing non-water decal for the Advanced metal-impact test */
+void decal_debug_impact_from_collision(long decal_definition_index, struct collision_result const *collision,
+	real_vector3d const *direction, real radius_modifier);
 /* port: record a unit body submitted to the depth buffer for this view */
 void decal_unit_record_model_depth(long object_index);
 /* port: whether the decal can be drawn, and its object node matrix (if any) */

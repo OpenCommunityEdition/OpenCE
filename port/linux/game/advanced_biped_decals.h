@@ -6,6 +6,13 @@
 struct collision_result;
 struct vertex_buffer;
 struct triangle_buffer;
+struct projectile_definition;
+
+/* Console-only; mode 4 keeps the ordinary render state. */
+extern short debug_advanced_decals;
+enum { _advanced_decal_debug_metal_impacts = 4 };
+void advanced_decal_debug_metal_impact(struct projectile_definition const *projectile, long ordinary_effect,
+	struct collision_result const *collision, real_vector3d const *direction);
 
 struct advanced_biped_decal_style
 {

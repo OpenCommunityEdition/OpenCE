@@ -48,7 +48,7 @@ def code():
             "decal_collision_edge_vertices_valid", "decal_object_surface_valid",
             "decal_object_bsp", "decal_object_collision", "decal_object_test_vector",
             "decal_object_record_effect_impact", "decal_object_forget_effect_impact",
-            "decal_object_new_from_effect_impact",
+            "decal_object_new_from_effect_impact", "decal_debug_impact_from_collision",
             "decal_unit_record_model_depth", "decal_unit_model_depth_drawn", "decal_object_render_matrix", "decal_object_find_cluster", "decal_object_update", "decal_object_discard", "decal_new")),
         *(function(renderer, name) for name in ("rasterizer_decal_set_vertex", "rasterizer_object_decal_draw")),
         function(read("source/rasterizer/xbox/rasterizer_xbox_models.c"), "rasterizer_model_record_depth"),
@@ -56,7 +56,7 @@ def code():
     return (("definitions.inc", "\n".join(structs)), ("under_test.inc", "\n".join(funcs)))
 
 
-@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "bsp_transition", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "unit_movement", "unit_visibility", "unit_lifetime", "biped_exclusion"])
+@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "bsp_transition", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "unit_movement", "unit_visibility", "unit_lifetime", "biped_exclusion", "metal_debug_receiver"])
 def test_scenery_decals(case):
     status, output = run(build("scenery_decals", code()), case)
     assert status == 0, output

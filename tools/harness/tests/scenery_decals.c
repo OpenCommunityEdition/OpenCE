@@ -75,8 +75,14 @@ static struct fixture_model_parameters *local_parameters = &model_parameters;
 struct vertex_buffer { long count; };
 struct triangle_buffer { long count; };
 enum { _decal_projection_classic, _decal_projection_basic, _decal_projection_advanced };
-static int advanced_decals_mode(void) { return _decal_projection_basic; }
-static boolean advanced_biped_collision_receiver(struct collision_result const *collision) { (void)collision; return FALSE; }
+static int projection_mode = _decal_projection_basic;
+static int advanced_decals_mode(void) { return projection_mode; }
+static boolean biped_receiver;
+static short debug_advanced_decals;
+enum { _advanced_decal_debug_metal_impacts = 4 };
+static boolean advanced_biped_collision_receiver(struct collision_result const *collision)
+{ return biped_receiver && collision->type == _collision_result_object; }
+static struct collision_bsp *global_collision_bsp_get(void) { return &bsps[0]; }
 static boolean advanced_biped_effect_impact(long e, long o, short n, long d, real_vector3d const *v, real r)
 { (void)e; (void)o; (void)n; (void)d; (void)v; (void)r; return FALSE; }
 static void advanced_biped_record_depth(long index, struct vertex_buffer const *v, struct triangle_buffer const *t, real_matrix4x3 const *m, short count)
@@ -637,6 +643,40 @@ int main(int argc, char **argv)
 		CHECK(!decal_object_update(decal_index, &test_decal), "changed object type retained decal");
 		object.object.type = _object_type_machine;
 		CHECK(decal_object_update(decal_index, &test_decal), "unchanged valid device refused");
+	}
+	else CASE("metal_debug_receiver")
+	{
+		real_vector3d velocity = {0,-1,0};
+		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
+		CHECK(!created,"Basic created metal test decal");
+		projection_mode=_decal_projection_advanced;
+		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
+		CHECK(!created,"normal mode created metal test decal");
+		debug_advanced_decals=_advanced_decal_debug_metal_impacts;
+		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
+		CHECK(created==1 && created_type==_collision_result_object && ray_count==0,"valid scenery hit not retained");
+		object.object.type=_object_type_vehicle;
+		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
+		CHECK(created==2,"vehicle hit excluded");
+		object.object.type=_object_type_weapon;
+		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
+		CHECK(created==2,"invalid receiver accepted");
+		object.object.type=_object_type_biped;
+		biped_receiver=TRUE;
+		decal_debug_impact_from_collision(1,&ray_hit,&velocity,.5f);
+		CHECK(created==3 && created_radius==.5f,"biped render receiver excluded");
+		test_definition.flags=FLAG(_decal_definition_water_effect_bit);
+		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
+		CHECK(created==3,"water decal submitted to biped");
+		test_definition.flags=0;
+		decal_debug_impact_from_collision(1,&stock_hit,&velocity,1.f);
+		CHECK(created==4 && created_type==_collision_result_structure && ray_count==0,"structure hit not retained");
+		stock_hit.surface_index=NONE;
+		decal_debug_impact_from_collision(1,&stock_hit,&velocity,1.f);
+		CHECK(created==4,"invalid structure surface accepted");
+		stock_hit.type=_collision_result_media;
+		decal_debug_impact_from_collision(1,&stock_hit,&velocity,1.f);
+		CHECK(created==4,"media received test decal");
 	}
 	else CASE("biped_exclusion")
 	{

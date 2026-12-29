@@ -15,6 +15,9 @@ the pool. Each clipped polygon follows its source vertices' two-node skin. */
 #include "physics/collisions.h"
 #include "effects/decals.h"
 #include "effects/decal_definitions.h"
+#include "effects/effect_definitions.h"
+#include "items/projectile_definitions.h"
+#include "game/game_globals.h"
 #include "render/render.h"
 #include "game/game.h"
 #include <stdlib.h>
@@ -108,6 +111,57 @@ static struct object_datum *biped_decal_object(long object_index)
 		!VALID_INDEX(DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index), object_header_data->maximum_count))
 		return NULL;
 	return object_try_and_get_and_verify_type(object_index, _object_mask_biped);
+}
+
+/* Mode 4 is a visual test, not a material response override. Read the
+projectile's thick-metal default effect and project only its decal parts
+at the original hit. Do not create an effect instance or alter its tags. */
+void advanced_decal_debug_metal_impact(struct projectile_definition const *projectile, long ordinary_effect,
+	struct collision_result const *collision, real_vector3d const *direction)
+{
+	struct projectile_material_response_definition const *metal;
+	struct effect_definition const *effect;
+	unsigned long *seed, saved_seed;
+	long event_index, part_index;
+
+	if (debug_advanced_decals != _advanced_decal_debug_metal_impacts ||
+		advanced_decals_mode() != _decal_projection_advanced || !decals_enabled ||
+		(collision->type != _collision_result_object && collision->type != _collision_result_structure) ||
+		!(dot_product3d(&collision->plane.n, direction) < 0.f) ||
+		!projectile->projectile.material_responses.address ||
+		!VALID_INDEX(_material_thick_metal, projectile->projectile.material_responses.count)) return;
+
+	metal = TAG_BLOCK_GET_ELEMENT(&projectile->projectile.material_responses, _material_thick_metal,
+		struct projectile_material_response_definition);
+	/* The ordinary effect will already make these marks on its own. */
+	if (metal->default_effect.index == NONE || metal->default_effect.index == ordinary_effect) return;
+	effect = tag_get(EFFECT_DEFINITION_TAG, metal->default_effect.index);
+	if (!effect || !effect->events.address || effect->events.count <= 0 ||
+		effect->events.count > MAXIMUM_EFFECT_EVENTS) return;
+
+	/* Testing must not perturb even the ordinary local visual RNG stream. */
+	seed = get_global_local_random_seed_address();
+	saved_seed = *seed;
+	for (event_index = 0; event_index < effect->events.count; event_index++)
+	{
+		struct effect_event_definition const *event = TAG_BLOCK_GET_ELEMENT(&effect->events, event_index,
+			struct effect_event_definition);
+		if (!event->parts.address || event->parts.count <= 0 || event->parts.count > MAXIMUM_EFFECT_PARTS_PER_EVENT)
+			continue;
+		for (part_index = 0; part_index < event->parts.count; part_index++)
+		{
+			struct effect_part_definition const *part = TAG_BLOCK_GET_ELEMENT(&event->parts, part_index,
+				struct effect_part_definition);
+			if (part->runtime_base_class_tag == DECAL_GROUP_TAG && part->reference.index != NONE &&
+				valid_real(part->radius_modifier_lower_bound) && valid_real(part->radius_modifier_upper_bound))
+			{
+				real radius_modifier = real_seed_random_range(seed,
+					part->radius_modifier_lower_bound, part->radius_modifier_upper_bound);
+				decal_debug_impact_from_collision(part->reference.index, collision, direction, radius_modifier);
+			}
+		}
+	}
+	*seed = saved_seed;
 }
 
 static short biped_node_count(struct object_datum const *object)
