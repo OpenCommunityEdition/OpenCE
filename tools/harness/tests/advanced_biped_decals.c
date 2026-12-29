@@ -129,7 +129,37 @@ static struct object_mesh_triangle_source lod_sources[1] = {{0,0,1,0}};
 struct object_mesh const *object_mesh_get_for_decals(long index) { return index == object_index ? &mesh : NULL; }
 struct object_mesh const *object_mesh_get_for_decals_lod(long index, short level)
 { return index == object_index && lod_enabled && (level==3 || level==2) ? &lod_mesh : NULL; }
-void object_mesh_release_decal_mesh(void) {}
+/* The engine debug allocator rejects null frees, unlike the C heap. */
+static int mesh_allocations, mesh_fail_at = -1, mesh_allocation_attempts;
+static void *mesh_malloc(size_t size)
+{
+	void *pointer;
+	if (mesh_allocation_attempts++ == mesh_fail_at) return NULL;
+	pointer = malloc(size);
+	if (pointer) mesh_allocations++;
+	return pointer;
+}
+static void mesh_free(void *pointer)
+{
+	CHECK(pointer && mesh_allocations > 0, "invalid debug allocator free");
+	mesh_allocations--;
+	free(pointer);
+}
+static struct object_datum *object_try_and_get(long index)
+{ return index == object_index ? &object : NULL; }
+/* The GPU reader is not needed to exercise the real cache's allocation. */
+static boolean object_mesh_build(struct object_mesh *mesh, long model_index, byte const *permutations, short level)
+{
+	(void)permutations; (void)level;
+	mesh->model_index = model_index;
+	mesh->triangle_count = 1;
+	return TRUE;
+}
+#define malloc(size) mesh_malloc(size)
+#define free(pointer) mesh_free(pointer)
+#include "mesh_cache.inc"
+#undef free
+#undef malloc
 #include "advanced_decals.inc"
 #include "advanced_decal_geometry.inc"
 #include "advanced_biped_decals.inc"
@@ -365,6 +395,58 @@ int main(int argc, char **argv)
 		CHECK(object_mesh_lod_differs(&model,permutations,3) && !object_mesh_lod_differs(&model,permutations,2) &&
 			object_mesh_lod_differs(&model,permutations,1) && !object_mesh_lod_differs(&model,permutations,0),
 			"repeated LOD treated as unique or distinct LOD skipped");
+	}
+	else CASE("mesh_startup")
+	{
+		advanced_biped_reset();
+		advanced_biped_reset();
+		CHECK(!mesh_allocations, "empty cache allocated storage");
+	}
+	else CASE("mesh_allocation_failure")
+	{
+		int failure;
+		for (failure = 0; failure < 4; failure++)
+		{
+			mesh_allocation_attempts = 0;
+			mesh_fail_at = failure;
+			CHECK(!object_mesh_get_strict(object_index, 4, &decal_mesh_kept, decal_mesh_permutations),
+				"incomplete strict allocation accepted");
+			CHECK(!mesh_allocations && !decal_mesh_kept.vertices && !decal_mesh_kept.triangles &&
+				!decal_mesh_kept.sources && !decal_mesh_kept.decal_weights && decal_mesh_kept.key == NONE,
+				"failed strict allocation retained storage");
+		}
+		for (failure = 0; failure < 2; failure++)
+		{
+			mesh_allocation_attempts = 0;
+			mesh_fail_at = failure;
+			CHECK(!object_mesh_get(object_index), "incomplete ordinary allocation accepted");
+			CHECK(!mesh_allocations && !object_mesh_kept.vertices && !object_mesh_kept.triangles,
+				"failed ordinary allocation retained storage");
+		}
+		mesh_fail_at = -1;
+	}
+	else CASE("mesh_cache_reset")
+	{
+		struct model_region region;
+		struct model_region_permutation permutation = {{0,0,0,0,1}};
+		model.geometries.count = 2;
+		model.regions.count = 1;
+		model.regions.address = &region;
+		region.permutations.count = 1;
+		region.permutations.address = &permutation;
+		CHECK(object_mesh_get_strict(object_index, 4, &decal_mesh_kept, decal_mesh_permutations),
+			"highest mesh not allocated");
+		CHECK(object_mesh_get_strict(object_index, 3, &decal_lod_meshes[3], decal_lod_permutations[3]),
+			"lower mesh not allocated");
+		CHECK(mesh_allocations == 8, "wrong mesh allocation count");
+		advanced_biped_reset();
+		CHECK(!mesh_allocations && decal_mesh_kept.key == NONE && decal_lod_meshes[3].key == NONE,
+			"cache reset retained storage");
+		advanced_biped_reset();
+		CHECK(object_mesh_get_strict(object_index, 4, &decal_mesh_kept, decal_mesh_permutations),
+			"cache could not be reallocated");
+		advanced_biped_reset();
+		CHECK(!mesh_allocations, "reallocated cache leaked");
 	}
 	else CASE("visibility")
 	{

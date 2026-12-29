@@ -416,8 +416,8 @@ struct object_mesh const *object_mesh_get(
 		mesh->triangles = malloc(sizeof(*mesh->triangles) * OBJECT_MESH_MAXIMUM_TRIANGLES);
 		if (!mesh->vertices || !mesh->triangles)
 		{
-			free(mesh->vertices);
-			free(mesh->triangles);
+			if (mesh->vertices) free(mesh->vertices);
+			if (mesh->triangles) free(mesh->triangles);
 			mesh->vertices = NULL;
 			mesh->triangles = NULL;
 			return NULL;
@@ -432,10 +432,11 @@ struct object_mesh const *object_mesh_get(
 
 static void object_mesh_release_strict(struct object_mesh *mesh)
 {
-	free(mesh->vertices);
-	free(mesh->triangles);
-	free(mesh->sources);
-	free(mesh->decal_weights);
+	/* (debug_free rejects NULL, including caches never allocated) */
+	if (mesh->vertices) free(mesh->vertices);
+	if (mesh->triangles) free(mesh->triangles);
+	if (mesh->sources) free(mesh->sources);
+	if (mesh->decal_weights) free(mesh->decal_weights);
 	memset(mesh, 0, sizeof(*mesh));
 	mesh->key = NONE;
 }
