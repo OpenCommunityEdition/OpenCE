@@ -8264,6 +8264,10 @@ boolean game_engine_vehicle_placement_allowed(
 
 	if (!game_engine || placement->palette_entry_index == NONE)
 		return TRUE;
+	/* port: a Halo Custom Edition map's are its placements' alone
+	(port/linux/game/custom_edition_objects.c) */
+	if (custom_edition_vehicle_rules())
+		return TRUE;
 	side = global_variant.universal_variant.teams ? game_engine_nearest_team(&placement->position) : 0;
 	set = options->vehicle_set[side];
 	if (set == VARIANT_VEHICLE_SET_PC)

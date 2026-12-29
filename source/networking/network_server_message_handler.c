@@ -1907,9 +1907,11 @@ static boolean network_game_server_handle_message_client_broadcast_game_search(
 				advertisement.reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET] = (byte)(version & 0xFF);
 				advertisement.reserved[HALO_PORT_ADVERTISED_VERSION_OFFSET + 1] = (byte)(version >> 8);
 			}
-			/* port: advertise preview support independently of the browser version */
+			/* port: advertise preview support and Custom Edition's vehicle
+			rules independently of the browser version */
 			advertisement.reserved[HALO_PORT_ADVERTISED_FLAGS_OFFSET] = HALO_PORT_ADVERTISED_DISTRIBUTED_FLAG |
-				HALO_PORT_ADVERTISED_CAPABILITIES_FLAG | HALO_PORT_ADVERTISED_PREVIEW_FLAG;
+				HALO_PORT_ADVERTISED_CAPABILITIES_FLAG | HALO_PORT_ADVERTISED_PREVIEW_FLAG |
+				HALO_PORT_ADVERTISED_CUSTOM_EDITION_VEHICLES_FLAG;
 			if (network_game_server_get_state(server, NULL) != _network_game_server_state_pregame ||
 				network_game_server_game_is_loading(server))
 			{
@@ -2155,8 +2157,10 @@ static boolean network_game_server_handle_message_client_join_game_request(
 						network_game_server_refuse_with(_rejection_code_name_refused);
 					}
 					/* port: direct joins and late arrivals bypass the browser. */
-					else if (!(join_game_request.network_version & HALO_PORT_JOIN_ENEMY_ENTRY) &&
-						network_game_server_requires_enemy_entry(server))
+					else if ((!(join_game_request.network_version & HALO_PORT_JOIN_ENEMY_ENTRY) &&
+						network_game_server_requires_enemy_entry(server)) ||
+						(!(join_game_request.network_version & HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES) &&
+						network_game_server_requires_custom_edition_vehicles(server)))
 					{
 						network_game_server_refuse_with(_rejection_code_version_too_old);
 						refused = TRUE;

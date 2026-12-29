@@ -316,9 +316,19 @@ boolean custom_edition_scripts_convert(
 
 /* ---------- prototypes/CUSTOM_EDITION_OBJECTS.C */
 
+/* Whether a game of the game engine `game_engine_index` on the level
+`level_name` places its vehicles by Custom Edition's rules: one of a game
+type whose vehicle placements name it, on a Custom Edition map. */
+boolean custom_edition_vehicle_rules_game(
+	char const *level_name,
+	short game_engine_index);
+/* Whether the running game places a Custom Edition map's vehicles by Custom
+Edition's rules, and then by those alone (these three also declared for the
+game in halo_linux_source_fixups.h). */
+boolean custom_edition_vehicle_rules(
+	void);
 /* Whether a Custom Edition map is running a multiplayer game whose vehicles
-are chosen by their placements' spawn flags (also declared for the game in
-halo_linux_source_fixups.h). */
+are chosen by their placements, and its scripts may create any. */
 boolean custom_edition_vehicles_by_placement(
 	void);
 /* Whether the vehicle placement `placement` is placed at the start of the

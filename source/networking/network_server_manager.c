@@ -1648,22 +1648,38 @@ boolean network_game_server_requires_enemy_entry(
 	return TEST_FLAG(server->game.cooperative_flags, _network_game_enemy_vehicle_entry_bit);
 }
 
-/* port: a gametype change can make a previously compatible lobby mixed.
-Remove unsupported connections before building the first settings packet. */
-static void network_game_server_check_enemy_entry(
+/* port: whether the next game in the lobby, or the game loading or playing,
+places a Custom Edition map's vehicles by Custom Edition's rules */
+boolean network_game_server_requires_custom_edition_vehicles(
 	struct network_game_server *server)
 {
+	if (network_game_server_get_state(server, NULL) == _network_game_server_state_pregame &&
+		!network_game_server_game_is_loading(server))
+		return network_game_port_custom_edition_vehicles_enabled(&server->game);
+	return TEST_FLAG(server->game.cooperative_flags, _network_game_custom_edition_vehicles_bit);
+}
+
+/* port: a gametype or map change can make a previously compatible lobby
+mixed. Remove machines without what the round's settings need (enemy vehicle
+entry, Custom Edition's vehicle rules) before building the first settings
+packet. */
+static void network_game_server_check_features(
+	struct network_game_server *server)
+{
+	boolean enemy_entry = TEST_FLAG(server->game.cooperative_flags, _network_game_enemy_vehicle_entry_bit);
+	boolean custom_edition_vehicles =
+		TEST_FLAG(server->game.cooperative_flags, _network_game_custom_edition_vehicles_bit);
 	long index;
 
-	if (!TEST_FLAG(server->game.cooperative_flags, _network_game_enemy_vehicle_entry_bit))
-		return;
 	for (index = 0; index < MAXIMUM_NETWORK_MACHINE_COUNT; index++)
 	{
 		struct network_game_server_client_machine *machine = &server->client_machines[index];
 
 		if (machine->connection && network_game_server_client_machine_is_joined_to_game(server, machine) &&
 			!network_game_server_client_machine_is_local(server, machine) &&
-			!network_game_server_supports(machine->machine_index, HALO_PORT_JOIN_ENEMY_ENTRY))
+			((enemy_entry && !network_game_server_supports(machine->machine_index, HALO_PORT_JOIN_ENEMY_ENTRY)) ||
+			(custom_edition_vehicles &&
+			!network_game_server_supports(machine->machine_index, HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES))))
 			network_game_server_refuse_late_joiner(server, machine, _rejection_code_version_too_old);
 	}
 }
@@ -1674,7 +1690,10 @@ unsigned int network_game_server_advertised_version(
 {
 	unsigned int version = network_version_advertised(mcc_level_name(server->game.map.name));
 
-	/* port: version 45 already negotiates this rule */
+	/* port: version 45 already negotiates this rule, and 47 Custom
+	Edition's vehicle rules */
+	if (version < 47 && network_game_server_requires_custom_edition_vehicles(server))
+		return 47;
 	if (version < 45 && network_game_server_requires_enemy_entry(server))
 		return 45;
 	return version;
@@ -2136,9 +2155,11 @@ boolean network_game_server_start_network_game(
 
 		/* port: the riding decision for this game, made as it starts and sent with its settings (network_coop.c) */
 		network_game_port_vehicle_riding_start(&server->game);
-		/* port: settle enemy vehicle entry before sending the round's settings */
+		/* port: settle enemy vehicle entry and Custom Edition's vehicle rules
+		before sending the round's settings */
 		network_game_port_enemy_vehicle_entry_start(&server->game);
-		network_game_server_check_enemy_entry(server);
+		network_game_port_custom_edition_vehicles_start(&server->game);
+		network_game_server_check_features(server);
 		/* the settings record goes out in pieces */
 		/* port: once the settings are out, the start is sent once: a machine
 		that missed it (its connection failed, and is closed) is dropped, and

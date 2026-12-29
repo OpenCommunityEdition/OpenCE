@@ -63,12 +63,15 @@ A probe's line:
 none), `open` whether it takes players now.
 
 The probe and the browser show the version the server advertises.
-Version 46 servers advertise 44 by default so players on 44 and 45 can
+Version 47 servers advertise 44 by default so players on 44 to 46 can
 join. Set `network.advertise_version` to 43 to include version 43 players.
 MCC maps require at least 44 and enemy vehicle entry requires at least 45.
-Version 46 players still get the new lobby features with the default
-listing. The server's `--version`, status and update checks use the build's
-network version, 46.
+A Custom Edition map's slayer, CTF, king of the hill or oddball game
+requires 47, which places the map's vehicles as Custom Edition does: when
+the rotation reaches one, players on older versions are disconnected, as
+enemy vehicle entry disconnects them. Version 46 and 47 players still get
+the new lobby features with the default listing. The server's `--version`,
+status and update checks use the build's network version, 47.
 
 The release has a `halo-server` script beside `opence`, which runs
 `opence --server` with its arguments.

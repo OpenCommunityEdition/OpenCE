@@ -1230,12 +1230,11 @@ void object_types_place_all(
 						!mcc_vehicle_placement_allowed(scenario_object))
 						continue;
 
-					/* port: a Halo Custom Edition map's vehicles are those its
-					placements' multiplayer spawn flags name for the game type, as
-					retail Halo's are (port/linux/game/custom_edition_objects.c);
-					then the gametype's vehicles of each team (game_variant_options:
-					every machine places the same), asked last as it counts those it
-					places */
+					/* port: a Halo Custom Edition map's vehicles are chosen by their
+					placements, as Custom Edition chooses them
+					(port/linux/game/custom_edition_objects.c); then the gametype's
+					vehicles of each team (game_variant_options: every machine places
+					the same), asked last as it counts those it places */
 					if (object_type == _object_type_vehicle &&
 						(!custom_edition_vehicle_placement_allowed(scenario_object) ||
 						!game_engine_vehicle_placement_allowed(scenario_object, scenario_palette)))

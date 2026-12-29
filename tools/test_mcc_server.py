@@ -141,6 +141,8 @@ static unsigned int advertised;
 static long config_integer(char const *name){assert(!strcmp(name,"network.advertise_version"));return advertised;}
 static int enemy_entry;
 static int network_game_server_requires_enemy_entry(struct network_game_server *s){(void)s;return enemy_entry;}
+static int custom_edition_vehicles;
+static int network_game_server_requires_custom_edition_vehicles(struct network_game_server *s){(void)s;return custom_edition_vehicles;}
 static int custom_edition_level_name(char const *p){return !strncmp(p,"custom_maps\\",12);}
 static unsigned int published_version;
 static int published_format;
@@ -170,13 +172,15 @@ int main(void){
     title=NULL;check("mcc_maps\\missing\\2","2",P2P_MAP_MCC);
     check("custom_maps\\arena","arena",P2P_MAP_CE);
     check("levels\\a10\\a10","a10",P2P_MAP_XBOX);
-    advertised=47;check("custom_maps\\arena","arena",P2P_MAP_CE);
+    advertised=HALO_PORT_NETWORK_VERSION+1;check("custom_maps\\arena","arena",P2P_MAP_CE);
     advertised=43;check("mcc_maps\\missing\\2","2",P2P_MAP_MCC);
     expected_version=43;check("custom_maps\\arena","arena",P2P_MAP_CE);
     expected_version=45;enemy_entry=1;check("custom_maps\\arena","arena",P2P_MAP_CE);
     advertised=0;check("custom_maps\\arena","arena",P2P_MAP_CE);
     advertised=45;check("custom_maps\\arena","arena",P2P_MAP_CE);
     expected_version=46;advertised=46;check("custom_maps\\arena","arena",P2P_MAP_CE);
+    expected_version=47;custom_edition_vehicles=1;check("custom_maps\\arena","arena",P2P_MAP_CE);
+    advertised=43;check("custom_maps\\arena","arena",P2P_MAP_CE);
     return 0;
 }
 '''

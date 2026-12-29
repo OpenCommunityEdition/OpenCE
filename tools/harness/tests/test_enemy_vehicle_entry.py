@@ -31,7 +31,7 @@ def test_enemy_vehicle_entry():
         function(network, "network_game_port_enemy_vehicle_entry_start"),
         function(network, "network_game_port_enemy_vehicle_entry"),
         function(server, "network_game_server_requires_enemy_entry"),
-        function(server, "network_game_server_check_enemy_entry"),
+        function(server, "network_game_server_check_features"),
         function(read("source/units/units.c"), "unit_can_enter_seat"),
     ))
     status, output = run(build("enemy_vehicle_entry", (("enums.inc", enums), ("under_test.inc", code))), "")
