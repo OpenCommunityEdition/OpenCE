@@ -377,8 +377,8 @@ static const struct config_setting config_settings[] =
 		"detailed level." },
 	{ "display.decal_projection", _config_string, "\"classic\"", "HALO_DECAL_PROJECTION", _environment_value, _platform_all,
 		"\"classic\": original level decals; \"basic\": also solid scenery, device and\n"
-		"vehicle collision geometry. \"advanced\": reserved for biped render mesh\n"
-		"projection, currently the same as basic. Level decals are unchanged." },
+		"vehicle collision geometry. \"advanced\": render geometry of scenery,\n"
+		"devices, vehicles and bipeds. Items and level decals are unchanged." },
 	{ "display.draw_distance", _config_integer, "1024", "HALO_DRAW_DISTANCE", _environment_value, _platform_all,
 		"How far the camera draws the level, objects and effects, in world units\n"
 		"(one is ten feet), from 256 to 4096: 1024 as the Xbox; 2048 or 4096 to\n"
@@ -3379,9 +3379,8 @@ int config_boolean(const char *name)
 	return config_value(name, _config_boolean)->boolean;
 }
 
-/* Both extended modes allow collision decals on the supported object types.
-Advanced will additionally project onto biped render meshes in a later phase.
-The menu can change this setting while the same map is running. */
+/* The requested mode; the decal subsystem commits it when the menu closes.
+Basic uses collision geometry, Advanced uses render geometry. */
 int halo_decal_projection_mode(void)
 {
 	static int mode = -1;

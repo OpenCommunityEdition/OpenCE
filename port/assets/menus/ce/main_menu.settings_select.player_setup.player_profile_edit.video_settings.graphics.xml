@@ -161,7 +161,7 @@
 		<string text="Light models for each pixel, without the facets\nof the Xbox's lighting for each vertex."/>
 		<string text="Stock picks models' detail by the Xbox's 480 lines;\nnative by this display's; highest, always the best."/>
 		<string text="How far the level is drawn, in world units:\nDefault 1024 as stock, Medium 2048, High 4096."/>
-		<string text="Classic: level. Basic: also scenery, devices, vehicles.\nAdvanced: for now, the same as Basic."/>
+		<string text="Classic: level. Basic: scenery, device, vehicle collision.\nAdvanced: their render meshes, plus bipeds."/>
 		<string text="Light from weapons, projectiles, vehicles\nand shields."/>
 		<string text="Choose the shadow system and shadow map size."/>
 		<string text="Adjust the glow around bright highlights\nand sunlit sand."/>

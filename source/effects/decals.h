@@ -18,7 +18,7 @@ header included in hcex build.
 /* ---------- macros */
 
 /* port: solid scenery, devices and vehicles. Biped collision meshes and items
-are excluded; Advanced biped decals will use render geometry instead. */
+are excluded; Advanced uses a separate render geometry pool. */
 #define DECAL_COLLISION_OBJECT_TYPE_MASK (_object_mask_scenery | _object_mask_device | _object_mask_vehicle)
 
 /* ---------- structures */

@@ -377,7 +377,7 @@ SCREENS["video_settings/graphics"] = {
          "How far the level is drawn, in world units:\nDefault 1024 as stock, Medium 2048, High 4096.", None),
         ("DECAL PROJECTION:", "display.decal_projection",
          [("CLASSIC", "classic"), ("BASIC", "basic"), ("ADVANCED", "advanced")],
-         "Classic: level. Basic: also scenery, devices, vehicles.\nAdvanced: for now, the same as Basic.", None),
+         "Classic: level. Basic: scenery, device, vehicle collision.\nAdvanced: their render meshes, plus bipeds.", None),
     ],
     "categories": [
         ("DYNAMIC LIGHTING:", "video_settings/dynamic_lighting",

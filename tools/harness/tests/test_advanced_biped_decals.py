@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import build, function, read, run
+from harness import build, enum_with, function, read, run
 
 
 def code():
@@ -16,7 +16,7 @@ def code():
         "port/linux/game/advanced_decal_geometry.h", "port/linux/game/advanced_decals.c",
         "port/linux/game/advanced_biped_decals.c", "port/linux/game/advanced_decal_geometry.c",
     ]
-    generated = []
+    generated = [("object_types.inc", enum_with(read("source/objects/object_types.h"), "_object_type_biped"))]
     for path in files:
         name = path.rsplit('/', 1)[-1]
         text = read(path)
@@ -40,7 +40,7 @@ def code():
     return tuple(generated)
 
 
-@pytest.mark.parametrize("case", ["deform", "visibility", "lifecycle", "impact", "ray_clip", "render_pose", "seams", "metal_debug", "split_seam", "impact_side", "lod_backface", "lod", "lod_miss", "lod_capacity", "lod_selection", "mesh_startup", "mesh_allocation_failure", "mesh_cache_reset"])
+@pytest.mark.parametrize("case", ["deform", "visibility", "lifecycle", "impact", "ray_clip", "render_pose", "seams", "metal_debug", "split_seam", "impact_side", "lod_backface", "lod", "lod_miss", "lod_capacity", "lod_selection", "object_receivers", "object_motion", "rigid_object", "object_effect", "object_lod_visibility", "large_object_reach", "mesh_startup", "mesh_allocation_failure", "mesh_cache_reset"])
 def test_advanced_biped_decals(case):
     status, output = run(build("advanced_biped_decals", code()), case)
     assert status == 0, output

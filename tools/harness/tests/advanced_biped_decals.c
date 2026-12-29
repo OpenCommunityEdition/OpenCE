@@ -18,7 +18,7 @@ typedef struct { real_vector3d n; real d; } real_plane3d;
 #define MAXIMUM_REGIONS_PER_OBJECT 8
 #define TICKS_PER_SECOND 30
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) (&((type *)(block)->address)[index])
-#define _object_mask_biped 1
+#include "object_types.inc"
 #define _object_invisible_bit 0
 #define _object_forge_phased_bit 1
 #define _object_no_collisions_bit 2
@@ -58,9 +58,9 @@ struct model_region_permutation { short geometry_indices[5]; };
 struct model_region { struct tag_block permutations; };
 struct model { struct tag_block nodes, geometries, regions; };
 struct object_definition { struct { struct { long index; } model; } object; };
-struct object_datum { long definition_index; struct { unsigned long flags; byte region_permutations[MAXIMUM_REGIONS_PER_OBJECT]; real bounding_sphere_radius; struct { short size; } node_matrices; } object; };
+struct object_datum { long definition_index; struct { unsigned long flags; short type; byte region_permutations[MAXIMUM_REGIONS_PER_OBJECT]; real bounding_sphere_radius; struct { short size; } node_matrices; } object; };
 struct unit_datum { struct { real active_camouflage; } unit; };
-struct collision_result { short type, node_index; long object_index; real_point3d point; real_plane3d plane; };
+struct collision_result { short type, node_index; long object_index; real_point3d point; real_plane3d plane; short region_index; };
 struct fixture_headers { boolean valid; long maximum_count; };
 static struct fixture_headers headers = { TRUE, 64 };
 static struct fixture_headers *object_header_data = &headers;
@@ -89,8 +89,12 @@ static void decal_debug_impact_from_collision(long index, struct collision_resul
 	random_seed++;
 }
 static struct object_datum *object_try_and_get_and_verify_type(long index, unsigned long type)
-{ return index == object_index && type == _object_mask_biped ? &object : NULL; }
-static struct unit_datum *unit_try_and_get(long index) { return index == object_index ? &unit : NULL; }
+{ return index == object_index && TEST_FLAG(type, object.object.type) ? &object : NULL; }
+static struct unit_datum *unit_try_and_get(long index)
+{
+	CHECK(TEST_FLAG(_object_mask_unit, object.object.type), "nonunit queried as a unit");
+	return index == object_index ? &unit : NULL;
+}
 static struct object_definition *object_definition_get(long index) { return index == object.definition_index ? &definition : NULL; }
 static struct model *model_definition_get(long index) { return index == definition.object.model.index ? &model : NULL; }
 static real_matrix4x3 *object_get_node_matrices(long index) { CHECK(index == object_index, "wrong object pose"); return pose; }
@@ -178,7 +182,7 @@ static void setup(void)
 		{.05f,.05f,-.002f},{.15f,.05f,-.002f},{.05f,.15f,-.002f}};
 	real_matrix4x3 identity = {1,{1,0,0},{0,1,0},{0,0,1},{0,0,0}};
 	short i;
-	object.definition_index = 11; object.object.bounding_sphere_radius = .4f; object.object.node_matrices.size = sizeof(pose);
+	object.definition_index = 11; object.object.type = _object_type_biped; object.object.bounding_sphere_radius = .4f; object.object.node_matrices.size = sizeof(pose);
 	definition.object.model.index = 12; model.nodes.count=2; model.nodes.address=nodes;
 	model.geometries.count=1; model.geometries.address=geometries; geometries[0].parts.count=2; geometries[0].parts.address=parts;
 	parts[0].vertex_buffer.hardware_format=&parts[0]; parts[0].triangle_buffer.hardware_format=&triangles[0];
@@ -443,6 +447,169 @@ int main(int argc, char **argv)
 		CHECK(object_mesh_lod_differs(&model,permutations,3) && !object_mesh_lod_differs(&model,permutations,2) &&
 			object_mesh_lod_differs(&model,permutations,1) && !object_mesh_lod_differs(&model,permutations,0),
 			"repeated LOD treated as unique or distinct LOD skipped");
+	}
+	else CASE("object_receivers")
+	{
+		struct collision_result collision = {_collision_result_object,0,0x12340000,{.09f,.09f,.1f},{{0,0,1},.1f}};
+		struct collision_result hit;
+		real_vector3d direction={0,0,-1};
+		short type;
+		for(type=0;type<NUMBER_OF_OBJECT_TYPES;type++)
+		{
+			boolean eligible=TEST_FLAG(_object_mask_unit | _object_mask_device | _object_mask_scenery,type);
+			object.object.type=type;
+			CHECK(advanced_biped_collision_receiver(&collision)==eligible,"wrong Advanced object eligibility");
+			CHECK(advanced_biped_prepare(&collision,&direction,&hit)==eligible,"wrong Advanced projection eligibility");
+			if (eligible)
+			{
+				CHECK(create_mark(),"eligible object could not create render mark");
+				render.scene_index++; drawn_count=0;
+				advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+				advanced_biped_draw(0,0.f,&camera,capture);
+				CHECK(drawn_count>0,"eligible object did not draw a render mark");
+				advanced_decals_clear();
+			}
+		}
+		object.object.type=_object_type_scenery;
+		object.object.flags=FLAG(_object_no_collisions_bit);
+		CHECK(!advanced_biped_collision_receiver(&collision),"no-collision object accepted");
+		object.object.flags=FLAG(_object_invisible_bit);
+		CHECK(!advanced_biped_collision_receiver(&collision),"invisible object accepted");
+		object.object.flags=FLAG(_object_forge_phased_bit);
+		CHECK(!advanced_biped_collision_receiver(&collision),"phased object accepted");
+		object.object.flags=0;
+		advanced_decals_update_mode(_decal_projection_basic,0);
+		CHECK(!advanced_biped_collision_receiver(&collision),"Basic uses render geometry");
+		advanced_decals_update_mode(_decal_projection_classic,0);
+		CHECK(!advanced_biped_collision_receiver(&collision),"Classic uses render geometry");
+	}
+	else CASE("object_motion")
+	{
+		short type, i, count;
+		real_point3d before[BIPED_DECAL_MAX_DRAW_VERTICES];
+		static short const types[]={_object_type_scenery,_object_type_machine,_object_type_control,
+			_object_type_light_fixture,_object_type_vehicle};
+		for(type=0;type<sizeof(types)/sizeof(types[0]);type++)
+		{
+			object.object.type=types[type];
+			pose[0].position.z=pose[1].position.z=0.f;
+			CHECK(create_mark(),"object mark missing");
+			render.scene_index++;
+			advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+			drawn_count=0; advanced_biped_draw(0,0.f,&camera,capture);
+			CHECK(drawn_count>0,"object mark not drawn");
+			count=drawn_count;
+			for(i=0;i<count;i++) before[i]=captured[i].position;
+			/* Translation of the whole model, plus a moving child node. */
+			pose[0].position.z=1.f; pose[1].position.z=1.2f;
+			render.scene_index++;
+			advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+			drawn_count=0; advanced_biped_draw(0,0.f,&camera,capture);
+			CHECK(drawn_count==count,"moved object lost geometry");
+			for(i=0;i<count;i++) CHECK(fabsf(captured[i].position.z-(1.f+before[i].x))<.0001f,
+				"object decal did not follow its pose");
+			/* BSP switch invalidates depth evidence even if the view index
+			is unchanged, not the attachment or its lifetime. */
+			advanced_biped_invalidate_view();
+			advanced_biped_update();
+			drawn_count=0; advanced_biped_draw(0,0.f,&camera,capture);
+			CHECK(!drawn_count && advanced_decals_statistics()->count==1,"BSP switch erased mark or reused old view");
+			advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+			advanced_biped_draw(0,0.f,&camera,capture);
+			CHECK(drawn_count==count,"object mark did not return in new BSP");
+			advanced_decals_clear();
+		}
+	}
+	else CASE("rigid_object")
+	{
+		real_point3d before[BIPED_DECAL_MAX_DRAW_VERTICES];
+		short i, count;
+		object.object.type=_object_type_scenery;
+		model.nodes.count=mesh.node_count=1;
+		object.object.node_matrices.size=sizeof(pose[0]);
+		for(i=0;i<mesh.vertex_count;i++)
+		{
+			mesh_vertices[i].nodes[0]=mesh_vertices[i].nodes[1]=0;
+			weights[i]=1.f;
+		}
+		CHECK(create_mark(),"rigid scenery did not receive mark");
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,1);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(drawn_count>0,"one-node scenery failed depth gate");
+		count=drawn_count;
+		for(i=0;i<count;i++) before[i]=captured[i].position;
+		pose[0]=(real_matrix4x3){2.f,{0,1,0},{-1,0,0},{0,0,1},{1,2,3}};
+		render.scene_index++; drawn_count=0;
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,1);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(drawn_count==count,"rigid object rotation or scale lost mark");
+		for(i=0;i<count;i++) CHECK(fabsf(captured[i].position.x-(1.f-2.f*before[i].y))<.0001f &&
+			fabsf(captured[i].position.y-(2.f+2.f*before[i].x))<.0001f &&
+			fabsf(captured[i].position.z-3.f)<.0001f,"rigid object decal did not follow rotation and scale");
+		object.object.region_permutations[0]=1;
+		advanced_biped_update();
+		CHECK(!advanced_decals_statistics()->count,"destroyed region kept old mark");
+		object.object.region_permutations[0]=0;
+		pose[0]=(real_matrix4x3){1.f,{1,0,0},{0,1,0},{0,0,1},{0,0,0}};
+		CHECK(create_mark(),"rigid replacement mark missing");
+		object_index++;
+		advanced_biped_update();
+		CHECK(!advanced_decals_statistics()->count,"reused scenery slot kept old mark");
+	}
+	else CASE("object_effect")
+	{
+		struct collision_result collision = {_collision_result_object,1,0x12340000,{.09f,.09f,.1f},{{0,0,1},.1f},0};
+		real_vector3d inward={0,0,-1};
+		long effect=0x56780000;
+		object.object.type=_object_type_machine;
+		CHECK(advanced_biped_record_impact(effect,&collision),"device impact not retained");
+		pose[1].position.z=.3f;
+		CHECK(advanced_biped_effect_impact(effect,object_index,1,42,&inward,1.f) &&
+			fabsf(forwarded_collision.point.z-.4f)<.0001f,"delayed device impact did not follow its collision node");
+		object.object.region_permutations[0]=1;
+		CHECK(!advanced_biped_effect_impact(effect,object_index,1,42,&inward,1.f),"stale device impact accepted");
+		object.object.region_permutations[0]=0;
+		advanced_biped_forget_impact(effect);
+		CHECK(!advanced_biped_effect_impact(effect,object_index,1,42,&inward,1.f),"forgotten impact reused");
+	}
+	else CASE("object_lod_visibility")
+	{
+		struct biped_decal const *mark;
+		object.object.type=_object_type_vehicle;
+		setup_lod(-.015f);
+		CHECK(create_mark(),"vehicle render mark missing");
+		mark=advanced_decals_get(advanced_decals_first())->data;
+		CHECK(mark->triangle_count==3,"vehicle LOD representation missing");
+		advanced_biped_record_depth(object_index,&parts[2].vertex_buffer,&parts[2].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(drawn_count>0,"vehicle LOD mark not drawn");
+		render.scene_index++; drawn_count=0; unit.unit.active_camouflage=1.f;
+		advanced_biped_record_depth(object_index,&parts[2].vertex_buffer,&parts[2].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(!drawn_count,"camouflaged vehicle revealed by mark");
+		unit.unit.active_camouflage=0.f; render.scene_index++;
+		advanced_biped_record_depth(object_index,&parts[2].vertex_buffer,&parts[2].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(drawn_count>0,"vehicle mark failed to reappear");
+		advanced_decals_update_mode(_decal_projection_basic,1);
+		CHECK(advanced_decals_mode()==_decal_projection_advanced && advanced_decals_statistics()->count==1,
+			"open menu cleared the vehicle mark");
+		advanced_decals_update_mode(_decal_projection_basic,0);
+		CHECK(!advanced_decals_statistics()->count,"mode exit retained Advanced vehicle mark");
+		advanced_biped_reset();
+	}
+	else CASE("large_object_reach")
+	{
+		struct collision_result collision = {_collision_result_object,0,0x12340000,{.09f,.09f,.8f},{{0,0,1},.8f}};
+		struct collision_result hit;
+		real_vector3d direction = {0,0,-1};
+		object.object.bounding_sphere_radius=3.f;
+		CHECK(!advanced_biped_prepare(&collision,&direction,&hit),"biped reach widened");
+		object.object.type=_object_type_scenery;
+		CHECK(advanced_biped_prepare(&collision,&direction,&hit) && fabsf(hit.point.z)<.0001f,
+			"large scenery hull did not reach visible geometry");
+		object.object.bounding_sphere_radius=20.f; collision.point.z=2.1f;
+		CHECK(!advanced_biped_prepare(&collision,&direction,&hit),"large object search not bounded");
 	}
 	else CASE("mesh_startup")
 	{

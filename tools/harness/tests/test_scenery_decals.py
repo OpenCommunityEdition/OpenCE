@@ -45,7 +45,7 @@ def code():
             "matrix4x3_transform_point", "matrix4x3_inverse_transform_point",
             "matrix4x3_transform_normal", "matrix4x3_transform_plane")),
         *(function(decals, name) for name in (
-            "decal_collision_edge_vertices_valid", "decal_object_surface_valid",
+            "decal_collision_geometry_enabled", "decal_collision_edge_vertices_valid", "decal_object_surface_valid",
             "decal_object_bsp", "decal_object_collision", "decal_object_test_vector",
             "decal_object_record_effect_impact", "decal_object_forget_effect_impact",
             "decal_object_new_from_effect_impact", "decal_debug_impact_from_collision",
@@ -56,7 +56,7 @@ def code():
     return (("definitions.inc", "\n".join(structs)), ("under_test.inc", "\n".join(funcs)))
 
 
-@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "bsp_transition", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "unit_movement", "unit_visibility", "unit_lifetime", "biped_exclusion", "metal_debug_receiver"])
+@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "bsp_transition", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "unit_movement", "unit_visibility", "unit_lifetime", "biped_exclusion", "metal_debug_receiver", "mode_routing"])
 def test_scenery_decals(case):
     status, output = run(build("scenery_decals", code()), case)
     assert status == 0, output

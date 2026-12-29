@@ -557,10 +557,16 @@ void decal_object_note_no_effect(void)
 	collision_decal_no_effect++;
 }
 
-/* port: use the committed mode, not a spinner value still being edited. */
+/* port: both extended modes trace object hits, using the committed mode. */
 boolean decal_collision_projection_enabled(void)
 {
 	return advanced_decals_mode() != _decal_projection_classic;
+}
+
+/* port: Advanced never submits collision geometry or keeps its attachments. */
+static boolean decal_collision_geometry_enabled(void)
+{
+	return advanced_decals_mode() == _decal_projection_basic;
 }
 
 /* port: attachments are not part of the saved game. The restored stock
@@ -950,6 +956,8 @@ void decals_update(
 	if (old_mode != advanced_decals_mode())
 	{
 		advanced_biped_reset();
+		csmemset(object_decal_effect_impacts, 0, sizeof(object_decal_effect_impacts));
+		unit_decal_depth_scene_index = NONE;
 		advanced_decal_log_tick = NONE;
 	}
 	if (advanced_decals_mode() == _decal_projection_advanced)
@@ -990,7 +998,8 @@ void decals_update(
 		{
 			struct decal_datum *decal = DECAL_GET(iterator.datum_index);
 
-			/* port: remove invalid object attachments before updating their lifetime */
+			/* port: discard incompatible collision attachments on the
+			committed mode change, or when the object ceases to own them. */
 			if (TEST_FLAG(decal->flags, _decal_object_bit) &&
 				!decal_object_update(iterator.datum_index, decal))
 			{
@@ -1598,6 +1607,7 @@ void decals_disconnect_from_structure_bsp(
 		/* port: object-local attachments survive a structure switch. Only
 		the cluster links below belong to the old BSP. */
 		unit_decal_depth_scene_index = NONE;
+		advanced_biped_invalidate_view();
 
 		match_assert("c:\\halo\\SOURCE\\effects\\decals.c", 719, decal_globals);
 
@@ -1773,7 +1783,7 @@ void decal_new_from_collision(
 		struct collision_surface const *surface;
 
 		collision_decal_attempts++;
-		if (permanent || !decal_collision_projection_enabled() ||
+		if (permanent || !decal_collision_geometry_enabled() ||
 			!decal_object_collision(collision, &attachment, &collision_bsp, &matrix))
 		{
 			collision_decal_rejected++;
@@ -2091,7 +2101,7 @@ void decal_new_from_collision(
 				return;
 			}
 			if (debug_decals_verbose)
-				error(_error_silent, "advanced decals: created %s on biped %ld, layer %d, bitmap %d, radius %.4f, color %08lx, position %.3f %.3f %.3f",
+				error(_error_silent, "advanced decals: created %s on object %ld, layer %d, bitmap %d, radius %.4f, color %08lx, position %.3f %.3f %.3f",
 					tag_get_name(decal_definition_index), collision->object_index, style.layer, style.bitmap_index,
 					radius, (unsigned long)style.color, basis.position.x, basis.position.y, basis.position.z);
 			reuse_previous_geometry = TEST_FLAG(definition->flags, _decal_definition_geometry_inherited_by_next_decal_in_chain_bit);
@@ -2601,12 +2611,7 @@ void decal_debug_impact_from_collision(long decal_definition_index, struct colli
 		if (!bsp || !collision_bsp_valid_surface_index(bsp, collision->surface_index)) return;
 	}
 	else if (!advanced_biped_collision_receiver(collision))
-	{
-		struct object_decal_attachment attachment;
-		struct collision_bsp *bsp;
-		real_matrix4x3 const *matrix;
-		if (!decal_object_collision(collision, &attachment, &bsp, &matrix)) return;
-	}
+		return;
 	decal_new_from_collision(decal_definition_index, collision, direction, radius_modifier, FALSE, NONE, NULL);
 }
 
@@ -3074,7 +3079,7 @@ static boolean decal_object_collision(
 {
 	struct object_datum const *object;
 
-	if (collision->type != _collision_result_object)
+	if (!decal_collision_geometry_enabled() || collision->type != _collision_result_object)
 		return FALSE;
 	object = object_try_and_get_and_verify_type(collision->object_index, DECAL_COLLISION_OBJECT_TYPE_MASK);
 	if (!object || !VALID_INDEX(collision->region_index, MAXIMUM_REGIONS_PER_OBJECT))
@@ -3120,7 +3125,7 @@ boolean decal_object_record_effect_impact(long effect_index, struct collision_re
 	struct collision_bsp *bsp;
 	real_matrix4x3 const *matrix;
 
-	if (!decal_collision_projection_enabled() || effect_index == NONE ||
+	if (!decal_collision_geometry_enabled() || effect_index == NONE ||
 		!VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS) ||
 		collision->type != _collision_result_object ||
 		!object_try_and_get_and_verify_type(collision->object_index, DECAL_COLLISION_OBJECT_TYPE_MASK))
@@ -3172,13 +3177,14 @@ boolean decal_object_new_from_effect_impact(long effect_index, long object_index
 	if (!decals_enabled || !decal_collision_projection_enabled() || effect_index == NONE ||
 		!VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS) || decal_definition_index == NONE)
 		return FALSE;
-	if (!TEST_FLAG(decal_definition_get(decal_definition_index)->flags, _decal_definition_water_effect_bit) &&
-		advanced_biped_effect_impact(effect_index, object_index, node_index, decal_definition_index, velocity, radius_modifier))
-		return TRUE;
+	if (TEST_FLAG(decal_definition_get(decal_definition_index)->flags, _decal_definition_water_effect_bit))
+		return FALSE;
+	if (advanced_decals_mode() == _decal_projection_advanced)
+		return advanced_biped_effect_impact(effect_index, object_index, node_index, decal_definition_index, velocity, radius_modifier);
+	if (!decal_collision_geometry_enabled()) return FALSE;
 	impact = &object_decal_effect_impacts[index];
 	if (impact->effect_index != effect_index || impact->attachment.object_index != object_index ||
-		impact->attachment.node_index != node_index ||
-		TEST_FLAG(decal_definition_get(decal_definition_index)->flags, _decal_definition_water_effect_bit))
+		impact->attachment.node_index != node_index)
 		return FALSE;
 	bsp = decal_object_bsp(&impact->attachment, &matrix);
 	if (!bsp || !decal_object_surface_valid(bsp, impact->collision.surface_index))
@@ -3234,7 +3240,7 @@ void decal_unit_record_model_depth(long object_index)
 
 	/* port: not every model's unique identifier is an object datum index.
 	Reject unsalted identifiers before datum_try_and_get (which asserts). */
-	if (!decal_collision_projection_enabled() || object_index == NONE ||
+	if (!decal_collision_geometry_enabled() || object_index == NONE ||
 		!((unsigned long)object_index & 0xffff0000UL) ||
 		!VALID_INDEX(index, HALO_PORT_MAXIMUM_OBJECTS_PER_MAP) ||
 		!object_header_data || !object_header_data->valid)
@@ -3273,7 +3279,7 @@ boolean decal_object_render_matrix(long decal_index, real_matrix4x3 const **matr
 	if (!TEST_FLAG(decal->flags, _decal_object_bit))
 		return TRUE;
 	attachment = &object_decal_attachments[DATUM_INDEX_TO_ABSOLUTE_INDEX(decal_index)];
-	return decal_collision_projection_enabled() &&
+	return decal_collision_geometry_enabled() &&
 		attachment->decal_index == decal_index &&
 		!attachment->hidden_in_structure &&
 		(!TEST_FLAG(_object_mask_unit, attachment->object_type) ||
@@ -3307,7 +3313,7 @@ static boolean decal_object_update(long decal_index, struct decal_datum *decal)
 
 	/* port: an occluded moving object still has a valid attachment. Do not use
 	the render visibility check to decide whether to delete it. */
-	if (!decal_collision_projection_enabled() || attachment->decal_index != decal_index ||
+	if (!decal_collision_geometry_enabled() || attachment->decal_index != decal_index ||
 		!decal_object_bsp(attachment, &matrix))
 		return FALSE;
 	matrix4x3_transform_point(matrix, &attachment->position, &position);

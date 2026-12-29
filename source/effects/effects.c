@@ -804,8 +804,8 @@ static long effect_new_attached_from_markers_internal(
 		effect->object_index = object_index;
 
 		/* port: the event may generate decal parts now or after a delay */
-		if (collision) advanced_biped_record_impact(effect_index, collision);
-		if (collision && decal_object_record_effect_impact(effect_index, collision) && debug_decals_verbose)
+		if (collision && (advanced_biped_record_impact(effect_index, collision) ||
+			decal_object_record_effect_impact(effect_index, collision)) && debug_decals_verbose)
 		{
 			struct effect_definition *definition = effect_definition_get(definition_index);
 			long event_index, part_index, decal_count = 0;

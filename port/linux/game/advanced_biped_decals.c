@@ -1,6 +1,7 @@
-/* Render-only biped decals. The stock collision selects the recipient, but
+/* Advanced object decals. The stock collision selects the recipient, but
 no collision polygon, raw model-buffer pointer, or posed vertex is saved in
-the pool. Each clipped polygon follows its source vertices' two-node skin. */
+the pool. Each clipped polygon follows its source vertices' two-node skin.
+The advanced_biped entry points also serve rigid and animated objects. */
 #include "cseries.h"
 #include "advanced_biped_decals.h"
 #include "advanced_decal_geometry.h"
@@ -64,7 +65,8 @@ enum
 struct biped_decal_impact
 {
 	long effect_index, object_index, definition_index;
-	short node_index;
+	short node_index, region_index;
+	byte region_permutation;
 	real_point3d point;
 	real_vector3d normal;
 };
@@ -112,7 +114,8 @@ static struct object_datum *biped_decal_object(long object_index)
 		!object_header_data || !object_header_data->valid ||
 		!VALID_INDEX(DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index), object_header_data->maximum_count))
 		return NULL;
-	return object_try_and_get_and_verify_type(object_index, _object_mask_biped);
+	return object_try_and_get_and_verify_type(object_index,
+		_object_mask_unit | _object_mask_scenery | _object_mask_device);
 }
 
 /* Mode 4 is a visual test, not a material response override. Read the
@@ -171,15 +174,18 @@ static short biped_node_count(struct object_datum const *object)
 	return (short)(object->object.node_matrices.size / sizeof(real_matrix4x3));
 }
 
-boolean advanced_biped_collision_receiver(struct collision_result const *collision)
+static boolean biped_decal_receiver_visible(struct object_datum const *object)
 {
-	struct object_datum const *object;
-	if (advanced_decals_mode() != _decal_projection_advanced || collision->type != _collision_result_object)
-		return FALSE;
-	object = biped_decal_object(collision->object_index);
 	return object && !TEST_FLAG(object->object.flags, _object_invisible_bit) &&
 		!TEST_FLAG(object->object.flags, _object_forge_phased_bit) &&
 		!TEST_FLAG(object->object.flags, _object_no_collisions_bit);
+}
+
+boolean advanced_biped_collision_receiver(struct collision_result const *collision)
+{
+	return advanced_decals_mode() == _decal_projection_advanced &&
+		collision->type == _collision_result_object &&
+		biped_decal_receiver_visible(biped_decal_object(collision->object_index));
 }
 
 void advanced_biped_forget_impact(long effect_index)
@@ -189,7 +195,7 @@ void advanced_biped_forget_impact(long effect_index)
 		impacts[index].effect_index = NONE;
 }
 
-void advanced_biped_record_impact(long effect_index, struct collision_result const *collision)
+boolean advanced_biped_record_impact(long effect_index, struct collision_result const *collision)
 {
 	long index = DATUM_INDEX_TO_ABSOLUTE_INDEX(effect_index);
 	struct biped_decal_impact *impact;
@@ -197,18 +203,24 @@ void advanced_biped_record_impact(long effect_index, struct collision_result con
 	real_matrix4x3 const *matrix;
 
 	if (effect_index == NONE || !VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS) ||
-		!advanced_biped_collision_receiver(collision)) return;
+		!advanced_biped_collision_receiver(collision)) return FALSE;
 	object = biped_decal_object(collision->object_index);
-	if (!object || !VALID_INDEX(collision->node_index, biped_node_count(object))) return;
-	matrix = object_get_node_matrices(collision->object_index) + collision->node_index;
-	if (!(matrix->scale > _real_epsilon && valid_real(matrix->scale))) return;
+	if (!object || !VALID_INDEX(collision->node_index, biped_node_count(object))) return FALSE;
+	matrix = object_get_node_matrices(collision->object_index);
+	if (!matrix) return FALSE;
+	matrix += collision->node_index;
+	if (!(matrix->scale > _real_epsilon && valid_real(matrix->scale))) return FALSE;
 	impact = &impacts[index];
 	impact->effect_index = effect_index;
 	impact->object_index = collision->object_index;
 	impact->definition_index = object->definition_index;
 	impact->node_index = collision->node_index;
+	impact->region_index = collision->region_index;
+	impact->region_permutation = VALID_INDEX(impact->region_index, MAXIMUM_REGIONS_PER_OBJECT) ?
+		object->object.region_permutations[impact->region_index] : 0;
 	matrix4x3_inverse_transform_point(matrix, &collision->point, &impact->point);
 	matrix4x3_inverse_transform_normal(matrix, &collision->plane.n, &impact->normal);
+	return TRUE;
 }
 
 boolean advanced_biped_effect_impact(long effect_index, long object_index, short node_index,
@@ -226,20 +238,26 @@ boolean advanced_biped_effect_impact(long effect_index, long object_index, short
 	if (impact->effect_index != effect_index || impact->object_index != object_index || impact->node_index != node_index)
 		return FALSE;
 	object = biped_decal_object(object_index);
-	if (!object || object->definition_index != impact->definition_index || !VALID_INDEX(node_index, biped_node_count(object)))
+	if (!biped_decal_receiver_visible(object) || object->definition_index != impact->definition_index ||
+		!VALID_INDEX(node_index, biped_node_count(object)) ||
+		(VALID_INDEX(impact->region_index, MAXIMUM_REGIONS_PER_OBJECT) &&
+			object->object.region_permutations[impact->region_index] != impact->region_permutation))
 		return FALSE;
-	matrix = object_get_node_matrices(object_index) + node_index;
+	matrix = object_get_node_matrices(object_index);
+	if (!matrix) return FALSE;
+	matrix += node_index;
 	if (!(matrix->scale > _real_epsilon && valid_real(matrix->scale))) return FALSE;
 	memset(&collision, 0, sizeof(collision));
 	collision.type = _collision_result_object;
 	collision.object_index = object_index;
 	collision.node_index = node_index;
+	collision.region_index = impact->region_index;
 	matrix4x3_transform_point(matrix, &impact->point, &collision.point);
 	matrix4x3_transform_normal(matrix, &impact->normal, &collision.plane.n);
 	collision.plane.d = collision.point.x * collision.plane.n.i + collision.point.y * collision.plane.n.j + collision.point.z * collision.plane.n.k;
 	if (!(dot_product3d(&collision.plane.n, velocity) < 0.f)) return FALSE;
 	/* The effect's own directional projection may still put a decal on the
-	world, but an inward biped mark must never fall back to its collision hull. */
+	world, but an inward object mark must never fall back to its collision hull. */
 	decal_new_from_collision(decal_definition_index, &collision, velocity, radius_modifier, FALSE, NONE, NULL);
 	return TRUE;
 }
@@ -252,6 +270,7 @@ static boolean biped_relative_matrices(long object_index, struct object_datum co
 	if (!model || model->nodes.count <= 0 || model->nodes.count > OBJECT_MESH_MAXIMUM_NODES ||
 		model->nodes.count > biped_node_count(object) || !model->nodes.address) return FALSE;
 	nodes = object_get_node_matrices(object_index);
+	if (!nodes) return FALSE;
 	for (i = 0; i < model->nodes.count; i++)
 	{
 		struct model_node const *node = TAG_BLOCK_GET_ELEMENT(&model->nodes, i, struct model_node);
@@ -301,9 +320,11 @@ boolean advanced_biped_prepare(struct collision_result const *collision, real_ve
 	if (!candidates) candidates = malloc(sizeof(*candidates) * BIPED_DECAL_CANDIDATES);
 	if (!posed_vertices || !candidates) goto no_mesh;
 	if (!biped_pose_mesh(prepared_mesh, prepared_relative, posed_vertices)) goto no_mesh;
-	/* The collision point is only a hint. Search a short segment on either
-	side, scaled with the biped, not an unbounded ray through the whole map. */
-	reach = PIN(object->object.bounding_sphere_radius * .45f, .06f, .4f);
+	/* The collision point is a hint. Larger scenery and vehicles can have
+	a wider gap between the collision hull and the drawn surface, but
+	never search an unbounded ray or another object. */
+	reach = PIN(object->object.bounding_sphere_radius * .45f, .06f,
+		object->object.type == _object_type_biped ? .4f : 2.f);
 	nearest = reach;
 	for (i = 0; i < prepared_mesh->triangle_count; i++)
 	{
@@ -695,13 +716,10 @@ void advanced_biped_record_depth(long object_index, struct vertex_buffer const *
 	struct triangle_buffer const *triangles, real_matrix4x3 const *matrices, short node_count)
 {
 	unsigned long at, i;
-	struct unit_datum const *unit;
+	struct object_datum const *object;
 	long slot;
 	if (!advanced_decals_statistics()->count || !vertices || !triangles || !vertices->hardware_format ||
-		!triangles->hardware_format || !matrices || node_count <= 0 || node_count > OBJECT_MESH_MAXIMUM_NODES ||
-		!biped_decal_object(object_index)) return;
-	unit = unit_try_and_get(object_index);
-	if (!unit || unit->unit.active_camouflage > 0.f) return;
+		!triangles->hardware_format || !matrices || node_count <= 0 || node_count > OBJECT_MESH_MAXIMUM_NODES) return;
 	if (depth_scene != render.scene_index)
 	{
 		int index;
@@ -719,6 +737,13 @@ void advanced_biped_record_depth(long object_index, struct vertex_buffer const *
 	}
 	slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
 	if (!VALID_INDEX(slot, HALO_PORT_MAXIMUM_OBJECTS_PER_MAP) || depth_mark_objects[slot] != object_index) return;
+	object = biped_decal_object(object_index);
+	if (!biped_decal_receiver_visible(object)) return;
+	if (TEST_FLAG(_object_mask_unit, object->object.type))
+	{
+		struct unit_datum const *unit = unit_try_and_get(object_index);
+		if (!unit || unit->unit.active_camouflage > 0.f) return;
+	}
 	at = depth_part_hash(object_index, vertices->hardware_format, triangles->hardware_format, vertices->offset);
 	for (i = 0; i < BIPED_DECAL_DEPTH_BUCKETS; i++, at = (at + 1) & (BIPED_DECAL_DEPTH_BUCKETS - 1))
 	{
@@ -823,11 +848,17 @@ void advanced_biped_draw(short layer, real zoffset, real_point3d const *camera, 
 	}
 }
 
+void advanced_biped_invalidate_view(void)
+{
+	depth_scene = NONE;
+	depth_pose_count = 0;
+}
+
 void advanced_biped_reset(void)
 {
 	memset(impacts, 0, sizeof(impacts));
-	depth_scene = NONE;
-	depth_pose_count = depth_pose_capacity = 0;
+	advanced_biped_invalidate_view();
+	depth_pose_capacity = 0;
 	if (depth_poses) free(depth_poses);
 	depth_poses = NULL;
 	prepared_mesh = NULL;

@@ -76,15 +76,22 @@ struct vertex_buffer { long count; };
 struct triangle_buffer { long count; };
 enum { _decal_projection_classic, _decal_projection_basic, _decal_projection_advanced };
 static int projection_mode = _decal_projection_basic;
-static int advanced_decals_mode(void) { return projection_mode; }
-static boolean biped_receiver;
+static boolean enabled = TRUE;
+static int advanced_decals_mode(void) { return enabled ? projection_mode : _decal_projection_classic; }
+static boolean advanced_effect_receiver;
+static unsigned int advanced_effect_calls;
+static void *object_try_and_get_and_verify_type(long index, unsigned long type_flags);
 static short debug_advanced_decals;
 enum { _advanced_decal_debug_metal_impacts = 4 };
 static boolean advanced_biped_collision_receiver(struct collision_result const *collision)
-{ return biped_receiver && collision->type == _collision_result_object; }
+{
+	return advanced_decals_mode()==_decal_projection_advanced && collision->type==_collision_result_object &&
+		object_try_and_get_and_verify_type(collision->object_index,
+			_object_mask_unit | _object_mask_device | _object_mask_scenery)!=NULL;
+}
 static struct collision_bsp *global_collision_bsp_get(void) { return &bsps[0]; }
 static boolean advanced_biped_effect_impact(long e, long o, short n, long d, real_vector3d const *v, real r)
-{ (void)e; (void)o; (void)n; (void)d; (void)v; (void)r; return FALSE; }
+{ (void)e; (void)o; (void)n; (void)d; (void)v; (void)r; advanced_effect_calls++; return advanced_effect_receiver; }
 static void advanced_biped_record_depth(long index, struct vertex_buffer const *v, struct triangle_buffer const *t, real_matrix4x3 const *m, short count)
 { (void)index; (void)v; (void)t; (void)m; (void)count; }
 static long object_index = 0x12340000;
@@ -98,7 +105,7 @@ static struct decal_globals *decal_globals = &globals;
 static boolean warned_about_collision_surface_edges;
 static boolean warned_about_collision_surface_index;
 static boolean decal_collision_edge_vertices_reported;
-static boolean enabled = TRUE, has_collision = TRUE;
+static boolean has_collision = TRUE;
 static int discarded, unlinked, reinserted, submitted;
 static short reinserted_cluster;
 static real_point3d emitted[4];
@@ -124,7 +131,7 @@ static real_point3d ray_start;
 static real_vector3d ray_vector;
 
 #define DECAL_GET(index) (&test_decal)
-#define decal_collision_projection_enabled() (enabled)
+#define decal_collision_projection_enabled() (advanced_decals_mode()!=_decal_projection_classic)
 
 static void *object_try_and_get_and_verify_type(long index, unsigned long type_flags)
 {
@@ -662,7 +669,7 @@ int main(int argc, char **argv)
 		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
 		CHECK(created==2,"invalid receiver accepted");
 		object.object.type=_object_type_biped;
-		biped_receiver=TRUE;
+		
 		decal_debug_impact_from_collision(1,&ray_hit,&velocity,.5f);
 		CHECK(created==3 && created_radius==.5f,"biped render receiver excluded");
 		test_definition.flags=FLAG(_decal_definition_water_effect_bit);
@@ -677,6 +684,30 @@ int main(int argc, char **argv)
 		stock_hit.type=_collision_result_media;
 		decal_debug_impact_from_collision(1,&stock_hit,&velocity,1.f);
 		CHECK(created==4,"media received test decal");
+	}
+	else CASE("mode_routing")
+	{
+		real_vector3d velocity={0,-1,0};
+		long effect_index=0x12340001;
+		CHECK(decal_object_record_effect_impact(effect_index,&ray_hit),"Basic impact not recorded");
+		CHECK(decal_object_render_matrix(decal_index,&resolved),"Basic collision mark not visible");
+		projection_mode=_decal_projection_advanced;
+		CHECK(!decal_object_render_matrix(decal_index,&resolved) &&
+			!decal_object_update(decal_index,&test_decal),"Advanced retained a Basic collision mark");
+		decal_object_discard(decal_index,&test_decal);
+		CHECK(discarded==1,"incompatible mark not discarded");
+		CHECK(!decal_object_collision(&ray_hit,&attachment,&bsp,&resolved) &&
+			!decal_object_record_effect_impact(effect_index,&ray_hit),"Advanced allocated a stock attachment");
+		CHECK(!decal_object_new_from_effect_impact(effect_index,object_index,0,1,&velocity,1.f) &&
+			advanced_effect_calls==1 && !created,"failed Advanced impact fell back to Basic");
+		advanced_effect_receiver=TRUE;
+		CHECK(decal_object_new_from_effect_impact(effect_index,object_index,0,1,&velocity,1.f) &&
+			advanced_effect_calls==2 && !created,"Advanced effect not routed to render receiver");
+		CHECK(decal_object_test_vector(&ray_hit.point,&velocity,&hit),"Advanced object ray rejected scenery");
+		test_decal.flags=0;
+		CHECK(decal_object_render_matrix(decal_index,&resolved) && !resolved,"Advanced hid a structure decal");
+		projection_mode=_decal_projection_basic;
+		CHECK(decal_object_collision(&ray_hit,&attachment,&bsp,&resolved),"Basic collision path not restored");
 	}
 	else CASE("biped_exclusion")
 	{

@@ -35,7 +35,7 @@ typedef void (*advanced_biped_draw_proc)(struct advanced_biped_decal_style const
 /* The effect retains the actual collision in node space until its decal part
 runs. Non-inward parts keep the engine's ordinary directional projection. */
 boolean advanced_biped_collision_receiver(struct collision_result const *collision);
-void advanced_biped_record_impact(long effect_index, struct collision_result const *collision);
+boolean advanced_biped_record_impact(long effect_index, struct collision_result const *collision);
 void advanced_biped_forget_impact(long effect_index);
 boolean advanced_biped_effect_impact(long effect_index, long object_index, short node_index,
 	long decal_definition_index, real_vector3d const *velocity, real radius_modifier);
@@ -46,6 +46,8 @@ boolean advanced_biped_prepare(struct collision_result const *collision, real_ve
 boolean advanced_biped_store(struct advanced_biped_decal_style const *style, real_matrix4x3 const *basis,
 	real_rectangle2d const *extent, real_rectangle2d const *sprite_bounds, real radius);
 
+/* A BSP switch invalidates view-local depth evidence, not marks. */
+void advanced_biped_invalidate_view(void);
 void advanced_biped_reset(void);
 void advanced_biped_update(void);
 void advanced_biped_record_depth(long object_index, struct vertex_buffer const *vertices,
