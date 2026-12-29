@@ -381,6 +381,8 @@ SCREENS["video_settings/graphics"] = {
          "Light from weapons, projectiles, vehicles\nand shields.", "desktop web"),
         ("SHADOWS:", "video_settings/shadows", "Choose the shadow system and shadow map size."),
         ("SCREEN EFFECTS:", "video_settings/screen_effects", "Adjust the glow around bright highlights\nand sunlit sand."),
+        ("DECALS ON MORE SURFACES:", "display.decals_on_more_surfaces", ON_OFF,
+         "Allow decals on Scenery objects with valid\ncollision geometry. Level decals are unchanged.", None),
     ],
 }
 SCREENS["video_settings/extra_effects"] = {
