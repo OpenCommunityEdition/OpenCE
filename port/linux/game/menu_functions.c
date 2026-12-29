@@ -9414,6 +9414,15 @@ static struct
 	unsigned long notice_until;
 } join4;
 
+/* (xinput_sdl.c) whether the controller has a player of this machine, or one
+choosing their profile: its gamepad is then theirs */
+unsigned char pc_menu_controller_joined(short controller)
+{
+	return lobby_controller_playing(controller) ||
+		(lobby_join.adding && join4.state[controller] != _join4_away) ||
+		player_ui_get_single_player_local_player_from_controller(controller) != NONE;
+}
+
 static void join4_notice(wchar_t const *text)
 {
 	ustrncpy(join4.notice, text, NUMBEROF(join4.notice) - 1);
