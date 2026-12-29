@@ -895,6 +895,8 @@ void _rasterizer_decals_draw(
 					rasterizer_scenery_decal_draw(
 						(struct decal_vertex const *)(vertex_data + vertex_data_offset),
 						(short)(4 * decal->quad_count), scenery_color, scenery_matrix);
+					if (debug_decals)
+						decal_scenery_debug_drawn(decal_index); /* port: first submission */
 				}
 				else
 				{

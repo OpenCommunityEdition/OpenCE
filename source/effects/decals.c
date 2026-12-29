@@ -420,6 +420,16 @@ struct scenery_decal_attachment
 	short node_index;
 	short bsp_index;
 	real_point3d position;
+	boolean debug_draw_reported;
+};
+
+/* port: local-space impact retained for delayed effect events; no pointers
+into the object pool, and no changes to the saved effect datum. */
+struct scenery_decal_effect_impact
+{
+	long effect_index;
+	struct scenery_decal_attachment attachment;
+	struct collision_result collision;
 };
 
 struct decal_globals
@@ -502,6 +512,7 @@ static struct decal_globals *decal_globals;
 static struct decal_geometry decal_geometry = {0};
 /* port: the existing decal cache also owns the scenery decals' lifetime */
 static struct scenery_decal_attachment scenery_decal_attachments[MAXIMUM_DECALS_PER_MAP];
+static struct scenery_decal_effect_impact scenery_decal_effect_impacts[HALO_PORT_MAXIMUM_EFFECTS];
 static boolean decal_locked_count_reported = FALSE;
 static boolean decal_insert_locked_count_reported = FALSE;
 static boolean decals_unlock_locked_count_reported = FALSE;
@@ -562,7 +573,8 @@ void decals_initialize_for_new_map(
 	decal_globals->locked_count = 0;
 	decal_globals->permanent_count = 0;
 
-	csmemset(scenery_decal_attachments, 0, sizeof(scenery_decal_attachments)); /* port: no attachments from the previous map */
+	csmemset(scenery_decal_attachments, 0, sizeof(scenery_decal_attachments));
+	csmemset(scenery_decal_effect_impacts, 0, sizeof(scenery_decal_effect_impacts)); /* port: no attachments from the previous map */
 	data_make_valid(global_decal_data);
 	rasterizer_decals_initialize_for_new_map();
 
@@ -578,7 +590,8 @@ void decals_dispose_from_old_map(
 	match_assert("c:\\halo\\SOURCE\\effects\\decals.c", 777, global_decal_data);
 	match_assert("c:\\halo\\SOURCE\\effects\\decals.c", 778, decal_globals);
 	rasterizer_decals_dispose_from_old_map();
-	csmemset(scenery_decal_attachments, 0, sizeof(scenery_decal_attachments)); /* port: the cache was flushed */
+	csmemset(scenery_decal_attachments, 0, sizeof(scenery_decal_attachments));
+	csmemset(scenery_decal_effect_impacts, 0, sizeof(scenery_decal_effect_impacts)); /* port: the cache was flushed */
 	data_make_invalid(global_decal_data);
 
 	return;
@@ -1501,6 +1514,7 @@ void decals_disconnect_from_structure_bsp(
 		struct decal_datum *decal;
 
 		/* port: object references cannot cross a structure BSP transition */
+		csmemset(scenery_decal_effect_impacts, 0, sizeof(scenery_decal_effect_impacts));
 		data_iterator_new(&iterator, global_decal_data);
 		while ((decal = data_iterator_next(&iterator)) != NULL)
 		{
@@ -1665,11 +1679,27 @@ void decal_new_from_collision(
 
 		if (permanent || !halo_decals_on_more_surfaces() ||
 			!decal_scenery_collision(collision, &attachment, &collision_bsp, &matrix))
+		{
+			if (debug_decals)
+				error(_error_silent, "scenery decals: creation rejected object %ld surface %ld",
+					collision->object_index, collision->surface_index);
 			return;
+		}
 
 		scenario_location_from_point(&location, &world_position);
 		if (!VALID_INDEX(location.cluster_index, MAXIMUM_CLUSTERS_PER_STRUCTURE))
-			return;
+		{
+			/* port: the hit can be on the boundary of a structure leaf */
+			real_point3d outside;
+			point_from_line3d(&world_position, &collision->plane.n, 0.002f, &outside);
+			scenario_location_from_point(&location, &outside);
+			if (!VALID_INDEX(location.cluster_index, MAXIMUM_CLUSTERS_PER_STRUCTURE))
+			{
+				if (debug_decals)
+					error(_error_silent, "scenery decals: hit has no render cluster");
+				return;
+			}
+		}
 
 		local_collision = *collision;
 		local_collision.location = location;
@@ -1820,6 +1850,14 @@ void decal_new_from_collision(
 				cross_product3d(&collision->plane.n, &tangent, &bitangent);
 			}
 
+			/* port: a perfectly head-on impact with fixed rotation can have
+			no tangent. Do not send a zero-area scenery projection to the clipper. */
+			if (scenery && (magnitude_squared3d(&tangent) < _real_epsilon ||
+				magnitude_squared3d(&bitangent) < _real_epsilon))
+			{
+				perpendicular3d(&collision->plane.n, &tangent);
+				cross_product3d(&collision->plane.n, &tangent, &bitangent);
+			}
 			normalize3d(&tangent);
 			normalize3d(&bitangent);
 
@@ -1912,6 +1950,8 @@ void decal_new_from_collision(
 				FALSE,
 				TRUE))
 			{
+				if (scenery && debug_decals)
+					error(_error_silent, "scenery decals: bitmap not ready for %s", tag_get_name(decal_definition_index));
 				return;
 			}
 		}
@@ -2187,6 +2227,9 @@ void decal_new_from_collision(
 
 			if (decal_geometry.decal_surface_count<=0 || decal_geometry.decal_vertex_count<=0)
 			{
+				if (scenery && debug_decals)
+					error(_error_silent, "scenery decals: clipped away %s on surface %ld (radius %f)",
+						tag_get_name(decal_definition_index), collision->surface_index, radius);
 				return;
 			}
 
@@ -2270,6 +2313,11 @@ void decal_new_from_collision(
 							if (scenery)
 							{
 								attachment.decal_index = decal_index;
+								attachment.debug_draw_reported = FALSE;
+								if (debug_decals)
+									error(_error_silent, "scenery decals: created %s, object %ld surface %ld cluster %d quads %d",
+										tag_get_name(decal_definition_index), attachment.object_index,
+										collision->surface_index, collision->location.cluster_index, decal_quad_count);
 								scenery_decal_attachments[DATUM_INDEX_TO_ABSOLUTE_INDEX(decal_index)] = attachment;
 								SET_FLAG(decal->flags, _decal_scenery_bit, TRUE);
 							}
@@ -2851,6 +2899,99 @@ static boolean decal_scenery_collision(
 	attachment->bsp_index = collision->bsp_index;
 	*bsp = decal_scenery_bsp(attachment, matrix);
 	return *bsp && decal_scenery_surface_valid(*bsp, collision->surface_index);
+}
+
+/* port: the real projectile collision, recorded before the attached effect
+runs. Its point is in the collision node's space so delayed events follow it. */
+boolean decal_scenery_record_effect_impact(long effect_index, struct collision_result const *collision)
+{
+	long index = DATUM_INDEX_TO_ABSOLUTE_INDEX(effect_index);
+	struct scenery_decal_effect_impact *impact;
+	struct collision_bsp *bsp;
+	real_matrix4x3 const *matrix;
+
+	if (!halo_decals_on_more_surfaces() || effect_index == NONE ||
+		!VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS) ||
+		collision->type != _collision_result_object ||
+		!object_try_and_get_and_verify_type(collision->object_index, _object_mask_scenery))
+		return FALSE;
+
+	impact = &scenery_decal_effect_impacts[index];
+	impact->effect_index = NONE;
+	if (!decal_scenery_collision(collision, &impact->attachment, &bsp, &matrix))
+	{
+		if (debug_decals)
+			error(_error_silent, "scenery decals: invalid projectile collision node %d bsp %d surface %ld flags %d",
+				collision->node_index, collision->bsp_index, collision->surface_index, collision->flags);
+		return FALSE;
+	}
+	impact->collision = *collision;
+	matrix4x3_inverse_transform_point(matrix, &collision->point, &impact->attachment.position);
+	impact->effect_index = effect_index;
+	if (debug_decals)
+		error(_error_silent, "scenery decals: retained projectile hit object %ld node %d bsp %d surface %ld",
+			collision->object_index, collision->node_index, collision->bsp_index, collision->surface_index);
+	return TRUE;
+}
+
+void decal_scenery_forget_effect_impact(long effect_index)
+{
+	long index = DATUM_INDEX_TO_ABSOLUTE_INDEX(effect_index);
+
+	if (effect_index != NONE && VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS))
+		scenery_decal_effect_impacts[index].effect_index = NONE;
+}
+
+/* port: use the retained hit when the part belongs to its node. The effect's
+authored decal tag, rotation input and size are unchanged. Other effect parts
+(and unattached or water decals) keep using the stock projection path. */
+boolean decal_scenery_new_from_effect_impact(long effect_index, long object_index, short node_index,
+	long decal_definition_index, real_vector3d const *velocity, real radius_modifier)
+{
+	long index = DATUM_INDEX_TO_ABSOLUTE_INDEX(effect_index);
+	struct scenery_decal_effect_impact const *impact;
+	struct collision_result collision;
+	struct collision_bsp *bsp;
+	struct collision_surface const *surface;
+	real_matrix4x3 const *matrix;
+	real_plane3d local_plane;
+
+	if (!decals_enabled || !halo_decals_on_more_surfaces() || effect_index == NONE ||
+		!VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS) || decal_definition_index == NONE)
+		return FALSE;
+	impact = &scenery_decal_effect_impacts[index];
+	if (impact->effect_index != effect_index || impact->attachment.object_index != object_index ||
+		impact->attachment.node_index != node_index ||
+		TEST_FLAG(decal_definition_get(decal_definition_index)->flags, _decal_definition_water_effect_bit))
+		return FALSE;
+	bsp = decal_scenery_bsp(&impact->attachment, &matrix);
+	if (!bsp || !decal_scenery_surface_valid(bsp, impact->collision.surface_index))
+		return FALSE;
+
+	collision = impact->collision;
+	matrix4x3_transform_point(matrix, &impact->attachment.position, &collision.point);
+	surface = TAG_BLOCK_GET_ELEMENT(&bsp->surfaces, collision.surface_index, struct collision_surface);
+	bsp3d_get_plane_from_designator(&bsp->bsp3d, surface->plane_designator, &local_plane);
+	matrix4x3_transform_plane(matrix, &local_plane, &collision.plane);
+	if (debug_decals)
+		error(_error_silent, "scenery decals: projecting effect decal %s on retained surface %ld",
+			tag_get_name(decal_definition_index), collision.surface_index);
+	decal_new_from_collision(decal_definition_index, &collision, velocity, radius_modifier, FALSE, NONE, NULL);
+	return TRUE;
+}
+
+/* port: report the first submission, not every frame, when debug_decals is on */
+void decal_scenery_debug_drawn(long decal_index)
+{
+	struct scenery_decal_attachment *attachment =
+		&scenery_decal_attachments[DATUM_INDEX_TO_ABSOLUTE_INDEX(decal_index)];
+
+	if (debug_decals && attachment->decal_index == decal_index && !attachment->debug_draw_reported)
+	{
+		attachment->debug_draw_reported = TRUE;
+		error(_error_silent, "scenery decals: submitted decal %ld on object %ld",
+			decal_index, attachment->object_index);
+	}
 }
 
 /* port: a stock decal has no matrix; scenery resolves its interpolated

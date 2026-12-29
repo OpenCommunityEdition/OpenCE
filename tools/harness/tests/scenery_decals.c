@@ -13,6 +13,7 @@
 #define REAL_MAX 3.4028235e38f
 #define _error_silent 0
 #define error(...) ((void)0)
+#define HALO_PORT_MAXIMUM_EFFECTS 2
 
 typedef struct { real_vector3d n; real d; } real_plane3d;
 typedef unsigned short word;
@@ -20,6 +21,15 @@ typedef struct real_matrix4x3 { real scale; real_vector3d forward, left, up; rea
 struct tag_block { long count; void *address; };
 struct bsp3d { struct tag_block planes; };
 struct bsp2d { struct tag_block nodes; };
+struct collision_result
+{
+	short type;
+	long object_index, surface_index;
+	short node_index, bsp_index;
+	real_point3d point;
+	real_plane3d plane;
+	byte flags;
+};
 #include "definitions.inc"
 
 struct object_datum
@@ -29,13 +39,13 @@ struct object_datum
 };
 struct collision_model { struct tag_block nodes; };
 struct location { short cluster_index; };
-struct collision_result { short type; long object_index, surface_index; short node_index, bsp_index; };
 struct decal_datum { unsigned long flags; real_point3d position; short cluster_index, layer; };
 struct decal_vertex { real_point3d position; unsigned long texcoord; };
 struct decal_editor_geometry;
 struct decal_definition { unsigned long flags; };
 
 static struct collision_surface surface = {0};
+static real_plane3d test_plane = {{1,0,0}, 1};
 static struct collision_edge edges[4];
 static struct collision_vertex vertices[4];
 static struct collision_bsp bsps[2];
@@ -48,6 +58,8 @@ static long object_index = 0x12340000;
 static long decal_index = 0x56780000;
 static struct decal_datum test_decal;
 static struct scenery_decal_attachment scenery_decal_attachments[1];
+static struct scenery_decal_effect_impact scenery_decal_effect_impacts[HALO_PORT_MAXIMUM_EFFECTS];
+static boolean debug_decals;
 static struct decal_globals { long locked_count; } globals;
 static struct decal_globals *decal_globals = &globals;
 static boolean warned_about_collision_surface_edges;
@@ -66,6 +78,9 @@ static boolean decals_enabled = TRUE;
 static unsigned long random_seed;
 static int ray_count, created, media_created;
 static short created_type;
+static struct collision_result created_collision;
+static real_vector3d created_velocity;
+static real created_radius;
 enum { MAXIMUM_COLLISION_USER_STACK_DEPTH = 8, _collision_user_decals = 1 };
 static short global_current_collision_users[MAXIMUM_COLLISION_USER_STACK_DEPTH];
 static short global_current_collision_user_depth = 1;
@@ -156,12 +171,21 @@ static boolean collision_test_vector(unsigned long flags, real_point3d const *st
 	return TRUE;
 }
 
+static void bsp3d_get_plane_from_designator(struct bsp3d const *bsp, long designator, real_plane3d *plane)
+{
+	CHECK(designator == 0 && bsp->planes.count == 1, "unexpected plane");
+	*plane = *(real_plane3d *)bsp->planes.address;
+}
+
 static void decal_new_from_collision(long index, struct collision_result const *collision,
 	real_vector3d const *velocity, real radius, boolean permanent, short sequence,
 	struct decal_editor_geometry *editor)
 {
 	created++;
 	created_type = collision->type;
+	created_collision = *collision;
+	created_velocity = *velocity;
+	created_radius = radius;
 }
 static void decal_new_from_media_collision(long index, struct collision_result const *collision,
 	real_vector3d const *velocity, real radius, boolean permanent, short sequence,
@@ -197,7 +221,7 @@ static void setup(void)
 	bsps[0].surfaces = (struct tag_block){1, &surface};
 	bsps[0].edges = (struct tag_block){4, edges};
 	bsps[0].vertices = (struct tag_block){4, vertices};
-	bsps[0].bsp3d.planes.count = 1;
+	bsps[0].bsp3d.planes = (struct tag_block){1, &test_plane};
 	bsps[1] = bsps[0];
 	node.bsps = (struct tag_block){2, bsps};
 	model.nodes = (struct tag_block){1, &node};
@@ -212,6 +236,8 @@ static void setup(void)
 	test_decal.cluster_index = 1;
 	ray_hit.type = _collision_result_object;
 	ray_hit.object_index = object_index;
+	ray_hit.point = (real_point3d){3, 2, 0};
+	ray_hit.plane = (real_plane3d){{0,1,0}, 2};
 	stock_hit.type = _collision_result_structure;
 }
 
@@ -342,6 +368,51 @@ int main(int argc, char **argv)
 		decal_scenery_discard(decal_index, &test_decal);
 		CHECK(discarded == 1 && !globals.locked_count &&
 			!TEST_FLAG(test_decal.flags, _decal_locked_bit), "locked attachment not discarded");
+	}
+	else CASE("impact")
+	{
+		long effect_index = 0x12340001;
+		real_vector3d velocity = {0,0,0};
+		CHECK(decal_scenery_record_effect_impact(effect_index, &ray_hit), "confirmed impact lost");
+		/* Delayed event: change the object pose before generating the decal. */
+		matrix.position.y = 7;
+		matrix.position.x = 11;
+		CHECK(decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 2.0f),
+			"zero-velocity effect failed on retained collision");
+		CHECK(ray_count == 0 && created == 1 && created_type == _collision_result_object, "impact cast a second ray");
+		CHECK(created_collision.surface_index == ray_hit.surface_index && created_collision.object_index == object_index,
+			"wrong surface or object");
+		CHECK(created_collision.point.x == 11 && created_collision.point.y == 9 &&
+			created_collision.plane.n.j == 1 && created_collision.plane.d == 9, "impact did not follow node pose");
+		CHECK(created_radius == 2.0f && created_velocity.j == 0, "authored radius or velocity changed");
+		velocity.j = 1;
+		CHECK(decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1.0f) &&
+			ray_count == 0 && created == 2 && created_velocity.j == 1, "outward velocity caused a second ray");
+	}
+	else CASE("impact_lifetime")
+	{
+		long effect_index = 0x12340001;
+		real_vector3d velocity = {0,1,0};
+		enabled = FALSE;
+		CHECK(!decal_scenery_record_effect_impact(effect_index, &ray_hit), "disabled setting retained impact");
+		enabled = TRUE;
+		CHECK(decal_scenery_record_effect_impact(effect_index, &ray_hit), "valid impact refused");
+		CHECK(!decal_scenery_new_from_effect_impact(effect_index + 0x10000, object_index, 0, 1, &velocity, 1),
+			"reused effect slot consumed old impact");
+		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 1, 1, &velocity, 1), "wrong node accepted");
+		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index + 1, 0, 1, &velocity, 1), "wrong object accepted");
+		enabled = FALSE;
+		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1), "disabled setting created impact");
+		enabled = TRUE;
+		test_definition.flags = FLAG(_decal_definition_water_effect_bit);
+		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1), "water decal redirected");
+		test_definition.flags = 0;
+		permutations[0] = 1;
+		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1), "stale permutation accepted");
+		permutations[0] = 0;
+		decal_scenery_forget_effect_impact(effect_index);
+		CHECK(!decal_scenery_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1), "deleted effect retained impact");
+		CHECK(!created && !ray_count, "invalid impact reached creation");
 	}
 	else CASE("render")
 	{

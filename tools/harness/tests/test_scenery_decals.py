@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness import build, constant, enum_with, function, mutated, read, run, structure
+from harness import build, constant, enum_with, function, inline, mutated, read, run, structure
 
 
 def code():
@@ -27,20 +27,26 @@ def code():
         *(structure(definitions, name) for name in ("collision_surface", "collision_edge", "collision_vertex", "collision_bsp", "collision_node")),
         structure(read("source/physics/collision_models.h"), "collision_model_instance"),
         structure(decals, "scenery_decal_attachment"),
+        structure(decals, "scenery_decal_effect_impact"),
     ]
     funcs = [
         *(function(collision, name) for name in ("collision_surface_edge_ring_continues", "collision_bsp_valid_surface_index")),
-        function(read("source/math/matrix_math.c"), "matrix4x3_transform_point"),
+        inline(read("source/math/real_math.h"), "dot_product3d"),
+        *(function(read("source/math/matrix_math.c"), name) for name in (
+            "matrix4x3_transform_point", "matrix4x3_inverse_transform_point",
+            "matrix4x3_transform_normal", "matrix4x3_transform_plane")),
         *(function(decals, name) for name in (
             "decal_collision_edge_vertices_valid", "decal_scenery_surface_valid",
             "decal_scenery_bsp", "decal_scenery_collision", "decal_scenery_test_vector",
+            "decal_scenery_record_effect_impact", "decal_scenery_forget_effect_impact",
+            "decal_scenery_new_from_effect_impact",
             "decal_scenery_render_matrix", "decal_scenery_update", "decal_scenery_discard", "decal_new")),
         *(function(renderer, name) for name in ("rasterizer_decal_set_vertex", "rasterizer_scenery_decal_draw")),
     ]
     return (("definitions.inc", "\n".join(structs)), ("under_test.inc", "\n".join(funcs)))
 
 
-@pytest.mark.parametrize("case", ["surface", "flags", "ray", "routing", "attachment", "movement", "render"])
+@pytest.mark.parametrize("case", ["surface", "flags", "ray", "routing", "attachment", "movement", "render", "impact", "impact_lifetime"])
 def test_scenery_decals(case):
     status, output = run(build("scenery_decals", code()), case)
     assert status == 0, output
