@@ -73,12 +73,20 @@ static short local_model_effect_type;
 static struct fixture_model_parameters { unsigned long geometry_flags; long unique_identifier; } model_parameters;
 static struct fixture_model_parameters *local_parameters = &model_parameters;
 struct vertex_buffer { long count; };
+struct triangle_buffer { long count; };
+enum { _decal_projection_classic, _decal_projection_basic, _decal_projection_advanced };
+static int advanced_decals_mode(void) { return _decal_projection_basic; }
+static boolean advanced_biped_collision_receiver(struct collision_result const *collision) { (void)collision; return FALSE; }
+static boolean advanced_biped_effect_impact(long e, long o, short n, long d, real_vector3d const *v, real r)
+{ (void)e; (void)o; (void)n; (void)d; (void)v; (void)r; return FALSE; }
+static void advanced_biped_record_depth(long index, struct vertex_buffer const *v, struct triangle_buffer const *t)
+{ (void)index; (void)v; (void)t; }
 static long object_index = 0x12340000;
 static long decal_index = 0x56780000;
 static struct decal_datum test_decal;
 static struct object_decal_attachment object_decal_attachments[1];
 static struct object_decal_effect_impact object_decal_effect_impacts[HALO_PORT_MAXIMUM_EFFECTS];
-static boolean debug_decals;
+static boolean debug_decals_verbose;
 static struct decal_globals { long locked_count; } globals;
 static struct decal_globals *decal_globals = &globals;
 static boolean warned_about_collision_surface_edges;
@@ -699,35 +707,35 @@ int main(int argc, char **argv)
 		model_parameters.unique_identifier = object_index;
 		CHECK(!decal_object_render_matrix(decal_index, &resolved), "undrawn unit decal visible");
 		model_parameters.unique_identifier = 0;
-		rasterizer_model_record_depth(TRUE, 1, &buffer);
+		rasterizer_model_record_depth(TRUE, 1, &buffer, NULL);
 		CHECK(!decal_object_render_matrix(decal_index, &resolved), "unsalted non-object model marked");
 		model_parameters.unique_identifier = object_index;
 		test_object_headers.valid = FALSE;
-		rasterizer_model_record_depth(TRUE, 1, &buffer);
+		rasterizer_model_record_depth(TRUE, 1, &buffer, NULL);
 		CHECK(!decal_object_render_matrix(decal_index, &resolved), "invalid object array marked");
 		test_object_headers.valid = TRUE;
-		rasterizer_model_record_depth(FALSE, 1, &buffer);
+		rasterizer_model_record_depth(FALSE, 1, &buffer, NULL);
 		CHECK(!decal_object_render_matrix(decal_index, &resolved), "non-depth-writing unit marked");
-		rasterizer_model_record_depth(TRUE, 0, &buffer);
+		rasterizer_model_record_depth(TRUE, 0, &buffer, NULL);
 		CHECK(!decal_object_render_matrix(decal_index, &resolved), "empty unit model marked");
 		model_parameters.geometry_flags = FLAG(_rasterizer_geometry_first_person_bit);
-		rasterizer_model_record_depth(TRUE, 1, &buffer);
+		rasterizer_model_record_depth(TRUE, 1, &buffer, NULL);
 		CHECK(!decal_object_render_matrix(decal_index, &resolved), "first-person model marked");
 		model_parameters.geometry_flags = FLAG(_rasterizer_geometry_first_person_legs_bit);
-		rasterizer_model_record_depth(TRUE, 1, &buffer);
+		rasterizer_model_record_depth(TRUE, 1, &buffer, NULL);
 		CHECK(render.first_person_legs_unit_index == object_index &&
 			!decal_object_render_matrix(decal_index, &resolved), "first-person legs affected by normal decals");
 		model_parameters.geometry_flags = 0;
 		local_model_effect_type = _render_model_effect_type_active_camouflage;
-		rasterizer_model_record_depth(TRUE, 1, &buffer);
+		rasterizer_model_record_depth(TRUE, 1, &buffer, NULL);
 		CHECK(!decal_object_render_matrix(decal_index, &resolved), "camouflage path marked");
 		local_model_effect_type = _render_model_effect_type_none;
 		test_unit.unit.active_camouflage = 0.5f;
-		rasterizer_model_record_depth(TRUE, 1, &buffer);
+		rasterizer_model_record_depth(TRUE, 1, &buffer, NULL);
 		CHECK(!decal_object_render_matrix(decal_index, &resolved), "camouflaged unit decal visible");
 		CHECK(decal_object_update(decal_index, &test_decal), "cloaking deleted valid decal");
 		test_unit.unit.active_camouflage = 0;
-		rasterizer_model_record_depth(TRUE, 1, &buffer);
+		rasterizer_model_record_depth(TRUE, 1, &buffer, NULL);
 		CHECK(decal_object_render_matrix(decal_index, &resolved) && resolved == &matrices[0],
 			"visible vehicle decal refused");
 		render.scene_index++;
@@ -737,7 +745,7 @@ int main(int argc, char **argv)
 		object_decal_attachments[0].object_index = object_index;
 		CHECK(!decal_object_render_matrix(decal_index, &resolved), "reused unit slot visible");
 		model_parameters.unique_identifier = object_index;
-		rasterizer_model_record_depth(TRUE, 1, &buffer);
+		rasterizer_model_record_depth(TRUE, 1, &buffer, NULL);
 		CHECK(decal_object_render_matrix(decal_index, &resolved), "subsequent visible unit refused");
 		enabled = FALSE;
 		CHECK(!decal_object_render_matrix(decal_index, &resolved), "disabled unit rendered");

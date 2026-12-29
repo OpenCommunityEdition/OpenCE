@@ -42,6 +42,12 @@ enum
 
 /* the mesh kept (its vertices and triangles NULL until one is asked for) */
 static struct object_mesh object_mesh_kept = { NONE };
+static struct object_mesh decal_mesh_kept = { NONE };
+static byte decal_mesh_permutations[MAXIMUM_REGIONS_PER_OBJECT];
+
+/* the same palettes the model renderer uses for converted CE/MCC geometry */
+extern short custom_edition_part_palette(struct vertex_buffer const *, byte const **);
+extern short mcc_cache_part_palette(void const *, byte const **);
 
 /* ---------- private code */
 
@@ -64,7 +70,8 @@ static long object_mesh_key(
 static boolean object_mesh_add_part(
 	struct object_mesh *mesh,
 	struct model const *model,
-	struct model_geometry_part const *part)
+	struct model_geometry_part const *part,
+	struct object_mesh_triangle_source const *source)
 {
 	struct vertex_buffer const *vertex_buffer = &part->vertex_buffer;
 	struct triangle_buffer const *triangle_buffer = &part->triangle_buffer;
@@ -74,6 +81,10 @@ static boolean object_mesh_add_part(
 	long first_vertex = mesh->vertex_count;
 	long index_count;
 	long index;
+	boolean strict = mesh->sources != NULL;
+	byte const *palette = NULL, *mcc_palette = NULL;
+	short palette_count = 0, mcc_count;
+	boolean success = TRUE;
 
 	/* (only what the game draws, opaque) */
 	if (TEST_FLAG(part->flags, _model_geometry_part_stripped_bit))
@@ -90,24 +101,34 @@ static boolean object_mesh_add_part(
 	}
 	else
 		return TRUE;
-	if (!vertex_buffer->hardware_format ||
-		vertex_buffer->count <= 0 || !triangle_buffer->hardware_format ||
-		triangle_buffer->count <= 0)
-	{
+	if (vertex_buffer->count <= 0 || triangle_buffer->count <= 0)
 		return TRUE;
+	if (!vertex_buffer->hardware_format || !triangle_buffer->hardware_format)
+		return !strict;
+	if (strict)
+	{
+		palette_count = custom_edition_part_palette(vertex_buffer, &palette);
+		mcc_count = mcc_cache_part_palette(vertex_buffer, &mcc_palette);
+		if (mcc_count) { palette_count = mcc_count; palette = mcc_palette; }
+		if (palette_count < 0 || palette_count > OBJECT_MESH_MAXIMUM_NODES ||
+			(palette_count && !palette) ||
+			(TEST_FLAG(part->flags, _model_geometry_part_local_nodes_bit) && !palette_count))
+			return FALSE;
+		if (vertex_buffer->count > 65535 || triangle_buffer->count > 65535)
+			return FALSE;
 	}
 	if (vertex_buffer->type == _rasterizer_vertex_type_model_compressed)
 		stride = sizeof(struct model_vertex_compressed);
 	else if (vertex_buffer->type == _rasterizer_vertex_type_model_uncompressed)
 		stride = sizeof(struct model_vertex_uncompressed);
 	else
-		return TRUE;
+		return !strict;
 	if (triangle_buffer->type == 1)
 		index_count = triangle_buffer->count + 2; /* a strip */
 	else if (triangle_buffer->type == 0)
 		index_count = triangle_buffer->count * 3; /* a list */
 	else
-		return TRUE;
+		return !strict;
 	if (mesh->vertex_count + vertex_buffer->count > OBJECT_MESH_MAXIMUM_VERTICES)
 		return FALSE;
 
@@ -119,7 +140,7 @@ static boolean object_mesh_add_part(
 			IDirect3DVertexBuffer8_Unlock((IDirect3DVertexBuffer8 *)vertex_buffer->hardware_format);
 		if (indices)
 			IDirect3DIndexBuffer8_Unlock((IDirect3DIndexBuffer8 *)triangle_buffer->hardware_format);
-		return TRUE;
+		return !strict;
 	}
 
 	/* its vertices, with their nodes */
@@ -138,6 +159,12 @@ static boolean object_mesh_add_part(
 			node0 = in->nodes[0] / 3;
 			node1 = in->nodes[1] / 3;
 			weight = (real)in->node_weight * (1.f / 32767.f);
+			if (strict && ((weight > 0.f && in->nodes[0] % 3) ||
+				(weight < 1.f && in->nodes[1] % 3)))
+			{
+				success = FALSE;
+				goto done;
+			}
 		}
 		else
 		{
@@ -147,9 +174,47 @@ static boolean object_mesh_add_part(
 			node0 = in->nodes[0];
 			node1 = in->nodes[1];
 			weight = in->node_weights[0];
+			if (strict && (!valid_real(in->node_weights[1]) ||
+				in->node_weights[1] < 0.f || in->node_weights[1] > 1.f ||
+				(weight + in->node_weights[1] < .998f || weight + in->node_weights[1] > 1.002f)))
+			{
+				success = FALSE;
+				goto done;
+			}
 		}
 		/* (a part with its own node map, which this build's part doesn't
 		carry: held to the node its middle is on; a tree's trunk, a rock) */
+		if (strict)
+		{
+			if (!valid_real(weight) || weight < 0.f || weight > 1.f ||
+				!valid_real(out->position.x) || !valid_real(out->position.y) || !valid_real(out->position.z))
+			{
+				success = FALSE;
+				goto done;
+			}
+			if (weight == 0.f) node0 = 0;
+			else if (palette_count)
+			{
+				if (!VALID_INDEX(node0, palette_count)) { success = FALSE; goto done; }
+				node0 = palette[node0];
+			}
+			if (weight == 1.f) node1 = 0;
+			else if (palette_count)
+			{
+				if (!VALID_INDEX(node1, palette_count)) { success = FALSE; goto done; }
+				node1 = palette[node1];
+			}
+			if (!VALID_INDEX(node0, mesh->node_count) || !VALID_INDEX(node1, mesh->node_count))
+			{
+				success = FALSE;
+				goto done;
+			}
+			mesh->decal_weights[mesh->vertex_count + index] = weight;
+			out->nodes[0] = (byte)node0;
+			out->nodes[1] = (byte)node1;
+			out->weight = (short)(weight * 32767.f);
+			continue;
+		}
 		if (TEST_FLAG(part->flags, _model_geometry_part_local_nodes_bit))
 		{
 			node0 = node1 = VALID_INDEX(part->centroid_primary_node_index, mesh->node_count) ?
@@ -176,19 +241,27 @@ static boolean object_mesh_add_part(
 	{
 		unsigned short const *list = (unsigned short const *)indices;
 
-		for (index = 0; index + 2 < index_count && mesh->triangle_count < OBJECT_MESH_MAXIMUM_TRIANGLES;
+		for (index = 0; index + 2 < index_count;
 			index += (triangle_buffer->type == 1) ? 1 : 3)
 		{
 			unsigned short a = list[index];
 			unsigned short b = list[index + 1];
 			unsigned short c = list[index + 2];
-			unsigned short *out = mesh->triangles[mesh->triangle_count];
+			unsigned short *out;
 
-			if (a == b || b == c || a == c ||
-				a >= vertex_buffer->count || b >= vertex_buffer->count || c >= vertex_buffer->count)
+			if (mesh->triangle_count >= OBJECT_MESH_MAXIMUM_TRIANGLES)
 			{
+				success = !strict;
+				goto done;
+			}
+			if (a >= vertex_buffer->count || b >= vertex_buffer->count || c >= vertex_buffer->count)
+			{
+				if (strict) { success = FALSE; goto done; }
 				continue;
 			}
+			if (a == b || b == c || a == c)
+				continue;
+			out = mesh->triangles[mesh->triangle_count];
 			/* (a strip's odd triangles turn the other way) */
 			if (triangle_buffer->type == 1 && (index & 1))
 			{
@@ -200,13 +273,15 @@ static boolean object_mesh_add_part(
 			out[0] = (unsigned short)(first_vertex + a);
 			out[1] = (unsigned short)(first_vertex + b);
 			out[2] = (unsigned short)(first_vertex + c);
+			if (strict) mesh->sources[mesh->triangle_count] = *source;
 			mesh->triangle_count++;
 		}
 	}
 
+done:
 	IDirect3DVertexBuffer8_Unlock((IDirect3DVertexBuffer8 *)vertex_buffer->hardware_format);
 	IDirect3DIndexBuffer8_Unlock((IDirect3DIndexBuffer8 *)triangle_buffer->hardware_format);
-	return TRUE;
+	return success;
 }
 
 static boolean object_mesh_build(
@@ -226,6 +301,8 @@ static boolean object_mesh_build(
 	{
 		return FALSE;
 	}
+	if (mesh->sources && model->nodes.count > OBJECT_MESH_MAXIMUM_NODES)
+		return FALSE;
 	mesh->node_count = (short)MIN(model->nodes.count, OBJECT_MESH_MAXIMUM_NODES);
 	for (node_index = 0; node_index < mesh->node_count; node_index++)
 	{
@@ -262,9 +339,16 @@ static boolean object_mesh_build(
 				struct model_geometry_part const *part = TAG_BLOCK_GET_ELEMENT(
 					&geometry->parts, part_index, struct model_geometry_part);
 
-				/* (full: what it has) */
-				if (!object_mesh_add_part(mesh, model, part))
-					return mesh->triangle_count > 0;
+				struct object_mesh_triangle_source source;
+
+				source.region_index = region_index;
+				source.permutation_index = permutation_index;
+				source.geometry_index = geometry_index;
+				source.part_index = (short)part_index;
+				/* a partial mesh can hide the waist but must not receive a decal
+				through a missing opaque surface */
+				if (!object_mesh_add_part(mesh, model, part, &source))
+					return !mesh->sources && mesh->triangle_count > 0;
 			}
 		}
 	}
@@ -277,6 +361,7 @@ void object_mesh_reset(
 	void)
 {
 	object_mesh_kept.key = NONE;
+	decal_mesh_kept.key = NONE;
 }
 
 struct object_mesh const *object_mesh_get(
@@ -315,4 +400,51 @@ struct object_mesh const *object_mesh_get(
 	if (!object_mesh_build(mesh, model_index, object->object.region_permutations))
 		mesh->triangle_count = 0;
 	return mesh->triangle_count > 0 ? mesh : NULL;
+}
+
+void object_mesh_release_decal_mesh(void)
+{
+	if (decal_mesh_kept.vertices) free(decal_mesh_kept.vertices);
+	if (decal_mesh_kept.triangles) free(decal_mesh_kept.triangles);
+	if (decal_mesh_kept.sources) free(decal_mesh_kept.sources);
+	if (decal_mesh_kept.decal_weights) free(decal_mesh_kept.decal_weights);
+	memset(&decal_mesh_kept, 0, sizeof(decal_mesh_kept));
+	decal_mesh_kept.key = NONE;
+}
+
+struct object_mesh const *object_mesh_get_for_decals(long object_index)
+{
+	struct object_datum *object = object_try_and_get(object_index);
+	struct object_definition *definition;
+	struct object_mesh *mesh = &decal_mesh_kept;
+	long model_index, key;
+
+	if (!object) return NULL;
+	definition = object_definition_get(object->definition_index);
+	model_index = definition ? definition->object.model.index : NONE;
+	if (model_index == NONE) return NULL;
+	key = object_mesh_key(model_index, object->object.region_permutations);
+	if (mesh->key == key && mesh->model_index == model_index &&
+		!memcmp(decal_mesh_permutations, object->object.region_permutations, sizeof(decal_mesh_permutations)))
+		return mesh->triangle_count ? mesh : NULL;
+	if (!mesh->vertices)
+	{
+		mesh->vertices = malloc(sizeof(*mesh->vertices) * OBJECT_MESH_MAXIMUM_VERTICES);
+		mesh->triangles = malloc(sizeof(*mesh->triangles) * OBJECT_MESH_MAXIMUM_TRIANGLES);
+		mesh->sources = malloc(sizeof(*mesh->sources) * OBJECT_MESH_MAXIMUM_TRIANGLES);
+		mesh->decal_weights = malloc(sizeof(*mesh->decal_weights) * OBJECT_MESH_MAXIMUM_VERTICES);
+		if (!mesh->vertices || !mesh->triangles || !mesh->sources || !mesh->decal_weights)
+		{
+			object_mesh_release_decal_mesh();
+			return NULL;
+		}
+	}
+	mesh->key = key;
+	memcpy(decal_mesh_permutations, object->object.region_permutations, sizeof(decal_mesh_permutations));
+	if (!object_mesh_build(mesh, model_index, decal_mesh_permutations))
+	{
+		mesh->key = NONE; /* buffers can become ready after an initial request */
+		mesh->triangle_count = 0;
+	}
+	return mesh->triangle_count ? mesh : NULL;
 }

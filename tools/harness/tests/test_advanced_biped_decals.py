@@ -1,0 +1,39 @@
+"""Exercise the actual Advanced attachment and pose code on a two-node synthetic model."""
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness import build, function, read, run
+
+
+def code():
+    files = [
+        "port/linux/game/object_mesh.h", "port/linux/game/advanced_decals.h",
+        "port/linux/include/halo_decal_projection.h", "port/linux/game/advanced_biped_decals.h",
+        "port/linux/game/advanced_decal_geometry.h", "port/linux/game/advanced_decals.c",
+        "port/linux/game/advanced_biped_decals.c", "port/linux/game/advanced_decal_geometry.c",
+    ]
+    generated = []
+    for path in files:
+        name = path.rsplit('/', 1)[-1]
+        text = read(path)
+        if name.endswith('.c'):
+            name = name[:-2] + '.inc'
+            text = re.sub(r'^#include .*\n', '', text, flags=re.M)
+        elif name in ('advanced_biped_decals.h', 'advanced_decal_geometry.h'):
+            text = text.replace('#include "math/real_math.h"', '')
+        generated.append((name, text))
+    matrix = read("source/math/matrix_math.c")
+    generated.append(("matrix.inc", "\n".join(function(matrix.replace("real_vector3d *\n", "real_vector3d *"), n) for n in (
+        "matrix4x3_transform_point", "matrix4x3_inverse_transform_point", "matrix4x3_transform_normal", "matrix4x3_inverse_transform_normal",
+    ))))
+    return tuple(generated)
+
+
+@pytest.mark.parametrize("case", ["deform", "visibility", "lifecycle", "impact", "ray_clip"])
+def test_advanced_biped_decals(case):
+    status, output = run(build("advanced_biped_decals", code()), case)
+    assert status == 0, output

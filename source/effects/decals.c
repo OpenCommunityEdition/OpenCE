@@ -214,6 +214,7 @@ symbols in this file:
 
 #include "effects/decals.h"
 #include "advanced_decals.h" /* port: the independent render geometry pool */
+#include "advanced_biped_decals.h"
 #include "interface/ui_widget.h" /* port: commit decal mode when the menus close */
 #include "cseries/cseries.h"
 #include "math/real_math.h"
@@ -546,7 +547,15 @@ struct decal_wrap_parameters const decal_wrap_parameters[NUMBER_OF_DECAL_TYPES] 
 /* SECONDS_PER_TICK: name from the 2003 PC demo PDB and the HCEX PDB (decals file static const float) */
 static real const SECONDS_PER_TICK = 1.0f / TICKS_PER_SECOND;
 boolean debug_decals;
+boolean debug_decals_verbose; /* port: per-impact diagnostics */
 static long advanced_decal_log_tick = NONE;
+static unsigned long stock_decal_allocated, stock_decal_removed;
+static unsigned long collision_decal_attempts, collision_decal_created, collision_decal_rejected, collision_decal_submitted, collision_decal_no_effect;
+
+void decal_object_note_no_effect(void)
+{
+	collision_decal_no_effect++;
+}
 
 /* port: use the committed mode, not a spinner value still being edited. */
 boolean decal_collision_projection_enabled(void)
@@ -559,7 +568,10 @@ cache may contain object decal slots, which must be revalidated before draw. */
 void decals_forget_non_saved_attachments(void)
 {
 	advanced_decals_clear();
+	advanced_biped_reset();
 	advanced_decal_log_tick = NONE;
+	stock_decal_allocated = stock_decal_removed = 0;
+	collision_decal_attempts = collision_decal_created = collision_decal_rejected = collision_decal_submitted = collision_decal_no_effect = 0;
 	csmemset(object_decal_attachments, 0, sizeof(object_decal_attachments));
 	csmemset(object_decal_effect_impacts, 0, sizeof(object_decal_effect_impacts));
 	unit_decal_depth_scene_index = NONE;
@@ -634,6 +646,7 @@ void decals_dispose(
 	void)
 {
 	advanced_decals_end_map(); /* port */
+	advanced_biped_reset();
 	global_decal_data = NULL;
 	rasterizer_decals_dispose();
 
@@ -728,7 +741,7 @@ void decal_new_from_media_collision(
 void render_debug_decals(
 	void)
 {
-	if (debug_decals)
+	if (debug_decals_verbose)
 	{
 		short decal_surface_vertex_base = 0;
 		short decal_surface_index;
@@ -930,19 +943,42 @@ pixel32 real_a_rgb_color_to_pixel32(
 void decals_update(
 	void)
 {
+	int old_mode = advanced_decals_mode();
+
 	/* port: menus stay open in multiplayer while the simulation advances. */
 	advanced_decals_update_mode(halo_decal_projection_mode(), ui_widgets_active());
-	if (debug_decals && advanced_decals_mode() == _decal_projection_advanced &&
+	if (old_mode != advanced_decals_mode())
+	{
+		advanced_biped_reset();
+		advanced_decal_log_tick = NONE;
+	}
+	if (advanced_decals_mode() == _decal_projection_advanced)
+		advanced_biped_update();
+	if (debug_decals && global_decal_data->valid &&
 		(advanced_decal_log_tick == NONE || game_time_get() < advanced_decal_log_tick ||
 		game_time_get() - advanced_decal_log_tick >= 5 * TICKS_PER_SECOND))
 	{
 		struct advanced_decal_statistics const *stats = advanced_decals_statistics();
+		long bytes, capacity;
+
 		advanced_decal_log_tick = game_time_get();
-		error(_error_silent, "advanced decals: pool %u/%u, bytes %u/%u, peaks %u/%u, created %lu, evicted %lu, rejected %lu, allocation failures %lu",
-			stats->count, ADVANCED_DECAL_MAXIMUM_COUNT, stats->bytes, ADVANCED_DECAL_MAXIMUM_BYTES,
-			stats->peak_count, stats->peak_bytes, stats->created, stats->evicted, stats->rejected, stats->allocation_failures);
+		rasterizer_decal_cache_usage(&bytes, &capacity);
+		error(_error_silent, "decals: stock pool %d/%d, geometry pages %ld/%ld bytes, locked %ld, permanent %ld",
+			global_decal_data->actual_count, MAXIMUM_DECALS_PER_MAP, bytes, capacity,
+			decal_globals->locked_count, decal_globals->permanent_count);
+		error(_error_silent, "decals: stock allocations %lu, removals %lu; collision projections %lu, created %lu, rejected %lu, first submissions %lu, missing effect %lu",
+			stock_decal_allocated, stock_decal_removed, collision_decal_attempts, collision_decal_created,
+			collision_decal_rejected, collision_decal_submitted, collision_decal_no_effect);
+		if (advanced_decals_mode() == _decal_projection_advanced)
+		{
+			error(_error_silent, "advanced decals: pool %u/%u, bytes %u/%u, peaks %u/%u, created %lu, evicted %lu, rejected %lu, allocation failures %lu",
+				stats->count, ADVANCED_DECAL_MAXIMUM_COUNT, stats->bytes, ADVANCED_DECAL_MAXIMUM_BYTES,
+				stats->peak_count, stats->peak_bytes, stats->created, stats->evicted, stats->rejected, stats->allocation_failures);
+			error(_error_silent, "advanced decals: projections %lu, unsupported mesh %lu, no hit %lu, too complex %lu, expired %lu, invalidated %lu, view submissions %lu, hidden views %lu",
+				stats->projections, stats->no_mesh, stats->no_hit, stats->too_complex, stats->expired, stats->invalidated, stats->rendered, stats->hidden);
+		}
 	}
-	else if (!debug_decals || advanced_decals_mode() != _decal_projection_advanced)
+	else if (!debug_decals)
 		advanced_decal_log_tick = NONE;
 	if (global_decal_data->valid)
 	{
@@ -1057,6 +1093,7 @@ void decal_delete(
 	decal_unlink(decal_index, decal);
 
 	datum_delete(global_decal_data, decal_index);
+	stock_decal_removed++; /* port: includes expiry, purge and cache eviction */
 
 	return;
 }
@@ -1703,6 +1740,8 @@ void decal_new_from_collision(
 	real_point3d world_position;
 	real zoffset = rasterizer_debug_options.zoffset;
 	boolean object_surface;
+	boolean advanced_surface;
+	short advanced_chain_count = 0;
 	boolean reuse_previous_geometry = FALSE;
 	real_matrix4x3 basis;
 	real_rectangle2d extent;
@@ -1718,17 +1757,27 @@ void decal_new_from_collision(
 	match_assert("c:\\halo\\SOURCE\\effects\\decals.c", 2037, !editor_geometry);
 
 	/* port: structure decals still use their unchanged world-space inputs */
-	object_surface = collision->type == _collision_result_object;
+	advanced_surface = !permanent && !editor_geometry && decal_definition_index != NONE &&
+		advanced_biped_collision_receiver(collision) &&
+		!TEST_FLAG(decal_definition_get(decal_definition_index)->flags, _decal_definition_water_effect_bit);
+	if (advanced_surface)
+	{
+		if (!advanced_biped_prepare(collision, velocity, &local_collision)) return;
+		collision = &local_collision;
+	}
+	object_surface = collision->type == _collision_result_object && !advanced_surface;
 	world_position = collision->point;
 	if (object_surface)
 	{
 		struct location location;
 		struct collision_surface const *surface;
 
+		collision_decal_attempts++;
 		if (permanent || !decal_collision_projection_enabled() ||
 			!decal_object_collision(collision, &attachment, &collision_bsp, &matrix))
 		{
-			if (debug_decals)
+			collision_decal_rejected++;
+			if (debug_decals_verbose)
 				error(_error_silent, "object decals: creation rejected object %ld surface %ld",
 					collision->object_index, collision->surface_index);
 			return;
@@ -1736,7 +1785,8 @@ void decal_new_from_collision(
 
 		if (!decal_object_find_cluster(&world_position, &collision->plane.n, &location))
 		{
-			if (debug_decals)
+			collision_decal_rejected++;
+			if (debug_decals_verbose)
 				error(_error_silent, "object decals: hit has no render cluster");
 			return;
 		}
@@ -1767,6 +1817,15 @@ void decal_new_from_collision(
 		short deviant_surface_count = 0;
 		struct decal_definition *definition = decal_definition_get(decal_definition_index);
 		struct bitmap_group *bitmap_group = bitmap_group_get(definition->shader.map.index);
+
+		/* port: only supported temporary, non-water layers enter the mesh pool.
+		A corrupt tag chain must not loop forever or dereference an empty sprite. */
+		if (advanced_surface && (++advanced_chain_count > 32 ||
+			TEST_FLAG(definition->flags, _decal_definition_water_effect_bit) ||
+			!VALID_INDEX(definition->layer, _decal_layer_water) || !bitmap_group || !bitmap_group->bitmaps.address ||
+			bitmap_group->bitmaps.count <= 0 || (bitmap_group->type == _bitmap_group_type_sprites &&
+			(bitmap_group->sequences.count <= 0 || !bitmap_group->sequences.address))))
+			return;
 
 		/* port: a type the wrap table has (the map's value). A bad one is
 		made a scratch in the tag, so it is said once. */
@@ -1894,7 +1953,7 @@ void decal_new_from_collision(
 
 			/* port: a perfectly head-on impact with fixed rotation can have
 			no tangent. Do not send a zero-area object-surface projection to the clipper. */
-			if (object_surface && (magnitude_squared3d(&tangent) < _real_epsilon ||
+			if ((object_surface || advanced_surface) && (magnitude_squared3d(&tangent) < _real_epsilon ||
 				magnitude_squared3d(&bitangent) < _real_epsilon))
 			{
 				perpendicular3d(&collision->plane.n, &tangent);
@@ -1911,7 +1970,7 @@ void decal_new_from_collision(
 			basis.left.k = tangent.k * cosine + bitangent.k * sine;
 			basis.up = collision->plane.n;
 			basis.position = collision->point;
-			if (object_surface) /* port: the node-space basis is unscaled */
+			if (object_surface || advanced_surface) /* port: the projection basis is unscaled */
 				basis.scale = 1.0f;
 
 			if (forced_sequence_index==NONE)
@@ -1944,16 +2003,22 @@ void decal_new_from_collision(
 
 		if (bitmap_group->type==_bitmap_group_type_sprites)
 		{
-			struct bitmap_group_sequence *sequence = TAG_BLOCK_GET_ELEMENT(
+			struct bitmap_group_sequence *sequence;
+			struct bitmap_group_sprite *sprite;
+			if (advanced_surface && (!VALID_INDEX(sequence_index, bitmap_group->sequences.count) ||
+				!(definition->runtime_maximum_sprite_extent > 0.f))) return;
+			sequence = TAG_BLOCK_GET_ELEMENT(
 				&bitmap_group->sequences,
 				sequence_index,
 				struct bitmap_group_sequence);
-			struct bitmap_group_sprite *sprite = TAG_BLOCK_GET_ELEMENT(
+			if (advanced_surface && (!sequence->sprites.address || !VALID_INDEX(sprite_index, sequence->sprites.count))) return;
+			sprite = TAG_BLOCK_GET_ELEMENT(
 				&sequence->sprites,
 				sprite_index,
 				struct bitmap_group_sprite);
 
 			bitmap_index = sprite->bitmap_index;
+			if (advanced_surface && !VALID_INDEX(bitmap_index, bitmap_group->bitmaps.count)) return;
 			decal_sprite_get_bounds(
 				definition,
 				sequence_index,
@@ -1992,10 +2057,44 @@ void decal_new_from_collision(
 				FALSE,
 				TRUE))
 			{
-				if (object_surface && debug_decals)
+				if (object_surface) collision_decal_rejected++;
+				if (object_surface && debug_decals_verbose)
 					error(_error_silent, "object decals: bitmap not ready for %s", tag_get_name(decal_definition_index));
 				return;
 			}
+		}
+
+		/* port: retain the tag-selected projection and shade, but own it in the
+		independent mesh pool, never the original vertex cache. */
+		if (advanced_surface)
+		{
+			struct advanced_biped_decal_style style;
+			real_rgb_color decal_color;
+			real intensity, interpolation;
+
+			style.definition_index = decal_definition_index;
+			style.bitmap_index = bitmap_index;
+			style.layer = definition->layer;
+			style.creation_time = game_time_get();
+			style.lifetime = real_local_random_range(definition->lifetime_lower_bound, definition->lifetime_upper_bound);
+			style.decay_time = real_local_random_range(definition->decay_time_lower_bound, definition->decay_time_upper_bound);
+			intensity = real_local_random_range(definition->intensity_lower_bound, definition->intensity_upper_bound);
+			interpolation = real_local_random_range(0.f, 1.f);
+			rgb_colors_interpolate(&decal_color,
+				(definition->flags >> _decal_definition_color_interpolate_in_hsv_bit) & 3,
+				&definition->color_lower_bound, &definition->color_upper_bound, interpolation);
+			style.color = real_a_rgb_color_to_pixel32(intensity, &decal_color);
+			if (!advanced_biped_store(&style, &basis, &extent, &sprite_bounds, radius))
+			{
+				if (debug_decals_verbose)
+					error(_error_silent, "advanced decals: mesh projection rejected %s on object %ld", tag_get_name(decal_definition_index), collision->object_index);
+				return;
+			}
+			if (debug_decals_verbose)
+				error(_error_silent, "advanced decals: created %s on biped %ld", tag_get_name(decal_definition_index), collision->object_index);
+			reuse_previous_geometry = TEST_FLAG(definition->flags, _decal_definition_geometry_inherited_by_next_decal_in_chain_bit);
+			decal_definition_index = definition->next_decal_in_chain.index;
+			continue;
 		}
 
 		{
@@ -2269,7 +2368,8 @@ void decal_new_from_collision(
 
 			if (decal_geometry.decal_surface_count<=0 || decal_geometry.decal_vertex_count<=0)
 			{
-				if (object_surface && debug_decals)
+				if (object_surface) collision_decal_rejected++;
+				if (object_surface && debug_decals_verbose)
 					error(_error_silent, "object decals: clipped away %s on surface %ld (radius %f)",
 						tag_get_name(decal_definition_index), collision->surface_index, radius);
 				return;
@@ -2356,7 +2456,8 @@ void decal_new_from_collision(
 							{
 								attachment.decal_index = decal_index;
 								attachment.debug_draw_reported = FALSE;
-								if (debug_decals)
+								collision_decal_created++;
+								if (debug_decals_verbose)
 									error(_error_silent, "object decals: created %s, object %ld surface %ld cluster %d quads %d",
 										tag_get_name(decal_definition_index), attachment.object_index,
 										collision->surface_index, collision->location.cluster_index, decal_quad_count);
@@ -2442,7 +2543,7 @@ void decal_new_from_collision(
 						else
 						{
 							rasterizer_decal_vertices_delete(cache_index);
-							if (debug_decals)
+							if (debug_decals_verbose)
 							{
 								error(_error_silent, "### WTF decals: failed to lock vertices");
 							}
@@ -2452,7 +2553,7 @@ void decal_new_from_collision(
 					else
 					{
 						rasterizer_decal_vertices_delete(cache_index);
-						if (debug_decals)
+						if (debug_decals_verbose)
 						{
 							error(_error_silent,
 								"### WTF decals: failed to insert decal (locked=%d, permanent=%d)",
@@ -2464,7 +2565,7 @@ void decal_new_from_collision(
 				}
 				else
 				{
-					if (debug_decals)
+					if (debug_decals_verbose)
 					{
 						error(_error_silent,
 							"### WTF decals: failed to allocate vertices (locked=%d, permanent=%d)",
@@ -2505,9 +2606,10 @@ static boolean decal_object_test_vector(
 		FLAG(_collision_test_objects_machines_bit) | FLAG(_collision_test_objects_controls_bit) |
 		FLAG(_collision_test_objects_light_fixtures_bit) |
 		FLAG(_collision_test_objects_vehicles_bit) |
+		(advanced_decals_mode() == _decal_projection_advanced ? FLAG(_collision_test_objects_bipeds_bit) : 0) |
 		FLAG(_collision_test_try_to_keep_location_valid_bit),
 		&start, &vector, NONE, collision) &&
-		decal_object_collision(collision, &attachment, &bsp, &matrix);
+		(advanced_biped_collision_receiver(collision) || decal_object_collision(collision, &attachment, &bsp, &matrix));
 }
 
 void decal_new(
@@ -2715,6 +2817,7 @@ static long decal_insert(
 	{
 		struct decal_datum *new_decal = DECAL_GET(decal_index);
 
+		stock_decal_allocated++; /* port */
 		if (permanent)
 		{
 			new_decal->flags = FLAG(_decal_permanent_bit);
@@ -2958,7 +3061,7 @@ static boolean decal_object_collision(
 	*bsp = decal_object_bsp(attachment, matrix);
 	if (!*bsp)
 	{
-		if (debug_decals)
+		if (debug_decals_verbose)
 			error(_error_silent, "object decals: could not resolve collision model %s (object flags 0x%lx, node %d, bsp %d)",
 				tag_get_name(object->definition_index), object->object.flags,
 				attachment->node_index, attachment->bsp_index);
@@ -2966,7 +3069,7 @@ static boolean decal_object_collision(
 	}
 	if (!decal_object_surface_valid(*bsp, collision->surface_index))
 	{
-		if (debug_decals && VALID_INDEX(collision->surface_index, (*bsp)->surfaces.count))
+		if (debug_decals_verbose && VALID_INDEX(collision->surface_index, (*bsp)->surfaces.count))
 		{
 			struct collision_surface const *surface =
 				TAG_BLOCK_GET_ELEMENT(&(*bsp)->surfaces, collision->surface_index, struct collision_surface);
@@ -2998,7 +3101,7 @@ boolean decal_object_record_effect_impact(long effect_index, struct collision_re
 	impact->effect_index = NONE;
 	if (!decal_object_collision(collision, &impact->attachment, &bsp, &matrix))
 	{
-		if (debug_decals)
+		if (debug_decals_verbose)
 			error(_error_silent, "object decals: invalid projectile collision node %d bsp %d surface %ld flags %d",
 				collision->node_index, collision->bsp_index, collision->surface_index, collision->flags);
 		return FALSE;
@@ -3006,7 +3109,7 @@ boolean decal_object_record_effect_impact(long effect_index, struct collision_re
 	impact->collision = *collision;
 	matrix4x3_inverse_transform_point(matrix, &collision->point, &impact->attachment.position);
 	impact->effect_index = effect_index;
-	if (debug_decals)
+	if (debug_decals_verbose)
 		error(_error_silent, "object decals: retained projectile hit object %ld (%s) node %d bsp %d surface %ld",
 			collision->object_index, object_type_get_name(impact->attachment.object_type),
 			collision->node_index, collision->bsp_index, collision->surface_index);
@@ -3040,6 +3143,9 @@ boolean decal_object_new_from_effect_impact(long effect_index, long object_index
 	if (!decals_enabled || !decal_collision_projection_enabled() || effect_index == NONE ||
 		!VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS) || decal_definition_index == NONE)
 		return FALSE;
+	if (!TEST_FLAG(decal_definition_get(decal_definition_index)->flags, _decal_definition_water_effect_bit) &&
+		advanced_biped_effect_impact(effect_index, object_index, node_index, decal_definition_index, velocity, radius_modifier))
+		return TRUE;
 	impact = &object_decal_effect_impacts[index];
 	if (impact->effect_index != effect_index || impact->attachment.object_index != object_index ||
 		impact->attachment.node_index != node_index ||
@@ -3062,28 +3168,29 @@ boolean decal_object_new_from_effect_impact(long effect_index, long object_index
 	normal_projection = dot_product3d(&collision.plane.n, velocity);
 	if (!(normal_projection < 0.0f))
 	{
-		if (debug_decals)
+		if (debug_decals_verbose)
 			error(_error_silent, "object decals: directional fallback for %s (velocity %f, %f, %f; normal component %f)",
 				tag_get_name(decal_definition_index), velocity->i, velocity->j, velocity->k, normal_projection);
 		return FALSE;
 	}
-	if (debug_decals)
+	if (debug_decals_verbose)
 		error(_error_silent, "object decals: projecting effect decal %s on retained surface %ld (normal component %f)",
 			tag_get_name(decal_definition_index), collision.surface_index, normal_projection);
 	decal_new_from_collision(decal_definition_index, &collision, velocity, radius_modifier, FALSE, NONE, NULL);
 	return TRUE;
 }
 
-/* port: report the first submission, not every frame, when debug_decals is on */
+/* port: report the first submission, not every frame, when debug_decals_verbose is on */
 void decal_object_debug_drawn(long decal_index)
 {
 	struct object_decal_attachment *attachment =
 		&object_decal_attachments[DATUM_INDEX_TO_ABSOLUTE_INDEX(decal_index)];
 
-	if (debug_decals && attachment->decal_index == decal_index && !attachment->debug_draw_reported)
+	if (attachment->decal_index == decal_index && !attachment->debug_draw_reported)
 	{
 		attachment->debug_draw_reported = TRUE;
-		error(_error_silent, "object decals: submitted decal %ld on object %ld",
+		collision_decal_submitted++;
+		if (debug_decals_verbose) error(_error_silent, "object decals: submitted decal %ld on object %ld",
 			decal_index, attachment->object_index);
 	}
 }
@@ -3186,13 +3293,13 @@ static boolean decal_object_update(long decal_index, struct decal_datum *decal)
 		if (decal->cluster_index != NONE &&
 			!TEST_FLAG((_object_mask_device | _object_mask_unit), attachment->object_type))
 			return FALSE;
-		if (debug_decals && !attachment->hidden_in_structure)
+		if (debug_decals_verbose && !attachment->hidden_in_structure)
 			error(_error_silent, "object decals: concealed moving object decal %ld on object %ld", decal_index, attachment->object_index);
 		attachment->hidden_in_structure = TRUE;
 		decal->position = position;
 		return TRUE;
 	}
-	if (debug_decals && attachment->hidden_in_structure)
+	if (debug_decals_verbose && attachment->hidden_in_structure)
 		error(_error_silent, "object decals: revealed moving object decal %ld on object %ld", decal_index, attachment->object_index);
 	attachment->hidden_in_structure = FALSE;
 	if (location.cluster_index != decal->cluster_index)

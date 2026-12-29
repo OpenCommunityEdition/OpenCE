@@ -28,6 +28,22 @@ struct advanced_decal_statistics const *advanced_decals_statistics(void)
 	return &statistics;
 }
 
+void advanced_decals_note(enum advanced_decal_event event)
+{
+	if (mode != _decal_projection_advanced) return;
+	switch (event)
+	{
+	case _advanced_decal_projection: statistics.projections++; break;
+	case _advanced_decal_no_mesh: statistics.no_mesh++; statistics.rejected++; break;
+	case _advanced_decal_no_hit: statistics.no_hit++; statistics.rejected++; break;
+	case _advanced_decal_too_complex: statistics.too_complex++; statistics.rejected++; break;
+	case _advanced_decal_expired: statistics.expired++; break;
+	case _advanced_decal_invalidated: statistics.invalidated++; break;
+	case _advanced_decal_rendered: statistics.rendered++; break;
+	case _advanced_decal_hidden: statistics.hidden++; break;
+	}
+}
+
 void advanced_decals_remove(int index)
 {
 	struct advanced_decal_record *record = advanced_decals_get(index);
@@ -103,12 +119,13 @@ int advanced_decals_allocate(long object_index, unsigned int bytes)
 
 	/* allocate before evicting: an allocation failure must not erase an
 	unrelated mark. At most one record's worth of temporary memory is held. */
-	data = calloc(1, bytes);
+	data = malloc(bytes);
 	if (!data)
 	{
 		statistics.allocation_failures++;
 		return ADVANCED_DECAL_NONE;
 	}
+	memset(data, 0, bytes);
 	while (statistics.count >= ADVANCED_DECAL_MAXIMUM_COUNT ||
 		statistics.bytes > ADVANCED_DECAL_MAXIMUM_BYTES - bytes)
 	{

@@ -53,6 +53,7 @@ void decal_object_forget_effect_impact(long effect_index);
 boolean decal_object_new_from_effect_impact(long effect_index, long object_index, short node_index,
 	long decal_definition_index, real_vector3d const *velocity, real radius_modifier);
 void decal_object_debug_drawn(long decal_index);
+void decal_object_note_no_effect(void);
 /* port: record a unit body submitted to the depth buffer for this view */
 void decal_unit_record_model_depth(long object_index);
 /* port: whether the decal can be drawn, and its object node matrix (if any) */
@@ -83,6 +84,8 @@ pixel32 real_a_rgb_color_to_pixel32(
 
 extern boolean decals_enabled;
 extern boolean debug_decals;
+extern boolean debug_decals_verbose;
+void rasterizer_decal_cache_usage(long *bytes, long *capacity);
 
 /* ---------- public code */
 

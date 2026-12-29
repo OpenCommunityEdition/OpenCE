@@ -111,7 +111,8 @@ symbols in this file:
 #include "rasterizer/rasterizer_models.h"
 #include "rasterizer/rasterizer_transparent_geometry.h"
 #include "render/render.h"
-#include "effects/decals.h" /* port: per-view unit decal depth visibility */
+#include "effects/decals.h"
+#include "advanced_biped_decals.h" /* port: per-view biped mesh depth visibility */
 #include "shaders/shader_definitions.h"
 #include "shaders/shaders.h"
 
@@ -1076,7 +1077,7 @@ legs only on their depth-writing path, not camouflage or transparent decals. */
 static void rasterizer_model_record_depth(
 	boolean depth_write,
 	long triangle_count,
-	struct vertex_buffer const *vertex_buffer)
+	struct vertex_buffer const *vertex_buffer, struct triangle_buffer const *triangle_buffer)
 {
 	if (depth_write && triangle_count > 0 && vertex_buffer && vertex_buffer->count > 0)
 	{
@@ -1084,7 +1085,10 @@ static void rasterizer_model_record_depth(
 			render.first_person_legs_unit_index = local_parameters->unique_identifier;
 		else if (!TEST_FLAG(local_parameters->geometry_flags, _rasterizer_geometry_first_person_bit) &&
 			local_model_effect_type != _render_model_effect_type_active_camouflage)
+		{
 			decal_unit_record_model_depth(local_parameters->unique_identifier);
+			advanced_biped_record_depth(local_parameters->unique_identifier, vertex_buffer, triangle_buffer);
+		}
 	}
 }
 
@@ -1156,7 +1160,7 @@ void rasterizer_model_draw_environment_shader(
 				global_d3d_device,
 				D3DRS_ZWRITEENABLE,
 				TRUE);
-			rasterizer_model_record_depth(TRUE, triangle_count, vertex_buffer);
+			rasterizer_model_record_depth(TRUE, triangle_count, vertex_buffer, triangle_buffer);
 			IDirect3DDevice8_SetRenderState(
 				global_d3d_device,
 				D3DRS_ZFUNC,
@@ -1810,7 +1814,7 @@ void _rasterizer_model_draw(
 						global_d3d_device,
 						D3DRS_ZWRITEENABLE,
 						!alpha_blended_decal);
-					rasterizer_model_record_depth(!alpha_blended_decal, triangle_count, vertex_buffer);
+					rasterizer_model_record_depth(!alpha_blended_decal, triangle_count, vertex_buffer, triangle_buffer);
 					IDirect3DDevice8_SetRenderState(
 						global_d3d_device,
 						D3DRS_ZFUNC,

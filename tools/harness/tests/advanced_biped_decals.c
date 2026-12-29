@@ -1,0 +1,207 @@
+/* Run the actual mesh projection, skinning, attachment pool and view gate in
+an asset-free two-node biped. The model and GPU buffers below are fixtures. */
+#include "harness.h"
+#include <math.h>
+
+typedef unsigned long pixel32;
+typedef struct { real scale; real_vector3d forward, left, up; real_point3d position; } real_matrix4x3;
+typedef struct { real x0, x1, y0, y1; } real_rectangle2d;
+typedef struct { real_vector3d n; real d; } real_plane3d;
+#define _real_epsilon .0001f
+#define VALID_INDEX(i,n) ((i)>=0 && (i)<(n))
+#define PIN(x,a,b) ((x)<(a)?(a):((x)>(b)?(b):(x)))
+#define valid_real(x) isfinite(x)
+#define HALO_PORT_MAXIMUM_EFFECTS 64
+#define MAXIMUM_REGIONS_PER_OBJECT 8
+#define TICKS_PER_SECOND 30
+#define TAG_BLOCK_GET_ELEMENT(block,index,type) (&((type *)(block)->address)[index])
+#define _object_mask_biped 1
+#define _object_invisible_bit 0
+#define _object_forge_phased_bit 1
+#define _object_no_collisions_bit 2
+#define _collision_result_object 3
+
+struct tag_block { long count; void *address; };
+struct vertex_buffer { long count, offset; void *hardware_format; };
+struct triangle_buffer { long count; void *hardware_format; };
+struct model_geometry_part { struct vertex_buffer vertex_buffer; struct triangle_buffer triangle_buffer; };
+struct model_geometry { struct tag_block parts; };
+struct model_node { real_matrix4x3 runtime_default_inverse_matrix; };
+struct model { struct tag_block nodes, geometries; };
+struct object_definition { struct { struct { long index; } model; } object; };
+struct object_datum { long definition_index; struct { unsigned long flags; byte region_permutations[MAXIMUM_REGIONS_PER_OBJECT]; real bounding_sphere_radius; struct { short size; } node_matrices; } object; };
+struct unit_datum { struct { real active_camouflage; } unit; };
+struct collision_result { short type, node_index; long object_index; real_point3d point; real_plane3d plane; };
+struct fixture_headers { boolean valid; long maximum_count; };
+static struct fixture_headers headers = { TRUE, 64 };
+static struct fixture_headers *object_header_data = &headers;
+static struct object_datum object;
+static struct unit_datum unit;
+static struct object_definition definition;
+static struct model model;
+static struct model_node nodes[2];
+static struct model_geometry geometry;
+static struct model_geometry_part parts[2];
+static real_matrix4x3 pose[2];
+static long object_index = 0x12340000, tick = 10;
+static boolean decals_enabled = TRUE;
+static struct { long scene_index; } render = {1};
+static int forwarded;
+static struct collision_result forwarded_collision;
+static void decal_new_from_collision(long d, struct collision_result const *c, real_vector3d const *v,
+	real r, boolean permanent, short sequence, void *editor)
+{ (void)d; (void)v; (void)r; (void)permanent; (void)sequence; (void)editor; forwarded++; forwarded_collision = *c; }
+static struct object_datum *object_try_and_get_and_verify_type(long index, unsigned long type)
+{ return index == object_index && type == _object_mask_biped ? &object : NULL; }
+static struct unit_datum *unit_try_and_get(long index) { return index == object_index ? &unit : NULL; }
+static struct object_definition *object_definition_get(long index) { return index == object.definition_index ? &definition : NULL; }
+static struct model *model_definition_get(long index) { return index == definition.object.model.index ? &model : NULL; }
+static real_matrix4x3 *object_get_node_matrices(long index) { CHECK(index == object_index, "wrong object pose"); return pose; }
+static long game_time_get(void) { return tick; }
+static real dot_product3d(real_vector3d const *a, real_vector3d const *b) { return a->i*b->i + a->j*b->j + a->k*b->k; }
+static real magnitude_squared3d(real_vector3d const *v) { return dot_product3d(v,v); }
+static real reciprocal_square_root(real v) { return 1.f/sqrtf(v); }
+static void scale_vector3d(real_vector3d const *v, real scale, real_vector3d *out) { out->i=v->i*scale; out->j=v->j*scale; out->k=v->k*scale; }
+static real normalize3d(real_vector3d *v) { real m=sqrtf(magnitude_squared3d(v)); if (m < .0001f) return 0.f; scale_vector3d(v,1.f/m,v); return m; }
+static void vector_from_points3d(real_point3d const *a, real_point3d const *b, real_vector3d *out) { out->i=b->x-a->x; out->j=b->y-a->y; out->k=b->z-a->z; }
+static void cross_product3d(real_vector3d const *a, real_vector3d const *b, real_vector3d *out)
+{ out->i=a->j*b->k-a->k*b->j; out->j=a->k*b->i-a->i*b->k; out->k=a->i*b->j-a->j*b->i; }
+static void point_from_line3d(real_point3d const *p, real_vector3d const *v, real t, real_point3d *out)
+{ out->x=p->x+t*v->i; out->y=p->y+t*v->j; out->z=p->z+t*v->k; }
+static real distance_squared3d(real_point3d const *a, real_point3d const *b) { real_vector3d v; vector_from_points3d(a,b,&v); return magnitude_squared3d(&v); }
+#include "matrix.inc"
+/* All fixture inverse matrices are identity; real transform_point is compiled below. */
+static void matrix4x3_multiply(real_matrix4x3 const *a, real_matrix4x3 const *b, real_matrix4x3 *out)
+{ CHECK(b->scale==1.f && b->position.x==0.f && b->position.y==0.f && b->position.z==0.f, "fixture inverse changed"); *out=*a; }
+#include "object_mesh.h"
+#include "advanced_decals.h"
+#include "advanced_biped_decals.h"
+#include "advanced_decal_geometry.h"
+static struct object_mesh mesh;
+static struct object_mesh_vertex mesh_vertices[7];
+static real weights[7];
+static unsigned short triangles[3][3] = {{0,1,2},{1,3,2},{4,5,6}};
+static struct object_mesh_triangle_source sources[3] = {{0,0,0,0},{0,0,0,0},{0,0,0,1}};
+struct object_mesh const *object_mesh_get_for_decals(long index) { return index == object_index ? &mesh : NULL; }
+void object_mesh_release_decal_mesh(void) {}
+#include "advanced_decals.inc"
+#include "advanced_decal_geometry.inc"
+#include "advanced_biped_decals.inc"
+
+static short drawn_count;
+static struct advanced_biped_draw_vertex captured[BIPED_DECAL_MAX_DRAW_VERTICES];
+static byte drawn_alpha;
+static void capture(struct advanced_biped_decal_style const *style, byte alpha, struct advanced_biped_draw_vertex const *v, short count)
+{ CHECK(style->definition_index==42 && style->bitmap_index==2, "wrong decal style"); memcpy(captured,v,count*sizeof(*v)); drawn_count=count; drawn_alpha=alpha; }
+
+static void setup(void)
+{
+	static real_point3d const positions[7] = {{0,0,0},{.2f,0,0},{0,.2f,0},{.2f,.2f,0},
+		{.05f,.05f,-.002f},{.15f,.05f,-.002f},{.05f,.15f,-.002f}};
+	real_matrix4x3 identity = {1,{1,0,0},{0,1,0},{0,0,1},{0,0,0}};
+	short i;
+	object.definition_index = 11; object.object.bounding_sphere_radius = .4f; object.object.node_matrices.size = sizeof(pose);
+	definition.object.model.index = 12; model.nodes.count=2; model.nodes.address=nodes;
+	model.geometries.count=1; model.geometries.address=&geometry; geometry.parts.count=2; geometry.parts.address=parts;
+	parts[0].vertex_buffer.hardware_format=&parts[0]; parts[0].triangle_buffer.hardware_format=&triangles[0];
+	parts[0].vertex_buffer.count=4; parts[0].triangle_buffer.count=2;
+	parts[1].vertex_buffer.hardware_format=&parts[1]; parts[1].triangle_buffer.hardware_format=&triangles[2];
+	parts[1].vertex_buffer.count=3; parts[1].triangle_buffer.count=1;
+	pose[0]=pose[1]=identity; nodes[0].runtime_default_inverse_matrix=nodes[1].runtime_default_inverse_matrix=identity;
+	mesh.model_index=12; mesh.node_count=2; mesh.vertex_count=7; mesh.triangle_count=3;
+	mesh.vertices=mesh_vertices; mesh.triangles=triangles; mesh.sources=sources; mesh.decal_weights=weights;
+	for (i=0;i<7;i++) { mesh_vertices[i].position=positions[i]; mesh_vertices[i].nodes[0]=0; mesh_vertices[i].nodes[1]=1; weights[i]=(i==1 || i==3) ? 0.f : 1.f; }
+	advanced_decals_begin_map(_decal_projection_advanced);
+}
+
+static boolean create_mark(void)
+{
+	struct collision_result collision = {_collision_result_object, 0, 0x12340000, {.09f,.09f,.1f}, {{0,0,1},.1f}}, hit;
+	real_vector3d velocity = {0,0,-1};
+	real_matrix4x3 basis = {1,{1,0,0},{0,1,0},{0,0,1},{0,0,0}};
+	real_rectangle2d extent = {-.065f,.065f,-.065f,.065f}, sprite = {0,1,0,1};
+	struct advanced_biped_decal_style style = {42,2,0,10,5.f,1.f,0xffffffffUL};
+	CHECK(advanced_biped_prepare(&collision,&velocity,&hit), "no render hit");
+	CHECK(fabsf(hit.point.z)<.00001f, "projection stayed on collision hull");
+	basis.position=hit.point;
+	return advanced_biped_store(&style,&basis,&extent,&sprite,.065f);
+}
+
+int main(int argc, char **argv)
+{
+	const char *case_name=argc>1?argv[1]:"";
+	setup();
+	CASE("deform")
+	{
+		short i, count;
+		real_point3d before[BIPED_DECAL_MAX_DRAW_VERTICES];
+		CHECK(create_mark(), "could not create mark");
+		CHECK(advanced_decals_statistics()->count==1, "wrong pool count");
+		CHECK(((struct biped_decal *)advanced_decals_get(advanced_decals_first())->data)->triangle_count==2, "mark leaked onto disconnected layer or lost seam");
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer);
+		advanced_biped_draw(0,0.f,capture);
+		CHECK(drawn_count>3, "no clipped polygon submission");
+		count=drawn_count;
+		for(i=0;i<count;i++) { before[i]=captured[i].position; CHECK(fabsf(before[i].z)<.00001f,"floating decal"); }
+		pose[1].position.z=.2f;
+		render.scene_index++;
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer);
+		drawn_count=0; advanced_biped_draw(0,0.f,capture);
+		CHECK(drawn_count==count,"animated geometry count changed");
+		for(i=0;i<count;i++) CHECK(fabsf(captured[i].position.z-before[i].x)<.0001f,"decal did not deform with two-node triangle");
+	}
+	else CASE("visibility")
+	{
+		CHECK(create_mark(), "could not create mark");
+		advanced_biped_draw(0,0.f,capture); CHECK(!drawn_count,"undrawn body revealed");
+		advanced_biped_record_depth(object_index,&parts[1].vertex_buffer,&parts[1].triangle_buffer);
+		advanced_biped_draw(0,0.f,capture); CHECK(!drawn_count,"unmatched geometry revealed decal");
+		render.scene_index++; unit.unit.active_camouflage=1.f;
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer);
+		advanced_biped_draw(0,0.f,capture); CHECK(!drawn_count,"camouflage revealed decal");
+		unit.unit.active_camouflage=0.f; render.scene_index++;
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer);
+		advanced_biped_draw(0,0.f,capture); CHECK(drawn_count>0,"valid geometry did not restore decal");
+		render.scene_index++; drawn_count=0;
+		advanced_biped_draw(0,0.f,capture); CHECK(!drawn_count,"stale view stamp revealed decal");
+	}
+	else CASE("lifecycle")
+	{
+		CHECK(create_mark(), "could not create mark");
+		tick+=135; advanced_biped_update();
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer);
+		advanced_biped_draw(0,0.f,capture); CHECK(drawn_count>0 && drawn_alpha>=126 && drawn_alpha<=129,"decay incorrect");
+		tick+=15; advanced_biped_update(); CHECK(!advanced_decals_statistics()->count && advanced_decals_statistics()->expired==1,"expired mark retained");
+		tick=10; CHECK(create_mark(),"could not create replacement");
+		object.object.region_permutations[0]=1; advanced_biped_update();
+		CHECK(!advanced_decals_statistics()->count && advanced_decals_statistics()->invalidated==1,"changed permutation retained mark");
+		object.object.region_permutations[0]=0; CHECK(create_mark(),"could not create replacement");
+		object_index++; advanced_biped_update(); CHECK(!advanced_decals_statistics()->count,"reused object slot retained mark");
+	}
+	else CASE("impact")
+	{
+		struct collision_result collision = {_collision_result_object,0,0x12340000,{.09f,.09f,.1f},{{0,0,1},.1f}};
+		real_vector3d inward={0,0,-1}, outward={0,0,1};
+		long effect=0x56780000;
+		advanced_biped_record_impact(effect,&collision);
+		pose[0].position.z=.4f;
+		CHECK(!advanced_biped_effect_impact(effect,object_index,0,42,&outward,1.f),"outward part consumed");
+		CHECK(advanced_biped_effect_impact(effect,object_index,0,42,&inward,1.f) && forwarded==1,"inward effect not forwarded");
+		CHECK(fabsf(forwarded_collision.point.z-.5f)<.0001f,"delayed impact did not follow node");
+		advanced_biped_forget_impact(effect);
+		CHECK(!advanced_biped_effect_impact(effect,object_index,0,42,&inward,1.f),"stale effect slot retained");
+		advanced_decals_update_mode(_decal_projection_basic,0);
+		CHECK(!advanced_biped_collision_receiver(&collision),"Basic targeted biped mesh");
+	}
+	else CASE("ray_clip")
+	{
+		real_point3d points[3]={{0,0,0},{.001f,0,0},{0,.001f,0}}, origin={.0002f,.0002f,.01f};
+		real_vector3d inward={0,0,-1}, outward={0,0,1}, normal;
+		real distance;
+		CHECK(advanced_decal_ray_triangle(points,&origin,&inward,.02f,&distance,&normal),"small valid triangle rejected");
+		CHECK(!advanced_decal_ray_triangle(points,&origin,&outward,.02f,&distance,&normal),"backface accepted");
+		CHECK(!advanced_decal_ray_triangle(points,&origin,&inward,.001f,&distance,&normal),"out of reach accepted");
+	}
+	else return 2;
+	advanced_decals_end_map(); advanced_biped_reset(); return 0;
+}

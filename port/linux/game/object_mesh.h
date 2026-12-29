@@ -26,6 +26,12 @@ struct object_mesh_vertex
 	short weight; /* of nodes[0], of 32767 (the rest nodes[1]'s) */
 };
 
+/* exact identity of each triangle in the opaque high-detail mesh */
+struct object_mesh_triangle_source
+{
+	short region_index, permutation_index, geometry_index, part_index;
+};
+
 struct object_mesh
 {
 	long key; /* NONE: none */
@@ -35,6 +41,9 @@ struct object_mesh
 	long triangle_count;
 	struct object_mesh_vertex *vertices;
 	unsigned short (*triangles)[3];
+	/* present only in the strict decal reader */
+	struct object_mesh_triangle_source *sources;
+	real *decal_weights;
 	/* each node's default inverse: the model's space to the node's */
 	real_matrix4x3 inverse[OBJECT_MESH_MAXIMUM_NODES];
 };
@@ -44,6 +53,11 @@ read). The last one read is kept, until another is asked for: its memory is
 taken the first time one is */
 struct object_mesh const *object_mesh_get(
 	long object_index);
+
+/* strict skinning: real CE/MCC node palettes, no approximated node weights.
+The pointer lasts only until the next request or reset. */
+struct object_mesh const *object_mesh_get_for_decals(long object_index);
+void object_mesh_release_decal_mesh(void);
 
 /* forget the mesh kept (a new map) */
 void object_mesh_reset(

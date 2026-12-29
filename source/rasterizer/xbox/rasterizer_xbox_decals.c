@@ -126,6 +126,7 @@ symbols in this file:
 #include "cseries/errors.h"
 #include "effects/decal_definitions.h"
 #include "effects/decals.h"
+#include "advanced_biped_decals.h" /* port */
 #include "math/integer_math.h"
 #include "memory/data.h"
 #include "memory/lruv_cache.h"
@@ -597,6 +598,21 @@ void _rasterizer_decal_vertices_delete(
 	return;
 }
 
+/* port: count occupied LRU pages, including page rounding, without touching the cache. */
+void rasterizer_decal_cache_usage(long *bytes, long *capacity)
+{
+	struct data_iterator iterator;
+	struct lruv_cache_block *block;
+
+	*bytes = *capacity = 0;
+	if (!local_vertex_cache || !local_vertex_cache->blocks || !local_vertex_cache->blocks->valid)
+		return;
+	*capacity = local_vertex_cache->page_count << local_vertex_cache->page_size_bits;
+	data_iterator_new(&iterator, local_vertex_cache->blocks);
+	while ((block = data_iterator_next(&iterator)) != NULL)
+		*bytes += block->page_count << local_vertex_cache->page_size_bits;
+}
+
 void _rasterizer_decals_begin(
 	short layer)
 {
@@ -747,6 +763,96 @@ void _rasterizer_decals_begin(
 	return;
 }
 
+/* port: both the cache and render mesh path use the same decal shader and texture state. */
+static void rasterizer_decal_set_shader(struct decal_shader_definition const *shader, short bitmap_index)
+{
+	short framebuffer_blend_function = shader->framebuffer_blend_function;
+
+	if (local_framebuffer_blend_function != framebuffer_blend_function)
+	{
+		rasterizer_decals_draw_batch(); /* port: (decal_batch) */
+		local_framebuffer_blend_function = framebuffer_blend_function;
+		if (framebuffer_blend_function == _shader_framebuffer_blend_function_multiply ||
+			framebuffer_blend_function == _shader_framebuffer_blend_function_double_multiply)
+		{
+			IDirect3DDevice8_SetRenderState(
+				global_d3d_device,
+				D3DRS_COLORWRITEENABLE,
+				D3DCOLORWRITEENABLE_ALL);
+		}
+		else
+		{
+			IDirect3DDevice8_SetRenderState(
+				global_d3d_device,
+				D3DRS_COLORWRITEENABLE,
+				D3DCOLORWRITEENABLE_RED|D3DCOLORWRITEENABLE_GREEN|D3DCOLORWRITEENABLE_BLUE);
+		}
+		switch (local_framebuffer_blend_function)
+		{
+			case _shader_framebuffer_blend_function_add:
+			case _shader_framebuffer_blend_function_reverse_subtract:
+			case _shader_framebuffer_blend_function_max:
+				pixel_shader.rgb_inputs[0] = 0x08040000;
+				pixel_shader.rgb_inputs[1] = 0x340c0000;
+				break;
+
+			case _shader_framebuffer_blend_function_multiply:
+			case _shader_framebuffer_blend_function_min:
+				pixel_shader.rgb_inputs[0] = 0x28240820;
+				pixel_shader.rgb_inputs[1] = 0x340c1420;
+				pixel_shader.alpha_inputs[1] = 0x341c1420;
+				break;
+
+			case _shader_framebuffer_blend_function_double_multiply:
+				pixel_shader.rgb_inputs[0] = 0xa8240820;
+				pixel_shader.rgb_inputs[1] = 0x340c14a0;
+				pixel_shader.alpha_inputs[1] = 0x341c14a0;
+				break;
+
+			case _shader_framebuffer_blend_function_alpha_blend:
+				pixel_shader.rgb_inputs[0] = 0x08040000;
+				pixel_shader.rgb_inputs[1] = 0x200c0000;
+				pixel_shader.alpha_inputs[1] = 0x34180000;
+				break;
+
+			case _shader_framebuffer_blend_function_alpha_multiply_add:
+				pixel_shader.rgb_inputs[0] = 0x08040000;
+				pixel_shader.rgb_inputs[1] = 0x340c0000;
+				pixel_shader.alpha_inputs[1] = 0x34180000;
+				break;
+
+			default:
+				match_vassert(
+					"c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_decals.c",
+					470,
+					FALSE,
+					"### ERROR unsupported framebuffer blend function");
+				break;
+		}
+		rasterizer_set_framebuffer_blend_function(local_framebuffer_blend_function);
+		rasterizer_set_pixel_shader(&pixel_shader);
+		if (rasterizer_debug_options.statistics_mode == _rasterizer_statistics_mode_geometry)
+			rasterizer_frame_statistics.decal_shader_change_count++;
+	}
+
+	if (rasterizer_decal_cached_bitmap_group_index != shader->map.index ||
+		rasterizer_decal_cached_bitmap_index != bitmap_index)
+	{
+		rasterizer_decals_draw_batch(); /* port: (decal_batch) */
+		rasterizer_decal_cached_bitmap_group_index = shader->map.index;
+		rasterizer_decal_cached_bitmap_index = bitmap_index;
+		rasterizer_set_texture(
+			0,
+			0,
+			1,
+			rasterizer_decal_cached_bitmap_group_index,
+			rasterizer_decal_cached_bitmap_index);
+		if (rasterizer_debug_options.statistics_mode == _rasterizer_statistics_mode_geometry)
+			rasterizer_frame_statistics.decal_texture_change_count++;
+	}
+
+}
+
 void _rasterizer_decals_draw(
 	short cluster_index)
 {
@@ -769,7 +875,6 @@ void _rasterizer_decals_draw(
 		struct decal_datum *decal = DECAL_GET(decal_index = decal_draw_order[decal_order_index]);
 		struct decal_definition *definition = decal_definition_get(decal->definition_index);
 		struct decal_shader_definition *shader = &definition->shader;
-		short framebuffer_blend_function = shader->framebuffer_blend_function;
 		unsigned long vertex_data_offset;
 		pixel32 color;
 		unsigned long intensity;
@@ -779,88 +884,7 @@ void _rasterizer_decals_draw(
 		if (!decal_object_render_matrix(decal_index, &object_matrix))
 			continue;
 
-		if (local_framebuffer_blend_function != framebuffer_blend_function)
-		{
-			rasterizer_decals_draw_batch(); /* port: (decal_batch) */
-			local_framebuffer_blend_function = framebuffer_blend_function;
-			if (framebuffer_blend_function == _shader_framebuffer_blend_function_multiply ||
-				framebuffer_blend_function == _shader_framebuffer_blend_function_double_multiply)
-			{
-				IDirect3DDevice8_SetRenderState(
-					global_d3d_device,
-					D3DRS_COLORWRITEENABLE,
-					D3DCOLORWRITEENABLE_ALL);
-			}
-			else
-			{
-				IDirect3DDevice8_SetRenderState(
-					global_d3d_device,
-					D3DRS_COLORWRITEENABLE,
-					D3DCOLORWRITEENABLE_RED|D3DCOLORWRITEENABLE_GREEN|D3DCOLORWRITEENABLE_BLUE);
-			}
-			switch (local_framebuffer_blend_function)
-			{
-				case _shader_framebuffer_blend_function_add:
-				case _shader_framebuffer_blend_function_reverse_subtract:
-				case _shader_framebuffer_blend_function_max:
-					pixel_shader.rgb_inputs[0] = 0x08040000;
-					pixel_shader.rgb_inputs[1] = 0x340c0000;
-					break;
-
-				case _shader_framebuffer_blend_function_multiply:
-				case _shader_framebuffer_blend_function_min:
-					pixel_shader.rgb_inputs[0] = 0x28240820;
-					pixel_shader.rgb_inputs[1] = 0x340c1420;
-					pixel_shader.alpha_inputs[1] = 0x341c1420;
-					break;
-
-				case _shader_framebuffer_blend_function_double_multiply:
-					pixel_shader.rgb_inputs[0] = 0xa8240820;
-					pixel_shader.rgb_inputs[1] = 0x340c14a0;
-					pixel_shader.alpha_inputs[1] = 0x341c14a0;
-					break;
-
-				case _shader_framebuffer_blend_function_alpha_blend:
-					pixel_shader.rgb_inputs[0] = 0x08040000;
-					pixel_shader.rgb_inputs[1] = 0x200c0000;
-					pixel_shader.alpha_inputs[1] = 0x34180000;
-					break;
-
-				case _shader_framebuffer_blend_function_alpha_multiply_add:
-					pixel_shader.rgb_inputs[0] = 0x08040000;
-					pixel_shader.rgb_inputs[1] = 0x340c0000;
-					pixel_shader.alpha_inputs[1] = 0x34180000;
-					break;
-
-				default:
-					match_vassert(
-						"c:\\halo\\SOURCE\\rasterizer\\xbox\\rasterizer_xbox_decals.c",
-						470,
-						FALSE,
-						"### ERROR unsupported framebuffer blend function");
-					break;
-			}
-			rasterizer_set_framebuffer_blend_function(local_framebuffer_blend_function);
-			rasterizer_set_pixel_shader(&pixel_shader);
-			if (rasterizer_debug_options.statistics_mode == _rasterizer_statistics_mode_geometry)
-				rasterizer_frame_statistics.decal_shader_change_count++;
-		}
-
-		if (rasterizer_decal_cached_bitmap_group_index != shader->map.index ||
-			rasterizer_decal_cached_bitmap_index != (char)decal->bitmap_index)
-		{
-			rasterizer_decals_draw_batch(); /* port: (decal_batch) */
-			rasterizer_decal_cached_bitmap_group_index = shader->map.index;
-			rasterizer_decal_cached_bitmap_index = (char)decal->bitmap_index;
-			rasterizer_set_texture(
-				0,
-				0,
-				1,
-				rasterizer_decal_cached_bitmap_group_index,
-				rasterizer_decal_cached_bitmap_index);
-			if (rasterizer_debug_options.statistics_mode == _rasterizer_statistics_mode_geometry)
-				rasterizer_frame_statistics.decal_texture_change_count++;
-		}
+		rasterizer_decal_set_shader(shader, (char)decal->bitmap_index);
 
 		vertex_data_offset = (unsigned long)lruv_block_get_address(local_vertex_cache, decal_index);
 		color = decal->color;
@@ -895,8 +919,7 @@ void _rasterizer_decals_draw(
 					rasterizer_object_decal_draw(
 						(struct decal_vertex const *)(vertex_data + vertex_data_offset),
 						(short)(4 * decal->quad_count), object_color, object_matrix);
-					if (debug_decals)
-						decal_object_debug_drawn(decal_index); /* port: first submission */
+					decal_object_debug_drawn(decal_index); /* port: count first submission */
 				}
 				else
 				{
@@ -982,6 +1005,47 @@ static void rasterizer_object_decal_draw(
 	IDirect3DDevice8_End(global_d3d_device);
 }
 
+/* port: the advanced pool supplies posed world-space triangles. They share
+all stock depth, blending and texture state, but not the stock cache. */
+static void rasterizer_draw_advanced_biped(struct advanced_biped_decal_style const *style, byte fade,
+	struct advanced_biped_draw_vertex const *vertices, short count)
+{
+	struct decal_definition const *definition = decal_definition_get(style->definition_index);
+	pixel32 color = style->color;
+	unsigned long intensity = (fade * (color >> 24) + 127) >> 8;
+	byte vertex_color[4];
+	short i;
+
+	if (!count || count % 3) return;
+	rasterizer_decal_set_shader(&definition->shader, style->bitmap_index);
+	vertex_color[0] = (byte)(color >> 16);
+	vertex_color[1] = (byte)(color >> 8);
+	vertex_color[2] = (byte)color;
+	vertex_color[3] = (byte)(PIXEL32_COMPONENT_MASK - intensity);
+	/* Use the stock decal quad stream: the fourth vertex closes each triangle. */
+	IDirect3DDevice8_Begin(global_d3d_device, D3DPT_QUADLIST);
+	for (i = 0; i < count; i++)
+	{
+		struct decal_vertex vertex;
+		vertex.position = vertices[i].position;
+		vertex.texcoord = vertices[i].texcoord;
+		rasterizer_decal_set_vertex(&vertex, vertex_color);
+		if (i % 3 == 2)
+		{
+			vertex.position = vertices[i - 2].position;
+			vertex.texcoord = vertices[i - 2].texcoord;
+			rasterizer_decal_set_vertex(&vertex, vertex_color);
+		}
+	}
+	IDirect3DDevice8_End(global_d3d_device);
+	if (rasterizer_debug_options.statistics_mode == _rasterizer_statistics_mode_geometry)
+	{
+		rasterizer_frame_statistics.decal_draw_count++;
+		rasterizer_frame_statistics.decal_triangle_count += count / 3;
+		rasterizer_frame_statistics.decal_vertex_count += count / 3 * 4;
+	}
+}
+
 /* port: Reduce submissions of off-screen quads while preserving batch state. */
 static void rasterizer_decals_draw_batch(
 	void)
@@ -1026,6 +1090,11 @@ void _rasterizer_decals_end(
 	void)
 {
 	rasterizer_decals_draw_batch(); /* port: (decal_batch) */
+	/* port: visit the mesh pool once per layer and view, independent of
+	BSP cluster lists. The normally posed receiver must have written depth. */
+	if (rasterizer_debug_options.drawing_mode == _rasterizer_drawing_mode_normal &&
+		rasterizer_debug_options.draw_environment_decals)
+		advanced_biped_draw(local_layer, rasterizer_debug_options.zoffset, rasterizer_draw_advanced_biped);
 	if (local_layer == _decal_layer_alpha_tested)
 		rasterizer_set_stencil_mode(RASTERIZER_STENCIL_MODE_REJECT);
 

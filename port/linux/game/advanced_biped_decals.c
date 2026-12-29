@@ -1,0 +1,565 @@
+/* Render-only biped decals. The stock collision selects the recipient, but
+no collision polygon, raw model-buffer pointer, or posed vertex is saved in
+the pool. Each clipped polygon follows its source vertices' two-node skin. */
+#include "cseries.h"
+#include "advanced_biped_decals.h"
+#include "advanced_decal_geometry.h"
+#include "advanced_decals.h"
+#include "object_mesh.h"
+#include "model_geometry_types.h"
+#include "objects/objects.h"
+#include "objects/object_definitions.h"
+#include "objects/object_types.h"
+#include "units/units.h"
+#include "models/model_definitions.h"
+#include "physics/collisions.h"
+#include "effects/decals.h"
+#include "effects/decal_definitions.h"
+#include "render/render.h"
+#include "game/game.h"
+#include <stdlib.h>
+#include <string.h>
+
+/* Limit the projection work even if a custom map supplies a huge decal. */
+enum { BIPED_DECAL_CANDIDATES = 256, BIPED_DECAL_DEPTH_BUCKETS = 4096 };
+
+struct biped_decal_source_vertex
+{
+	real_point3d position;
+	real weight;
+	byte nodes[2];
+};
+
+struct biped_decal_polygon_vertex
+{
+	real barycentric[3];
+	unsigned long texcoord;
+};
+
+struct biped_decal_triangle
+{
+	struct object_mesh_triangle_source source;
+	struct biped_decal_source_vertex vertices[3];
+	short count;
+	struct biped_decal_polygon_vertex polygon[ADVANCED_DECAL_POLYGON_VERTICES];
+};
+
+struct biped_decal
+{
+	struct advanced_biped_decal_style style;
+	long definition_index, model_index;
+	short triangle_count;
+	struct biped_decal_triangle triangles[1];
+};
+
+enum
+{
+	BIPED_DECAL_MAX_TRIANGLES = (ADVANCED_DECAL_MAXIMUM_RECORD_BYTES - sizeof(struct biped_decal)) / sizeof(struct biped_decal_triangle) + 1,
+	BIPED_DECAL_MAX_DRAW_VERTICES = BIPED_DECAL_MAX_TRIANGLES * (ADVANCED_DECAL_POLYGON_VERTICES - 2) * 3
+};
+
+struct biped_decal_impact
+{
+	long effect_index, object_index, definition_index;
+	short node_index;
+	real_point3d point;
+	real_vector3d normal;
+};
+
+struct biped_decal_candidate
+{
+	long triangle_index;
+	boolean connected;
+	short count;
+	struct advanced_decal_clip_vertex polygon[ADVANCED_DECAL_POLYGON_VERTICES];
+};
+
+struct biped_decal_depth_part
+{
+	long object_index;
+	void const *vertices, *triangles;
+	long vertex_offset, vertex_count, triangle_count;
+};
+
+static struct biped_decal_impact impacts[HALO_PORT_MAXIMUM_EFFECTS];
+static struct biped_decal_depth_part depth_parts[BIPED_DECAL_DEPTH_BUCKETS];
+static long depth_scene = NONE;
+static struct object_mesh const *prepared_mesh;
+static long prepared_object, prepared_definition, prepared_triangle;
+static real_point3d *posed_vertices;
+static struct biped_decal_candidate *candidates;
+static struct advanced_biped_draw_vertex draw_vertices[BIPED_DECAL_MAX_DRAW_VERTICES];
+
+static struct object_datum *biped_decal_object(long object_index)
+{
+	if (object_index == NONE || !((unsigned long)object_index & 0xffff0000UL) ||
+		!object_header_data || !object_header_data->valid ||
+		!VALID_INDEX(DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index), object_header_data->maximum_count))
+		return NULL;
+	return object_try_and_get_and_verify_type(object_index, _object_mask_biped);
+}
+
+static short biped_node_count(struct object_datum const *object)
+{
+	return (short)(object->object.node_matrices.size / sizeof(real_matrix4x3));
+}
+
+boolean advanced_biped_collision_receiver(struct collision_result const *collision)
+{
+	struct object_datum const *object;
+	if (advanced_decals_mode() != _decal_projection_advanced || collision->type != _collision_result_object)
+		return FALSE;
+	object = biped_decal_object(collision->object_index);
+	return object && !TEST_FLAG(object->object.flags, _object_invisible_bit) &&
+		!TEST_FLAG(object->object.flags, _object_forge_phased_bit) &&
+		!TEST_FLAG(object->object.flags, _object_no_collisions_bit);
+}
+
+void advanced_biped_forget_impact(long effect_index)
+{
+	long index = DATUM_INDEX_TO_ABSOLUTE_INDEX(effect_index);
+	if (effect_index != NONE && VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS))
+		impacts[index].effect_index = NONE;
+}
+
+void advanced_biped_record_impact(long effect_index, struct collision_result const *collision)
+{
+	long index = DATUM_INDEX_TO_ABSOLUTE_INDEX(effect_index);
+	struct biped_decal_impact *impact;
+	struct object_datum *object;
+	real_matrix4x3 const *matrix;
+
+	if (effect_index == NONE || !VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS) ||
+		!advanced_biped_collision_receiver(collision)) return;
+	object = biped_decal_object(collision->object_index);
+	if (!object || !VALID_INDEX(collision->node_index, biped_node_count(object))) return;
+	matrix = object_get_node_matrices(collision->object_index) + collision->node_index;
+	if (!(matrix->scale > _real_epsilon && valid_real(matrix->scale))) return;
+	impact = &impacts[index];
+	impact->effect_index = effect_index;
+	impact->object_index = collision->object_index;
+	impact->definition_index = object->definition_index;
+	impact->node_index = collision->node_index;
+	matrix4x3_inverse_transform_point(matrix, &collision->point, &impact->point);
+	matrix4x3_inverse_transform_normal(matrix, &collision->plane.n, &impact->normal);
+}
+
+boolean advanced_biped_effect_impact(long effect_index, long object_index, short node_index,
+	long decal_definition_index, real_vector3d const *velocity, real radius_modifier)
+{
+	long index = DATUM_INDEX_TO_ABSOLUTE_INDEX(effect_index);
+	struct biped_decal_impact const *impact;
+	struct object_datum *object;
+	real_matrix4x3 const *matrix;
+	struct collision_result collision;
+
+	if (!decals_enabled || advanced_decals_mode() != _decal_projection_advanced ||
+		effect_index == NONE || decal_definition_index == NONE || !VALID_INDEX(index, HALO_PORT_MAXIMUM_EFFECTS)) return FALSE;
+	impact = &impacts[index];
+	if (impact->effect_index != effect_index || impact->object_index != object_index || impact->node_index != node_index)
+		return FALSE;
+	object = biped_decal_object(object_index);
+	if (!object || object->definition_index != impact->definition_index || !VALID_INDEX(node_index, biped_node_count(object)))
+		return FALSE;
+	matrix = object_get_node_matrices(object_index) + node_index;
+	if (!(matrix->scale > _real_epsilon && valid_real(matrix->scale))) return FALSE;
+	memset(&collision, 0, sizeof(collision));
+	collision.type = _collision_result_object;
+	collision.object_index = object_index;
+	collision.node_index = node_index;
+	matrix4x3_transform_point(matrix, &impact->point, &collision.point);
+	matrix4x3_transform_normal(matrix, &impact->normal, &collision.plane.n);
+	collision.plane.d = collision.point.x * collision.plane.n.i + collision.point.y * collision.plane.n.j + collision.point.z * collision.plane.n.k;
+	if (!(dot_product3d(&collision.plane.n, velocity) < 0.f)) return FALSE;
+	/* The effect's own directional projection may still put a decal on the
+	world, but an inward biped mark must never fall back to its collision hull. */
+	decal_new_from_collision(decal_definition_index, &collision, velocity, radius_modifier, FALSE, NONE, NULL);
+	return TRUE;
+}
+
+static boolean biped_relative_matrices(long object_index, struct object_datum const *object,
+	struct model const *model, real_matrix4x3 *relative)
+{
+	short i;
+	real_matrix4x3 const *nodes;
+	if (!model || model->nodes.count <= 0 || model->nodes.count > OBJECT_MESH_MAXIMUM_NODES ||
+		model->nodes.count > biped_node_count(object) || !model->nodes.address) return FALSE;
+	nodes = object_get_node_matrices(object_index);
+	for (i = 0; i < model->nodes.count; i++)
+	{
+		struct model_node const *node = TAG_BLOCK_GET_ELEMENT(&model->nodes, i, struct model_node);
+		matrix4x3_multiply(&nodes[i], &node->runtime_default_inverse_matrix, &relative[i]);
+	}
+	return TRUE;
+}
+
+static void posed_triangle(long index, real_point3d points[3])
+{
+	short i;
+	for (i = 0; i < 3; i++) points[i] = posed_vertices[prepared_mesh->triangles[index][i]];
+}
+
+boolean advanced_biped_prepare(struct collision_result const *collision, real_vector3d const *velocity,
+	struct collision_result *mesh_collision)
+{
+	struct object_datum const *object;
+	struct model const *model;
+	real_matrix4x3 relative[OBJECT_MESH_MAXIMUM_NODES];
+	real_vector3d direction = *velocity, best_normal;
+	real reach, nearest;
+	long i, best = NONE;
+
+	prepared_mesh = NULL;
+	if (!advanced_biped_collision_receiver(collision)) return FALSE;
+	advanced_decals_note(_advanced_decal_projection);
+	object = biped_decal_object(collision->object_index);
+	if (!(normalize3d(&direction) > 0.f) || !(dot_product3d(&direction, &collision->plane.n) < 0.f))
+		goto no_hit;
+	prepared_mesh = object_mesh_get_for_decals(collision->object_index);
+	if (!prepared_mesh) goto no_mesh;
+	model = model_definition_get(prepared_mesh->model_index);
+	if (!biped_relative_matrices(collision->object_index, object, model, relative)) goto no_mesh;
+	if (!posed_vertices) posed_vertices = malloc(sizeof(*posed_vertices) * OBJECT_MESH_MAXIMUM_VERTICES);
+	if (!candidates) candidates = malloc(sizeof(*candidates) * BIPED_DECAL_CANDIDATES);
+	if (!posed_vertices || !candidates) goto no_mesh;
+	for (i = 0; i < prepared_mesh->vertex_count; i++)
+	{
+		struct object_mesh_vertex const *vertex = &prepared_mesh->vertices[i];
+		if (!advanced_decal_skin_point(&vertex->position, vertex->nodes, prepared_mesh->decal_weights[i],
+			relative, prepared_mesh->node_count, &posed_vertices[i])) goto no_mesh;
+	}
+	/* The collision point is only a hint. Search a short segment on either
+	side, scaled with the biped, not an unbounded ray through the whole map. */
+	reach = PIN(object->object.bounding_sphere_radius * .45f, .06f, .4f);
+	nearest = reach;
+	for (i = 0; i < prepared_mesh->triangle_count; i++)
+	{
+		real_point3d points[3];
+		real_vector3d normal;
+		real distance;
+		posed_triangle(i, points);
+		if (advanced_decal_ray_triangle(points, &collision->point, &direction, reach, &distance, &normal) &&
+			(dot_product3d(&normal, &collision->plane.n) > .05f) && (best == NONE || distance < nearest))
+		{
+			best = i; nearest = distance; best_normal = normal;
+		}
+	}
+	if (best == NONE) goto no_hit;
+	prepared_object = collision->object_index;
+	prepared_definition = object->definition_index;
+	prepared_triangle = best;
+	*mesh_collision = *collision;
+	point_from_line3d(&collision->point, &direction, nearest, &mesh_collision->point);
+	mesh_collision->plane.n = best_normal;
+	mesh_collision->plane.d = mesh_collision->point.x * best_normal.i + mesh_collision->point.y * best_normal.j + mesh_collision->point.z * best_normal.k;
+	return TRUE;
+no_mesh:
+	advanced_decals_note(_advanced_decal_no_mesh);
+	prepared_mesh = NULL;
+	return FALSE;
+no_hit:
+	advanced_decals_note(_advanced_decal_no_hit);
+	prepared_mesh = NULL;
+	return FALSE;
+}
+
+/* Parts and UV seams can duplicate an edge's vertices. Both bind and posed
+positions must coincide, so a hand beside the torso cannot acquire a mark. */
+static boolean biped_triangles_share_edge(long first, long second)
+{
+	short a, b, matches = 0;
+	for (a = 0; a < 3; a++)
+	{
+		unsigned short x = prepared_mesh->triangles[first][a];
+		for (b = 0; b < 3; b++)
+		{
+			unsigned short y = prepared_mesh->triangles[second][b];
+			if (x == y || (distance_squared3d(&posed_vertices[x], &posed_vertices[y]) < .00000001f &&
+				distance_squared3d(&prepared_mesh->vertices[x].position, &prepared_mesh->vertices[y].position) < .00000001f))
+			{
+				matches++;
+				break;
+			}
+		}
+	}
+	return matches >= 2;
+}
+
+boolean advanced_biped_store(struct advanced_biped_decal_style const *style, real_matrix4x3 const *basis,
+	real_rectangle2d const *extent, real_rectangle2d const *sprite_bounds, real radius)
+{
+	long i;
+	short count = 0, connected = 0, seed = NONE;
+	boolean changed;
+	real depth = PIN(radius * .75f, .006f, .15f);
+	struct biped_decal *mark;
+	int index;
+
+	if (!prepared_mesh || !(radius > 0.f && valid_real(radius)) ||
+		!valid_real(sprite_bounds->x0) || !valid_real(sprite_bounds->x1) ||
+		!valid_real(sprite_bounds->y0) || !valid_real(sprite_bounds->y1) ||
+		!valid_real(extent->x0) || !valid_real(extent->x1) || !valid_real(extent->y0) || !valid_real(extent->y1)) goto no_hit;
+	for (i = 0; i < prepared_mesh->triangle_count; i++)
+	{
+		real_point3d points[3];
+		real_vector3d normal;
+		struct advanced_decal_clip_vertex polygon[ADVANCED_DECAL_POLYGON_VERTICES];
+		short vertices;
+		posed_triangle(i, points);
+		if (!advanced_decal_face_normal(points, &normal) || dot_product3d(&normal, &basis->up) < .25f) continue;
+		vertices = advanced_decal_clip_triangle(points, basis, extent, depth, polygon);
+		if (vertices < 3) continue;
+		if (count >= BIPED_DECAL_CANDIDATES) goto too_complex;
+		candidates[count].triangle_index = i;
+		candidates[count].connected = FALSE;
+		candidates[count].count = vertices;
+		memcpy(candidates[count].polygon, polygon, vertices * sizeof(*polygon));
+		if (i == prepared_triangle) seed = count;
+		count++;
+	}
+	if (seed == NONE) goto no_hit;
+	candidates[seed].connected = TRUE;
+	connected = 1;
+	/* Only the component touching the ray-hit triangle receives the mark. */
+	do
+	{
+		short a, b;
+		changed = FALSE;
+		for (a = 0; a < count; a++) if (candidates[a].connected)
+			for (b = 0; b < count; b++) if (!candidates[b].connected &&
+				biped_triangles_share_edge(candidates[a].triangle_index, candidates[b].triangle_index))
+			{
+				candidates[b].connected = TRUE; connected++; changed = TRUE;
+				if (connected > BIPED_DECAL_MAX_TRIANGLES) goto too_complex;
+			}
+	} while (changed);
+	index = advanced_decals_allocate(prepared_object, sizeof(*mark) + (connected - 1) * sizeof(mark->triangles[0]));
+	if (index == ADVANCED_DECAL_NONE) return FALSE;
+	mark = advanced_decals_get(index)->data;
+	mark->style = *style;
+	mark->definition_index = prepared_definition;
+	mark->model_index = prepared_mesh->model_index;
+	for (i = 0; i < count; i++) if (candidates[i].connected)
+	{
+		struct biped_decal_triangle *out = &mark->triangles[mark->triangle_count++];
+		long triangle = candidates[i].triangle_index;
+		short j;
+		out->source = prepared_mesh->sources[triangle];
+		out->count = candidates[i].count;
+		for (j = 0; j < 3; j++)
+		{
+			unsigned short vertex = prepared_mesh->triangles[triangle][j];
+			struct object_mesh_vertex const *in = &prepared_mesh->vertices[vertex];
+			out->vertices[j].position = in->position;
+			out->vertices[j].nodes[0] = in->nodes[0];
+			out->vertices[j].nodes[1] = in->nodes[1];
+			out->vertices[j].weight = prepared_mesh->decal_weights[vertex];
+		}
+		for (j = 0; j < out->count; j++)
+		{
+			struct advanced_decal_clip_vertex const *in = &candidates[i].polygon[j];
+			real u = (in->coordinate[0] - extent->x0) / (extent->x1 - extent->x0);
+			real v = (in->coordinate[1] - extent->y0) / (extent->y1 - extent->y0);
+			unsigned long packed_u, packed_v;
+			u = PIN(sprite_bounds->x0 + (sprite_bounds->x1 - sprite_bounds->x0) * u, 0.f, 1.f);
+			v = PIN(sprite_bounds->y0 + (sprite_bounds->y1 - sprite_bounds->y0) * v, 0.f, 1.f);
+			packed_u = (unsigned long)(u * 32767.f + .5f);
+			packed_v = (unsigned long)(v * 32767.f + .5f);
+			memcpy(out->polygon[j].barycentric, in->barycentric, sizeof(in->barycentric));
+			out->polygon[j].texcoord = packed_u | (packed_v << 16);
+		}
+	}
+	return TRUE;
+no_hit:
+	advanced_decals_note(_advanced_decal_no_hit);
+	return FALSE;
+too_complex:
+	advanced_decals_note(_advanced_decal_too_complex);
+	return FALSE;
+}
+
+static struct model const *biped_decal_model(struct advanced_decal_record const *record, struct biped_decal const *mark,
+	struct object_datum **object_out)
+{
+	struct object_datum *object = biped_decal_object(record->object_index);
+	struct object_definition const *definition;
+	if (!object || object->definition_index != mark->definition_index) return NULL;
+	definition = object_definition_get(object->definition_index);
+	if (!definition || definition->object.model.index != mark->model_index) return NULL;
+	*object_out = object;
+	return model_definition_get(mark->model_index);
+}
+
+static struct model_geometry_part const *biped_decal_part(struct object_datum const *object, struct model const *model,
+	struct object_mesh_triangle_source const *source)
+{
+	struct model_geometry const *geometry;
+	if (!VALID_INDEX(source->region_index, MAXIMUM_REGIONS_PER_OBJECT) ||
+		object->object.region_permutations[source->region_index] != source->permutation_index ||
+		!VALID_INDEX(source->geometry_index, model->geometries.count) || !model->geometries.address) return NULL;
+	geometry = TAG_BLOCK_GET_ELEMENT(&model->geometries, source->geometry_index, struct model_geometry);
+	if (!VALID_INDEX(source->part_index, geometry->parts.count) || !geometry->parts.address) return NULL;
+	return TAG_BLOCK_GET_ELEMENT(&geometry->parts, source->part_index, struct model_geometry_part);
+}
+
+void advanced_biped_update(void)
+{
+	int index = advanced_decals_first();
+	while (index != ADVANCED_DECAL_NONE)
+	{
+		struct advanced_decal_record *record = advanced_decals_get(index);
+		struct biped_decal *mark = record->data;
+		struct object_datum *object;
+		struct model const *model = biped_decal_model(record, mark, &object);
+		int next = record->next;
+		real elapsed = (game_time_get() - mark->style.creation_time) * (1.f / TICKS_PER_SECOND);
+		if (!model || elapsed < 0.f)
+		{
+			advanced_decals_note(_advanced_decal_invalidated);
+			advanced_decals_remove(index);
+		}
+		else if (mark->style.lifetime > 0.f && elapsed >= mark->style.lifetime)
+		{
+			advanced_decals_note(_advanced_decal_expired);
+			advanced_decals_remove(index);
+		}
+		else
+		{
+			short read, write = 0;
+			for (read = 0; read < mark->triangle_count; read++)
+				if (biped_decal_part(object, model, &mark->triangles[read].source))
+				{
+					if (write != read) mark->triangles[write] = mark->triangles[read];
+					write++;
+				}
+			mark->triangle_count = write;
+			if (!write)
+			{
+				advanced_decals_note(_advanced_decal_invalidated);
+				advanced_decals_remove(index);
+			}
+		}
+		index = next;
+	}
+}
+
+/* Use the actual depth-writing buffers, not just the object's model index:
+LOD, first-person legs and invisible parts may not draw this very triangle. */
+static unsigned long depth_part_hash(long object_index, void const *vertices, void const *triangles, long offset)
+{
+	return ((unsigned long)object_index * 2654435761UL ^ (unsigned long)vertices ^ ((unsigned long)triangles >> 4) ^ (unsigned long)offset) & (BIPED_DECAL_DEPTH_BUCKETS - 1);
+}
+
+static boolean depth_part_matches(struct biped_decal_depth_part const *part, long object_index,
+	struct vertex_buffer const *vertices, struct triangle_buffer const *triangles)
+{
+	return part->object_index == object_index && part->vertices == vertices->hardware_format &&
+		part->triangles == triangles->hardware_format && part->vertex_offset == vertices->offset &&
+		part->vertex_count == vertices->count && part->triangle_count == triangles->count;
+}
+
+void advanced_biped_record_depth(long object_index, struct vertex_buffer const *vertices,
+	struct triangle_buffer const *triangles)
+{
+	unsigned long at, i;
+	struct unit_datum const *unit;
+	if (!advanced_decals_statistics()->count || !vertices || !triangles || !vertices->hardware_format ||
+		!triangles->hardware_format || !biped_decal_object(object_index)) return;
+	unit = unit_try_and_get(object_index);
+	if (!unit || unit->unit.active_camouflage > 0.f) return;
+	if (depth_scene != render.scene_index)
+	{
+		memset(depth_parts, 0, sizeof(depth_parts));
+		depth_scene = render.scene_index;
+	}
+	at = depth_part_hash(object_index, vertices->hardware_format, triangles->hardware_format, vertices->offset);
+	for (i = 0; i < BIPED_DECAL_DEPTH_BUCKETS; i++, at = (at + 1) & (BIPED_DECAL_DEPTH_BUCKETS - 1))
+	{
+		struct biped_decal_depth_part *part = &depth_parts[at];
+		if (!part->vertices)
+		{
+			part->object_index = object_index; part->vertices = vertices->hardware_format; part->triangles = triangles->hardware_format;
+			part->vertex_offset = vertices->offset; part->vertex_count = vertices->count; part->triangle_count = triangles->count;
+			return;
+		}
+		if (depth_part_matches(part, object_index, vertices, triangles)) return;
+	}
+}
+
+static boolean biped_part_drawn(long object_index, struct model_geometry_part const *geometry)
+{
+	unsigned long at, i;
+	struct vertex_buffer const *vertices = &geometry->vertex_buffer;
+	struct triangle_buffer const *triangles = &geometry->triangle_buffer;
+	if (depth_scene != render.scene_index || !vertices->hardware_format || !triangles->hardware_format) return FALSE;
+	at = depth_part_hash(object_index, vertices->hardware_format, triangles->hardware_format, vertices->offset);
+	for (i = 0; i < BIPED_DECAL_DEPTH_BUCKETS; i++, at = (at + 1) & (BIPED_DECAL_DEPTH_BUCKETS - 1))
+	{
+		struct biped_decal_depth_part const *part = &depth_parts[at];
+		if (!part->vertices) return FALSE;
+		if (depth_part_matches(part, object_index, vertices, triangles)) return TRUE;
+	}
+	return FALSE;
+}
+
+void advanced_biped_draw(short layer, real zoffset, advanced_biped_draw_proc draw)
+{
+	int index;
+	if (!advanced_decals_statistics()->count) return;
+	for (index = advanced_decals_first(); index != ADVANCED_DECAL_NONE; index = advanced_decals_get(index)->next)
+	{
+		struct advanced_decal_record const *record = advanced_decals_get(index);
+		struct biped_decal const *mark = record->data;
+		struct object_datum *object;
+		struct model const *model;
+		real_matrix4x3 relative[OBJECT_MESH_MAXIMUM_NODES];
+		short i, count = 0;
+		real elapsed, alpha = 1.f;
+		if (mark->style.layer != layer) continue;
+		if (depth_scene != render.scene_index) { advanced_decals_note(_advanced_decal_hidden); continue; }
+		model = biped_decal_model(record, mark, &object);
+		if (!model || !biped_relative_matrices(record->object_index, object, model, relative)) continue;
+		for (i = 0; i < mark->triangle_count; i++)
+		{
+			struct biped_decal_triangle const *triangle = &mark->triangles[i];
+			struct model_geometry_part const *part = biped_decal_part(object, model, &triangle->source);
+			real_point3d points[3];
+			real_vector3d normal;
+			struct advanced_biped_draw_vertex polygon[ADVANCED_DECAL_POLYGON_VERTICES];
+			short j;
+			if (!part || !biped_part_drawn(record->object_index, part)) continue;
+			for (j = 0; j < 3; j++)
+				if (!advanced_decal_skin_point(&triangle->vertices[j].position, triangle->vertices[j].nodes,
+					triangle->vertices[j].weight, relative, (short)model->nodes.count, &points[j])) break;
+			if (j != 3 || !advanced_decal_face_normal(points, &normal)) continue;
+			for (j = 0; j < triangle->count; j++)
+			{
+				advanced_decal_barycentric_point(points, triangle->polygon[j].barycentric, &polygon[j].position);
+				point_from_line3d(&polygon[j].position, &normal, PIN(zoffset, 0.f, .003f), &polygon[j].position);
+				polygon[j].texcoord = triangle->polygon[j].texcoord;
+			}
+			for (j = 1; j + 1 < triangle->count && count + 3 <= BIPED_DECAL_MAX_DRAW_VERTICES; j++)
+			{
+				draw_vertices[count++] = polygon[0]; draw_vertices[count++] = polygon[j]; draw_vertices[count++] = polygon[j + 1];
+			}
+		}
+		if (!count) { advanced_decals_note(_advanced_decal_hidden); continue; }
+		elapsed = (game_time_get() - mark->style.creation_time) * (1.f / TICKS_PER_SECOND);
+		if (mark->style.lifetime > 0.f && mark->style.decay_time > 0.f)
+			alpha = PIN((mark->style.lifetime - elapsed) / mark->style.decay_time, 0.f, 1.f);
+		draw(&mark->style, (byte)(alpha * 255.f + .5f), draw_vertices, count);
+		advanced_decals_note(_advanced_decal_rendered);
+	}
+}
+
+void advanced_biped_reset(void)
+{
+	memset(impacts, 0, sizeof(impacts));
+	depth_scene = NONE;
+	prepared_mesh = NULL;
+	if (posed_vertices) free(posed_vertices);
+	posed_vertices = NULL;
+	if (candidates) free(candidates);
+	candidates = NULL;
+	object_mesh_release_decal_mesh();
+}
