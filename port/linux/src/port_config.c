@@ -374,6 +374,9 @@ static const struct config_setting config_settings[] =
 		"size on the display's, so that more detail is kept at a distance at high\n"
 		"resolutions; \"highest\" draws the models \"native\" does, each at its most\n"
 		"detailed level." },
+	{ "display.decals_on_more_surfaces", _config_boolean, "false", "HALO_DECALS_ON_MORE_SURFACES", _environment_value, _platform_all,
+		"Allow decals on Scenery objects with valid collision geometry. Decals\n"
+		"on the level's scenario structure BSPs are unchanged." },
 	{ "display.draw_distance", _config_integer, "1024", "HALO_DRAW_DISTANCE", _environment_value, _platform_all,
 		"How far the camera draws the level, objects and effects, in world units\n"
 		"(one is ten feet), from 256 to 4096: 1024 as the Xbox; 2048 or 4096 to\n"
