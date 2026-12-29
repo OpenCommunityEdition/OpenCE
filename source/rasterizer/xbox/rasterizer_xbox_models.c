@@ -111,6 +111,7 @@ symbols in this file:
 #include "rasterizer/rasterizer_models.h"
 #include "rasterizer/rasterizer_transparent_geometry.h"
 #include "render/render.h"
+#include "effects/decals.h" /* port: per-view unit decal depth visibility */
 #include "shaders/shader_definitions.h"
 #include "shaders/shaders.h"
 
@@ -1070,16 +1071,21 @@ static void set_environment_shader_pixel_shader(
 	return;
 }
 
-/* port: record the posed local body only on its depth-writing path.
-Camouflage queues transparent geometry and alpha-blended decals leave depth alone. */
-static void rasterizer_model_record_leg_depth(
+/* port: record normally posed unit bodies and the separately posed local
+legs only on their depth-writing path, not camouflage or transparent decals. */
+static void rasterizer_model_record_depth(
 	boolean depth_write,
 	long triangle_count,
 	struct vertex_buffer const *vertex_buffer)
 {
-	if (depth_write && TEST_FLAG(local_parameters->geometry_flags, _rasterizer_geometry_first_person_legs_bit) &&
-		triangle_count > 0 && vertex_buffer && vertex_buffer->count > 0)
-		render.first_person_legs_unit_index = local_parameters->unique_identifier;
+	if (depth_write && triangle_count > 0 && vertex_buffer && vertex_buffer->count > 0)
+	{
+		if (TEST_FLAG(local_parameters->geometry_flags, _rasterizer_geometry_first_person_legs_bit))
+			render.first_person_legs_unit_index = local_parameters->unique_identifier;
+		else if (!TEST_FLAG(local_parameters->geometry_flags, _rasterizer_geometry_first_person_bit) &&
+			local_model_effect_type != _render_model_effect_type_active_camouflage)
+			decal_unit_record_model_depth(local_parameters->unique_identifier);
+	}
 }
 
 void rasterizer_model_draw_environment_shader(
@@ -1150,7 +1156,7 @@ void rasterizer_model_draw_environment_shader(
 				global_d3d_device,
 				D3DRS_ZWRITEENABLE,
 				TRUE);
-			rasterizer_model_record_leg_depth(TRUE, triangle_count, vertex_buffer);
+			rasterizer_model_record_depth(TRUE, triangle_count, vertex_buffer);
 			IDirect3DDevice8_SetRenderState(
 				global_d3d_device,
 				D3DRS_ZFUNC,
@@ -1804,7 +1810,7 @@ void _rasterizer_model_draw(
 						global_d3d_device,
 						D3DRS_ZWRITEENABLE,
 						!alpha_blended_decal);
-					rasterizer_model_record_leg_depth(!alpha_blended_decal, triangle_count, vertex_buffer);
+					rasterizer_model_record_depth(!alpha_blended_decal, triangle_count, vertex_buffer);
 					IDirect3DDevice8_SetRenderState(
 						global_d3d_device,
 						D3DRS_ZFUNC,

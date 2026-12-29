@@ -308,6 +308,10 @@ static struct
 static short decal_batch_count = 0;
 
 static void rasterizer_decals_draw_batch(void);
+/* port: an object decal has a node transform rather than world coordinates */
+static void rasterizer_object_decal_draw(
+	struct decal_vertex const *vertices, short count, byte const *color,
+	real_matrix4x3 const *matrix);
 
 /* port: the order the decals of a cluster are drawn in. Where it makes no
 difference (a run of decals whose blend functions commute: they do not
@@ -769,6 +773,11 @@ void _rasterizer_decals_draw(
 		unsigned long vertex_data_offset;
 		pixel32 color;
 		unsigned long intensity;
+		real_matrix4x3 const *object_matrix;
+
+		/* port: a disabled or lost attachment must not draw in node space */
+		if (!decal_object_render_matrix(decal_index, &object_matrix))
+			continue;
 
 		if (local_framebuffer_blend_function != framebuffer_blend_function)
 		{
@@ -874,13 +883,31 @@ void _rasterizer_decals_draw(
 			{
 				if (decal_batch_count == DECAL_BATCH_MAXIMUM_DECALS)
 					rasterizer_decals_draw_batch();
-				decal_batch[decal_batch_count].vertices = (struct decal_vertex const *)(vertex_data + vertex_data_offset);
-				decal_batch[decal_batch_count].vertex_count = (short)(4 * decal->quad_count);
-				decal_batch[decal_batch_count].color[0] = (byte)(color >> 16);
-				decal_batch[decal_batch_count].color[1] = (byte)(color >> 8);
-				decal_batch[decal_batch_count].color[2] = (byte)color;
-				decal_batch[decal_batch_count].color[3] = (byte)(PIXEL32_COMPONENT_MASK - intensity);
-				decal_batch_count++;
+				/* port: flush before drawing a node-space decal, keeping blend order */
+				if (object_matrix)
+				{
+					byte object_color[4];
+					object_color[0] = (byte)(color >> 16);
+					object_color[1] = (byte)(color >> 8);
+					object_color[2] = (byte)color;
+					object_color[3] = (byte)(PIXEL32_COMPONENT_MASK - intensity);
+					rasterizer_decals_draw_batch();
+					rasterizer_object_decal_draw(
+						(struct decal_vertex const *)(vertex_data + vertex_data_offset),
+						(short)(4 * decal->quad_count), object_color, object_matrix);
+					if (debug_decals)
+						decal_object_debug_drawn(decal_index); /* port: first submission */
+				}
+				else
+				{
+					decal_batch[decal_batch_count].vertices = (struct decal_vertex const *)(vertex_data + vertex_data_offset);
+					decal_batch[decal_batch_count].vertex_count = (short)(4 * decal->quad_count);
+					decal_batch[decal_batch_count].color[0] = (byte)(color >> 16);
+					decal_batch[decal_batch_count].color[1] = (byte)(color >> 8);
+					decal_batch[decal_batch_count].color[2] = (byte)color;
+					decal_batch[decal_batch_count].color[3] = (byte)(PIXEL32_COMPONENT_MASK - intensity);
+					decal_batch_count++;
+				}
 			}
 		}
 		if (rasterizer_debug_options.statistics_mode == _rasterizer_statistics_mode_geometry)
@@ -932,6 +959,27 @@ static void rasterizer_decal_set_vertex(
 		(real)(short)(vertex->texcoord & 0xFFFF) / 32767.0f, (real)(short)(vertex->texcoord >> 16) / 32767.0f);
 	IDirect3DDevice8_SetVertexData4f(global_d3d_device, 0,
 		vertex->position.x, vertex->position.y, vertex->position.z, 1.0f);
+}
+
+/* port: submit the cached collision geometry in the current node pose.
+No render-model triangles are used, and the usual depth test remains on. */
+static void rasterizer_object_decal_draw(
+	struct decal_vertex const *vertices, short count, byte const *color,
+	real_matrix4x3 const *matrix)
+{
+	short i;
+
+	if (count <= 0)
+		return;
+	IDirect3DDevice8_Begin(global_d3d_device, D3DPT_QUADLIST);
+	for (i = 0; i < count; i++)
+	{
+		struct decal_vertex vertex = vertices[i];
+
+		matrix4x3_transform_point(matrix, &vertices[i].position, &vertex.position);
+		rasterizer_decal_set_vertex(&vertex, color);
+	}
+	IDirect3DDevice8_End(global_d3d_device);
 }
 
 /* port: Reduce submissions of off-screen quads while preserving batch state. */

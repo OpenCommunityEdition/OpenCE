@@ -166,6 +166,7 @@ symbols in this file:
 #include "network_distributed.h" /* port: port/linux/game/network_damage.c */
 #include "muzzle_lighting.h" /* port: port/linux/game/muzzle_lighting.c */
 #include "objects/objects.h"
+#include "physics/collisions.h" /* port: confirmed projectile collision */
 #include "saved games/game_state.h"
 #include "scenario/scenario.h"
 #include "sound/game_sound.h"
@@ -495,6 +496,7 @@ static void impulse_effect_initialize(
 
 // effect_generate_part: the part definition and the location instance are passed in registers
 static void effect_generate_part(
+	long effect_index, /* port: identify the decal impact */
 	struct effect_datum const *effect,
 	struct effect_part_definition const *part_definition,
 	struct effect_location_datum const *instance,
@@ -505,6 +507,7 @@ static void effect_generate_part(
 
 // effect_generate_parts: effect is passed in ebx
 static void effect_generate_parts(
+	long effect_index, /* port: identify the decal impact */
 	struct effect_datum *effect);
 
 // effect_generate_particles: effect is passed in edi
@@ -690,6 +693,7 @@ void effect_delete(
 			}
 		}
 
+		decal_object_forget_effect_impact(effect_index); /* port: the effect's slot can be reused */
 		datum_delete(effect_data, effect_index);
 	}
 
@@ -742,7 +746,8 @@ void effects_discard_gameplay(void)
 	}
 }
 
-long effect_new_attached_from_markers(
+/* port: the original attached-effect path, optionally carrying a projectile hit */
+static long effect_new_attached_from_markers_internal(
 	long definition_index,
 	long owner_object_index,
 	long object_index,
@@ -754,7 +759,8 @@ long effect_new_attached_from_markers(
 	real scale_a,
 	real scale_b,
 	real_rgb_color const *color,
-	struct effect_vector_field const *impulse_field)
+	struct effect_vector_field const *impulse_field,
+	struct collision_result const *collision)
 {
 	long effect_index;
 
@@ -795,6 +801,29 @@ long effect_new_attached_from_markers(
 
 		effect->object_index = object_index;
 
+		/* port: the event may generate decal parts now or after a delay */
+		if (collision && decal_object_record_effect_impact(effect_index, collision) && debug_decals)
+		{
+			struct effect_definition *definition = effect_definition_get(definition_index);
+			long event_index, part_index, decal_count = 0;
+
+			for (event_index = 0; event_index < definition->events.count; event_index++)
+			{
+				struct effect_event_definition const *event = TAG_BLOCK_GET_ELEMENT(
+					&definition->events, event_index, struct effect_event_definition);
+
+				for (part_index = 0; part_index < event->parts.count; part_index++)
+				{
+					struct effect_part_definition const *part = TAG_BLOCK_GET_ELEMENT(
+						&event->parts, part_index, struct effect_part_definition);
+					if (part->runtime_base_class_tag == DECAL_GROUP_TAG && part->reference.index != NONE)
+						decal_count++;
+				}
+			}
+			error(_error_silent, "object decals: effect %s has %ld decal parts",
+				tag_get_name(definition_index), decal_count);
+		}
+
 		if (effects_corpse_nonviolent &&
 			effects_object_is_corpse(effect->object_index))
 		{
@@ -834,6 +863,54 @@ long effect_new_attached_from_markers(
 		effect_update(effect_index, 0.0f);
 	}
 
+	return effect_index;
+}
+
+long effect_new_attached_from_markers(
+	long definition_index,
+	long owner_object_index,
+	long object_index,
+	short node_index,
+	short marker_count,
+	char const **marker_names,
+	real_point3d const *marker_points,
+	real_vector3d const *marker_forwards,
+	real scale_a,
+	real scale_b,
+	real_rgb_color const *color,
+	struct effect_vector_field const *impulse_field)
+{
+	return effect_new_attached_from_markers_internal(definition_index, owner_object_index,
+		object_index, node_index, marker_count, marker_names, marker_points,
+		marker_forwards, scale_a, scale_b, color, impulse_field, NULL);
+}
+
+/* port: keep the actual collision model surface for the effect's decal parts */
+long effect_new_attached_from_collision(
+	long definition_index,
+	long owner_object_index,
+	struct collision_result const *collision,
+	short marker_count,
+	char const **marker_names,
+	real_point3d const *marker_points,
+	real_vector3d const *marker_forwards,
+	real scale_a,
+	real scale_b,
+	real_rgb_color const *color,
+	struct effect_vector_field const *impulse_field)
+{
+	long effect_index = effect_new_attached_from_markers_internal(definition_index, owner_object_index,
+		collision->object_index, collision->node_index, marker_count, marker_names,
+		marker_points, marker_forwards, scale_a, scale_b, color, impulse_field, collision);
+
+	if (effect_index == NONE && debug_decals && halo_decals_on_more_surfaces() &&
+		object_try_and_get_and_verify_type(collision->object_index, DECAL_COLLISION_OBJECT_TYPE_MASK))
+	{
+		if (definition_index == NONE)
+			error(_error_silent, "object decals: projectile hit has no effect for material %d", collision->material_type);
+		else
+			error(_error_silent, "object decals: could not allocate effect %s", tag_get_name(definition_index));
+	}
 	return effect_index;
 }
 
@@ -1588,6 +1665,7 @@ static long effect_allocate(
 			{
 				struct effect_datum *effect = effect_get(effect_index);
 
+				decal_object_forget_effect_impact(effect_index); /* port: no impact from an earlier use of the slot */
 				effect->definition_index = definition_index;
 				effect->owner_object_index = owner_object_index;
 				effect->local_player_index = NONE;
@@ -1630,6 +1708,7 @@ static void impulse_effect_initialize(
 }
 
 static void effect_generate_part(
+	long effect_index, /* port: identify the decal impact */
 	struct effect_datum const *effect,
 	struct effect_part_definition const *part_definition,
 	struct effect_location_datum const *instance,
@@ -1772,14 +1851,19 @@ static void effect_generate_part(
 				part_definition->radius_modifier_lower_bound,
 				part_definition->radius_modifier_upper_bound);
 
-			decal_new(
-				part_definition->reference.index,
-				world_point,
-				&velocity,
-				radius_modifier,
-				FALSE,
-				NONE,
-				NULL);
+			/* port: prefer the original hit to a second ray from its marker */
+			if (!decal_object_new_from_effect_impact(effect_index, effect->object_index,
+				instance->node_designator, part_definition->reference.index, &velocity, radius_modifier))
+			{
+				decal_new(
+					part_definition->reference.index,
+					world_point,
+					&velocity,
+					radius_modifier,
+					FALSE,
+					NONE,
+					NULL);
+			}
 			break;
 		}
 
@@ -1846,6 +1930,7 @@ static void effect_generate_part(
 }
 
 static void effect_generate_parts(
+	long effect_index, /* port: identify the decal impact */
 	struct effect_datum *effect)
 {
 	struct effect_definition *definition =
@@ -1930,6 +2015,7 @@ static void effect_generate_parts(
 				&world_point))
 			{
 				effect_generate_part(
+					effect_index,
 					effect,
 					part,
 					instance,
@@ -2513,7 +2599,7 @@ static void effect_update(
 			}
 
 			if (!TEST_FLAG(effect->header.flags, _effect_invisible_bit))
-				effect_generate_parts(effect);
+				effect_generate_parts(effect_index, effect); /* port: the attached impact */
 		}
 	}
 

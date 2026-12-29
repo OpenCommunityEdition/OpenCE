@@ -374,9 +374,10 @@ static const struct config_setting config_settings[] =
 		"size on the display's, so that more detail is kept at a distance at high\n"
 		"resolutions; \"highest\" draws the models \"native\" does, each at its most\n"
 		"detailed level." },
-	{ "display.decals_on_more_surfaces", _config_boolean, "false", "HALO_DECALS_ON_MORE_SURFACES", _environment_value, _platform_all,
-		"Allow decals on Scenery objects with valid collision geometry. Decals\n"
-		"on the level's scenario structure BSPs are unchanged." },
+	{ "display.decal_projection", _config_string, "\"classic\"", "HALO_DECAL_PROJECTION", _environment_value, _platform_all,
+		"\"classic\": original level decals; \"basic\": also solid scenery, device and\n"
+		"vehicle collision geometry. \"advanced\": reserved for biped render mesh\n"
+		"projection, currently the same as basic. Level decals are unchanged." },
 	{ "display.draw_distance", _config_integer, "1024", "HALO_DRAW_DISTANCE", _environment_value, _platform_all,
 		"How far the camera draws the level, objects and effects, in world units\n"
 		"(one is ten feet), from 256 to 4096: 1024 as the Xbox; 2048 or 4096 to\n"
@@ -1928,6 +1929,15 @@ static int config_f3_bound(size_t teammate_names)
 	return 0;
 }
 
+/* The previous boolean enabled collision decals. Migrate enabled files to
+Basic, never to the experimental mode. An explicit new setting takes priority. */
+static int config_legacy_decal_projection_enabled(toml_datum_t table)
+{
+	toml_datum_t legacy = toml_seek(table, "display.decals_on_more_surfaces");
+
+	return legacy.type == TOML_BOOLEAN && legacy.u.boolean;
+}
+
 /* the settings of this build that text (the file, parsed as table) lacks,
 added to it in their sections, keeping the rest as it is: a newer version's
 settings appear in an older file. Returns the new text, or NULL if nothing
@@ -1956,6 +1966,13 @@ static char *config_add_missing(const char *text, toml_datum_t table)
 		{
 			upgrade = *setting;
 			upgrade.default_value = "\"\"";
+			setting = &upgrade;
+		}
+		if (!strcmp(setting->name, "display.decal_projection") &&
+			config_legacy_decal_projection_enabled(table))
+		{
+			upgrade = *setting;
+			upgrade.default_value = "\"basic\"";
 			setting = &upgrade;
 		}
 		snprintf(header, sizeof(header), "[%.*s]", (int)(dot - setting->name), setting->name);
@@ -2148,7 +2165,15 @@ static void config_set_from_file(struct config_value *value, const struct config
 	int wrong_type = 0;
 
 	if (datum.type == TOML_UNKNOWN)
+	{
+		if (!strcmp(setting->name, "display.decal_projection") &&
+			config_legacy_decal_projection_enabled(table))
+		{
+			free(value->string);
+			value->string = strdup("basic");
+		}
 		return;
+	}
 	switch (setting->type)
 	{
 	case _config_boolean:
@@ -2265,7 +2290,8 @@ static void config_report_unknown_keys(toml_datum_t table)
 			char name[128];
 
 			snprintf(name, sizeof(name), "%s.%s", table.u.tab.key[section_index], section.u.tab.key[key_index]);
-			if (config_setting_index(name) < 0)
+			/* The retired decal boolean is accepted for migration and left intact. */
+			if (config_setting_index(name) < 0 && strcmp(name, "display.decals_on_more_surfaces"))
 				config_report_unknown_key(section.u.tab.value[key_index].lineno, name);
 		}
 	}
@@ -2413,6 +2439,7 @@ static const struct
 {
 	{ "display.mode", { "", "fullscreen", "borderless", "windowed", NULL }, "display.fullscreen's" },
 	{ "display.resolution_scaling", { "native", "75%", "50%", "25%", "original", NULL }, NULL },
+	{ "display.decal_projection", { "classic", "basic", "advanced", NULL }, "classic" },
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 	{ "display.nvidia_threading", { "auto", "on", NULL }, "the driver default" },
 #endif
@@ -2602,6 +2629,14 @@ static const char *config_environment(const struct config_setting *setting)
 	}
 	if (!environment)
 		environment = config_environment_file(setting);
+	if (!environment && !strcmp(setting->name, "display.decal_projection"))
+	{
+		/* Older launch scripts still override the setting as a boolean. */
+		const char *legacy = getenv("HALO_DECALS_ON_MORE_SURFACES");
+
+		if (legacy)
+			return config_text_is_false(legacy) ? "classic" : "basic";
+	}
 	if (environment && !strcmp(setting->name, "display.bloom"))
 	{
 		if (!strcmp(environment, "strong") || !strcmp(environment, "stronger"))
@@ -3341,6 +3376,25 @@ int config_default(const char *name, char *text, size_t size)
 int config_boolean(const char *name)
 {
 	return config_value(name, _config_boolean)->boolean;
+}
+
+/* Both extended modes allow collision decals on the supported object types.
+Advanced will additionally project onto biped render meshes in a later phase.
+The menu can change this setting while the same map is running. */
+int halo_decals_on_more_surfaces(void)
+{
+	static int enabled = -1;
+	static unsigned long revision;
+
+	if (enabled < 0 || revision != config_changes())
+	{
+		const char *mode = config_string("display.decal_projection");
+
+		enabled = config_word_is(mode, strlen(mode), "basic") ||
+			config_word_is(mode, strlen(mode), "advanced");
+		revision = config_changes();
+	}
+	return enabled;
 }
 
 int halo_fixed_step(void)

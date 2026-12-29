@@ -1246,11 +1246,11 @@ static void projectile_effect_new(
 {
 	if (collision->type == _collision_result_object)
 	{
-		effect_new_attached_from_markers(
+		/* port: preserve the already-tested object surface for decal parts */
+		effect_new_attached_from_collision(
 			definition_index,
 			projectile_index,
-			collision->object_index,
-			collision->node_index,
+			collision,
 			NUMBER_OF_EFFECT_MARKERS,
 			effect_marker_names,
 			marker_points,

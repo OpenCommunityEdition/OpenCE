@@ -17,6 +17,10 @@ header included in hcex build.
 
 /* ---------- macros */
 
+/* port: solid scenery, devices and vehicles. Biped collision meshes and items
+are excluded; Advanced biped decals will use render geometry instead. */
+#define DECAL_COLLISION_OBJECT_TYPE_MASK (_object_mask_scenery | _object_mask_device | _object_mask_vehicle)
+
 /* ---------- structures */
 
 struct collision_result;
@@ -43,6 +47,16 @@ void decal_new_from_media_collision(
 	boolean permanent,
 	short forced_sequence_index,
 	struct decal_editor_geometry *editor_geometry);
+/* port: keep the projectile's collision surface until its effect generates a decal */
+boolean decal_object_record_effect_impact(long effect_index, struct collision_result const *collision);
+void decal_object_forget_effect_impact(long effect_index);
+boolean decal_object_new_from_effect_impact(long effect_index, long object_index, short node_index,
+	long decal_definition_index, real_vector3d const *velocity, real radius_modifier);
+void decal_object_debug_drawn(long decal_index);
+/* port: record a unit body submitted to the depth buffer for this view */
+void decal_unit_record_model_depth(long object_index);
+/* port: whether the decal can be drawn, and its object node matrix (if any) */
+boolean decal_object_render_matrix(long decal_index, real_matrix4x3 const **matrix);
 void render_debug_decals(
 	void);
 void decal_new_from_collision(
