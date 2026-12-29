@@ -30,6 +30,9 @@ static struct
 	short single_player_controller[MAXIMUM_NUMBER_OF_LOCAL_PLAYERS];
 } player_ui_globals;
 
+/* (the campaign's: test_split_screen_controllers.py has the network game's) */
+#define network_game_is_active() FALSE
+
 static struct game_input_preferences applied;
 static short applied_controller;
 

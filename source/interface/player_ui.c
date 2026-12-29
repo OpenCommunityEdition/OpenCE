@@ -1283,7 +1283,13 @@ static void set_local_player_controls_from_player_profile(
 
 	preferences.invert_look = controls->invert_look;
 	preferences.invert_look_aircraft_control = controls->flight_stick_aircraft_controls;
-	controller_index = player_ui_globals.single_player_controller[local_player_index];
+	/* port: a network game's local player is its controller. Player 1's
+	campaign controller is then still the one that hosted (campaign_profile;
+	player_control_fix_for_loaded_game_state needs it in co-op), whose player
+	would get the controls of whoever joins on the first */
+	controller_index = network_game_is_active()
+		? NONE
+		: player_ui_globals.single_player_controller[local_player_index];
 	if (controller_index != NONE)
 	{
 		input_abstraction_update_local_player_preferences(
