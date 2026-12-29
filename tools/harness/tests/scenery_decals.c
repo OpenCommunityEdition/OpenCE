@@ -60,7 +60,7 @@ static struct collision_node nodes[2];
 static struct collision_model model;
 static struct object_datum object;
 static real_matrix4x3 matrices[2];
-static struct unit_datum { struct { real active_camouflage; } unit; } test_unit;
+static struct unit_datum { struct { short type; } object; struct { real active_camouflage; } unit; } test_unit;
 static struct fixture_object_headers { boolean valid; } test_object_headers = {TRUE};
 static struct fixture_object_headers *object_header_data = &test_object_headers;
 static struct { long scene_index, first_person_legs_unit_index; } render = {1, NONE};
@@ -119,6 +119,7 @@ static void *object_try_and_get_and_verify_type(long index, unsigned long type_f
 
 static struct unit_datum *unit_try_and_get(long index)
 {
+	test_unit.object.type = object.object.type;
 	return object_try_and_get_and_verify_type(index, _object_mask_unit) ? &test_unit : NULL;
 }
 
@@ -352,7 +353,7 @@ int main(int argc, char **argv)
 		CHECK((ray_flags & _collision_test_objects_all_types_flags) ==
 			(FLAG(_collision_test_objects_scenery_bit) | FLAG(_collision_test_objects_machines_bit) |
 			FLAG(_collision_test_objects_controls_bit) | FLAG(_collision_test_objects_light_fixtures_bit) |
-			FLAG(_collision_test_objects_bipeds_bit) | FLAG(_collision_test_objects_vehicles_bit)),
+			FLAG(_collision_test_objects_vehicles_bit)),
 			"ray targets unsupported objects or omits devices or units");
 		CHECK(TEST_FLAG(ray_flags, _collision_test_objects_bit) &&
 			TEST_FLAG(ray_flags, _collision_test_structure_bit) &&
@@ -507,7 +508,7 @@ int main(int argc, char **argv)
 		{
 			boolean eligible = type == _object_type_scenery || type == _object_type_machine ||
 				type == _object_type_control || type == _object_type_light_fixture ||
-				type == _object_type_biped || type == _object_type_vehicle;
+				type == _object_type_vehicle;
 			object.object.type = type;
 			CHECK(decal_object_test_vector(&origin, &velocity, &hit) == eligible,
 				"incorrect object type eligibility in ray");
@@ -523,7 +524,7 @@ int main(int argc, char **argv)
 				decal_object_forget_effect_impact(effect_index);
 			}
 		}
-		CHECK(created == 6, "unexpected number of supported object types");
+		CHECK(created == 5, "unexpected number of supported object types");
 	}
 	else CASE("device_movement")
 	{
@@ -610,6 +611,21 @@ int main(int argc, char **argv)
 		object.object.type = _object_type_machine;
 		CHECK(decal_object_update(decal_index, &test_decal), "unchanged valid device refused");
 	}
+	else CASE("biped_exclusion")
+	{
+		long effect_index = 0x12340001;
+		real_vector3d velocity = {0,-1,0};
+
+		object.object.type = _object_type_biped;
+		CHECK(!decal_object_test_vector(&ray_hit.point, &velocity, &hit), "biped ray accepted");
+		CHECK(!decal_object_record_effect_impact(effect_index, &ray_hit), "biped projectile impact accepted");
+		CHECK(!decal_object_collision(&ray_hit, &attachment, &bsp, &resolved), "biped collision accepted");
+		decal_unit_record_model_depth(object_index);
+		CHECK(!decal_unit_model_depth_drawn(object_index), "biped collision decal depth marked");
+		/* An effect aimed at nearby level geometry still uses the classic path. */
+		decal_new(1, &ray_hit.point, &velocity, 1.0f, FALSE, NONE, NULL);
+		CHECK(created == 1 && created_type == _collision_result_structure, "biped prevented the BSP fallback");
+	}
 	else CASE("unit_movement")
 	{
 		long effect_index = 0x12340001;
@@ -657,8 +673,8 @@ int main(int argc, char **argv)
 	else CASE("unit_visibility")
 	{
 		struct vertex_buffer buffer = {3};
-		object.object.type = _object_type_biped;
-		CHECK(decal_object_collision(&ray_hit, &attachment, &bsp, &resolved), "valid biped hit refused");
+		object.object.type = _object_type_vehicle;
+		CHECK(decal_object_collision(&ray_hit, &attachment, &bsp, &resolved), "valid vehicle hit refused");
 		attachment.decal_index = decal_index;
 		object_decal_attachments[0] = attachment;
 		model_parameters.unique_identifier = object_index;
@@ -694,7 +710,7 @@ int main(int argc, char **argv)
 		test_unit.unit.active_camouflage = 0;
 		rasterizer_model_record_depth(TRUE, 1, &buffer);
 		CHECK(decal_object_render_matrix(decal_index, &resolved) && resolved == &matrices[0],
-			"visible biped decal refused");
+			"visible vehicle decal refused");
 		render.scene_index++;
 		CHECK(!decal_object_render_matrix(decal_index, &resolved), "previous view leaked unit decal");
 		/* A new object reusing that slot must have been drawn in this view. */
@@ -712,7 +728,7 @@ int main(int argc, char **argv)
 		long effect_index = 0x12340001;
 		real_vector3d velocity = {-1,0,0};
 		setup_device_child();
-		object.object.type = _object_type_biped;
+		object.object.type = _object_type_vehicle;
 		/* Both render selections clamp to the same collision BSP. */
 		nodes[1].bsps.count = 1;
 		CHECK(decal_object_collision(&ray_hit, &attachment, &bsp, &resolved), "valid unit hit refused");

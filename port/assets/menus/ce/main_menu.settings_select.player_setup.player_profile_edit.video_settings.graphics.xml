@@ -20,7 +20,7 @@
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/op_per_pixel_lighting" x="54" y="163"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/op_model_detail" x="54" y="193"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/op_draw_distance" x="54" y="223"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/op_decals_on_more_surfaces" x="54" y="253"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/op_decal_projection" x="54" y="253"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/op_dynamic_lighting" x="54" y="283" platform="desktop web"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/op_shadows" x="54" y="313" platform="desktop web"/>
 		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/op_shadows" x="54" y="283" platform="android"/>
@@ -96,13 +96,13 @@
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/draw_distance_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="DEFAULT|MEDIUM|HIGH" setting="display.draw_distance" values="1024|2048|4096" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/op_decals_on_more_surfaces" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/decals_on_more_surfaces_label"/>
-		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/decals_on_more_surfaces_spinner" x="320" y="1"/>
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/op_decal_projection" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF">
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/decal_projection_label"/>
+		<child widget="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/decal_projection_spinner" x="320" y="1"/>
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/decals_on_more_surfaces_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/labels" string_index="7" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/decal_projection_label" type="text" controller="1" width="300" height="22" string_list="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/labels" string_index="7" font="ui\large_ui" color="#FF2896FF" text_x="13" text_y="4">
 	</widget>
-	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/decals_on_more_surfaces_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="ON|OFF" setting="display.decals_on_more_surfaces" values="true|false" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
+	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/decal_projection_spinner" type="spinner" left="3" top="2" width="147" height="20" flags="pass_unhandled_to_focused_child left_right_tabs_items" strings="CLASSIC|BASIC|ADVANCED" setting="display.decal_projection" values="classic|basic|advanced" font="ui\large_ui" color="#FF2896FF" align="center" text_y="1" header_bitmap="bitmaps/arrow_sm_left" footer_bitmap="bitmaps/arrow_sm_right" header_bounds="7 -6 19 0" footer_bounds="7 150 19 156">
 		<on event="created" run="port setting load"/>
 	</widget>
 	<widget name="main_menu/settings_select/player_setup/player_profile_edit/video_settings/graphics/op_dynamic_lighting" width="512" height="28" flags="pass_unhandled_to_focused_child" bitmap="bitmaps/option_bkds" color="#FF2896FF" platform="desktop web">
@@ -147,7 +147,7 @@
 		<string text="PER-PIXEL LIGHTING:"/>
 		<string text="MODEL DETAIL:"/>
 		<string text="DRAW DISTANCE:"/>
-		<string text="DECALS ON MORE SURFACES:"/>
+		<string text="DECAL PROJECTION:"/>
 		<string text="DYNAMIC LIGHTING:"/>
 		<string text="SHADOWS:"/>
 		<string text="SCREEN EFFECTS:"/>
@@ -161,7 +161,7 @@
 		<string text="Light models for each pixel, without the facets\nof the Xbox's lighting for each vertex."/>
 		<string text="Stock picks models' detail by the Xbox's 480 lines;\nnative by this display's; highest, always the best."/>
 		<string text="How far the level is drawn, in world units:\nDefault 1024 as stock, Medium 2048, High 4096."/>
-		<string text="Allow decals on Scenery objects with valid\ncollision geometry. Level decals are unchanged."/>
+		<string text="Classic: level. Basic: also scenery, devices, vehicles.\nAdvanced: for now, the same as Basic."/>
 		<string text="Light from weapons, projectiles, vehicles\nand shields."/>
 		<string text="Choose the shadow system and shadow map size."/>
 		<string text="Adjust the glow around bright highlights\nand sunlit sand."/>

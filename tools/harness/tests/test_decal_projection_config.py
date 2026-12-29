@@ -1,0 +1,63 @@
+"""Check the decal setting, its startup migration, and the generated graphics spinner."""
+import re
+import sys
+from pathlib import Path
+from xml.etree import ElementTree
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness import build, enum_with, function, mutated, read, run, structure
+import port_settings
+
+
+def code():
+    source = read("port/linux/src/port_config.c")
+    types = [
+        enum_with(source, "_config_boolean,"),
+        enum_with(source, "_environment_set_is_true,"),
+        enum_with(source, "_platform_desktop = 1"),
+        *(structure(source, name) for name in ("config_setting", "config_value", "config_text")),
+    ]
+    setting = re.search(r'^\s*\{ "display\.decal_projection",.*? \},', source, re.M | re.S).group()
+    functions = [
+        function(source, name) for name in (
+            "config_append", "config_copy", "config_append_setting",
+            "config_legacy_decal_projection_enabled", "config_add_missing",
+            "config_set_from_file", "config_text_is_false", "config_environment",
+            "config_word_is", "halo_decals_on_more_surfaces",
+        )
+    ]
+    return (
+        ("types.inc", "\n".join(types)),
+        ("setting.inc", "static const struct config_setting config_settings[] = {\n" + setting + "\n};"),
+        ("under_test.inc", "\n".join(functions)),
+    )
+
+
+@pytest.mark.parametrize("case", ["legacy", "environment", "live"])
+def test_decal_projection_config(case):
+    status, output = run(build("decal_projection_config", code()), case)
+    assert status == 0, output
+
+
+def test_migration_is_persisted():
+    types, setting, (name, functions) = code()
+    broken = mutated(functions, 'upgrade.default_value = "\\"basic\\"";',
+                     'upgrade.default_value = "\\"classic\\"";')
+    status, output = run(build("decal_projection_config", (types, setting, (name, broken))), "legacy")
+    assert status == 1 and "legacy true not persisted as Basic" in output
+
+
+def test_decal_projection_menu():
+    name = next(name for name in port_settings.settings_files()
+                if name.endswith("video_settings.graphics.xml"))
+    source = read("port/assets/menus/ce/" + name)
+    assert source == "\n".join(port_settings.settings_files()[name])
+    root = ElementTree.fromstring(source)
+    spinner = root.find(".//widget[@setting='display.decal_projection']")
+    assert spinner is not None
+    assert spinner.get("values") == "classic|basic|advanced"
+    assert spinner.get("strings") == "CLASSIC|BASIC|ADVANCED"
+    row = spinner.get("name").rsplit("/", 1)[0] + "/op_decal_projection"
+    assert root.find(f".//child[@widget='{row}']") is not None
