@@ -26,6 +26,8 @@ def code():
         elif name in ('advanced_biped_decals.h', 'advanced_decal_geometry.h'):
             text = text.replace('#include "math/real_math.h"', '')
         generated.append((name, text))
+    mesh = read("port/linux/game/object_mesh.c")
+    generated.append(("mesh_lod.inc", "\n".join(function(mesh, n) for n in ("object_mesh_geometry_index", "object_mesh_lod_differs"))))
     matrix = read("source/math/matrix_math.c")
     generated.append(("matrix.inc", "\n".join(function(matrix.replace("real_vector3d *\n", "real_vector3d *"), n) for n in (
         "matrix4x3_transform_point", "matrix4x3_inverse_transform_point", "matrix4x3_transform_normal", "matrix4x3_inverse_transform_normal",
@@ -33,7 +35,7 @@ def code():
     return tuple(generated)
 
 
-@pytest.mark.parametrize("case", ["deform", "visibility", "lifecycle", "impact", "ray_clip", "render_pose", "seams", "metal_debug"])
+@pytest.mark.parametrize("case", ["deform", "visibility", "lifecycle", "impact", "ray_clip", "render_pose", "seams", "metal_debug", "split_seam", "lod", "lod_miss", "lod_capacity", "lod_selection"])
 def test_advanced_biped_decals(case):
     status, output = run(build("advanced_biped_decals", code()), case)
     assert status == 0, output

@@ -31,19 +31,14 @@ asks: about 400 KB).
 #include <stdlib.h>
 #include <string.h>
 
-/* ---------- constants */
-
-enum
-{
-	OBJECT_MESH_DETAIL_LEVELS = 5, /* (models.c's NUMBER_OF_DETAIL_LEVELS_PER_MODEL) */
-};
-
 /* ---------- globals */
 
 /* the mesh kept (its vertices and triangles NULL until one is asked for) */
 static struct object_mesh object_mesh_kept = { NONE };
 static struct object_mesh decal_mesh_kept = { NONE };
 static byte decal_mesh_permutations[MAXIMUM_REGIONS_PER_OBJECT];
+static struct object_mesh decal_lod_meshes[OBJECT_MESH_DETAIL_LEVELS - 1];
+static byte decal_lod_permutations[OBJECT_MESH_DETAIL_LEVELS - 1][MAXIMUM_REGIONS_PER_OBJECT];
 
 /* the same palettes the model renderer uses for converted CE/MCC geometry */
 extern short custom_edition_part_palette(struct vertex_buffer const *, byte const **);
@@ -284,10 +279,44 @@ done:
 	return success;
 }
 
+/* As with the renderer's native detail rules, a missing level may
+reuse a lower one. Stock rendering still gates whether that part draws. */
+static short object_mesh_geometry_index(struct model const *model,
+	struct model_region_permutation const *permutation, short level)
+{
+	for (; level >= 0; level--)
+	{
+		short geometry_index = permutation->geometry_indices[level];
+		if (VALID_INDEX(geometry_index, model->geometries.count))
+			return geometry_index;
+	}
+	return NONE;
+}
+
+/* A repeated LOD needs no new projection or geometry cache. */
+static boolean object_mesh_lod_differs(struct model const *model, byte const *permutations, short level)
+{
+	short region_index;
+	if (!model || !model->regions.address || !VALID_INDEX(level, OBJECT_MESH_DETAIL_LEVELS - 1))
+		return FALSE;
+	for (region_index = 0; region_index < MIN(model->regions.count, MAXIMUM_REGIONS_PER_OBJECT); region_index++)
+	{
+		struct model_region const *region = TAG_BLOCK_GET_ELEMENT(&model->regions, region_index, struct model_region);
+		short permutation_index = permutations[region_index];
+		struct model_region_permutation const *permutation;
+		if (!VALID_INDEX(permutation_index, region->permutations.count) || !region->permutations.address)
+			continue;
+		permutation = TAG_BLOCK_GET_ELEMENT(&region->permutations, permutation_index, struct model_region_permutation);
+		if (object_mesh_geometry_index(model, permutation, level) !=
+			object_mesh_geometry_index(model, permutation, level + 1)) return TRUE;
+	}
+	return FALSE;
+}
+
 static boolean object_mesh_build(
 	struct object_mesh *mesh,
 	long model_index,
-	byte const *permutations)
+	byte const *permutations, short level)
 {
 	struct model *model = model_definition_get(model_index);
 	short region_index;
@@ -316,15 +345,11 @@ static boolean object_mesh_build(
 		short permutation_index = permutations[region_index];
 		struct model_region_permutation const *permutation;
 		short geometry_index;
-		short level;
 
 		if (!VALID_INDEX(permutation_index, region->permutations.count) || !region->permutations.address)
 			continue;
 		permutation = TAG_BLOCK_GET_ELEMENT(&region->permutations, permutation_index, struct model_region_permutation);
-		/* (its most detailed geometry) */
-		geometry_index = NONE;
-		for (level = OBJECT_MESH_DETAIL_LEVELS - 1; level >= 0 && !VALID_INDEX(geometry_index, model->geometries.count); level--)
-			geometry_index = permutation->geometry_indices[level];
+		geometry_index = object_mesh_geometry_index(model, permutation, level);
 		if (!VALID_INDEX(geometry_index, model->geometries.count))
 			continue;
 		{
@@ -360,8 +385,11 @@ static boolean object_mesh_build(
 void object_mesh_reset(
 	void)
 {
+	short level;
 	object_mesh_kept.key = NONE;
 	decal_mesh_kept.key = NONE;
+	for (level = 0; level < OBJECT_MESH_DETAIL_LEVELS - 1; level++)
+		decal_lod_meshes[level].key = NONE;
 }
 
 struct object_mesh const *object_mesh_get(
@@ -397,26 +425,34 @@ struct object_mesh const *object_mesh_get(
 	}
 	mesh->key = key;
 	/* (remembered when it has none, too) */
-	if (!object_mesh_build(mesh, model_index, object->object.region_permutations))
+	if (!object_mesh_build(mesh, model_index, object->object.region_permutations, OBJECT_MESH_DETAIL_LEVELS - 1))
 		mesh->triangle_count = 0;
 	return mesh->triangle_count > 0 ? mesh : NULL;
 }
 
-void object_mesh_release_decal_mesh(void)
+static void object_mesh_release_strict(struct object_mesh *mesh)
 {
-	if (decal_mesh_kept.vertices) free(decal_mesh_kept.vertices);
-	if (decal_mesh_kept.triangles) free(decal_mesh_kept.triangles);
-	if (decal_mesh_kept.sources) free(decal_mesh_kept.sources);
-	if (decal_mesh_kept.decal_weights) free(decal_mesh_kept.decal_weights);
-	memset(&decal_mesh_kept, 0, sizeof(decal_mesh_kept));
-	decal_mesh_kept.key = NONE;
+	free(mesh->vertices);
+	free(mesh->triangles);
+	free(mesh->sources);
+	free(mesh->decal_weights);
+	memset(mesh, 0, sizeof(*mesh));
+	mesh->key = NONE;
 }
 
-struct object_mesh const *object_mesh_get_for_decals(long object_index)
+void object_mesh_release_decal_mesh(void)
+{
+	short level;
+	object_mesh_release_strict(&decal_mesh_kept);
+	for (level = 0; level < OBJECT_MESH_DETAIL_LEVELS - 1; level++)
+		object_mesh_release_strict(&decal_lod_meshes[level]);
+}
+
+static struct object_mesh const *object_mesh_get_strict(long object_index, short level,
+	struct object_mesh *mesh, byte *permutations)
 {
 	struct object_datum *object = object_try_and_get(object_index);
 	struct object_definition *definition;
-	struct object_mesh *mesh = &decal_mesh_kept;
 	long model_index, key;
 
 	if (!object) return NULL;
@@ -424,9 +460,12 @@ struct object_mesh const *object_mesh_get_for_decals(long object_index)
 	model_index = definition ? definition->object.model.index : NONE;
 	if (model_index == NONE) return NULL;
 	key = object_mesh_key(model_index, object->object.region_permutations);
-	if (mesh->key == key && mesh->model_index == model_index &&
-		!memcmp(decal_mesh_permutations, object->object.region_permutations, sizeof(decal_mesh_permutations)))
+	if (mesh->vertices && mesh->key == key && mesh->model_index == model_index &&
+		!memcmp(permutations, object->object.region_permutations, MAXIMUM_REGIONS_PER_OBJECT))
 		return mesh->triangle_count ? mesh : NULL;
+	if (level < OBJECT_MESH_DETAIL_LEVELS - 1 &&
+		!object_mesh_lod_differs(model_definition_get(model_index), object->object.region_permutations, level))
+		return NULL;
 	if (!mesh->vertices)
 	{
 		mesh->vertices = malloc(sizeof(*mesh->vertices) * OBJECT_MESH_MAXIMUM_VERTICES);
@@ -435,16 +474,28 @@ struct object_mesh const *object_mesh_get_for_decals(long object_index)
 		mesh->decal_weights = malloc(sizeof(*mesh->decal_weights) * OBJECT_MESH_MAXIMUM_VERTICES);
 		if (!mesh->vertices || !mesh->triangles || !mesh->sources || !mesh->decal_weights)
 		{
-			object_mesh_release_decal_mesh();
+			object_mesh_release_strict(mesh);
 			return NULL;
 		}
 	}
 	mesh->key = key;
-	memcpy(decal_mesh_permutations, object->object.region_permutations, sizeof(decal_mesh_permutations));
-	if (!object_mesh_build(mesh, model_index, decal_mesh_permutations))
+	memcpy(permutations, object->object.region_permutations, MAXIMUM_REGIONS_PER_OBJECT);
+	if (!object_mesh_build(mesh, model_index, permutations, level))
 	{
 		mesh->key = NONE; /* buffers can become ready after an initial request */
 		mesh->triangle_count = 0;
 	}
 	return mesh->triangle_count ? mesh : NULL;
+}
+
+struct object_mesh const *object_mesh_get_for_decals(long object_index)
+{
+	return object_mesh_get_strict(object_index, OBJECT_MESH_DETAIL_LEVELS - 1,
+		&decal_mesh_kept, decal_mesh_permutations);
+}
+
+struct object_mesh const *object_mesh_get_for_decals_lod(long object_index, short level)
+{
+	if (!VALID_INDEX(level, OBJECT_MESH_DETAIL_LEVELS - 1)) return NULL;
+	return object_mesh_get_strict(object_index, level, &decal_lod_meshes[level], decal_lod_permutations[level]);
 }

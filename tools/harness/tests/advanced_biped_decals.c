@@ -9,6 +9,8 @@ typedef struct { real x0, x1, y0, y1; } real_rectangle2d;
 typedef struct { real_vector3d n; real d; } real_plane3d;
 #define _real_epsilon .0001f
 #define VALID_INDEX(i,n) ((i)>=0 && (i)<(n))
+#define MIN(a,b) ((a)<(b)?(a):(b))
+#define MAX(a,b) ((a)>(b)?(a):(b))
 #define PIN(x,a,b) ((x)<(a)?(a):((x)>(b)?(b):(x)))
 #define valid_real(x) isfinite(x)
 #define HALO_PORT_MAXIMUM_EFFECTS 64
@@ -52,7 +54,9 @@ struct triangle_buffer { long count; void *hardware_format; };
 struct model_geometry_part { struct vertex_buffer vertex_buffer; struct triangle_buffer triangle_buffer; };
 struct model_geometry { struct tag_block parts; };
 struct model_node { real_matrix4x3 runtime_default_inverse_matrix; };
-struct model { struct tag_block nodes, geometries; };
+struct model_region_permutation { short geometry_indices[5]; };
+struct model_region { struct tag_block permutations; };
+struct model { struct tag_block nodes, geometries, regions; };
 struct object_definition { struct { struct { long index; } model; } object; };
 struct object_datum { long definition_index; struct { unsigned long flags; byte region_permutations[MAXIMUM_REGIONS_PER_OBJECT]; real bounding_sphere_radius; struct { short size; } node_matrices; } object; };
 struct unit_datum { struct { real active_camouflage; } unit; };
@@ -65,8 +69,8 @@ static struct unit_datum unit;
 static struct object_definition definition;
 static struct model model;
 static struct model_node nodes[2];
-static struct model_geometry geometry;
-static struct model_geometry_part parts[2];
+static struct model_geometry geometries[2];
+static struct model_geometry_part parts[3];
 static real_matrix4x3 pose[2];
 static long object_index = 0x12340000, tick = 10;
 static boolean decals_enabled = TRUE;
@@ -111,11 +115,20 @@ static void matrix4x3_multiply(real_matrix4x3 const *a, real_matrix4x3 const *b,
 #include "advanced_biped_decals.h"
 #include "advanced_decal_geometry.h"
 static struct object_mesh mesh;
-static struct object_mesh_vertex mesh_vertices[7];
-static real weights[7];
-static unsigned short triangles[3][3] = {{0,1,2},{1,3,2},{4,5,6}};
-static struct object_mesh_triangle_source sources[3] = {{0,0,0,0},{0,0,0,0},{0,0,0,1}};
+static struct object_mesh_vertex mesh_vertices[10];
+static real weights[10];
+static unsigned short triangles[4][3] = {{0,1,2},{1,3,2},{4,5,6},{0,0,0}};
+static struct object_mesh_triangle_source sources[4] = {{0,0,0,0},{0,0,0,0},{0,0,0,1},{0,0,0,0}};
+static struct object_mesh lod_mesh;
+static boolean lod_enabled;
+static struct object_mesh_vertex lod_vertices[3];
+static real lod_weights[3] = {1.f,1.f,1.f};
+static unsigned short lod_triangles[1][3] = {{0,1,2}};
+static struct object_mesh_triangle_source lod_sources[1] = {{0,0,1,0}};
+#include "mesh_lod.inc"
 struct object_mesh const *object_mesh_get_for_decals(long index) { return index == object_index ? &mesh : NULL; }
+struct object_mesh const *object_mesh_get_for_decals_lod(long index, short level)
+{ return index == object_index && lod_enabled && (level==3 || level==2) ? &lod_mesh : NULL; }
 void object_mesh_release_decal_mesh(void) {}
 #include "advanced_decals.inc"
 #include "advanced_decal_geometry.inc"
@@ -136,7 +149,7 @@ static void setup(void)
 	short i;
 	object.definition_index = 11; object.object.bounding_sphere_radius = .4f; object.object.node_matrices.size = sizeof(pose);
 	definition.object.model.index = 12; model.nodes.count=2; model.nodes.address=nodes;
-	model.geometries.count=1; model.geometries.address=&geometry; geometry.parts.count=2; geometry.parts.address=parts;
+	model.geometries.count=1; model.geometries.address=geometries; geometries[0].parts.count=2; geometries[0].parts.address=parts;
 	parts[0].vertex_buffer.hardware_format=&parts[0]; parts[0].triangle_buffer.hardware_format=&triangles[0];
 	parts[0].vertex_buffer.count=4; parts[0].triangle_buffer.count=2;
 	parts[1].vertex_buffer.hardware_format=&parts[1]; parts[1].triangle_buffer.hardware_format=&triangles[2];
@@ -146,6 +159,19 @@ static void setup(void)
 	mesh.vertices=mesh_vertices; mesh.triangles=triangles; mesh.sources=sources; mesh.decal_weights=weights;
 	for (i=0;i<7;i++) { mesh_vertices[i].position=positions[i]; mesh_vertices[i].nodes[0]=0; mesh_vertices[i].nodes[1]=1; weights[i]=(i==1 || i==3) ? 0.f : 1.f; }
 	advanced_decals_begin_map(_decal_projection_advanced);
+}
+
+static void setup_lod(real z)
+{
+	static real_point3d const positions[3] = {{-.1f,-.1f,0},{.5f,-.1f,0},{-.1f,.5f,0}};
+	short i;
+	lod_enabled=TRUE;
+	model.geometries.count=2; geometries[1].parts.count=1; geometries[1].parts.address=&parts[2];
+	parts[2].vertex_buffer.hardware_format=&parts[2]; parts[2].triangle_buffer.hardware_format=&lod_triangles[0];
+	parts[2].vertex_buffer.count=3; parts[2].triangle_buffer.count=1;
+	lod_mesh.model_index=12; lod_mesh.node_count=2; lod_mesh.vertex_count=3; lod_mesh.triangle_count=1;
+	lod_mesh.vertices=lod_vertices; lod_mesh.triangles=lod_triangles; lod_mesh.sources=lod_sources; lod_mesh.decal_weights=lod_weights;
+	for(i=0;i<3;i++) { lod_vertices[i].position=positions[i]; lod_vertices[i].position.z=z; lod_vertices[i].nodes[0]=0; lod_vertices[i].nodes[1]=1; }
 }
 
 static boolean create_mark(void)
@@ -242,6 +268,103 @@ int main(int argc, char **argv)
 				}
 		}
 		CHECK(shared>0,"fixture did not contain shared vertices");
+	}
+	else CASE("split_seam")
+	{
+		struct biped_decal const *mark;
+		real_point3d posed[10];
+		short i;
+		/* A mirrored boundary is duplicated, with a slightly displaced
+		midpoint splitting one long edge into two short edges. */
+		mesh.vertex_count=10; mesh.triangle_count=4;
+		mesh_vertices[7].position=(real_point3d){.2002f,0,0};
+		mesh_vertices[8].position=(real_point3d){.1001f,.1001f,0};
+		mesh_vertices[9].position=(real_point3d){0,.2002f,0};
+		for(i=7;i<10;i++) { mesh_vertices[i].nodes[0]=0; mesh_vertices[i].nodes[1]=1; weights[i]=1.f; }
+		triangles[1][0]=8; triangles[1][1]=7; triangles[1][2]=3;
+		triangles[3][0]=9; triangles[3][1]=8; triangles[3][2]=3;
+		CHECK(create_mark(),"could not project split seam");
+		mark=advanced_decals_get(advanced_decals_first())->data;
+		CHECK(mark->triangle_count==3,"cut off at split edge or leaked onto disconnected layer");
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(drawn_count>6,"split seam missing submitted triangles");
+		for(i=0;i<10;i++) posed[i]=mesh_vertices[i].position;
+		CHECK(biped_triangles_share_edge(&mesh,posed,0,1),"near duplicated edge refused");
+		for(i=7;i<10;i++) mesh_vertices[i].position.z=.003f;
+		CHECK(!biped_triangles_share_edge(&mesh,posed,0,1),"unrelated pieces touching in pose connected");
+	}
+	else CASE("lod")
+	{
+		struct biped_decal const *mark;
+		unsigned int bytes;
+		short high_count,i;
+		setup_lod(-.015f);
+		CHECK(create_mark(),"could not create LOD mark");
+		mark=advanced_decals_get(advanced_decals_first())->data;
+		CHECK(mark->triangle_count==3,"LOD variant missing or shared geometry duplicated");
+		bytes=advanced_decals_statistics()->bytes;
+		CHECK(advanced_decals_statistics()->count==1 && bytes==sizeof(*mark)+2*sizeof(mark->triangles[0]),
+			"LOD geometry not counted in the one logical record");
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(drawn_count>3,"high LOD disappeared");
+		high_count=drawn_count;
+		for(i=0;i<drawn_count;i++) CHECK(fabsf(captured[i].position.z)<.0001f,"lower LOD projected while high was visible");
+		render.scene_index++; pose[0].position.z=.12f;
+		tick+=30; advanced_biped_update();
+		advanced_biped_record_depth(object_index,&parts[2].vertex_buffer,&parts[2].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(drawn_count>0,"mark disappeared at LOD transition");
+		for(i=0;i<drawn_count;i++) CHECK(fabsf(captured[i].position.z-.105f)<.0001f,"LOD variant not on posed lower geometry");
+		render.scene_index++; pose[0].position.z=0.f;
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(drawn_count==high_count && bytes==advanced_decals_statistics()->bytes &&
+			advanced_decals_statistics()->created==1,"LOD switch reallocated or lost original mark");
+		tick+=120; advanced_biped_update();
+		CHECK(!advanced_decals_statistics()->count,"LOD mark did not expire as one record");
+	}
+	else CASE("lod_miss")
+	{
+		struct biped_decal const *mark;
+		setup_lod(-.25f);
+		CHECK(create_mark(),"lower LOD failure rejected the original mark");
+		mark=advanced_decals_get(advanced_decals_first())->data;
+		CHECK(mark->triangle_count==2,"distant lower surface acquired a decal");
+		advanced_biped_record_depth(object_index,&parts[2].vertex_buffer,&parts[2].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(!drawn_count,"unsupported lower surface drew floating geometry");
+	}
+	else CASE("lod_capacity")
+	{
+		real_matrix4x3 basis={1,{1,0,0},{0,1,0},{0,0,1},{.09f,.09f,0}};
+		real_rectangle2d extent={-.065f,.065f,-.065f,.065f}, sprite={0,1,0,1};
+		short i;
+		CHECK(create_mark(),"could not create high-detail mark");
+		/* Simulate a full set of earlier, distinct geometries, with space for
+		only one more triangle. The next complete patch needs two. */
+		for(i=0;i<BIPED_DECAL_MAX_TRIANGLES-1;i++) projected_triangles[i].source.geometry_index=123;
+		CHECK(biped_decal_collect(prepared_mesh,posed_vertices,prepared_triangle,&basis,&extent,&sprite,.065f,
+			BIPED_DECAL_MAX_TRIANGLES-1)==BIPED_DECAL_CLIP_TOO_COMPLEX,"partial LOD patch accepted over budget");
+		CHECK(projected_triangles[BIPED_DECAL_MAX_TRIANGLES-2].source.geometry_index==123,
+			"previous geometry overwritten when LOD was over budget");
+		CHECK(advanced_decals_statistics()->count==1,"LOD capacity affected existing record");
+	}
+	else CASE("lod_selection")
+	{
+		struct model_region region;
+		struct model_region_permutation permutation={{0,0,1,NONE,2}};
+		byte permutations[MAXIMUM_REGIONS_PER_OBJECT]={0};
+		model.geometries.count=3; model.regions.count=1; model.regions.address=&region;
+		region.permutations.count=1; region.permutations.address=&permutation;
+		CHECK(object_mesh_geometry_index(&model,&permutation,4)==2 &&
+			object_mesh_geometry_index(&model,&permutation,3)==1 &&
+			object_mesh_geometry_index(&model,&permutation,2)==1 &&
+			object_mesh_geometry_index(&model,&permutation,1)==0,"LOD fallback chose wrong geometry");
+		CHECK(object_mesh_lod_differs(&model,permutations,3) && !object_mesh_lod_differs(&model,permutations,2) &&
+			object_mesh_lod_differs(&model,permutations,1) && !object_mesh_lod_differs(&model,permutations,0),
+			"repeated LOD treated as unique or distinct LOD skipped");
 	}
 	else CASE("visibility")
 	{
