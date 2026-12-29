@@ -1087,7 +1087,8 @@ static void rasterizer_model_record_depth(
 			local_model_effect_type != _render_model_effect_type_active_camouflage)
 		{
 			decal_unit_record_model_depth(local_parameters->unique_identifier);
-			advanced_biped_record_depth(local_parameters->unique_identifier, vertex_buffer, triangle_buffer);
+			advanced_biped_record_depth(local_parameters->unique_identifier, vertex_buffer, triangle_buffer,
+				local_parameters->skinning.node_matrices, local_parameters->skinning.node_matrix_count);
 		}
 	}
 }

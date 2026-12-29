@@ -1126,7 +1126,8 @@ void _rasterizer_decals_end(
 	BSP cluster lists. The normally posed receiver must have written depth. */
 	if (rasterizer_debug_options.drawing_mode == _rasterizer_drawing_mode_normal &&
 		rasterizer_debug_options.draw_environment_decals)
-		advanced_biped_draw(local_layer, rasterizer_debug_options.zoffset, rasterizer_draw_advanced_biped);
+		advanced_biped_draw(local_layer, rasterizer_debug_options.zoffset,
+			&global_window_parameters.camera.position, rasterizer_draw_advanced_biped);
 	if (local_layer == _decal_layer_alpha_tested)
 		rasterizer_set_stencil_mode(RASTERIZER_STENCIL_MODE_REJECT);
 

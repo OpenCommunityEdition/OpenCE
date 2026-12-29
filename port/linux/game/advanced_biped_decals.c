@@ -79,11 +79,22 @@ struct biped_decal_depth_part
 	long object_index;
 	void const *vertices, *triangles;
 	long vertex_offset, vertex_count, triangle_count;
+	short pose_index;
+};
+
+struct biped_decal_depth_pose
+{
+	long object_index;
+	short node_count;
+	real_matrix4x3 matrices[OBJECT_MESH_MAXIMUM_NODES];
 };
 
 static struct biped_decal_impact impacts[HALO_PORT_MAXIMUM_EFFECTS];
 static struct biped_decal_depth_part depth_parts[BIPED_DECAL_DEPTH_BUCKETS];
 static long depth_scene = NONE;
+static long depth_mark_objects[HALO_PORT_MAXIMUM_OBJECTS_PER_MAP];
+static struct biped_decal_depth_pose *depth_poses;
+static short depth_pose_count, depth_pose_capacity;
 static struct object_mesh const *prepared_mesh;
 static long prepared_object, prepared_definition, prepared_triangle;
 static real_point3d *posed_vertices;
@@ -458,51 +469,108 @@ static boolean depth_part_matches(struct biped_decal_depth_part const *part, lon
 		part->vertex_count == vertices->count && part->triangle_count == triangles->count;
 }
 
+/* Capture the relative matrices actually supplied to the renderer. Their
+storage can be reused before the decal pass, so take a copy per distinct pose
+of a marked object. The view cache is bounded by the decal pool's mark count. */
+static short biped_depth_pose(long object_index, real_matrix4x3 const *matrices, short node_count)
+{
+	short i;
+	for (i = 0; i < depth_pose_count; i++)
+		if (depth_poses[i].object_index == object_index && depth_poses[i].node_count == node_count &&
+			!memcmp(depth_poses[i].matrices, matrices, node_count * sizeof(*matrices))) return i;
+	if (depth_pose_count == depth_pose_capacity)
+	{
+		short capacity = depth_pose_capacity ? depth_pose_capacity * 2 : 8;
+		struct biped_decal_depth_pose *poses;
+		if (depth_pose_capacity == ADVANCED_DECAL_MAXIMUM_COUNT) return NONE;
+		if (capacity > ADVANCED_DECAL_MAXIMUM_COUNT) capacity = ADVANCED_DECAL_MAXIMUM_COUNT;
+		poses = realloc(depth_poses, capacity * sizeof(*poses));
+		if (!poses) return NONE;
+		depth_poses = poses;
+		depth_pose_capacity = capacity;
+	}
+	i = depth_pose_count++;
+	depth_poses[i].object_index = object_index;
+	depth_poses[i].node_count = node_count;
+	memcpy(depth_poses[i].matrices, matrices, node_count * sizeof(*matrices));
+	return i;
+}
+
 void advanced_biped_record_depth(long object_index, struct vertex_buffer const *vertices,
-	struct triangle_buffer const *triangles)
+	struct triangle_buffer const *triangles, real_matrix4x3 const *matrices, short node_count)
 {
 	unsigned long at, i;
 	struct unit_datum const *unit;
+	long slot;
 	if (!advanced_decals_statistics()->count || !vertices || !triangles || !vertices->hardware_format ||
-		!triangles->hardware_format || !biped_decal_object(object_index)) return;
+		!triangles->hardware_format || !matrices || node_count <= 0 || node_count > OBJECT_MESH_MAXIMUM_NODES ||
+		!biped_decal_object(object_index)) return;
 	unit = unit_try_and_get(object_index);
 	if (!unit || unit->unit.active_camouflage > 0.f) return;
 	if (depth_scene != render.scene_index)
 	{
+		int index;
 		memset(depth_parts, 0, sizeof(depth_parts));
+		memset(depth_mark_objects, 0, sizeof(depth_mark_objects));
+		depth_pose_count = 0;
 		depth_scene = render.scene_index;
+		for (index = advanced_decals_first(); index != ADVANCED_DECAL_NONE; index = advanced_decals_get(index)->next)
+		{
+			long owner = advanced_decals_get(index)->object_index;
+			long owner_slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(owner);
+			if (VALID_INDEX(owner_slot, HALO_PORT_MAXIMUM_OBJECTS_PER_MAP))
+				depth_mark_objects[owner_slot] = owner;
+		}
 	}
+	slot = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
+	if (!VALID_INDEX(slot, HALO_PORT_MAXIMUM_OBJECTS_PER_MAP) || depth_mark_objects[slot] != object_index) return;
 	at = depth_part_hash(object_index, vertices->hardware_format, triangles->hardware_format, vertices->offset);
 	for (i = 0; i < BIPED_DECAL_DEPTH_BUCKETS; i++, at = (at + 1) & (BIPED_DECAL_DEPTH_BUCKETS - 1))
 	{
 		struct biped_decal_depth_part *part = &depth_parts[at];
 		if (!part->vertices)
 		{
+			short pose_index = biped_depth_pose(object_index, matrices, node_count);
+			if (pose_index == NONE) return;
 			part->object_index = object_index; part->vertices = vertices->hardware_format; part->triangles = triangles->hardware_format;
 			part->vertex_offset = vertices->offset; part->vertex_count = vertices->count; part->triangle_count = triangles->count;
+			part->pose_index = pose_index;
 			return;
 		}
 		if (depth_part_matches(part, object_index, vertices, triangles)) return;
 	}
 }
 
-static boolean biped_part_drawn(long object_index, struct model_geometry_part const *geometry)
+static struct biped_decal_depth_pose const *biped_part_pose(long object_index, struct model_geometry_part const *geometry)
 {
 	unsigned long at, i;
 	struct vertex_buffer const *vertices = &geometry->vertex_buffer;
 	struct triangle_buffer const *triangles = &geometry->triangle_buffer;
-	if (depth_scene != render.scene_index || !vertices->hardware_format || !triangles->hardware_format) return FALSE;
+	if (depth_scene != render.scene_index || !vertices->hardware_format || !triangles->hardware_format) return NULL;
 	at = depth_part_hash(object_index, vertices->hardware_format, triangles->hardware_format, vertices->offset);
 	for (i = 0; i < BIPED_DECAL_DEPTH_BUCKETS; i++, at = (at + 1) & (BIPED_DECAL_DEPTH_BUCKETS - 1))
 	{
 		struct biped_decal_depth_part const *part = &depth_parts[at];
-		if (!part->vertices) return FALSE;
-		if (depth_part_matches(part, object_index, vertices, triangles)) return TRUE;
+		if (!part->vertices) return NULL;
+		if (depth_part_matches(part, object_index, vertices, triangles))
+			return &depth_poses[part->pose_index];
 	}
-	return FALSE;
+	return NULL;
 }
 
-void advanced_biped_draw(short layer, real zoffset, advanced_biped_draw_proc draw)
+/* Move every vertex of a mark towards the camera by the same fraction of
+its view ray. This preserves the projected edges and orientation of the
+mesh, including seams between triangles with different face normals. */
+static real biped_decal_view_bias(real_point3d const *camera, real_point3d const *reference, real zoffset)
+{
+	real_vector3d direction;
+	real distance;
+	vector_from_points3d(camera, reference, &direction);
+	distance = normalize3d(&direction);
+	return distance > 0.f ? PIN(PIN(zoffset * 2.f, 0.f, .02f) / distance, 0.f, .1f) : 0.f;
+}
+
+void advanced_biped_draw(short layer, real zoffset, real_point3d const *camera, advanced_biped_draw_proc draw)
 {
 	int index;
 	if (!advanced_decals_statistics()->count) return;
@@ -512,30 +580,38 @@ void advanced_biped_draw(short layer, real zoffset, advanced_biped_draw_proc dra
 		struct biped_decal const *mark = record->data;
 		struct object_datum *object;
 		struct model const *model;
-		real_matrix4x3 relative[OBJECT_MESH_MAXIMUM_NODES];
 		short i, count = 0;
-		real elapsed, alpha = 1.f;
+		real elapsed, alpha = 1.f, view_bias = 0.f;
 		if (mark->style.layer != layer) continue;
 		if (depth_scene != render.scene_index) { advanced_decals_note(_advanced_decal_hidden); continue; }
 		model = biped_decal_model(record, mark, &object);
-		if (!model || !biped_relative_matrices(record->object_index, object, model, relative)) continue;
+		if (!model) continue;
 		for (i = 0; i < mark->triangle_count; i++)
 		{
 			struct biped_decal_triangle const *triangle = &mark->triangles[i];
 			struct model_geometry_part const *part = biped_decal_part(object, model, &triangle->source);
+			struct biped_decal_depth_pose const *pose;
 			real_point3d points[3];
 			real_vector3d normal;
 			struct advanced_biped_draw_vertex polygon[ADVANCED_DECAL_POLYGON_VERTICES];
 			short j;
-			if (!part || !biped_part_drawn(record->object_index, part)) continue;
+			if (!part) continue;
+			pose = biped_part_pose(record->object_index, part);
+			if (!pose || pose->node_count != model->nodes.count) continue;
 			for (j = 0; j < 3; j++)
 				if (!advanced_decal_skin_point(&triangle->vertices[j].position, triangle->vertices[j].nodes,
-					triangle->vertices[j].weight, relative, (short)model->nodes.count, &points[j])) break;
+					triangle->vertices[j].weight, pose->matrices, pose->node_count, &points[j])) break;
 			if (j != 3 || !advanced_decal_face_normal(points, &normal)) continue;
+			if (!count && camera) view_bias = biped_decal_view_bias(camera, &points[0], zoffset);
 			for (j = 0; j < triangle->count; j++)
 			{
 				advanced_decal_barycentric_point(points, triangle->polygon[j].barycentric, &polygon[j].position);
-				point_from_line3d(&polygon[j].position, &normal, PIN(zoffset, 0.f, .01f), &polygon[j].position);
+				if (view_bias > 0.f)
+				{
+					real_vector3d direction;
+					vector_from_points3d(&polygon[j].position, camera, &direction);
+					point_from_line3d(&polygon[j].position, &direction, view_bias, &polygon[j].position);
+				}
 				polygon[j].texcoord = triangle->polygon[j].texcoord;
 			}
 			for (j = 1; j + 1 < triangle->count && count + 3 <= BIPED_DECAL_MAX_DRAW_VERTICES; j++)
@@ -556,6 +632,9 @@ void advanced_biped_reset(void)
 {
 	memset(impacts, 0, sizeof(impacts));
 	depth_scene = NONE;
+	depth_pose_count = depth_pose_capacity = 0;
+	if (depth_poses) free(depth_poses);
+	depth_poses = NULL;
 	prepared_mesh = NULL;
 	if (posed_vertices) free(posed_vertices);
 	posed_vertices = NULL;

@@ -12,6 +12,7 @@ typedef struct { real_vector3d n; real d; } real_plane3d;
 #define PIN(x,a,b) ((x)<(a)?(a):((x)>(b)?(b):(x)))
 #define valid_real(x) isfinite(x)
 #define HALO_PORT_MAXIMUM_EFFECTS 64
+#define HALO_PORT_MAXIMUM_OBJECTS_PER_MAP 64
 #define MAXIMUM_REGIONS_PER_OBJECT 8
 #define TICKS_PER_SECOND 30
 #define TAG_BLOCK_GET_ELEMENT(block,index,type) (&((type *)(block)->address)[index])
@@ -88,6 +89,7 @@ void object_mesh_release_decal_mesh(void) {}
 #include "advanced_decal_geometry.inc"
 #include "advanced_biped_decals.inc"
 
+static real_point3d camera = {.09f,.09f,1.f};
 static short drawn_count;
 static struct advanced_biped_draw_vertex captured[BIPED_DECAL_MAX_DRAW_VERTICES];
 static byte drawn_alpha;
@@ -138,39 +140,98 @@ int main(int argc, char **argv)
 		CHECK(create_mark(), "could not create mark");
 		CHECK(advanced_decals_statistics()->count==1, "wrong pool count");
 		CHECK(((struct biped_decal *)advanced_decals_get(advanced_decals_first())->data)->triangle_count==2, "mark leaked onto disconnected layer or lost seam");
-		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer);
-		advanced_biped_draw(0,0.f,capture);
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture);
 		CHECK(drawn_count>3, "no clipped polygon submission");
 		count=drawn_count;
 		for(i=0;i<count;i++) { before[i]=captured[i].position; CHECK(fabsf(before[i].z)<.00001f,"floating decal"); }
 		pose[1].position.z=.2f;
 		render.scene_index++;
-		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer);
-		drawn_count=0; advanced_biped_draw(0,0.f,capture);
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+		drawn_count=0; advanced_biped_draw(0,0.f,&camera,capture);
 		CHECK(drawn_count==count,"animated geometry count changed");
 		for(i=0;i<count;i++) CHECK(fabsf(captured[i].position.z-before[i].x)<.0001f,"decal did not deform with two-node triangle");
+	}
+	else CASE("render_pose")
+	{
+		short i, count;
+		real_point3d before[BIPED_DECAL_MAX_DRAW_VERTICES];
+		real_matrix4x3 render_pose[2];
+		CHECK(create_mark(), "could not create mark");
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(drawn_count>3,"no initial mark");
+		count=drawn_count;
+		for(i=0;i<count;i++) before[i]=captured[i].position;
+		render.scene_index++;
+		render_pose[0]=pose[0]; render_pose[1]=pose[1]; render_pose[1].position.z=.2f;
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,render_pose,2);
+		render_pose[1].position.z=99.f; /* Renderer storage may have been reused. */
+		drawn_count=0; advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(drawn_count==count,"render pose not captured");
+		for(i=0;i<count;i++) CHECK(fabsf(captured[i].position.z-before[i].x)<.0001f,"draw did not use captured skinning matrices");
+		render.scene_index++;
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,1);
+		drawn_count=0; advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(!drawn_count,"incomplete node pose accepted");
+	}
+	else CASE("seams")
+	{
+		short i,j,count,first_triangle_vertices,shared=0;
+		real_point3d before[BIPED_DECAL_MAX_DRAW_VERTICES];
+		real fraction;
+		/* The second triangle shares an edge with the first but bends away. */
+		mesh_vertices[3].position.z=.03f;
+		CHECK(create_mark(), "could not create mark");
+		CHECK(((struct biped_decal *)advanced_decals_get(advanced_decals_first())->data)->triangle_count==2,"fixture lost adjoining triangle");
+		first_triangle_vertices=(((struct biped_decal *)advanced_decals_get(advanced_decals_first())->data)->triangles[0].count-2)*3;
+		pose[1].position.z=.2f;
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture);
+		CHECK(drawn_count>3,"no unshifted mark");
+		count=drawn_count;
+		for(i=0;i<count;i++) before[i]=captured[i].position;
+		advanced_biped_draw(0,1.f/256.f,&camera,capture);
+		CHECK(drawn_count==count,"bias changed geometry count");
+		fraction=(captured[0].position.z-before[0].z)/(camera.z-before[0].z);
+		CHECK(fraction>0.f && fraction<.1f,"bias not towards camera");
+		for(i=0;i<count;i++)
+		{
+			real_vector3d direction;
+			real_point3d expected;
+			vector_from_points3d(&before[i],&camera,&direction);
+			point_from_line3d(&before[i],&direction,fraction,&expected);
+			CHECK(distance_squared3d(&expected,&captured[i].position)<1.e-12f,"biased vertex left common view ray");
+			for(j=0;j<i;j++)
+				if(distance_squared3d(&before[i],&before[j])<1.e-12f)
+				{
+					CHECK(distance_squared3d(&captured[i].position,&captured[j].position)<1.e-12f,"shared edge separated");
+					if (i>=first_triangle_vertices && j<first_triangle_vertices) shared++;
+				}
+		}
+		CHECK(shared>0,"fixture did not contain shared vertices");
 	}
 	else CASE("visibility")
 	{
 		CHECK(create_mark(), "could not create mark");
-		advanced_biped_draw(0,0.f,capture); CHECK(!drawn_count,"undrawn body revealed");
-		advanced_biped_record_depth(object_index,&parts[1].vertex_buffer,&parts[1].triangle_buffer);
-		advanced_biped_draw(0,0.f,capture); CHECK(!drawn_count,"unmatched geometry revealed decal");
+		advanced_biped_draw(0,0.f,&camera,capture); CHECK(!drawn_count,"undrawn body revealed");
+		advanced_biped_record_depth(object_index,&parts[1].vertex_buffer,&parts[1].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture); CHECK(!drawn_count,"unmatched geometry revealed decal");
 		render.scene_index++; unit.unit.active_camouflage=1.f;
-		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer);
-		advanced_biped_draw(0,0.f,capture); CHECK(!drawn_count,"camouflage revealed decal");
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture); CHECK(!drawn_count,"camouflage revealed decal");
 		unit.unit.active_camouflage=0.f; render.scene_index++;
-		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer);
-		advanced_biped_draw(0,0.f,capture); CHECK(drawn_count>0,"valid geometry did not restore decal");
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture); CHECK(drawn_count>0,"valid geometry did not restore decal");
 		render.scene_index++; drawn_count=0;
-		advanced_biped_draw(0,0.f,capture); CHECK(!drawn_count,"stale view stamp revealed decal");
+		advanced_biped_draw(0,0.f,&camera,capture); CHECK(!drawn_count,"stale view stamp revealed decal");
 	}
 	else CASE("lifecycle")
 	{
 		CHECK(create_mark(), "could not create mark");
 		tick+=135; advanced_biped_update();
-		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer);
-		advanced_biped_draw(0,0.f,capture); CHECK(drawn_count>0 && drawn_alpha>=126 && drawn_alpha<=129,"decay incorrect");
+		advanced_biped_record_depth(object_index,&parts[0].vertex_buffer,&parts[0].triangle_buffer,pose,2);
+		advanced_biped_draw(0,0.f,&camera,capture); CHECK(drawn_count>0 && drawn_alpha>=126 && drawn_alpha<=129,"decay incorrect");
 		tick+=15; advanced_biped_update(); CHECK(!advanced_decals_statistics()->count && advanced_decals_statistics()->expired==1,"expired mark retained");
 		tick=10; CHECK(create_mark(),"could not create replacement");
 		object.object.region_permutations[0]=1; advanced_biped_update();

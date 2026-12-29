@@ -70,7 +70,7 @@ static long unit_decal_depth_objects[HALO_PORT_MAXIMUM_OBJECTS_PER_MAP];
 enum { _rasterizer_geometry_first_person_bit, _rasterizer_geometry_first_person_legs_bit };
 enum { _render_model_effect_type_none, _render_model_effect_type_active_camouflage };
 static short local_model_effect_type;
-static struct fixture_model_parameters { unsigned long geometry_flags; long unique_identifier; } model_parameters;
+static struct fixture_model_parameters { unsigned long geometry_flags; long unique_identifier; struct { real_matrix4x3 const *node_matrices; short node_matrix_count; } skinning; } model_parameters;
 static struct fixture_model_parameters *local_parameters = &model_parameters;
 struct vertex_buffer { long count; };
 struct triangle_buffer { long count; };
@@ -79,8 +79,8 @@ static int advanced_decals_mode(void) { return _decal_projection_basic; }
 static boolean advanced_biped_collision_receiver(struct collision_result const *collision) { (void)collision; return FALSE; }
 static boolean advanced_biped_effect_impact(long e, long o, short n, long d, real_vector3d const *v, real r)
 { (void)e; (void)o; (void)n; (void)d; (void)v; (void)r; return FALSE; }
-static void advanced_biped_record_depth(long index, struct vertex_buffer const *v, struct triangle_buffer const *t)
-{ (void)index; (void)v; (void)t; }
+static void advanced_biped_record_depth(long index, struct vertex_buffer const *v, struct triangle_buffer const *t, real_matrix4x3 const *m, short count)
+{ (void)index; (void)v; (void)t; (void)m; (void)count; }
 static long object_index = 0x12340000;
 static long decal_index = 0x56780000;
 static struct decal_datum test_decal;

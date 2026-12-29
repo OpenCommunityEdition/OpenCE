@@ -42,7 +42,7 @@ boolean advanced_biped_store(struct advanced_biped_decal_style const *style, rea
 void advanced_biped_reset(void);
 void advanced_biped_update(void);
 void advanced_biped_record_depth(long object_index, struct vertex_buffer const *vertices,
-	struct triangle_buffer const *triangles);
-void advanced_biped_draw(short layer, real zoffset, advanced_biped_draw_proc draw);
+	struct triangle_buffer const *triangles, real_matrix4x3 const *matrices, short node_count);
+void advanced_biped_draw(short layer, real zoffset, real_point3d const *camera, advanced_biped_draw_proc draw);
 
 #endif
