@@ -40,7 +40,7 @@ def code():
     return tuple(generated)
 
 
-@pytest.mark.parametrize("case", ["deform", "visibility", "lifecycle", "impact", "ray_clip", "render_pose", "seams", "metal_debug", "split_seam", "impact_side", "lod_backface", "lod", "lod_miss", "lod_capacity", "lod_selection", "object_receivers", "object_motion", "rigid_object", "object_effect", "object_lod_visibility", "large_object_reach", "mesh_startup", "mesh_allocation_failure", "mesh_cache_reset"])
+@pytest.mark.parametrize("case", ["deform", "visibility", "lifecycle", "impact", "ray_clip", "render_pose", "seams", "pose_allocation_failure", "split_seam", "impact_side", "lod_backface", "lod", "lod_miss", "lod_capacity", "lod_selection", "object_receivers", "object_motion", "rigid_object", "object_effect", "object_lod_visibility", "large_object_reach", "mesh_startup", "mesh_allocation_failure", "mesh_cache_reset"])
 def test_advanced_biped_decals(case):
     status, output = run(build("advanced_biped_decals", code()), case)
     assert status == 0, output

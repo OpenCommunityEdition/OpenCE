@@ -741,7 +741,7 @@ void decal_new_from_media_collision(
 void render_debug_decals(
 	void)
 {
-	if (debug_decals_verbose)
+	if (debug_decals)
 	{
 		short decal_surface_vertex_base = 0;
 		short decal_surface_index;
@@ -1724,6 +1724,12 @@ void decals_reconnect_to_structure_bsp(
 	return;
 }
 
+/* port: do not pass the absent bitmap reference to tag_get. */
+static struct bitmap_group *decal_projection_bitmap_group(struct decal_definition const *definition)
+{
+	return !definition || definition->shader.map.index == NONE ? NULL : bitmap_group_get(definition->shader.map.index);
+}
+
 void decal_new_from_collision(
 	long decal_definition_index,
 	struct collision_result const *collision,
@@ -1817,14 +1823,19 @@ void decal_new_from_collision(
 	{
 		short surface_queue_read_index = 0;
 		short deviant_surface_count = 0;
-		struct decal_definition *definition = decal_definition_get(decal_definition_index);
-		struct bitmap_group *bitmap_group = bitmap_group_get(definition->shader.map.index);
+		struct decal_definition *definition;
+		struct bitmap_group *bitmap_group;
+
+		/* port: bound the Advanced chain before reading the next tag. */
+		if (advanced_surface && ++advanced_chain_count > 32) return;
+		definition = decal_definition_get(decal_definition_index);
+		bitmap_group = decal_projection_bitmap_group(definition);
+		if (!bitmap_group) return;
 
 		/* port: only supported temporary, non-water layers enter the mesh pool.
-		A corrupt tag chain must not loop forever or dereference an empty sprite. */
-		if (advanced_surface && (++advanced_chain_count > 32 ||
-			TEST_FLAG(definition->flags, _decal_definition_water_effect_bit) ||
-			!VALID_INDEX(definition->layer, (NUMBER_OF_DECAL_LAYERS - 1)) || !bitmap_group || !bitmap_group->bitmaps.address ||
+		A corrupt tag chain must not dereference an empty sprite. */
+		if (advanced_surface && (TEST_FLAG(definition->flags, _decal_definition_water_effect_bit) ||
+			!VALID_INDEX(definition->layer, (NUMBER_OF_DECAL_LAYERS - 1)) || !bitmap_group->bitmaps.address ||
 			bitmap_group->bitmaps.count <= 0 || (bitmap_group->type == _bitmap_group_type_sprites &&
 			(bitmap_group->sequences.count <= 0 || !bitmap_group->sequences.address))))
 			return;
@@ -2583,28 +2594,6 @@ void decal_new_from_collision(
 	}
 
 	return;
-}
-
-/* port: only the console metal-impact test uses this direct entry. Keep
-the confirmed collision, the normal eligibility checks and the authored
-decal's properties; media and unsupported receivers are not substituted. */
-void decal_debug_impact_from_collision(long decal_definition_index, struct collision_result const *collision,
-	real_vector3d const *direction, real radius_modifier)
-{
-	struct decal_definition const *definition;
-	if (!decals_enabled || debug_advanced_decals != _advanced_decal_debug_metal_impacts ||
-		advanced_decals_mode() != _decal_projection_advanced || decal_definition_index == NONE ||
-		(collision->type != _collision_result_structure && collision->type != _collision_result_object)) return;
-	definition = decal_definition_get(decal_definition_index);
-	if (!definition || TEST_FLAG(definition->flags, _decal_definition_water_effect_bit)) return;
-	if (collision->type == _collision_result_structure)
-	{
-		struct collision_bsp *bsp = global_collision_bsp_get();
-		if (!bsp || !collision_bsp_valid_surface_index(bsp, collision->surface_index)) return;
-	}
-	else if (!advanced_biped_collision_receiver(collision))
-		return;
-	decal_new_from_collision(decal_definition_index, collision, direction, radius_modifier, FALSE, NONE, NULL);
 }
 
 /* port: impact effects can start exactly on (or just inside, after

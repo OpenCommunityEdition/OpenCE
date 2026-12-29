@@ -49,7 +49,12 @@ struct location { short cluster_index; };
 struct decal_datum { unsigned long flags; real_point3d position; short cluster_index, layer; };
 struct decal_vertex { real_point3d position; unsigned long texcoord; };
 struct decal_editor_geometry;
-struct decal_definition { unsigned long flags; };
+struct decal_definition { unsigned long flags; struct { struct { long index; } map; } shader; };
+struct bitmap_group { int unused; };
+static struct bitmap_group test_bitmap;
+static int bitmap_lookups;
+static struct bitmap_group *bitmap_group_get(long index)
+{ CHECK(index != NONE, "missing bitmap passed to tag_get"); bitmap_lookups++; return &test_bitmap; }
 
 static struct collision_surface surface = {0};
 static real_plane3d test_planes[2] = {{{1,0,0}, 1}, {{1,0,0}, 1}};
@@ -76,8 +81,6 @@ static int advanced_decals_mode(void) { return enabled ? projection_mode : _deca
 static boolean advanced_effect_receiver;
 static unsigned int advanced_effect_calls, advanced_depth_calls;
 static void *object_try_and_get_and_verify_type(long index, unsigned long type_flags);
-static short debug_advanced_decals;
-enum { _advanced_decal_debug_metal_impacts = 4 };
 static boolean advanced_biped_collision_receiver(struct collision_result const *collision)
 {
 	return advanced_decals_mode()==_decal_projection_advanced && collision->type==_collision_result_object &&
@@ -638,39 +641,15 @@ int main(int argc, char **argv)
 		object.object.type = _object_type_machine;
 		CHECK(decal_object_update(decal_index, &test_decal), "unchanged valid device refused");
 	}
-	else CASE("metal_debug_receiver")
+	else CASE("missing_bitmap")
 	{
-		real_vector3d velocity = {0,-1,0};
-		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
-		CHECK(!created,"Basic created metal test decal");
-		projection_mode=_decal_projection_advanced;
-		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
-		CHECK(!created,"normal mode created metal test decal");
-		debug_advanced_decals=_advanced_decal_debug_metal_impacts;
-		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
-		CHECK(created==1 && created_type==_collision_result_object && ray_count==0,"valid scenery hit not retained");
-		object.object.type=_object_type_vehicle;
-		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
-		CHECK(created==2,"vehicle hit excluded");
-		object.object.type=_object_type_weapon;
-		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
-		CHECK(created==2,"invalid receiver accepted");
-		object.object.type=_object_type_biped;
-		
-		decal_debug_impact_from_collision(1,&ray_hit,&velocity,.5f);
-		CHECK(created==3 && created_radius==.5f,"biped render receiver excluded");
-		test_definition.flags=FLAG(_decal_definition_water_effect_bit);
-		decal_debug_impact_from_collision(1,&ray_hit,&velocity,1.f);
-		CHECK(created==3,"water decal submitted to biped");
-		test_definition.flags=0;
-		decal_debug_impact_from_collision(1,&stock_hit,&velocity,1.f);
-		CHECK(created==4 && created_type==_collision_result_structure && ray_count==0,"structure hit not retained");
-		stock_hit.surface_index=NONE;
-		decal_debug_impact_from_collision(1,&stock_hit,&velocity,1.f);
-		CHECK(created==4,"invalid structure surface accepted");
-		stock_hit.type=_collision_result_media;
-		decal_debug_impact_from_collision(1,&stock_hit,&velocity,1.f);
-		CHECK(created==4,"media received test decal");
+		CHECK(!decal_projection_bitmap_group(NULL) && bitmap_lookups == 0, "missing definition accepted");
+		test_definition.shader.map.index = NONE;
+		CHECK(!decal_projection_bitmap_group(&test_definition) && bitmap_lookups == 0,
+			"missing decal bitmap was looked up");
+		test_definition.shader.map.index = 123;
+		CHECK(decal_projection_bitmap_group(&test_definition) == &test_bitmap && bitmap_lookups == 1,
+			"valid decal bitmap was not retrieved");
 	}
 	else CASE("mode_routing")
 	{

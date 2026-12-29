@@ -19,6 +19,7 @@ asks: about 400 KB).
 #include "rasterizer/rasterizer.h"
 #include "rasterizer/rasterizer_geometry.h"
 #include "rasterizer/rasterizer_model_types.h"
+#include "rasterizer/xbox/rasterizer_xbox_models.h"
 #include "shaders/shader_definitions.h"
 #include "shaders/shaders.h"
 #include "tag_files/tag_groups.h"
@@ -60,6 +61,15 @@ static long object_mesh_key(
 	return key == (unsigned long)NONE ? 0 : (long)key;
 }
 
+/* The waist reader keeps its original eligibility rules. Only the strict
+   decal reader needs to exclude non-depth-writing and cutout materials. */
+static boolean object_mesh_shader_eligible(struct shader const *shader, boolean strict)
+{
+	return shader && shader_type_is_valid_for_model(shader->base.type) &&
+		!shader_type_is_transparent(shader->base.type) &&
+		(!strict || rasterizer_model_advanced_decal_receiver(shader));
+}
+
 /* a part's triangles and vertices onto the mesh; FALSE when it can't be read
 (the mesh is then not used) */
 static boolean object_mesh_add_part(
@@ -91,7 +101,7 @@ static boolean object_mesh_add_part(
 		struct shader *shader = reference->shader.index != NONE && reference->shader.index != 0 ?
 			shader_definition_get(reference->shader.index) : NULL;
 
-		if (!shader || !shader_type_is_valid_for_model(shader->base.type) || shader_type_is_transparent(shader->base.type))
+		if (!object_mesh_shader_eligible(shader, strict))
 			return TRUE;
 	}
 	else

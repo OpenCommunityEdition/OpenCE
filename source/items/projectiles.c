@@ -125,7 +125,6 @@ symbols in this file:
 #include "effects/contrail_definitions.h"
 #include "effects/contrails.h"
 #include "effects/effects.h"
-#include "advanced_biped_decals.h" /* port: console-only metal impact decal test */
 #include "game/game.h"
 #include "game/game_engine.h"
 #include "game/game_globals.h"
@@ -1793,8 +1792,6 @@ static void projectile_collision(
 				marker_forwards,
 				effect_scale,
 				material_effect_scale);
-			/* port: use only the metal effect's decal references, never the effect itself. */
-			advanced_decal_debug_metal_impact(definition, effect_definition_index, collision, &direction);
 		}
 
 		if (!TEST_FLAG(projectile->projectile.flags, _projectile_counting_down_bit) &&

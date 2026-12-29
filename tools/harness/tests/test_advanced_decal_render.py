@@ -17,7 +17,7 @@ def code():
             ("under_test.inc", function(source, "rasterizer_draw_advanced_biped")))
 
 
-@pytest.mark.parametrize("case", ["0", "1", "2", "3", "4"])
+@pytest.mark.parametrize("case", ["0", "1", "2", "3", "99"])
 def test_advanced_decal_render(case):
     status, output = run(build("advanced_decal_render", code()), case)
     assert status == 0, output

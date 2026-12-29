@@ -25,30 +25,7 @@ typedef struct { real_vector3d n; real d; } real_plane3d;
 #define _collision_result_object 3
 #define _collision_result_structure 2
 #define _collision_result_media 1
-#define _material_thick_metal 7
-#define EFFECT_DEFINITION_TAG 1
-#define DECAL_GROUP_TAG 2
-#define MAXIMUM_EFFECT_EVENTS 32
-#define MAXIMUM_EFFECT_PARTS_PER_EVENT 32
-
 struct tag_block { long count; void *address; };
-struct tag_reference { long index; };
-struct projectile_material_response_definition { struct tag_reference default_effect; };
-struct projectile_definition { struct { struct tag_block material_responses; } projectile; };
-struct effect_definition { struct tag_block events; };
-struct effect_event_definition { struct tag_block parts; };
-struct effect_part_definition { unsigned long runtime_base_class_tag; struct tag_reference reference; real radius_modifier_lower_bound, radius_modifier_upper_bound; };
-static struct effect_definition debug_effect;
-static unsigned long random_seed = 123;
-static int debug_parts;
-static long debug_references[8];
-static short debug_receiver;
-short debug_advanced_decals;
-static void *tag_get(long group, long index)
-{ CHECK(group==EFFECT_DEFINITION_TAG && index==70,"wrong effect looked up"); return &debug_effect; }
-static unsigned long *get_global_local_random_seed_address(void) { return &random_seed; }
-static real real_seed_random_range(unsigned long *seed, real lower, real upper)
-{ (*seed)++; return (lower+upper)*.5f; }
 struct vertex_buffer { long count, offset; void *hardware_format; };
 struct triangle_buffer { long count; void *hardware_format; };
 struct model_geometry_part { struct vertex_buffer vertex_buffer; struct triangle_buffer triangle_buffer; };
@@ -80,14 +57,6 @@ static struct collision_result forwarded_collision;
 static void decal_new_from_collision(long d, struct collision_result const *c, real_vector3d const *v,
 	real r, boolean permanent, short sequence, void *editor)
 { (void)d; (void)v; (void)r; (void)permanent; (void)sequence; (void)editor; forwarded++; forwarded_collision = *c; }
-static void decal_debug_impact_from_collision(long index, struct collision_result const *collision,
-	real_vector3d const *direction, real radius)
-{
-	CHECK(debug_parts<8 && radius==1.f && direction->k==-1.f,"invalid test decal");
-	debug_receiver=collision->type;
-	debug_references[debug_parts++]=index;
-	random_seed++;
-}
 static struct object_datum *object_try_and_get_and_verify_type(long index, unsigned long type)
 { return index == object_index && TEST_FLAG(type, object.object.type) ? &object : NULL; }
 static struct unit_datum *unit_try_and_get(long index)
@@ -167,7 +136,25 @@ static boolean object_mesh_build(struct object_mesh *mesh, long model_index, byt
 #undef malloc
 #include "advanced_decals.inc"
 #include "advanced_decal_geometry.inc"
+static boolean pose_allocation_failure;
+static int pose_allocations;
+static void *pose_malloc(size_t size)
+{
+	void *p = pose_allocation_failure ? NULL : malloc(size);
+	if (p) pose_allocations++;
+	return p;
+}
+static void pose_free(void *p)
+{
+	CHECK(p && pose_allocations > 0, "invalid pose allocation free");
+	pose_allocations--;
+	free(p);
+}
+#define malloc(size) pose_malloc(size)
+#define free(pointer) pose_free(pointer)
 #include "advanced_biped_decals.inc"
+#undef free
+#undef malloc
 
 static real_point3d camera = {.09f,.09f,1.f};
 static short drawn_count;
@@ -706,52 +693,24 @@ int main(int argc, char **argv)
 		advanced_decals_update_mode(_decal_projection_basic,0);
 		CHECK(!advanced_biped_collision_receiver(&collision),"Basic targeted biped mesh");
 	}
-	else CASE("metal_debug")
+	else CASE("pose_allocation_failure")
 	{
-		struct projectile_definition projectile;
-		struct projectile_material_response_definition responses[8];
-		struct effect_event_definition event;
-		struct effect_part_definition parts[4] = {
-			{DECAL_GROUP_TAG,{41},.5f,1.5f}, {123,{42},.5f,1.5f},
-			{DECAL_GROUP_TAG,{NONE},.5f,1.5f}, {DECAL_GROUP_TAG,{43},1.f,1.f}
-		};
-		struct collision_result collision = {_collision_result_object,0,0x12340000,{.09f,.09f,.1f},{{0,0,1},.1f}};
-		real_vector3d inward={0,0,-1}, outward={0,0,1};
-		memset(responses,0,sizeof(responses));
-		projectile.projectile.material_responses.count=8;
-		projectile.projectile.material_responses.address=responses;
-		responses[_material_thick_metal].default_effect.index=70;
-		debug_effect.events.count=1; debug_effect.events.address=&event;
-		event.parts.count=4; event.parts.address=parts;
-		advanced_decal_debug_metal_impact(&projectile,71,&collision,&inward);
-		CHECK(!debug_parts,"ordinary mode projected metal decal");
-		debug_advanced_decals=_advanced_decal_debug_metal_impacts;
-		advanced_decal_debug_metal_impact(&projectile,70,&collision,&inward);
-		CHECK(!debug_parts,"ordinary metal impact duplicated");
-		advanced_decal_debug_metal_impact(&projectile,71,&collision,&outward);
-		CHECK(!debug_parts,"outward impact projected");
-		collision.type=_collision_result_media;
-		advanced_decal_debug_metal_impact(&projectile,71,&collision,&inward);
-		CHECK(!debug_parts,"media received test decal");
-		collision.type=_collision_result_object;
-		projectile.projectile.material_responses.count=7;
-		advanced_decal_debug_metal_impact(&projectile,71,&collision,&inward);
-		CHECK(!debug_parts,"absent metal response used");
-		projectile.projectile.material_responses.count=8;
-		advanced_decal_debug_metal_impact(&projectile,71,&collision,&inward);
-		CHECK(debug_parts==2 && debug_receiver==_collision_result_object &&
-			debug_references[0]==41 && debug_references[1]==43,"non-decal part projected or a decal missing");
-		CHECK(random_seed==123,"debug changed the local random stream");
-		collision.type=_collision_result_structure;
-		advanced_decal_debug_metal_impact(&projectile,71,&collision,&inward);
-		CHECK(debug_parts==4 && debug_receiver==_collision_result_structure,"structure receiver excluded");
-		decals_enabled=FALSE;
-		advanced_decal_debug_metal_impact(&projectile,71,&collision,&inward);
-		CHECK(debug_parts==4,"disabled decals still projected");
-		decals_enabled=TRUE;
-		advanced_decals_update_mode(_decal_projection_basic,0);
-		advanced_decal_debug_metal_impact(&projectile,71,&collision,&inward);
-		CHECK(debug_parts==4 && random_seed==123,"Basic mode projected test decal");
+		short i;
+		struct biped_decal_depth_pose *old_poses;
+		for (i = 0; i < 8; i++)
+			CHECK(biped_depth_pose(object_index + i, pose, 2) == i, "initial pose allocation failed");
+		old_poses = depth_poses;
+		pose_allocation_failure = TRUE;
+		CHECK(biped_depth_pose(object_index + 8, pose, 2) == NONE, "failed growth accepted");
+		CHECK(depth_poses == old_poses && depth_pose_capacity == 8 && depth_pose_count == 8 && pose_allocations == 1,
+			"failed growth lost the original allocation");
+		CHECK(biped_depth_pose(object_index + 3, pose, 2) == 3, "original pose lost after failed growth");
+		pose_allocation_failure = FALSE;
+		CHECK(biped_depth_pose(object_index + 8, pose, 2) == 8, "growth did not recover");
+		CHECK(depth_pose_capacity == 16 && pose_allocations == 1 && depth_poses[3].object_index == object_index + 3,
+			"growth did not preserve stored poses");
+		advanced_biped_reset();
+		CHECK(pose_allocations == 0 && !depth_poses, "reset leaked pose storage");
 	}
 	else CASE("ray_clip")
 	{

@@ -48,7 +48,7 @@ def code():
             "decal_collision_geometry_enabled", "decal_collision_edge_vertices_valid", "decal_object_surface_valid",
             "decal_object_bsp", "decal_object_collision", "decal_object_test_vector",
             "decal_object_record_effect_impact", "decal_object_forget_effect_impact",
-            "decal_object_new_from_effect_impact", "decal_debug_impact_from_collision",
+            "decal_object_new_from_effect_impact", "decal_projection_bitmap_group",
             "decal_object_render_matrix", "decal_object_find_cluster", "decal_object_update", "decal_object_discard", "decal_new")),
         *(function(renderer, name) for name in ("rasterizer_decal_set_vertex", "rasterizer_object_decal_draw")),
         function(read("source/rasterizer/xbox/rasterizer_xbox_models.c"), "rasterizer_model_record_depth"),
@@ -56,7 +56,7 @@ def code():
     return (("definitions.inc", "\n".join(structs)), ("under_test.inc", "\n".join(funcs)))
 
 
-@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "bsp_transition", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "vehicle_routing", "advanced_depth_hook", "device_permutation", "biped_exclusion", "metal_debug_receiver", "mode_routing"])
+@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "bsp_transition", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "vehicle_routing", "advanced_depth_hook", "device_permutation", "biped_exclusion", "missing_bitmap", "mode_routing"])
 def test_scenery_decals(case):
     status, output = run(build("scenery_decals", code()), case)
     assert status == 0, output
@@ -111,3 +111,10 @@ def test_basic_vehicle_ray_filter():
                      "(FLAG(_collision_test_objects_vehicles_bit) | FLAG(_collision_test_objects_bipeds_bit)) : FLAG(_collision_test_objects_vehicles_bit))")
     status, output = run(build("scenery_decals", (definitions, (name, broken))), "vehicle_routing")
     assert status == 1 and "Basic ray includes vehicles" in output
+
+
+def test_debug_decals_restores_stock_visualization():
+    # This guard controls the stock debug geometry, not verbose impact logs.
+    visualization = function(read("source/effects/decals.c"), "render_debug_decals")
+    assert "if (debug_decals)" in visualization
+    assert "debug_decals_verbose" not in visualization
