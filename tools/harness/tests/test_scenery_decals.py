@@ -1,4 +1,4 @@
-"""Check the real scenery, device and unit decal helpers without map assets or a renderer."""
+"""Check the real scenery and device decal helpers without map assets or a renderer."""
 import sys
 from pathlib import Path
 
@@ -49,14 +49,14 @@ def code():
             "decal_object_bsp", "decal_object_collision", "decal_object_test_vector",
             "decal_object_record_effect_impact", "decal_object_forget_effect_impact",
             "decal_object_new_from_effect_impact", "decal_debug_impact_from_collision",
-            "decal_unit_record_model_depth", "decal_unit_model_depth_drawn", "decal_object_render_matrix", "decal_object_find_cluster", "decal_object_update", "decal_object_discard", "decal_new")),
+            "decal_object_render_matrix", "decal_object_find_cluster", "decal_object_update", "decal_object_discard", "decal_new")),
         *(function(renderer, name) for name in ("rasterizer_decal_set_vertex", "rasterizer_object_decal_draw")),
         function(read("source/rasterizer/xbox/rasterizer_xbox_models.c"), "rasterizer_model_record_depth"),
     ]
     return (("definitions.inc", "\n".join(structs)), ("under_test.inc", "\n".join(funcs)))
 
 
-@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "bsp_transition", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "unit_movement", "unit_visibility", "unit_lifetime", "biped_exclusion", "metal_debug_receiver", "mode_routing"])
+@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "bsp_transition", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "vehicle_routing", "advanced_depth_hook", "device_permutation", "biped_exclusion", "metal_debug_receiver", "mode_routing"])
 def test_scenery_decals(case):
     status, output = run(build("scenery_decals", code()), case)
     assert status == 0, output
@@ -69,37 +69,45 @@ def test_scenery_decal_rejects_stale_attachment():
     assert status == 1 and "reused decal slot drawn" in output
 
 
-def test_unit_type_mask_regression():
+def test_basic_excludes_vehicles():
     (name, definitions), functions = code()
-    broken = mutated(definitions, "(_object_mask_scenery | _object_mask_device | _object_mask_vehicle)", "(_object_mask_scenery | _object_mask_device)")
+    broken = mutated(definitions, "(_object_mask_scenery | _object_mask_device)", "(_object_mask_scenery | _object_mask_device | _object_mask_vehicle)")
     status, output = run(build("scenery_decals", ((name, broken), functions)), "object_types")
     assert status == 1 and "incorrect object type eligibility" in output
 
 
 def test_device_decal_survives_wall_pocket():
     definitions, (name, functions) = code()
-    broken = mutated(functions, "!TEST_FLAG((_object_mask_device | _object_mask_unit), attachment->object_type)", "TRUE")
+    broken = mutated(functions, "!TEST_FLAG(_object_mask_device, attachment->object_type)", "TRUE")
     status, output = run(build("scenery_decals", (definitions, (name, broken))), "device_movement")
     assert status == 1 and "door decal was discarded or rendered in solid BSP" in output
 
 
-def test_unit_decal_requires_visible_body():
+def test_advanced_depth_requires_depth_write():
     definitions, (name, functions) = code()
-    broken = mutated(functions, "decal_unit_model_depth_drawn(attachment->object_index)", "TRUE")
-    status, output = run(build("scenery_decals", (definitions, (name, broken))), "unit_visibility")
-    assert status == 1 and "undrawn unit decal visible" in output
+    broken = mutated(functions, "depth_write && triangle_count > 0", "triangle_count > 0")
+    status, output = run(build("scenery_decals", (definitions, (name, broken))), "advanced_depth_hook")
+    assert status == 1 and "non-depth-writing or empty model marked" in output
 
 
-def test_unit_decal_invalidates_raw_permutation():
+def test_device_decal_invalidates_raw_permutation():
     definitions, (name, functions) = code()
     broken = mutated(functions, "permutation != attachment->region_permutation", "FALSE")
-    status, output = run(build("scenery_decals", (definitions, (name, broken))), "unit_lifetime")
+    status, output = run(build("scenery_decals", (definitions, (name, broken))), "device_permutation")
     assert status == 1 and "changed region with same BSP retained" in output
 
 
 def test_collision_decals_do_not_target_bipeds():
     (name, definitions), functions = code()
-    broken = mutated(definitions, "(_object_mask_scenery | _object_mask_device | _object_mask_vehicle)",
+    broken = mutated(definitions, "(_object_mask_scenery | _object_mask_device)",
                      "(_object_mask_scenery | _object_mask_device | _object_mask_unit)")
     status, output = run(build("scenery_decals", ((name, broken), functions)), "biped_exclusion")
     assert status == 1 and "biped ray accepted" in output
+
+
+def test_basic_vehicle_ray_filter():
+    definitions, (name, functions) = code()
+    broken = mutated(functions, "(FLAG(_collision_test_objects_vehicles_bit) | FLAG(_collision_test_objects_bipeds_bit)) : 0)",
+                     "(FLAG(_collision_test_objects_vehicles_bit) | FLAG(_collision_test_objects_bipeds_bit)) : FLAG(_collision_test_objects_vehicles_bit))")
+    status, output = run(build("scenery_decals", (definitions, (name, broken))), "vehicle_routing")
+    assert status == 1 and "Basic ray includes vehicles" in output

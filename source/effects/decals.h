@@ -17,9 +17,9 @@ header included in hcex build.
 
 /* ---------- macros */
 
-/* port: solid scenery, devices and vehicles. Biped collision meshes and items
+/* port: solid scenery and devices in Basic. Vehicles, bipeds and items
 are excluded; Advanced uses a separate render geometry pool. */
-#define DECAL_COLLISION_OBJECT_TYPE_MASK (_object_mask_scenery | _object_mask_device | _object_mask_vehicle)
+#define DECAL_COLLISION_OBJECT_TYPE_MASK (_object_mask_scenery | _object_mask_device)
 
 /* ---------- structures */
 
@@ -57,8 +57,6 @@ void decal_object_note_no_effect(void);
 /* port: project an existing non-water decal for the Advanced metal-impact test */
 void decal_debug_impact_from_collision(long decal_definition_index, struct collision_result const *collision,
 	real_vector3d const *direction, real radius_modifier);
-/* port: record a unit body submitted to the depth buffer for this view */
-void decal_unit_record_model_depth(long object_index);
 /* port: whether the decal can be drawn, and its object node matrix (if any) */
 boolean decal_object_render_matrix(long decal_index, real_matrix4x3 const **matrix);
 void render_debug_decals(

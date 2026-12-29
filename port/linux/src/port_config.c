@@ -376,8 +376,8 @@ static const struct config_setting config_settings[] =
 		"resolutions; \"highest\" draws the models \"native\" does, each at its most\n"
 		"detailed level." },
 	{ "display.decal_projection", _config_string, "\"classic\"", "HALO_DECAL_PROJECTION", _environment_value, _platform_all,
-		"\"classic\": original level decals; \"basic\": also solid scenery, device and\n"
-		"vehicle collision geometry. \"advanced\": render geometry of scenery,\n"
+		"\"classic\": original level decals; \"basic\": also solid scenery and device\n"
+		"collision geometry. \"advanced\": render geometry of scenery,\n"
 		"devices, vehicles and bipeds. Items and level decals are unchanged." },
 	{ "display.draw_distance", _config_integer, "1024", "HALO_DRAW_DISTANCE", _environment_value, _platform_all,
 		"How far the camera draws the level, objects and effects, in world units\n"

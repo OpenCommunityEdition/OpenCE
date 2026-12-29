@@ -228,7 +228,6 @@ symbols in this file:
 #include "rasterizer/rasterizer.h"
 #include "structures/structures.h"
 #include "objects/objects.h"
-#include "units/units.h" /* port: camouflage visibility of unit decals */
 #include "scenario/scenario.h"
 #include "physics/collisions.h"
 #include "physics/collision_usage.h"
@@ -524,10 +523,6 @@ static struct decal_geometry decal_geometry = {0};
 /* port: the existing decal cache also owns the object decals' lifetime */
 static struct object_decal_attachment object_decal_attachments[MAXIMUM_DECALS_PER_MAP];
 static struct object_decal_effect_impact object_decal_effect_impacts[HALO_PORT_MAXIMUM_EFFECTS];
-/* port: salted unit identifiers drawn into the depth buffer in this view.
-Keep these out of the saved game and invalidate them at map transitions. */
-static long unit_decal_depth_objects[HALO_PORT_MAXIMUM_OBJECTS_PER_MAP];
-static long unit_decal_depth_scene_index = NONE;
 static boolean decal_locked_count_reported = FALSE;
 static boolean decal_insert_locked_count_reported = FALSE;
 static boolean decals_unlock_locked_count_reported = FALSE;
@@ -580,7 +575,6 @@ void decals_forget_non_saved_attachments(void)
 	collision_decal_attempts = collision_decal_created = collision_decal_rejected = collision_decal_submitted = collision_decal_no_effect = 0;
 	csmemset(object_decal_attachments, 0, sizeof(object_decal_attachments));
 	csmemset(object_decal_effect_impacts, 0, sizeof(object_decal_effect_impacts));
-	unit_decal_depth_scene_index = NONE;
 }
 
 
@@ -957,7 +951,6 @@ void decals_update(
 	{
 		advanced_biped_reset();
 		csmemset(object_decal_effect_impacts, 0, sizeof(object_decal_effect_impacts));
-		unit_decal_depth_scene_index = NONE;
 		advanced_decal_log_tick = NONE;
 	}
 	if (advanced_decals_mode() == _decal_projection_advanced)
@@ -1606,7 +1599,6 @@ void decals_disconnect_from_structure_bsp(
 		short cluster_index;
 		/* port: object-local attachments survive a structure switch. Only
 		the cluster links below belong to the old BSP. */
-		unit_decal_depth_scene_index = NONE;
 		advanced_biped_invalidate_view();
 
 		match_assert("c:\\halo\\SOURCE\\effects\\decals.c", 719, decal_globals);
@@ -2639,8 +2631,8 @@ static boolean decal_object_test_vector(
 		FLAG(_collision_test_objects_bit) | FLAG(_collision_test_objects_scenery_bit) |
 		FLAG(_collision_test_objects_machines_bit) | FLAG(_collision_test_objects_controls_bit) |
 		FLAG(_collision_test_objects_light_fixtures_bit) |
-		FLAG(_collision_test_objects_vehicles_bit) |
-		(advanced_decals_mode() == _decal_projection_advanced ? FLAG(_collision_test_objects_bipeds_bit) : 0) |
+		(advanced_decals_mode() == _decal_projection_advanced ?
+			(FLAG(_collision_test_objects_vehicles_bit) | FLAG(_collision_test_objects_bipeds_bit)) : 0) |
 		FLAG(_collision_test_try_to_keep_location_valid_bit),
 		&start, &vector, NONE, collision) &&
 		(advanced_biped_collision_receiver(collision) || decal_object_collision(collision, &attachment, &bsp, &matrix));
@@ -3230,43 +3222,6 @@ void decal_object_debug_drawn(long decal_index)
 	}
 }
 
-/* port: only submit unit collision decals alongside the normally posed,
-opaque body. A hidden first-person body, camouflage, or an object culled in
-this particular view must not be revealed by floating marks. */
-void decal_unit_record_model_depth(long object_index)
-{
-	long index = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
-	struct unit_datum const *unit;
-
-	/* port: not every model's unique identifier is an object datum index.
-	Reject unsalted identifiers before datum_try_and_get (which asserts). */
-	if (!decal_collision_geometry_enabled() || object_index == NONE ||
-		!((unsigned long)object_index & 0xffff0000UL) ||
-		!VALID_INDEX(index, HALO_PORT_MAXIMUM_OBJECTS_PER_MAP) ||
-		!object_header_data || !object_header_data->valid)
-		return;
-	unit = unit_try_and_get(object_index);
-	if (!unit || !TEST_FLAG(DECAL_COLLISION_OBJECT_TYPE_MASK, unit->object.type) ||
-		unit->unit.active_camouflage > 0.0f)
-		return;
-
-	if (unit_decal_depth_scene_index != render.scene_index)
-	{
-		csmemset(unit_decal_depth_objects, NONE, sizeof(unit_decal_depth_objects));
-		unit_decal_depth_scene_index = render.scene_index;
-	}
-	unit_decal_depth_objects[index] = object_index;
-}
-
-static boolean decal_unit_model_depth_drawn(long object_index)
-{
-	long index = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
-
-	return object_index != NONE && VALID_INDEX(index, HALO_PORT_MAXIMUM_OBJECTS_PER_MAP) &&
-		unit_decal_depth_scene_index == render.scene_index &&
-		unit_decal_depth_objects[index] == object_index;
-}
-
 /* port: a stock decal has no matrix; an object decal resolves its current
 node matrix for this frame. Missing attachments (including after restoring
 a saved state) are not drawn as world-space vertices. */
@@ -3282,8 +3237,6 @@ boolean decal_object_render_matrix(long decal_index, real_matrix4x3 const **matr
 	return decal_collision_geometry_enabled() &&
 		attachment->decal_index == decal_index &&
 		!attachment->hidden_in_structure &&
-		(!TEST_FLAG(_object_mask_unit, attachment->object_type) ||
-			decal_unit_model_depth_drawn(attachment->object_index)) &&
 		decal_object_bsp(attachment, matrix) != NULL;
 }
 
@@ -3323,10 +3276,10 @@ static boolean decal_object_update(long decal_index, struct decal_datum *decal)
 	matrix4x3_transform_normal(matrix, &attachment->normal, &normal);
 	if (!decal_object_find_cluster(&position, &normal, &location))
 	{
-		/* port: a device or unit moving into a wall can emerge again. Keep
+		/* port: a device moving into a wall can emerge again. Keep
 		its lifetime ticking, but do not submit it in solid BSP. */
 		if (decal->cluster_index != NONE &&
-			!TEST_FLAG((_object_mask_device | _object_mask_unit), attachment->object_type))
+			!TEST_FLAG(_object_mask_device, attachment->object_type))
 			return FALSE;
 		if (debug_decals_verbose && !attachment->hidden_in_structure)
 			error(_error_silent, "object decals: concealed moving object decal %ld on object %ld", decal_index, attachment->object_index);

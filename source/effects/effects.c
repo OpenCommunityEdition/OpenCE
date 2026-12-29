@@ -907,7 +907,8 @@ long effect_new_attached_from_collision(
 		marker_points, marker_forwards, scale_a, scale_b, color, impulse_field, collision);
 
 	if (effect_index == NONE && decal_collision_projection_enabled() &&
-		object_try_and_get_and_verify_type(collision->object_index, DECAL_COLLISION_OBJECT_TYPE_MASK))
+		(object_try_and_get_and_verify_type(collision->object_index, DECAL_COLLISION_OBJECT_TYPE_MASK) ||
+			advanced_biped_collision_receiver(collision)))
 	{
 		if (definition_index == NONE)
 		{

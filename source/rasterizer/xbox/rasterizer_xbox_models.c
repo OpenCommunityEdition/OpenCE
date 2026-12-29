@@ -1072,7 +1072,7 @@ static void set_environment_shader_pixel_shader(
 	return;
 }
 
-/* port: record normally posed unit bodies and the separately posed local
+/* port: record normally posed render geometry and the separately posed local
 legs only on their depth-writing path, not camouflage or transparent decals. */
 static void rasterizer_model_record_depth(
 	boolean depth_write,
@@ -1086,7 +1086,6 @@ static void rasterizer_model_record_depth(
 		else if (!TEST_FLAG(local_parameters->geometry_flags, _rasterizer_geometry_first_person_bit) &&
 			local_model_effect_type != _render_model_effect_type_active_camouflage)
 		{
-			decal_unit_record_model_depth(local_parameters->unique_identifier);
 			advanced_biped_record_depth(local_parameters->unique_identifier, vertex_buffer, triangle_buffer,
 				local_parameters->skinning.node_matrices, local_parameters->skinning.node_matrix_count);
 		}
