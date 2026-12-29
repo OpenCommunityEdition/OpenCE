@@ -43,6 +43,8 @@ void decal_new_from_media_collision(
 	boolean permanent,
 	short forced_sequence_index,
 	struct decal_editor_geometry *editor_geometry);
+/* port: whether the decal can be drawn, and its scenery node matrix (if any) */
+boolean decal_scenery_render_matrix(long decal_index, real_matrix4x3 const **matrix);
 void render_debug_decals(
 	void);
 void decal_new_from_collision(

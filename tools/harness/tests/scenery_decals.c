@@ -1,0 +1,360 @@
+/* Scenery decal collision indices, attachment lifetime and node-space submission. */
+#include "harness.h"
+#include <math.h>
+#include <limits.h>
+
+#define VALID_INDEX(i, n) ((i) >= 0 && (i) < (n))
+#define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#define PIN(i, a, b) MIN(MAX(i, a), b)
+#define SET_FLAG(flags, bit, value) ((flags) = (value) ? (flags) | FLAG(bit) : (flags) & ~FLAG(bit))
+#define TAG_BLOCK_GET_ELEMENT(block, index, type) (&((type *)(block)->address)[index])
+#define _real_epsilon 0.00001f
+#define REAL_MAX 3.4028235e38f
+#define _error_silent 0
+#define error(...) ((void)0)
+
+typedef struct { real_vector3d n; real d; } real_plane3d;
+typedef unsigned short word;
+typedef struct real_matrix4x3 { real scale; real_vector3d forward, left, up; real_point3d position; } real_matrix4x3;
+struct tag_block { long count; void *address; };
+struct bsp3d { struct tag_block planes; };
+struct bsp2d { struct tag_block nodes; };
+#include "definitions.inc"
+
+struct object_datum
+{
+	long definition_index;
+	struct { unsigned long flags; short type; } object;
+};
+struct collision_model { struct tag_block nodes; };
+struct location { short cluster_index; };
+struct collision_result { short type; long object_index, surface_index; short node_index, bsp_index; };
+struct decal_datum { unsigned long flags; real_point3d position; short cluster_index, layer; };
+struct decal_vertex { real_point3d position; unsigned long texcoord; };
+struct decal_editor_geometry;
+struct decal_definition { unsigned long flags; };
+
+static struct collision_surface surface = {0};
+static struct collision_edge edges[4];
+static struct collision_vertex vertices[4];
+static struct collision_bsp bsps[2];
+static struct collision_node node;
+static struct collision_model model;
+static struct object_datum object;
+static real_matrix4x3 matrix;
+static byte permutations[MAXIMUM_REGIONS_PER_OBJECT];
+static long object_index = 0x12340000;
+static long decal_index = 0x56780000;
+static struct decal_datum test_decal;
+static struct scenery_decal_attachment scenery_decal_attachments[1];
+static struct decal_globals { long locked_count; } globals;
+static struct decal_globals *decal_globals = &globals;
+static boolean warned_about_collision_surface_edges;
+static boolean warned_about_collision_surface_index;
+static boolean decal_collision_edge_vertices_reported;
+static boolean enabled = TRUE, has_collision = TRUE;
+static int discarded, unlinked, reinserted, submitted;
+static short reinserted_cluster;
+static real_point3d emitted[4];
+static real emitted_u;
+static byte emitted_color;
+static boolean drawing;
+static struct collision_result ray_hit, stock_hit;
+static struct decal_definition test_definition;
+static boolean decals_enabled = TRUE;
+static unsigned long random_seed;
+static int ray_count, created, media_created;
+static short created_type;
+enum { MAXIMUM_COLLISION_USER_STACK_DEPTH = 8, _collision_user_decals = 1 };
+static short global_current_collision_users[MAXIMUM_COLLISION_USER_STACK_DEPTH];
+static short global_current_collision_user_depth = 1;
+#define decal_definition_get(index) (&test_definition)
+#define get_global_local_random_seed_address() (&random_seed)
+static unsigned long ray_flags;
+static real_point3d ray_start;
+static real_vector3d ray_vector;
+
+#define DECAL_GET(index) (&test_decal)
+#define halo_decals_on_more_surfaces() (enabled)
+
+static void *object_try_and_get_and_verify_type(long index, unsigned long type_flags)
+{
+	return object_index == index && TEST_FLAG(type_flags, object.object.type) ? &object : NULL;
+}
+
+static boolean collision_model_instance_new(struct collision_model_instance *instance, long index)
+{
+	if (!has_collision || index != object_index)
+		return FALSE;
+	instance->model = &model;
+	instance->matrices = &matrix;
+	instance->region_permutation_indices = permutations;
+	instance->node_count = 1;
+	return TRUE;
+}
+
+static void scenario_location_from_point(struct location *location, real_point3d const *point)
+{
+	location->cluster_index = point->x >= 10.0f ? 2 : 1;
+}
+static void decal_unlink(long index, struct decal_datum *d)
+{
+	CHECK(index == decal_index && d == &test_decal, "unlink wrong decal");
+	unlinked++;
+}
+static void decal_reinsert(long index, short cluster, short layer)
+{
+	CHECK(index == decal_index && layer == test_decal.layer, "move wrong decal");
+	reinserted++;
+	test_decal.cluster_index = reinserted_cluster = cluster;
+}
+static void rasterizer_decal_vertices_delete(long index)
+{
+	CHECK(index == decal_index, "delete wrong decal");
+	discarded++;
+}
+
+static real normalize3d(real_vector3d *v)
+{
+	real length = sqrtf(v->i*v->i + v->j*v->j + v->k*v->k);
+	if (length > 0.0f)
+	{
+		v->i /= length;
+		v->j /= length;
+		v->k /= length;
+	}
+	return length;
+}
+static void point_from_line3d(real_point3d const *p, real_vector3d const *v, real t, real_point3d *out)
+{
+	out->x = p->x + v->i*t;
+	out->y = p->y + v->j*t;
+	out->z = p->z + v->k*t;
+}
+static void scale_vector3d(real_vector3d const *v, real t, real_vector3d *out)
+{
+	out->i = v->i*t;
+	out->j = v->j*t;
+	out->k = v->k*t;
+}
+static void add_vectors3d(real_vector3d const *a, real_vector3d const *b, real_vector3d *out)
+{
+	out->i = a->i+b->i;
+	out->j = a->j+b->j;
+	out->k = a->k+b->k;
+}
+static boolean collision_test_vector(unsigned long flags, real_point3d const *start,
+	real_vector3d const *vector, long ignore, struct collision_result *collision)
+{
+	CHECK(ignore == NONE, "unexpected ignored object");
+	ray_flags = flags;
+	ray_start = *start;
+	ray_vector = *vector;
+	ray_count++;
+	*collision = TEST_FLAG(flags, _collision_test_objects_bit) ? ray_hit : stock_hit;
+	return TRUE;
+}
+
+static void decal_new_from_collision(long index, struct collision_result const *collision,
+	real_vector3d const *velocity, real radius, boolean permanent, short sequence,
+	struct decal_editor_geometry *editor)
+{
+	created++;
+	created_type = collision->type;
+}
+static void decal_new_from_media_collision(long index, struct collision_result const *collision,
+	real_vector3d const *velocity, real radius, boolean permanent, short sequence,
+	struct decal_editor_geometry *editor)
+{
+	media_created++;
+}
+
+static void emit_vertex(real x, real y, real z)
+{
+	CHECK(drawing && submitted < 4, "unexpected vertex");
+	emitted[submitted++] = (real_point3d){x, y, z};
+}
+#define IDirect3DDevice8_Begin(device, type) (drawing = TRUE)
+#define IDirect3DDevice8_End(device) (drawing = FALSE)
+#define IDirect3DDevice8_SetVertexData4ub(device, reg, r, g, b, a) (emitted_color = (r))
+#define IDirect3DDevice8_SetVertexData2f(device, reg, u, v) (emitted_u = (u))
+#define IDirect3DDevice8_SetVertexData4f(device, reg, x, y, z, w) emit_vertex(x, y, z)
+
+#include "under_test.inc"
+
+static void setup(void)
+{
+	int i;
+	for (i = 0; i < 4; i++)
+	{
+		edges[i].vertex_indices[0] = i;
+		edges[i].vertex_indices[1] = (i+1)%4;
+		edges[i].edge_indices[0] = (i+1)%4;
+		edges[i].surface_indices[0] = 0;
+		edges[i].surface_indices[1] = NONE;
+	}
+	bsps[0].surfaces = (struct tag_block){1, &surface};
+	bsps[0].edges = (struct tag_block){4, edges};
+	bsps[0].vertices = (struct tag_block){4, vertices};
+	bsps[0].bsp3d.planes.count = 1;
+	bsps[1] = bsps[0];
+	node.bsps = (struct tag_block){2, bsps};
+	model.nodes = (struct tag_block){1, &node};
+	object.definition_index = 42;
+	object.object.type = _object_type_scenery;
+	matrix.scale = 2.0f;
+	matrix.forward.j = 1.0f;
+	matrix.left.i = -1.0f;
+	matrix.up.k = 1.0f;
+	matrix.position.x = 3.0f;
+	test_decal.flags = FLAG(_decal_scenery_bit);
+	test_decal.cluster_index = 1;
+	ray_hit.type = _collision_result_object;
+	ray_hit.object_index = object_index;
+	stock_hit.type = _collision_result_structure;
+}
+
+int main(int argc, char **argv)
+{
+	struct scenery_decal_attachment attachment = {0};
+	struct collision_bsp *bsp;
+	real_matrix4x3 const *resolved;
+	struct collision_result hit;
+	const char *case_name;
+
+	CHECK(argc == 2, "missing case");
+	case_name = argv[1];
+	setup();
+	CHECK(decal_scenery_collision(&ray_hit, &attachment, &bsp, &resolved), "valid scenery hit refused");
+	CHECK(bsp == &bsps[0] && resolved == &matrix, "wrong node BSP or transform");
+	attachment.decal_index = decal_index;
+	attachment.position.x = 1.0f;
+	scenery_decal_attachments[0] = attachment;
+
+	CASE("surface")
+	{
+		CHECK(decal_scenery_surface_valid(bsp, 0), "valid polygon refused");
+		CHECK(!decal_scenery_surface_valid(bsp, 1), "invalid surface index accepted");
+		surface.plane_designator = 1;
+		CHECK(!decal_scenery_surface_valid(bsp, 0), "invalid plane accepted");
+		surface.plane_designator = 0;
+		edges[1].vertex_indices[1] = 4;
+		CHECK(!decal_scenery_surface_valid(bsp, 0), "invalid vertex accepted");
+		edges[1].vertex_indices[1] = 2;
+		edges[1].surface_indices[0] = NONE;
+		CHECK(!decal_scenery_surface_valid(bsp, 0), "unrelated edge accepted");
+		edges[1].surface_indices[0] = 0;
+		edges[2].vertex_indices[0] = 1;
+		CHECK(!decal_scenery_surface_valid(bsp, 0), "discontinuous ring accepted");
+		edges[2].vertex_indices[0] = 2;
+		edges[2].edge_indices[0] = 1;
+		CHECK(!decal_scenery_surface_valid(bsp, 0), "open ring accepted");
+	}
+	else CASE("flags")
+	{
+		surface.flags = FLAG(_collision_surface_invisible_bit);
+		CHECK(!decal_scenery_surface_valid(bsp, 0), "invisible surface accepted");
+		surface.flags = FLAG(_collision_surface_two_sided_bit);
+		CHECK(!decal_scenery_surface_valid(bsp, 0), "two-sided surface accepted");
+		surface.flags = FLAG(_collision_surface_breakable_bit);
+		CHECK(!decal_scenery_surface_valid(bsp, 0), "breakable surface accepted");
+		surface.flags = FLAG(_collision_surface_climbable_bit);
+		CHECK(decal_scenery_surface_valid(bsp, 0), "solid climbable surface refused");
+	}
+	else CASE("ray")
+	{
+		real_point3d origin = {2, 3, 4};
+		real_vector3d velocity = {0, 0, -1};
+		CHECK(decal_scenery_test_vector(&origin, &velocity, &hit), "scenery ray refused");
+		CHECK((ray_flags & _collision_test_objects_all_types_flags) ==
+			FLAG(_collision_test_objects_scenery_bit), "ray targets non-scenery objects");
+		CHECK(TEST_FLAG(ray_flags, _collision_test_objects_bit) &&
+			TEST_FLAG(ray_flags, _collision_test_structure_bit) &&
+			TEST_FLAG(ray_flags, _collision_test_media_bit), "ray ignores object or occluder");
+		CHECK(fabsf(ray_start.z-4.002f) < 0.00001f &&
+			fabsf(ray_start.z+ray_vector.k-3.0f) < 0.00001f, "incorrect backed-up ray");
+		ray_hit.type = _collision_result_structure;
+		CHECK(!decal_scenery_test_vector(&origin, &velocity, &hit), "structure accepted as scenery");
+		ray_hit.type = _collision_result_mesh;
+		CHECK(!decal_scenery_test_vector(&origin, &velocity, &hit), "render-only mesh accepted");
+		ray_hit.type = _collision_result_object;
+		object.object.type = _object_type_machine;
+		CHECK(!decal_scenery_test_vector(&origin, &velocity, &hit), "device accepted");
+		object.object.type = _object_type_scenery;
+		has_collision = FALSE;
+		CHECK(!decal_scenery_test_vector(&origin, &velocity, &hit), "missing collision accepted");
+	}
+	else CASE("routing")
+	{
+		union { real_point3d point; unsigned long words[3]; } origin = {{2, 3, 4}};
+		real_vector3d velocity = {0, 0, -1};
+
+		enabled = FALSE;
+		decal_new(1, &origin.point, &velocity, 1.0f, FALSE, NONE, NULL);
+		CHECK(ray_count == 1 && created == 1 && created_type == _collision_result_structure &&
+			!TEST_FLAG(ray_flags, _collision_test_objects_bit), "disabled setting changed the BSP path");
+		enabled = TRUE;
+		decal_new(1, &origin.point, &velocity, 1.0f, FALSE, NONE, NULL);
+		CHECK(ray_count == 2 && created == 2 && created_type == _collision_result_object,
+			"enabled setting did not choose the scenery hit");
+		decal_new(1, &origin.point, &velocity, 1.0f, TRUE, NONE, NULL);
+		CHECK(ray_count == 3 && created == 3 && created_type == _collision_result_structure,
+			"permanent map decal targeted scenery");
+		ray_hit.type = _collision_result_structure;
+		decal_new(1, &origin.point, &velocity, 1.0f, FALSE, NONE, NULL);
+		CHECK(ray_count == 5 && created == 4 && created_type == _collision_result_structure,
+			"structure fallback lost");
+		test_definition.flags = FLAG(_decal_definition_water_effect_bit);
+		stock_hit.type = _collision_result_media;
+		decal_new(1, &origin.point, &velocity, 1.0f, FALSE, NONE, NULL);
+		CHECK(ray_count == 6 && media_created == 1 && created == 4, "water decal path changed");
+		CHECK(global_current_collision_user_depth == 1, "collision usage stack unbalanced");
+	}
+	else CASE("attachment")
+	{
+		CHECK(decal_scenery_render_matrix(decal_index, &resolved) && resolved == &matrix, "attachment lost");
+		enabled = FALSE;
+		CHECK(!decal_scenery_render_matrix(decal_index, &resolved), "disabled scenery drawn");
+		test_decal.flags = 0;
+		CHECK(decal_scenery_render_matrix(decal_index, &resolved) && !resolved, "stock decal changed");
+		test_decal.flags = FLAG(_decal_scenery_bit);
+		enabled = TRUE;
+		permutations[0] = 1;
+		CHECK(!decal_scenery_render_matrix(decal_index, &resolved), "old permutation drawn");
+		permutations[0] = 0;
+		object_index++;
+		CHECK(!decal_scenery_render_matrix(decal_index, &resolved), "replaced object drawn");
+		object_index--;
+		scenery_decal_attachments[0].decal_index += 0x10000;
+		CHECK(!decal_scenery_render_matrix(decal_index, &resolved), "reused decal slot drawn");
+	}
+	else CASE("movement")
+	{
+		CHECK(decal_scenery_update(decal_index, &test_decal), "valid decal discarded");
+		CHECK(test_decal.position.x == 3 && test_decal.position.y == 2 && !unlinked, "wrong translated/rotated position");
+		matrix.position.x = 11;
+		CHECK(decal_scenery_update(decal_index, &test_decal), "moved decal discarded");
+		CHECK(unlinked == 1 && reinserted == 1 && reinserted_cluster == 2 &&
+			test_decal.position.x == 11, "decal not moved to new cluster");
+		test_decal.flags |= FLAG(_decal_locked_bit);
+		globals.locked_count = 1;
+		decal_scenery_discard(decal_index, &test_decal);
+		CHECK(discarded == 1 && !globals.locked_count &&
+			!TEST_FLAG(test_decal.flags, _decal_locked_bit), "locked attachment not discarded");
+	}
+	else CASE("render")
+	{
+		struct decal_vertex quad[4] = {{{1,0,0}, 123}, {{0,1,0}, 9}, {{0,0,1}, 9}, {{1,1,1}, 42}};
+		byte color[4] = {17, 0, 0, 0};
+		rasterizer_scenery_decal_draw(quad, 4, color, &matrix);
+		CHECK(submitted == 4 && !drawing, "incorrect quad submission");
+		CHECK(emitted[0].x == 3 && emitted[0].y == 2 && emitted[1].x == 1 &&
+			emitted[2].z == 2 && emitted[3].y == 2, "node transform not applied");
+		CHECK(quad[0].position.x == 1 && quad[0].position.y == 0, "cache modified");
+		CHECK(emitted_color == 17 && emitted_u == 42/32767.0f, "texture or color changed");
+	}
+	else
+		return 2;
+	return 0;
+}

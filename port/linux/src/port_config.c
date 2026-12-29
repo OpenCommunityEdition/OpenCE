@@ -3343,6 +3343,20 @@ int config_boolean(const char *name)
 	return config_value(name, _config_boolean)->boolean;
 }
 
+/* the menu can change this setting while the same map is running */
+int halo_decals_on_more_surfaces(void)
+{
+	static int enabled = -1;
+	static unsigned long revision;
+
+	if (enabled < 0 || revision != config_changes())
+	{
+		enabled = config_boolean("display.decals_on_more_surfaces") != 0;
+		revision = config_changes();
+	}
+	return enabled;
+}
+
 int halo_fixed_step(void)
 {
 	static int fixed_step = -1;

@@ -1,0 +1,53 @@
+"""Check the real scenery decal helpers without map assets or a renderer."""
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness import build, constant, enum_with, function, mutated, read, run, structure
+
+
+def code():
+    decals = read("source/effects/decals.c")
+    collision = read("source/physics/collision_bsp.c")
+    definitions = read("source/physics/collision_bsp_definitions.h")
+    objects = read("source/objects/objects.h")
+    renderer = read("source/rasterizer/xbox/rasterizer_xbox_decals.c")
+    structs = [
+        enum_with(decals, "_decal_locked_bit"),
+        enum_with(decals, "_collision_surface_two_sided_bit"),
+        enum_with(read("source/effects/decal_definitions.h"), "_decal_definition_water_effect_bit"),
+        enum_with(definitions, "MAXIMUM_EDGES_PER_COLLISION_SURFACE"),
+        enum_with(objects, "_object_invisible_bit"),
+        enum_with(read("source/objects/object_types.h"), "_object_type_biped"),
+        enum_with(read("source/physics/collisions.h"), "_collision_result_media"),
+        enum_with(read("source/physics/collisions.h"), "_collision_test_front_facing_surfaces_bit"),
+        f"enum {{ MAXIMUM_REGIONS_PER_OBJECT = {constant(read('source/objects/object_definitions.h'), 'MAXIMUM_REGIONS_PER_OBJECT')}, MAXIMUM_CLUSTERS_PER_STRUCTURE = {constant(read('source/structures/structures.h'), 'MAXIMUM_CLUSTERS_PER_STRUCTURE')} }};",
+        *(structure(definitions, name) for name in ("collision_surface", "collision_edge", "collision_vertex", "collision_bsp", "collision_node")),
+        structure(read("source/physics/collision_models.h"), "collision_model_instance"),
+        structure(decals, "scenery_decal_attachment"),
+    ]
+    funcs = [
+        *(function(collision, name) for name in ("collision_surface_edge_ring_continues", "collision_bsp_valid_surface_index")),
+        function(read("source/math/matrix_math.c"), "matrix4x3_transform_point"),
+        *(function(decals, name) for name in (
+            "decal_collision_edge_vertices_valid", "decal_scenery_surface_valid",
+            "decal_scenery_bsp", "decal_scenery_collision", "decal_scenery_test_vector",
+            "decal_scenery_render_matrix", "decal_scenery_update", "decal_scenery_discard", "decal_new")),
+        *(function(renderer, name) for name in ("rasterizer_decal_set_vertex", "rasterizer_scenery_decal_draw")),
+    ]
+    return (("definitions.inc", "\n".join(structs)), ("under_test.inc", "\n".join(funcs)))
+
+
+@pytest.mark.parametrize("case", ["surface", "flags", "ray", "routing", "attachment", "movement", "render"])
+def test_scenery_decals(case):
+    status, output = run(build("scenery_decals", code()), case)
+    assert status == 0, output
+
+
+def test_scenery_decal_rejects_stale_attachment():
+    definitions, (name, functions) = code()
+    broken = mutated(functions, "attachment->decal_index == decal_index &&", "TRUE &&")
+    status, output = run(build("scenery_decals", (definitions, (name, broken))), "attachment")
+    assert status == 1 and "reused decal slot drawn" in output
