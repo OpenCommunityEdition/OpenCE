@@ -17,8 +17,8 @@ header included in hcex build.
 
 /* ---------- macros */
 
-/* port: only scenery and devices can receive collision-model decals for now */
-#define DECAL_COLLISION_OBJECT_TYPE_MASK (_object_mask_scenery | _object_mask_device)
+/* port: scenery, devices and units with collision-model geometry (not items) */
+#define DECAL_COLLISION_OBJECT_TYPE_MASK (_object_mask_scenery | _object_mask_device | _object_mask_unit)
 
 /* ---------- structures */
 
@@ -52,6 +52,8 @@ void decal_object_forget_effect_impact(long effect_index);
 boolean decal_object_new_from_effect_impact(long effect_index, long object_index, short node_index,
 	long decal_definition_index, real_vector3d const *velocity, real radius_modifier);
 void decal_object_debug_drawn(long decal_index);
+/* port: record a unit body submitted to the depth buffer for this view */
+void decal_unit_record_model_depth(long object_index);
 /* port: whether the decal can be drawn, and its object node matrix (if any) */
 boolean decal_object_render_matrix(long decal_index, real_matrix4x3 const **matrix);
 void render_debug_decals(

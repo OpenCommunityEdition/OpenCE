@@ -1,4 +1,4 @@
-"""Check the real scenery and device decal helpers without map assets or a renderer."""
+"""Check the real scenery, device and unit decal helpers without map assets or a renderer."""
 import sys
 from pathlib import Path
 
@@ -26,6 +26,7 @@ def code():
         enum_with(read("source/effects/decal_definitions.h"), "_decal_definition_water_effect_bit"),
         enum_with(definitions, "MAXIMUM_EDGES_PER_COLLISION_SURFACE"),
         enum_with(objects, "_object_invisible_bit"),
+        enum_with(objects, "_object_dead_bit"),
         enum_with(read("source/objects/object_types.h"), "_object_type_biped"),
         enum_with(read("source/physics/collisions.h"), "_collision_result_media"),
         enum_with(read("source/physics/collisions.h"), "_collision_test_front_facing_surfaces_bit"),
@@ -48,13 +49,14 @@ def code():
             "decal_object_bsp", "decal_object_collision", "decal_object_test_vector",
             "decal_object_record_effect_impact", "decal_object_forget_effect_impact",
             "decal_object_new_from_effect_impact",
-            "decal_object_render_matrix", "decal_object_find_cluster", "decal_object_update", "decal_object_discard", "decal_new")),
+            "decal_unit_record_model_depth", "decal_unit_model_depth_drawn", "decal_object_render_matrix", "decal_object_find_cluster", "decal_object_update", "decal_object_discard", "decal_new")),
         *(function(renderer, name) for name in ("rasterizer_decal_set_vertex", "rasterizer_object_decal_draw")),
+        function(read("source/rasterizer/xbox/rasterizer_xbox_models.c"), "rasterizer_model_record_depth"),
     ]
     return (("definitions.inc", "\n".join(structs)), ("under_test.inc", "\n".join(funcs)))
 
 
-@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "render", "impact", "impact_direction", "impact_lifetime", "device_types", "device_movement", "device_lifetime"])
+@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "unit_movement", "unit_visibility", "unit_lifetime"])
 def test_scenery_decals(case):
     status, output = run(build("scenery_decals", code()), case)
     assert status == 0, output
@@ -67,15 +69,29 @@ def test_scenery_decal_rejects_stale_attachment():
     assert status == 1 and "reused decal slot drawn" in output
 
 
-def test_device_type_mask_regression():
+def test_unit_type_mask_regression():
     (name, definitions), functions = code()
-    broken = mutated(definitions, "(_object_mask_scenery | _object_mask_device)", "(_object_mask_scenery)")
-    status, output = run(build("scenery_decals", ((name, broken), functions)), "device_types")
+    broken = mutated(definitions, "(_object_mask_scenery | _object_mask_device | _object_mask_unit)", "(_object_mask_scenery | _object_mask_device)")
+    status, output = run(build("scenery_decals", ((name, broken), functions)), "object_types")
     assert status == 1 and "incorrect object type eligibility" in output
 
 
 def test_device_decal_survives_wall_pocket():
     definitions, (name, functions) = code()
-    broken = mutated(functions, "!TEST_FLAG(_object_mask_device, attachment->object_type)", "TRUE")
+    broken = mutated(functions, "!TEST_FLAG((_object_mask_device | _object_mask_unit), attachment->object_type)", "TRUE")
     status, output = run(build("scenery_decals", (definitions, (name, broken))), "device_movement")
     assert status == 1 and "door decal was discarded or rendered in solid BSP" in output
+
+
+def test_unit_decal_requires_visible_body():
+    definitions, (name, functions) = code()
+    broken = mutated(functions, "decal_unit_model_depth_drawn(attachment->object_index)", "TRUE")
+    status, output = run(build("scenery_decals", (definitions, (name, broken))), "unit_visibility")
+    assert status == 1 and "undrawn unit decal visible" in output
+
+
+def test_unit_decal_invalidates_raw_permutation():
+    definitions, (name, functions) = code()
+    broken = mutated(functions, "permutation != attachment->region_permutation", "FALSE")
+    status, output = run(build("scenery_decals", (definitions, (name, broken))), "unit_lifetime")
+    assert status == 1 and "changed region with same BSP retained" in output

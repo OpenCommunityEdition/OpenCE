@@ -225,6 +225,7 @@ symbols in this file:
 #include "rasterizer/rasterizer.h"
 #include "structures/structures.h"
 #include "objects/objects.h"
+#include "units/units.h" /* port: camouflage visibility of unit decals */
 #include "scenario/scenario.h"
 #include "physics/collisions.h"
 #include "physics/collision_usage.h"
@@ -419,6 +420,8 @@ struct object_decal_attachment
 	long definition_index;
 	short node_index;
 	short bsp_index;
+	short region_index;
+	byte region_permutation;
 	short object_type;
 	boolean hidden_in_structure;
 	boolean debug_draw_reported;
@@ -518,6 +521,10 @@ static struct decal_geometry decal_geometry = {0};
 /* port: the existing decal cache also owns the object decals' lifetime */
 static struct object_decal_attachment object_decal_attachments[MAXIMUM_DECALS_PER_MAP];
 static struct object_decal_effect_impact object_decal_effect_impacts[HALO_PORT_MAXIMUM_EFFECTS];
+/* port: salted unit identifiers drawn into the depth buffer in this view.
+Keep these out of the saved game and invalidate them at map transitions. */
+static long unit_decal_depth_objects[HALO_PORT_MAXIMUM_OBJECTS_PER_MAP];
+static long unit_decal_depth_scene_index = NONE;
 static boolean decal_locked_count_reported = FALSE;
 static boolean decal_insert_locked_count_reported = FALSE;
 static boolean decals_unlock_locked_count_reported = FALSE;
@@ -580,6 +587,7 @@ void decals_initialize_for_new_map(
 
 	csmemset(object_decal_attachments, 0, sizeof(object_decal_attachments));
 	csmemset(object_decal_effect_impacts, 0, sizeof(object_decal_effect_impacts)); /* port: no attachments from the previous map */
+	unit_decal_depth_scene_index = NONE;
 	data_make_valid(global_decal_data);
 	rasterizer_decals_initialize_for_new_map();
 
@@ -597,6 +605,7 @@ void decals_dispose_from_old_map(
 	rasterizer_decals_dispose_from_old_map();
 	csmemset(object_decal_attachments, 0, sizeof(object_decal_attachments));
 	csmemset(object_decal_effect_impacts, 0, sizeof(object_decal_effect_impacts)); /* port: the cache was flushed */
+	unit_decal_depth_scene_index = NONE;
 	data_make_invalid(global_decal_data);
 
 	return;
@@ -2461,6 +2470,7 @@ static boolean decal_object_test_vector(
 		FLAG(_collision_test_objects_bit) | FLAG(_collision_test_objects_scenery_bit) |
 		FLAG(_collision_test_objects_machines_bit) | FLAG(_collision_test_objects_controls_bit) |
 		FLAG(_collision_test_objects_light_fixtures_bit) |
+		FLAG(_collision_test_objects_bipeds_bit) | FLAG(_collision_test_objects_vehicles_bit) |
 		FLAG(_collision_test_try_to_keep_location_valid_bit),
 		&start, &vector, NONE, collision) &&
 		decal_object_collision(collision, &attachment, &bsp, &matrix);
@@ -2872,9 +2882,14 @@ static struct collision_bsp *decal_object_bsp(
 		!instance.matrices || !VALID_INDEX(attachment->node_index, instance.node_count))
 		return NULL;
 	node = TAG_BLOCK_GET_ELEMENT(&instance.model->nodes, attachment->node_index, struct collision_node);
-	if (!VALID_INDEX(node->region_index, MAXIMUM_REGIONS_PER_OBJECT) || node->bsps.count <= 0)
+	if (!VALID_INDEX(node->region_index, MAXIMUM_REGIONS_PER_OBJECT) ||
+		node->region_index != attachment->region_index || node->bsps.count <= 0)
 		return NULL;
 	permutation = instance.region_permutation_indices[node->region_index];
+	/* port: the raw region selection must still match even if both choices
+	clamp to the same collision BSP (e.g. a destroyed render permutation). */
+	if (permutation != attachment->region_permutation)
+		return NULL;
 	/* (the same permutation clamp as collision_model_test_vector) */
 	permutation = (short)PIN(permutation, 0, node->bsps.count - 1);
 	if (permutation != attachment->bsp_index)
@@ -2896,7 +2911,7 @@ static boolean decal_object_collision(
 	if (collision->type != _collision_result_object)
 		return FALSE;
 	object = object_try_and_get_and_verify_type(collision->object_index, DECAL_COLLISION_OBJECT_TYPE_MASK);
-	if (!object)
+	if (!object || !VALID_INDEX(collision->region_index, MAXIMUM_REGIONS_PER_OBJECT))
 		return FALSE;
 
 	attachment->object_index = collision->object_index;
@@ -2904,6 +2919,8 @@ static boolean decal_object_collision(
 	attachment->object_type = object->object.type;
 	attachment->node_index = collision->node_index;
 	attachment->bsp_index = collision->bsp_index;
+	attachment->region_index = collision->region_index;
+	attachment->region_permutation = object->object.region_permutations[collision->region_index];
 	*bsp = decal_object_bsp(attachment, matrix);
 	if (!*bsp)
 	{
@@ -3037,6 +3054,42 @@ void decal_object_debug_drawn(long decal_index)
 	}
 }
 
+/* port: only submit unit collision decals alongside the normally posed,
+opaque body. A hidden first-person body, camouflage, or an object culled in
+this particular view must not be revealed by floating marks. */
+void decal_unit_record_model_depth(long object_index)
+{
+	long index = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
+	struct unit_datum const *unit;
+
+	/* port: not every model's unique identifier is an object datum index.
+	Reject unsalted identifiers before datum_try_and_get (which asserts). */
+	if (!halo_decals_on_more_surfaces() || object_index == NONE ||
+		!((unsigned long)object_index & 0xffff0000UL) ||
+		!VALID_INDEX(index, HALO_PORT_MAXIMUM_OBJECTS_PER_MAP) ||
+		!object_header_data || !object_header_data->valid)
+		return;
+	unit = unit_try_and_get(object_index);
+	if (!unit || unit->unit.active_camouflage > 0.0f)
+		return;
+
+	if (unit_decal_depth_scene_index != render.scene_index)
+	{
+		csmemset(unit_decal_depth_objects, NONE, sizeof(unit_decal_depth_objects));
+		unit_decal_depth_scene_index = render.scene_index;
+	}
+	unit_decal_depth_objects[index] = object_index;
+}
+
+static boolean decal_unit_model_depth_drawn(long object_index)
+{
+	long index = DATUM_INDEX_TO_ABSOLUTE_INDEX(object_index);
+
+	return object_index != NONE && VALID_INDEX(index, HALO_PORT_MAXIMUM_OBJECTS_PER_MAP) &&
+		unit_decal_depth_scene_index == render.scene_index &&
+		unit_decal_depth_objects[index] == object_index;
+}
+
 /* port: a stock decal has no matrix; an object decal resolves its current
 node matrix for this frame. Missing attachments (including after restoring
 a saved state) are not drawn as world-space vertices. */
@@ -3052,6 +3105,8 @@ boolean decal_object_render_matrix(long decal_index, real_matrix4x3 const **matr
 	return halo_decals_on_more_surfaces() &&
 		attachment->decal_index == decal_index &&
 		!attachment->hidden_in_structure &&
+		(!TEST_FLAG(_object_mask_unit, attachment->object_type) ||
+			decal_unit_model_depth_drawn(attachment->object_index)) &&
 		decal_object_bsp(attachment, matrix) != NULL;
 }
 
@@ -3079,7 +3134,7 @@ static boolean decal_object_update(long decal_index, struct decal_datum *decal)
 	real_vector3d normal;
 	struct location location;
 
-	/* port: an occluded device still has a valid attachment. Do not use
+	/* port: an occluded moving object still has a valid attachment. Do not use
 	the render visibility check to decide whether to delete it. */
 	if (!halo_decals_on_more_surfaces() || attachment->decal_index != decal_index ||
 		!decal_object_bsp(attachment, &matrix))
@@ -3091,18 +3146,18 @@ static boolean decal_object_update(long decal_index, struct decal_datum *decal)
 	matrix4x3_transform_normal(matrix, &attachment->normal, &normal);
 	if (!decal_object_find_cluster(&position, &normal, &location))
 	{
-		/* port: a door moving into a wall can emerge again. Keep its
-		cache entry and lifetime ticking, but do not submit it in solid BSP. */
-		if (!TEST_FLAG(_object_mask_device, attachment->object_type))
+		/* port: a device or unit moving into a wall can emerge again. Keep
+		its lifetime ticking, but do not submit it in solid BSP. */
+		if (!TEST_FLAG((_object_mask_device | _object_mask_unit), attachment->object_type))
 			return FALSE;
 		if (debug_decals && !attachment->hidden_in_structure)
-			error(_error_silent, "object decals: concealed device decal %ld on object %ld", decal_index, attachment->object_index);
+			error(_error_silent, "object decals: concealed moving object decal %ld on object %ld", decal_index, attachment->object_index);
 		attachment->hidden_in_structure = TRUE;
 		decal->position = position;
 		return TRUE;
 	}
 	if (debug_decals && attachment->hidden_in_structure)
-		error(_error_silent, "object decals: revealed device decal %ld on object %ld", decal_index, attachment->object_index);
+		error(_error_silent, "object decals: revealed moving object decal %ld on object %ld", decal_index, attachment->object_index);
 	attachment->hidden_in_structure = FALSE;
 	if (location.cluster_index != decal->cluster_index)
 	{
