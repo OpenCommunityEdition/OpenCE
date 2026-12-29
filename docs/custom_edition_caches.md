@@ -271,8 +271,10 @@ Loading, step by step (`custom_edition_cache_load`):
    has a bitmap, and normal and incident radiosity components within
    ±1.005. Tangents and binormals outside that range require a checked
    triangle list for reconstruction before compression.
-5. The header checksum is computed as OpenSauce computes it, before anything
-   changes the tag data; a mismatch is reported, not refused.
+5. The header checksum is computed as OpenSauce computes it, over the
+   structure BSPs, model data and tag data as the file holds them (the
+   checks before it have already changed some tag instances); a mismatch is
+   reported, not refused.
 6. The tags held by resource maps are read into the tag cache after the tag
    data, below the lowest structure BSP, and their pointers relocated.
    Exact resource keys take precedence. Only a unique match may differ
@@ -679,7 +681,7 @@ checked against the sample maps.
 | HUD message text layout | OpenSauce `interface/hud_messaging_definitions.hpp` |
 | Font (156 bytes) and unicode string list layouts | BlamLib `Blam/Halo1/Tags/Definitions/Misc.cs`, `Resources.cs` |
 | Bitmap tags in `bitmaps.map` by index, pixels by absolute offset | Reclaimer `Blam/Halo1/CacheFile.cs`, `BitmapTag.cs`, `BitmapsAddressTranslator.cs` |
-| The header checksum: CRC-32 of the structure BSPs (packed from 0x800), the model data and the tag data, not inverted | OpenSauce `cache_files_yelo.cpp` (`CalculateChecksumFromMemoryMap`), `memory_interface_base.cpp` (`CRC`); reproduces the stored checksum of 23 of the 24 sample caches |
+| The header checksum: CRC-32 of the structure BSPs (packed from 0x800), the model data and the tag data, not inverted | OpenSauce `cache_files_yelo.cpp` (`CalculateChecksumFromMemoryMap`), `memory_interface_base.cpp` (`CRC`); reproduces the stored checksum of 23 of the 24 sample caches, and of 79 of 100 Custom Edition maps; each of the 100 stores its structure BSPs one after another from 0x800, and the stored checksum of the other 21 matches no reading of their files |
 
 ### Observed (not stated by the sources; established on the sample maps)
 

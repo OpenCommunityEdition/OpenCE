@@ -2520,13 +2520,19 @@ enum cache_file_status custom_edition_cache_load(
 	}
 
 	/* the header checksum covers the structure BSPs, the model data and the
-	tag data as the map holds it, before anything below changes it */
+	tag data as the map holds it: read from the file, since the checks above
+	have already changed the tag instances of Invader's structure BSPs (their
+	load address) and of a protected map's scenario and BSPs (their group) */
 	status = crc32_update_from_file(map, &checksum, report->model_data_offset, report->model_data_bytes);
 	if (status != _cache_file_status_ok)
 	{
 		return load_fail(&state, status, report->model_data_offset);
 	}
-	checksum = crc32_update(checksum, tag_cache, identity->tag_data_size);
+	status = crc32_update_from_file(map, &checksum, identity->tag_data_offset, identity->tag_data_size);
+	if (status != _cache_file_status_ok)
+	{
+		return load_fail(&state, status, identity->tag_data_offset);
+	}
 	report->computed_checksum = checksum;
 	if (checksum != identity->checksum)
 	{
