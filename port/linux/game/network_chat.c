@@ -97,6 +97,11 @@ a line sent on to no one: that player alone, not another on their machine. An OP
 text ("Guven: [OP] hello"), heard on their channel and muted as anyone's; the
 host refuses the line of a player who is no OP and whose name has "[OP]" in it
 or whose line starts with it.
+
+A player's "!help" is sent on to no one, muted or not: the host answers them
+alone with the chat's commands they can use in its game (chat_help_lines),
+an OP's commands to an OP alone, and "!op" to no one. An older host says it
+as a line.
 */
 
 #include "controller_remap.h"
@@ -166,6 +171,8 @@ enum
 	CHAT_TEXT_SIZE = 64,
 	/* a player's name, with its end */
 	CHAT_NAME_SIZE = 12,
+	/* the lines "!help" answers with, at most (chat_help_lines) */
+	CHAT_HELP_LINES = 7,
 	/* the lines kept (Page Up scrolls back through them while a line is
 	typed), and the rows of them shown at once (a line wraps) */
 	CHAT_MAXIMUM_LINES = 64,
@@ -2200,6 +2207,56 @@ static void chat_host_notice(
 	chat_add_notice(text);
 }
 
+/* the lines "!help" answers with, a notice's length each: the chat's
+commands the player can use in this game, by the host's settings (an OP's
+to an OP alone, and "!op" to no one: the admin tells an OP their code); the
+count */
+static short chat_help_lines(
+	char const *lines[CHAT_HELP_LINES],
+	boolean op,
+	boolean host_player)
+{
+	short count = 0;
+
+	if (config_boolean("network.vote_end_game"))
+		lines[count++] = "!endgame: start a vote to end the game";
+	if (config_boolean("network.votekick") || config_boolean("network.vote_end_game"))
+		lines[count++] = "!yes or !no: vote in the vote running";
+	if (halo_server_mode() && config_boolean("server.team_switch"))
+		lines[count++] = "!switch or !team: move to the other team";
+	/* (the host's own players' alone: only the host mutes) */
+	if (host_player)
+		lines[count++] = "/mute <player> [minutes], /unmute <player>";
+	if (halo_server_mode() && op)
+	{
+		lines[count++] = "OP: !kick <player>, !ban <player> 30m|2h|1d [reason]";
+		lines[count++] = "OP: !mute <player> [minutes], !unmute <player>";
+		lines[count++] = "OP: !next (the next game), !map <map> [gametype]";
+	}
+	if (!count)
+		lines[count++] = "There are no chat commands in this game";
+	return count;
+}
+
+/* (the host) "!help" answered to the machine that said it alone; NONE: the
+host's own player */
+static void chat_host_help(
+	long machine_index,
+	boolean op)
+{
+	char const *lines[CHAT_HELP_LINES];
+	short count = chat_help_lines(lines, op, machine_index == NONE);
+	short index;
+
+	for (index = 0; index < count; index++)
+	{
+		if (machine_index == NONE)
+			chat_add_notice(lines[index]);
+		else
+			chat_host_notice(machine_index, lines[index]);
+	}
+}
+
 /* (the host) a player's name muted for everyone, their lines and their
 voice (network_voice.c), for minutes, every machine told; FALSE (said to the
 host alone) when every mute is held */
@@ -2390,6 +2447,13 @@ void network_chat_handle_up(
 	/* (an OP's command: not said, muted or not) */
 	if (server_commands_op_chat(machine_index, sender->network_player_data.controller_index, name, text))
 		return;
+	/* (a player's "!help": muted or not, answered to them alone) */
+	if (chat_command_word(text, "!help"))
+	{
+		chat_host_help(machine_index,
+			server_commands_player_is_op(machine_index, sender->network_player_data.controller_index));
+		return;
+	}
 	/* (nor a name or a line made up to look like an OP's) */
 	if (halo_server_mode() && !server_commands_player_is_op(machine_index, sender->network_player_data.controller_index))
 	{
@@ -2523,6 +2587,11 @@ static void chat_lobby_handle_up(
 		return;
 	if (server_commands_op_chat(machine_index, sender->controller_index, name, text))
 		return;
+	if (chat_command_word(text, "!help"))
+	{
+		chat_host_help(machine_index, server_commands_player_is_op(machine_index, sender->controller_index));
+		return;
+	}
 	if (halo_server_mode() && !server_commands_player_is_op(machine_index, sender->controller_index))
 	{
 		if (chat_name_claims_op(name))
@@ -2754,6 +2823,12 @@ static void chat_send(
 		refused = network_vote_choose(chat_command_word(text, "!yes") != NULL);
 		if (refused)
 			chat_add_notice(refused);
+		return;
+	}
+	/* (the host's own "!help", answered here; a client's goes to the host) */
+	if (chat_host() && chat_command_word(text, "!help"))
+	{
+		chat_host_help(NONE, FALSE);
 		return;
 	}
 	/* (the host's commands, whatever its settings; a client's is not sent) */

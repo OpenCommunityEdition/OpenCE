@@ -10,7 +10,8 @@ machine's stream, from a player of the network game's list on that machine,
 and sends it on to the machines that hear it (the sender's own, and in a
 game with teams a team's line only to those with a player of that team); a
 client takes the host's lines and settings only over the host's stream; and
-a dedicated server answers "!switch" in the lobby with a notice.
+a dedicated server answers "!switch" in the lobby with a notice, and the
+host answers "!help" to the machine that said it.
 test_chat_lobby.py takes the code (under_test.inc).
 */
 
@@ -99,7 +100,9 @@ static boolean server_commands_player_is_op(long machine, long controller) { (vo
 static boolean chat_name_claims_op(char const *name) { (void)name; return FALSE; }
 static boolean chat_text_claims_op(char const *text) { (void)text; return FALSE; }
 static boolean chat_team_switch_command(char const *text) { return !strcmp(text, "!switch"); }
+static char const *chat_command_word(char const *text, char const *word) { return !strcmp(text, word) ? "" : NULL; }
 static void chat_host_notice(long machine_index, char const *text) { (void)text; noticed_machine = machine_index; }
+static void chat_host_help(long machine_index, boolean op) { (void)op; noticed_machine = machine_index; }
 static struct chat_mute *chat_mute_find(struct chat_mute *mutes, long count, char const *name, unsigned long now)
 {
 	(void)mutes; (void)count; (void)name; (void)now;
@@ -284,6 +287,14 @@ int main(int argc, char **argv)
 		server_mode = TRUE;
 		handle(1, size, TRUE);
 		CHECK(sent_player == NONE && noticed_machine == 1, "\"!switch\" in the lobby sent on, or not answered");
+	}
+	else if (!strcmp(name, "help"))
+	{
+		/* "!help" is answered to the machine that said it, sent on to no one */
+		word size = line_message(_distributed_message_lobby_chat_up, 1, 0, "!help");
+
+		handle(1, size, TRUE);
+		CHECK(sent_player == NONE && noticed_machine == 1, "\"!help\" in the lobby sent on, or not answered");
 	}
 	else if (!strcmp(name, "down"))
 	{

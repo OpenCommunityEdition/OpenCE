@@ -13,7 +13,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, constant, enum_with, function, mutated, read, run, structure  # noqa: E402
 
-CASES = ["stream", "hears", "hears-team", "up", "switch", "down", "config"]
+CASES = ["stream", "hears", "hears-team", "up", "switch", "help", "down", "config"]
 CHAT = ("chat_hears", "chat_channel_from_flags", "chat_lobby_player", "chat_lobby_machine_hears", "chat_lobby_handle_up",
         "chat_lobby_handle_down", "chat_lobby_handle_config", "network_chat_handles_lobby_message",
         "network_chat_handle_lobby_message", "network_chat_is_client_line", "chat_host_machine",
@@ -46,6 +46,7 @@ NEGATIVE_CONTROLS = {
                                "chat_lobby_machine_hears", "hears"),
     "switch-sent-on": (("if (halo_server_mode() && chat_team_switch_command(text))", "if (FALSE)"),
                        "chat_lobby_handle_up", "switch"),
+    "help-sent-on": (('if (chat_command_word(text, "!help"))', "if (FALSE)"), "chat_lobby_handle_up", "help"),
 }
 
 
