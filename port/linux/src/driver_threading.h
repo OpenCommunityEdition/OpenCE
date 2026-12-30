@@ -6,8 +6,7 @@ The desktop driver's choice is made before SDL can open the first display.
 
 #ifndef DRIVER_THREADING_H
 #define DRIVER_THREADING_H
-
-#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB) && !defined(HALO_MACOS)
 int driver_threading_start(void);
 void driver_threading_context(const char *vendor);
 
@@ -25,6 +24,9 @@ int win32_threading_finish(void);
 int win32_display_hdr(void);
 #endif
 #else
+#ifdef HALO_MACOS
+#define driver_threading_start() 1
+#endif
 #define driver_threading_context(vendor) ((void)0)
 #endif
 

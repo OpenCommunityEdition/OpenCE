@@ -27,6 +27,13 @@ static int download_owner;
 
 #include "posix.h"
 
+#ifdef __APPLE__
+/* (Darwin's names for the times of struct stat) */
+#define st_atim st_atimespec
+#define st_mtim st_mtimespec
+#define st_ctim st_ctimespec
+#endif
+
 static void split64(unsigned long long value, posix_ulong *low, posix_ulong *high)
 {
 	*low = (posix_ulong)(value & 0xffffffffULL);
@@ -45,9 +52,15 @@ static void fill_information(const struct stat *st, struct posix_file_informatio
 	information->modification_nanoseconds = (posix_ulong)st->st_mtim.tv_nsec;
 	information->access_seconds = (posix_ulong)st->st_atim.tv_sec;
 	information->access_nanoseconds = (posix_ulong)st->st_atim.tv_nsec;
+#ifdef __APPLE__
+	/* (macOS, the macOS port's host: the creation time itself) */
+	information->creation_seconds = (posix_ulong)st->st_birthtimespec.tv_sec;
+	information->creation_nanoseconds = (posix_ulong)st->st_birthtimespec.tv_nsec;
+#else
 	/* Linux has no portable creation time; the change time is the closest */
 	information->creation_seconds = (posix_ulong)st->st_ctim.tv_sec;
 	information->creation_nanoseconds = (posix_ulong)st->st_ctim.tv_nsec;
+#endif
 }
 
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
@@ -116,6 +129,15 @@ int posix_download_identity(int descriptor, const char *path, char *identity)
 }
 
 #ifndef HALO_WEB
+static int rename_exclusive(int src, const char *from, int dst, const char *to)
+{
+#ifdef __APPLE__
+	return renameatx_np(src, from, dst, to, RENAME_EXCL);
+#else
+	return syscall(SYS_renameat2, src, from, dst, to, 1);
+#endif
+}
+
 static int download_stamp(const struct stat *info, char *stamp)
 {
 	if (!S_ISREG(info->st_mode) || info->st_nlink != 1)
@@ -151,7 +173,7 @@ int posix_publish_file(const char *from, const char *to, const char *expected)
 	char stamp[POSIX_DOWNLOAD_STAMP];
 
 	if (!posix_download_stamp(from, stamp) || strcmp(stamp, expected) ||
-		syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, 1))
+		rename_exclusive(AT_FDCWD, from, AT_FDCWD, to))
 		return 0;
 	/* A replacement at the destination belongs to someone else. */
 	return renamed_download(to, expected);
@@ -166,7 +188,7 @@ int posix_download_restore(const char *path, const char *expected)
 		return 0;
 	snprintf(temporary, sizeof(temporary), "%.*s.%s.removing", (int)(name + 1 - path), path, name + 1);
 	if (renamed_download(temporary, expected) &&
-		syscall(SYS_renameat2, AT_FDCWD, temporary, AT_FDCWD, path, 1))
+		rename_exclusive(AT_FDCWD, temporary, AT_FDCWD, path))
 		return 0;
 	return renamed_download(path, expected);
 }
@@ -193,14 +215,14 @@ int posix_remove_download(const char *path, const char *expected)
 	while we check the inode. A rename changes ctime. */
 	snprintf(temporary, sizeof(temporary), ".%s.removing", name);
 	if (!fstatat(fd, name, &before, AT_SYMLINK_NOFOLLOW) && download_stamp(&before, stamp) &&
-		!strcmp(stamp, expected) && !syscall(SYS_renameat2, fd, name, fd, temporary, 1))
+		!strcmp(stamp, expected) && !rename_exclusive(fd, name, fd, temporary))
 	{
 		if (!fstatat(fd, temporary, &after, AT_SYMLINK_NOFOLLOW) && S_ISREG(after.st_mode) &&
 			after.st_nlink == 1 && before.st_dev == after.st_dev && before.st_ino == after.st_ino &&
 			before.st_size == after.st_size && before.st_mtim.tv_sec == after.st_mtim.tv_sec &&
 			before.st_mtim.tv_nsec == after.st_mtim.tv_nsec)
 			removed = !unlinkat(fd, temporary, 0);
-		if (!removed && syscall(SYS_renameat2, fd, temporary, fd, name, 1))
+		if (!removed && rename_exclusive(fd, temporary, fd, name))
 			fprintf(stderr, "community maps: could not restore %s/%s to %s\n", directory, temporary, name);
 	}
 	close(fd);

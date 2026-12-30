@@ -20,7 +20,7 @@ The server browser's master servers (master_list.h).
 #include <string.h>
 #include <time.h>
 
-#if defined(HALO_ANDROID)
+#if defined(HALO_ANDROID) || defined(HALO_MACOS)
 #include "guest_host.h"
 #elif !defined(HALO_WEB)
 #include <SDL3/SDL.h>
@@ -114,7 +114,7 @@ static char *masters_file(const char *setting, char *path, int size)
 	config_folder(folder, sizeof(folder));
 	snprintf(path, (size_t)size, "%s%s", folder, setting);
 	text = config_file_read(path, &length);
-#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+#if !defined(HALO_ANDROID) && !defined(HALO_MACOS) && !defined(HALO_WEB)
 	base = SDL_GetBasePath();
 	if (!text && base)
 	{
@@ -458,7 +458,7 @@ static int fetch(const char *url, struct fetched *fetched, int maximum)
 	pthread_mutex_unlock(&one_at_a_time);
 	return fetched_one;
 }
-#elif defined(HALO_ANDROID)
+#elif defined(HALO_ANDROID) || defined(HALO_MACOS)
 static int fetch(const char *url, struct fetched *fetched, int maximum)
 {
 	enum { HEADERS_SIZE = 4096 };

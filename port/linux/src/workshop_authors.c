@@ -139,7 +139,7 @@ int workshop_authors_read_name(const char *text, int length, char name[WORKSHOP_
 
 /* ---------- asking Steam */
 
-#if defined(HALO_WEB)
+#if defined(HALO_WEB) || defined(HALO_MACOS)
 int workshop_authors_get(const char *item_id, char *name, int size)
 {
 	(void)item_id;
