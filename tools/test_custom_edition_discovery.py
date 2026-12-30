@@ -23,6 +23,7 @@ def discovery(tmp_path_factory):
     work = tmp_path_factory.mktemp("ce-install")
     for name in ("port_config.c", "port_config.h"):
         shutil.copy(SRC / name, work)
+    shutil.copy(ROOT / "port/linux/include/halo_decal_projection.h", work)
     (work / "platform.h").write_text("void platform_log(const char *, ...);\n")
     (work / "SDL3").mkdir()
     (work / "SDL3/SDL.h").write_text("""
