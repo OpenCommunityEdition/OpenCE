@@ -20,6 +20,7 @@ header included in hcex build.
 /* ---------- structures */
 
 struct effect_vector_field;
+struct collision_result; /* port: retain the projectile hit for decals */
 struct effects_information
 {
 	short effect_count;
@@ -74,6 +75,19 @@ long effect_new_attached_from_markers(
 	long owner_object_index,
 	long object_index,
 	short node_index,
+	short marker_count,
+	char const **marker_names,
+	real_point3d const *marker_points,
+	real_vector3d const *marker_forwards,
+	real scale_a,
+	real scale_b,
+	real_rgb_color const *color,
+	struct effect_vector_field const *impulse_field);
+/* port: as the attached-markers call, retaining the confirmed object hit */
+long effect_new_attached_from_collision(
+	long definition_index,
+	long owner_object_index,
+	struct collision_result const *collision,
 	short marker_count,
 	char const **marker_names,
 	real_point3d const *marker_points,

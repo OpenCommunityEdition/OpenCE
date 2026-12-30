@@ -377,6 +377,9 @@ static struct effect_definition definitions[6];
 static struct effect_event_definition events[6][2];
 static struct effect_part_definition parts[6][2];
 static int alive[6],location_alive[12],deleted,deleted_locations;
+static unsigned object_impacts, mesh_impacts;
+static void decal_object_forget_effect_impact(long i){assert(i>=0 && i<6);object_impacts |= 1u<<i;}
+static void advanced_biped_forget_impact(long i){assert(i>=0 && i<6);mesh_impacts |= 1u<<i;}
 static struct effect_datum *effect_try_and_get(long i){assert(i>=0 && i<6);return alive[i]?&datums[i]:0;}
 #define effect_get effect_try_and_get
 static struct effect_definition *effect_definition_get(long i){assert(i>=0 && i<6);return &definitions[i];}
@@ -410,6 +413,7 @@ int main(void){
  effects.valid=0;effects_discard_gameplay();assert(!deleted && !deleted_locations);effects.valid=1;
  effects_discard_gameplay();
  if(!(deleted==2 && deleted_locations==4 && !alive[0] && !alive[1]))return 1;
+ assert(object_impacts==3 && mesh_impacts==3);
  for(i=2;i<6;i++)assert(alive[i] && location_alive[i*2] && location_alive[i*2+1]);
  effects_discard_gameplay();assert(deleted==2 && deleted_locations==4);
  effect_data=0;effects_discard_gameplay();assert(deleted==2);

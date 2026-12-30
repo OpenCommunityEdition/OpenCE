@@ -111,6 +111,7 @@ symbols in this file:
 #include "rasterizer/rasterizer_models.h"
 #include "rasterizer/rasterizer_transparent_geometry.h"
 #include "render/render.h"
+#include "advanced_biped_decals.h" /* port: port/linux/game/advanced_biped_decals.c */
 #include "shaders/shader_definitions.h"
 #include "shaders/shaders.h"
 
@@ -1070,16 +1071,38 @@ static void set_environment_shader_pixel_shader(
 	return;
 }
 
-/* port: record the posed local body only on its depth-writing path.
-Camouflage queues transparent geometry and alpha-blended decals leave depth alone. */
-static void rasterizer_model_record_leg_depth(
+/* port: Advanced decals use depth-writing model parts. Alpha testing
+   is a per-texel test, not evidence that a whole part is transparent:
+   ordinary opaque scenery and vehicles also use alpha-capable textures.
+   Do not discard those meshes based on their bitmap format. */
+boolean rasterizer_model_advanced_decal_receiver(struct shader const *shader)
+{
+	if (shader->base.type == _shader_type_model)
+	{
+		struct shader_model_definition const *model = (struct shader_model_definition const *)shader;
+		return !TEST_FLAG(model->model.flags, _shader_model_alpha_blended_decal_bit);
+	}
+	return shader->base.type == _shader_type_environment;
+}
+
+/* port: record normally posed render geometry and the separately posed local
+legs only on their depth-writing path, not camouflage or transparent decals. */
+static void rasterizer_model_record_depth(
 	boolean depth_write,
 	long triangle_count,
-	struct vertex_buffer const *vertex_buffer)
+	struct vertex_buffer const *vertex_buffer, struct triangle_buffer const *triangle_buffer)
 {
-	if (depth_write && TEST_FLAG(local_parameters->geometry_flags, _rasterizer_geometry_first_person_legs_bit) &&
-		triangle_count > 0 && vertex_buffer && vertex_buffer->count > 0)
-		render.first_person_legs_unit_index = local_parameters->unique_identifier;
+	if (depth_write && triangle_count > 0 && vertex_buffer && vertex_buffer->count > 0)
+	{
+		if (TEST_FLAG(local_parameters->geometry_flags, _rasterizer_geometry_first_person_legs_bit))
+			render.first_person_legs_unit_index = local_parameters->unique_identifier;
+		else if (!TEST_FLAG(local_parameters->geometry_flags, _rasterizer_geometry_first_person_bit) &&
+			local_model_effect_type != _render_model_effect_type_active_camouflage)
+		{
+			advanced_biped_record_depth(local_parameters->unique_identifier, vertex_buffer, triangle_buffer,
+				local_parameters->skinning.node_matrices, local_parameters->skinning.node_matrix_count);
+		}
+	}
 }
 
 void rasterizer_model_draw_environment_shader(
@@ -1150,7 +1173,7 @@ void rasterizer_model_draw_environment_shader(
 				global_d3d_device,
 				D3DRS_ZWRITEENABLE,
 				TRUE);
-			rasterizer_model_record_leg_depth(TRUE, triangle_count, vertex_buffer);
+			rasterizer_model_record_depth(TRUE, triangle_count, vertex_buffer, triangle_buffer);
 			IDirect3DDevice8_SetRenderState(
 				global_d3d_device,
 				D3DRS_ZFUNC,
@@ -1804,7 +1827,7 @@ void _rasterizer_model_draw(
 						global_d3d_device,
 						D3DRS_ZWRITEENABLE,
 						!alpha_blended_decal);
-					rasterizer_model_record_leg_depth(!alpha_blended_decal, triangle_count, vertex_buffer);
+					rasterizer_model_record_depth(!alpha_blended_decal, triangle_count, vertex_buffer, triangle_buffer);
 					IDirect3DDevice8_SetRenderState(
 						global_d3d_device,
 						D3DRS_ZFUNC,

@@ -12,6 +12,7 @@ changes saved in the menus rewrite an existing file.
 
 #include "platform.h"
 #include "port_config.h"
+#include "halo_decal_projection.h"
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 /* (the command line: --config, --server, --probe...) */
 #include "posix.h"
@@ -380,6 +381,10 @@ static const struct config_setting config_settings[] =
 		"size on the display's, so that more detail is kept at a distance at high\n"
 		"resolutions; \"highest\" draws the models \"native\" does, each at its most\n"
 		"detailed level." },
+	{ "display.decal_projection", _config_string, "\"classic\"", "HALO_DECAL_PROJECTION", _environment_value, _platform_all,
+		"\"classic\": original level decals; \"basic\": also solid scenery and device\n"
+		"collision geometry. \"advanced\": render geometry of scenery,\n"
+		"devices, vehicles and bipeds. Items and level decals are unchanged." },
 	{ "display.draw_distance", _config_integer, "1024", "HALO_DRAW_DISTANCE", _environment_value, _platform_all,
 		"How far the camera draws the level, objects and effects, in world units\n"
 		"(one is ten feet), from 256 to 4096: 1024 as the Xbox; 2048 or 4096 to\n"
@@ -1562,6 +1567,10 @@ static const struct config_setting config_settings[] =
 	{ "debug.menu_open", _config_string, "\"\"", "HALO_MENU_OPEN", _environment_value, _platform_all,
 		"Start on this screen of the menus (port/assets/menus) instead of the main\n"
 		"menu, a player profile being edited; empty for the main menu." },
+	{ "debug.decals_verbose", _config_boolean, "false", "HALO_DEBUG_DECALS_VERBOSE", _environment_set_is_true, _platform_all,
+		"Log individual object decal impacts and draw calls." },
+	{ "debug.advanced_decals", _config_integer, "0", "HALO_DEBUG_ADVANCED_DECALS", _environment_value, _platform_all,
+		"Advanced decal diagnostics. 0 off, 1 show triangles, 2 ignore depth, 3 disable face culling." },
 	{ "debug.gpu_flush_draws", _config_integer, "-1", "HALO_GPU_FLUSH_DRAWS", _environment_value, _platform_desktop,
 		"Flush the GPU's pipeline every this many draws: -1 for every 3 on Intel\n"
 		"graphics with Mesa's driver (which can hang without), 0 never." },
@@ -1927,6 +1936,15 @@ static int config_f3_bound(size_t teammate_names)
 	return 0;
 }
 
+/* The previous boolean enabled collision decals. Migrate enabled files to
+Basic, never to the experimental mode. An explicit new setting takes priority. */
+static int config_legacy_decal_projection_enabled(toml_datum_t table)
+{
+	toml_datum_t legacy = toml_seek(table, "display.decals_on_more_surfaces");
+
+	return legacy.type == TOML_BOOLEAN && legacy.u.boolean;
+}
+
 /* the settings of this build that text (the file, parsed as table) lacks,
 added to it in their sections, keeping the rest as it is: a newer version's
 settings appear in an older file. Returns the new text, or NULL if nothing
@@ -1955,6 +1973,13 @@ static char *config_add_missing(const char *text, toml_datum_t table)
 		{
 			upgrade = *setting;
 			upgrade.default_value = "\"\"";
+			setting = &upgrade;
+		}
+		if (!strcmp(setting->name, "display.decal_projection") &&
+			config_legacy_decal_projection_enabled(table))
+		{
+			upgrade = *setting;
+			upgrade.default_value = "\"basic\"";
 			setting = &upgrade;
 		}
 		snprintf(header, sizeof(header), "[%.*s]", (int)(dot - setting->name), setting->name);
@@ -2147,7 +2172,15 @@ static void config_set_from_file(struct config_value *value, const struct config
 	int wrong_type = 0;
 
 	if (datum.type == TOML_UNKNOWN)
+	{
+		if (!strcmp(setting->name, "display.decal_projection") &&
+			config_legacy_decal_projection_enabled(table))
+		{
+			free(value->string);
+			value->string = strdup("basic");
+		}
 		return;
+	}
 	switch (setting->type)
 	{
 	case _config_boolean:
@@ -2264,7 +2297,8 @@ static void config_report_unknown_keys(toml_datum_t table)
 			char name[128];
 
 			snprintf(name, sizeof(name), "%s.%s", table.u.tab.key[section_index], section.u.tab.key[key_index]);
-			if (config_setting_index(name) < 0)
+			/* The retired decal boolean is accepted for migration and left intact. */
+			if (config_setting_index(name) < 0 && strcmp(name, "display.decals_on_more_surfaces"))
 				config_report_unknown_key(section.u.tab.value[key_index].lineno, name);
 		}
 	}
@@ -2412,6 +2446,7 @@ static const struct
 {
 	{ "display.mode", { "", "fullscreen", "borderless", "windowed", NULL }, "display.fullscreen's" },
 	{ "display.resolution_scaling", { "native", "75%", "50%", "25%", "original", NULL }, NULL },
+	{ "display.decal_projection", { "classic", "basic", "advanced", NULL }, "classic" },
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 	{ "display.nvidia_threading", { "auto", "on", NULL }, "the driver default" },
 	{ "display.nvidia_present", { "auto", "dxgi", "driver", NULL }, "\"auto\"" },
@@ -2602,6 +2637,14 @@ static const char *config_environment(const struct config_setting *setting)
 	}
 	if (!environment)
 		environment = config_environment_file(setting);
+	if (!environment && !strcmp(setting->name, "display.decal_projection"))
+	{
+		/* Older launch scripts still override the setting as a boolean. */
+		const char *legacy = getenv("HALO_DECALS_ON_MORE_SURFACES");
+
+		if (legacy)
+			return config_text_is_false(legacy) ? "classic" : "basic";
+	}
 	if (environment && !strcmp(setting->name, "display.bloom"))
 	{
 		if (!strcmp(environment, "strong") || !strcmp(environment, "stronger"))
@@ -3273,6 +3316,36 @@ int config_default(const char *name, char *text, size_t size)
 int config_boolean(const char *name)
 {
 	return config_value(name, _config_boolean)->boolean;
+}
+
+int halo_decals_verbose(void)
+{
+	return config_boolean("debug.decals_verbose");
+}
+
+short halo_advanced_decal_debug_mode(void)
+{
+	long mode = config_integer("debug.advanced_decals");
+
+	return mode >= 1 && mode <= 3 ? (short)mode : 0;
+}
+
+/* The requested mode; the decal subsystem commits it when the menu closes.
+Basic uses collision geometry, Advanced uses render geometry. */
+int halo_decal_projection_mode(void)
+{
+	static int mode = -1;
+	static unsigned long revision;
+
+	if (mode < 0 || revision != config_changes())
+	{
+		const char *value = config_string("display.decal_projection");
+
+		mode = config_word_is(value, strlen(value), "advanced") ? _decal_projection_advanced :
+			config_word_is(value, strlen(value), "basic") ? _decal_projection_basic : _decal_projection_classic;
+		revision = config_changes();
+	}
+	return mode;
 }
 
 int halo_fixed_step(void)

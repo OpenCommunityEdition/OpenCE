@@ -15,6 +15,10 @@ static struct point_physics_definition physics_tag;
 #define particle_definition_get(i) (&particle_tag)
 #define point_physics_definition_get(i) (&physics_tag)
 
+struct triangle_buffer;
+enum { _render_model_effect_type_none, _render_model_effect_type_active_camouflage };
+static short local_model_effect_type;
+#define advanced_biped_record_depth(...) ((void)0)
 struct vertex_buffer { long count; };
 static struct { unsigned long geometry_flags; long unique_identifier; } parameters, *local_parameters = &parameters;
 static struct { long first_person_legs_unit_index; } render;
@@ -59,17 +63,17 @@ int main(void)
 
 	render.first_person_legs_unit_index = NONE;
 	parameters.unique_identifier = 17;
-	rasterizer_model_record_leg_depth(TRUE, 4, &vertices);
+	rasterizer_model_record_depth(TRUE, 4, &vertices, NULL);
 	CHECK(render.first_person_legs_unit_index == NONE, "another model supplied leg depth");
 	parameters.geometry_flags = FLAG(_rasterizer_geometry_first_person_legs_bit);
-	rasterizer_model_record_leg_depth(FALSE, 4, &vertices);
-	rasterizer_model_record_leg_depth(TRUE, 0, &vertices);
-	rasterizer_model_record_leg_depth(TRUE, 4, NULL);
+	rasterizer_model_record_depth(FALSE, 4, &vertices, NULL);
+	rasterizer_model_record_depth(TRUE, 0, &vertices, NULL);
+	rasterizer_model_record_depth(TRUE, 4, NULL, NULL);
 	vertices.count = 0;
-	rasterizer_model_record_leg_depth(TRUE, 4, &vertices);
+	rasterizer_model_record_depth(TRUE, 4, &vertices, NULL);
 	CHECK(render.first_person_legs_unit_index == NONE, "empty or non-depth-writing part counted");
 	vertices.count = 12;
-	rasterizer_model_record_leg_depth(TRUE, 4, &vertices);
+	rasterizer_model_record_depth(TRUE, 4, &vertices, NULL);
 	CHECK(render.first_person_legs_unit_index == 17, "solid posed body did not count");
 	physics_tag.flags = FLAG(_point_physics_structure_collisions_bit);
 	CHECK(render_particle_sprite_flags(&p, TRUE, TRUE) == casing, "detached casing");
