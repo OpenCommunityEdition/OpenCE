@@ -203,8 +203,7 @@ boolean advanced_biped_effect_impact(long effect_index, long object_index, short
 	if (!(dot_product3d(&collision.plane.n, velocity) < 0.f)) return FALSE;
 	/* The effect's own directional projection may still put a decal on the
 	world, but an inward object mark must never fall back to its collision hull. */
-	decal_new_from_collision(decal_definition_index, &collision, velocity, radius_modifier, FALSE, NONE, NULL);
-	return TRUE;
+	return decal_new_from_collision(decal_definition_index, &collision, velocity, radius_modifier, FALSE, NONE, NULL);
 }
 
 static boolean biped_relative_matrices(long object_index, struct object_datum const *object,

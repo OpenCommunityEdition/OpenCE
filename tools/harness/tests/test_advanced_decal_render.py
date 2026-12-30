@@ -1,4 +1,4 @@
-"""Exercise the real mesh decal submission and console-only diagnostic state."""
+"""Exercise the real mesh decal submission and diagnostic state."""
 import sys
 from pathlib import Path
 

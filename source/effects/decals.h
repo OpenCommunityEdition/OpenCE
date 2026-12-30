@@ -58,7 +58,8 @@ void decal_object_note_no_effect(void);
 boolean decal_object_render_matrix(long decal_index, real_matrix4x3 const **matrix);
 void render_debug_decals(
 	void);
-void decal_new_from_collision(
+/* port: a single completed layer consumes the impact, even if a later layer fails. */
+boolean decal_new_from_collision(
 	long decal_definition_index,
 	struct collision_result const *collision,
 	real_vector3d const *velocity,

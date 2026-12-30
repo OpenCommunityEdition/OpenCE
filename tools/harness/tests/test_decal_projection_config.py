@@ -42,6 +42,15 @@ def test_decal_projection_config(case):
     assert status == 0, output
 
 
+def test_decal_diagnostics_preserve_saved_script_slots():
+    # Map variable i lives at external_count + i in existing checkpoints.
+    globals_c = read("source/hs/hs_globals_external.c")
+    count = int(re.search(r"hs_external_global_count\s*=\s*(\d+)", globals_c)[1])
+    assert count == 443
+    assert re.search(r"hs_external_globals\[443\]", globals_c)
+    assert "debug_decals_verbose" not in globals_c and "debug_advanced_decals" not in globals_c
+
+
 def test_migration_is_persisted():
     types, setting, (name, functions) = code()
     broken = mutated(functions, 'upgrade.default_value = "\\"basic\\"";',

@@ -54,9 +54,10 @@ static boolean decals_enabled = TRUE;
 static struct { long scene_index; } render = {1};
 static int forwarded;
 static struct collision_result forwarded_collision;
-static void decal_new_from_collision(long d, struct collision_result const *c, real_vector3d const *v,
+static boolean projection_succeeds = TRUE;
+static boolean decal_new_from_collision(long d, struct collision_result const *c, real_vector3d const *v,
 	real r, boolean permanent, short sequence, void *editor)
-{ (void)d; (void)v; (void)r; (void)permanent; (void)sequence; (void)editor; forwarded++; forwarded_collision = *c; }
+{ (void)d; (void)v; (void)r; (void)permanent; (void)sequence; (void)editor; forwarded++; forwarded_collision = *c; return projection_succeeds; }
 static struct object_datum *object_try_and_get_and_verify_type(long index, unsigned long type)
 { return index == object_index && TEST_FLAG(type, object.object.type) ? &object : NULL; }
 static struct unit_datum *unit_try_and_get(long index)
@@ -688,6 +689,10 @@ int main(int argc, char **argv)
 		CHECK(!advanced_biped_effect_impact(effect,object_index,0,42,&outward,1.f),"outward part consumed");
 		CHECK(advanced_biped_effect_impact(effect,object_index,0,42,&inward,1.f) && forwarded==1,"inward effect not forwarded");
 		CHECK(fabsf(forwarded_collision.point.z-.5f)<.0001f,"delayed impact did not follow node");
+		projection_succeeds = FALSE;
+		CHECK(!advanced_biped_effect_impact(effect,object_index,0,42,&inward,1.f) && forwarded==2,
+			"failed mesh projection consumed the impact");
+		projection_succeeds = TRUE;
 		advanced_biped_forget_impact(effect);
 		CHECK(!advanced_biped_effect_impact(effect,object_index,0,42,&inward,1.f),"stale effect slot retained");
 		advanced_decals_update_mode(_decal_projection_basic,0);

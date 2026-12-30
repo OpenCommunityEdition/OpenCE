@@ -56,10 +56,18 @@ def code():
     return (("definitions.inc", "\n".join(structs)), ("under_test.inc", "\n".join(funcs)))
 
 
-@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "attachment", "movement", "bsp_transition", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "vehicle_routing", "advanced_depth_hook", "device_permutation", "biped_exclusion", "missing_bitmap", "mode_routing"])
+@pytest.mark.parametrize("case", ["surface", "plane_designators", "flags", "ray", "routing", "projection_failure", "attachment", "movement", "bsp_transition", "render", "impact", "impact_direction", "impact_lifetime", "object_types", "device_movement", "device_lifetime", "vehicle_routing", "advanced_depth_hook", "device_permutation", "biped_exclusion", "missing_bitmap", "mode_routing"])
 def test_scenery_decals(case):
     status, output = run(build("scenery_decals", code()), case)
     assert status == 0, output
+
+
+def test_failed_projection_retries_the_level():
+    definitions, (name, functions) = code()
+    broken = mutated(functions, "object_decal_created = decal_new_from_collision(",
+                     "object_decal_created = TRUE; decal_new_from_collision(")
+    status, output = run(build("scenery_decals", (definitions, (name, broken))), "projection_failure")
+    assert status == 1 and "failed Basic projection lost the level decal" in output
 
 
 def test_scenery_decal_rejects_stale_attachment():

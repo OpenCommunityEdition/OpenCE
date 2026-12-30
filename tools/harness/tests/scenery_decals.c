@@ -211,15 +211,23 @@ static boolean collision_test_vector(unsigned long flags, real_point3d const *st
 	return TRUE;
 }
 
-static void decal_new_from_collision(long index, struct collision_result const *collision,
+static boolean reject_object;
+static int rejected;
+static boolean decal_new_from_collision(long index, struct collision_result const *collision,
 	real_vector3d const *velocity, real radius, boolean permanent, short sequence,
 	struct decal_editor_geometry *editor)
 {
+	if (reject_object && collision->type == _collision_result_object)
+	{
+		rejected++;
+		return FALSE;
+	}
 	created++;
 	created_type = collision->type;
 	created_collision = *collision;
 	created_velocity = *velocity;
 	created_radius = radius;
+	return TRUE;
 }
 static void decal_new_from_media_collision(long index, struct collision_result const *collision,
 	real_vector3d const *velocity, real radius, boolean permanent, short sequence,
@@ -409,6 +417,25 @@ int main(int argc, char **argv)
 		CHECK(ray_count == 6 && media_created == 1 && created == 4, "water decal path changed");
 		CHECK(global_current_collision_user_depth == 1, "collision usage stack unbalanced");
 	}
+	else CASE("projection_failure")
+	{
+		real_vector3d velocity = {0, 0, -1};
+
+		reject_object = TRUE;
+		decal_new(1, &ray_hit.point, &velocity, 1.f, FALSE, NONE, NULL);
+		CHECK(rejected == 1 && ray_count == 2 && created == 1 && created_type == _collision_result_structure,
+			"failed Basic projection lost the level decal");
+		projection_mode = _decal_projection_advanced;
+		object.object.type = _object_type_biped;
+		decal_new(1, &ray_hit.point, &velocity, 1.f, FALSE, NONE, NULL);
+		CHECK(rejected == 2 && ray_count == 4 && created == 2 && created_type == _collision_result_structure,
+			"failed Advanced projection lost the level decal");
+		reject_object = FALSE;
+		decal_new(1, &ray_hit.point, &velocity, 1.f, FALSE, NONE, NULL);
+		CHECK(ray_count == 5 && created == 3 && created_type == _collision_result_object,
+			"successful projection duplicated the decal");
+		CHECK(global_current_collision_user_depth == 1, "collision usage stack unbalanced");
+	}
 	else CASE("attachment")
 	{
 		CHECK(decal_object_render_matrix(decal_index, &resolved) && resolved == &matrices[0], "attachment lost");
@@ -503,6 +530,9 @@ int main(int argc, char **argv)
 		CHECK(decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1),
 			"grazing inward projection rejected");
 		CHECK(created == 1 && ray_count == 0, "inward part did not use retained collision");
+		reject_object = TRUE;
+		CHECK(!decal_object_new_from_effect_impact(effect_index, object_index, 0, 1, &velocity, 1) && rejected == 1,
+			"failed retained projection suppressed the ordinary effect decal");
 	}
 	else CASE("impact_lifetime")
 	{

@@ -11,4 +11,7 @@ enum
 /* the requested setting, before the game commits it on menu close */
 int halo_decal_projection_mode(void);
 
+int halo_decals_verbose(void);
+short halo_advanced_decal_debug_mode(void);
+
 #endif

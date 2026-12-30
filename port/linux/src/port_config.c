@@ -1561,6 +1561,10 @@ static const struct config_setting config_settings[] =
 	{ "debug.menu_open", _config_string, "\"\"", "HALO_MENU_OPEN", _environment_value, _platform_all,
 		"Start on this screen of the menus (port/assets/menus) instead of the main\n"
 		"menu, a player profile being edited; empty for the main menu." },
+	{ "debug.decals_verbose", _config_boolean, "false", "HALO_DEBUG_DECALS_VERBOSE", _environment_set_is_true, _platform_all,
+		"Log individual object decal impacts and draw calls." },
+	{ "debug.advanced_decals", _config_integer, "0", "HALO_DEBUG_ADVANCED_DECALS", _environment_value, _platform_all,
+		"Advanced decal diagnostics. 0 off, 1 show triangles, 2 ignore depth, 3 disable face culling." },
 	{ "debug.gpu_flush_draws", _config_integer, "-1", "HALO_GPU_FLUSH_DRAWS", _environment_value, _platform_desktop,
 		"Flush the GPU's pipeline every this many draws: -1 for every 3 on Intel\n"
 		"graphics with Mesa's driver (which can hang without), 0 never." },
@@ -3377,6 +3381,18 @@ int config_default(const char *name, char *text, size_t size)
 int config_boolean(const char *name)
 {
 	return config_value(name, _config_boolean)->boolean;
+}
+
+int halo_decals_verbose(void)
+{
+	return config_boolean("debug.decals_verbose");
+}
+
+short halo_advanced_decal_debug_mode(void)
+{
+	long mode = config_integer("debug.advanced_decals");
+
+	return mode >= 1 && mode <= 3 ? (short)mode : 0;
 }
 
 /* The requested mode; the decal subsystem commits it when the menu closes.

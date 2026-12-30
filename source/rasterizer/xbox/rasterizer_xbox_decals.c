@@ -1008,7 +1008,7 @@ static void rasterizer_object_decal_draw(
 
 /* port: the advanced pool supplies posed world-space triangles. They share
 all stock depth, blending and texture state, but not the stock cache. */
-/* port: console-only diagnostics for the render-mesh path. The first mode
+/* port: diagnostics for the render-mesh path. The first mode
 draws independently of the decal shader; the other modes isolate depth
 and face culling. None changes the normal decal or model draw state. */
 short debug_advanced_decals;

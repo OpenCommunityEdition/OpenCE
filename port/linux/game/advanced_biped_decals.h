@@ -7,7 +7,7 @@ struct collision_result;
 struct vertex_buffer;
 struct triangle_buffer;
 
-/* Console-only visualization and render state diagnostics (0-3). */
+/* Visualization and render state diagnostics (0-3). */
 extern short debug_advanced_decals;
 
 struct advanced_biped_decal_style
