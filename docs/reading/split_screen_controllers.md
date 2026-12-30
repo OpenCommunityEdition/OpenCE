@@ -41,12 +41,15 @@ that gamepad and no other (`gamepad_ports_update` in
 [xinput_sdl.c](../../port/linux/src/xinput_sdl.c)). While two or more players share
 the machine:
 
-- A gamepad that goes leaves its number empty. Its player stands still, and nobody
-  else is affected.
+- A player's gamepad that goes leaves its number empty. Its player stands still, and
+  nobody else is affected. A spare that nobody plays with leaves its number free.
 - When it returns it gets its number back. It is recognised by its serial number,
   else by where it is plugged in, else by its model.
 - A different gamepad turned on in its stead takes the number over, for a flat
   battery. A spare one that was on all along does not.
+
+- When a player quits during a match, nobody else's number changes, whether or not the
+  quitter's gamepad is then turned off.
 
 With one player nothing changes: the gamepads close up, so that the first one left
 plays with the keyboard.
@@ -86,14 +89,17 @@ gives them out and applies the profiles is the game's own.
 
     python -m pytest -q tools/harness/tests/test_split_screen_controllers.py
 
-Of its 13 cases, 11 fail on the code before the fix. The other two hold behaviour
+Of its 16 cases, 14 fail on the code before the fix. The other two hold behaviour
 that must not change.
 
 ## Limits
 
+- The numbers are held only while two or more players share the machine. In the lobby, if
+  all but one have left and a lower-numbered gamepad is turned off, the last player's
+  gamepad moves down as it does with one player.
 - Gamepads of one model that report no serial number, and come back at a different
   address, cannot be told apart. If two of them are off at once, they get the empty
-  numbers in the order they return. On Android the game cannot ask for serial
+  numbers in the order they return, those of the players first. On Android the game cannot ask for serial
   numbers, so this holds for all gamepads there.
 - Controller 1 is always connected, because the keyboard shares it. If its gamepad
   goes, its player stands still but the game shows no "controller unplugged" message.

@@ -11,21 +11,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure  # noqa: E402
 
 CASES = ["dropout", "dropout-of-two", "receiver", "two-back-in-turn", "listed-first", "replacement",
-         "keyboard-alone", "lone-gamepad", "second-turned-on", "one-player", "profiles", "campaign", "whole-evening"]
+         "keyboard-alone", "lone-gamepad", "player-2-quits", "spare-asleep", "quitter-turns-off",
+         "second-turned-on", "one-player", "profiles", "campaign", "whole-evening"]
 
 # a fault in the code and the case that must catch it
 NEGATIVE_CONTROLS = {
-    "port-not-kept": ("ports.inc", "gamepad_ports[port].waiting = TRUE;", "", "two-back-in-turn"),
+    "port-not-kept": ("ports.inc", "gamepad_ports[port].waiting = pc_menu_controller_joined((short)port);", "",
+                      "two-back-in-turn"),
+    "port-kept-for-nobody": ("ports.inc", "waiting = pc_menu_controller_joined((short)port);", "waiting = TRUE;",
+                             "spare-asleep"),
     "closes-up-in-split-screen": ("ports.inc", "if (!split_players)\n\t\tgamepad_ports_close_up();",
-                                  "gamepad_ports_close_up();", "dropout"),
-    "last-of-several-moved": ("ports.inc", "if (count == 1 && !waiting)", "if (count == 1 && waiting >= 0)",
-                              "dropout-of-two"),
+                                  "if (TRUE)\n\t\tgamepad_ports_close_up();", "dropout"),
+    "last-of-several-moved": ("ports.inc", "if (count == 1 && !several_gamepads)", "if (count == 1)",
+                              "quitter-turns-off"),
     "surest-match-not-first": ("ports.inc", "match = _gamepad_match_serial;", "match = _gamepad_match_none;",
                                "receiver"),
     "spare-takes-a-place": ("ports.inc", "id > gamepad_ports[port].newest &&", "", "replacement"),
     "moved-while-held": ("ports.inc", "if (!gamepad_idle(SDL_GetGamepadFromID(gamepad_ports[from].id)))",
                          "if (0)", "lone-gamepad"),
-    "player-2-moved": ("ports.inc", " && !pc_menu_controller_joined(1)", "", "lone-gamepad"),
+    "player-2-moved": ("ports.inc", "!pc_menu_controller_joined(1) && ", "", "lone-gamepad"),
+    "moved-once-player-2-quits": ("ports.inc", "if (lone_gamepad_split && count > 1)",
+                                  "if (lone_gamepad_split && count > 1 && !pc_menu_controller_joined(1))",
+                                  "player-2-quits"),
     "campaign-controller-in-network-game": ("profiles.inc", "network_game_is_active()\n\t\t? NONE", "FALSE\n\t\t? NONE",
                                             "profiles"),
     "campaign-controller-forgotten": ("profiles.inc", "network_game_is_active()\n\t\t? NONE", "TRUE\n\t\t? NONE",

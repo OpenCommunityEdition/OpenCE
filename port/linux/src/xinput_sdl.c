@@ -1253,8 +1253,8 @@ static struct gamepad_port
 {
 	SDL_JoystickID id; /* 0 for none */
 	struct gamepad_identity identity;
-	/* its gamepad went while players shared the machine: kept for it, or for
-	one that connects in its stead (numbered above newest, SDL's highest
+	/* its player's gamepad went while players shared the machine: kept for it,
+	or for one that connects in its stead (numbered above newest, SDL's highest
 	number then: not a spare that was there all along) */
 	BOOL waiting;
 	SDL_JoystickID newest;
@@ -1264,6 +1264,9 @@ static SDL_JoystickID newest_gamepad;
 /* the machine's only gamepad is port 1's, the keyboard port 0's
 (gamepad_ports_update) */
 static BOOL lone_gamepad_split;
+/* there has been more than one gamepad since players share the machine: the
+last one left is not such a lone one, but its player's */
+static BOOL several_gamepads;
 /* pc_menu_split_players, as the game's thread last read it (XInputGetState):
 the first reading of the ports comes before there is a game to ask */
 static BOOL split_players;
@@ -1419,6 +1422,7 @@ static void gamepad_ports_close_up(void)
 
 	keyboard_alone_wanted = FALSE;
 	lone_gamepad_split = FALSE;
+	several_gamepads = FALSE;
 	for (port = 0; port < PORT_COUNT; port++)
 	{
 		gamepad_ports[port].waiting = FALSE;
@@ -1446,7 +1450,6 @@ screen), port 1 has it (the keyboard's player is 1, the gamepad's 2) */
 static void gamepad_ports_update(void)
 {
 	int count, index, port, match, pass;
-	BOOL waiting = FALSE;
 	SDL_JoystickID *ids = sdl_gamepads(&count);
 
 	if (!ids)
@@ -1458,16 +1461,21 @@ static void gamepad_ports_update(void)
 		if (gamepad_ports[port].id && index == count)
 		{
 			gamepad_ports[port].id = 0;
-			gamepad_ports[port].waiting = TRUE;
+			/* (one nobody plays with, a spare gone to sleep, would have its port
+			taken by the next player's gamepad to return) */
+			gamepad_ports[port].waiting = pc_menu_controller_joined((short)port);
 			gamepad_ports[port].newest = newest_gamepad;
 		}
 	}
 	if (!split_players)
 		gamepad_ports_close_up();
-	/* (another gamepad came before player 2 did: the first is player 1's again) */
-	if (lone_gamepad_split && count > 1 && !pc_menu_controller_joined(1))
+	else if (count > 1)
+		several_gamepads = TRUE;
+	/* (another gamepad came: the first is player 1's again, but for a player 2
+	who has it by now, and keeps it) */
+	if (lone_gamepad_split && count > 1)
 	{
-		if (gamepad_ports[1].id && !gamepad_move(1, 0))
+		if (!pc_menu_controller_joined(1) && gamepad_ports[1].id && !gamepad_move(1, 0))
 		{
 			SDL_free(ids);
 			return;
@@ -1495,10 +1503,7 @@ static void gamepad_ports_update(void)
 	SDL_free(ids);
 	if (!split_players || !gamepad_ports[0].id)
 		return;
-	for (port = 0; port < PORT_COUNT; port++)
-		waiting |= gamepad_ports[port].waiting;
-	/* (not the last gamepad left of several) */
-	if (count == 1 && !waiting)
+	if (count == 1 && !several_gamepads)
 	{
 		if (gamepad_move(0, 1))
 			lone_gamepad_split = TRUE;

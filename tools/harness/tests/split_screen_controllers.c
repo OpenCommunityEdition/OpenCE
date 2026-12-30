@@ -100,6 +100,8 @@ static void SDL_free(void *memory) { free(memory); }
 static BOOL keyboard_alone_wanted, keyboard_join_down, virtual_keyboard_join;
 /* the controllers with a player of the machine */
 static boolean playing[MAXIMUM_LOCAL_PLAYERS];
+/* the match's parts of the screen: one who quits keeps theirs until it ends */
+static short screens;
 static unsigned char pc_menu_controller_joined(short controller) { return playing[controller]; }
 
 #include "ports.inc"
@@ -201,7 +203,7 @@ static void input_set_gamepad_rumbler_state(short controller, word left, word ri
 
 static void frame(void)
 {
-	split_players = playing[0] + playing[1] + playing[2] + playing[3] >= 2;
+	split_players = playing[0] + playing[1] + playing[2] + playing[3] >= 2 || screens >= 2;
 	connected_gamepads();
 }
 
@@ -487,6 +489,64 @@ int main(int argc, char **argv)
 		/* (player 2 stays on it when another is turned on) */
 		on(B);
 		everyone(B, A, NONE, NONE);
+		return 0;
+	}
+	/* the keyboard is player 1 and the only gamepad player 2; two more are turned on, and player 2 quits: nobody
+	else's changes, though the first gamepad would have been player 1's again had it come to this before they joined */
+	CASE("player-2-quits")
+	{
+		on(A);
+		playing[0] = playing[1] = TRUE;
+		frame();
+		on(B);
+		on(C);
+		playing[2] = TRUE;
+		frame();
+		everyone(B, A, C, NONE);
+		playing[1] = FALSE;
+		frame();
+		everyone(B, A, C, NONE);
+		/* (or with two players, and the ADD PLAYER screen open) */
+		playing[2] = FALSE;
+		split_players = TRUE;
+		connected_gamepads();
+		everyone(B, A, C, NONE);
+		return 0;
+	}
+	/* a gamepad nobody plays with goes to sleep, then a player's drops out: it is the player's that is awaited, though
+	the two cannot be told apart */
+	CASE("spare-asleep")
+	{
+		on(A);
+		on(SPARE);
+		on(C);
+		playing[0] = playing[2] = TRUE;
+		frame();
+		off(SPARE);
+		off(C);
+		everyone(A, NONE, NONE, NONE);
+		on(C);
+		everyone(A, NONE, C, NONE);
+		/* (the spare back too: the free controller is its own again) */
+		on(SPARE);
+		everyone(A, SPARE, C, NONE);
+		return 0;
+	}
+	/* player 2 quits in the middle of a match and turns their gamepad off: the last one left is still player 1's */
+	CASE("quitter-turns-off")
+	{
+		on(A);
+		on(B);
+		playing[0] = playing[1] = TRUE;
+		screens = 2;
+		frame();
+		playing[1] = FALSE;
+		off(B);
+		everyone(A, NONE, NONE, NONE);
+		frame();
+		everyone(A, NONE, NONE, NONE);
+		on(B);
+		everyone(A, B, NONE, NONE);
 		return 0;
 	}
 	/* ADD PLAYER opened with one gamepad on, the second turned on after: the first is still its host's */
