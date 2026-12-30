@@ -720,23 +720,30 @@ def test_several_pitch_ranges_are_relocated(report_tool, tmp_path):
 def test_a_protected_scenario_is_given_the_scenario_group(report_tool, tmp_path):
     """Map protection renames the scenario tag's group (to 'prot', say). Halo PC
     used the tag the header names regardless, so the loader gives it the
-    scenario's group and loads the map."""
+    scenario's group and loads the map. The checksum is the map's own, taken
+    before that change."""
     cache = Map()
     path = cache.write(tmp_path)
-    instance_case(0, 0x00, "<I", code("prot"))(cache, path)
+    checksummed(cache, instance_case(0, 0x00, "<I", code("prot"))(cache, path))
     returncode, report = report_one(report_tool, path)
     assert returncode == 0
     assert report["load"] == "ok"
     assert report["scenario_regrouped"] == "1"
+    assert report["computed_checksum"] == report["checksum"]
+    assert report["warnings"] == "none"
 
 
 def test_a_structure_bsp_instance_with_its_load_address_loads(report_tool, tmp_path):
     """Invader writes the address a structure BSP loads at in its tag
-    instance (cursed-damnation); it has none until it is loaded."""
+    instance (cursed-damnation); it has none until it is loaded. The
+    checksum covers the address the map holds (cursed-bloodgulch and three
+    other cursed maps)."""
     cache = Map()
     path = instance_case(1, 0x14, "<I", BASE + 0x1500000)(cache, cache.write(tmp_path))
-    returncode, report = report_one(report_tool, path)
+    returncode, report = report_one(report_tool, checksummed(cache, path))
     assert returncode == 0 and report["load"] == "ok"
+    assert report["computed_checksum"] == report["checksum"]
+    assert report["warnings"] == "none"
 
 
 def test_several_structure_bsps_share_the_top_of_the_tag_cache(report_tool, tmp_path):
@@ -1300,6 +1307,22 @@ def tag_data_case(where, delta, fmt, value):
 
 def instance_case(tag_index, delta, fmt, value):
     return lambda cache, path: patched(path, cache.where["instances"] + tag_index * 0x20 + delta, fmt, value)
+
+
+def checksummed(cache, path):
+    """the header checksum written again over the file as it now is, as the
+    tool that made such a map computes it: the structure BSPs packed from the
+    end of the header, the model data and the tag data"""
+    data = bytearray(path.read_bytes())
+    tag_data_offset, tag_data_size = struct.unpack_from("<II", data, 0x10)
+    model_offset = struct.unpack_from("<I", data, tag_data_offset + 0x14)[0]
+    model_size = struct.unpack_from("<I", data, tag_data_offset + 0x20)[0]
+    checksum = zlib.crc32(bytes(data[HEADER_BYTES:HEADER_BYTES + sum(cache.bsp_sizes)]))
+    checksum = zlib.crc32(bytes(data[model_offset:model_offset + model_size]), checksum)
+    checksum = zlib.crc32(bytes(data[tag_data_offset:tag_data_offset + tag_data_size]), checksum)
+    struct.pack_into("<I", data, 0x64, ~checksum & 0xFFFFFFFF)
+    path.write_bytes(data)
+    return path
 
 
 MALFORMED_CACHES = {
