@@ -4,7 +4,6 @@
 (custom_edition_chicago.inl) writes for a transparent chicago shader, worked
 out by the register combiner's arithmetic over fades and colours */
 
-typedef int boolean;
 #include "enums.inc"
 
 struct shader_transparent_chicago { short framebuffer_blend_function; };
