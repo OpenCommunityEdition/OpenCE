@@ -54,6 +54,18 @@ static const char *config_string(const char *name)
 	return config_values[0].string;
 }
 
+static long diagnostic_mode;
+static int config_boolean(const char *name)
+{
+	CHECK(!strcmp(name, "debug.decals_verbose"), "wrong impact log setting");
+	return 1;
+}
+static long config_integer(const char *name)
+{
+	CHECK(!strcmp(name, "debug.advanced_decals"), "wrong diagnostic mode setting");
+	return diagnostic_mode;
+}
+
 #include "under_test.inc"
 
 int main(int argc, char **argv)
@@ -107,25 +119,35 @@ int main(int argc, char **argv)
 		new_environment = "classic";
 		CHECK(!strcmp(config_environment(setting), "classic"), "explicit Classic environment overridden");
 	}
+	else CASE("diagnostics")
+	{
+		CHECK(halo_decals_verbose(), "verbose logging ignored");
+		for (diagnostic_mode = 0; diagnostic_mode <= 3; diagnostic_mode++)
+			CHECK(halo_advanced_decal_debug_mode() == diagnostic_mode, "wrong diagnostic mode");
+		diagnostic_mode = 65537;
+		CHECK(!halo_advanced_decal_debug_mode(), "large mode wrapped into triangle display");
+		diagnostic_mode = -1;
+		CHECK(!halo_advanced_decal_debug_mode(), "negative mode enabled diagnostics");
+	}
 	else CASE("live")
 	{
-		CHECK(!halo_decals_on_more_surfaces(), "Classic enabled object decals");
+		CHECK(halo_decal_projection_mode() == _decal_projection_classic, "Classic enabled object decals");
 		free(value->string);
 		value->string = strdup("basic");
 		revision++;
-		CHECK(halo_decals_on_more_surfaces() && halo_decal_projection_mode() == _decal_projection_basic, "Basic disabled object decals");
+		CHECK(halo_decal_projection_mode() == _decal_projection_basic, "Basic disabled object decals");
 		free(value->string);
 		value->string = strdup("Advanced");
 		revision++;
-		CHECK(halo_decals_on_more_surfaces() && halo_decal_projection_mode() == _decal_projection_advanced, "Advanced disabled collision decals");
+		CHECK(halo_decal_projection_mode() == _decal_projection_advanced, "Advanced mode was not selected");
 		free(value->string);
 		value->string = strdup("invalid");
 		revision++;
-		CHECK(!halo_decals_on_more_surfaces(), "unknown mode enabled object decals");
+		CHECK(halo_decal_projection_mode() == _decal_projection_classic, "unknown mode enabled object decals");
 		free(value->string);
 		value->string = strdup("classic");
 		revision++;
-		CHECK(!halo_decals_on_more_surfaces(), "switch to Classic did not disable decals");
+		CHECK(halo_decal_projection_mode() == _decal_projection_classic, "switch to Classic did not disable decals");
 	}
 	else
 		return 2;

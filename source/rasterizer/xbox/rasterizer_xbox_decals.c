@@ -126,7 +126,7 @@ symbols in this file:
 #include "cseries/errors.h"
 #include "effects/decal_definitions.h"
 #include "effects/decals.h"
-#include "advanced_biped_decals.h" /* port */
+#include "advanced_biped_decals.h" /* port: port/linux/game/advanced_biped_decals.c */
 #include "math/integer_math.h"
 #include "memory/data.h"
 #include "memory/lruv_cache.h"

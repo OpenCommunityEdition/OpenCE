@@ -111,8 +111,7 @@ symbols in this file:
 #include "rasterizer/rasterizer_models.h"
 #include "rasterizer/rasterizer_transparent_geometry.h"
 #include "render/render.h"
-#include "effects/decals.h"
-#include "advanced_biped_decals.h" /* port: per-view biped mesh depth visibility */
+#include "advanced_biped_decals.h" /* port: port/linux/game/advanced_biped_decals.c */
 #include "shaders/shader_definitions.h"
 #include "shaders/shaders.h"
 

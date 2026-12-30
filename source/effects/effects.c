@@ -147,7 +147,7 @@ symbols in this file:
 #include "editor/editor_stubs.h"
 #include "effects/decal_definitions.h"
 #include "effects/decals.h"
-#include "advanced_biped_decals.h" /* port */
+#include "advanced_biped_decals.h" /* port: port/linux/game/advanced_biped_decals.c */
 #include "effects/effect_definitions.h"
 #include "effects/effects.h"
 #include "effects/particle_system_definitions.h"

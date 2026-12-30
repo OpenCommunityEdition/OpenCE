@@ -3413,11 +3413,6 @@ int halo_decal_projection_mode(void)
 	return mode;
 }
 
-int halo_decals_on_more_surfaces(void)
-{
-	return halo_decal_projection_mode() != _decal_projection_classic;
-}
-
 int halo_fixed_step(void)
 {
 	static int fixed_step = -1;

@@ -213,8 +213,9 @@ symbols in this file:
 /* ---------- headers */
 
 #include "effects/decals.h"
-#include "advanced_decals.h" /* port: the independent render geometry pool */
-#include "advanced_biped_decals.h"
+#include "halo_decal_projection.h" /* port: port/linux/src/port_config.c */
+#include "advanced_decals.h" /* port: port/linux/game/advanced_decals.c */
+#include "advanced_biped_decals.h" /* port: port/linux/game/advanced_biped_decals.c */
 #include "interface/ui_widget.h" /* port: commit decal mode when the menus close */
 #include "cseries/cseries.h"
 #include "math/real_math.h"
@@ -2565,7 +2566,7 @@ boolean decal_new_from_collision(
 						else
 						{
 							rasterizer_decal_vertices_delete(cache_index);
-							if (debug_decals_verbose)
+							if (debug_decals)
 							{
 								error(_error_silent, "### WTF decals: failed to lock vertices");
 							}
@@ -2575,7 +2576,7 @@ boolean decal_new_from_collision(
 					else
 					{
 						rasterizer_decal_vertices_delete(cache_index);
-						if (debug_decals_verbose)
+						if (debug_decals)
 						{
 							error(_error_silent,
 								"### WTF decals: failed to insert decal (locked=%d, permanent=%d)",
@@ -2587,7 +2588,7 @@ boolean decal_new_from_collision(
 				}
 				else
 				{
-					if (debug_decals_verbose)
+					if (debug_decals)
 					{
 						error(_error_silent,
 							"### WTF decals: failed to allocate vertices (locked=%d, permanent=%d)",

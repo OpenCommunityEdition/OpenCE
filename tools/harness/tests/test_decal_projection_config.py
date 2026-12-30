@@ -26,7 +26,7 @@ def code():
             "config_append", "config_copy", "config_append_setting",
             "config_legacy_decal_projection_enabled", "config_add_missing",
             "config_set_from_file", "config_text_is_false", "config_environment",
-            "config_word_is", "halo_decal_projection_mode", "halo_decals_on_more_surfaces",
+            "config_word_is", "halo_decal_projection_mode", "halo_decals_verbose", "halo_advanced_decal_debug_mode",
         )
     ]
     return (
@@ -36,7 +36,7 @@ def code():
     )
 
 
-@pytest.mark.parametrize("case", ["legacy", "environment", "live"])
+@pytest.mark.parametrize("case", ["legacy", "environment", "live", "diagnostics"])
 def test_decal_projection_config(case):
     status, output = run(build("decal_projection_config", code()), case)
     assert status == 0, output

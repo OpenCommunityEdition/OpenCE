@@ -83,6 +83,7 @@ pixel32 real_a_rgb_color_to_pixel32(
 
 extern boolean decals_enabled;
 extern boolean debug_decals;
+/* port: diagnostics for impacts and the stock vertex cache */
 extern boolean debug_decals_verbose;
 void rasterizer_decal_cache_usage(long *bytes, long *capacity);
 
