@@ -581,3 +581,8 @@ bool SDL_GetPathInfo(const char *path, SDL_PathInfo *info)
 	_Static_assert(sizeof(SDL_PathInfo) == 40, "path info layout");
 	return host_macos_path_info(path, info) != 0;
 }
+
+bool SDL_GL_DestroyContext(SDL_GLContext context)
+{
+	return host_sdl_gl_destroy_context((unsigned int)context) != 0;
+}

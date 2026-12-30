@@ -57,3 +57,4 @@ host_macos_SetWindowMouseGrab
 host_macos_ShowCursor
 host_macos_HideCursor
 host_macos_path_info
+host_sdl_gl_destroy_context

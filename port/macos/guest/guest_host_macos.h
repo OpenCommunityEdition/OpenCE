@@ -119,4 +119,5 @@ unsigned int host_macos_SetWindowMouseGrab(unsigned int window, unsigned int gra
 unsigned int host_macos_ShowCursor(void);
 unsigned int host_macos_HideCursor(void);
 int host_macos_path_info(const char *path, void *info);
+int host_sdl_gl_destroy_context(unsigned int context);
 #endif

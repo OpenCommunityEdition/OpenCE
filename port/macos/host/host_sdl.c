@@ -1145,3 +1145,13 @@ int host_macos_path_info(const char *path, void *info)
 	_Static_assert(sizeof(SDL_PathInfo) == 40, "path info layout");
 	return SDL_GetPathInfo(path, info);
 }
+
+int host_sdl_gl_destroy_context(uint32_t context)
+{
+	SDL_GLContext object = handle_get(context, _handle_context);
+
+	if (!object || !SDL_GL_DestroyContext(object))
+		return 0;
+	handle_release(context, _handle_context, NULL);
+	return 1;
+}
