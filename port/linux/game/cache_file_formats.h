@@ -269,6 +269,8 @@ on one (custom_edition_behaviours.inc, by name and tag data checksum) is
 drawn as Halo PC drew it where this build can. */
 enum custom_edition_behaviour
 {
+	/* transparent chicago shaders' framebuffer multiply faded by Halo PC's
+	weights (custom_edition_chicago.inl) */
 	_custom_edition_behaviour_gearbox_chicago_multiply,
 	_custom_edition_behaviour_gearbox_meters,
 	/* HUD multitexture overlays' blend functions in Halo PC's order

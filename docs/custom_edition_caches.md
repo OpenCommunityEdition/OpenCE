@@ -374,10 +374,21 @@ changed:
   (`block_multitexture_overlays`), the HUD digits' metrics halved and every
   number's digits drawn at half size (`hud_number_scale`), bitmaps' HUD scale
   flags cleared (`disable_bitmap_hud_scale_flags`), and model shaders'
-  detail after reflection flag flipped (`invert_detail_after_reflection`).
+  detail after reflection flag flipped (`invert_detail_after_reflection`),
+  and transparent chicago shaders drawn with framebuffer multiply,
+  component min or double multiply faded by Halo PC's weights
+  (`gearbox_chicago_multiply`). With f the fade (1 where the shader is
+  wholly seen) and c its maps' colour, Halo PC's fade stage gives
+  (1 - f)c + f for multiply and min and f/2 + c/2 for double multiply,
+  where the Xbox gives cf + (1 - f) and cf + (1 - f)/2: a multiply layer
+  shows only as it fades, and a double multiply one only brightens what
+  is behind it where it is wholly seen (Chimera's `chicago_fix.cpp` sets
+  the Xbox's in place of Halo PC's). Of 100 Custom Edition maps, 14 draw
+  such shaders and 2 are listed (`ascetic`: its water's texture layer;
+  `TSCE_MultiplayerV1`: weapon and compass displays).
   Not yet: Halo PC's fixed-function meters (`gearbox_meters`), its
-  transparent chicago multiply, bump attenuation and environment shader
-  types, the old widescreen HUD and embedded Lua.
+  bump attenuation and environment shader types, the old widescreen HUD
+  and embedded Lua.
 - **Ammo counters.** The loader checks the spacing of paired magazine and
   reserve numbers when their HUD uses high-resolution digits. See the
   [HUD guide](reading/hud_corrections.md#custom-edition-ammo-counters) for the layout rule.

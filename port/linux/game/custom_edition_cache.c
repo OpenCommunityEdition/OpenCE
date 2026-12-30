@@ -668,9 +668,10 @@ static boolean custom_edition_cache_models_convert(
 	return success;
 }
 
-/* the Halo PC behaviours this build follows (cache_file_formats.c and
-hud_draw.c) */
+/* the Halo PC behaviours this build follows (cache_file_formats.c,
+hud_draw.c and custom_edition_chicago.inl) */
 #define FOLLOWED_BEHAVIOURS ( \
+	1U << _custom_edition_behaviour_gearbox_chicago_multiply | \
 	1U << _custom_edition_behaviour_gearbox_multitexture_blend_modes | \
 	1U << _custom_edition_behaviour_invert_detail_after_reflection | \
 	1U << _custom_edition_behaviour_hud_number_scale | \

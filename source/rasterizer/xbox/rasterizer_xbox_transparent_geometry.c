@@ -868,6 +868,7 @@ void rasterizer_transparent_geometry_dispose_aux_buffer(
 /* ---------- private code */
 
 #include "mcc_chicago.inl" /* port: MCC-only authored blending compatibility. */
+#include "custom_edition_chicago.inl" /* port: port/linux/game/custom_edition_chicago.inl */
 
 /* port: mesh and material checks run only when model tags load. */
 #include "rasterizer/rasterizer_transparent_enclosure.h"
@@ -2848,6 +2849,9 @@ void rasterizer_transparent_geometry_group_draw(
 												"### ERROR unsupported framebuffer blend function");
 											break;
 									}
+									/* port: Halo PC's fade, on Custom Edition maps made around it */
+									custom_edition_chicago_fade(&shader_transparent_chicago->chicago,
+										&pixel_shader, stage_count, combiner_constant);
 								}
 							}
 							/* port: keep MCC blend semantics out of the legacy shader path. */
