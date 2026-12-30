@@ -285,6 +285,8 @@ SCREENS["video_settings/display"] = {
          "max_fps_android"),
         ("SMOOTH MOTION:", "display.interpolation", ON_OFF,
          "Draw a frame for every display refresh, blending\nbetween the game's 30 ticks a second.", None),
+        ("SHOW FRAMES:", "display.show_fps", ON_OFF,
+         "Draw the frame rate at the bottom right of a game,\ncounted over half a second.", None),
         # (last: port/linux/game/menu_functions.c's color_depth_row_show
         # hides it unless config.toml already asks for 10 bits)
         ("COLOR DEPTH:", "display.color_depth", [("8-BIT", "8"), ("10-BIT", "10")],
@@ -353,8 +355,6 @@ SCREENS["video_settings/graphics"] = {
     "screen": "graphics_settings_screen", "header": _video_header, "spacing": 30,
     "platform_places": True, "help_top": 358, "help_height": 54,
     "rows": [
-        ("SHOW FRAMES:", "display.show_fps", ON_OFF,
-         "Draw the frame rate at the bottom right of a game,\ncounted over half a second.", None),
         ("ANTI-ALIASING:", "display.anti_aliasing",
          [("OFF", "off"), ("FXAA", "fxaa"), ("SMAA", "smaa"), ("SSAA 2X", "ssaa2x"), ("MSAA 2X", "msaa2x"),
           ("MSAA 4X", "msaa4x"), ("MSAA 8X", "msaa8x")],
@@ -377,7 +377,7 @@ SCREENS["video_settings/graphics"] = {
          "How far the level is drawn, in world units:\nDefault 1024 as stock, Medium 2048, High 4096.", None),
         ("DECAL PROJECTION:", "display.decal_projection",
          [("CLASSIC", "classic"), ("BASIC", "basic"), ("ADVANCED", "advanced")],
-         "Classic: level. Basic: also scenery, devices, vehicles.\nAdvanced: for now, the same as Basic.", None),
+         "Classic: level. Basic: scenery and device collision.\nAdvanced: render meshes, also vehicles and bipeds.", None),
     ],
     "categories": [
         ("DYNAMIC LIGHTING:", "video_settings/dynamic_lighting",

@@ -919,7 +919,7 @@ typedef char verify_hs_external_global_definition_size[
 
 /* ---------- globals */
 
-short const hs_external_global_count = 443;
+short const hs_external_global_count = 445;
 
 extern boolean allow_out_of_sync;
 extern boolean breakable_surface_effect_enabled;
@@ -970,6 +970,8 @@ extern boolean debug_collision_skip_vectors;
 extern boolean debug_damage;
 extern boolean debug_damage_taken;
 extern boolean debug_decals;
+extern boolean debug_decals_verbose;
+extern short debug_advanced_decals;
 extern boolean debug_detail_objects;
 extern boolean debug_effects_nonviolent;
 extern boolean debug_fog_planes;
@@ -1944,7 +1946,11 @@ static struct hs_external_global_definition global_connection_dont_timeout_defin
 
 static struct hs_external_global_definition run_game_scripts_definition = { "run_game_scripts", _hs_type_boolean, 0, NULL };
 
-struct hs_external_global_definition *hs_external_globals[443] =
+/* port: append only, since saved map scripts refer to the original indices. */
+static struct hs_external_global_definition debug_decals_verbose_definition = { "debug_decals_verbose", _hs_type_boolean, 0, &debug_decals_verbose };
+static struct hs_external_global_definition debug_advanced_decals_definition = { "debug_advanced_decals", _hs_type_short_integer, 0, &debug_advanced_decals };
+
+struct hs_external_global_definition *hs_external_globals[445] =
 {
 	&rasterizer_near_clip_distance_definition,
 	&rasterizer_far_clip_distance_definition,
@@ -2389,6 +2395,8 @@ struct hs_external_global_definition *hs_external_globals[443] =
 	&global_connection_dont_timeout_definition,
 	&find_all_fucked_up_shit_definition,
 	&run_game_scripts_definition,
+	&debug_decals_verbose_definition, /* port */
+	&debug_advanced_decals_definition, /* port */
 };
 
 /* port: the external globals a map's scripts may set, by
@@ -2875,6 +2883,8 @@ static boolean const hs_external_global_settable_in_maps[]=
 	FALSE, /* global_connection_dont_timeout */
 	FALSE, /* find_all_fucked_up_shit */
 	FALSE, /* run_game_scripts */
+	FALSE, /* debug_decals_verbose (console only) */
+	FALSE, /* debug_advanced_decals (console only) */
 };
 typedef char verify_hs_external_global_settable_in_maps_size[
 	NUMBEROF(hs_external_global_settable_in_maps) == NUMBEROF(hs_external_globals) ? 1 : -1];

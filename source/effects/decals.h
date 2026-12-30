@@ -17,9 +17,9 @@ header included in hcex build.
 
 /* ---------- macros */
 
-/* port: solid scenery, devices and vehicles. Biped collision meshes and items
-are excluded; Advanced biped decals will use render geometry instead. */
-#define DECAL_COLLISION_OBJECT_TYPE_MASK (_object_mask_scenery | _object_mask_device | _object_mask_vehicle)
+/* port: solid scenery and devices in Basic. Vehicles, bipeds and items
+are excluded; Advanced uses a separate render geometry pool. */
+#define DECAL_COLLISION_OBJECT_TYPE_MASK (_object_mask_scenery | _object_mask_device)
 
 /* ---------- structures */
 
@@ -53,8 +53,7 @@ void decal_object_forget_effect_impact(long effect_index);
 boolean decal_object_new_from_effect_impact(long effect_index, long object_index, short node_index,
 	long decal_definition_index, real_vector3d const *velocity, real radius_modifier);
 void decal_object_debug_drawn(long decal_index);
-/* port: record a unit body submitted to the depth buffer for this view */
-void decal_unit_record_model_depth(long object_index);
+void decal_object_note_no_effect(void);
 /* port: whether the decal can be drawn, and its object node matrix (if any) */
 boolean decal_object_render_matrix(long decal_index, real_matrix4x3 const **matrix);
 void render_debug_decals(
@@ -83,6 +82,8 @@ pixel32 real_a_rgb_color_to_pixel32(
 
 extern boolean decals_enabled;
 extern boolean debug_decals;
+extern boolean debug_decals_verbose;
+void rasterizer_decal_cache_usage(long *bytes, long *capacity);
 
 /* ---------- public code */
 
@@ -90,6 +91,9 @@ void decals_dispose(
 	void);
 void decals_dispose_from_old_map(
 	void);
+/* port: clear attachments outside the restored game state */
+void decals_forget_non_saved_attachments(void);
+boolean decal_collision_projection_enabled(void);
 void decals_update(
 	void);
 void decals_delete_permanent_from_cluster(

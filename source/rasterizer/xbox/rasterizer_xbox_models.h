@@ -19,6 +19,9 @@ struct triangle_buffer;
 struct vertex_buffer;
 union real_point3d;
 
+/* port: depth-writing model surfaces for the Advanced mesh reader. */
+boolean rasterizer_model_advanced_decal_receiver(struct shader const *shader);
+
 void _rasterizer_models_begin(
 	boolean sky);
 void _rasterizer_models_end(

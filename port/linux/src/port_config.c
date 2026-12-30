@@ -12,6 +12,7 @@ changes saved in the menus rewrite an existing file.
 
 #include "platform.h"
 #include "port_config.h"
+#include "halo_decal_projection.h"
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 /* (the command line: --config, --server, --probe...) */
 #include "posix.h"
@@ -375,9 +376,9 @@ static const struct config_setting config_settings[] =
 		"resolutions; \"highest\" draws the models \"native\" does, each at its most\n"
 		"detailed level." },
 	{ "display.decal_projection", _config_string, "\"classic\"", "HALO_DECAL_PROJECTION", _environment_value, _platform_all,
-		"\"classic\": original level decals; \"basic\": also solid scenery, device and\n"
-		"vehicle collision geometry. \"advanced\": reserved for biped render mesh\n"
-		"projection, currently the same as basic. Level decals are unchanged." },
+		"\"classic\": original level decals; \"basic\": also solid scenery and device\n"
+		"collision geometry. \"advanced\": render geometry of scenery,\n"
+		"devices, vehicles and bipeds. Items and level decals are unchanged." },
 	{ "display.draw_distance", _config_integer, "1024", "HALO_DRAW_DISTANCE", _environment_value, _platform_all,
 		"How far the camera draws the level, objects and effects, in world units\n"
 		"(one is ten feet), from 256 to 4096: 1024 as the Xbox; 2048 or 4096 to\n"
@@ -3378,23 +3379,27 @@ int config_boolean(const char *name)
 	return config_value(name, _config_boolean)->boolean;
 }
 
-/* Both extended modes allow collision decals on the supported object types.
-Advanced will additionally project onto biped render meshes in a later phase.
-The menu can change this setting while the same map is running. */
-int halo_decals_on_more_surfaces(void)
+/* The requested mode; the decal subsystem commits it when the menu closes.
+Basic uses collision geometry, Advanced uses render geometry. */
+int halo_decal_projection_mode(void)
 {
-	static int enabled = -1;
+	static int mode = -1;
 	static unsigned long revision;
 
-	if (enabled < 0 || revision != config_changes())
+	if (mode < 0 || revision != config_changes())
 	{
-		const char *mode = config_string("display.decal_projection");
+		const char *value = config_string("display.decal_projection");
 
-		enabled = config_word_is(mode, strlen(mode), "basic") ||
-			config_word_is(mode, strlen(mode), "advanced");
+		mode = config_word_is(value, strlen(value), "advanced") ? _decal_projection_advanced :
+			config_word_is(value, strlen(value), "basic") ? _decal_projection_basic : _decal_projection_classic;
 		revision = config_changes();
 	}
-	return enabled;
+	return mode;
+}
+
+int halo_decals_on_more_surfaces(void)
+{
+	return halo_decal_projection_mode() != _decal_projection_classic;
 }
 
 int halo_fixed_step(void)

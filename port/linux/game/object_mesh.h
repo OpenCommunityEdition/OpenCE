@@ -14,6 +14,7 @@ the waist in it.
 
 enum
 {
+	OBJECT_MESH_DETAIL_LEVELS = 5,
 	OBJECT_MESH_MAXIMUM_NODES = 64,
 	OBJECT_MESH_MAXIMUM_VERTICES = 16384,
 	OBJECT_MESH_MAXIMUM_TRIANGLES = 24576,
@@ -26,6 +27,12 @@ struct object_mesh_vertex
 	short weight; /* of nodes[0], of 32767 (the rest nodes[1]'s) */
 };
 
+/* exact identity of each triangle in an opaque detail-level mesh */
+struct object_mesh_triangle_source
+{
+	short region_index, permutation_index, geometry_index, part_index;
+};
+
 struct object_mesh
 {
 	long key; /* NONE: none */
@@ -35,6 +42,9 @@ struct object_mesh
 	long triangle_count;
 	struct object_mesh_vertex *vertices;
 	unsigned short (*triangles)[3];
+	/* present only in the strict decal reader */
+	struct object_mesh_triangle_source *sources;
+	real *decal_weights;
 	/* each node's default inverse: the model's space to the node's */
 	real_matrix4x3 inverse[OBJECT_MESH_MAXIMUM_NODES];
 };
@@ -44,6 +54,13 @@ read). The last one read is kept, until another is asked for: its memory is
 taken the first time one is */
 struct object_mesh const *object_mesh_get(
 	long object_index);
+
+/* strict skinning: real CE/MCC node palettes, no approximated node weights.
+The highest-detail mesh and each distinct lower level have independent caches. */
+struct object_mesh const *object_mesh_get_for_decals(long object_index);
+/* NULL when the lower level introduces no different geometry, or cannot be read. */
+struct object_mesh const *object_mesh_get_for_decals_lod(long object_index, short level);
+void object_mesh_release_decal_mesh(void);
 
 /* forget the mesh kept (a new map) */
 void object_mesh_reset(

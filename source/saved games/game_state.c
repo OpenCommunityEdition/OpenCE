@@ -109,6 +109,7 @@ symbols in this file:
 #include "scenario.h"
 #include "main.h"
 #include "objects.h"
+#include "effects/decals.h" /* port: decal attachments are not saved */
 #include "objects/object_types.h" /* port: object_type_definitions (the saved game's layout checksum) */
 #include "game_sound.h"
 #include "sound_manager.h"
@@ -201,6 +202,7 @@ static game_state_before_save_proc before_save_procs[] =
 
 static game_state_before_load_proc before_load_procs[] =
 {
+	decals_forget_non_saved_attachments, /* port: no attachments to the replaced objects */
 	dualsense_game_reset, /* port: cancel feedback before restoring object identities */
 	game_sound_clear,
 	/* port: where the cluster lists' references are, which the game state

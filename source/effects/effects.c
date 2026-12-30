@@ -147,6 +147,7 @@ symbols in this file:
 #include "editor/editor_stubs.h"
 #include "effects/decal_definitions.h"
 #include "effects/decals.h"
+#include "advanced_biped_decals.h" /* port */
 #include "effects/effect_definitions.h"
 #include "effects/effects.h"
 #include "effects/particle_system_definitions.h"
@@ -694,6 +695,7 @@ void effect_delete(
 		}
 
 		decal_object_forget_effect_impact(effect_index); /* port: the effect's slot can be reused */
+		advanced_biped_forget_impact(effect_index);
 		datum_delete(effect_data, effect_index);
 	}
 
@@ -802,7 +804,8 @@ static long effect_new_attached_from_markers_internal(
 		effect->object_index = object_index;
 
 		/* port: the event may generate decal parts now or after a delay */
-		if (collision && decal_object_record_effect_impact(effect_index, collision) && debug_decals)
+		if (collision && (advanced_biped_record_impact(effect_index, collision) ||
+			decal_object_record_effect_impact(effect_index, collision)) && debug_decals_verbose)
 		{
 			struct effect_definition *definition = effect_definition_get(definition_index);
 			long event_index, part_index, decal_count = 0;
@@ -903,12 +906,16 @@ long effect_new_attached_from_collision(
 		collision->object_index, collision->node_index, marker_count, marker_names,
 		marker_points, marker_forwards, scale_a, scale_b, color, impulse_field, collision);
 
-	if (effect_index == NONE && debug_decals && halo_decals_on_more_surfaces() &&
-		object_try_and_get_and_verify_type(collision->object_index, DECAL_COLLISION_OBJECT_TYPE_MASK))
+	if (effect_index == NONE && decal_collision_projection_enabled() &&
+		(object_try_and_get_and_verify_type(collision->object_index, DECAL_COLLISION_OBJECT_TYPE_MASK) ||
+			advanced_biped_collision_receiver(collision)))
 	{
 		if (definition_index == NONE)
-			error(_error_silent, "object decals: projectile hit has no effect for material %d", collision->material_type);
-		else
+		{
+			decal_object_note_no_effect();
+			if (debug_decals_verbose) error(_error_silent, "object decals: projectile hit has no effect for material %d", collision->material_type);
+		}
+		else if (debug_decals_verbose)
 			error(_error_silent, "object decals: could not allocate effect %s", tag_get_name(definition_index));
 	}
 	return effect_index;
@@ -1666,6 +1673,7 @@ static long effect_allocate(
 				struct effect_datum *effect = effect_get(effect_index);
 
 				decal_object_forget_effect_impact(effect_index); /* port: no impact from an earlier use of the slot */
+				advanced_biped_forget_impact(effect_index);
 				effect->definition_index = definition_index;
 				effect->owner_object_index = owner_object_index;
 				effect->local_player_index = NONE;

@@ -14,6 +14,7 @@ import port_settings
 def code():
     source = read("port/linux/src/port_config.c")
     types = [
+        enum_with(read("port/linux/include/halo_decal_projection.h"), "_decal_projection_classic"),
         enum_with(source, "_config_boolean,"),
         enum_with(source, "_environment_set_is_true,"),
         enum_with(source, "_platform_desktop = 1"),
@@ -25,7 +26,7 @@ def code():
             "config_append", "config_copy", "config_append_setting",
             "config_legacy_decal_projection_enabled", "config_add_missing",
             "config_set_from_file", "config_text_is_false", "config_environment",
-            "config_word_is", "halo_decals_on_more_surfaces",
+            "config_word_is", "halo_decal_projection_mode", "halo_decals_on_more_surfaces",
         )
     ]
     return (
@@ -61,3 +62,22 @@ def test_decal_projection_menu():
     assert spinner.get("strings") == "CLASSIC|BASIC|ADVANCED"
     row = spinner.get("name").rsplit("/", 1)[0] + "/op_decal_projection"
     assert root.find(f".//child[@widget='{row}']") is not None
+
+
+def test_show_frames_display_menu():
+    screens = port_settings.settings_files()
+    for category in ("display", "graphics"):
+        name = next(name for name in screens if name.endswith(f"video_settings.{category}.xml"))
+        source = read("port/assets/menus/ce/" + name)
+        assert source == "\n".join(screens[name])
+        root = ElementTree.fromstring(source)
+        spinners = root.findall(".//widget[@setting='display.show_fps']")
+        if category == "display":
+            assert len(spinners) == 1
+            spinner = spinners[0]
+            assert spinner.get("values") == "true|false"
+            assert spinner.get("strings") == "ON|OFF"
+            row = spinner.get("name").rsplit("/", 1)[0] + "/op_show_fps"
+            assert root.find(f".//child[@widget='{row}']") is not None
+        else:
+            assert not spinners
