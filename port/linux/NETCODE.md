@@ -232,11 +232,10 @@ lockstep netcode was removed, set to play it): it tells the player why.
 
 ## OpenCE network agreement
 
-OpenCE network version 47 covers Xbox, Custom Edition and MCC sessions.
+OpenCE network version 46 covers Xbox, Custom Edition and MCC sessions.
 Advertisements and ordinary join requests carry a version; one this build
 does not play with is rejected before admission ("Versions": version 43
-plays with 44, but not on an MCC map, and 47 with 43 to 46, but not in a
-Custom Edition map's multiplayer game). There is no separate MCC capability
+plays with 44, but not on an MCC map). There is no separate MCC capability
 envelope or optional shoulder-camera protocol. Retired fork message IDs 101 and
 102 remain unused. The historical version-41 record is retained as a test fixture,
 not a crossplay promise.
@@ -290,10 +289,10 @@ A client does not join a host of a version outside it: it shows a message
 box that says which of the two is newer, with both versions ("update the
 game" or "ask the host to update"), and stays in the list of games.
 
-Version 46 and 47 hosts advertise 44 by default in system link and signed
+Version 46 hosts advertise 44 by default in system link and signed
 internet listings. This lets a 44 client find the game and join with a
 plain 44. After opening an internet tunnel the client reads the same
-game advertisement as on system link. Three bits of its flags distinguish
+game advertisement as on system link. Two bits of its flags distinguish
 hosts that can list the same version. They are separate from the signed
 listing's flags.
 
@@ -301,29 +300,39 @@ Version 46 hosts report the map format in a previously reserved byte of
 the signed listing's stamp, regardless of the advertised version. Older
 clients skip that byte. It has no effect on joining or loading the map.
 
-| Host advertisement | Version 46 or 47 client's join word |
+| Host advertisement | Version 46 client's join word |
 | --- | --- |
 | Bit 3 clear | Advertised version with no feature bits |
 | Bit 3 (capabilities) alone, listing 43 to 45 | 45 with bit 14 for UTF-8 chat and bit 15 for enemy vehicle entry |
 | Bit 3 and either bit 4 (preview) or an explicit 46 | 46 with the same features and bit 13 for lobby status |
-| The above and bit 5 (Custom Edition vehicles) | The same and bit 12 for Custom Edition's vehicle rules (a version 47 client) |
+| The above and bit 5 (Custom Edition vehicle rules) | The same and bit 12 for Custom Edition's vehicle rules |
 
-A 45 client ignores bit 4 and still joins with its 45 features, and a 46
-client bit 5 with its 46 features. The host
+A 45 client ignores bit 4 and still joins with its 45 features. A 46
+client built before bit 5 ignores it and joins with its 46 features. A
+host built before it never sets bit 5 and refuses a join word with bit 12,
+so a client sends bit 12 only to a host that advertises bit 5. The host
 checks the version before recording each connection's features. A plain
 join offers none. The pre-join preview is separate. A 46 client asks for
 the roster of an in-progress game only when the host advertises both
 bits. Otherwise the client uses the older preview.
 
 Enemy vehicle entry requires bit 15. While enabled, the host advertises
-at least 45 and refuses machines without the bit. Custom Edition's vehicle
-rules require bit 12 in the same way, with an advertisement of at least 47:
-a version 47 host plays them in each game of a game type whose vehicle
-placements name it (slayer, CTF, king of the hill, oddball) on a Custom
-Edition map (below). Each round starts by applying
+at least 45 and refuses machines without the bit. Each round starts by applying
 the dedicated server override and removing incompatible machines before
 sending settings. Late joiners are checked against those same settings.
 Disabling the rule restores the configured advertisement for the next game.
+
+Custom Edition's vehicle rules (below) are negotiated instead, and keep
+version 46. As each round starts, after the machines without enemy vehicle
+entry are removed, the host sets bit 5 of the round's `cooperative_flags`
+only if the round can use the rules and every machine joined to it, those
+still downloading the map included, joined with bit 12. One machine
+without it, or an older host, means every machine places the vehicles by
+the older rules, and no machine is removed. The decision holds until the
+round ends, whoever joins or leaves. While a round with bit 5 loads or
+plays, a machine joining without bit 12 is refused with the reason that
+its version is too old; the lobby takes it, and the next round is decided
+again. The advertised version does not change.
 
 A version raised for a change compatible with the previous version
 (the messages exchanged with it stay the same and neither side changes
@@ -609,22 +618,19 @@ A version 46 client can vote on all seven or eight choices from an older
 server. It sends back the original choice index. These ballots carry
 only short scenario names.
 
-Version 47 places a Custom Edition map's multiplayer vehicles by Custom
+A Custom Edition map's multiplayer vehicles can be placed by Custom
 Edition's rules (`port/linux/game/custom_edition_objects.c`): by each
 placement's team, its allowed and default spawn flags for the game type,
 and its vehicle's place among the globals' first six multiplayer vehicles.
-Version 46 placed those whose default flag named the game type, whatever
-their vehicle, and its vehicle sets chose them by type and by the team
-whose spawn points were nearest. Every machine places the map's objects
-itself, at the same indices, so the machines of a game must place alike.
-The host decides for each game as it starts and says so in the game's
-settings (bit 5 of `cooperative_flags`): a client places by Custom
-Edition's rules only when that bit is set, so a version 47 client of an
-older host places as its host does. A host that sets it takes only
-machines that joined with bit 12 (above): one already in its lobby
-without it is refused when the game starts, with the reason that its
-version is too old, as for enemy vehicle entry. Games on other maps, and
-race, play with versions 43 to 46 as before.
+The older rules, which builds before them use, place those whose default
+flag names the game type, whatever their vehicle, and the vehicle sets
+choose them by type and by the team whose spawn points are nearest. Every machine places the map's
+objects itself, at the same indices, so the machines of a round must place
+alike. A round can use Custom Edition's rules when it is a slayer, CTF,
+king of the hill or oddball game on a Custom Edition map. A client places
+by them in a network game only when the host set bit 5 of the round's
+`cooperative_flags` ("Versions"), and always in a local game. Xbox and MCC
+maps, race and co-op never use them.
 
 Shield Look uses an optional reliable host policy (distributed message 113).
 The host sends it on ready and on change. Its value is 0 for Classic only

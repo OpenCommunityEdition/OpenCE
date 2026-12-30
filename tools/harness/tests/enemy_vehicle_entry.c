@@ -86,12 +86,12 @@ int main(void)
 		host.client_machines[i].machine_index = i == 3 ? NONE : i;
 	}
 	host.game.variant.game_engine_index = game_engine_slayer;
-	network_game_server_check_features(&host);
+	network_game_server_check_enemy_entry(&host);
 	CHECK(!refused, "disabled round refused older machines");
 	host.game.variant.universal_variant.flags = variant_bit;
 	CHECK(network_game_server_requires_enemy_entry(&host), "lobby ignored new gametype");
 	network_game_port_enemy_vehicle_entry_start(&host.game);
-	network_game_server_check_features(&host);
+	network_game_server_check_enemy_entry(&host);
 	CHECK(refused == FLAG(1), "rotation must remove only the unsupported remote machine");
 	host.game.variant.universal_variant.flags = 0;
 	loading = TRUE;

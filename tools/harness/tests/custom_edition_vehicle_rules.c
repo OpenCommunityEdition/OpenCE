@@ -8,12 +8,14 @@ globals' first six multiplayer vehicles; the default set, a set of one type,
 none, a custom set and the PC set; teams and a free for all, which takes
 its counts from both teams in turn. Then who decides: the host's flag in the
 game's settings (network_coop.c), which a client of an older host never
-sees, and the host's refusal of machines that did not join for the rules
-and its advertisement (network_server_manager.c).
+sees, set as a game starts only when every machine in it joined able to
+place them so, and the refusal of a machine without them while such a game
+loads or plays (network_server_manager.c).
 test_custom_edition_vehicle_rules.py takes the code (rules.inc, network.inc).
 */
 
 #include "harness.h"
+#include <stdarg.h>
 #include <stddef.h>
 
 typedef unsigned short word;
@@ -39,9 +41,8 @@ struct game_variant_options { byte vehicle_set[2]; byte vehicle_counts[2][NUMBER
 struct network_game_map { long version; char name[0x80]; };
 struct network_game { struct network_game_map map; struct game_variant variant; byte cooperative_flags; };
 
-enum { MAXIMUM_NETWORK_MACHINE_COUNT = 4, _network_game_server_state_pregame = 0, _network_game_server_state_in_game,
-	_rejection_code_version_too_old = 7 };
-struct network_game_server_client_machine { int connection, machine_index; };
+enum { MAXIMUM_NETWORK_MACHINE_COUNT = 4, _network_game_server_state_pregame = 0, _network_game_server_state_in_game };
+struct network_game_server_client_machine { int connection, machine_index; boolean joined; };
 struct network_game_server
 {
 	struct network_game game;
@@ -54,38 +55,41 @@ static struct game_globals_multiplayer_information information;
 static struct game_variant variant;
 static struct game_variant_options options;
 static struct network_game_server host;
-static boolean custom_edition_map, engine_running, loading, enemy_entry;
+static boolean custom_edition_map, engine_running, loading;
 static short connection;
 static int server_state;
 static word features[MAXIMUM_NETWORK_MACHINE_COUNT];
-static unsigned long refused;
-static unsigned int configured_version;
+/* the game's settings and the scenario's placements read, and the host's
+last event */
+static int settings_reads;
+static char logged[256];
 
-static struct scenario *global_scenario_get(void) { return &scenario; }
+static struct scenario *global_scenario_get(void) { settings_reads++; return &scenario; }
 static struct game_globals *scenario_get_game_globals(void) { return &globals; }
 static struct game_variant *game_engine_get_variant(void) { return &variant; }
-static struct game_variant_options const *game_variant_options_get(void) { return &options; }
+static struct game_variant_options const *game_variant_options_get(void) { settings_reads++; return &options; }
 static boolean custom_edition_cache_tags_loaded(void) { return custom_edition_map; }
 static boolean game_engine_running(void) { return engine_running; }
 static boolean custom_edition_level_name(char const *name) { return !strncmp(name, "custom_maps\\", 12); }
-static boolean mcc_level_name(char const *name) { return !strncmp(name, "mcc_maps\\", 9); }
 static short game_connection(void) { return connection; }
 static struct network_game *network_game_get_game(void) { return &host.game; }
-static unsigned int network_version_advertised(int mcc) { return mcc && configured_version < 44 ? 44 : configured_version; }
-static boolean network_game_server_requires_enemy_entry(struct network_game_server *s) { (void)s; return enemy_entry; }
+static void network_event(char const *format, ...)
+{
+	va_list arguments;
+
+	va_start(arguments, format);
+	vsnprintf(logged, sizeof(logged), format, arguments);
+	va_end(arguments);
+}
 static int network_game_server_get_state(struct network_game_server *s, void *unused) { (void)s; return server_state; }
 static boolean network_game_server_game_is_loading(struct network_game_server *s) { (void)s; return loading; }
 static boolean network_game_server_client_machine_is_joined_to_game(struct network_game_server *s,
-	struct network_game_server_client_machine *machine) { (void)s; return machine->machine_index != NONE; }
+	struct network_game_server_client_machine *machine) { (void)s; return machine->joined; }
 static boolean network_game_server_client_machine_is_local(struct network_game_server *s,
 	struct network_game_server_client_machine *machine) { (void)s; return machine->machine_index == 0; }
-static boolean network_game_server_supports(long index, word feature) { return (features[index] & feature) != 0; }
-static void network_game_server_refuse_late_joiner(struct network_game_server *s,
-	struct network_game_server_client_machine *machine, int reason)
+static boolean network_game_server_supports(long index, word feature)
 {
-	(void)s;
-	CHECK(reason == _rejection_code_version_too_old, "refused for reason %d", reason);
-	refused |= FLAG(machine->machine_index);
+	return VALID_INDEX(index, MAXIMUM_NETWORK_MACHINE_COUNT) && (features[index] & feature) != 0;
 }
 
 boolean custom_edition_vehicle_rules_game(char const *level_name, short game_engine_index);
@@ -138,6 +142,7 @@ static void world(long count)
 	custom_edition_map = TRUE;
 	engine_running = TRUE;
 	connection = _game_connection_local;
+	settings_reads = 0;
 }
 
 static long place(short tag, char team, unsigned flags)
@@ -337,6 +342,7 @@ int main(int argc, char **argv)
 		host.game.cooperative_flags = 0;
 		CHECK(!custom_edition_vehicle_rules(), "rules without the host's flag");
 		CHECK(placed_set() == 0x01, "placed 0x%lx", placed_set());
+		CHECK(!settings_reads, "the older rules read Custom Edition's settings");
 		variant.universal_variant.vehicle_set = _game_engine_vehicles_none;
 		CHECK(!custom_edition_vehicles_by_placement(), "by placement with none");
 		SET_FLAG(host.game.cooperative_flags, _network_game_custom_edition_vehicles_bit, TRUE);
@@ -356,20 +362,25 @@ int main(int argc, char **argv)
 		custom_edition_map = TRUE;
 		engine_running = FALSE;
 		CHECK(!custom_edition_vehicles_by_placement() && !custom_edition_vehicle_rules() && placed(0), "campaign");
+		CHECK(!settings_reads, "%d reads of the settings for another game", settings_reads);
 		return 0;
 	}
 	/* the host's decision as a game starts: a game type whose placements name
-	it on a Custom Edition map, its other flags kept */
+	it on a Custom Edition map, with every machine able to place them so, its
+	other flags kept */
 	CASE("host-decision")
 	{
 		strcpy(host.game.map.name, "custom_maps\\hugeass");
 		host.game.variant.game_engine_index = game_engine_oddball;
 		host.game.cooperative_flags = FLAG(_network_game_enemy_vehicle_entry_bit);
-		network_game_port_custom_edition_vehicles_start(&host.game);
+		network_game_port_custom_edition_vehicles_start(&host.game, TRUE);
 		CHECK(host.game.cooperative_flags == (FLAG(_network_game_enemy_vehicle_entry_bit) |
 			FLAG(_network_game_custom_edition_vehicles_bit)), "flags 0x%x", host.game.cooperative_flags);
+		network_game_port_custom_edition_vehicles_start(&host.game, FALSE);
+		CHECK(host.game.cooperative_flags == FLAG(_network_game_enemy_vehicle_entry_bit),
+			"a machine without the rules: flags 0x%x", host.game.cooperative_flags);
 		host.game.variant.game_engine_index = game_engine_race;
-		network_game_port_custom_edition_vehicles_start(&host.game);
+		network_game_port_custom_edition_vehicles_start(&host.game, TRUE);
 		CHECK(!TEST_FLAG(host.game.cooperative_flags, _network_game_custom_edition_vehicles_bit), "race");
 		host.game.variant.game_engine_index = game_engine_none;
 		CHECK(!network_game_port_custom_edition_vehicles_enabled(&host.game), "co-op");
@@ -381,44 +392,68 @@ int main(int argc, char **argv)
 		CHECK(network_game_port_custom_edition_vehicles(), "a local game without the rules");
 		return 0;
 	}
-	/* the host takes for such a game only machines that joined for it,
-	never refuses its own, refuses none for another game, and advertises
-	at least 47 for it */
-	CASE("host-admission")
+	/* the host's machines as each game starts: one older machine in it keeps
+	the older rules for everyone, and stays; a game of machines that all
+	joined for them plays them to its end, whoever leaves; the lobby takes
+	any machine, a game loading or playing them none without. The host's own
+	machine and one not yet joined decide nothing. */
+	CASE("host-negotiation")
 	{
+		enum { own, older, newer, joining };
 		long index;
 
 		for (index = 0; index < MAXIMUM_NETWORK_MACHINE_COUNT; index++)
 		{
 			host.client_machines[index].connection = 1;
-			host.client_machines[index].machine_index = index == 3 ? NONE : index;
+			host.client_machines[index].machine_index = index;
+			host.client_machines[index].joined = index != joining;
 		}
-		features[1] = HALO_PORT_JOIN_ENEMY_ENTRY;
-		features[2] = HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES;
-		configured_version = 44;
+		features[older] = HALO_PORT_JOIN_ENEMY_ENTRY | HALO_PORT_JOIN_LOBBY;
+		features[newer] = HALO_PORT_JOIN_ENEMY_ENTRY | HALO_PORT_JOIN_LOBBY | HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES;
 		strcpy(host.game.map.name, "custom_maps\\hugeass");
 		host.game.variant.game_engine_index = game_engine_slayer;
 		host.game.cooperative_flags = 0;
 		server_state = _network_game_server_state_pregame;
-		CHECK(network_game_server_requires_custom_edition_vehicles(&host), "lobby ignored the next game");
-		CHECK(network_game_server_advertised_version(&host) == 47, "advertised %u",
-			network_game_server_advertised_version(&host));
-		network_game_server_check_features(&host);
-		CHECK(!refused, "refused 0x%lx before the start", refused);
-		network_game_port_custom_edition_vehicles_start(&host.game);
-		network_game_server_check_features(&host);
-		CHECK(refused == FLAG(1), "refused 0x%lx", refused);
+		CHECK(!network_game_server_requires_custom_edition_vehicles(&host), "the lobby refused an older machine");
+		network_game_server_custom_edition_vehicles_start(&host);
+		CHECK(!TEST_FLAG(host.game.cooperative_flags, _network_game_custom_edition_vehicles_bit),
+			"a mixed game played Custom Edition's rules");
+		CHECK(host.client_machines[older].connection, "the older machine was removed");
+		CHECK(strstr(logged, "older rules: machine #1") != NULL, "logged \"%s\"", logged);
 		server_state = _network_game_server_state_in_game;
+		CHECK(!network_game_server_requires_custom_edition_vehicles(&host), "a stock game refused a late arrival");
+
+		/* (the next game, the older machine gone) */
+		host.client_machines[older].connection = 0;
+		server_state = _network_game_server_state_pregame;
+		network_game_server_custom_edition_vehicles_start(&host);
+		CHECK(TEST_FLAG(host.game.cooperative_flags, _network_game_custom_edition_vehicles_bit),
+			"machines that all joined for the rules played the older rules");
+		CHECK(strstr(logged, "by Custom Edition's rules") != NULL, "logged \"%s\"", logged);
+		loading = TRUE;
+		CHECK(network_game_server_requires_custom_edition_vehicles(&host), "a loading game took an older machine");
+		loading = FALSE;
+		server_state = _network_game_server_state_in_game;
+		CHECK(network_game_server_requires_custom_edition_vehicles(&host), "a playing game took an older machine");
+		host.client_machines[newer].connection = 0;
 		host.game.variant.game_engine_index = game_engine_race;
-		CHECK(network_game_server_requires_custom_edition_vehicles(&host), "late arrival took the next game's");
-		host.game.cooperative_flags = 0;
-		refused = 0;
-		network_game_server_check_features(&host);
-		CHECK(!refused && !network_game_server_requires_custom_edition_vehicles(&host) &&
-			network_game_server_advertised_version(&host) == 44, "a game without the rules");
-		/* (the join word of a version 47 client of a version 47 host) */
-		CHECK(HALO_PORT_JOIN_VERSION(46 | HALO_PORT_JOIN_FEATURES | HALO_PORT_JOIN_LOBBY |
-			HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES) == 46, "join word refused");
+		CHECK(network_game_server_requires_custom_edition_vehicles(&host) &&
+			TEST_FLAG(host.game.cooperative_flags, _network_game_custom_edition_vehicles_bit),
+			"the round's rules changed before its end");
+		server_state = _network_game_server_state_pregame;
+		CHECK(!network_game_server_requires_custom_edition_vehicles(&host), "the next lobby kept the last game's rules");
+
+		/* (another game: decided anew, and nothing logged) */
+		host.client_machines[older].connection = 1;
+		logged[0] = '\0';
+		network_game_server_custom_edition_vehicles_start(&host);
+		CHECK(!TEST_FLAG(host.game.cooperative_flags, _network_game_custom_edition_vehicles_bit) && !logged[0],
+			"race: flags 0x%x, logged \"%s\"", host.game.cooperative_flags, logged);
+		strcpy(host.game.map.name, "levels\\test\\bloodgulch\\bloodgulch");
+		host.game.variant.game_engine_index = game_engine_slayer;
+		network_game_server_custom_edition_vehicles_start(&host);
+		CHECK(!TEST_FLAG(host.game.cooperative_flags, _network_game_custom_edition_vehicles_bit) && !logged[0],
+			"a stock map: flags 0x%x, logged \"%s\"", host.game.cooperative_flags, logged);
 		return 0;
 	}
 	return 2;

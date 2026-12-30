@@ -2204,9 +2204,9 @@ boolean network_game_client_initiate_join_game(
 		network_game_client_join_version = advertised && advertised < HALO_PORT_NETWORK_VERSION &&
 			HALO_PORT_NETWORK_VERSION_PLAYS(advertised, FALSE) ? advertised : HALO_PORT_NETWORK_VERSION;
 		/* port: both 45 and 46 can advertise 44. A 45 host rejects a
-		newer join word, and a 44 host requires a plain version; a host
-		before 47 rejects Custom Edition's vehicle rules, which it does
-		not advertise. */
+		newer join word, and a 44 host requires a plain version. A host
+		that does not advertise Custom Edition's vehicle rules rejects
+		their bit. */
 		if (flags & HALO_PORT_ADVERTISED_CAPABILITIES_FLAG)
 		{
 			network_game_client_join_version = advertised == 46 || (flags & HALO_PORT_ADVERTISED_PREVIEW_FLAG) ?

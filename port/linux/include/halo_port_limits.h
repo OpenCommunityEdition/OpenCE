@@ -81,13 +81,8 @@ Version 44: MCC package offers are automatic under Map Sharing, and a joiner
 may satisfy omitted base resources with its own validated local files.
 Version 45: hosts announce support for optional features in the join.
 Version 46: optional roster previews, lobby status, ballot level names
-and separate bot counts in signed browser listings.
-Version 47: a Custom Edition map's multiplayer vehicles are placed by Custom
-Edition's rules, which every machine must place alike: the host says so in
-the game's settings and takes no machine that does not join for them
-(HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES); other games play with older
-versions as before. */
-#define HALO_PORT_NETWORK_VERSION 47
+and separate bot counts in signed browser listings. */
+#define HALO_PORT_NETWORK_VERSION 46
 /* The oldest network version this build plays with. A version raised for a
 change that machines of the version before it still play with (what they
 send each other laid out as before, and nothing either side does that the
@@ -133,9 +128,11 @@ A plain version promises no extensions. */
 /* A host of version 46 can list as 44. Only this flag together with
 capabilities distinguishes it from a version 45 host listing the same way. */
 #define HALO_PORT_ADVERTISED_PREVIEW_FLAG 0x10
-/* ... the host places a Custom Edition map's vehicles by Custom Edition's
-rules (from version 47): a client that does too says so in its join word,
-which an older host would refuse */
+/* ... the host can place a Custom Edition map's vehicles by Custom Edition's
+rules. A client that can too says so in its join word only to such a host
+(an older one refuses a join word it does not know), and the host plays a
+game by them only when every machine in it joined so: otherwise everyone
+plays it by the older rules, as with an older host. */
 #define HALO_PORT_ADVERTISED_CUSTOM_EDITION_VEHICLES_FLAG 0x20
 #define HALO_PORT_JOIN_UTF8 0x4000
 #define HALO_PORT_CHAT_CAPABILITIES HALO_PORT_JOIN_UTF8

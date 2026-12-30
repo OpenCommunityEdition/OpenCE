@@ -1,6 +1,7 @@
 """A Custom Edition map's multiplayer vehicles placed as Custom Edition places them (custom_edition_objects.c), and the
-host's decision for each game, which a client of an older host never sees (network_coop.c), its refusal of machines
-that did not join for it and its advertisement (network_server_manager.c)."""
+host's decision for each game, which a client of an older host never sees (network_coop.c): made as the game starts,
+only when every machine in it joined able to place them so, and refusing a machine without them only while such a game
+loads or plays (network_server_manager.c)."""
 import re
 import sys
 from pathlib import Path
@@ -11,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure
 
 CASES = ['default', 'one-type', 'custom', 'free-for-all', 'team-byte', 'none', 'pc', 'globals', 'older-host',
-         'other-games', 'host-decision', 'host-admission']
+         'other-games', 'host-decision', 'host-negotiation']
 RULES = ('default_spawn_flag_bit', 'custom_edition_multiplayer_game', 'placement_team',
          'placement_multiplayer_vehicle_type', 'vehicle_set_count', 'custom_edition_vehicle_rules_game',
          'custom_edition_vehicle_rules', 'custom_edition_vehicles_by_placement',
@@ -46,8 +47,7 @@ def network_code():
         function(coop, 'network_game_port_custom_edition_vehicles_start'),
         function(coop, 'network_game_port_custom_edition_vehicles'),
         function(server, 'network_game_server_requires_custom_edition_vehicles'),
-        function(server, 'network_game_server_check_features'),
-        function(server, 'network_game_server_advertised_version'),
+        function(server, 'network_game_server_custom_edition_vehicles_start'),
     ])
 
 
@@ -87,7 +87,7 @@ def test_case(case):
     ('one-type', ('if (TEST_FLAG(other->multiplayer_spawn_flags, allowed_bit) &&\n\t\t\tplacement_multiplayer_vehicle_type',
                   'if (placement_multiplayer_vehicle_type')),
     # (a free for all's placements of each team by its own set)
-    ('free-for-all', ('short side = teams ? team : 0;', 'short side = team;')),
+    ('free-for-all', ('side = teams ? team : 0;', 'side = team;')),
     # (a free for all's count stopped when one team's placements are used up)
     ('free-for-all', ('\t\tif (placed[next] >= listed[next])\n\t\t\tnext = 1 - next;\n', '')),
     # (any team byte but red's blue)
@@ -96,8 +96,14 @@ def test_case(case):
     # (no vehicles: none by placement, so a script cannot create one)
     ('none', ('return custom_edition_vehicle_rules() ||', 'return FALSE ||')),
     # (the PC set by Custom Edition's rules)
-    ('pc', ('if (!custom_edition_vehicle_rules() || options->vehicle_set[side] == VARIANT_VEHICLE_SET_PC)',
-            'if (!custom_edition_vehicle_rules())')),
+    ('pc', ('if (options->vehicle_set[side] == VARIANT_VEHICLE_SET_PC)', 'if (FALSE)')),
+    # (the settings read before the map and game are known to be Custom Edition's)
+    ('other-games', ('\tif (!custom_edition_vehicles_by_placement())\n\t\treturn TRUE;',
+                     '\toptions = game_variant_options_get();\n\tif (!custom_edition_vehicles_by_placement())\n'
+                     '\t\treturn TRUE;')),
+    ('older-host', ('\tif (!custom_edition_vehicle_rules())\n\t\treturn TEST_FLAG',
+                    '\tplacements = &global_scenario_get()->vehicles;\n\tif (!custom_edition_vehicle_rules())\n'
+                    '\t\treturn TEST_FLAG')),
     # (a game type without vehicle spawn flags decided for)
     ('host-decision', (' && default_spawn_flag_bit(game_engine_index) != NONE;', ';')),
 ])
@@ -110,11 +116,22 @@ def test_negative_control_rules(case, fault):
     # (the rules whatever the host said: a client of an older host places otherwise than its host)
     ('older-host', ('return game && TEST_FLAG(game->cooperative_flags, _network_game_custom_edition_vehicles_bit);',
                     'return game != NULL;')),
-    # (machines without the rules kept for a game that plays them)
-    ('host-admission', ('(custom_edition_vehicles &&', '(FALSE &&')),
-    # (such a game advertised to older versions)
-    ('host-admission', ('if (version < 47 && network_game_server_requires_custom_edition_vehicles(server))',
-                        'if (FALSE)')),
+    # (the rules played with a machine that cannot place them so)
+    ('host-decision', ('every_machine && network_game_port_custom_edition_vehicles_enabled(game)',
+                       'network_game_port_custom_edition_vehicles_enabled(game)')),
+    # (the lobby refusing an older machine for its next game)
+    ('host-negotiation', ('\t\treturn FALSE;\n\treturn TEST_FLAG(server->game.cooperative_flags',
+                          '\t\treturn network_game_port_custom_edition_vehicles_enabled(&server->game);\n'
+                          '\treturn TEST_FLAG(server->game.cooperative_flags')),
+    # (an older machine taken while a game playing the rules loads)
+    ('host-negotiation', ('pregame &&\n\t\t!network_game_server_game_is_loading(server))', 'pregame)')),
+    # (the host's own machine, or one not yet joined, deciding)
+    ('host-negotiation', ('\t\t\t!network_game_server_client_machine_is_local(server, machine) &&\n', '')),
+    ('host-negotiation', ('machine->connection && network_game_server_client_machine_is_joined_to_game(server, machine) &&',
+                          'machine->connection &&')),
+    # (the rules decided anew mid-round)
+    ('host-negotiation', ('\treturn TEST_FLAG(server->game.cooperative_flags, _network_game_custom_edition_vehicles_bit);',
+                          '\treturn network_game_port_custom_edition_vehicles_enabled(&server->game);')),
 ])
 def test_negative_control_network(case, fault):
     status, output = run(build('custom_edition_vehicle_rules', generated(network_fault=fault)), case)

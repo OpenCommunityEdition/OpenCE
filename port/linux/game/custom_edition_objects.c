@@ -243,20 +243,26 @@ boolean custom_edition_vehicle_placement_allowed(
 	struct scenario_object_datum const *placement)
 {
 	struct custom_edition_vehicle_placement const *vehicle = (struct custom_edition_vehicle_placement const *)placement;
-	struct game_variant_options const *options = game_variant_options_get();
-	struct tag_block *placements = &global_scenario_get()->vehicles;
-	boolean teams = game_engine_get_variant()->universal_variant.teams;
-	short team = placement_team(vehicle);
-	short side = teams ? team : 0;
-	short default_bit, allowed_bit, type;
+	struct game_variant_options const *options;
+	struct tag_block *placements;
+	boolean teams;
+	short team, side, default_bit, allowed_bit, type;
 	long count, index, rank = NONE;
 	long listed[2] = { 0, 0 };
 	long placed[2] = { 0, 0 };
 
+	/* (read only once the map and game are known to be Custom Edition's) */
 	if (!custom_edition_vehicles_by_placement())
 		return TRUE;
 	default_bit = default_spawn_flag_bit(game_engine_get_variant()->game_engine_index);
-	if (!custom_edition_vehicle_rules() || options->vehicle_set[side] == VARIANT_VEHICLE_SET_PC)
+	if (!custom_edition_vehicle_rules())
+		return TEST_FLAG(vehicle->multiplayer_spawn_flags, default_bit);
+	options = game_variant_options_get();
+	placements = &global_scenario_get()->vehicles;
+	teams = game_engine_get_variant()->universal_variant.teams;
+	team = placement_team(vehicle);
+	side = teams ? team : 0;
+	if (options->vehicle_set[side] == VARIANT_VEHICLE_SET_PC)
 		return TEST_FLAG(vehicle->multiplayer_spawn_flags, default_bit);
 
 	allowed_bit = MULTIPLAYER_SPAWN_ALLOWED_BIT(default_bit);

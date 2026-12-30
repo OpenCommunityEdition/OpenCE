@@ -527,11 +527,13 @@ changed:
   `game_engine_remap_vehicle`). The PC vehicle set places every placement
   placed by default in the game type, whatever its vehicle, and race, which
   has no spawn flag, keeps this build's rule (Custom Edition places none of
-  a map's vehicles in race). Hosts before network version 47 placed every
-  placement placed by default unless the set was none, and a vehicle set
-  other than the default chose among those by the vehicle's tag name and by
-  the team whose spawn points were nearest; the host says in each game's
-  settings which rule it plays, and its clients place by it
+  a map's vehicles in race). The older rules, which older builds play,
+  place every placement placed by default unless the set is none, and a
+  vehicle set other than the default chooses among those by the vehicle's
+  tag name and by the team whose spawn points are nearest. In a network
+  game the host decides for each round as it starts: Custom Edition's
+  rules only when every machine in the round can place by them, else the
+  older rules for every machine; its clients place as it says
   (`port/linux/NETCODE.md`, "Versions"). Two of Custom Edition's limits are
   not kept: it lists eight placements of a type for a team and writes a
   ninth past its list (9 of the 100 maps measured allow more, `hugeass.map`

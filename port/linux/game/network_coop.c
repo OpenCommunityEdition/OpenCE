@@ -2708,10 +2708,11 @@ boolean network_game_port_custom_edition_vehicles_enabled(
 
 /* (fixed for the round, late arrivals' too) */
 void network_game_port_custom_edition_vehicles_start(
-	struct network_game *game)
+	struct network_game *game,
+	boolean every_machine)
 {
 	SET_FLAG(game->cooperative_flags, _network_game_custom_edition_vehicles_bit,
-		network_game_port_custom_edition_vehicles_enabled(game));
+		every_machine && network_game_port_custom_edition_vehicles_enabled(game));
 }
 
 boolean network_game_port_custom_edition_vehicles(
