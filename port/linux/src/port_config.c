@@ -137,6 +137,12 @@ static const struct config_setting config_settings[] =
 		_platform_desktop,
 		"NVIDIA OpenGL threaded optimisation after a restart. \"on\" requests threading\n"
 		"for OpenCE only. \"auto\" keeps the driver's settings." },
+	{ "display.nvidia_present", _config_string, "\"auto\"", "HALO_NVIDIA_PRESENT", _environment_value,
+		_platform_windows,
+		"How NVIDIA's OpenGL shows frames, after a restart. \"dxgi\" asks for its\n"
+		"\"layered on DXGI Swapchain\" method for OpenCE only, which HDR needs in\n"
+		"fullscreen; \"auto\" does where Windows or the game has HDR on; \"driver\"\n"
+		"keeps the driver's settings." },
 #endif
 	{ "display.frames_in_flight", _config_integer, "3", "HALO_FRAMES_IN_FLIGHT", _environment_value,
 		_platform_desktop,
@@ -2412,6 +2418,7 @@ static const struct
 	{ "display.resolution_scaling", { "native", "75%", "50%", "25%", "original", NULL }, NULL },
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 	{ "display.nvidia_threading", { "auto", "on", NULL }, "the driver default" },
+	{ "display.nvidia_present", { "auto", "dxgi", "driver", NULL }, "\"auto\"" },
 #endif
 	{ "display.soft_shadow_filter", { "pcss", "fast", NULL }, NULL },
 	{ "display.anti_aliasing", { "off", "fxaa", "smaa", "ssaa2x", "msaa2x", "msaa4x", "msaa8x", NULL }, NULL },
