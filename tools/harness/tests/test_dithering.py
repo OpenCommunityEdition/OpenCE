@@ -47,7 +47,7 @@ def test_off_by_default_and_in_the_menus():
     assert row[:3] == ("DITHERING:", "display.dithering", port_settings.ON_OFF) and row[4] == "desktop"
     # (Custom Edition maps: the rows and their choices are in the same order)
     settings = read("port/linux/game/custom_edition_menu_settings.inl")
-    names = re.findall(r"V_\w+", settings[settings.index("V_MODE,"):settings.index("V_DEPTH\n") + 7])
+    names = re.findall(r"V_\w+", settings[settings.index("V_MODE,"):settings.index("\n};", settings.index("V_MODE,"))])
     rows = settings[settings.index("video_rows[VIDEO_CHOICES]"):]
     keys = re.findall(r'\{ "([\w.]+)", L"', rows[:rows.index("\n};")])
     assert len(names) == len(keys) == int(re.search(r"#define VIDEO_CHOICES (\d+)", settings)[1])

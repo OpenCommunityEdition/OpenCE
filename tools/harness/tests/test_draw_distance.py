@@ -63,8 +63,8 @@ def menus(control=None):
                        "setting_value_index"]] +
                      [function(tags, name) for name in ["split", "spinner_split"]] +
                      [function(menu, name) for name in
-                      ["video_choice_add", "video_choice_list", "video_draw_distance_choices", "video_values_read",
-                       "video_save"]])
+                      ["video_choice_add", "video_choice_list", "video_draw_distance_choices",
+                       "video_brightness_nearest", "video_value_index", "video_values_read", "video_save"]])
     if control:
         code = mutated(code, *MENU_CONTROLS[control])
     return (("choice.inc", structure(menu, "video_choice")), ("setting.inc", structure(settings, "pc_menu_setting")),

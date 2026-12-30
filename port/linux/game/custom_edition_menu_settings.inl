@@ -659,15 +659,17 @@ int platform_display_resolutions(long *widths, long *heights, int maximum);
 int platform_window_sizes(long *widths, long *heights, int maximum);
 
 #define VIDEO_MAX 64
-#define VIDEO_CHOICES 33
+#define VIDEO_CHOICES 38
 enum
 {
 	VIDEO_MAIN,
 	VIDEO_DISPLAY,
+	VIDEO_HDR,
 	VIDEO_GRAPHICS,
 	VIDEO_INTERFACE,
 	VIDEO_VIEW,
 	VIDEO_EFFECTS,
+	VIDEO_CALIBRATION, /* (opened from the HDR page, the others from the main one) */
 	VIDEO_PAGE_COUNT,
 	VIDEO_ENTRIES = VIDEO_PAGE_COUNT - 1
 };
@@ -677,7 +679,7 @@ enum
 	V_MODE, V_RESOLUTION, V_WINDOW, V_SCALING, V_VSYNC, V_FPS, V_SMOOTH, V_MENUS, V_MENU_STYLE, V_THUMBNAIL_STYLE,
 	V_SHOW_FPS, V_HUD, V_TEXT, V_WIDE, V_AA, V_TEXFILTER, V_SHADOW, V_PPL, V_MODEL, V_DRAW, V_DITHER,
 	V_FOV, V_RETICLE, V_VMFOV, V_VIEWMODELS, V_PASSENGER, V_ARMSHIELD, V_SHIELDLOOK, V_LEGS,
-	V_OVERSHIELD, V_GLOW, V_GLOWINT, V_DEPTH
+	V_OVERSHIELD, V_GLOW, V_GLOWINT, V_DEPTH, V_HDR, V_HDRDISPLAY, V_TONE, V_PAPER, V_PEAK
 };
 
 static struct settings_row const video_rows[VIDEO_CHOICES] =
@@ -747,18 +749,48 @@ static struct settings_row const video_rows[VIDEO_CHOICES] =
 		L"Light Show: three times as far, at full from a\r\nthird of the flare. Online: the host's choice.", VIDEO_EFFECTS },
 	{ "display.color_depth", L"COLOR DEPTH:",
 		L"10-bit draws smoother skies, fog and glows on a\r\n10-bit display. From the next start.", VIDEO_DISPLAY },
+	{ "display.hdr", L"HDR:",
+		L"Let explosions, plasma and the sun shine brighter\r\nthan white, then fit them to the screen.", VIDEO_HDR },
+	{ "display.hdr_output", L"HDR DISPLAY:",
+		L"On an HDR display (Windows HDR on), show that\r\nlight truly brighter. From the next start.", VIDEO_HDR },
+	{ "display.hdr_tone_mapping", L"TONE CURVE:",
+		L"Neutral: as drawn. GT7: darker shadows, as film.\r\nACES: more contrast. Reinhard: softer.", VIDEO_HDR },
+	{ "display.hdr_paper_white", L"PAPER WHITE:",
+		L"With HDR Display, how bright white is, in nits.\r\nAuto: Windows' SDR content brightness.", VIDEO_HDR },
+	{ "display.hdr_peak_brightness", L"PEAK BRIGHTNESS:",
+		L"With HDR Display, your display's brightest, in\r\nnits. Auto: Windows' HDR calibration.", VIDEO_HDR },
 };
 
 /* (each entry opens the page one past its index) */
 static wchar_t const *const video_entry_labels[VIDEO_ENTRIES] =
-	{ L"DISPLAY:", L"GRAPHICS:", L"USER INTERFACE:", L"FOV AND VIEW:", L"EXTRA EFFECTS:" };
+	{ L"DISPLAY:", L"HDR:", L"GRAPHICS:", L"USER INTERFACE:", L"FOV AND VIEW:", L"EXTRA EFFECTS:", L"HDR CALIBRATION:" };
 static wchar_t const *const video_entry_helps[VIDEO_ENTRIES] =
 {
 	L"Resolution, V-Sync, frame rate and Smooth Motion.\r\nStep left or right to open.",
+	L"Light brighter than white, on any display.\r\nStep left or right to open.",
 	L"Model detail, draw distance and lighting.\r\nStep left or right to open.",
 	L"Main menu, HUD, text and loading screens.\r\nStep left or right to open.",
 	L"Field of view, reticle and passenger camera.\r\nStep left or right to open.",
-	L"Shield effects and first-person legs.\r\nStep left or right to open."
+	L"Shield effects and first-person legs.\r\nStep left or right to open.",
+	L"Set Peak Brightness and Paper White by eye.\r\nStep left or right to open."
+};
+
+/* the calibration page's rows: two of the HDR page's settings, each with d3d8_gl.c's pattern for it. As
+menu_functions.c's calibration screen, the display takes the values shown while the page is open. */
+#define VIDEO_CALIBRATION_ROWS 2
+/* its own row's place on the HDR page, after that page's settings */
+#define VIDEO_CALIBRATION_PLACE (V_PEAK - V_HDR + 1)
+static struct
+{
+	short choice;
+	int pattern;
+	wchar_t const *help;
+} const video_calibration_rows[VIDEO_CALIBRATION_ROWS] =
+{
+	{ V_PEAK, HDR_CALIBRATION_PEAK,
+		L"Raise it until the ring disappears in the square.\r\nFar past your display's real peak? Use Auto." },
+	{ V_PAPER, HDR_CALIBRATION_PAPER_WHITE,
+		L"How bright white is (the menus, the HUD, the\r\ngrey bars), in nits. Choose what looks right." }
 };
 
 struct video_choice
@@ -779,6 +811,12 @@ static short video_page;
 /* the spinner indices depend on which choices are visible on this page */
 static short video_places[VIDEO_CHOICES];
 static struct widget_instance *video_entries[VIDEO_ENTRIES];
+
+/* the page that has the row which opens this one */
+static short video_page_parent(short page)
+{
+	return page == VIDEO_CALIBRATION ? VIDEO_HDR : VIDEO_MAIN;
+}
 
 static void video_choice_add(struct video_choice *choice, char const *shown, char const *real)
 {
@@ -884,7 +922,7 @@ static void video_choices_read(void)
 	static char const on_off[] = "OFF:false;ON:true";
 	long widths[VIDEO_MAX], heights[VIDEO_MAX];
 	int sizes;
-	long degrees;
+	long degrees, nits;
 
 	memset(video_choices, 0, sizeof(video_choices));
 	video_choice_list(&video_choices[V_MODE], "FULLSCREEN:fullscreen;BORDERLESS:borderless;WINDOWED:windowed");
@@ -931,6 +969,31 @@ static void video_choices_read(void)
 	video_choice_list(&video_choices[V_GLOW], on_off);
 	video_choice_list(&video_choices[V_GLOWINT], "DEFAULT:default;LIGHT SHOW:light_show");
 	video_choice_list(&video_choices[V_DEPTH], "8-BIT:8;10-BIT:10");
+	video_choice_list(&video_choices[V_HDR], on_off);
+	video_choice_list(&video_choices[V_HDRDISPLAY], on_off);
+	video_choice_list(&video_choices[V_TONE], "NEUTRAL:neutral;GT7:gt7;ACES:aces;REINHARD:reinhard");
+	/* (as port_settings.py's PAPER_WHITES and PEAK_BRIGHTNESSES) */
+	video_choice_add(&video_choices[V_PAPER], "AUTO", "0");
+	for (nits = 80; nits <= 400; nits++)
+	{
+		if ((nits < 200 && nits % 10 == 0) || nits == 200 || nits == 203 || nits == 250 ||
+			(nits >= 220 && nits % 20 == 0))
+			video_choice_number(&video_choices[V_PAPER], nits);
+	}
+	video_choice_add(&video_choices[V_PEAK], "AUTO", "0");
+	for (nits = 250; nits < 600; nits += 25)
+		video_choice_number(&video_choices[V_PEAK], nits);
+	for (nits = 600; nits < 1200; nits += 50)
+		video_choice_number(&video_choices[V_PEAK], nits);
+	for (nits = 1200; nits <= 2000; nits += 100)
+		video_choice_number(&video_choices[V_PEAK], nits);
+	video_choice_number(&video_choices[V_PEAK], 2500);
+	video_choice_number(&video_choices[V_PEAK], 3000);
+	video_choice_number(&video_choices[V_PEAK], 4000);
+	video_choice_number(&video_choices[V_PEAK], 5000);
+	video_choice_number(&video_choices[V_PEAK], 6000);
+	video_choice_number(&video_choices[V_PEAK], 8000);
+	video_choice_number(&video_choices[V_PEAK], 10000);
 }
 
 /* the spinner of a choice on the page shown, else NULL */
@@ -941,24 +1004,57 @@ static struct widget_instance *video_choice_spinner(struct widget_instance *list
 	return row_spinner(named(list, "op_specular", video_places[choice]));
 }
 
+/* the choice nearest a brightness config.toml has between the choices: AUTO is
+the display's, not a number near it */
+static short video_brightness_nearest(short choice, char const *text)
+{
+	double wanted, number, distance = 0.0;
+	short index, nearest = 0;
+
+	if (!text_is_number(text, &wanted) || wanted <= 0.0)
+		return 0;
+	for (index = 1; index < video_choices[choice].count; index++)
+	{
+		if (!text_is_number(video_choices[choice].real[index], &number))
+			continue;
+		number = number > wanted ? number - wanted : wanted - number;
+		if (!nearest || number < distance)
+		{
+			distance = number;
+			nearest = index;
+		}
+	}
+	return nearest;
+}
+
+/* the value a setting has (or, with defaults, its default) */
+static short video_value_index(short choice, boolean defaults)
+{
+	char text[128];
+	short index, found = 0;
+
+	if (setting_text(video_rows[choice].key, text, sizeof(text), defaults))
+	{
+		for (index = 0; index < video_choices[choice].count; index++)
+		{
+			if (!strcmp(text, video_choices[choice].real[index]))
+				found = index;
+		}
+		if (!found && (choice == V_PAPER || choice == V_PEAK))
+			found = video_brightness_nearest(choice, text);
+	}
+	return found;
+}
+
 /* the values the settings have (or, with defaults, their defaults) */
 static void video_values_read(boolean defaults)
 {
-	short choice, index;
+	short choice;
 
 	for (choice = 0; choice < VIDEO_CHOICES; choice++)
 	{
-		char text[128];
-		short found = 0;
+		short found = video_value_index(choice, defaults);
 
-		if (setting_text(video_rows[choice].key, text, sizeof(text), defaults))
-		{
-			for (index = 0; index < video_choices[choice].count; index++)
-			{
-				if (!strcmp(text, video_choices[choice].real[index]))
-					found = index;
-			}
-		}
 		video_choices[choice].value = found;
 		if (!defaults)
 			video_choices[choice].loaded = found;
@@ -1014,7 +1110,7 @@ static boolean video_build(struct widget_instance *list, short page, short focus
 		if ((choice == V_MENU_STYLE || choice == V_THUMBNAIL_STYLE) && video_choices[V_MENUS].value != 0)
 			continue;
 #if defined(HALO_ANDROID) || defined(HALO_WEB)
-		if (choice == V_DITHER)
+		if (choice == V_DITHER || choice == V_HDRDISPLAY || choice == V_PAPER || choice == V_PEAK)
 			continue;
 #endif
 		if (choice == V_DEPTH && !video_choices[V_DEPTH].value && !platform_ten_bit_color_offered())
@@ -1027,17 +1123,27 @@ static boolean video_build(struct widget_instance *list, short page, short focus
 			goto failed;
 		nth++;
 	}
-	if (page == VIDEO_MAIN)
+	for (index = 0; page == VIDEO_CALIBRATION && index < VIDEO_CALIBRATION_ROWS; index++)
 	{
-		for (index = 0; index < VIDEO_ENTRIES; index++)
-		{
-			row = ui_widget_port_inject_row(&video_template, bar, (short)(73 + 30 * nth),
-				video_entry_labels[index], video_entry_helps[index], settings_open_names, 2);
-			if (!row)
-				goto failed;
-			entries[index] = row_spinner(row);
-			nth++;
-		}
+		choice = video_calibration_rows[index].choice;
+		places[choice] = nth;
+		row = ui_widget_port_inject_row(&video_template, bar, (short)(73 + 30 * nth), video_rows[choice].label,
+			video_calibration_rows[index].help, video_choices[choice].pointers, video_choices[choice].count);
+		if (!row)
+			goto failed;
+		nth++;
+	}
+	for (index = 0; index < VIDEO_ENTRIES; index++)
+	{
+		if (page == VIDEO_CALIBRATION || video_page_parent((short)(index + 1)) != page ||
+			(index + 1 == VIDEO_CALIBRATION && !halo_hdr_calibration_available()))
+			continue;
+		row = ui_widget_port_inject_row(&video_template, bar, (short)(73 + 30 * nth),
+			video_entry_labels[index], video_entry_helps[index], settings_open_names, 2);
+		if (!row)
+			goto failed;
+		entries[index] = row_spinner(row);
+		nth++;
 	}
 	settings_replace_rows(list, last_old, focus, FALSE);
 	memcpy(video_entries, entries, sizeof(entries));
@@ -1073,6 +1179,57 @@ static void video_display_update(struct widget_instance *list)
 	video_build(list, VIDEO_DISPLAY, focus);
 }
 
+/* the HDR page's row for the calibration, its last, is there only with an HDR display */
+static void video_hdr_update(struct widget_instance *list)
+{
+	boolean shown = video_entries[VIDEO_CALIBRATION - 1] != NULL;
+	short focus;
+
+	if (shown == (halo_hdr_calibration_available() != 0))
+		return;
+	video_capture(list);
+	focus = list->focused_child ? sibling_index(list->focused_child) : 0;
+	/* (from the row to the one before; the buttons keep the focus) */
+	if (focus >= VIDEO_CALIBRATION_PLACE)
+		focus += shown ? -1 : 1;
+	video_build(list, VIDEO_HDR, focus);
+}
+
+/* the number a choice's spinner shows (0: Windows' own) */
+static int video_number_shown(struct widget_instance *list, short choice)
+{
+	struct widget_instance *spinner = video_choice_spinner(list, choice);
+	short index = spinner ? spinner->parameters.list.selected_index : NONE;
+
+	return index >= 0 && index < video_choices[choice].count ? atoi(video_choices[choice].real[index]) : 0;
+}
+
+/* the calibration page's pattern: that of the row with the focus (the buttons keep the last one's) */
+static void video_calibration_update(struct widget_instance *list)
+{
+	static int pattern;
+	short row = list->focused_child ? sibling_index(list->focused_child) : NONE;
+
+	if (row >= 0 && row < VIDEO_CALIBRATION_ROWS)
+		pattern = video_calibration_rows[row].pattern;
+	halo_hdr_calibration_show(pattern, video_number_shown(list, V_PAPER), video_number_shown(list, V_PEAK));
+}
+
+/* the calibration page's Defaults: its own rows' spinners alone. The values held stay, for its Cancel */
+static void video_calibration_defaults(struct widget_instance *list)
+{
+	short index;
+
+	for (index = 0; index < VIDEO_CALIBRATION_ROWS; index++)
+	{
+		short choice = video_calibration_rows[index].choice;
+		struct widget_instance *spinner = video_choice_spinner(list, choice);
+
+		if (spinner)
+			spinner->parameters.list.selected_index = video_value_index(choice, TRUE);
+	}
+}
+
 /* each frame (the description's update): an entry row stepped opens its page */
 static void video_pages_update(struct widget_instance *list)
 {
@@ -1097,8 +1254,13 @@ static void video_pages_update(struct widget_instance *list)
 		}
 		return;
 	}
-	if (video_page != VIDEO_MAIN)
+	if (video_page == VIDEO_CALIBRATION)
+	{
+		video_calibration_update(list);
 		return;
+	}
+	if (video_page == VIDEO_HDR)
+		video_hdr_update(list);
 	for (index = 0; index < VIDEO_ENTRIES; index++)
 	{
 		if (!video_entries[index])
@@ -1120,8 +1282,7 @@ boolean pc_menu_video_open(struct widget_instance *widget)
 {
 	short index;
 
-	if (!widget || !widget->name || video_page != VIDEO_MAIN || !video_entries[0] ||
-		!settings_list(widget, "video_settings_screen", "video_options_menu"))
+	if (!widget || !widget->name || !settings_list(widget, "video_settings_screen", "video_options_menu"))
 		return FALSE;
 	for (index = 0; index < VIDEO_ENTRIES; index++)
 	{
@@ -1134,20 +1295,30 @@ boolean pc_menu_video_open(struct widget_instance *widget)
 	return FALSE;
 }
 
-/* back (the button, and B): from a submenu to the main page; FALSE on the main page, which the screen then
+/* from a submenu to the page that opened it, the focus on its row there */
+static void video_leave(struct widget_instance *list)
+{
+	short from = video_page;
+
+	video_build(list, video_page_parent(from),
+		(short)(from == VIDEO_CALIBRATION ? VIDEO_CALIBRATION_PLACE : from - 1));
+}
+
+/* back (the button, and B): from a submenu to the page that opened it; FALSE on the main page, which the screen then
 leaves as usual (called from pc_menu_network_back, which both back paths already call) */
 boolean pc_menu_video_back(struct widget_instance *widget)
 {
 	struct widget_instance *list;
-	short from = video_page;
 
 	if (!widget || !widget->name || video_page == VIDEO_MAIN || strcmp(screen_of(widget)->name, "video_settings_screen"))
 		return FALSE;
 	list = settings_list(widget, "video_settings_screen", "video_options_menu");
 	if (!list)
 		return FALSE;
-	video_capture(list);
-	video_build(list, VIDEO_MAIN, (short)(from - 1));
+	/* (Cancel on the calibration: its rows' values are not held, and the HDR page shows those it had) */
+	if (video_page != VIDEO_CALIBRATION)
+		video_capture(list);
+	video_leave(list);
 	return TRUE;
 }
 
@@ -1164,6 +1335,8 @@ static boolean video_inject(struct widget_instance *list)
 	return video_build(list, VIDEO_MAIN, 0);
 }
 
+/* OK: every value that changed, on any page; the calibration's, its own rows' alone, what the HDR page has
+changed staying unsaved until its own OK */
 static void video_save(void)
 {
 	short choice;
@@ -1173,6 +1346,8 @@ static void video_save(void)
 	{
 		short index = video_choices[choice].value;
 
+		if (video_page == VIDEO_CALIBRATION && video_places[choice] == NONE)
+			continue;
 		if (index < 0 || index >= video_choices[choice].count || index == video_choices[choice].loaded)
 			continue;
 		video_choices[choice].loaded = index;
@@ -1206,11 +1381,9 @@ short pc_menu_video_function(struct widget_instance *widget, word function, bool
 		video_save();
 		if (video_page != VIDEO_MAIN)
 		{
-			/* port: a submenu's OK saves and returns to the main page. widget_deleted stops the OK
-			handler opening its own widget, as it is stopped when the screen is left. */
-			short from = video_page;
-
-			video_build(list, VIDEO_MAIN, (short)(from - 1));
+			/* port: a submenu's OK saves and returns to the page that opened it. widget_deleted stops the
+			OK handler opening its own widget, as it is stopped when the screen is left. */
+			video_leave(list);
 			*widget_deleted = TRUE;
 			return TRUE;
 		}
@@ -1219,8 +1392,13 @@ short pc_menu_video_function(struct widget_instance *widget, word function, bool
 	}
 	else if (function == _halo_pc_function_video_defaults)
 	{
-		video_values_read(TRUE);
-		video_apply(list);
+		if (video_page == VIDEO_CALIBRATION)
+			video_calibration_defaults(list);
+		else
+		{
+			video_values_read(TRUE);
+			video_apply(list);
+		}
 	}
 	else
 		return NONE;

@@ -30,7 +30,7 @@ calls them from PC_MENU_FUNCTION_BASE on):
   "port settings keep" (before one of the screen's pages opens in its
   place) keeps the values changed for the screen made again on the way
   back, "port settings help" the help of the row chosen (and Video Setup's
-  Resolution or Window Size, for the display mode shown; Display's HDR
+  Resolution or Window Size, for the display mode shown; HDR's HDR
   Calibration only with an HDR display);
 - HDR Calibration's: "port hdr calibration" has the renderer draw the
   pattern of the row chosen, at the peak and paper white its rows show,
@@ -282,6 +282,7 @@ struct pc_menu_setting
 };
 
 struct pc_menu_setting *pc_menu_setting_get(long definition_index);
+struct pc_menu_setting *pc_menu_setting_kept(char const *name);
 
 /* ---------- private code */
 
@@ -534,6 +535,7 @@ static boolean setting_write(char const *name, char const *value)
 static boolean setting_load(struct widget_instance *widget)
 {
 	struct pc_menu_setting *setting = pc_menu_setting_get(widget->definition_tag_index);
+	struct pc_menu_setting const *kept;
 	char current[300];
 	short kept_loaded_index;
 
@@ -551,12 +553,20 @@ static boolean setting_load(struct widget_instance *widget)
 		setting->loaded_index = setting_value_index(setting, "none");
 	/* (the value "port settings keep" kept: shown once, when the screen is
 	gone back to, not opened afresh after the menus closed on its page, and
-	not if the page saved the setting, as HDR Calibration saves Extra
-	Effects') */
+	not if the page saved the setting, as HDR Calibration saves HDR's) */
 	if (setting->kept_index != NONE && setting->kept_index < (short)widget->parameters.list.number_of_items &&
 		setting->loaded_index == kept_loaded_index && ui_widget_port_going_back())
 		widget->parameters.list.selected_index = setting->kept_index;
 	setting->kept_index = NONE;
+	/* (a page with a setting of the screen it opened from, as HDR Calibration has HDR's: the value that screen
+	kept is shown, for the page's OK to save) */
+	if (!ui_widget_port_going_back() && (kept = pc_menu_setting_kept(setting->setting)) != NULL)
+	{
+		short index = setting_value_index(setting, kept->values[kept->kept_index]);
+
+		if (index < (short)widget->parameters.list.number_of_items)
+			widget->parameters.list.selected_index = index;
+	}
 	setting->previous_index = widget->parameters.list.selected_index;
 	return TRUE;
 }
@@ -1794,8 +1804,14 @@ static struct widget_instance *screen_of(struct widget_instance *widget)
 static boolean setting_changed_save(struct widget_instance *spinner, struct pc_menu_setting *setting)
 {
 	short index = spinner->parameters.list.selected_index;
+	struct pc_menu_setting *kept;
 
-	if (index < 0 || index >= setting->value_count || index == setting->loaded_index)
+	if (index < 0 || index >= setting->value_count)
+		return TRUE;
+	/* (OK decides the setting for the screen the page opened from too, also when it is the value saved already) */
+	while ((kept = pc_menu_setting_kept(setting->setting)) != NULL)
+		kept->kept_index = NONE;
+	if (index == setting->loaded_index)
 		return TRUE;
 	if (!setting_write(setting->setting, setting->values[index]))
 	{
@@ -2153,7 +2169,7 @@ static void hud_button_style_row_show(struct widget_instance *list)
 	}
 }
 
-/* ---------- HDR Calibration (tools/port_settings.py): Display's row
+/* ---------- HDR Calibration (tools/port_settings.py): the HDR page's row
 for it is there only with an HDR display (display.hdr_output's window, the
 system's HDR on); on its screen the renderer draws the pattern of the row
 chosen, at the values the rows show, and the display takes them until the
