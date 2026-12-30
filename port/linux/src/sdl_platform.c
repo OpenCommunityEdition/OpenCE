@@ -1390,6 +1390,24 @@ static void platform_swap_interval(int interval)
 	platform_swap_interval_applied = interval;
 }
 
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+/* destroy the window on exit so SDL leaves exclusive fullscreen and restores
+the display's desktop mode (on X11, XRandR otherwise keeps the game's mode
+after the process exits) */
+static void platform_video_shutdown(void)
+{
+	if (!platform_window || SDL_GetCurrentThreadID() != platform_event_thread)
+		return;
+	if (platform_gl_context)
+	{
+		SDL_GL_DestroyContext(platform_gl_context);
+		platform_gl_context = NULL;
+	}
+	SDL_DestroyWindow(platform_window);
+	platform_window = NULL;
+}
+#endif
+
 BOOL platform_video_initialize(unsigned long width, unsigned long height)
 {
 	if (platform_window)
@@ -1464,6 +1482,15 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 		driver_threading_context(NULL);
 		return FALSE;
 	}
+	platform_event_thread = SDL_GetCurrentThreadID();
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	{
+		static BOOL shutdown_registered;
+
+		if (!shutdown_registered && atexit(platform_video_shutdown) == 0)
+			shutdown_registered = TRUE;
+	}
+#endif
 #ifndef HALO_ANDROID
 #ifndef HALO_GLES
 	if (platform_window_color == _window_color_10_bit &&
@@ -1528,7 +1555,6 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 	}
 	driver_threading_context((const char *)glGetString(GL_VENDOR));
 	platform_swap_interval(config_boolean("display.vsync") ? 1 : 0);
-	platform_event_thread = SDL_GetCurrentThreadID();
 #ifdef HALO_WINDOWS
 	/* SDL caches the modes on first use. Asking Windows for them while
 	building the pause menu can stop a direct map load for half a second. */
