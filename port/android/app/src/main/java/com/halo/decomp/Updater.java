@@ -58,6 +58,8 @@ final class Updater {
 
     /** At the game's start: looks for a new version, in the background. */
     static void start(Activity activity) {
+        if ("1".equals(activity.getIntent().getStringExtra("RECOMPLAUNCHER")))
+            return;
         File config = configFile(activity);
 
         if (BuildConfig.HALO_BUILD_NUMBER <= 0 || config == null || !autoUpdate(config))

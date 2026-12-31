@@ -184,6 +184,86 @@ class LauncherPreparation(unittest.TestCase):
         self.assertEqual(1 in progress, success)
         return output
 
+    def test_server_without_maps_uses_only_the_selected_library(self):
+        other = self.root / "standalone"
+        other.mkdir()
+        self.config.write_text("[paths]\nsaves = 'standalone'\n")
+        self.env.update(HALO_DATA_ROOT=str(other), HALO_SAVE_ROOT=str(other), HALO_LOG_ROOT=str(other),
+                        HALO_SERVER_WEB_PORT="0", HALO_NET_ONLINE="0")
+        maps = self.data / "custom_maps" / "collection"
+        maps.mkdir(parents=True)
+        (maps / "example.map").hardlink_to(self.source)
+        for folder in (self.data, self.root / "another library", self.data):
+            folder.mkdir(exist_ok=True)
+            self.env["RECOMPLAUNCHER_DATA"] = str(folder)
+            settings = folder / "config.toml"
+            settings.write_text("[paths]\nsaves = 'previous'\n[update]\nauto = true\n")
+            result = subprocess.run([str(GAME), "--server", "--config", str(self.config)], cwd=self.root,
+                                    env=self.env, capture_output=True, timeout=30)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"data root ., saves ./saves, settings in ./", result.stdout, result.stderr)
+            self.assertTrue((folder / "saves").is_dir())
+            self.assertIn("saves = 'previous'", settings.read_text())
+            self.assertFalse((folder / "previous").exists())
+            self.assertEqual(list(other.iterdir()), [])
+            self.assertEqual(self.config.read_text(), "[paths]\nsaves = 'standalone'\n")
+
+    def test_game_rejects_invalid_data_before_reading_settings(self):
+        for root in ("", "relative", str(self.root / "missing")):
+            self.env["RECOMPLAUNCHER_DATA"] = root
+            result = subprocess.run([str(GAME), "--server"], cwd=self.root, env=self.env,
+                                    capture_output=True, timeout=30)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(b"RecompLauncher", result.stderr)
+            self.assertFalse(self.config.exists())
+
+    def test_game_refuses_a_link_to_standalone_settings(self):
+        self.config.write_text("[paths]\nsaves = 'standalone'\n")
+        (self.data / "config.toml").hardlink_to(self.config)
+        result = subprocess.run([str(GAME), "--server"], cwd=self.root, env=self.env,
+                                capture_output=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"RecompLauncher", result.stderr)
+        self.assertEqual(self.config.read_text(), "[paths]\nsaves = 'standalone'\n")
+        self.assertFalse((self.data / "saves").exists())
+
+    def test_game_refuses_links_in_writable_folders(self):
+        backup = self.root / "backup.bin"
+        backup.write_bytes(b"previous game")
+        for path in ("saves/u/UDATA/player/savegame.bin", "logs/DEBUG.TXT", "cache/cache000.map",
+                     "custom_maps/downloaded_maps.txt", "custom_maps/test.map.part", "mods/load_order.toml.new"):
+            with self.subTest(path=path):
+                link = self.data / path
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.hardlink_to(backup)
+                result = subprocess.run([str(GAME), "--server"], cwd=self.root, env=self.env,
+                                        capture_output=True, timeout=30)
+                link.unlink()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(b"RecompLauncher", result.stderr)
+                self.assertFalse((self.data / "config.toml").exists())
+                self.assertEqual(backup.read_bytes(), b"previous game")
+
+    def test_managed_server_creates_only_the_library_publisher_key(self):
+        self.env.pop("HALO_SERVER_PUBLISHER_KEY", None)
+        for name in ("../outside.key", "other.key", "publisher.key"):
+            self.env["HALO_SERVER_PUBLISHER_KEY_FILE"] = name
+            result = subprocess.run([str(GAME), "--server", "--keygen"], cwd=self.root, env=self.env,
+                                    capture_output=True, timeout=30)
+            self.assertEqual(result.returncode == 0, name == "publisher.key", result.stderr)
+            self.assertFalse((self.root / "outside.key").exists())
+            self.assertFalse((self.data / "other.key").exists())
+        self.assertTrue((self.data / "publisher.key").is_file())
+
+    def test_non_launcher_marker_leaves_paths_alone(self):
+        self.env.update(RECOMPLAUNCHER="0", HALO_DATA_ROOT=str(self.root), HALO_SAVE_ROOT=str(self.root / "direct"))
+        result = subprocess.run([str(GAME), "--server"], cwd=self.root, env=self.env,
+                                capture_output=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(self.config.is_file())
+        self.assertTrue((self.root / "direct").is_dir())
+        self.assertEqual(list(self.data.iterdir()), [])
+
     def test_generated_loading_picture(self):
         self.source.write_bytes(with_picture())
         self.prepare(self.game)

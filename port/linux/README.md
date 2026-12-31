@@ -223,6 +223,41 @@ If the game stops because of a fatal signal, it writes the address and a
 backtrace to the standard error. To find the function at the address, enter
 `addr2line -e build/linux/opence <address>`.
 
+### RecompLauncher on Windows and Linux
+
+A managed launch (`RECOMPLAUNCHER=1`) uses the existing folder named by
+`RECOMPLAUNCHER_DATA`. It must be an absolute path without links. Close the
+game before running setup or opening the same library again. If you skip
+setup, the game offers to copy the maps from your Xbox disc image when
+there is no `maps` folder.
+
+| In the library's data folder | Contents |
+| --- | --- |
+| `config.toml` | Settings for this library |
+| `maps`, `custom_maps`, `mcc_maps`, `mods` | Xbox maps, Custom Edition maps, local MCC maps and mods |
+| `saves` | Profiles, checkpoints, playlists and the other Xbox drive files |
+| `cache` | Map copies, shaders and Community Maps caches |
+| `logs` | `debug.txt`, `debug.old.txt`, the Windows release build's `halo.log` when there is no console, and server logs |
+
+The library takes precedence over `--config`, `HALO_CONFIG_FILE` and the
+settings and environment variables for these writable folders for this
+run. Custom Edition and Steam installations can still supply game data.
+A custom broker file is read relative to the library's settings unless you
+give a full path. If `brokers.txt` is missing, the game uses the one beside
+the executable. Use invites in the game. Managed copies skip desktop link
+registration and invite forwarding between running copies. RecompLauncher
+handles updates, including for a dedicated server. Windows crash uploads
+are off in a managed session. A dedicated server can create its publisher
+key only as `publisher.key` beside `config.toml`. If enabled, diagnostic
+screenshots, texture dumps and shader dumps go to `logs`.
+
+**Back up before removing a library.** Close OpenCE and copy the entire
+`saves` folder outside the library. To restore it, close the game, keep a
+copy of the destination's saves and replace its whole `saves` folder with
+the backup. Use a compatible build and the same game data. The profile's
+`savegame.bin` is 22 MiB. A backup missing this file loses the checkpoint.
+There is no automatic backup, cloud sync or import of standalone saves.
+
 ## Controls
 
 The keyboard and the mouse are a control scheme of their own for the player

@@ -159,10 +159,10 @@ void shader_prepare_begin(char const *map, shader_prepare_load_fn load, shader_p
     prepare.detach = (PFNGLDETACHSHADERPROC)SDL_GL_GetProcAddress("glDetachShader");
     if (!prepare.source || !prepare.detach) return;
     prepare.map = prepare_hash(map);
-    if (snprintf(prepare.path, sizeof(prepare.path), "%s/shader_cache", platform_save_root()) >= sizeof(prepare.path)) return;
+    if (snprintf(prepare.path, sizeof(prepare.path), "%s/shader_cache", platform_cache_root()) >= sizeof(prepare.path)) return;
     posix_make_directory(prepare.path);
     if (snprintf(prepare.path, sizeof(prepare.path), "%s/shader_cache/recipes-%016llx.bin",
-        platform_save_root(), (unsigned long long)prepare.map) >= sizeof(prepare.path)) return;
+        platform_cache_root(), (unsigned long long)prepare.map) >= sizeof(prepare.path)) return;
     file = fopen(prepare.path, "rb");
     if (file) {
         int valid = prepare_read(file);

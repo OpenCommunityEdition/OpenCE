@@ -15,6 +15,7 @@ Xbox memory window uses. Also the process start-up the Windows build needs.
 #include <string.h>
 #include <timeapi.h>
 
+#include "recomplauncher.h"
 #include "pthread.h"
 #include "sched.h"
 #include "sys/mman.h"
@@ -57,6 +58,8 @@ static void windows_startup(void)
 	_set_fmode(_O_BINARY);
 	if (recomplauncher_preparing())
 		return;
+	if (recomplauncher_managed())
+		recomplauncher_start();
 	/* Sleep() waits in 1 ms steps rather than the default 15.6 ms: the
 	game's frame pacing sleeps for short intervals */
 	timeBeginPeriod(1);
@@ -70,7 +73,12 @@ static void windows_startup(void)
 		DWORD length = GetModuleFileNameA(NULL, path, sizeof(path));
 		char *slash;
 
-		if (length && length < sizeof(path) && (slash = strrchr(path, '\\')) &&
+		if (recomplauncher_managed())
+		{
+			if (freopen("logs/halo.log", "w", stderr))
+				setvbuf(stderr, NULL, _IONBF, 0);
+		}
+		else if (length && length < sizeof(path) && (slash = strrchr(path, '\\')) &&
 			(size_t)(slash + 1 - path) + sizeof("halo.log") <= sizeof(path))
 		{
 			strcpy(slash + 1, "halo.log");

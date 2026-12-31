@@ -24,7 +24,7 @@ static char sources[4096][128];
 static unsigned next_id=10,deleted,compiled,linked,stored,loaded,polls,detached;
 static int enabled=1,cached,failed,no_shader;
 static int config_boolean(char const *key) {(void)key;return enabled;}
-static char const *platform_save_root(void) {return ".";}
+static char const *platform_cache_root(void) {return ".";}
 static void platform_log(char const *format,...) {(void)format;}
 static void posix_make_directory(char const *path) {
 #ifdef _WIN32

@@ -31,6 +31,7 @@ update.h's: posix_update.c on Linux, win32_update.c on Windows.
 
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 
+#include "recomplauncher.h"
 #include "zlib_prefixed.h"
 #include "server_json.h"
 
@@ -786,6 +787,9 @@ void updater_start(void)
 {
 	char *slash;
 
+	if (recomplauncher_managed())
+		return;
+
 	if (!update_executable_path(updater_executable, sizeof(updater_executable)))
 		return;
 	snprintf(updater_directory, sizeof(updater_directory), "%s", updater_executable);
@@ -832,7 +836,7 @@ int updater_server_check(void)
 {
 	char *slash;
 
-	if (HALO_BUILD_NUMBER <= 0)
+	if (recomplauncher_managed() || HALO_BUILD_NUMBER <= 0)
 		return 0;
 	if (!updater_directory[0])
 	{
@@ -880,7 +884,7 @@ stops, to be started again by what runs it): 1, else 0 and why. The game's
 thread waits for the whole download: updater_server_install_start does not */
 int updater_server_install(char *error, int error_size)
 {
-	if (SDL_GetAtomicInt(&updater_state) != _updater_available)
+	if (SDL_GetAtomicInt(&updater_state) != _updater_available || recomplauncher_managed())
 	{
 		snprintf(error, (size_t)error_size, "no newer build is known");
 		return 0;
@@ -929,7 +933,7 @@ int updater_server_install_start(void)
 
 	if (SDL_GetAtomicInt(&updater_install_state) == _updater_install_running)
 		return 1;
-	if (SDL_GetAtomicInt(&updater_state) != _updater_available)
+	if (SDL_GetAtomicInt(&updater_state) != _updater_available || recomplauncher_managed())
 	{
 		updater_install_failed("no newer build is known");
 		return 0;
@@ -1005,7 +1009,7 @@ void updater_poll(SDL_Window *window)
 	int fullscreen;
 	const char *test_answer = config_string("debug.update_answer");
 
-	if (SDL_GetAtomicInt(&updater_state) != _updater_available)
+	if (SDL_GetAtomicInt(&updater_state) != _updater_available || recomplauncher_managed())
 		return;
 	SDL_SetAtomicInt(&updater_state, _updater_handled);
 	/* (an automated test's answer: debug.update_answer) */

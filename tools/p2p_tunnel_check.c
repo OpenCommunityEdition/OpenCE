@@ -107,6 +107,10 @@ const char *config_string(const char *name)
 	return !strcmp(name, "network.brokers_file") ? "brokers.txt" : "";
 }
 
+int recomplauncher_managed(void) { return 0; }
+void recomplauncher_start(void) { }
+const char *SDL_GetBasePath(void) { return NULL; }
+
 void config_folder(char *path, size_t size)
 {
 	if (size)

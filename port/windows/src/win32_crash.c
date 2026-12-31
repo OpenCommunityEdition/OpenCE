@@ -897,7 +897,8 @@ static void crash_reports_install(void)
 	ULONG guarantee = 64 * 1024;
 	wchar_t folder[PATH_SIZE];
 
-	if (recomplauncher_preparing())
+	/* (a report can include the launcher's session and invite links) */
+	if (recomplauncher_preparing() || recomplauncher_managed())
 		return;
 	if ((arguments = crash_option(CRASH_REPORT_OPTION)) != NULL)
 	{

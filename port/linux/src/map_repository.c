@@ -329,7 +329,7 @@ static int supplement(struct map_catalog *catalog, int source, unsigned long gen
 			break;
 	if (i == catalog->count || !current(generation))
 		return 0;
-	if (snprintf(path, sizeof(path), "%s/%s", platform_save_root(), provider->cache) >= (int)sizeof(path))
+	if (snprintf(path, sizeof(path), "%s/%s", platform_cache_root(), provider->cache) >= (int)sizeof(path))
 		path[0] = 0;
 	saved = cache_read(path, MAP_CATALOG_BYTES, cached, &saved_size);
 	if (online && platform_https_get(provider->url, MAP_CATALOG_BYTES, 1, &status, &text, &size) &&
@@ -477,7 +477,7 @@ static void refresh(unsigned long generation, int online, int previews)
 	char *saved, *record = NULL;
 	int status, authenticated = 0, replaced = 0;
 
-	if (snprintf(path, sizeof(path), "%s/%s", platform_save_root(), map_repository_provider.cache) >= (int)sizeof(path))
+	if (snprintf(path, sizeof(path), "%s/%s", platform_cache_root(), map_repository_provider.cache) >= (int)sizeof(path))
 		path[0] = 0;
 	saved = cache_read(path, MAP_CATALOG_BYTES + P2P_SIGNATURE_SIZE, digest, &saved_size);
 	if (saved)
@@ -507,7 +507,7 @@ static void refresh(unsigned long generation, int online, int previews)
 		if (cache_write(path, revision.digest, saved, saved_size))
 			revision.unsaved = NULL;
 	}
-	else if (!saved && !revision.serial && snprintf(legacy, sizeof(legacy), "%s/community-fractumseraph-v1.cache", platform_save_root()) < (int)sizeof(legacy))
+	else if (!saved && !revision.serial && snprintf(legacy, sizeof(legacy), "%s/community-fractumseraph-v1.cache", platform_cache_root()) < (int)sizeof(legacy))
 	{
 		/* Existing installations can still browse their last offline
 		list. Its serial must never overrule a signed revision. */
@@ -642,7 +642,7 @@ struct picture_key
 static void picture_path(char path[1080], char const *digest, unsigned char key[32])
 {
 	p2p_blake2b_256(digest, strlen(digest), key);
-	if (snprintf(path, 1080, "%s/community-image-%02x.cache", platform_save_root(), key[0] % 128) >= 1080)
+	if (snprintf(path, 1080, "%s/community-image-%02x.cache", platform_cache_root(), key[0] % 128) >= 1080)
 		path[0] = 0;
 }
 
@@ -674,7 +674,7 @@ static void *preview_thread(void *argument)
 	p2p_blake2b_256(identity, strlen(identity), picture.source);
 	if (!details)
 		picture_path(path, request->result.digest, picture.version);
-	else if (snprintf(path, sizeof(path), "%s/community-details-%02x.cache", platform_save_root(),
+	else if (snprintf(path, sizeof(path), "%s/community-details-%02x.cache", platform_cache_root(),
 		key[0] % 128) >= (int)sizeof(path))
 		path[0] = 0;
 	saved = cache_read(path, maximum + prefix, digest, &size);

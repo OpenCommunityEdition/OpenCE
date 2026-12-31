@@ -81,6 +81,7 @@ only look up and create stand-ins.
 #include "posix.h"
 #include "server_master.h"
 #include "port_config.h"
+#include "recomplauncher.h"
 #include "p2p_internal.h"
 #include "player_link.h"
 #include "log_address.h"
@@ -554,7 +555,7 @@ unsigned long p2p_resolve(const char *host)
 
 void p2p_register_url_scheme(const char *scheme, const char *description)
 {
-	if (config_real("debug.exit_after") > 0.0 || config_boolean("debug.hidden_window") ||
+	if (recomplauncher_managed() || config_real("debug.exit_after") > 0.0 || config_boolean("debug.hidden_window") ||
 		config_boolean("debug.null_renderer"))
 		return;
 	/* it may run a program and wait for it */
@@ -4030,7 +4031,7 @@ static int handoff_key(unsigned char *key)
 {
 	unsigned char secret[P2P_SHA256_SIZE];
 
-	if (!posix_user_secret(secret, sizeof(secret)))
+	if (recomplauncher_managed() || !posix_user_secret(secret, sizeof(secret)))
 		return 0;
 	p2p_hmac_sha256(secret, sizeof(secret), "halo handoff", 12, key);
 	return 1;

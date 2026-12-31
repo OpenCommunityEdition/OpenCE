@@ -54,6 +54,8 @@ struct imported_maps
 
 struct import_progress
 {
+	xiso_progress_proc notify;
+	void *context;
 	FILE *record;
 	int percent;
 	long position;
@@ -63,9 +65,14 @@ struct import_progress
 
 /* ---------- identity */
 
-static void progress(int percent, const char *message)
+static void progress(struct import_progress *copy, int percent, const char *message)
 {
-	printf("progress %d.%02d %s\n", percent / 100, percent % 100, message);
+	if (copy->notify)
+		return;
+	if (percent == 100)
+		printf("progress 1 %s\n", message);
+	else
+		printf("progress %d.%02d %s\n", percent / 100, percent % 100, message);
 	fflush(stdout);
 }
 
@@ -74,10 +81,12 @@ static void copy_progress(void *context, const char *file, unsigned long long do
 	struct import_progress *copy = context;
 	int percent = 25 + (int)(done * 50 / total);
 
-	if (percent != copy->percent)
+	if (copy->notify)
+		copy->notify(copy->context, file, done, total);
+	else if (percent != copy->percent)
 	{
 		copy->percent = percent;
-		progress(percent, "Copying Xbox maps");
+		progress(copy, percent, "Copying Xbox maps");
 	}
 }
 
@@ -92,7 +101,7 @@ static void digest_text(const struct sha256 *hash, char *digest)
 		snprintf(digest + index * 2, 3, "%02x", bytes[index]);
 }
 
-static int file_digest(int descriptor, char *digest, unsigned long long *size, int image)
+static int file_digest(int descriptor, char *digest, unsigned long long *size, struct import_progress *image)
 {
 	struct posix_file_information info;
 	struct sha256 hash;
@@ -122,7 +131,10 @@ static int file_digest(int descriptor, char *digest, unsigned long long *size, i
 		if (image && *size / (length / 25 + 1) > (unsigned)percent)
 		{
 			percent = (int)(*size / (length / 25 + 1));
-			progress(percent, "Checking the disc image");
+			if (image->notify)
+				image->notify(image->context, "Checking the disc image", *size, length);
+			else
+				progress(image, percent, "Checking the disc image");
 		}
 	}
 	free(buffer);
@@ -184,7 +196,7 @@ static int inventory(const char *folder, struct imported_maps *maps, int kind)
 		descriptor = open(path, O_RDONLY | O_CLOEXEC);
 		if (descriptor < 0)
 			return 0;
-		ok = file_digest(descriptor, file->digest, &file->size, 0);
+		ok = file_digest(descriptor, file->digest, &file->size, NULL);
 		close(descriptor);
 		if (!ok || !posix_download_stamp(path, stamp) || strcmp(file->stamp, stamp))
 			return 0;
@@ -311,7 +323,7 @@ static int recorded_files(struct imported_maps *maps, int remove_files)
 		descriptor = open(STAGE "/" RECEIPT, O_RDONLY | O_CLOEXEC);
 		if (descriptor < 0)
 			return 0;
-		ok = file_digest(descriptor, file->digest, &file->size, 0);
+		ok = file_digest(descriptor, file->digest, &file->size, NULL);
 		close(descriptor);
 		if (!ok)
 			return 0;
@@ -454,119 +466,118 @@ static int image_unchanged(int image, const struct posix_file_information *befor
 		before->modification_nanoseconds == after.modification_nanoseconds;
 }
 
-static int prepare_maps(int image, struct imported_maps *maps, struct imported_maps *previous)
+static int prepare_maps(int image, struct imported_maps *maps, struct imported_maps *previous,
+	struct import_progress *copy, char *error, int error_size)
 {
-	struct import_progress copy = { 0 };
-	char digest[DIGEST_SIZE], error[512];
+	char digest[DIGEST_SIZE];
 	unsigned long long size;
 	struct posix_file_information before;
 	int replacing, result, recorded;
 
-	progress(0, "Checking the maps folder");
+	progress(copy, 0, "Checking the maps folder");
 	if (!recover(maps, previous))
 	{
-		fprintf(stderr, "Move the interrupted OpenCE staging or previous folder aside and retry setup.\n");
-		return 0;
+		snprintf(error, error_size, "Move the interrupted OpenCE staging or previous folder aside and retry setup.");
+		return _xiso_error;
 	}
 	replacing = posix_plain_entry(MAPS, 1);
 	if (replacing && !installed(MAPS, maps))
 	{
-		fprintf(stderr, "The maps folder is incomplete or has other files. Move it aside before setting up again.\n");
-		return 0;
+		snprintf(error, error_size, "The maps folder is incomplete or has other files. Move it aside before setting up again.");
+		return _xiso_error;
 	}
-	if (image >= 0 && (posix_fstat(image, &before) || !file_digest(image, digest, &size, 1) ||
+	if (image >= 0 && (posix_fstat(image, &before) || !file_digest(image, digest, &size, copy) ||
 		!image_unchanged(image, &before)))
 	{
-		fprintf(stderr, "Could not read the Xbox disc image or it changed during setup.\n");
-		return 0;
+		snprintf(error, error_size, "Could not read the Xbox disc image or it changed during setup.");
+		return _xiso_error;
 	}
 	if (replacing && (image < 0 || !strcmp(maps->image, digest)))
 	{
 		if (!unchanged(MAPS, maps))
 		{
-			fprintf(stderr, "The maps folder changed during setup. Check it before trying again.\n");
-			return 0;
+			snprintf(error, error_size, "The maps folder changed during setup. Check it before trying again.");
+			return _xiso_error;
 		}
-		puts("progress 1 Already built");
-		return 1;
+		progress(copy, 100, "Already built");
+		return _xiso_success;
 	}
 	if (image < 0)
 	{
-		puts("wrong-input game Choose your original Xbox Halo disc image.");
-		return 0;
+		snprintf(error, error_size, "Choose your original Xbox Halo disc image.");
+		return _xiso_wrong_input;
 	}
 
-	result = xiso_stage_maps(image, STAGE, record_bytes, copy_progress, &copy, error, sizeof(error));
-	recorded = copy.record != NULL;
+	result = xiso_stage_maps(image, STAGE, record_bytes, copy_progress, copy, error, error_size);
+	recorded = copy->record != NULL;
 	if (result == _xiso_success)
 	{
-		progress(80, "Checking the extracted maps");
+		progress(copy, 80, "Checking the extracted maps");
 		strcpy(maps->image, digest);
 		if (!image_unchanged(image, &before) || !inventory(STAGE, maps, _staged_maps) ||
-			!receipt(STAGE, maps, &copy))
+			!receipt(STAGE, maps, copy))
 		{
 			result = _xiso_error;
-			strcpy(error, "Could not verify the copy. Check the image and free space before trying again.");
+			snprintf(error, error_size, "Could not verify the copy. Check the image and free space before trying again.");
 		}
 	}
-	if (copy.record && fclose(copy.record))
+	if (copy->record && fclose(copy->record))
 	{
-		fprintf(stderr, "Could not write the map inventory. Check free space and permissions.\n");
-		return 0;
+		snprintf(error, error_size, "Could not write the map inventory. Check free space and permissions.");
+		return _xiso_error;
 	}
 	if (result != _xiso_success)
 	{
 		if (recorded && recorded_files(maps, 1))
 			rmdir(STAGE);
-		if (result == _xiso_wrong_input)
-			printf("wrong-input game %s\n", error);
-		else
-			fprintf(stderr, "%s\n", error);
-		return 0;
+		return result;
 	}
 	if (!recorded_files(maps, 0))
 	{
-		fprintf(stderr, "Could not verify the extracted files. Check free space and retry setup.\n");
-		return 0;
+		snprintf(error, error_size, "Could not verify the extracted files. Check free space and retry setup.");
+		return _xiso_error;
 	}
-	progress(95, "Installing Xbox maps");
+	progress(copy, 95, "Installing Xbox maps");
 	if ((replacing && !installed(MAPS, previous)) || !unchanged(STAGE, maps) ||
 		(replacing && !recomplauncher_move_maps(MAPS, PREVIOUS)))
 	{
-		fprintf(stderr, "Maps changed or could not be moved. Check both folders before retrying setup.\n");
-		return 0;
+		snprintf(error, error_size, "Maps changed or could not be moved. Check both folders before retrying setup.");
+		return _xiso_error;
 	}
 	if (!recomplauncher_move_maps(STAGE, MAPS))
 	{
 		if (replacing)
 			recomplauncher_move_maps(PREVIOUS, MAPS);
-		fprintf(stderr, "Could not install the Xbox maps. Check the data folder and retry setup.\n");
-		return 0;
+		snprintf(error, error_size, "Could not install the Xbox maps. Check the data folder and retry setup.");
+		return _xiso_error;
 	}
 	if (!unchanged(MAPS, maps))
 	{
 		if (replacing && recomplauncher_move_maps(MAPS, STAGE))
 			recomplauncher_move_maps(PREVIOUS, MAPS);
-		fprintf(stderr, "The installed files changed. Check the maps and staging folders before retrying setup.\n");
-		return 0;
+		snprintf(error, error_size, "The installed files changed. Check the maps and staging folders before retrying setup.");
+		return _xiso_error;
 	}
 	if (replacing && !remove_copy(PREVIOUS, previous))
 		fprintf(stderr, "The previous maps are still in " PREVIOUS ". Check the folder before removing it.\n");
-	puts("progress 1 Xbox maps ready");
-	return 1;
+	progress(copy, 100, "Xbox maps ready");
+	return _xiso_success;
 }
 
-int recomplauncher_prepare(int image)
+int recomplauncher_prepare(int image, xiso_progress_proc notify, void *context, char *error, int error_size)
 {
 	struct imported_maps *maps = calloc(2, sizeof(*maps));
+	struct import_progress copy = { 0 };
 	int result;
 
 	if (!maps)
 	{
-		fprintf(stderr, "Out of memory while preparing Xbox maps.\n");
-		return 0;
+		snprintf(error, error_size, "Out of memory while preparing Xbox maps.");
+		return _xiso_error;
 	}
-	result = prepare_maps(image, maps, maps + 1);
+	copy.notify = notify;
+	copy.context = context;
+	result = prepare_maps(image, maps, maps + 1, &copy, error, error_size);
 	free(maps);
 	return result;
 }

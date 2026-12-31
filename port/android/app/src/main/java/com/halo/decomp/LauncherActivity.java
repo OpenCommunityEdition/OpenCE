@@ -116,7 +116,11 @@ public class LauncherActivity extends Activity {
     }
 
     private void startGame() {
-        startActivity(new Intent(this, HaloActivity.class));
+        Intent game = new Intent(this, HaloActivity.class);
+
+        if ("1".equals(getIntent().getStringExtra("RECOMPLAUNCHER")))
+            game.putExtra("RECOMPLAUNCHER", "1");
+        startActivity(game);
         finish();
     }
 

@@ -101,6 +101,7 @@ def build_mixer(generated_code, fixture="mixer"):
     if sys.platform == "win32":
         command += ["--target=i686-pc-windows-msvc", "-fuse-ld=lld", "-D_CRT_SECURE_NO_WARNINGS",
                     "-I", str(root / "port/windows/include/posix"),
+                    "-I", str(root / "port/linux/src"),
                     str(root / "port/windows/src/win32_posix.c"), "-lwinmm"]
     else:
         command += ["-pthread", "-lm"]

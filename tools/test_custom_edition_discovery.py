@@ -51,6 +51,8 @@ typedef int pthread_mutex_t;
 #define MAX_PATH 260
 void platform_log(const char *format, ...) {}
 int recomplauncher_preparing(void) { return 0; }
+int recomplauncher_managed(void) { return getenv("TEST_MANAGED") != NULL; }
+void recomplauncher_start(void) { }
 int posix_command_line_argument(int index, char *text, posix_ulong size) { return 0; }
 #ifdef _WIN32
 int win32_custom_edition_root(int view, char *path, unsigned long size)
@@ -64,6 +66,9 @@ int win32_custom_edition_root(int view, char *path, unsigned long size)
     driver += r'''
 int main(int argc, char **argv)
 {
+    char text[1024];
+    if (argc == 2 && (!config_text(argv[1], text, sizeof(text)) || strcmp(text, config_string(argv[1]))))
+        return 1;
     puts(argc == 2 ? config_string(argv[1]) : platform_custom_edition_root());
     return 0;
 }
@@ -77,6 +82,23 @@ int main(int argc, char **argv)
     subprocess.run([cc, *flags, "-DHALO_ARM64_GUEST", "-I", work, "-I", SRC, "-I", toml,
                     work / "driver.c", work / "port_config.c", files, toml / "tomlc17.c", "-o", exe], check=True)
     return exe
+
+
+def test_managed_paths(discovery, tmp_path):
+    config = tmp_path / "config.toml"
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("HALO_")}
+    env.update(HALO_CONFIG_FILE=str(config), HALO_GPU_DUMP_SHADERS="outside")
+    config.write_text("[paths]\nmcc_maps = 'outside'\n[debug]\ntexture_dump_directory = 'outside'\n"
+                      "[server]\nstatus_file = 'outside'\n")
+
+    def read(name, **extra):
+        return subprocess.check_output([discovery, name], cwd=tmp_path, env={**env, **extra}, text=True).strip()
+
+    for key, expected in (("debug.gpu_dump_shaders", "./logs"), ("debug.texture_dump_directory", "./logs"),
+                          ("server.status_file", "./logs/status.json"), ("paths.mcc_maps", "")):
+        assert read(key, TEST_MANAGED="1") == expected
+        assert read(key) == "outside"
+    assert read("debug.screenshot_directory", TEST_MANAGED="1") == ""
 
 
 def test_mcc_maps_setting(discovery, tmp_path):

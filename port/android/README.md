@@ -410,6 +410,9 @@ drop it, and when it hosts, its players leave.
 
 ## Updates
 
+When RecompLauncher starts the game, it handles updates. The game keeps
+using the same app storage and skips its own update check.
+
 The app from GitHub Actions can update itself, as on Linux (refer to
 "Updates" in [port/linux/README.md](../linux/README.md#updates)). When you
 select "Yes":

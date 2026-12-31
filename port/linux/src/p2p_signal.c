@@ -71,8 +71,12 @@ answered it in a while.
 #include "platform.h"
 #include "posix.h"
 #include "port_config.h"
+#include "recomplauncher.h"
 #include "p2p_internal.h"
 
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+#include <SDL3/SDL_filesystem.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1877,6 +1881,15 @@ static void brokers_list(char *text, size_t size)
 		snprintf(path + strlen(path), sizeof(path) - strlen(path), "%s", name);
 	}
 	file = config_file_read(path, &file_size);
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	if (!file && recomplauncher_managed() && !strcmp(name, "brokers.txt"))
+	{
+		const char *base = SDL_GetBasePath();
+
+		if (base && snprintf(path, sizeof(path), "%s%s", base, name) < (int)sizeof(path))
+			file = config_file_read(path, &file_size);
+	}
+#endif
 	if (!file)
 	{
 		platform_log("Internet play: the brokers' file %s cannot be read (network.brokers_file); "

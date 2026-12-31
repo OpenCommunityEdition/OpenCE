@@ -46,7 +46,7 @@ static int posix_stat(char const *path, struct posix_file_information *info)
 }
 
 #define platform_translate_path(path, native, size) snprintf(native, size, "%s", path)
-#define platform_save_root() "."
+#define platform_cache_root() "."
 #define platform_log(...) ((void)0)
 #define posix_plain_entry(path, folder) 1
 #define p2p_blake2b_256(text, size, digest) crypto_blake2b(digest, 32, (unsigned char const *)(text), size)
