@@ -1,6 +1,7 @@
 package com.halo.decomp;
 
 import android.app.Activity;
+import android.content.ContentResolver;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -40,7 +41,12 @@ public class LauncherActivity extends Activity {
     private TextView status;
     private ProgressBar progress;
     private Button pick;
-    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean managed;
+
+    // One worker writes maps.partial. Only the UI thread attaches a screen or delivers its result.
+    private static boolean importing;
+    private static LauncherActivity importScreen;
+    private static final Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -52,11 +58,20 @@ public class LauncherActivity extends Activity {
             new File(dataRoot, "maps").mkdirs();
         passOnHardwareId();
         passOnInvite(getIntent());
-        if (haveData()) {
+        // Another task can deliver the link to a new activity during an import.
+        if (importing && savedInstanceState == null && Intent.ACTION_VIEW.equals(getIntent().getAction())) {
+            finish();
+            return;
+        }
+        managed = savedInstanceState != null ? savedInstanceState.getBoolean("launcher-updates")
+            : "1".equals(getIntent().getStringExtra("RECOMPLAUNCHER"));
+        if (!importing && haveData()) {
             startGame();
             return;
         }
         buildInterface();
+        if (importing)
+            showImport();
     }
 
     /**
@@ -115,10 +130,29 @@ public class LauncherActivity extends Activity {
         return dataRoot != null && new File(dataRoot, "maps/ui.map").isFile();
     }
 
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        passOnInvite(intent);
+        // An invite during the import belongs to the game already being opened.
+        if (!Intent.ACTION_VIEW.equals(intent.getAction())) {
+            setIntent(intent);
+            managed = "1".equals(intent.getStringExtra("RECOMPLAUNCHER"));
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putBoolean("launcher-updates", managed);
+    }
+
     private void startGame() {
+        if (isFinishing() || isDestroyed())
+            return;
         Intent game = new Intent(this, HaloActivity.class);
 
-        if ("1".equals(getIntent().getStringExtra("RECOMPLAUNCHER")))
+        if (managed)
             game.putExtra("RECOMPLAUNCHER", "1");
         startActivity(game);
         finish();
@@ -194,41 +228,77 @@ public class LauncherActivity extends Activity {
     protected void onResume() {
         super.onResume();
         // data pushed with adb while this screen was open
-        if (pick != null && pick.isEnabled() && haveData())
+        if (pick == null || isFinishing())
+            return;
+        if (importing) {
+            if (importScreen != this)
+                showImport();
+        } else if (haveData()) {
             startGame();
+        } else if (!pick.isEnabled()) {
+            progress.setVisibility(View.GONE);
+            status.setText("");
+            pick.setEnabled(true);
+        }
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != PICK_IMAGE || resultCode != RESULT_OK || data == null || data.getData() == null)
+        if (importing || requestCode != PICK_IMAGE || resultCode != RESULT_OK || data == null || data.getData() == null)
             return;
         Uri image = data.getData();
+        importing = true;
+        showImport();
+        ContentResolver resolver = getContentResolver();
+        File root = dataRoot;
+        new Thread(() -> importImage(resolver, image, root)).start();
+    }
+
+    private void showImport() {
+        importScreen = this;
         pick.setEnabled(false);
         progress.setVisibility(View.VISIBLE);
         status.setText("Reading the disc image...");
-        new Thread(() -> importImage(image)).start();
     }
 
-    private void report(String text, int permille) {
+    @Override
+    protected void onDestroy() {
+        if (importScreen == this)
+            importScreen = null;
+        super.onDestroy();
+    }
+
+    private static void report(String text, int permille) {
         handler.post(() -> {
-            status.setText(text);
+            if (importScreen == null)
+                return;
+            importScreen.status.setText(text);
             if (permille >= 0)
-                progress.setProgress(permille);
+                importScreen.progress.setProgress(permille);
         });
     }
 
-    private void fail(String text) {
+    private static void finishImport(String error) {
         handler.post(() -> {
-            status.setText(text);
-            progress.setVisibility(View.GONE);
-            pick.setEnabled(true);
-            pick.requestFocus();
+            LauncherActivity screen = importScreen;
+            importScreen = null;
+            importing = false;
+            if (screen == null || screen.isFinishing())
+                return;
+            if (error == null && screen.haveData()) {
+                screen.startGame();
+                return;
+            }
+            screen.status.setText(error != null ? error : "The extraction finished but maps/ui.map is missing.");
+            screen.progress.setVisibility(View.GONE);
+            screen.pick.setEnabled(true);
+            screen.pick.requestFocus();
         });
     }
 
-    private void importImage(Uri image) {
-        try (ParcelFileDescriptor descriptor = getContentResolver().openFileDescriptor(image, "r")) {
+    private static void importImage(ContentResolver resolver, Uri image, File dataRoot) {
+        try (ParcelFileDescriptor descriptor = resolver.openFileDescriptor(image, "r")) {
             if (descriptor == null)
                 throw new java.io.IOException("the file could not be opened");
             try (FileInputStream in = new FileInputStream(descriptor.getFileDescriptor())) {
@@ -238,17 +308,11 @@ public class LauncherActivity extends Activity {
                     report("Extracting maps/" + file + " (" + (done >> 20) + " of " + (total >> 20) + " MB)",
                         total > 0 ? (int) (done * 1000 / total) : 0));
             }
-            handler.post(() -> {
-                if (haveData()) {
-                    startGame();
-                } else {
-                    fail("The extraction finished but maps/ui.map is missing.");
-                }
-            });
+            finishImport(null);
         } catch (XisoExtractor.ExtractException exception) {
-            fail(exception.getMessage());
+            finishImport(exception.getMessage());
         } catch (Exception exception) {
-            fail("Extracting failed: " + exception.getMessage());
+            finishImport("Extracting failed: " + exception.getMessage());
         }
     }
 }
