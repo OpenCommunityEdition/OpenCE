@@ -41,6 +41,7 @@ here, so they are reported too.
 #include <wchar.h>
 
 #include "port_config.h"
+#include "recomplauncher.h"
 
 /* (tools/windows_build.py gives them, as to updater.c) */
 #ifndef HALO_BUILD_NUMBER
@@ -896,6 +897,8 @@ static void crash_reports_install(void)
 	ULONG guarantee = 64 * 1024;
 	wchar_t folder[PATH_SIZE];
 
+	if (recomplauncher_preparing())
+		return;
 	if ((arguments = crash_option(CRASH_REPORT_OPTION)) != NULL)
 	{
 		unsigned long process_id = 0, thread_id = 0, exception_pointers = 0;

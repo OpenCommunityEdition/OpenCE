@@ -50,6 +50,7 @@ typedef int pthread_mutex_t;
 #include "port_config.h"
 #define MAX_PATH 260
 void platform_log(const char *format, ...) {}
+int recomplauncher_preparing(void) { return 0; }
 int posix_command_line_argument(int index, char *text, posix_ulong size) { return 0; }
 #ifdef _WIN32
 int win32_custom_edition_root(int view, char *path, unsigned long size)

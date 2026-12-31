@@ -1,0 +1,408 @@
+"""Desktop preparation reads synthetic Xbox images without publishing or replacing maps."""
+
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from harness import ROOT, build, function, read, run  # noqa: E402
+
+SECTOR = 2048
+
+
+def executable():
+    files = read("port/windows/src/win32_files.c" if os.name == "nt" else "port/linux/src/posix_files.c")
+    helpers = [function(files, name) for name in ("split64", "posix_seek")]
+    helpers.append(function(read("port/linux/src/server_rotation.c"), "server_map_header"))
+    sources = [(name, read("port/linux/src/" + name)) for name in ("xiso.c", "xiso.h", "posix.h", "server_rotation.h")]
+    sources.extend([("platform.h", "#ifdef _WIN32\n#define O_CLOEXEC _O_NOINHERIT\n#endif\n"
+                      "void platform_log(const char *format, ...);\n"),
+                    ("under_test.inc", "\n".join(helpers))])
+    return build("xiso", tuple(sources), ("xiso.c",))
+
+
+def header(version=5, scenario=2):
+    data = bytearray(SECTOR)
+    struct.pack_into("<4sII", data, 0, b"daeh", version, SECTOR)
+    struct.pack_into("<H", data, 0x60, scenario)
+    data[-4:] = b"toof"
+    return data
+
+
+def image(files, folder=b"maps"):
+    disc = bytearray(35 * SECTOR)
+    descriptor = 32 * SECTOR
+    for start in (descriptor, descriptor + 0x7EC):
+        disc[start:start + 20] = b"MICROSOFT*XBOX*MEDIA"
+    struct.pack_into("<II", disc, descriptor + 20, 33, SECTOR)
+    struct.pack_into("<HHIIBB", disc, 33 * SECTOR, 0, 0, 34, SECTOR, 0x10, len(folder))
+    disc[33 * SECTOR + 14:33 * SECTOR + 14 + len(folder)] = folder
+    for index, (name, data) in enumerate(files):
+        at = 34 * SECTOR + index * 64
+        right = (index + 1) * 16 if index + 1 < len(files) else 0
+        struct.pack_into("<HHIIBB", disc, at, 0, right, len(disc) // SECTOR, len(data), 0, len(name))
+        disc[at + 14:at + 14 + len(name)] = name
+        disc.extend(data)
+        disc.extend(bytes(-len(data) % SECTOR))
+    return disc
+
+
+def with_picture():
+    disc = image([(b"ui.map", header())])
+    picture = struct.pack("<II", 320, 240) + b"\xff" * (320 * 240 // 15)
+    root = 33 * SECTOR
+    struct.pack_into("<H", disc, root + 2, 16)
+    struct.pack_into("<HHIIBB11s", disc, root + 64, 0, 0, len(disc) // SECTOR, len(picture),
+                     0, 11, b"default.xbe")
+    return disc + picture
+
+
+class DesktopImport(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.stage = self.root / "stage"
+        self.source = self.root / "disc image.iso"
+
+    def test_stage(self):
+        files = [(b"UI.MaP", header()), (b"Another.map", header(scenario=0)), (b"loading.tga", b"picture"),
+                 (b".opence-prepared", b"fake"), (b"../escape.map", header()), (b"extras.txt", b"other"),
+                 (b"NuL.map", header()), (b"COM3 .foo.map", header())]
+        self.source.write_bytes(image(files, b"maps_fr"))
+        for name in ("maps", "maps.partial"):
+            (self.root / name).mkdir()
+            (self.root / name / "keep").write_bytes(b"mine")
+        status, output = run(executable(), "stage", self.root)
+        self.assertEqual(status, 0, output)
+        self.assertEqual(output.splitlines(), ["2048/4103", "4096/4103", "4103/4103"])
+        self.assertEqual({p.name: p.read_bytes() for p in self.stage.iterdir()},
+                         {name.decode(): data for name, data in files[:3]})
+        self.assertFalse((self.root / "escape.map").exists())
+        for name in ("maps", "maps.partial"):
+            self.assertEqual((self.root / name / "keep").read_bytes(), b"mine")
+
+    def test_stage_conflict(self):
+        self.source.write_bytes(image([(b"ui.map", header())]))
+        self.stage.mkdir()
+        existing = self.stage / "ui.map"
+        existing.write_bytes(b"mine")
+        self.assertEqual(run(executable(), "stage", self.root)[0], 3)
+        self.assertEqual(existing.read_bytes(), b"mine")
+
+    def test_file_appears_during_copy(self):
+        self.source.write_bytes(image([(b"ui.map", header()), (b"next.map", header(scenario=0))]))
+        status, reason = run(executable(), "conflict", self.root)
+        self.assertEqual(status, 3, reason)
+        self.assertEqual((self.stage / "next.map").read_bytes(), b"mine")
+        self.assertFalse((self.root / "maps").exists())
+
+    def test_loading_picture_write_failure(self):
+        self.source.write_bytes(with_picture())
+        status, reason = run(executable(), "picture", self.root)
+        self.assertEqual(status, 3, reason)
+        self.assertIn("loading picture", reason)
+        self.assertTrue((self.stage / "loading.tga").exists())
+
+    def test_full_destination(self):
+        self.source.write_bytes(image([(b"ui.map", header())]))
+        status, reason = run(executable(), "full", self.root)
+        self.assertEqual(status, 3)
+        self.assertIn("free space", reason)
+        self.assertFalse(self.stage.exists())
+
+    def test_missing_source(self):
+        self.assertEqual(run(executable(), "stage", self.root)[0], 3)
+        self.assertFalse(self.stage.exists())
+
+    def test_wrong_input(self):
+        good = (b"ui.map", header())
+        for disc, expected in (
+            (b"not a disc", "Xbox disc image"),
+            (image([good])[:-1], "complete"),
+            (image([(b"a.map", header())]), "no ui.map"),
+            (image([(b"ui.map", header(7))]), "ui.map"),
+            (image([(b"ui.map", header(scenario=1))]), "ui.map"),
+            (image([(b"ui.map", header()[:-1])]), "ui.map"),
+            (image([good, (b"other.map", header(609))]), "other.map"),
+        ):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                (root / self.source.name).write_bytes(disc)
+                status, reason = run(executable(), "stage", root)
+                self.assertEqual(status, 2, reason)
+                self.assertIn(expected, reason)
+                self.assertFalse((root / "maps").exists())
+
+    def test_picker_rejects_a_bad_image(self):
+        self.source.write_bytes(b"bad image")
+        self.assertEqual(run(executable(), "picker", self.root)[0], 1)
+        self.assertFalse((self.root / "maps").exists())
+
+    def test_picker_keeps_its_own_rules(self):
+        self.source.write_bytes(image([(b"ui.map", header(7)), (b"other.txt", b"other")]))
+        status, output = run(executable(), "picker", self.root)
+        self.assertEqual(status, 0, output)
+        self.assertEqual((self.root / "maps" / "other.txt").read_bytes(), b"other")
+        self.assertFalse((self.root / "maps.partial").exists())
+
+
+GAME = ROOT / ("build/windows/OpenCE.exe" if os.name == "nt" else "build/linux/opence")
+
+
+@unittest.skipUnless(GAME.is_file(), "needs a desktop build")
+class LauncherPreparation(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.data = self.root / "Halo data \u65e5\u672c"
+        self.data.mkdir()
+        self.maps = self.data / "maps"
+        self.receipt = self.maps / ".opence-prepared"
+        self.config = self.root / "config.toml"
+        self.source = self.root / "Halo \u00e9 \u65e5\u672c.xiso"
+        self.game = "--game=" + str(self.source)
+        self.source.write_bytes(image([(b"ui.map", header()), (b"solo.map", header(scenario=0))]))
+        self.env = dict(os.environ, RECOMPLAUNCHER="1", RECOMPLAUNCHER_DATA=str(self.data),
+                        HALO_CONFIG_FILE=str(self.config), SDL_VIDEODRIVER="dummy", HALO_HIDDEN_WINDOW="1")
+
+    def prepare(self, *args, success=True):
+        result = subprocess.run([str(GAME), "--prepare", *args], cwd=self.root, env=self.env,
+                                capture_output=True, timeout=30)
+        output = result.stdout.decode("utf-8")
+        self.assertEqual(result.returncode == 0, success, (result.returncode, output, result.stderr))
+        self.assertFalse(self.config.exists())
+        self.assertFalse((self.root / "maps").exists())
+        progress = [float(line.split()[1]) for line in output.splitlines() if line.startswith("progress ")]
+        self.assertEqual(progress, sorted(progress))
+        self.assertTrue(all(0 <= fraction <= 1 for fraction in progress))
+        self.assertEqual(1 in progress, success)
+        return output
+
+    def test_generated_loading_picture(self):
+        self.source.write_bytes(with_picture())
+        self.prepare(self.game)
+        picture = (self.maps / "loading.tga").read_bytes()
+        self.assertEqual(picture[18:], b"\xf0" * (320 * 240 * 3))
+        self.assertIn("Already built", self.prepare())
+
+    def test_conflicting_commands(self):
+        for args in (("--version",), ("--server",), ("--game=",), (self.game, self.game), ("--prepare",)):
+            with self.subTest(args=args):
+                self.prepare(*args, success=False)
+        self.assertEqual(list(self.data.iterdir()), [])
+
+    def test_invalid_destination(self):
+        for root in ("", "relative", str(self.root / "missing"), str(self.root / ".." / self.root.name)):
+            self.env["RECOMPLAUNCHER_DATA"] = root
+            self.prepare(self.game, success=False)
+        self.env["RECOMPLAUNCHER_DATA"] = str(self.data)
+        self.env.pop("RECOMPLAUNCHER")
+        self.prepare(self.game, success=False)
+        self.assertEqual(list(self.data.iterdir()), [])
+
+    def test_update_and_replacement(self):
+        self.prepare(self.game)
+        original = self.receipt.read_bytes()
+        self.assertNotIn(str(self.source).encode(), original)
+        self.assertIn("progress 1 Already built", self.prepare(self.game))
+        self.source.unlink()
+        self.assertIn("progress 1 Already built", self.prepare())
+        self.source.write_bytes(image([(b"ui.map", header(7))]))
+        self.assertIn("wrong-input game ", self.prepare(self.game, success=False))
+        self.assertEqual(self.receipt.read_bytes(), original)
+        changed = header(scenario=0)
+        changed[200] = 1
+        self.source.write_bytes(image([(b"ui.map", header()), (b"solo.map", changed)]))
+        self.prepare(self.game)
+        self.assertEqual((self.maps / "solo.map").read_bytes(), changed)
+        self.assertNotEqual(self.receipt.read_bytes(), original)
+
+    def test_preserves_unowned_maps(self):
+        self.maps.mkdir()
+        other = self.maps / "ui.map"
+        other.write_bytes(b"mine")
+        self.prepare(self.game, success=False)
+        self.assertEqual(other.read_bytes(), b"mine")
+        self.assertFalse(self.receipt.exists())
+
+    def test_rejects_incomplete_or_changed_copy(self):
+        self.prepare(self.game)
+        ui = self.maps / "ui.map"
+        changed = header()
+        changed[123] = 5
+        ui.write_bytes(changed)
+        self.prepare(success=False)
+        self.prepare(self.game, success=False)
+        self.assertEqual(ui.read_bytes(), changed)
+        ui.unlink()
+        self.prepare(success=False)
+
+    def test_unexpected_file_prevents_replacement(self):
+        self.prepare(self.game)
+        other = self.maps / "my map.map"
+        other.write_bytes(b"mine")
+        self.source.write_bytes(image([(b"ui.map", header())]))
+        self.prepare(self.game, success=False)
+        self.assertEqual(other.read_bytes(), b"mine")
+
+    def test_game_lock(self):
+        with (self.data / ".opence.lock").open("ab") as lock:
+            if os.name != "nt":
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.prepare(self.game, success=False)
+            self.assertFalse(self.maps.exists())
+        self.prepare(self.game)
+
+    def test_unowned_stage(self):
+        stage = self.data / ".opence-staging"
+        stage.mkdir()
+        other = stage / "ui.map"
+        other.write_bytes(b"mine")
+        self.prepare(self.game, success=False)
+        self.assertEqual(other.read_bytes(), b"mine")
+
+    def large_image(self):
+        disc = image([(b"ui.map", header())])
+        large = 32 * 1024 * 1024
+        struct.pack_into("<I", disc, 34 * SECTOR + 8, large)
+        with self.source.open("wb") as source:
+            source.write(disc)
+            source.truncate(35 * SECTOR + large)
+        return large
+
+    def cancel_copy(self):
+        large = self.large_image()
+        with subprocess.Popen([str(GAME), "--prepare", self.game], cwd=self.root, env=self.env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            try:
+                for line in process.stdout:
+                    if b"Copying Xbox maps" in line:
+                        break
+                else:
+                    self.fail("copy never started")
+            finally:
+                process.kill()
+                process.wait(timeout=10)
+        self.assertFalse(self.maps.exists())
+        return large
+
+    def test_cancel_during_copy(self):
+        large = self.cancel_copy()
+        self.prepare(self.game)
+        self.assertEqual((self.maps / "ui.map").stat().st_size, large)
+        self.assertFalse((self.data / ".opence-staging").exists())
+
+    def test_edited_partial_copy(self):
+        self.cancel_copy()
+        partial = self.data / ".opence-staging" / "ui.map"
+        partial.write_bytes(b"mine")
+        self.prepare(self.game, success=False)
+        self.assertEqual(partial.read_bytes(), b"mine")
+
+    def test_replaced_partial_copy(self):
+        self.cancel_copy()
+        partial = self.data / ".opence-staging" / "ui.map"
+        partial.rename(self.root / "old")
+        partial.write_bytes(b"mine")
+        self.prepare(self.game, success=False)
+        self.assertEqual(partial.read_bytes(), b"mine")
+
+    def test_linked_destination(self):
+        link = self.root / "linked"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(self.data), str(link))
+            self.addCleanup(link.rmdir)
+        else:
+            link.symlink_to(self.data, target_is_directory=True)
+        self.env["RECOMPLAUNCHER_DATA"] = str(link)
+        self.prepare(self.game, success=False)
+        self.assertFalse(self.maps.exists())
+
+    def test_missing_image(self):
+        self.source.unlink()
+        output = self.prepare(self.game, success=False)
+        self.assertNotIn("wrong-input", output)
+        self.assertFalse(self.maps.exists())
+        self.assertIn("wrong-input game ", self.prepare(success=False))
+
+    def test_interrupted_first_install(self):
+        self.prepare(self.game)
+        self.maps.rename(self.data / ".opence-staging")
+        self.prepare()
+        self.assertTrue(self.receipt.is_file())
+
+    def test_conflicting_first_install(self):
+        self.prepare(self.game)
+        copy = self.data / ".opence-staging"
+        self.maps.rename(copy)
+        self.maps.mkdir()
+        (self.maps / "ui.map").write_bytes(b"mine")
+        for name in (".opence-staging", ".opence-previous"):
+            with self.subTest(folder=name):
+                if copy.name != name:
+                    copy = copy.rename(self.data / name)
+                self.prepare(success=False)
+                self.assertTrue((copy / ".opence-prepared").is_file())
+                self.assertEqual((self.maps / "ui.map").read_bytes(), b"mine")
+
+    def test_long_conflict_before_prepare(self):
+        result = subprocess.run([str(GAME), "x" * 4096, "--prepare"], cwd=self.root, env=self.env,
+                                capture_output=True, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.config.exists())
+
+    def test_setup_logs(self):
+        result = subprocess.run([str(GAME), "--prepare", self.game], cwd=self.root, env=self.env,
+                                capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0)
+        self.assertNotIn(b"solo.map", result.stderr + result.stdout)
+
+    def edit_during_prepare(self, message, path):
+        with subprocess.Popen([str(GAME), "--prepare", self.game], cwd=self.root, env=self.env,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            try:
+                for line in process.stdout:
+                    if message in line:
+                        with path.open("r+b") as output:
+                            output.write(b"changed")
+                        break
+                else:
+                    self.fail("setup did not reach " + message.decode())
+                self.assertNotEqual(process.wait(timeout=30), 0)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+
+    def test_changed_stage_during_replacement(self):
+        large = self.large_image()
+        self.prepare(self.game)
+        self.source.write_bytes(image([(b"ui.map", header())]))
+        self.edit_during_prepare(b"Installing Xbox maps", self.data / ".opence-staging" / "ui.map")
+        self.assertEqual((self.maps / "ui.map").stat().st_size, large)
+
+    def test_changed_maps_during_reuse(self):
+        self.large_image()
+        self.prepare(self.game)
+        self.edit_during_prepare(b"Checking the disc image", self.maps / "ui.map")
+        self.assertEqual((self.maps / "ui.map").read_bytes()[:7], b"changed")
+
+    def test_changed_source_during_reuse(self):
+        self.large_image()
+        self.prepare(self.game)
+        self.edit_during_prepare(b"Checking the disc image", self.source)
+        self.assertTrue(self.receipt.is_file())
+
+    def test_interrupted_publish(self):
+        self.prepare(self.game)
+        self.maps.rename(self.data / ".opence-previous")
+        self.prepare()
+        self.assertTrue(self.receipt.is_file())
+        self.assertFalse((self.data / ".opence-previous").exists())

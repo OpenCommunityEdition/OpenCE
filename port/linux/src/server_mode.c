@@ -20,6 +20,7 @@ without a display to wait for, and its exits.
 #if HALO_SERVER_BUILD
 
 #include "posix_server.h"
+#include "recomplauncher.h"
 #include "server_console.h"
 #include "server_http.h"
 #include "server_log.h"
@@ -375,6 +376,7 @@ void server_mode_start(void)
 {
 	char config[1024];
 
+	recomplauncher_start();
 	answer_command_line();
 	if (!halo_server_mode())
 		return;
