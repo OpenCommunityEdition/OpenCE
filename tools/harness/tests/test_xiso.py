@@ -224,6 +224,7 @@ class LauncherPreparation(unittest.TestCase):
         self.assertIn(b"no usable maps", launch(shortcut, "--server", managed=False, status=2))
         self.assertTrue((direct / "saves").is_dir())
         standalone = self.config.read_bytes()
+        self.assertIn(b"recomp_achievements = false", standalone.splitlines())
         self.assertFalse(list(library.iterdir()))
 
         args = [arg.replace("{input:game}", str(self.source)) for arg in manifest["prepare"]["args"]]

@@ -23,9 +23,12 @@ def test_launch():
     lifecycle = "".join(method("LauncherActivity", signature) for signature in (
         "protected void onCreate(", "protected void onNewIntent(", "protected void onSaveInstanceState(",
         "protected void onResume(", "private void showImport(", "protected void onDestroy(", "private static void finishImport("))
+    lifecycle += method("LauncherActivity", "private String takeSession(")
+    lifecycle += method("LauncherActivity", "public Object onRetainNonConfigurationInstance(")
     installed = method("UpdateReceiver", "private boolean installedByLauncher(")
     replaced = method("UpdateReceiver", "public void onReceive(")
     running = method("HaloActivity", "protected void onNewIntent(")
+    running += method("HaloActivity", "private void changeSession(")
     updates = method("HaloActivity", "private void startUpdates(")
     stop = method("Updater", "void stop(")
     install = method("Updater", "private void install(")
@@ -64,14 +67,23 @@ class LaunchTest {
     static class Receiver {
 """ + installed + replaced + """
     }
-    static class Log { static void i(String tag, String text) {} }
+    static class Log {
+        static int warnings;
+        static void i(String tag, String text) {}
+        static void w(String tag, String text) {
+            assert text.equals("RecompLauncher sent an invalid achievement session");
+            warnings++;
+        }
+    }
     static class Intent {
-        static final String ACTION_VIEW = "view", ACTION_MY_PACKAGE_REPLACED = "upgraded";
+        static final String ACTION_MAIN = "main", ACTION_VIEW = "view", ACTION_MY_PACKAGE_REPLACED = "upgraded";
         static final int FLAG_GRANT_READ_URI_PERMISSION = 1, FLAG_ACTIVITY_NEW_TASK = 2;
         java.util.Map<String, String> extras = new java.util.HashMap<>();
         String action;
         Intent(Object owner, Class<?> target) {}
         Intent(String action) { this.action = action; }
+        void setAction(String value) { action = value; }
+        void removeExtra(String name) { extras.remove(name); }
         String getAction() { return action; }
         String getStringExtra(String name) { return extras.get(name); }
         void putExtra(String name, String value) { extras.put(name, value); }
@@ -82,6 +94,8 @@ class LaunchTest {
     static class UpdateProvider { static final String AUTHORITY = "app", DIRECTORY = "update", APK = "game.apk"; }
     static class Activity {
         Intent intent, started;
+        Object retained;
+        Object getLastNonConfigurationInstance() { return retained; }
         boolean finished;
         void startActivity(Intent game) { started = game; }
         void setIntent(Intent value) { intent = value; }
@@ -104,6 +118,7 @@ class LaunchTest {
         View pick = new View(), progress = new View(), status = new View();
         int invites;
         boolean managed, data;
+        String session;
         boolean haveData() { return data; }
         void passOnHardwareId() {}
         void buildInterface() {}
@@ -119,6 +134,8 @@ class LaunchTest {
     }
     static class HaloActivity extends Activity {
         final Updater updater = new Updater();
+        static String current;
+        static void setRecompSession(String value) { current = value; }
         boolean managed;
 """ + running + updates + """
     }
@@ -143,6 +160,27 @@ class LaunchTest {
         direct.data = true;
         direct.onCreate(null);
         assert direct.started.extras.equals(java.util.Map.of("RECOMPLAUNCHER", "1"));
+        String session = "tcp:4000:one-key";
+        HaloActivity playing = new HaloActivity();
+        for (String value : new String[] {"tcp:0:key", "tcp:65536:key", "tcp:1:", "tcp:1:key\\n", "file:123:key",
+                                          "tcp:80:bad:key", "tcp:999:" + "A".repeat(256), session}) {
+            int before = Log.warnings;
+            launch.putExtra("RL_SESSION", value);
+            LauncherActivity open = new LauncherActivity();
+            open.data = true;
+            open.setIntent(launch);
+            open.onCreate(null);
+            assert launch.getStringExtra("RL_SESSION") == null;
+            assert Log.warnings == before + (session.equals(value) ? 0 : 1);
+            playing.changeSession(open.started);
+            assert open.started.getStringExtra("RL_SESSION") == null;
+            assert session.equals(value) ? session.equals(HaloActivity.current) : HaloActivity.current == null;
+        }
+        playing.onNewIntent(invite);
+        assert session.equals(HaloActivity.current);
+        playing.onNewIntent(ordinary);
+        assert HaloActivity.current == null;
+        launch.putExtra("RL_SESSION", session);
         LauncherActivity picker = new LauncherActivity();
         picker.setIntent(ordinary);
         picker.onCreate(null);
@@ -171,8 +209,11 @@ class LaunchTest {
         picker.showImport();
         Bundle saved = new Bundle();
         picker.onSaveInstanceState(saved);
+        Object retained = picker.onRetainNonConfigurationInstance();
+        assert session.equals(retained);
         picker.onDestroy();
         LauncherActivity resumed = new LauncherActivity();
+        resumed.retained = retained;
         resumed.setIntent(ordinary);
         resumed.onCreate(saved);
         assert !resumed.pick.enabled;
@@ -183,7 +224,12 @@ class LaunchTest {
         resumed.data = true;
         LauncherActivity.finishImport(null);
         assert !picker.finished && picker.invites == 1 && resumed.finished;
-        assert resumed.started.extras.equals(java.util.Map.of("RECOMPLAUNCHER", "1"));
+        assert resumed.started.extras.equals(java.util.Map.of("RECOMPLAUNCHER", "1", "RL_SESSION", session));
+        LauncherActivity killed = new LauncherActivity();
+        killed.setIntent(launch);
+        killed.data = true;
+        killed.onCreate(saved);
+        assert killed.started.extras.equals(java.util.Map.of("RECOMPLAUNCHER", "1"));
         HaloActivity game = new HaloActivity();
         game.setIntent(resumed.started);
         game.startUpdates(false);

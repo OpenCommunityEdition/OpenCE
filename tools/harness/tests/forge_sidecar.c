@@ -167,6 +167,9 @@ struct particle_system_datum { int flags; long object_index; };
 static struct particle_system_datum particles;
 #define particle_system_get(index) (&particles)
 #define SET_FLAG(flags, bit, value) ((flags) = ((flags) & ~(1 << (bit))) | ((!!(value)) << (bit)))
+static int modified;
+static void recomp_map_modified(void) { modified++; }
+
 #include "round.inc"
 
 static void check_round(void)
@@ -204,6 +207,7 @@ static void check_round(void)
 	server = split = 1;
 	connection = _game_connection_network_server;
 	forge_sidecar_prepare_map("mcc_maps\\arena");
+	CHECK(modified == 1, "the loaded sidecar changes campaign eligibility");
 	starts = scenario.players.address;
 	CHECK(scenario.players.count == 3 && starts[0].team_index == 0 && starts[1].team_index == 1 &&
 		starts[0].game_types[0] == 1 && starts[0].game_types[1] == 2 &&
@@ -225,6 +229,7 @@ static void check_round(void)
 	CHECK(!forge_sidecar_choose_multiplayer_map(2), "online host selected a local variant");
 	forge_sidecar_prepare_map("custom_maps\\variant");
 	CHECK(!s_prespawn_active && scenario.players.address == &original, "online host auto-applied a sidecar");
+	CHECK(modified == 2, "only the two local rounds accepted the sidecar");
 	connection = _game_connection_network_client;
 	CHECK(!forge_sidecar_local(), "network client allowed through");
 	server = 0;

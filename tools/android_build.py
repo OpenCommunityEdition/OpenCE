@@ -613,6 +613,7 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
     ])
     host_sources = sorted((PORT_DIR / "host").glob("*.c")) + [
         LINUX_DIR / "src" / "posix_files.c", LINUX_DIR / "src" / "posix_net.c",
+        LINUX_DIR / "src" / "posix_recomp_events.c",
         LINUX_DIR / "src" / "posix_mcc_preview.c",
         LINUX_DIR / "src" / "posix_mcc_share.c",
         # Workshop items' authors, asked of Steam for the Steam Workshop screen and the guest's lobby
@@ -625,8 +626,12 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
         obj = host_obj_dir / (source.name + ".o")
         # (the Steam client's chunk unpacker: the LZMA SDK's and Zstandard's
         # decoders, whose warnings are not ours)
-        n.build(outputs=obj, rule="android_host_cc", inputs=source,
-                variables={"cflags": host_cflags + (" -w" if source.name == "steam_unpack.c" else "")})
+        flags = host_cflags
+        if source.name == "steam_unpack.c":
+            flags += " -w"
+        elif source.name == "posix_recomp_events.c":
+            flags += " " + updater_defines(getattr(sln, "port_release", False))
+        n.build(outputs=obj, rule="android_host_cc", inputs=source, variables={"cflags": flags})
         host_objects.append(obj)
     # internet play's UPnP (posix_upnp.c, with port/third_party/miniupnpc),
     # as the other posix_*.c in the host

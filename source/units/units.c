@@ -696,6 +696,7 @@ symbols in this file:
 #include "sound/game_sound.h"
 #include "vehicles.h"
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
+#include "recomp_achievements.h" /* port: port/linux/game/recomp_achievements.c */
 #include "coop_scripts.h" /* port: port/linux/game/coop_scripts.c */
 #include "coop_enemies.h" /* port: port/linux/game/coop_enemies.c */
 #include "mcc_grenades.h" /* port: port/linux/game/mcc_grenades.h */
@@ -2827,6 +2828,7 @@ void unit_died(
 		object_set_garbage(unit_index, TRUE);
 		if (unit->unit.player_index != NONE)
 		{
+			recomp_player_died(unit->unit.player_index); /* port: exclude unit replacement and teardown */
 			player_died(unit->unit.player_index);
 			unit->unit.player_index = NONE;
 		}
@@ -8058,6 +8060,9 @@ static void unit_throw_grenade_move_to_hand(
 		/* port: the host takes a client's report of the grenade's damage only
 		from a grenade thrown (network_damage.c) */
 		network_damage_note_grenade(unit_index, unit->unit.current_grenade_index);
+		/* port: remember the slot used to create this projectile until release */
+		if (unit->unit.player_index != NONE)
+			recomp_in_hand(unit->unit.player_index, object_index, unit->unit.current_grenade_index);
 	}
 	else
 	{
@@ -12057,6 +12062,9 @@ static void unit_throw_grenade_release(
 
 				subtract_vectors3d(&initial_velocity, &grenade->object.translational_velocity, &initial_velocity);
 				projectile_accelerate(grenade_index, &initial_velocity);
+				/* port: a grenade left the hand, even on a premature release */
+				if (unit->unit.player_index != NONE)
+					recomp_grenade(unit->unit.player_index, grenade_index);
 			}
 			
 			unit->unit.grenade_throw_state = _unit_grenade_throw_ending;

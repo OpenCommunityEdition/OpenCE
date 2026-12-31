@@ -130,6 +130,7 @@ symbols in this file:
 #include "cutscene/cinematics.h" /* port: cinematic_port_checkpoint */
 #include "mcc_cache.h" /* port: port/linux/game/mcc_cache.h */
 #include "mcc_checkpoint.h" /* port: port/linux/game/mcc_checkpoint.h */
+#include "recomp_achievements.h" /* port: port/linux/game/recomp_achievements.c */
 #include "hs_console_state.h" /* port: port/linux/game/hs_console_state.inl */
 /* port: object_bounds_cache.c's */
 void object_bounds_cache_invalidate(void);
@@ -427,6 +428,7 @@ void game_state_save_to_persistent_storage(
 {
 	if (player_spawn_count==1)
 	{
+		recomp_abandon(); /* port: the revert below only prepares the save */
 		game_state_note_event("save and quit");
 		game_state_revert();
 		game_state_write_to_persistent_storage(

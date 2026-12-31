@@ -10,6 +10,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.Settings;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -42,6 +43,7 @@ public class LauncherActivity extends Activity {
     private ProgressBar progress;
     private Button pick;
     private boolean managed;
+    private String session;
 
     // One worker writes maps.partial. Only the UI thread attaches a screen or delivers its result.
     private static boolean importing;
@@ -65,6 +67,7 @@ public class LauncherActivity extends Activity {
         }
         managed = savedInstanceState != null ? savedInstanceState.getBoolean("launcher-updates")
             : "1".equals(getIntent().getStringExtra("RECOMPLAUNCHER"));
+        session = savedInstanceState == null ? takeSession(getIntent()) : (String)getLastNonConfigurationInstance();
         if (!importing && haveData()) {
             startGame();
             return;
@@ -138,6 +141,7 @@ public class LauncherActivity extends Activity {
         if (!Intent.ACTION_VIEW.equals(intent.getAction())) {
             setIntent(intent);
             managed = "1".equals(intent.getStringExtra("RECOMPLAUNCHER"));
+            session = takeSession(intent);
         }
     }
 
@@ -147,6 +151,26 @@ public class LauncherActivity extends Activity {
         state.putBoolean("launcher-updates", managed);
     }
 
+    // A rotation can keep the current launch. A saved bundle can outlive it.
+    @Override
+    public Object onRetainNonConfigurationInstance() {
+        return session;
+    }
+
+    private String takeSession(Intent intent) {
+        String value = intent.getStringExtra("RL_SESSION");
+        intent.removeExtra("RL_SESSION");
+        if (!managed || !Intent.ACTION_MAIN.equals(intent.getAction()) || value == null)
+            return null;
+        if (value.length() < 256 && value.matches("tcp:[0-9]{1,5}:[a-zA-Z0-9_-]+")) {
+            int port = Integer.parseInt(value.substring(4, value.indexOf(':', 4)));
+            if (port > 0 && port <= 65535)
+                return value;
+        }
+        Log.w("Halo", "RecompLauncher sent an invalid achievement session");
+        return null;
+    }
+
     private void startGame() {
         if (isFinishing() || isDestroyed())
             return;
@@ -154,6 +178,11 @@ public class LauncherActivity extends Activity {
 
         if (managed)
             game.putExtra("RECOMPLAUNCHER", "1");
+        if (managed && session != null)
+            game.putExtra("RL_SESSION", session);
+        if (Intent.ACTION_VIEW.equals(getIntent().getAction()))
+            game.setAction(Intent.ACTION_VIEW);
+        session = null;
         startActivity(game);
         finish();
     }

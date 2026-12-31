@@ -4,6 +4,10 @@ host_syscall
 host_log
 host_abort
 host_exit
+recomp_events_start
+recomp_events_frame
+recomp_events_send
+recomp_events_stop
 host_get_tp
 host_set_tp
 host_thread_create
