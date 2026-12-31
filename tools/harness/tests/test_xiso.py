@@ -1,6 +1,8 @@
 """Desktop preparation reads synthetic Xbox images without publishing or replacing maps."""
 
+import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -183,6 +185,74 @@ class LauncherPreparation(unittest.TestCase):
         self.assertTrue(all(0 <= fraction <= 1 for fraction in progress))
         self.assertEqual(1 in progress, success)
         return output
+
+    def test_packaged_library_move_and_reinstall(self):
+        platform = "windows" if os.name == "nt" else "linux"
+        packages = [ROOT / "dist" / f"halo-{platform}-{mode}" for mode in ("debug", "release")]
+        if not all(folder.is_dir() for folder in packages):
+            self.skipTest("needs both desktop packages")
+        install = self.root / "Game"
+        direct = self.root / "standalone"
+        direct.mkdir()
+        library = self.data
+        shortcut = "halo.exe" if os.name == "nt" else "halo"
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("HALO_", "RECOMPLAUNCHER"))}
+        env.update(HALO_DATA_ROOT=str(direct), HALO_SAVE_ROOT=str(direct / "saves"),
+                   HALO_CONFIG_FILE=str(self.config), HALO_NET_ONLINE="0", HALO_SERVER_WEB_PORT="0",
+                   SDL_VIDEODRIVER="dummy", HALO_HIDDEN_WINDOW="1")
+
+        def launch(program, *args, managed=True, status=0):
+            settings = dict(env, RECOMPLAUNCHER_DATA=str(library))
+            if managed:
+                settings["RECOMPLAUNCHER"] = "1"
+            result = subprocess.run([install / program, *args], cwd=self.root, env=settings,
+                                    capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, status, (program, result.stdout, result.stderr))
+            return result.stdout + result.stderr
+
+        # A missing rotation entry stops the dedicated server after it has
+        # read the library's menu header and settings, before it opens a port.
+        def check_server(program):
+            output = launch(program, "--server", "--config", str(self.config), status=2)
+            self.assertIn(b"data root ., saves ./saves, settings in ./", output)
+            self.assertIn(b"library_missing", output)
+            self.assertIn(b"for the rotation", output)
+
+        shutil.copytree(packages[0], install)
+        manifest = json.loads((install / "recomplauncher.json").read_text(encoding="utf-8"))
+        game = next(name for name in manifest["start"]["program"] if (install / name).is_file())
+        self.assertIn(b"no usable maps", launch(shortcut, "--server", managed=False, status=2))
+        self.assertTrue((direct / "saves").is_dir())
+        standalone = self.config.read_bytes()
+        self.assertFalse(list(library.iterdir()))
+
+        args = [arg.replace("{input:game}", str(self.source)) for arg in manifest["prepare"]["args"]]
+        launch(game, *args)
+        receipt = self.receipt.read_bytes()
+        self.source.unlink()
+        config = library / "config.toml"
+        config.write_text("[server]\nrotation = 'library_missing:slayer'\n[display]\nvsync = false\n")
+        check_server(shortcut)
+        settings = config.read_bytes()
+        self.assertIn(b"vsync = false", settings.splitlines())
+        profile = Path("saves/u/UDATA/player/savegame.bin")
+        (library / profile).parent.mkdir(parents=True, exist_ok=True)
+        (library / profile).write_bytes(b"player checkpoint")
+        library = library.rename(self.root / "Moved \u65e5\u672c")
+        for package in reversed(packages):
+            with self.subTest(package=package.name):
+                shutil.rmtree(install)
+                shutil.copytree(package, install)
+                self.assertIn(b"Already built", launch(shortcut, "--prepare"))
+                check_server(game)
+                self.assertFalse(self.data.exists())
+                self.assertEqual((library / "maps/.opence-prepared").read_bytes(), receipt)
+                self.assertEqual((library / "config.toml").read_bytes(), settings)
+                self.assertEqual((library / profile).read_bytes(), b"player checkpoint")
+                self.assertFalse((install / "config.toml").exists())
+                self.assertEqual(self.config.read_bytes(), standalone)
+        self.assertIn(b"no usable maps", launch(game, "--server", managed=False, status=2))
+        self.assertEqual((library / "config.toml").read_bytes(), settings)
 
     def test_server_without_maps_uses_only_the_selected_library(self):
         other = self.root / "standalone"

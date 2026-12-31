@@ -143,15 +143,20 @@ def ticks(log_path):
     return result
 
 
-def launch(machine, input, address, broadcast, test, init="", **environment):
+def launch(machine, input, address, broadcast, test, init="", library=None, **environment):
     """the game in machine (a folder with its maps), with no window or sound, drawing nothing:
     debug.network_test test, the scripted input on the controller"""
-    (machine / "init.txt").write_text("debug_no_drawing 1\n" + init)
-    for name in ("debug.txt", "game.log"):
-        (machine / name).unlink(missing_ok=True)
+    data = library or machine
+    if library:
+        environment.update(RECOMPLAUNCHER="1", RECOMPLAUNCHER_DATA=str(library))
+    (data / "init.txt").write_text("debug_no_drawing 1\n" + init)
+    (machine / "game.log").unlink(missing_ok=True)
+    if not library:
+        (machine / "debug.txt").unlink(missing_ok=True)
     (machine / "runtime").mkdir(mode=0o700, exist_ok=True)
     # (none of the caller's own settings; system link on the loopback only, no internet play)
-    environment = dict({name: value for name, value in os.environ.items() if not name.startswith("HALO_")},
+    environment = dict({name: value for name, value in os.environ.items()
+                        if not name.startswith(("HALO_", "RECOMPLAUNCHER"))},
                        HALO_NET_ONLINE="false", SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="offscreen", HALO_NO_AUDIO="1",
                        HALO_NULL_RENDERER="1", HALO_UPDATE_AUTO="false", HALO_TEST_INPUT=input,
                        HALO_SAVE_ROOT=str(machine / "save"), XDG_RUNTIME_DIR=str(machine / "runtime"),
@@ -207,35 +212,36 @@ def play_slice(log_path, seconds, games):
                        "seconds of its slice:\n" + Session(log_path.parent, 0, -1, [], {}, "", "").tails())
 
 
-def session(folder, start, seconds):
+def session(folder, start, seconds, library=None):
     """the Session of the game logged in folder, from its slice's start, for seconds"""
     end = start + seconds * TICKS_PER_SECOND
     logged = [(places, machines) for tick, places, machines in ticks(folder / "game.log") if start <= tick <= end]
-    debug = folder / "debug.txt"
+    debug = library / "logs/debug.txt" if library else folder / "debug.txt"
     return Session(folder, start, end, [{player: place for player, place in places.items() if place is not None}
                                         for places, _ in logged], logged[-1][1] if logged else {},
                    (folder / "game.log").read_text(errors="replace"),
                    debug.read_text(errors="replace") if debug.exists() else "")
 
 
-def play(folder, seconds, slot=0, cues=(), input="bot:1"):
+def play(folder, seconds, slot=0, cues=(), input="bot:1", library=None):
     """the game on folder's custom_maps/void.map on one machine for seconds of game time (a Session); slot sets
     the run's addresses apart, so runs go side by side; the game runs the cues' (second, console line) at their
-    ticks; input is debug.test_input's.
+    ticks; input is debug.test_input's. For a managed launch, library holds the maps and settings instead.
 
     It plays the map in single player with no game data at all (a maps folder with only the header of an Xbox
     ui.map, which is all the game asks for to start: its check of the maps folder reads no more of it, and
     map_name skips the menus), logged by debug.network_test "log", a tick a frame (debug.fixed_step): as fast as
     the machine goes, and the same every time."""
-    (folder / "maps").mkdir(exist_ok=True)
-    (folder / "maps" / "ui.map").write_bytes(struct.pack("<II", MAP_HEADER_SIGNATURE, XBOX_MAP_VERSION))
+    data = library or folder
+    (data / "maps").mkdir(exist_ok=True)
+    (data / "maps" / "ui.map").write_bytes(struct.pack("<II", MAP_HEADER_SIGNATURE, XBOX_MAP_VERSION))
     game = launch(folder, input, f"127.10.{slot}.10", f"127.10.{slot}.11", "log",
-                  init="map_name custom_maps\\void\n", HALO_FIXED_STEP="1", **cue_settings(cues, 1))
+                  init="map_name custom_maps\\void\n", library=library, HALO_FIXED_STEP="1", **cue_settings(cues, 1))
     # (stopped here: debug.exit_after is read with the window's events, and the null renderer opens no window)
     try:
         start = play_slice(folder / "game.log", seconds, [game])
     finally:
         game.kill()
         game.wait()
-    return session(folder, start, seconds)
+    return session(folder, start, seconds, library)
 
