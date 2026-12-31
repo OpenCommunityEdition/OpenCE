@@ -790,10 +790,10 @@ static const struct config_setting config_settings[] =
 		"shields. In multiplayer the host controls network.allow_shield_look." },
 
 #ifndef HALO_WEB
-	{ "game.recomp_achievements", _config_boolean, "false", "HALO_RECOMP_ACHIEVEMENTS", _environment_value, _platform_all,
-		"On the next launch through RecompLauncher, report local Xbox campaign\n"
-		"awards, checkpoint loads, Casual status and eligible solo Legendary\n"
-		"times to the launcher. The launcher handles account sync." },
+	{ "game.recomp_achievements", _config_boolean, "true", "HALO_RECOMP_ACHIEVEMENTS", _environment_value, _platform_all,
+		"When RecompLauncher starts an achievement session, report local Xbox\n"
+		"campaign awards, checkpoint loads, Casual status and eligible solo\n"
+		"Legendary times to the launcher. Set to false to opt out. Restart to apply." },
 #endif
 	{ "game.unlock_all_levels", _config_boolean, "false", "HALO_UNLOCK_ALL_LEVELS", _environment_value, _platform_all,
 		"true: a profile made from now on starts with every campaign level\n"

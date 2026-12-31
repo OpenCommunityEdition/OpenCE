@@ -266,9 +266,11 @@ There is no automatic backup, cloud sync or import of standalone saves.
 
 ### Recomp Achievements
 
-Set `recomp_achievements = true` under `[game]` in the library's
-`config.toml` and start a new session from RecompLauncher with achievements
-enabled there too. Set it back to `false` and restart to turn reporting off.
+Enable achievements in RecompLauncher and press Play. OpenCE reports by
+default only when the launcher supplies a valid achievement session.
+Standalone play never reports. To opt out, set `recomp_achievements = false`
+under `[game]` in the library's `config.toml` and restart. If an earlier
+build wrote `false`, change it to `true` and restart to enable reporting.
 The launcher needs a compatible achievement list to credit a win. It handles
 toasts, account sync and ranking. Availability depends on the game listing.
 
@@ -714,7 +716,7 @@ the setting for one start of the game. It has priority over the file.
 | `game.console_log` | `"none"` | `HALO_CONSOLE_LOG` | What the console shows on the screen. `"none"`: only the asserts that stop the game. `"important"`: bans, players that the host drops for cheating, the reasons that the game refuses a command, and the asserts that stop the game. `"all"`: all the lines. The output of a command always shows. `debug.txt` gets all the lines. |
 | `game.language` | `""` | `HALO_LANGUAGE` | The language of the menus: `ja`, `de`, `fr`, `es` or `it`. Empty: English. |
 | `game.enhanced_animations` | `true` | `HALO_ENHANCED_ANIMATIONS` | `true`: the player bipeds' grenade throws keep their legs moving, blended by speed and direction (crouched throws stay crouched, throws in the air use the jump's legs), Warthog and Scorpion riders stay seated to throw and let go of the grips to throw and reload, and a player turns with the aim while throwing, as while meleeing, and in the air, as while running (the original froze the body in a jump and kept the aim within its aiming screen about it, so a shot after turning in the air went between the jump's facing and the crosshair). `false`: the original animations, which freeze the legs during a throw and stand a rider up and the body in the air. The turning with the aim (throwing, in the air) moves where shots go, so in a network game every player turns so whatever this says; `false` turns it off only in a game of one machine. Only in config.toml, not in the menus. |
-| `game.recomp_achievements` | `false` | `HALO_RECOMP_ACHIEVEMENTS` | Report [campaign achievements and times](#recomp-achievements) in a RecompLauncher session. Restart to apply. |
+| `game.recomp_achievements` | `true` | `HALO_RECOMP_ACHIEVEMENTS` | Report [campaign achievements and times](#recomp-achievements) only in a valid RecompLauncher achievement session. Set to `false` to opt out. Restart to apply. |
 | `game.unlock_all_levels` | `false` | `HALO_UNLOCK_ALL_LEVELS` | `true`: a profile created afterward starts with all the campaign levels finished on all the difficulties. `false`: a new profile starts at The Pillar of Autumn, and each level opens when you finish the level before it, as on the Xbox. Existing profiles keep their progress. To start a profile over, type `profile_reset_campaign` in the console. |
 | `bots.count` | `0` | `HALO_BOTS` | Computer players (bots) in a local (split screen) Slayer game: `0` to `15` join its lobby with the players, as far as the game has room. Not in system link or internet games. `0`: none, as in the stock game. Refer to "Bots". |
 | `bots.skill` | `"normal"` | `HALO_BOT_SKILL` | How well the bots play: `"recruit"`, `"easy"`, `"normal"`, `"heroic"`, `"veteran"` or `"legendary"`: how soon they react, how far and how wide they see, how large their aim error is and how fast it settles, how fast they turn, and how they fight. `"easy"`, `"normal"`, `"heroic"` and `"legendary"` keep their numbers; `"recruit"` is below `"easy"`, and `"veteran"` halfway from `"heroic"` to `"legendary"`. Refer to "Bots". |

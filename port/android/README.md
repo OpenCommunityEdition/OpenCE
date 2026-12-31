@@ -117,11 +117,13 @@ game from the app icon uses the game's own update setting. Both use the
 same app storage. Saves stay on the device. Back them up before removing
 the app.
 
-For [Recomp Achievements](../linux/README.md#recomp-achievements), set
-`recomp_achievements = true` under `[game]` in the app's `config.toml`
-and enable achievements in RecompLauncher. Reporting is off by default.
-Start the game with Play. The app connects only to the launcher on this
-device and keeps the session in memory. A closed connection ends reporting.
+Enable [Recomp Achievements](../linux/README.md#recomp-achievements) in
+RecompLauncher and press Play. OpenCE reports by default only with a valid
+launcher session. A fresh start from the app icon never reports. To opt out,
+set `recomp_achievements = false` under `[game]` in the app's `config.toml`
+and restart. An existing `false` stays off until you change it to `true`.
+The app connects only to the launcher on this device and keeps the session
+in memory. A closed connection ends reporting.
 Close the game and press Play again to start a new session.
 
 ## Changing between local and release builds

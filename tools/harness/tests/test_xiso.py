@@ -234,7 +234,7 @@ class LauncherPreparation(unittest.TestCase):
         self.assertIn(b"no usable maps", launch(shortcut, "--server", managed=False, status=2))
         self.assertTrue((direct / "saves").is_dir())
         standalone = self.config.read_bytes()
-        self.assertIn(b"recomp_achievements = false", standalone.splitlines())
+        self.assertIn(b"recomp_achievements = true", standalone.splitlines())
         self.assertFalse(list(library.iterdir()))
 
         args = [arg.replace("{input:game}", str(self.source)) for arg in manifest["prepare"]["args"]]
@@ -242,10 +242,12 @@ class LauncherPreparation(unittest.TestCase):
         receipt = self.receipt.read_bytes()
         self.source.unlink()
         config = library / "config.toml"
-        config.write_text("[server]\nrotation = 'library_missing:slayer'\n[display]\nvsync = false\n")
+        config.write_text("[server]\nrotation = 'library_missing:slayer'\n[display]\nvsync = false\n"
+                          "[game]\nrecomp_achievements = false\n")
         check_server(shortcut)
         settings = config.read_bytes()
         self.assertIn(b"vsync = false", settings.splitlines())
+        self.assertIn(b"recomp_achievements = false", settings.splitlines())
         profile = Path("saves/u/UDATA/player/savegame.bin")
         (library / profile).parent.mkdir(parents=True, exist_ok=True)
         (library / profile).write_bytes(b"player checkpoint")
@@ -285,6 +287,7 @@ class LauncherPreparation(unittest.TestCase):
             self.assertIn(b"data root ., saves ./saves, settings in ./", result.stdout, result.stderr)
             self.assertTrue((folder / "saves").is_dir())
             self.assertIn("saves = 'previous'", settings.read_text())
+            self.assertIn("recomp_achievements = true", settings.read_text().splitlines())
             self.assertFalse((folder / "previous").exists())
             self.assertEqual(list(other.iterdir()), [])
             self.assertEqual(self.config.read_text(), "[paths]\nsaves = 'standalone'\n")
