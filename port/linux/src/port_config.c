@@ -2806,6 +2806,14 @@ static void config_load(void)
 		}
 	}
 
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	/* (the memory constructors ask for settings before command dispatch) */
+	if (config_argument("--prepare", NULL, 0))
+	{
+		config_answer_only = 1;
+		return;
+	}
+#endif
 	config_path(path, sizeof(path));
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 	config_report_unread(path);

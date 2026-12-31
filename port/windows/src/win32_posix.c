@@ -35,12 +35,28 @@ int crash_reporter_process(void);
 /* mcc_memory.c retains failures from before the log was available. */
 void mcc_memory_log_startup(void);
 
+/* The ASCII switch is visible to the constructors before main runs.
+The image path itself needs the wide command line. */
+int recomplauncher_preparing(void)
+{
+	int index;
+
+	for (index = 1; index < __argc; index++)
+	{
+		if (!strcmp(__argv[index], "--prepare"))
+			return 1;
+	}
+	return 0;
+}
+
 __attribute__((constructor))
 static void windows_startup(void)
 {
 	/* files are binary unless opened otherwise, as on the Xbox (the C
 	runtime's default text mode would translate line ends) */
 	_set_fmode(_O_BINARY);
+	if (recomplauncher_preparing())
+		return;
 	/* Sleep() waits in 1 ms steps rather than the default 15.6 ms: the
 	game's frame pacing sleeps for short intervals */
 	timeBeginPeriod(1);

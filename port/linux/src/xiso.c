@@ -37,7 +37,8 @@ whole and at most 64 MB, is searched for the loading screen's picture
 
 The game takes a data root as having data once it has a maps folder, so the
 copy is written to maps.partial (emptied first of what an earlier attempt
-left) and given the name maps only when every file is complete.
+left) and given the name maps only when every file is complete. Launcher
+preparation stages the maps in a new folder for the caller to publish.
 */
 
 #include "platform.h"
@@ -46,6 +47,7 @@ left) and given the name maps only when every file is complete.
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 
 #include "posix.h"
+#include "server_rotation.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -76,7 +78,6 @@ left) and given the name maps only when every file is complete.
 #define XISO_MAXIMUM_TABLE_SIZE (4 * 1024 * 1024)
 #define XISO_MAXIMUM_DEPTH 64
 #define XISO_MAXIMUM_VISITS 4096
-#define XISO_MAXIMUM_ENTRIES 256
 #define XISO_MAXIMUM_PATH 4096
 #define XISO_COPY_CHUNK (1024 * 1024)
 
@@ -103,6 +104,10 @@ static const unsigned long xiso_partition_starts[] =
 struct xiso_image
 {
 	int descriptor;
+	int read_error;
+	int output_flags;
+	xiso_created_proc created;
+	void *context;
 	unsigned long long partition;
 	/* the image's size in bytes, or ~0 when it could not be found */
 	unsigned long long size;
@@ -204,6 +209,7 @@ static int xiso_read(struct xiso_image *image, unsigned long long offset, void *
 	if (posix_seek(image->descriptor, (posix_long)(offset & 0xFFFFFFFFUL), (posix_long)(offset >> 32), SEEK_SET,
 		&position_low, &position_high) != 0)
 	{
+		image->read_error = 1;
 		return 0;
 	}
 	while (count < size)
@@ -212,6 +218,8 @@ static int xiso_read(struct xiso_image *image, unsigned long long offset, void *
 
 		if (result < 0 && errno == EINTR)
 			continue;
+		if (result < 0)
+			image->read_error = 1;
 		if (result <= 0)
 			return 0;
 		count += (unsigned long)result;
@@ -385,11 +393,17 @@ static int xiso_copy_file(struct xiso_image *image, const struct xiso_entry *ent
 {
 	unsigned long long offset = xiso_sector_offset(image, entry->sector);
 	unsigned long remaining = entry->size;
-	int output = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
+	int output = open(path, image->output_flags, 0644);
 
 	if (output < 0)
 	{
 		xiso_error(error, error_size, "Could not write %s.", path);
+		return 0;
+	}
+	if (image->created && !image->created(image->context, entry->name, output))
+	{
+		close(output);
+		xiso_error(error, error_size, "Could not record the new map.");
 		return 0;
 	}
 	while (remaining)
@@ -573,10 +587,11 @@ static void xiso_write_loading_picture(struct xiso_image *image, const struct xi
 	}
 	if (snprintf(path, path_size, "%s/loading.tga", folder) >= (int)path_size)
 		goto done;
-	output = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
+	output = open(path, image->output_flags, 0644);
 	if (output < 0)
 		goto done;
-	whole = xiso_write_all(output, tga, XISO_LOADING_TGA_SIZE);
+	whole = (!image->created || image->created(image->context, "loading.tga", output)) &&
+		xiso_write_all(output, tga, XISO_LOADING_TGA_SIZE);
 	if (close(output) != 0)
 		whole = 0;
 	if (whole)
@@ -590,10 +605,65 @@ done:
 	free(data);
 }
 
-/* ---------- public code */
+/* ---------- extraction */
 
-int xiso_extract_maps(const char *image_path, const char *destination, xiso_progress_proc progress, void *context,
-	char *error, int error_size)
+/* only game data belongs in the staged folder. In particular, a disc
+cannot supply the launcher's completion file. */
+int xiso_game_file(const char *name)
+{
+	static const char *const devices[] = { "con", "prn", "aux", "nul", "conin$", "conout$" };
+	int length = (int)strlen(name);
+	int stem, index;
+
+	if (length > XISO_STAGED_NAME_LENGTH || !xiso_plain_name((const unsigned char *)name, length))
+		return 0;
+	if (xiso_name_is(name, length, "loading.tga"))
+		return 1;
+	if (length <= 4 || !xiso_name_is(name + length - 4, 4, ".map"))
+		return 0;
+
+	/* (Windows recognises a device even with spaces and extensions) */
+	stem = (int)strcspn(name, ".");
+	while (stem && name[stem - 1] == ' ')
+		stem--;
+	if (stem == 4 && name[3] >= '0' && name[3] <= '9' &&
+		(xiso_name_is(name, 3, "com") || xiso_name_is(name, 3, "lpt")))
+	{
+		return 0;
+	}
+	for (index = 0; index < (int)(sizeof(devices) / sizeof(devices[0])); index++)
+	{
+		if (xiso_name_is(name, stem, devices[index]))
+			return 0;
+	}
+	return stem > 0;
+}
+
+static int xiso_check_staged_file(const char *path, const char *name, char *error, int error_size)
+{
+	int length = (int)strlen(name);
+	long version, type;
+	int valid;
+
+	if (xiso_name_is(name, length, "loading.tga"))
+		return _xiso_success;
+	errno = 0;
+	valid = server_map_header(path, &version, &type);
+	if (!valid && errno)
+	{
+		xiso_error(error, error_size, "Could not read back %s.", name);
+		return _xiso_error;
+	}
+	if (!valid || version != 5 || (xiso_name_is(name, length, "ui.map") && type != 2))
+	{
+		xiso_error(error, error_size, "%s is not a usable Xbox Halo map.", name);
+		return _xiso_wrong_input;
+	}
+	return _xiso_success;
+}
+
+static int xiso_extract(int descriptor, const char *destination, int stage, xiso_created_proc created,
+	xiso_progress_proc progress, void *context, char *error, int error_size)
 {
 	struct xiso_image image;
 	struct xiso_entry *entries = NULL;
@@ -605,16 +675,15 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
 	unsigned long root_sector, root_size, maps_sector = 0, maps_size = 0;
 	unsigned long long done = 0, total = 0;
 	posix_ulong size_low, size_high;
-	int count, index, found, has_loading, out_of_memory, succeeded = 0;
+	int count, index, found, has_loading, out_of_memory;
+	int result = _xiso_error;
 
 	memset(&image, 0, sizeof(image));
+	image.output_flags = O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW | (stage ? O_EXCL : O_TRUNC);
 	memset(&xbe, 0, sizeof(xbe));
-	image.descriptor = open(image_path, O_RDONLY | O_LARGEFILE | O_CLOEXEC);
-	if (image.descriptor < 0)
-	{
-		xiso_error(error, error_size, "Could not open %s.", image_path);
-		return 0;
-	}
+	image.descriptor = descriptor;
+	image.created = created;
+	image.context = context;
 	image.size = ~0ULL;
 	if (posix_seek(image.descriptor, 0, 0, SEEK_END, &size_low, &size_high) == 0)
 		image.size = (unsigned long long)size_high << 32 | size_low;
@@ -630,6 +699,7 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
 		goto done;
 	}
 
+	result = _xiso_wrong_input;
 	if (!xiso_find_volume(&image, &root_sector, &root_size))
 	{
 		xiso_error(error, error_size, "This is not an Xbox disc image.");
@@ -640,6 +710,8 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
 	table = xiso_read_table(&image, root_sector, root_size, &out_of_memory);
 	if (!table)
 	{
+		if (out_of_memory)
+			result = _xiso_error;
 		xiso_error(error, error_size, out_of_memory ? "Out of memory." : "The disc image's file system is damaged.");
 		goto done;
 	}
@@ -656,6 +728,7 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
 	table = NULL;
 	if (count < 0)
 	{
+		result = _xiso_error;
 		xiso_error(error, error_size, "Out of memory.");
 		goto done;
 	}
@@ -678,6 +751,8 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
 	table = xiso_read_table(&image, maps_sector, maps_size, &out_of_memory);
 	if (!table)
 	{
+		if (out_of_memory)
+			result = _xiso_error;
 		xiso_error(error, error_size, out_of_memory ? "Out of memory." : "The disc image's maps folder is damaged.");
 		goto done;
 	}
@@ -686,8 +761,20 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
 	table = NULL;
 	if (count < 0)
 	{
+		result = _xiso_error;
 		xiso_error(error, error_size, "Out of memory.");
 		goto done;
+	}
+	if (stage)
+	{
+		int kept = 0;
+
+		for (index = 0; index < count; index++)
+		{
+			if (xiso_game_file(entries[index].name))
+				entries[kept++] = entries[index];
+		}
+		count = kept;
 	}
 	for (found = 0, has_loading = 0, index = 0; index < count; index++)
 	{
@@ -713,17 +800,36 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
 		total += entries[index].size;
 	}
 
-	/* the copy, to maps.partial */
-	if (snprintf(partial_path, XISO_MAXIMUM_PATH, "%s/" XISO_PARTIAL_DIRECTORY, destination) >= XISO_MAXIMUM_PATH ||
-		snprintf(maps_path, XISO_MAXIMUM_PATH, "%s/maps", destination) >= XISO_MAXIMUM_PATH)
+	result = _xiso_error;
+	if (stage)
 	{
-		xiso_error(error, error_size, "Could not create %s/maps.", destination);
-		goto done;
+		posix_ulong free_low, free_high;
+
+		if (posix_disk_space(".", &free_low, &free_high, &size_low, &size_high) ||
+			((unsigned long long)free_high << 32 | free_low) < total)
+		{
+			xiso_error(error, error_size, "Check free space in the data folder before copying the Xbox maps.");
+			goto done;
+		}
+		/* (even an empty folder may belong to someone else) */
+		if (strlen(destination) >= XISO_MAXIMUM_PATH || posix_make_directory(destination) != 0)
+		{
+			xiso_error(error, error_size, "Could not create a new folder for the Xbox maps.");
+			goto done;
+		}
+		strcpy(partial_path, destination);
 	}
-	/* (an existing one is reused, emptied; a failure to make it shows as a
-	failure to write the first file) */
-	posix_make_directory(partial_path);
-	xiso_empty_directory(partial_path, file_path, XISO_MAXIMUM_PATH);
+	else
+	{
+		if (snprintf(partial_path, XISO_MAXIMUM_PATH, "%s/" XISO_PARTIAL_DIRECTORY, destination) >= XISO_MAXIMUM_PATH ||
+			snprintf(maps_path, XISO_MAXIMUM_PATH, "%s/maps", destination) >= XISO_MAXIMUM_PATH)
+		{
+			xiso_error(error, error_size, "Could not create %s/maps.", destination);
+			goto done;
+		}
+		posix_make_directory(partial_path);
+		xiso_empty_directory(partial_path, file_path, XISO_MAXIMUM_PATH);
+	}
 	for (index = 0; index < count; index++)
 	{
 		platform_log("extracting maps/%s (%lu bytes)", entries[index].name, entries[index].size);
@@ -737,15 +843,25 @@ int xiso_extract_maps(const char *image_path, const char *destination, xiso_prog
 		{
 			goto done;
 		}
+		if (stage)
+		{
+			int check = xiso_check_staged_file(file_path, entries[index].name, error, error_size);
+
+			if (check != _xiso_success)
+			{
+				result = check;
+				goto done;
+			}
+		}
 	}
 	if (!has_loading)
 		xiso_write_loading_picture(&image, &xbe, partial_path, file_path, XISO_MAXIMUM_PATH);
-	if (rename(partial_path, maps_path) != 0)
+	if (!stage && rename(partial_path, maps_path) != 0)
 	{
 		xiso_error(error, error_size, "Could not create %s.", maps_path);
 		goto done;
 	}
-	succeeded = 1;
+	result = _xiso_success;
 
 done:
 	free(table);
@@ -754,8 +870,36 @@ done:
 	free(partial_path);
 	free(buffer);
 	free(entries);
-	close(image.descriptor);
-	return succeeded;
+	if (stage && result == _xiso_wrong_input && image.read_error)
+	{
+		xiso_error(error, error_size, "Could not read the disc image.");
+		return _xiso_error;
+	}
+	return result;
+}
+
+/* ---------- public code */
+
+int xiso_extract_maps(const char *image_path, const char *destination, xiso_progress_proc progress, void *context,
+	char *error, int error_size)
+{
+	int descriptor = open(image_path, O_RDONLY | O_LARGEFILE | O_CLOEXEC);
+	int result;
+
+	if (descriptor < 0)
+	{
+		xiso_error(error, error_size, "Could not open %s.", image_path);
+		return 0;
+	}
+	result = xiso_extract(descriptor, destination, 0, NULL, progress, context, error, error_size);
+	close(descriptor);
+	return result == _xiso_success;
+}
+
+int xiso_stage_maps(int descriptor, const char *folder, xiso_created_proc created, xiso_progress_proc progress,
+	void *context, char *error, int error_size)
+{
+	return xiso_extract(descriptor, folder, 1, created, progress, context, error, error_size);
 }
 
 #endif
