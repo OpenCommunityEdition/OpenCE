@@ -1556,6 +1556,8 @@ void hud_draw_screen(
 		hud_messaging_update(render.local_player_index);
 		/* port: network games' text chat, the lines this view's player hears */
 		network_chat_draw(render.local_player_index);
+		/* port: the local Forge editor's panels (port/linux/game/forge_hooks.c) */
+		forge_hud_draw(render.local_player_index);
 		/* port: the players' vote running, its box (F1 yes, F2 no) */
 		network_votekick_draw(render.local_player_index);
 		mcc_hud_view_end(); /* port: no frame choice leaks to another view */

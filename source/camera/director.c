@@ -334,6 +334,9 @@ director_perspective director_get_perspective(
 {
 	struct director *camera;
 
+	/* port: the Forge Monitor seen from behind (port/linux/game/forge_hooks.c) */
+	if (forge_monitor_third_person())
+		return _director_perspective_third_person;
 	/* port: a Custom Edition mirror draws the world weapon and its
 	   lights. render_player_frame gives that view no local director. */
 	if (local_player_index == NONE && custom_edition_cache_tags_loaded())
@@ -1221,6 +1224,9 @@ void director_update(
 			observer_set_camera(local_player_index, &director->command);
 		}
 	}
+
+	/* port: the Forge Monitor's free camera (port/linux/game/forge_hooks.c) */
+	forge_director_update();
 
 	return;
 }

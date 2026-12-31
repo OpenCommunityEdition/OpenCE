@@ -111,6 +111,21 @@ static unsigned mcc_progress_flags(long profile, char const *level)
 	return profile == 1 && !strcmp(level, "mcc_maps\\second") ? 4 : 0;
 }
 
+static void forge_edit_maps_select_state(short **first, short **chosen, short *count)
+{
+	static short f, c;
+	*first = &f;
+	*chosen = &c;
+	*count = 0;
+}
+static void forge_edit_maps_on_selection_changed(void) {}
+static boolean forge_edit_maps_change_tab(struct widget_instance *list, short tab)
+{
+	(void)list;
+	(void)tab;
+	return FALSE;
+}
+
 #include "under_test.inc"
 
 static void entry_name(short entry, wchar_t *text)

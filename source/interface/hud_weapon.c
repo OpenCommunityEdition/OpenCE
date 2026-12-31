@@ -2091,6 +2091,10 @@ void hud_render_weapon_interface(
 		unit_get(player->unit_index)->unit.current_weapon_index);
 	boolean seat_disallows_hud = FALSE;
 
+	/* port: no weapon interface while the player flies the Forge Monitor
+	(port/linux/game/forge_hooks.c) */
+	if (forge_monitor_hides_player_view())
+		return;
 	if (weapon_index == NONE)
 	{
 		struct unit_datum *unit = unit_get(player->unit_index);

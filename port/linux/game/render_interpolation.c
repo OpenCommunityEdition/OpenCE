@@ -76,6 +76,11 @@ boolean biped_riding_uncarried_write(long biped_index, real_vector3d *offset, re
 #include <string.h>
 #include "plasma_lighting.h"
 
+/* the Forge Monitor's live camera, in place of the player's (forge_hooks.c) */
+struct observer_result const *forge_monitor_camera(
+	short local_player_index,
+	struct observer_result const *observer);
+
 /* ---------- constants */
 
 /* (by absolute index: the object array's all) */
@@ -1075,9 +1080,10 @@ struct observer_result const *render_interpolation_camera(
 {
 	if (local_player_index < 0 || local_player_index >= MAXIMUM_LOCAL_PLAYERS)
 		return observer;
-	return render_interpolation_carried_camera(local_player_index,
-		render_interpolation_direct_camera(local_player_index,
-			render_interpolation_blended_camera(local_player_index, observer)));
+	return forge_monitor_camera(local_player_index,
+		render_interpolation_carried_camera(local_player_index,
+			render_interpolation_direct_camera(local_player_index,
+				render_interpolation_blended_camera(local_player_index, observer))));
 }
 
 /* between two of the observer's results: the position, the axes (up kept

@@ -15789,6 +15789,9 @@ boolean hs_compile_and_evaluate(
 	boolean was_running = terminal_command_running;
 	boolean result;
 
+	/* port: the Forge console commands (port/linux/game/forge_hooks.c) */
+	if (forge_console_command(expression))
+		return TRUE;
 	terminal_command_running = TRUE;
 	result = hs_compile_and_evaluate_command(expression);
 	terminal_command_running = was_running;

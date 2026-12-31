@@ -3740,6 +3740,9 @@ static boolean main_loop_iteration(
 			map_share_update();
 			/* port: network games' text chat (port/linux/game/network_chat.c) */
 			network_chat_update();
+			/* port: the local Forge editor, once the chat has taken its keys
+			(port/linux/game/forge_hooks.c) */
+			forge_frame_update();
 			/* port: what Discord shows is played (port/linux/game/discord_presence.c) */
 			discord_presence_update(main_globals.main_menu_scenario_loaded);
 			profile_scope_enter(main_network_start_frame_section)
