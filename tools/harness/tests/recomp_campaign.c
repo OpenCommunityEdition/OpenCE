@@ -38,6 +38,7 @@ static unsigned long changes;
 	!strcmp(key, "game.unlock_all_levels") ? unlock : !strcmp(key, diagnostic))
 #define config_real(key) 0
 #define config_integer(key) 0
+#define halo_advanced_decal_debug_mode() (!strcmp(diagnostic, "debug.advanced_decals"))
 #define config_string(key) (!strcmp(key, diagnostic) ? "test" : "")
 #define halo_server_mode() server
 #define recomplauncher_managed() managed
@@ -146,11 +147,21 @@ int main(int argc, char **argv)
 		server = 1;
 		recomp_start();
 		server = 0;
-		diagnostic = "debug.test_input";
-		recomp_start();
-		diagnostic = "debug.null_renderer";
-		recomp_start();
-		CHECK(!reporting && starts == 1, "diagnostic opened a session");
+		{
+			static const char *modes[] =
+			{
+				"debug.test_input", "debug.null_renderer", "debug.gpu_skip_vertex_shaders",
+				"debug.gpu_debug_expression", "debug.gpu_debug_texture0", "debug.gpu_debug_flat",
+				"debug.advanced_decals"
+			};
+
+			for (i = 0; i < (int)NUMBEROF(modes); i++)
+			{
+				diagnostic = modes[i];
+				recomp_start();
+				CHECK(!reporting && starts == 1, "%s opened a session", diagnostic);
+			}
+		}
 		diagnostic = "";
 		recomp_start();
 		begin(1, 3);
@@ -438,10 +449,19 @@ int main(int argc, char **argv)
 		win();
 		EXPECT(-2, 1);
 		begin(1, 3);
+		recomp_tick();
+		recomp_player_died(20);
 		session = _recomp_new_session;
 		recomp_frame();
 		win();
 		CHECK(!messages && !board && !casual, "attempt leaked to another account");
+		/* (Restart Mission rebuilds the players without reading the map again) */
+		session = _recomp_active;
+		recomp_abandon();
+		recomp_begin();
+		win();
+		EXPECT(1, 11, 21, 53, 54);
+		CHECK(time_ms == 33 && board == 1, "new account's first complete attempt");
 		begin(1, 3);
 		session = _recomp_failed;
 		recomp_frame();

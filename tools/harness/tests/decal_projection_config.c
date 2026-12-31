@@ -27,6 +27,7 @@ static toml_datum_t toml_seek(toml_datum_t table, const char *name)
 #define CONFIG_PLATFORM _platform_all
 static struct config_value config_values[NUMBER_OF_CONFIG_SETTINGS];
 #define platform_log(...) ((void)0)
+static int recomplauncher_managed(void) { return 0; }
 
 static const char *new_environment, *old_environment;
 static const char *fixture_getenv(const char *name)

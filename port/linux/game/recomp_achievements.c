@@ -21,6 +21,7 @@ game state that a checkpoint restores.
 #include "scenario/scenario.h"
 #include "scenario/scenario_definitions.h"
 #include "custom_edition_cache.h"
+#include "halo_decal_projection.h"
 #include "mcc_cache.h"
 #include "mods.h"
 #include "recomp_achievements.h"
@@ -153,7 +154,11 @@ void recomp_map_unloaded(void)
 
 static void session_changed(int state)
 {
-	recomp_map_unloaded();
+	/* (Restart Mission reuses the loaded cache even after a new Play) */
+	if (state == _recomp_new_session)
+		recomp_abandon();
+	else
+		recomp_map_unloaded();
 	casual = FALSE;
 	reporting = state > 0;
 	if (state == _recomp_failed)
@@ -202,6 +207,10 @@ void recomp_start(void)
 		config_integer("debug.virtual_gamepads") || config_string("debug.virtual_gamepad_script")[0])
 		return;
 #endif
+	if (config_string("debug.gpu_skip_vertex_shaders")[0] || config_string("debug.gpu_debug_expression")[0] ||
+		config_boolean("debug.gpu_debug_texture0") || config_boolean("debug.gpu_debug_flat") ||
+		halo_advanced_decal_debug_mode())
+		return;
 	if (config_string("debug.network_test")[0] || config_string("debug.test_input")[0] ||
 		config_string("debug.menu_open")[0] || config_boolean("debug.fixed_step") ||
 		config_boolean("debug.telnet_console") || config_boolean("debug.null_renderer") ||

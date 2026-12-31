@@ -47,7 +47,6 @@ preparation stages the maps in a new folder for the caller to publish.
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 
 #include "posix.h"
-#include "server_rotation.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -653,20 +652,40 @@ int xiso_game_file(const char *name)
 
 static int xiso_check_staged_file(const char *path, const char *name, char *error, int error_size)
 {
+	/* (cache_files_windows.c looks up a copied map by its internal name.
+	The expanded file must fit its campaign, multiplayer or menu slot.) */
+	static const unsigned long capacity[] = { 0x11600000, 0x02F00000, 0x02300000 };
+	/* (TAG_CACHE_SIZE in source/cache/physical_memory_map.h) */
+	static const unsigned long tag_cache_size = 0x1600000;
 	int length = (int)strlen(name);
-	long version, type;
-	int valid;
+	unsigned char header[0x800] = { 0 };
+	const char *map = (const char *)header + 0x20;
+	unsigned long type, size, tag_offset, tag_size;
+	FILE *file;
+	size_t count;
+	int failed;
 
 	if (xiso_name_is(name, length, "loading.tga"))
 		return _xiso_success;
-	errno = 0;
-	valid = server_map_header(path, &version, &type);
-	if (!valid && errno)
+	file = fopen(path, "rb");
+	count = file ? fread(header, 1, sizeof(header), file) : 0;
+	failed = !file || ferror(file);
+	if (file && fclose(file))
+		failed = 1;
+	if (failed)
 	{
 		xiso_error(error, error_size, "Could not read back %s.", name);
 		return _xiso_error;
 	}
-	if (!valid || version != 5 || (xiso_name_is(name, length, "ui.map") && type != 2))
+	type = xiso_u16(header + 0x60);
+	size = xiso_u32(header + 8);
+	tag_offset = xiso_u32(header + 0x10);
+	tag_size = xiso_u32(header + 0x14);
+	if (count != sizeof(header) || memcmp(header, "daeh", 4) || memcmp(header + 0x7FC, "toof", 4) ||
+		xiso_u32(header + 4) != 5 || !memchr(map, 0, 32) || !xiso_name_is(name, length - 4, map) ||
+		type >= sizeof(capacity) / sizeof(capacity[0]) || size < sizeof(header) || size >= capacity[type] ||
+		tag_size > tag_cache_size || tag_offset > size || tag_size > size - tag_offset ||
+		(xiso_name_is(name, length, "ui.map") && type != 2))
 	{
 		xiso_error(error, error_size, "%s is not a usable Xbox Halo map.", name);
 		return _xiso_wrong_input;
