@@ -42,7 +42,10 @@ int main(void)
 	assert(contents(UPDATE_GAME) == EOF);
 	assert(contents(UPDATE_LAUNCHER) == 'A');
 
-	/* A failed restart of an existing pair restores both files. */
+	/* A failed restart restores the executables and the old manifest. */
+	assert(zip_name_allowed("recomplauncher.json"));
+	write_file("recomplauncher.json", 'M');
+	write_file(STAGED("recomplauncher.json"), 'N');
 	write_file(UPDATE_GAME, 'G');
 #ifndef _WIN32
 	assert(!chmod(UPDATE_LAUNCHER, 0644));
@@ -52,6 +55,7 @@ int main(void)
 	assert(!updater_install(1, error, sizeof(error)));
 	assert(strstr(error, "could not start " UPDATE_GAME));
 	assert(contents(UPDATE_GAME) == 'G');
+	assert(contents("recomplauncher.json") == 'M');
 	assert(contents(UPDATE_LAUNCHER) == 'A');
 
 #ifndef _WIN32
@@ -66,11 +70,16 @@ int main(void)
 	assert(updater_install(0, error, sizeof(error)));
 	assert(contents(UPDATE_GAME) == 'B');
 	assert(contents(UPDATE_LAUNCHER) == 'L');
+	assert(contents("recomplauncher.json") == 'N');
+	assert(contents("recomplauncher.json.old") == 'M');
 	assert(contents(UPDATE_GAME ".old") == 'G');
 	assert(contents(UPDATE_LAUNCHER ".old") == 'A');
 #ifndef _WIN32
 	assert(!access(UPDATE_GAME, X_OK) && !access(UPDATE_LAUNCHER, X_OK));
 #endif
+	updater_clean_up();
+	assert(contents("recomplauncher.json.old") == EOF);
+	assert(contents("recomplauncher.json") == 'N');
 	assert(contents("config.toml") == 'C');
 	assert(contents("profile.sav") == 'S');
 	puts("Updater rollback and server install passed");

@@ -764,7 +764,7 @@ static void updater_clean_up(void)
 	{
 		UPDATE_GAME ".old", UPDATE_LAUNCHER ".old", "SDL3.dll.old", "libSDL3.so.0.old", "SDL3-LICENSE.txt.old",
 		"extract-xiso-LICENSE.txt.old", "mbedtls-LICENSE.txt.old", "LICENSE.txt.old",
-		"extract-xiso-LICENSE.txt",
+		"recomplauncher.json.old", "extract-xiso-LICENSE.txt",
 	};
 	char path[1200];
 	size_t index;

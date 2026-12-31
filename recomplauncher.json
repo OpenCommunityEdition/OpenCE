@@ -1,0 +1,165 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Halo: Combat Evolved",
+  "repo": "OpenCommunityEdition/OpenCE",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your original Xbox Halo disc image (.iso or .xiso)",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso",
+            "xiso"
+          ]
+        }
+      ]
+    }
+  ],
+  "start": {
+    "program": [
+      "OpenCE.exe",
+      "opence"
+    ],
+    "opens": "game",
+    "args": []
+  },
+  "prepare": {
+    "program": [
+      "OpenCE.exe",
+      "opence"
+    ],
+    "args": [
+      "--prepare",
+      "--game={input:game}"
+    ],
+    "done": [
+      "{data}/maps/.opence-prepared"
+    ],
+    "keeps_copy": true,
+    "label": "Extract and check Xbox maps"
+  },
+  "folders": {
+    "game": [
+      {
+        "path": "{data}/maps"
+      }
+    ],
+    "mods": [
+      {
+        "path": "{data}/mods"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "open": "mods"
+    }
+  ],
+  "config": [
+    {
+      "format": "toml",
+      "file": [
+        {
+          "path": "{data}/config.toml"
+        }
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "id": "vsync",
+      "label": "Vertical sync",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "display/vsync": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "display/vsync": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "display/vsync": "true"
+      }
+    },
+    {
+      "id": "interpolation",
+      "label": "Smooth movement between ticks",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "display/interpolation": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "display/interpolation": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "display/interpolation": "true"
+      }
+    },
+    {
+      "id": "high_res_hud",
+      "label": "High-resolution HUD",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "display/high_res_hud": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "display/high_res_hud": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "display/high_res_hud": "true"
+      }
+    },
+    {
+      "id": "high_res_text",
+      "label": "High-resolution text",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "On",
+          "set": {
+            "display/high_res_text": "true"
+          }
+        },
+        {
+          "label": "Off",
+          "set": {
+            "display/high_res_text": "false"
+          }
+        }
+      ],
+      "defaults": {
+        "display/high_res_text": "true"
+      }
+    }
+  ],
+  "handles_discord_presence": true
+}

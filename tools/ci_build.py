@@ -200,6 +200,8 @@ def main() -> int:
         if masters.exists():
             shutil.copy2(masters, dist / "masters.txt")
     if args.platform in ("linux", "windows"):
+        if args.config != "profile":
+            shutil.copy2(ROOT / "recomplauncher.json", dist)
         shutil.copy2(ROOT / "build" / args.platform / "talking-timer.bin", dist)
         # the dedicated server's examples: init.txt's commands and gametype
         # files (docs/dedicated_server.md, "Files")

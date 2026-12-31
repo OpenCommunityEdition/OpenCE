@@ -1,5 +1,6 @@
 """Desktop Custom Edition discovery with real settings and temporary installations."""
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -67,6 +68,13 @@ int win32_custom_edition_root(int view, char *path, unsigned long size)
 int main(int argc, char **argv)
 {
     char text[1024];
+    if (argc == 3)
+    {
+        if (!strcmp(argv[2], "enable") && !config_write_boolean(argv[1], 1))
+            return 1;
+        puts(config_boolean(argv[1]) ? "true" : "false");
+        return 0;
+    }
     if (argc == 2 && (!config_text(argv[1], text, sizeof(text)) || strcmp(text, config_string(argv[1]))))
         return 1;
     puts(argc == 2 ? config_string(argv[1]) : platform_custom_edition_root());
@@ -82,6 +90,36 @@ int main(int argc, char **argv)
     subprocess.run([cc, *flags, "-DHALO_ARM64_GUEST", "-I", work, "-I", SRC, "-I", toml,
                     work / "driver.c", work / "port_config.c", files, toml / "tomlc17.c", "-o", exe], check=True)
     return exe
+
+
+@pytest.mark.parametrize("name, pin", [
+    ("vsync", {"HALO_NO_VSYNC": "1"}),
+    ("interpolation", {"HALO_INTERPOLATION": "0"}),
+    ("high_res_hud", {"HALO_HIGH_RES_HUD": "0"}),
+    ("high_res_text", {"HALO_HIGH_RES_TEXT": "0"}),
+])
+def test_launcher_display_settings(discovery, tmp_path, name, pin):
+    manifest = json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))
+    setting = next(item for item in manifest["settings"] if item["id"] == name)
+    key = f"display/{name}"
+    config = tmp_path / "config.toml"
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("HALO_")}
+    env["TEST_MANAGED"] = "1"
+
+    def launch(action="read", **extra):
+        return subprocess.check_output([discovery, f"display.{name}", action], cwd=tmp_path,
+                                       env={**env, **extra}, text=True).strip()
+
+    assert launch() == setting["defaults"][key] == "true"
+    on, off = [choice["set"] for choice in setting["choices"]]
+    assert on == {key: "true"} and off == {key: "false"}
+    other = "future_option = 7  # keep this setting"
+    config.write_text(f"[display]\n{other}\n{name} = {off[key]}\n")
+    assert launch() == "false"
+    assert launch("enable") == "true"
+    assert launch(**pin) == "false"
+    assert launch() == "true"
+    assert other in config.read_text()
 
 
 def test_managed_paths(discovery, tmp_path):

@@ -231,6 +231,12 @@ game before running setup or opening the same library again. If you skip
 setup, the game offers to copy the maps from your Xbox disc image when
 there is no `maps` folder.
 
+RecompLauncher shows folder builds as **Halo: Combat Evolved**. Use
+**Open Mods Folder** to add local mods. With the game closed, you can
+change vertical sync, movement smoothing, high-resolution HUD and
+high-resolution text in the launcher. They share the game's `[display]`
+settings. An environment variable can override a setting for that run.
+
 | In the library's data folder | Contents |
 | --- | --- |
 | `config.toml` | Settings for this library |
