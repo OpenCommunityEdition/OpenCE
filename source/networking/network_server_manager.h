@@ -135,6 +135,7 @@ short network_game_server_matching_player_names(
 unsigned int network_game_server_advertised_version(struct network_game_server *server);
 /* port: optional features of a connected machine */
 boolean network_game_server_requires_enemy_entry(struct network_game_server *server);
+boolean network_game_server_requires_custom_edition_vehicles(struct network_game_server *server);
 void network_game_server_set_features(long index, word features);
 boolean network_game_server_supports(long index, word feature);
 unsigned long network_game_server_machine_address(

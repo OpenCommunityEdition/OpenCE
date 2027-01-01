@@ -60,6 +60,9 @@ enum
 	_network_game_cooperative_vehicle_riding_bit = 3,
 	/* port: a dedicated server can override the gametype without changing it */
 	_network_game_enemy_vehicle_entry_bit = 4,
+	/* port: a Custom Edition map's vehicles are placed by Custom Edition's
+	rules (network_coop.c's network_game_port_custom_edition_vehicles) */
+	_network_game_custom_edition_vehicles_bit = 5,
 };
 
 struct network_game

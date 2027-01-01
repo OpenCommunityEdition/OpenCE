@@ -506,16 +506,42 @@ changed:
   vehicles by type: only the first three of the globals' multiplayer
   vehicles are created, and of those the ones the variant's vehicle set
   names (`game_engine_remap_vehicle`; the built-in variants name the first).
-  Custom Edition maps are made for retail Halo's rules: a vehicle placement's
-  multiplayer spawn flags name the game types it is placed in by default,
-  and a script may create any vehicle. `hugeass.map` depends on that (above).
-  For a Custom Edition map in slayer, capture the flag, king of the hill or
-  oddball, the native builds place the vehicles whose spawn flags name the
-  game type by default and let any vehicle be created
-  (`custom_edition_objects.c`, called from `object_types_place_all` and
-  `game_engine_remap_vehicle`); a variant without
-  vehicles still has none, and race, which has no spawn flag, keeps this
-  build's rule.
+  Custom Edition chooses them by placement, and its maps are made for that.
+  A vehicle placement names its team (1 is blue; any other is red) and, for
+  each of slayer, capture the flag, king of the hill and oddball, whether it
+  may be placed (allowed) and whether it is placed by default. Its type is
+  its vehicle's place among the first six of the globals' multiplayer
+  vehicles (warthog, ghost, scorpion, banshee, gun turret, rocket warthog):
+  a vehicle not among them is not placed at the start, nor is a placement
+  not allowed in the game type. With the default vehicle set, a team's
+  placements that are placed by default are placed; another set places a
+  team's first placements of each type, in the scenario's order, up to the
+  set's count of that type (four of its type for a set of one type, none
+  for none, a custom set's counts). A free for all takes red's set, and its
+  counts from both teams' placements in turn: from the team with fewer
+  placed, red's when even, else from the other. A script may create any
+  vehicle, in a game without vehicles too. `hugeass.map` depends on that
+  (above). For a Custom Edition map in those four game types the native
+  builds place them so (`custom_edition_objects.c`, called from
+  `object_types_place_all`, `game_engine_vehicle_placement_allowed` and
+  `game_engine_remap_vehicle`). The PC vehicle set places every placement
+  placed by default in the game type, whatever its vehicle, and race, which
+  has no spawn flag, keeps this build's rule (Custom Edition places none of
+  a map's vehicles in race). The older rules, which older builds play,
+  place every placement placed by default unless the set is none, and a
+  vehicle set other than the default chooses among those by the vehicle's
+  tag name and by the team whose spawn points are nearest. In a network
+  game the host decides for each round as it starts: Custom Edition's
+  rules only when every machine in the round can place by them, else the
+  older rules for every machine; its clients place as it says
+  (`port/linux/NETCODE.md`, "Versions"). Two of Custom Edition's limits are
+  not kept: it lists eight placements of a type for a team and writes a
+  ninth past its list (9 of the 100 maps measured allow more, `hugeass.map`
+  among them), and it reads a globals list of fewer than six vehicles past
+  its end. This build places every allowed placement by the rules above,
+  and takes a vehicle past the globals' list for none: in each of the 7
+  maps with a shorter list, what Custom Edition reads there names no
+  vehicle the map places.
 - **Multiplayer vehicles.** `game_engine_predict_resources` takes the three
   multiplayer vehicles Xbox globals always have; a Custom Edition map's
   globals can list fewer, and oddball stopped on such a map. With fewer than
@@ -705,6 +731,7 @@ checked against the sample maps.
 | Multipurpose maps: Custom Edition's red, green, blue and alpha hold what the Xbox's alpha, green, red and blue do | the multipurpose maps the Custom Edition and the Xbox `bloodgulch.map` share, decoded and compared channel by channel (the cyborg's, the warthog's, the boulders') |
 | HUD meters: Custom Edition's alpha holds the Xbox's color (the fill order), and its color the Xbox's alpha (the shape) | `hud_ammo_meters`: Custom Edition's 512×512 A8R8G8B8 averaged down to the Xbox's 256×256 A8Y8 differs from the Xbox's luminance by 6.6 on average in alpha and 23 in color, and from its alpha by 12.3 in color and 23.4 in alpha; `hud_unit_meters` has its sprites rearranged, and shows the same swap when viewed. January's meter shader reads the fill order from color and discards texels without alpha |
 | HUD elements flagged *use high resolution scale* draw bitmaps twice the Xbox's size; others the same size | every unit and weapon HUD placement of `bloodgulch.map` whose tag the Xbox map also has (the motion sensor's foreground, unflagged, uses a 128×128 bitmap in both) |
+| Custom Edition's vehicle rules (Multiplayer vehicle placement, above): a placement's type is its vehicle's index among the globals' first six multiplayer vehicles; it is listed for its team only if allowed in the game type; the default set places the listed placed by default, the others a team's first listed up to the set's count of the type (a free for all in turn from each team, red's set deciding); a script's vehicle is not remapped | Halo Maps forum threads (topics 19957 and 30850) on vehicles that the globals do not list, and on clearing a placement's allowed flags, never spawning; of 2,542 vehicle placements in 100 Custom Edition maps, 1,658 are allowed and placed by default in the same game types, 334 allowed in more, 550 in none, and none placed by default where not allowed |
 | Vehicle placements: the byte at 0x58 is the multiplayer team and the word at 0x5A the multiplayer spawn flags, default bits 0 to 3 (slayer, capture the flag, king of the hill, oddball) and allowed bits 8 to 11 | `hugeass.map`'s 78 vehicle placements: the byte is 1 on exactly the blue team's; the word is 0x0303 on warthogs, tachikomas and pelicans, 0x0F0F on ghosts, 0x0404 on 16 unnamed jets, 0x0808 on the night jet and 0 on vehicles its scripts create; OpenSauce leaves these bytes unnamed |
 | Script function and engine global tables: Halo PC's have entries this build's lacks, so a compiled index names another entry from some point on; value types are numbered alike | the compiled scripts of the sample, each call's function index against the name its first child keeps, and each engine global's index against its name: `timberland.map` 23 calls shifted (`player_effect_start` by 29), `ui.map` 11 (`camera_set` by 1), `hugeass.map` 3 calls and 1 global (`rider_ejection`, 158 against 147), `extinctionrevanepic2.map` 9 calls, and 4 of a function this build lacks; no other stock map has scripts; each call's value type is the type of its function here (1,485 of 1,485 in `hugeass.map`), or one the call site casts to |
 | Bitmaps the Xbox keeps in monochrome formats and Custom Edition as 32-bit color at the same size keep their channels (A8Y8 as A8R8G8B8 with red the luminance and alpha the alpha) | 24 of the 26 such bitmaps of `bloodgulch.map` decode to exactly the Xbox's values; the other 2 have other content |

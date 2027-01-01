@@ -70,6 +70,14 @@ Version 46 players still get the new lobby features with the default
 listing. The server's `--version`, status and update checks use the build's
 network version, 46.
 
+In a slayer, CTF, king of the hill or oddball game on a Custom Edition map,
+the server places the map's vehicles as Custom Edition does when every
+player's build can, and by the older rules for the whole round when one
+cannot. `debug.txt` says which as each round starts. While a round with
+Custom Edition's rules is under way, a player whose build cannot place by
+them is refused; they can join in the lobby, and the next round is decided
+again.
+
 The release has a `halo-server` script beside `opence`, which runs
 `opence --server` with its arguments.
 

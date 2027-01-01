@@ -128,6 +128,7 @@ index and tag, since the map placed them at the same index everywhere.
 #include "network_coop.h"
 #include "vehicle_riding.h"
 #include "network_distributed.h"
+#include "custom_edition_cache.h"
 #include "../src/server_events.h" /* port: port/linux/src/server_events.c */
 #include "../src/server_json.h" /* port: port/linux/src/server_json.c */
 #include "../src/server_log.h" /* port: port/linux/src/server_log.c */
@@ -2697,6 +2698,33 @@ boolean network_game_port_enemy_vehicle_entry(
 		return FALSE;
 	game = network_game_get_game();
 	return game && TEST_FLAG(game->cooperative_flags, _network_game_enemy_vehicle_entry_bit);
+}
+
+boolean network_game_port_custom_edition_vehicles_enabled(
+	struct network_game const *game)
+{
+	return custom_edition_vehicle_rules_game(game->map.name, game->variant.game_engine_index);
+}
+
+/* (fixed for the round, late arrivals' too) */
+void network_game_port_custom_edition_vehicles_start(
+	struct network_game *game,
+	boolean every_machine)
+{
+	SET_FLAG(game->cooperative_flags, _network_game_custom_edition_vehicles_bit,
+		every_machine && network_game_port_custom_edition_vehicles_enabled(game));
+}
+
+boolean network_game_port_custom_edition_vehicles(
+	void)
+{
+	short connection = game_connection();
+	struct network_game *game;
+
+	if (connection != _game_connection_network_server && connection != _game_connection_network_client)
+		return TRUE;
+	game = network_game_get_game();
+	return game && TEST_FLAG(game->cooperative_flags, _network_game_custom_edition_vehicles_bit);
 }
 
 boolean network_coop_devices_remote(

@@ -2185,8 +2185,8 @@ boolean network_game_client_initiate_join_game(
 		long game_index;
 		word advertised = 0;
 		/* port: our own local host has no advertisement. */
-		byte flags = global_network_game_server_get() ?
-			HALO_PORT_ADVERTISED_CAPABILITIES_FLAG | HALO_PORT_ADVERTISED_PREVIEW_FLAG : 0;
+		byte flags = global_network_game_server_get() ? HALO_PORT_ADVERTISED_CAPABILITIES_FLAG |
+			HALO_PORT_ADVERTISED_PREVIEW_FLAG | HALO_PORT_ADVERTISED_CUSTOM_EDITION_VEHICLES_FLAG : 0;
 
 		network_game_client_join_dedicated = FALSE;
 		for (game_index = 0; game_index < MAXIMUM_NETWORK_ADVERTISED_GAMES; game_index++)
@@ -2204,11 +2204,15 @@ boolean network_game_client_initiate_join_game(
 		network_game_client_join_version = advertised && advertised < HALO_PORT_NETWORK_VERSION &&
 			HALO_PORT_NETWORK_VERSION_PLAYS(advertised, FALSE) ? advertised : HALO_PORT_NETWORK_VERSION;
 		/* port: both 45 and 46 can advertise 44. A 45 host rejects a
-		newer join word, and a 44 host requires a plain version. */
+		newer join word, and a 44 host requires a plain version. A host
+		that does not advertise Custom Edition's vehicle rules rejects
+		their bit. */
 		if (flags & HALO_PORT_ADVERTISED_CAPABILITIES_FLAG)
 		{
 			network_game_client_join_version = advertised == 46 || (flags & HALO_PORT_ADVERTISED_PREVIEW_FLAG) ?
 				(46 | HALO_PORT_JOIN_FEATURES | HALO_PORT_JOIN_LOBBY) : (45 | HALO_PORT_JOIN_FEATURES);
+			if (flags & HALO_PORT_ADVERTISED_CUSTOM_EDITION_VEHICLES_FLAG)
+				network_game_client_join_version |= HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES;
 		}
 	}
 

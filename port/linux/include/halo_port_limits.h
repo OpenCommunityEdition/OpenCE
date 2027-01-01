@@ -128,6 +128,12 @@ A plain version promises no extensions. */
 /* A host of version 46 can list as 44. Only this flag together with
 capabilities distinguishes it from a version 45 host listing the same way. */
 #define HALO_PORT_ADVERTISED_PREVIEW_FLAG 0x10
+/* ... the host can place a Custom Edition map's vehicles by Custom Edition's
+rules. A client that can too says so in its join word only to such a host
+(an older one refuses a join word it does not know), and the host plays a
+game by them only when every machine in it joined so: otherwise everyone
+plays it by the older rules, as with an older host. */
+#define HALO_PORT_ADVERTISED_CUSTOM_EDITION_VEHICLES_FLAG 0x20
 #define HALO_PORT_JOIN_UTF8 0x4000
 #define HALO_PORT_CHAT_CAPABILITIES HALO_PORT_JOIN_UTF8
 
@@ -136,7 +142,9 @@ capabilities distinguishes it from a version 45 host listing the same way. */
 
 #define HALO_PORT_JOIN_FEATURES (HALO_PORT_CHAT_CAPABILITIES | HALO_PORT_VEHICLE_CAPABILITIES)
 #define HALO_PORT_JOIN_LOBBY 0x2000
-#define HALO_PORT_JOIN_MASK (HALO_PORT_JOIN_UTF8 | HALO_PORT_JOIN_ENEMY_ENTRY | HALO_PORT_JOIN_LOBBY)
+#define HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES 0x1000
+#define HALO_PORT_JOIN_MASK (HALO_PORT_JOIN_UTF8 | HALO_PORT_JOIN_ENEMY_ENTRY | HALO_PORT_JOIN_LOBBY | \
+	HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES)
 #define HALO_PORT_JOIN_VERSION(value) (((value) & ~HALO_PORT_JOIN_MASK) == 46 ? 46 : \
 	((value) & ~(HALO_PORT_JOIN_UTF8 | HALO_PORT_JOIN_ENEMY_ENTRY)) == 45 ? 45 : (value))
 

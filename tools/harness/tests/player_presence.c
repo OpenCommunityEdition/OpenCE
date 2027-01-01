@@ -196,9 +196,14 @@ int main(int argc, char **argv)
 				"lost preview behind a compatible advertisement");
 		}
 		network_game_client_joining_with_link = FALSE;
+		network_game_client_advertised_versions[0].flags = HALO_PORT_ADVERTISED_CAPABILITIES_FLAG |
+			HALO_PORT_ADVERTISED_PREVIEW_FLAG | HALO_PORT_ADVERTISED_CUSTOM_EDITION_VEHICLES_FLAG;
+		network_game_client_initiate_join_game(&client, &client.available_games[0], &parameters, &address);
+		CHECK(network_game_client_join_version == (46 | HALO_PORT_JOIN_FEATURES | HALO_PORT_JOIN_LOBBY |
+			HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES), "did not join for the host's Custom Edition vehicle rules");
 		network_game_client_initiate_join_game(&client, &direct, &parameters, &address);
-		CHECK(network_game_client_join_version == (46 | HALO_PORT_JOIN_FEATURES | HALO_PORT_JOIN_LOBBY),
-			"local host without advertisement lost features");
+		CHECK(network_game_client_join_version == (46 | HALO_PORT_JOIN_FEATURES | HALO_PORT_JOIN_LOBBY |
+			HALO_PORT_JOIN_CUSTOM_EDITION_VEHICLES), "local host without advertisement lost features");
 		return 0;
 	}
 	for (i = 0; i < 8; i++)

@@ -44,10 +44,13 @@ def test_each_value_has_its_help():
         dimensions.append(len(values))
     dimensions.append(len(strings(f"{VEHICLE_EDIT}/var_team")))
     preset_start = sum(dimensions)
-    helps = [text for text, _ in strings(f"{VEHICLE_EDIT}/cap_vehicle_options")]
+    entries = strings(f"{VEHICLE_EDIT}/cap_vehicle_options")
+    helps = [text for text, _ in entries]
     assert len(helps) == preset_start + len(strings(f"{VEHICLE_EDIT}/var_vehicle_set")) + \
         6 * len(strings(f"{VEHICLE_EDIT}/var_vehicle_options"))
-    assert "Halo PC" in helps[preset_start + preset("VEHICLE_PRESET_PC")]
+    assert "Custom Edition scripts" in helps[preset_start + 1]
+    assert entries[preset_start + 1][1] is None
+    assert "default" in helps[preset_start + preset("VEHICLE_PRESET_PC")]
     assert helps[preset_start + preset("VEHICLE_PRESET_CUSTOM")].startswith("Customize")
     assert helps[7:9] == ["Players standing on a vehicle are carried by it.\\nOff: as the original game, riders slide off."] * 2
     assert helps[9:11] == port_settings.ENEMY_VEHICLE_ENTRY_HELP
@@ -60,6 +63,8 @@ def test_strings_xml_has_port_settings_inserts():
                  f"{VEHICLE_EDIT}/vehicle_options_labels"):
         shown = strings(name)
         made = [text for text, original in shown if original is not None]
+        for at, text in port_settings.STRING_REPLACEMENTS.get(name, {}).items():
+            made.insert(at, text)
         for at, texts in port_settings.STRING_INSERTS[name]:
             made = made[:at] + texts + made[at:]
         assert made == [text for text, _ in shown], name

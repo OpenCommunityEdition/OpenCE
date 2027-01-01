@@ -97,6 +97,17 @@ void network_game_port_vehicle_riding_entry(short rule);
 boolean network_game_port_enemy_vehicle_entry(void);
 boolean network_game_port_enemy_vehicle_entry_enabled(struct network_game const *game);
 void network_game_port_enemy_vehicle_entry_start(struct network_game *game);
+/* whether the running game places a Custom Edition map's vehicles by Custom
+Edition's rules (custom_edition_objects.c): this build's own, a network
+game's as its host says (bit 5 of its cooperative_flags) */
+boolean network_game_port_custom_edition_vehicles(void);
+/* whether a game can place them so: one of a game type whose vehicle
+placements name it, on a Custom Edition map */
+boolean network_game_port_custom_edition_vehicles_enabled(struct network_game const *game);
+/* host: that decision for a game as it starts, which needs every machine in
+it able to place them so (with an older one, every machine places them by
+the older rules) */
+void network_game_port_custom_edition_vehicles_start(struct network_game *game, boolean every_machine);
 /* whether this machine is a co-op client, whose devices only the host moves */
 boolean network_coop_devices_remote(void);
 /* devices.c: a group's devices were set straight to its value */

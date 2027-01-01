@@ -76,10 +76,11 @@ void halo_custom_edition_hud_meter(int active);
 /* Scope mod pictures to this view's HUD draws (port/linux/src/d3d8_gl.c). */
 void halo_mod_hud_draw(int active);
 /* whether a Halo Custom Edition map's multiplayer vehicles are chosen by
-their placements' spawn flags, as in retail Halo, and whether a vehicle
-placement is placed in the running game
+Custom Edition's rules alone, whether by their placements, and whether a
+vehicle placement is placed in the running game
 (port/linux/game/custom_edition_objects.c) */
 struct scenario_object_datum;
+unsigned char custom_edition_vehicle_rules(void);
 unsigned char custom_edition_vehicles_by_placement(void);
 unsigned char custom_edition_vehicle_placement_allowed(struct scenario_object_datum const *placement);
 
