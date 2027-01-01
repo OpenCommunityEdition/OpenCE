@@ -45,7 +45,7 @@ symbols in this file:
 #include "interface/player_ui.h"
 #include "math/periodic_functions.h"
 #include "memory/data.h"
-#include "networking/network_game_globals.h" /* port */
+#include "networking/network_game_globals.h" /* port: network_game_is_active */
 #include "saved games/game_state.h"
 
 /* ---------- constants */

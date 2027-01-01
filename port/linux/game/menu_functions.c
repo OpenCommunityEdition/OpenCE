@@ -9420,7 +9420,8 @@ unsigned char pc_menu_controller_joined(short controller)
 {
 	return lobby_controller_playing(controller) ||
 		(lobby_join.adding && join4.state[controller] != _join4_away) ||
-		player_ui_get_single_player_local_player_from_controller(controller) != NONE;
+		(!global_network_game_client_get() &&
+			player_ui_get_single_player_local_player_from_controller(controller) != NONE);
 }
 
 static void join4_notice(wchar_t const *text)

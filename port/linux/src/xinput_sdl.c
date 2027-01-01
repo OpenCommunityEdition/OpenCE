@@ -1247,8 +1247,8 @@ passes to another gamepad whenever one goes or comes. So each port holds its
 gamepad by SDL's number for it, which no other ever gets (a gamepad that
 connects again gets a new one, higher than all before it).
 
-The game's thread alone changes the ports (gamepad_ports_update); the input
-thread's rumble (XInputSetState) reads them. */
+The input thread needs only the IDs for rumble. Publish them after the
+game thread finishes moving gamepads between ports. */
 static struct gamepad_port
 {
 	SDL_JoystickID id; /* 0 for none */
@@ -1259,6 +1259,7 @@ static struct gamepad_port
 	BOOL waiting;
 	SDL_JoystickID newest;
 } gamepad_ports[PORT_COUNT];
+static SDL_JoystickID port_gamepad_ids[PORT_COUNT];
 /* the highest number SDL has given a gamepad */
 static SDL_JoystickID newest_gamepad;
 /* the machine's only gamepad is port 1's, the keyboard port 0's
@@ -1458,6 +1459,9 @@ static void gamepad_ports_update(void)
 	{
 		for (index = 0; index < count && ids[index] != gamepad_ports[port].id; index++)
 			;
+		/* (a player can leave by keyboard or cancel ADD PLAYER while the pad is off) */
+		if (gamepad_ports[port].waiting && !pc_menu_controller_joined((short)port))
+			gamepad_ports[port].waiting = FALSE;
 		if (gamepad_ports[port].id && index == count)
 		{
 			gamepad_ports[port].id = 0;
@@ -1518,7 +1522,7 @@ static void gamepad_ports_update(void)
 
 static SDL_Gamepad *port_gamepad(int port)
 {
-	SDL_JoystickID id = gamepad_ports[port].id;
+	SDL_JoystickID id = __atomic_load_n(&port_gamepad_ids[port], __ATOMIC_RELAXED);
 
 	return id ? SDL_GetGamepadFromID(id) : NULL;
 }
@@ -1832,8 +1836,10 @@ static DWORD connected_gamepads(void)
 	/* (port zero stays open for the keyboard, but disconnected pads stop receiving XInputGetState) */
 	for (port = 0; port < PORT_COUNT; port++)
 	{
-		SDL_Gamepad *gamepad = port_gamepad(port);
+		SDL_Gamepad *gamepad;
 
+		__atomic_store_n(&port_gamepad_ids[port], gamepad_ports[port].id, __ATOMIC_RELAXED);
+		gamepad = port_gamepad(port);
 		controller_device_update((short)port, gamepad);
 		if (gamepad)
 			mask |= 1UL << port;

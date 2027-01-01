@@ -102,7 +102,14 @@ static BOOL keyboard_alone_wanted, keyboard_join_down, virtual_keyboard_join;
 static boolean playing[MAXIMUM_LOCAL_PLAYERS];
 /* the match's parts of the screen: one who quits keeps theirs until it ends */
 static short screens;
-static unsigned char pc_menu_controller_joined(short controller) { return playing[controller]; }
+static boolean network_game;
+static struct { boolean adding; short controller; } lobby_join;
+static struct { unsigned char state[MAXIMUM_LOCAL_PLAYERS]; } join4;
+
+static short player_ui_get_single_player_local_player_from_controller(short controller);
+static boolean lobby_controller_playing(short controller) { return playing[controller]; }
+#define global_network_game_client_get() (network_game ? &network_game : NULL)
+#define halo_virtual_gamepads_start() ((void)0)
 
 #include "ports.inc"
 
@@ -127,7 +134,6 @@ static struct
 	short single_player_controller[MAXIMUM_LOCAL_PLAYERS];
 } player_ui_globals;
 static struct game_input_preferences controls[MAXIMUM_GAMEPADS];
-static boolean network_game;
 static short player_spawn_count = 1;
 /* the profile the machine's player 1 last used */
 static long last_used_profile;
@@ -523,6 +529,7 @@ int main(int argc, char **argv)
 		playing[0] = playing[2] = TRUE;
 		frame();
 		off(SPARE);
+		CHECK(!gamepad_ports[1].waiting, "a spare reserved a controller");
 		off(C);
 		everyone(A, NONE, NONE, NONE);
 		on(C);
@@ -530,6 +537,40 @@ int main(int argc, char **argv)
 		/* (the spare back too: the free controller is its own again) */
 		on(SPARE);
 		everyone(A, SPARE, C, NONE);
+		return 0;
+	}
+	/* a pad drops out while choosing a profile, then player 1 cancels ADD PLAYER */
+	CASE("cancel-adding")
+	{
+		on(A);
+		on(B);
+		on(C);
+		playing[0] = playing[2] = TRUE;
+		lobby_join.adding = TRUE;
+		join4.state[1] = _join4_choosing;
+		off(B);
+		CHECK(gamepad_ports[1].waiting, "lost the controller choosing a profile");
+		CHECK(join4_back(0), "player 1 could not cancel ADD PLAYER");
+		off(C);
+		on(C);
+		everyone(A, NONE, C, NONE);
+		return 0;
+	}
+	/* the host's pad disconnects, then its player leaves by keyboard.
+	The campaign still remembers the controller that hosted. */
+	CASE("keyboard-leave")
+	{
+		on(A);
+		on(B);
+		on(C);
+		host(0);
+		join(1);
+		join(2);
+		off(A);
+		playing[0] = FALSE;
+		off(C);
+		on(C);
+		everyone(NONE, B, C, NONE);
 		return 0;
 	}
 	/* player 2 quits in the middle of a match and turns their gamepad off: the last one left is still player 1's */

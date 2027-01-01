@@ -12,10 +12,13 @@ from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run
 
 CASES = ["dropout", "dropout-of-two", "receiver", "two-back-in-turn", "listed-first", "replacement",
          "keyboard-alone", "lone-gamepad", "player-2-quits", "spare-asleep", "quitter-turns-off",
-         "second-turned-on", "one-player", "profiles", "campaign", "whole-evening"]
+         "cancel-adding", "keyboard-leave", "second-turned-on", "one-player", "profiles", "campaign", "whole-evening"]
 
 # a fault in the code and the case that must catch it
 NEGATIVE_CONTROLS = {
+    "held-after-cancel": ("ports.inc", "gamepad_ports[port].waiting && !pc_menu_controller_joined((short)port)",
+                          "FALSE", "cancel-adding"),
+    "held-for-campaign": ("ports.inc", "!global_network_game_client_get() &&", "", "keyboard-leave"),
     "port-not-kept": ("ports.inc", "gamepad_ports[port].waiting = pc_menu_controller_joined((short)port);", "",
                       "two-back-in-turn"),
     "port-kept-for-nobody": ("ports.inc", "waiting = pc_menu_controller_joined((short)port);", "waiting = TRUE;",
@@ -57,6 +60,8 @@ def generated(fault=None):
     ]) + "\n"
     player_ui = read("source/interface/player_ui.c")
     menus = read("port/linux/game/menu_functions.c")
+    ports = enum_with(menus, "_join4_away,") + "\n" + function(menus, "pc_menu_controller_joined") + "\n" + ports
+    ports += function(menus, "lobby_join_reset") + "\n" + function(menus, "join4_back") + "\n"
     # (the name check's message to the player is the menus')
     join = function(read("source/interface/ui_widget_event_handler_functions.c"), "ui_widget_port_multiplayer_player")
     join = re.sub(r"\tif \(!player_name_valid.*?\n\t\}\n", "", join, flags=re.S)

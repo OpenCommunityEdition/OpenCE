@@ -43,6 +43,8 @@ the machine:
 
 - A player's gamepad that goes leaves its number empty. Its player stands still, and
   nobody else is affected. A spare that nobody plays with leaves its number free.
+  Leaving by keyboard or cancelling a profile choice frees the number even if
+  the gamepad is still off.
 - When it returns it gets its number back. It is recognised by its serial number,
   else by where it is plugged in, else by its model.
 - A different gamepad turned on in its stead takes the number over, for a flat
@@ -89,8 +91,8 @@ gives them out and applies the profiles is the game's own.
 
     python -m pytest -q tools/harness/tests/test_split_screen_controllers.py
 
-Of its 16 cases, 14 fail on the code before the fix. The other two hold behaviour
-that must not change.
+The tests include cancelling ADD PLAYER and leaving by keyboard while a
+gamepad is disconnected.
 
 ## Limits
 
