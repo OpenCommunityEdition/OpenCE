@@ -99,8 +99,6 @@ static boolean server_commands_op_chat(long machine, long controller, char const
 static boolean server_commands_player_is_op(long machine, long controller) { (void)machine; (void)controller; return FALSE; }
 static boolean chat_name_claims_op(char const *name) { (void)name; return FALSE; }
 static boolean chat_text_claims_op(char const *text) { (void)text; return FALSE; }
-static boolean chat_team_switch_command(char const *text) { return !strcmp(text, "!switch"); }
-static char const *chat_command_word(char const *text, char const *word) { return !strcmp(text, word) ? "" : NULL; }
 static void chat_host_notice(long machine_index, char const *text) { (void)text; noticed_machine = machine_index; }
 static void chat_host_help(long machine_index, boolean op) { (void)op; noticed_machine = machine_index; }
 static struct chat_mute *chat_mute_find(struct chat_mute *mutes, long count, char const *name, unsigned long now)
@@ -291,10 +289,13 @@ int main(int argc, char **argv)
 	else if (!strcmp(name, "help"))
 	{
 		/* "!help" is answered to the machine that said it, sent on to no one */
-		word size = line_message(_distributed_message_lobby_chat_up, 1, 0, "!help");
+		word size = line_message(_distributed_message_lobby_chat_up, 1, 0, "!HeLp");
 
 		handle(1, size, TRUE);
 		CHECK(sent_player == NONE && noticed_machine == 1, "\"!help\" in the lobby sent on, or not answered");
+		size = line_message(_distributed_message_lobby_chat_up, 1, 0, "!help me at red base");
+		handle(1, size, TRUE);
+		CHECK(sent_player == 1 && noticed_machine == NONE, "a call for help was taken as a command");
 	}
 	else if (!strcmp(name, "down"))
 	{

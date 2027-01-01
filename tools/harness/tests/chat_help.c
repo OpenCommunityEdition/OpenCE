@@ -97,6 +97,7 @@ int main(int argc, char **argv)
 		stock_server();
 		help(FALSE, FALSE);
 		CHECK(told("!endgame") && told("!yes or !no") && told("!switch"), "a player's commands are missing");
+		CHECK(mentioned("team games except Infection"), "missing team switch limits");
 		CHECK(!mentioned("OP:") && !mentioned("!kick") && !mentioned("!map"), "a player was told an OP's commands");
 		CHECK(!mentioned("!op"), "a player was told of !op");
 		CHECK(!told("/mute"), "a client was told of the host's /mute");

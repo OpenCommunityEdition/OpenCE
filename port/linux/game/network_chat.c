@@ -98,10 +98,9 @@ text ("Guven: [OP] hello"), heard on their channel and muted as anyone's; the
 host refuses the line of a player who is no OP and whose name has "[OP]" in it
 or whose line starts with it.
 
-A player's "!help" is sent on to no one, muted or not: the host answers them
-alone with the chat's commands they can use in its game (chat_help_lines),
-an OP's commands to an OP alone, and "!op" to no one. An older host says it
-as a line.
+The host answers a line of just "!help" with notices to the sender's
+machine, even for a muted player. Split screen players share notices.
+Only an OP can ask for the OP commands. An older host says "!help" as a line.
 */
 
 #include "controller_remap.h"
@@ -2207,10 +2206,7 @@ static void chat_host_notice(
 	chat_add_notice(text);
 }
 
-/* the lines "!help" answers with, a notice's length each: the chat's
-commands the player can use in this game, by the host's settings (an OP's
-to an OP alone, and "!op" to no one: the admin tells an OP their code); the
-count */
+/* the admin gives an OP their code privately, so help omits "!op" */
 static short chat_help_lines(
 	char const *lines[CHAT_HELP_LINES],
 	boolean op,
@@ -2223,7 +2219,7 @@ static short chat_help_lines(
 	if (config_boolean("network.votekick") || config_boolean("network.vote_end_game"))
 		lines[count++] = "!yes or !no: vote in the vote running";
 	if (halo_server_mode() && config_boolean("server.team_switch"))
-		lines[count++] = "!switch or !team: move to the other team";
+		lines[count++] = "!switch or !team: during team games except Infection";
 	/* (the host's own players' alone: only the host mutes) */
 	if (host_player)
 		lines[count++] = "/mute <player> [minutes], /unmute <player>";
@@ -2447,8 +2443,8 @@ void network_chat_handle_up(
 	/* (an OP's command: not said, muted or not) */
 	if (server_commands_op_chat(machine_index, sender->network_player_data.controller_index, name, text))
 		return;
-	/* (a player's "!help": muted or not, answered to them alone) */
-	if (chat_command_word(text, "!help"))
+	/* (a muted player can still ask for help) */
+	if (chat_names_equal(text, "!help"))
 	{
 		chat_host_help(machine_index,
 			server_commands_player_is_op(machine_index, sender->network_player_data.controller_index));
@@ -2587,7 +2583,7 @@ static void chat_lobby_handle_up(
 		return;
 	if (server_commands_op_chat(machine_index, sender->controller_index, name, text))
 		return;
-	if (chat_command_word(text, "!help"))
+	if (chat_names_equal(text, "!help"))
 	{
 		chat_host_help(machine_index, server_commands_player_is_op(machine_index, sender->controller_index));
 		return;
@@ -2826,7 +2822,7 @@ static void chat_send(
 		return;
 	}
 	/* (the host's own "!help", answered here; a client's goes to the host) */
-	if (chat_host() && chat_command_word(text, "!help"))
+	if (chat_host() && chat_names_equal(text, "!help"))
 	{
 		chat_host_help(NONE, FALSE);
 		return;

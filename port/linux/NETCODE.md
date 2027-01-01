@@ -814,10 +814,11 @@ sends it on by the same rules as a round's, with the list's teams (a
 vehicle's line reaches the sender's machine alone). The checks of a round's
 line apply (stream, rate, text, OP, mute, settings, word filter); a
 dedicated server's `!switch` gets a notice instead (teams change in a
-round). A player's `!help`, in a round or the lobby, is answered with
-notices to their machine alone, the existing kind, so the network version
-is unchanged: an older host says it as a line. The host sends its settings to every client in the lobby every 3
-seconds and to a machine as it comes; until they arrive a client refuses
+round). In a round or the lobby the host answers a line of just `!help`
+with ordinary notices to the sender's machine. Split screen players
+share these notices. An older host relays the line as chat. The network
+version is unchanged. The host sends its settings to every client in the
+lobby every 3 seconds and to a machine as it comes; until they arrive a client refuses
 its own line with "Waiting for host chat settings", so a client never sends
 a line up to a host without the lobby's chat. Builds without the three kinds
 drop them as unknown (they come after every other kind, above

@@ -413,12 +413,12 @@ day at most), answers them to the OP alone, and says them to nobody:
 | `!next` | `sv_map_next` |
 | `!map <map> [<gametype>]`, `!map <entry>` | `sv_map` |
 
-A player who is no OP is told so, and those words are not said. A player
-who says `!help` is told, alone, the chat's commands they can use on this
-server: the votes and `!switch` as the settings allow them, and an OP's
-commands only once they are an OP. `!op` is never in the list: the admin
-tells an OP their code. An OP's
-other lines are their own, with `[OP] ` before the text (`Guven: [OP]
+A player who is no OP is told so, and those words are not said. Sending
+`!help` on its own lists the votes and team switching commands enabled
+on this server. The list includes OP commands if the sender is an OP.
+The reply goes only to the sender's machine. Split screen players share
+the reply. The admin gives each OP their code privately, so the list
+omits `!op`. An OP's other lines are their own, with `[OP] ` before the text (`Guven: [OP]
 hello`): heard on their channel (everyone, team or vehicle) and hidden by a
 player's scoreboard mute as anyone's. Nobody else can look the same: the
 host refuses the line of a player who is no OP and whose name has `[OP]` in

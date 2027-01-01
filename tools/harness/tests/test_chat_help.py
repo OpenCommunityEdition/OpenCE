@@ -53,8 +53,8 @@ def test_negative_control(control):
 @pytest.mark.parametrize("handler", ["network_chat_handle_up", "chat_lobby_handle_up"])
 def test_the_host_answers_a_clients_help_muted_or_not(handler):
     code = function(read("port/linux/game/network_chat.c"), handler)
-    assert 'chat_command_word(text, "!help")' in code, f"{handler} does not answer !help"
-    help_at = code.index('chat_command_word(text, "!help")')
+    assert 'chat_names_equal(text, "!help")' in code, f"{handler} does not answer !help"
+    help_at = code.index('chat_names_equal(text, "!help")')
     assert help_at < code.index("chat_mute_find("), f"{handler}: a muted player is not answered"
     assert "chat_host_help(machine_index, server_commands_player_is_op(machine_index," in " ".join(code.split()), \
         f"{handler}: the answer is not the asking machine's alone, by whether that player is an OP"
@@ -62,7 +62,7 @@ def test_the_host_answers_a_clients_help_muted_or_not(handler):
 
 def test_the_host_answers_its_own_help_here():
     code = function(read("port/linux/game/network_chat.c"), "chat_send")
-    assert 'if (chat_host() && chat_command_word(text, "!help"))' in code
+    assert 'if (chat_host() && chat_names_equal(text, "!help"))' in code
     assert "chat_host_help(NONE, FALSE);" in code
     answer = function(read("port/linux/game/network_chat.c"), "chat_host_help")
     assert "chat_add_notice(lines[index]);" in answer and "chat_host_notice(machine_index, lines[index]);" in answer
