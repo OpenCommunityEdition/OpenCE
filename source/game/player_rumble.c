@@ -45,6 +45,7 @@ symbols in this file:
 #include "interface/player_ui.h"
 #include "math/periodic_functions.h"
 #include "memory/data.h"
+#include "networking/network_game_globals.h" /* port: network_game_is_active */
 #include "saved games/game_state.h"
 
 /* ---------- constants */
@@ -303,8 +304,11 @@ void rumble_update(
 
 			if (controller_index != NONE)
 			{
-				if (!player_ui_rumble_disabled(
-					player_ui_get_single_player_local_player_from_controller(
+				/* port: a network game's local player is its controller
+				(player_ui_autolevel_enabled) */
+				if (!player_ui_rumble_disabled(network_game_is_active()
+					? (short)controller_index
+					: player_ui_get_single_player_local_player_from_controller(
 						(short)controller_index)))
 				{
 					input_set_gamepad_rumbler_state(

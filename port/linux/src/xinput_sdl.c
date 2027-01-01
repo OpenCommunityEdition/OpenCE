@@ -5,6 +5,8 @@ Xbox controllers and the debug keyboard for the Linux build.
 
 Port 0 is always connected: it is the keyboard and mouse, merged with the
 first SDL gamepad when one is present. Further SDL gamepads take ports 1-3.
+While two or more players share the machine, a gamepad keeps its port: one
+that goes leaves its port waiting for it (gamepad_ports_update).
 
 In the game the keyboard and mouse are a control scheme of their own
 (port/linux/include/halo_keyboard.h): config.toml's [controls] bind each of
@@ -73,6 +75,8 @@ extern unsigned char network_vote_pad_open(void);
 /* port/linux/game/menu_functions.c: two or more players on this machine
 (co-op, or split screen in a network game) */
 extern unsigned char pc_menu_split_players(void);
+/* ... the controller's player is in the game, or choosing their profile */
+extern unsigned char pc_menu_controller_joined(short controller);
 extern unsigned char ui_widget_map_selection_active(void);
 extern unsigned char ui_widget_community_maps_active(void);
 extern unsigned char menu_community_dialog(void);
@@ -99,8 +103,10 @@ static DWORD reported_gamepads = 0;
 static BOOL reported_keyboard = FALSE;
 /* the 4-way join screen's SPACE (menu_functions.c's join4): the keyboard
 plays player 1 alone, and the gamepad that shared port 0 with it takes the
-first port no gamepad has (port_gamepad), asked for and in effect */
-static BOOL keyboard_alone_wanted, keyboard_alone;
+first port no gamepad has (gamepad_ports_update), asked for, and the port
+that gamepad took (0: it shares port 0) */
+static BOOL keyboard_alone_wanted;
+static int keyboard_alone_port;
 /* the keyboard's SPACE held, as the menus read it (keyboard_gamepad); the
 test script's SPACE and Enter (virtual_gamepads_update) */
 static BOOL keyboard_join_down, virtual_keyboard_join, virtual_keyboard_done;
@@ -1219,59 +1225,96 @@ static void wheel_update(void)
 
 /* ---------- SDL gamepads */
 
-/* the SDL gamepads in connection order, at most one per port */
-static int sdl_gamepads(SDL_Gamepad *gamepads[PORT_COUNT])
+/* what is known of a gamepad once it has gone, to know it when it is back */
+struct gamepad_identity
 {
-	SDL_JoystickID *ids;
-	int count = 0, index, found = 0;
+	SDL_GUID guid;
+	char serial[64];
+	char path[256];
+};
 
-	memset(gamepads, 0, sizeof(SDL_Gamepad *) * PORT_COUNT);
-	ids = SDL_GetGamepads(&count);
-	if (!ids)
-		return 0;
-#ifdef HALO_ANDROID
+enum
+{
+	_gamepad_match_none,
+	_gamepad_match_model,
+	_gamepad_match_path,
+	_gamepad_match_serial,
+};
+
+/* The game knows a player by their port, but SDL lists the gamepads by the
+driver that reads them, then in the order they connected: a place in its list
+passes to another gamepad whenever one goes or comes. So each port holds its
+gamepad by SDL's number for it, which no other ever gets (a gamepad that
+connects again gets a new one, higher than all before it).
+
+The input thread needs only the IDs for rumble. Publish them after the
+game thread finishes moving gamepads between ports. */
+static struct gamepad_port
+{
+	SDL_JoystickID id; /* 0 for none */
+	struct gamepad_identity identity;
+	/* its player's gamepad went while players shared the machine: kept for it,
+	or for one that connects in its stead (numbered above newest, SDL's highest
+	number then: not a spare that was there all along) */
+	BOOL waiting;
+	SDL_JoystickID newest;
+} gamepad_ports[PORT_COUNT];
+static SDL_JoystickID port_gamepad_ids[PORT_COUNT];
+/* the highest number SDL has given a gamepad */
+static SDL_JoystickID newest_gamepad;
+/* the machine's only gamepad is port 1's, the keyboard port 0's
+(gamepad_ports_update) */
+static BOOL lone_gamepad_split;
+/* there has been more than one gamepad since players share the machine: the
+last one left is not such a lone one, but its player's */
+static BOOL several_gamepads;
+/* pc_menu_split_players, as the game's thread last read it (XInputGetState):
+the first reading of the ports comes before there is a game to ask */
+static BOOL split_players;
+
+static void gamepad_identify(SDL_JoystickID id, struct gamepad_identity *identity)
+{
+	memset(identity, 0, sizeof(*identity));
+#ifndef HALO_ARM64_GUEST
+	/* (the Android guest cannot ask: any gamepad back takes the first port
+	that waits) */
 	{
-		/* Android can list input devices with a few gamepad buttons (the
-		emulator's keyboard, some phones' key devices) as generic gamepads:
-		recognised controllers take the first ports */
-		int pass;
+		SDL_Gamepad *gamepad = SDL_GetGamepadFromID(id);
+		const char *serial = SDL_GetGamepadSerial(gamepad);
+		const char *path = SDL_GetGamepadPath(gamepad);
 
-		for (pass = 0; pass < 2; pass++)
-		{
-			for (index = 0; index < count && found < PORT_COUNT; index++)
-			{
-				SDL_Gamepad *gamepad = SDL_GetGamepadFromID(ids[index]);
-				SDL_GamepadType type;
-				BOOL recognised;
-
-				if (!gamepad)
-					continue;
-				type = SDL_GetGamepadType(gamepad);
-				recognised = type != SDL_GAMEPAD_TYPE_UNKNOWN && type != SDL_GAMEPAD_TYPE_STANDARD;
-				if (recognised == (pass == 0))
-					gamepads[found++] = gamepad;
-			}
-		}
+		identity->guid = SDL_GetGamepadGUIDForID(id);
+		snprintf(identity->serial, sizeof(identity->serial), "%s", serial ? serial : "");
+		snprintf(identity->path, sizeof(identity->path), "%s", path ? path : "");
 	}
 #else
-	for (index = 0; index < count && found < PORT_COUNT; index++)
-	{
-		SDL_Gamepad *gamepad = SDL_GetGamepadFromID(ids[index]);
-
-		if (gamepad)
-			gamepads[found++] = gamepad;
-	}
+	(void)id;
 #endif
-	SDL_free(ids);
-	return found;
 }
 
-/* whether one gamepad is port 1's (port_gamepad) */
-static BOOL lone_gamepad_split;
-/* pc_menu_split_players, as the game's thread last read it (XInputGetState):
-port_gamepad also runs on the input thread's rumble (XInputSetState), which
-must not read the game's state while the game's thread has it */
-static BOOL split_players;
+static int gamepad_match(const struct gamepad_identity *a, const struct gamepad_identity *b)
+{
+	if (*a->serial && *b->serial)
+		return strcmp(a->serial, b->serial) ? _gamepad_match_none : _gamepad_match_serial;
+	if (memcmp(&a->guid, &b->guid, sizeof(a->guid)))
+		return _gamepad_match_none;
+	return *a->path && !strcmp(a->path, b->path) ? _gamepad_match_path : _gamepad_match_model;
+}
+
+/* Android can list input devices with a few gamepad buttons (the emulator's
+keyboard, some phones' key devices) as generic gamepads: recognised
+controllers take the first ports */
+static BOOL gamepad_recognised(SDL_JoystickID id)
+{
+#ifdef HALO_ANDROID
+	SDL_GamepadType type = SDL_GetGamepadType(SDL_GetGamepadFromID(id));
+
+	return type != SDL_GAMEPAD_TYPE_UNKNOWN && type != SDL_GAMEPAD_TYPE_STANDARD;
+#else
+	(void)id;
+	return TRUE;
+#endif
+}
 
 /* no button of the gamepad held, its sticks and triggers at rest */
 static BOOL gamepad_idle(SDL_Gamepad *gamepad)
@@ -1291,30 +1334,197 @@ static BOOL gamepad_idle(SDL_Gamepad *gamepad)
 	return TRUE;
 }
 
-/* the gamepad of a port: the first shares port 0 with the keyboard, but for
-two or more players with one gamepad (co-op, split screen), port 1 has it
-(the keyboard's player is 1, the gamepad's 2). It changes port only at rest:
-a button held across the change would be pressed again on the other port
-(the B that leaves a profile screen leaving the game as player 1's) */
-static SDL_Gamepad *port_gamepad(SDL_Gamepad *gamepads[PORT_COUNT], int count, int port)
+/* the port's gamepad to an empty port, only at rest: a button held across
+the change would be pressed again on the other port (the B that leaves a
+profile screen leaving the game as player 1's) */
+static BOOL gamepad_move(int from, int to)
 {
-	if (count == 1)
-	{
-		BOOL split = split_players;
+	if (!gamepad_idle(SDL_GetGamepadFromID(gamepad_ports[from].id)))
+		return FALSE;
+	gamepad_ports[to] = gamepad_ports[from];
+	memset(&gamepad_ports[from], 0, sizeof(gamepad_ports[from]));
+	return TRUE;
+}
 
-		if (split != lone_gamepad_split && gamepad_idle(gamepads[0]))
-			lone_gamepad_split = split;
-		if (lone_gamepad_split)
-			return port == 1 ? gamepads[0] : NULL;
+static int gamepad_port_of(SDL_JoystickID id)
+{
+	int port;
+
+	for (port = 0; port < PORT_COUNT; port++)
+	{
+		if (gamepad_ports[port].id == id)
+			return port;
 	}
-	/* (back to one player: the keyboard shares port 0 again) */
+	return -1;
+}
+
+/* the first port with no gamepad that none is awaited at, -1 for none */
+static int gamepad_port_free(int first)
+{
+	int port;
+
+	for (port = first; port < PORT_COUNT; port++)
+	{
+		if (!gamepad_ports[port].id && !gamepad_ports[port].waiting)
+			return port;
+	}
+	return -1;
+}
+
+/* a gamepad without a port gets the one waiting for it, else (match none)
+one waiting for any, else a free one */
+static void gamepad_connect(SDL_JoystickID id, int match)
+{
+	struct gamepad_identity identity;
+	int port;
+
+	gamepad_identify(id, &identity);
+	for (port = 0; port < PORT_COUNT; port++)
+	{
+		if (gamepad_ports[port].waiting && id > gamepad_ports[port].newest &&
+			gamepad_match(&identity, &gamepad_ports[port].identity) >= match)
+		{
+			break;
+		}
+	}
+	if (port == PORT_COUNT)
+	{
+		if (match != _gamepad_match_none)
+			return;
+		port = gamepad_port_free(keyboard_alone_port ? 1 : 0);
+		if (port < 0)
+			return;
+	}
+	gamepad_ports[port].id = id;
+	gamepad_ports[port].identity = identity;
+	gamepad_ports[port].waiting = FALSE;
+}
+
+/* the gamepads connected, by SDL's numbers for them (SDL_free) */
+static SDL_JoystickID *sdl_gamepads(int *count)
+{
+	int found = 0, index;
+	SDL_JoystickID *ids = SDL_GetGamepads(count);
+
+	/* (one just connected is not open yet: sdl_platform.c) */
+	for (index = 0; ids && index < *count; index++)
+	{
+		if (SDL_GetGamepadFromID(ids[index]))
+			ids[found++] = ids[index];
+	}
+	*count = found;
+	return ids;
+}
+
+/* one player: the gamepads close up from port 0, which the keyboard shares */
+static void gamepad_ports_close_up(void)
+{
+	int port, next;
+
+	keyboard_alone_wanted = FALSE;
+	lone_gamepad_split = FALSE;
+	several_gamepads = FALSE;
+	for (port = 0; port < PORT_COUNT; port++)
+	{
+		gamepad_ports[port].waiting = FALSE;
+		if (gamepad_ports[port].id && !gamepad_recognised(gamepad_ports[port].id))
+			gamepad_ports[port].id = 0;
+	}
+	if (keyboard_alone_port)
+	{
+		if (gamepad_ports[keyboard_alone_port].id && !gamepad_move(keyboard_alone_port, 0))
+			return;
+		keyboard_alone_port = 0;
+	}
+	for (port = 0; port < PORT_COUNT; port++)
+	{
+		for (next = port; next < PORT_COUNT && !gamepad_ports[next].id; next++)
+			;
+		if (next == PORT_COUNT || (next != port && !gamepad_move(next, port)))
+			return;
+	}
+}
+
+/* gives the gamepads their ports: the first shares port 0 with the
+keyboard, but for two or more players with one gamepad (co-op, split
+screen), port 1 has it (the keyboard's player is 1, the gamepad's 2) */
+static void gamepad_ports_update(void)
+{
+	int count, index, port, match, pass;
+	SDL_JoystickID *ids = sdl_gamepads(&count);
+
+	if (!ids)
+		return;
+	for (port = 0; port < PORT_COUNT; port++)
+	{
+		for (index = 0; index < count && ids[index] != gamepad_ports[port].id; index++)
+			;
+		/* (a player can leave by keyboard or cancel ADD PLAYER while the pad is off) */
+		if (gamepad_ports[port].waiting && !pc_menu_controller_joined((short)port))
+			gamepad_ports[port].waiting = FALSE;
+		if (gamepad_ports[port].id && index == count)
+		{
+			gamepad_ports[port].id = 0;
+			/* (one nobody plays with, a spare gone to sleep, would have its port
+			taken by the next player's gamepad to return) */
+			gamepad_ports[port].waiting = pc_menu_controller_joined((short)port);
+			gamepad_ports[port].newest = newest_gamepad;
+		}
+	}
 	if (!split_players)
-		keyboard_alone_wanted = FALSE;
-	if (keyboard_alone != keyboard_alone_wanted && count > 1 && gamepad_idle(gamepads[0]))
-		keyboard_alone = keyboard_alone_wanted;
-	if (keyboard_alone && count > 1 && count < PORT_COUNT)
-		return port == 0 ? NULL : port == count ? gamepads[0] : port < count ? gamepads[port] : NULL;
-	return port < count ? gamepads[port] : NULL;
+		gamepad_ports_close_up();
+	else if (count > 1)
+		several_gamepads = TRUE;
+	/* (another gamepad came: the first is player 1's again, but for a player 2
+	who has it by now, and keeps it) */
+	if (lone_gamepad_split && count > 1)
+	{
+		if (!pc_menu_controller_joined(1) && gamepad_ports[1].id && !gamepad_move(1, 0))
+		{
+			SDL_free(ids);
+			return;
+		}
+		lone_gamepad_split = FALSE;
+	}
+	/* (the surest matches of all those that came first, or one of two back at
+	once could take the other's port) */
+	for (match = _gamepad_match_serial; match >= _gamepad_match_none; match--)
+	{
+		for (pass = 0; pass < 2; pass++)
+		{
+			for (index = 0; index < count; index++)
+			{
+				if (gamepad_port_of(ids[index]) < 0 && gamepad_recognised(ids[index]) == (pass == 0))
+					gamepad_connect(ids[index], match);
+			}
+		}
+	}
+	for (index = 0; index < count; index++)
+	{
+		if (ids[index] > newest_gamepad)
+			newest_gamepad = ids[index];
+	}
+	SDL_free(ids);
+	if (!split_players || !gamepad_ports[0].id)
+		return;
+	if (count == 1 && !several_gamepads)
+	{
+		if (gamepad_move(0, 1))
+			lone_gamepad_split = TRUE;
+	}
+	else if (keyboard_alone_wanted && !keyboard_alone_port)
+	{
+		port = gamepad_port_free(1);
+		if (port > 0 && gamepad_move(0, port))
+			keyboard_alone_port = port;
+	}
+}
+
+static SDL_Gamepad *port_gamepad(int port)
+{
+	SDL_JoystickID id = __atomic_load_n(&port_gamepad_ids[port], __ATOMIC_RELAXED);
+
+	return id ? SDL_GetGamepadFromID(id) : NULL;
 }
 
 unsigned char halo_keyboard_join_held(void)
@@ -1332,17 +1542,15 @@ void halo_keyboard_alone_set(unsigned char alone)
 /* whether port 0 (player 1) is the keyboard's and a gamepad's */
 unsigned char halo_keyboard_shares_gamepad(void)
 {
-	SDL_Gamepad *gamepads[PORT_COUNT];
-	int count = sdl_gamepads(gamepads);
-
-	return port_gamepad(gamepads, count, 0) != NULL;
+	return port_gamepad(0) != NULL;
 }
 
 int halo_gamepad_count(void)
 {
-	SDL_Gamepad *gamepads[PORT_COUNT];
+	int count;
 
-	return sdl_gamepads(gamepads);
+	SDL_free(sdl_gamepads(&count));
+	return count < PORT_COUNT ? count : PORT_COUNT;
 }
 
 static SHORT stick(Sint16 value, BOOL flip)
@@ -1621,16 +1829,17 @@ VOID WINAPI XInitDevices(DWORD preallocation_type_count, PXDEVICE_PREALLOC_TYPE 
 
 static DWORD connected_gamepads(void)
 {
-	SDL_Gamepad *gamepads[PORT_COUNT];
-	int count = sdl_gamepads(gamepads);
 	DWORD mask = XDEVICE_PORT0_MASK;
 	int port;
 
+	gamepad_ports_update();
 	/* (port zero stays open for the keyboard, but disconnected pads stop receiving XInputGetState) */
 	for (port = 0; port < PORT_COUNT; port++)
 	{
-		SDL_Gamepad *gamepad = port_gamepad(gamepads, count, port);
+		SDL_Gamepad *gamepad;
 
+		__atomic_store_n(&port_gamepad_ids[port], gamepad_ports[port].id, __ATOMIC_RELAXED);
+		gamepad = port_gamepad(port);
 		controller_device_update((short)port, gamepad);
 		if (gamepad)
 			mask |= 1UL << port;
@@ -1745,8 +1954,7 @@ ERROR_DEVICE_NOT_CONNECTED for an unknown port */
 DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 {
 	int port = controller_port(device);
-	SDL_Gamepad *gamepads[PORT_COUNT], *gamepad;
-	int count;
+	SDL_Gamepad *gamepad;
 	XINPUT_GAMEPAD physical;
 	int captured;
 	unsigned char prompt_buttons = 0;
@@ -1758,8 +1966,7 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 	virtual_gamepads_update();
 	platform_pump_events();
 	split_players = pc_menu_split_players() != 0;
-	count = sdl_gamepads(gamepads);
-	gamepad = port_gamepad(gamepads, count, port);
+	gamepad = port_gamepad(port);
 	controller_device_update((short)port, gamepad);
 	/* Keep physical remapping separate from the keyboard and touch controls. */
 	memset(&physical, 0, sizeof(physical));
@@ -1872,8 +2079,7 @@ DWORD WINAPI XInputGetState(HANDLE device, PXINPUT_STATE state)
 DWORD WINAPI XInputSetState(HANDLE device, PXINPUT_FEEDBACK feedback)
 {
 	int port = controller_port(device);
-	SDL_Gamepad *gamepads[PORT_COUNT];
-	int count;
+	SDL_Gamepad *gamepad;
 
 	if (!feedback)
 		return ERROR_INVALID_PARAMETER;
@@ -1886,16 +2092,16 @@ DWORD WINAPI XInputSetState(HANDLE device, PXINPUT_FEEDBACK feedback)
 	if (port == 0)
 		touch_input_rumble(feedback->Rumble.wLeftMotorSpeed, feedback->Rumble.wRightMotorSpeed);
 #endif
-	count = sdl_gamepads(gamepads);
+	gamepad = port_gamepad(port);
 	/* (a DualSense's adaptive triggers: which pad this port has, and the
 	motors, after which the triggers are sent again: dualsense.c) */
-	dualsense_port(port, port_gamepad(gamepads, count, port), feedback->Rumble.wLeftMotorSpeed,
+	dualsense_port(port, gamepad, feedback->Rumble.wLeftMotorSpeed,
 		feedback->Rumble.wRightMotorSpeed);
-	if (port_gamepad(gamepads, count, port))
+	if (gamepad)
 	{
 		/* the game refreshes the motors every frame; rumble a little longer
 		than that so they do not stutter */
-		SDL_RumbleGamepad(port_gamepad(gamepads, count, port), feedback->Rumble.wLeftMotorSpeed,
+		SDL_RumbleGamepad(gamepad, feedback->Rumble.wLeftMotorSpeed,
 			feedback->Rumble.wRightMotorSpeed, 100);
 	}
 	return ERROR_SUCCESS;

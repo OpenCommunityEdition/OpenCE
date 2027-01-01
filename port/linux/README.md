@@ -304,7 +304,11 @@ computer (co-op, or split screen in a network game) and only one gamepad,
 that gamepad is controller 2 (player 2) and the keyboard and mouse stay
 controller 1; with more gamepads, SPACE on the ADD PLAYER screen does the
 same for the first (refer to the network games' split screen below). The gamepad changes controller only when none of its buttons
-is held. The profile's button layout (Settings > Gamepads) is the
+is held. While two or more players share this computer, each gamepad keeps its
+controller: one that disconnects gets it back when it returns, another one
+turned on in its place takes it over, and nobody else's changes. Gamepads of
+one model that report no serial number cannot always be told apart: if two of
+them disconnect, turn them on again in the order of their players. The profile's button layout (Settings > Gamepads) is the
 gamepads' only. Besides the Xbox's five, it has the Master Chief
 Collection's Bumper Jumper: jump on the left bumper, melee on the right,
 switching grenades on A, action and reload on B and the flashlight on X.
