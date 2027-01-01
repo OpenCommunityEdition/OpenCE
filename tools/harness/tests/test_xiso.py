@@ -537,14 +537,18 @@ class LauncherPreparation(unittest.TestCase):
         self.assertEqual(result.returncode, 0)
         self.assertNotIn(b"solo.map", result.stderr + result.stdout)
 
-    def edit_during_prepare(self, message, path):
+    def edit_during_prepare(self, message, path, data=b"changed", keep_time=False):
         with subprocess.Popen([str(GAME), "--prepare", self.game], cwd=self.root, env=self.env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
             try:
                 for line in process.stdout:
                     if message in line:
+                        if keep_time:
+                            before = path.stat()
                         with path.open("r+b") as output:
-                            output.write(b"changed")
+                            output.write(data)
+                        if keep_time:
+                            os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
                         break
                 else:
                     self.fail("setup did not reach " + message.decode())
@@ -553,12 +557,23 @@ class LauncherPreparation(unittest.TestCase):
                 if process.poll() is None:
                     process.kill()
 
-    def test_changed_stage_during_replacement(self):
+    def check_changed_replacement(self, name, data):
         large = self.large_image()
         self.prepare(self.game)
+        original = self.receipt.read_bytes()
         self.source.write_bytes(image([(b"ui.map", header())]))
-        self.edit_during_prepare(b"Installing Xbox maps", self.data / ".opence-staging" / "ui.map")
+        # A quick edit on Windows can leave both the size and the write time unchanged.
+        stage = self.data / ".opence-staging" / name
+        self.edit_during_prepare(b"Installing Xbox maps", stage, data, keep_time=True)
         self.assertEqual((self.maps / "ui.map").stat().st_size, large)
+        self.assertEqual(self.receipt.read_bytes(), original)
+        self.assertEqual(stage.read_bytes()[:len(data)], data)
+
+    def test_changed_stage_during_replacement(self):
+        self.check_changed_replacement("ui.map", b"changed")
+
+    def test_changed_image_digest_during_replacement(self):
+        self.check_changed_replacement(".opence-prepared", b"OpenCE maps 1 " + b"0" * 64)
 
     def test_changed_maps_during_reuse(self):
         self.large_image()

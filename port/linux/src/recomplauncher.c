@@ -551,7 +551,9 @@ static int prepare_maps(int image, struct imported_maps *maps, struct imported_m
 		snprintf(error, error_size, "Could not install the Xbox maps. Check the data folder and retry setup.");
 		return _xiso_error;
 	}
-	if (!unchanged(MAPS, maps))
+	/* (a quick edit to a staged file can keep its size and write time.
+	Check the new copy against its receipt before discarding the old one.) */
+	if (!unchanged(MAPS, maps) || (replacing && (!installed(MAPS, maps) || strcmp(maps->image, digest))))
 	{
 		if (replacing && recomplauncher_move_maps(MAPS, STAGE))
 			recomplauncher_move_maps(PREVIOUS, MAPS);
