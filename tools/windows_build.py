@@ -440,7 +440,9 @@ def generate_windows_build(n: Writer, sln: Any) -> None:
         for source in sorted(linux_platform.glob("*.c")):
             if source.name in replaced:
                 continue
-            if source.name in ("posix_mcc_preview.c", "posix_mcc_share.c"):
+            if source.name == "posix_recomp_events.c":
+                add_object(source, f"{win32_cflags} {updater_defines(getattr(sln, 'port_release', False))}")
+            elif source.name in ("posix_mcc_preview.c", "posix_mcc_share.c", "posix_recomplauncher.c"):
                 add_object(source, win32_cflags)
             elif source.name == "posix_dtls.c":
                 # (Mbed TLS sees the Windows SDK, as the win32_*.c do)

@@ -48,6 +48,7 @@
              starts the game -->
         <activity
             android:name=".LauncherActivity"
+            android:launchMode="singleTop"
             android:exported="true"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode">

@@ -19,8 +19,9 @@ def test_guest_import_registers():
         "-I", str(android / "include"), str(android / "guest/runtime/guest_host.h"),
     ], capture_output=True, text=True, check=True)
     imports = {node["name"]: node for node in json.loads(result.stdout)["inner"]
-               if node["kind"] == "FunctionDecl" and node["name"].startswith("host_")}
+               if node["kind"] == "FunctionDecl" and node["name"].startswith(("host_", "recomp_events_"))}
     assert "host_https_get" in imports
+    assert {"recomp_events_start", "recomp_events_frame", "recomp_events_send", "recomp_events_stop"} <= imports.keys()
     for name, declaration in imports.items():
         types = [p["type"]["qualType"] for p in declaration.get("inner", []) if p["kind"] == "ParmVarDecl"]
         floats = sum(t in ("float", "double") for t in types)
@@ -42,7 +43,7 @@ def transport(fault=None):
     if fault:
         code = mutated(code, *fault)
     return build("android_https", (("transport.inc", code), ("update.h", read("port/linux/src/update.h")),
-                                   ("guest_host.h", read("port/android/guest/runtime/guest_host.h")),
+                                   ("guest_host.h", f'#include "{ROOT.as_posix()}/port/android/guest/runtime/guest_host.h"'),
                                    ("host_https.h", read("port/android/include/host_https.h"))))
 
 

@@ -67,6 +67,9 @@ overlays or firewall rules, point them at `OpenCE.exe`.
 The game finds the game data as on Linux. Refer to "Start the game" in
 [port/linux/README.md](../linux/README.md#start-the-game).
 
+For a managed launch see [RecompLauncher files and backups](../linux/README.md#recomplauncher-on-windows-and-linux).
+A standalone launch uses these locations.
+
 | Item | Location |
 | --- | --- |
 | Settings | `config.toml` next to `OpenCE.exe` |

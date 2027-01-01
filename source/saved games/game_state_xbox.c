@@ -97,6 +97,7 @@ symbols in this file:
 #include "cache/physical_memory_map.h"
 #include "cseries/cseries.h"
 #include "cseries/errors.h"
+#include "recomp_achievements.h" /* port: port/linux/game/recomp_achievements.c */
 #include "interface/player_ui.h"
 #include "memory/crc.h"
 #include "saved games/game_state.h"
@@ -333,6 +334,7 @@ boolean game_state_read_from_file(
 		bytes_read == xbox_game_state_globals.buffer_size &&
 		game_state_image_accept(image, xbox_game_state_globals.buffer_size))
 	{
+		recomp_loaded(FALSE); /* port: after-load callbacks run even on failure */
 		result = TRUE;
 	}
 	else
@@ -704,6 +706,8 @@ void game_state_read_from_persistent_storage(
 					GetLastError()));
 			/* port: a failed read leaves the save in place */
 		}
+		else
+			recomp_loaded(TRUE); /* port: an accepted resume from a profile */
 		(void)buffer;
 		free(image);
 		CloseHandle(file);

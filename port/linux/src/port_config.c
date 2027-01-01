@@ -17,6 +17,7 @@ changes saved in the menus rewrite an existing file.
 /* (the command line: --config, --server, --probe...) */
 #include "posix.h"
 #include "posix_server.h"
+#include "recomplauncher.h"
 #endif
 #include "tomlc17.h"
 
@@ -788,6 +789,12 @@ static const struct config_setting config_settings[] =
 		"adds a flare, electrical arcs and a recharge animation to stock player\n"
 		"shields. In multiplayer the host controls network.allow_shield_look." },
 
+#ifndef HALO_WEB
+	{ "game.recomp_achievements", _config_boolean, "true", "HALO_RECOMP_ACHIEVEMENTS", _environment_value, _platform_all,
+		"When RecompLauncher starts an achievement session, report local Xbox\n"
+		"campaign awards, checkpoint loads, Casual status and eligible solo\n"
+		"Legendary times to the launcher. Set to false to opt out. Restart to apply." },
+#endif
 	{ "game.unlock_all_levels", _config_boolean, "false", "HALO_UNLOCK_ALL_LEVELS", _environment_value, _platform_all,
 		"true: a profile made from now on starts with every campaign level\n"
 		"finished on every difficulty, so any level can be played. false: a new\n"
@@ -1700,6 +1707,11 @@ static void config_path(char *path, size_t size)
 	const char *file = getenv("HALO_CONFIG_FILE");
 	const char *base;
 
+	if (recomplauncher_managed())
+	{
+		snprintf(path, size, "./config.toml");
+		return;
+	}
 	if (file && *file)
 	{
 		snprintf(path, size, "%s", file);
@@ -2630,6 +2642,24 @@ static const char *config_environment(const struct config_setting *setting)
 {
 	const char *environment = setting->environment ? getenv(setting->environment) : NULL;
 
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	/* (like environment overrides, these belong to this run alone) */
+	if (recomplauncher_managed())
+	{
+		if (!strcmp(setting->name, "paths.data"))
+			return ".";
+		if (!strcmp(setting->name, "paths.saves"))
+			return "./saves";
+		if (!strcmp(setting->name, "paths.logs"))
+			return "./logs";
+		if (!strcmp(setting->name, "paths.custom_maps") || !strcmp(setting->name, "paths.mcc_maps"))
+			return "";
+		if (!strcmp(setting->name, "update.auto"))
+			return "false";
+		if (!strcmp(setting->name, "server.auto_update"))
+			return "off";
+	}
+#endif
 	if (environment && !environment[0] &&
 		(setting->platforms == _platform_server || !strcmp(setting->name, "network.public_address")))
 	{
@@ -2806,6 +2836,16 @@ static void config_load(void)
 		}
 	}
 
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	/* (the memory constructors ask for settings before command dispatch) */
+	if (recomplauncher_preparing())
+	{
+		config_answer_only = 1;
+		return;
+	}
+	if (recomplauncher_managed())
+		recomplauncher_start();
+#endif
 	config_path(path, sizeof(path));
 #if !defined(HALO_ANDROID) && !defined(HALO_WEB)
 	config_report_unread(path);
@@ -2957,6 +2997,20 @@ static const struct config_value *config_value(const char *name, enum config_typ
 		platform_log("settings: no %s setting %s", type == _config_string ? "string" : "such", name);
 		return &none;
 	}
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+	/* Keep optional outputs off until the player or server asks for them. */
+	if (type == _config_string && config_values[index].string && *config_values[index].string && recomplauncher_managed())
+	{
+		static const struct config_value status = { 0, 0, 0.0, "./logs/status.json" };
+		static const struct config_value logs = { 0, 0, 0.0, "./logs" };
+
+		if (!strcmp(name, "server.status_file"))
+			return &status;
+		if (!strcmp(name, "debug.screenshot_directory") || !strcmp(name, "debug.texture_dump_directory") ||
+			!strcmp(name, "debug.gpu_dump_shaders"))
+			return &logs;
+	}
+#endif
 	return &config_values[index];
 }
 

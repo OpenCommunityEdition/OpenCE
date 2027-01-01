@@ -1,11 +1,11 @@
 /*
 PORT_CONFIG.H
 
-The native ports' settings, read from config.toml (port_config.c): next to
-the executable on the desktop, in the data folder (the one holding maps/)
-on Android. A missing file is written with the defaults. Each setting can
-also be set for one run with its HALO_* environment variable, which wins
-over the file (the tools and the Android app pass settings that way).
+The native ports read config.toml (port_config.c) next to the executable
+on the desktop, in the data folder on Android and in RecompLauncher
+libraries. A missing file is written with the defaults. HALO_* environment
+variables override the file for one run. RecompLauncher keeps writable
+paths in the library and handles updates.
 
 Settings are named "section.key", as in the file: "display.vsync".
 */

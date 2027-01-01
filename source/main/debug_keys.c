@@ -5,6 +5,7 @@ DEBUG_KEYS.C
 /* ---------- headers */
 
 #include "cseries.h"
+#include "recomp_achievements.h" /* port: port/linux/game/recomp_achievements.c */
 #include "debug_keys.h"
 #include "ai_debug.h"
 #include "ai_profile.h"
@@ -218,6 +219,7 @@ static void debug_key_erase_all_actors(
 {
 	if (key_is_down)
 	{
+		recomp_intervention(); /* port: removing the actors bypasses combat */
 		ai_scripting_erase_all();
 	}
 

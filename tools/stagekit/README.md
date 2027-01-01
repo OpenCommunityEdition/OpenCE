@@ -10,6 +10,11 @@ The tests build `stagekit` with `clang` (or `CC`) and the flags `ninja linux` gi
 its build (and `build/linux/map_validate`); playing needs the game (`dist/halo-linux-release/opence`, or the
 executable `HALO_GAME` names).
 
+The walk test also plays the same map in a separate RecompLauncher data folder. It compares the two games' logs
+for every second of play and checks where settings, saves and logs go. Only the standalone game should remove
+its updater's previous executable. StageKit sets the launch environment itself.
+Testing the launcher's setup screen and library updates needs a local install.
+
 ## The stage
 
 - `cache.c`: the cache it writes, its tags laid out where the game reads them, so their pointers are written as

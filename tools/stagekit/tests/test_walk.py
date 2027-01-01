@@ -1,6 +1,33 @@
 """scenarios/walk.c: a biped in the chamber, the scripted bot on its controller."""
 
+import pytest
+import runner
+
 PLAY = dict(seconds=30)
+
+
+@pytest.mark.skipif(not runner.GAME.is_file(), reason="needs the Linux game")
+def test_recomplauncher_plays_the_same_map(stagekit, tmp_path):
+    previous = tmp_path / "opence.old"
+    previous.write_text("previous build")
+    library = tmp_path / "Library \u65e5\u672c"
+    log = tmp_path / "debug.txt"
+    log.write_text("standalone")
+    runner.generate(stagekit, "walk", library)
+    managed = runner.play(tmp_path, library=library, **PLAY)
+    assert previous.read_text() == "previous build"
+    assert "EXCEPTION" not in managed.debug
+    assert (library / "config.toml").is_file()
+    assert (library / "saves").is_dir()
+    assert (library / "logs/debug.txt").is_file()
+    assert log.read_text() == "standalone"
+    assert not (tmp_path / "config.toml").exists()
+    assert not (tmp_path / "save").exists()
+
+    runner.generate(stagekit, "walk", tmp_path)
+    standalone = runner.play(tmp_path, **PLAY)
+    assert not previous.exists()
+    assert managed.logged() == standalone.logged()
 
 
 def test_stands_on_the_floor(play):

@@ -1121,11 +1121,11 @@ static void program_cache_initialize(void)
 	driver = 14695981039346656037ULL;
 	for (index = 0; index < 3; index++)
 		driver = (driver ^ source_hash(strings[index] ? strings[index] : "")) * 1099511628211ULL;
-	snprintf(path, sizeof(path), "%s/shader_cache", platform_save_root());
+	snprintf(path, sizeof(path), "%s/shader_cache", platform_cache_root());
 	posix_make_directory(path);
 	snprintf(program_cache.directory, sizeof(program_cache.directory), "%s", path);
 	snprintf(program_cache.driver_name, sizeof(program_cache.driver_name), "%016llx", driver);
-	snprintf(path, sizeof(path), "%s/shader_cache/%016llx.bin", platform_save_root(), driver);
+	snprintf(path, sizeof(path), "%s/shader_cache/%016llx.bin", platform_cache_root(), driver);
 	program_cache.file = fopen(path, "r+b");
 	if (program_cache.file)
 	{

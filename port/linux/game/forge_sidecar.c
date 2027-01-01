@@ -33,6 +33,7 @@ Read-only runtime playback of OpenCE Forge .txt sidecar maps using active-map
 #include "custom_edition_maps.h"
 #include "forge_cache_builder.h"
 #include "forge_sidecar.h"
+#include "recomp_achievements.h"
 
 #undef malloc
 #undef free
@@ -1449,6 +1450,7 @@ void forge_sidecar_prepare_map(char const *map_name)
 		fprintf(stderr, "[Forge] Using the previous sidecar for %s.\n", leaf);
 	forge_sidecar_parse_prespawn_data(s_round_text, &s_prespawn_clear_stock, s_parsed_defs,
 		FORGE_MAX_DEFAULT_OBJECT_EDITS, &s_parsed_def_count);
+	recomp_map_modified();
 	s_prespawn_active = TRUE;
 	for (i = 0; i < s_parsed_def_count; i++)
 	{

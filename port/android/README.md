@@ -104,9 +104,29 @@ tools do not accept), builds there, and puts the APK in
 `dist/android/app-debug.apk`. Only the changed files are copied, so the
 next build is incremental. Install the APK with the adb of Windows.
 
-The release archive contains `OpenCE.apk`. Android still identifies the
-app as `com.halo.decomp`, so a newer build signed with the same key
-updates the installed app and keeps its data.
+## Installing with RecompLauncher
+
+`OpenCE-android-arm64.apk` is the same signed app as `OpenCE.apk` in
+`halo-android-release.zip`. Both use `com.halo.decomp`. A newer build
+signed with the same key updates the installed app and keeps its data.
+The APK includes the licence notices in `assets/`.
+
+On first launch, select your Xbox disc image in Android's file picker.
+RecompLauncher handles updates when you press Play there. Opening a fresh
+game from the app icon uses the game's own update setting. Both use the
+same app storage. Saves stay on the device. Back them up before removing
+the app.
+
+Enable [Recomp Achievements](../linux/README.md#recomp-achievements) in
+RecompLauncher and press Play. OpenCE reports by default only with a valid
+launcher session. A fresh start from the app icon never reports. To opt out,
+set `recomp_achievements = false` under `[game]` in the app's `config.toml`
+and restart. An existing `false` stays off until you change it to `true`.
+The app connects only to the launcher on this device and keeps the session
+in memory. A closed connection ends reporting.
+Close the game and press Play again to start a new session.
+
+## Changing between local and release builds
 
 A build that you make yourself has a different signature from the builds
 of GitHub Actions. Android installs it only after you remove the app, and
@@ -409,6 +429,9 @@ background, Android stops the game. After 15 seconds the other machines
 drop it, and when it hosts, its players leave.
 
 ## Updates
+
+When RecompLauncher starts the game, it handles updates. The game keeps
+using the same app storage and skips its own update check.
 
 The app from GitHub Actions can update itself, as on Linux (refer to
 "Updates" in [port/linux/README.md](../linux/README.md#updates)). When you

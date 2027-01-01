@@ -184,6 +184,7 @@ struct game_options;
 #include "units/units.h"
 #include "units/vehicles.h"
 #include "units/bipeds.h" /* port: bipeds_riding_latch */
+#include "recomp_achievements.h" /* port: port/linux/game/recomp_achievements.c */
 #include "network_coop.h" /* port: port/linux/game/network_coop.c */
 #include "custom_edition_cache.h" /* port: port/linux/game/custom_edition_cache.c */
 #include "mcc_loading.h" /* port: port/linux/game/mcc_loading.c */
@@ -407,6 +408,7 @@ void game_tick(
 
 	profile_exit(game_update_section);
 	collision_log_end_period();
+	recomp_tick(); /* port: include the tick whose script won the map */
 	profile_tick_end();
 
 	return;
@@ -445,6 +447,7 @@ void game_initial_pulse(
 	while (data_iterator_next(&iterator))
 		game_engine_player_added(iterator.datum_index);
 	game_engine_game_starting();
+	recomp_begin(); /* port: local players are ready, before the first tick and any resume */
 
 	return;
 }
@@ -952,6 +955,7 @@ void game_precache_new_map(
 void game_dispose_from_old_map(
 	void)
 {
+	recomp_abandon(); /* port: even a restart of the same map ends this attempt */
 	rasterizer_dispose_from_old_map();
 	game_state_dispose_from_old_map();
 	cheats_dispose_from_old_map();

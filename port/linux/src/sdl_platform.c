@@ -21,6 +21,7 @@ and the debug keyboard that the game's console reads.
 #include "server_master.h"
 #include "player_link.h"
 #include "xiso.h"
+#include "recomplauncher.h"
 #include "touch_input.h"
 #include "dualsense.h"
 #include "../game/text_filter.h"
@@ -385,8 +386,14 @@ static void data_extraction_progress(void *context, const char *file, unsigned l
 static void *data_extraction_thread(void *context)
 {
 	struct data_extraction *extraction = context;
-	BOOL succeeded = xiso_extract_maps(extraction->image, extraction->destination, data_extraction_progress,
-		extraction, extraction->error, sizeof(extraction->error)) != 0;
+	BOOL succeeded;
+
+	if (recomplauncher_managed())
+		succeeded = recomplauncher_import(extraction->image, data_extraction_progress, extraction,
+			extraction->error, sizeof(extraction->error));
+	else
+		succeeded = xiso_extract_maps(extraction->image, extraction->destination, data_extraction_progress,
+			extraction, extraction->error, sizeof(extraction->error)) != 0;
 
 	pthread_mutex_lock(&extraction->lock);
 	extraction->succeeded = succeeded;
@@ -498,7 +505,13 @@ static void SDLCALL data_image_chosen(void *userdata, const char * const *files,
 	}
 	else if (files[0])
 	{
-		snprintf(choice->path, sizeof(choice->path), "%s", files[0]);
+		if (recomplauncher_managed() && strlen(files[0]) >= sizeof(choice->path))
+		{
+			choice->failed = TRUE;
+			snprintf(choice->error, sizeof(choice->error), "The disc image path is too long.");
+		}
+		else
+			snprintf(choice->path, sizeof(choice->path), "%s", files[0]);
 	}
 	SDL_SetAtomicInt(&choice->done, 1);
 }
@@ -576,8 +589,15 @@ BOOL platform_offer_game_data(const char *destination)
 #endif
 	if (!SDL_Init(SDL_INIT_VIDEO))
 		return FALSE;
-	image_found = data_find_image(destination, found, sizeof(found));
-	if (image_found)
+	image_found = !recomplauncher_managed() && data_find_image(destination, found, sizeof(found));
+	if (recomplauncher_managed())
+	{
+		snprintf(message, sizeof(message),
+			"Halo's game data was not found in this RecompLauncher library.\n\n"
+			"Copy the maps from an Xbox disc image (.iso or .xiso) of Halo: Combat Evolved "
+			"to this library (about 2 GB)?");
+	}
+	else if (image_found)
 	{
 		snprintf(message, sizeof(message),
 			"Halo's game data (its maps folder) was not found.\n\n"
@@ -619,6 +639,12 @@ BOOL platform_offer_game_data(const char *destination)
 			/* no image picked: ask again */
 			if (!failed)
 				continue;
+			if (recomplauncher_managed())
+			{
+				snprintf(explanation, sizeof(explanation), "%s\n\nRun Easy Setup in RecompLauncher.", error);
+				SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Halo", explanation, NULL);
+				exit(EXIT_FAILURE);
+			}
 			/* no dialog could be shown */
 			platform_log("no file dialog: %s", error);
 			snprintf(explanation, sizeof(explanation),
@@ -629,7 +655,8 @@ BOOL platform_offer_game_data(const char *destination)
 			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Halo", explanation, NULL);
 			exit(EXIT_SUCCESS);
 		}
-		platform_log("extracting the maps folder from %s to %s", image, destination);
+		if (!recomplauncher_managed())
+			platform_log("extracting the maps folder from %s to %s", image, destination);
 		if (data_extract(image, destination, error, sizeof(error)))
 		{
 			platform_log("extracted the maps folder");

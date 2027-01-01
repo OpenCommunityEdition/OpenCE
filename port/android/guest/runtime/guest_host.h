@@ -14,6 +14,7 @@ they are.
 #define __GUEST_HOST_H
 
 #include "host_https.h"
+#include "../../../linux/src/recomp_events.h"
 
 /* ---------- process */
 

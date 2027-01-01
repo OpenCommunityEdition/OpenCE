@@ -613,6 +613,7 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
     ])
     host_sources = sorted((PORT_DIR / "host").glob("*.c")) + [
         LINUX_DIR / "src" / "posix_files.c", LINUX_DIR / "src" / "posix_net.c",
+        LINUX_DIR / "src" / "posix_recomp_events.c",
         LINUX_DIR / "src" / "posix_mcc_preview.c",
         LINUX_DIR / "src" / "posix_mcc_share.c",
         # Workshop items' authors, asked of Steam for the Steam Workshop screen and the guest's lobby
@@ -625,8 +626,12 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
         obj = host_obj_dir / (source.name + ".o")
         # (the Steam client's chunk unpacker: the LZMA SDK's and Zstandard's
         # decoders, whose warnings are not ours)
-        n.build(outputs=obj, rule="android_host_cc", inputs=source,
-                variables={"cflags": host_cflags + (" -w" if source.name == "steam_unpack.c" else "")})
+        flags = host_cflags
+        if source.name == "steam_unpack.c":
+            flags += " -w"
+        elif source.name == "posix_recomp_events.c":
+            flags += " " + updater_defines(getattr(sln, "port_release", False))
+        n.build(outputs=obj, rule="android_host_cc", inputs=source, variables={"cflags": flags})
         host_objects.append(obj)
     # internet play's UPnP (posix_upnp.c, with port/third_party/miniupnpc),
     # as the other posix_*.c in the host
@@ -682,13 +687,32 @@ def generate_android_build(n: Writer, sln: Any, required: bool = False) -> None:
     # config.toml (port/android/host/host_main.c)
     staged_brokers = assets_dir / "brokers.txt"
     n.build(outputs=staged_brokers, rule="android_copy", inputs=Path("port/assets/network/brokers.txt"))
-    # Include MCC's decoder notice in the APK as well as the release archive.
-    staged_bcdec_license = assets_dir / "bcdec-LICENSE.txt"
-    n.build(outputs=staged_bcdec_license, rule="android_copy", inputs=Path("port/third_party/bcdec/LICENSE"))
     timer = talking_timer_pack.build(n, "android", assets_dir)
-    timer_notice = assets_dir / "talking-timer-voice-LICENSE.txt"
-    n.build(outputs=timer_notice, rule="android_copy", inputs=talking_timer_pack.NOTICE)
-    staged = [libopence, staged_sdl, staged_image, staged_brokers, staged_bcdec_license, timer, timer_notice]
+    staged = [libopence, staged_sdl, staged_image, staged_brokers, timer]
+
+    # Players can install the APK without the ZIP that carries the notices.
+    notices = {
+        "LICENSE.txt": Path("LICENSE"),
+        "SDL3-LICENSE.txt": SDL_DIR / "LICENSE.txt",
+        "musl-COPYRIGHT.txt": MUSL_DIR / "COPYRIGHT",
+        "Overpass-OFL.txt": Path("port/assets/fonts/Overpass-OFL.txt"),
+        "OpenCE-OFL.txt": Path("port/assets/fonts/OpenCE-OFL.txt"),
+        "Newtown-LICENSE.txt": Path("port/assets/fonts/Newtown-LICENSE.txt"),
+        "text-filter-NOTICE.txt": Path("port/assets/text_filter/README.md"),
+        "lucide-LICENSE.txt": Path("port/assets/icons/lucide/LICENSE"),
+        "talking-timer-voice-LICENSE.txt": talking_timer_pack.NOTICE,
+        "expat-COPYING.txt": EXPAT_DIR / "COPYING",
+        "opus-COPYING.txt": Path("port/third_party/opus/COPYING"),
+        "monocypher-LICENCE.txt": MONOCYPHER_DIR / "LICENCE.md",
+    }
+    for name in ("TriggerEffectGenerator", "SDL"):
+        notices[f"dualsense-{name}-LICENSE.txt"] = Path(f"port/third_party/dualsense/{name}-LICENSE.txt")
+    for name in ("bcdec", "gt7_tone_mapping", "jsmn", "kcp", "mbedtls", "miniupnpc", "smaa", "stb",
+                 "stb_vorbis", "tomlc17", "zlib", "zstd"):
+        notices[f"{name}-LICENSE.txt"] = Path(f"port/third_party/{name}/LICENSE")
+    for name, source in notices.items():
+        n.build(outputs=assets_dir / name, rule="android_copy", inputs=source)
+        staged.append(assets_dir / name)
     n.build(outputs="android", rule="phony", inputs=staged)
 
     apk = PORT_DIR / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"

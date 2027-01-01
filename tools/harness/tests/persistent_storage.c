@@ -20,6 +20,7 @@
 #define crc_new(sum) (*(sum)=0)
 #define crc_checksum_buffer(sum,buffer,size) ((void)0)
 #define game_state_image_accept(image,size) (++accepted)
+#define recomp_loaded(profile) (resumes += (profile))
 #define delete_persistent_storage() (++changes)
 #define CloseHandle(file) (--handles)
 #define SetFilePointer(file,offset,high,origin) (position=(offset))
@@ -28,7 +29,7 @@
 #define ReadFile(file,buffer,count,read,overlap) (memset(buffer,0,count),*(read)=(count),!fail_read)
 
 static unsigned long length, high_word, position;
-static int changes, handles, accepted, fail_read;
+static int changes, handles, accepted, fail_read, resumes;
 
 static HANDLE CreateFileA(const char *path, int access, int share, void *security, int mode, int flags, void *template)
 {
@@ -56,11 +57,12 @@ static void check_read(unsigned long size, unsigned long high, int expected)
 
 	length = size;
 	high_word = high;
-	accepted = 0;
+	accepted = resumes = 0;
 	CHECK(game_state_read_header_from_persistent_storage(&checksum, &checksum, sizeof(checksum),
 		GAME_STATE_SIZE, &corrupted) == expected, "unexpected header result for %lu:%lu", high, size);
 	game_state_read_from_persistent_storage(NULL, GAME_STATE_SIZE);
 	CHECK(!changes && length == size && !handles, "reading changed a save or left it open");
+	CHECK(resumes == expected, "only the accepted image is a resume");
 	CHECK(accepted == expected, "unexpected image accepted");
 }
 

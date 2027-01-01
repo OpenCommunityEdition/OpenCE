@@ -21,6 +21,7 @@ A dedicated server's publishing to the official master servers
 #include "server_log.h"
 #include "update.h"
 #include "master_list.h"
+#include "recomplauncher.h"
 
 #include <SDL3/SDL.h>
 
@@ -170,6 +171,11 @@ int server_master_keygen(void)
 			fclose(file);
 			fprintf(stderr, "%s is there but holds no key (64 hexadecimal digits): move it aside to make a new one\n",
 				path);
+			return 0;
+		}
+		if (recomplauncher_managed() && strcmp(path, "./publisher.key"))
+		{
+			fprintf(stderr, "Use publisher.key beside the managed config.toml to create a key.\n");
 			return 0;
 		}
 		posix_random_bytes(seed, sizeof(seed));

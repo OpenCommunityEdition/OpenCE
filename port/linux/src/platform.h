@@ -139,6 +139,7 @@ the window opens, or between frames), with `count` buttons (3 at most: Android's
 when it cannot ask */
 int platform_ask(const char *title, const char *text, const char *const *labels, int count, int default_index);
 const char *platform_save_root(void);
+const char *platform_cache_root(void);
 
 /* ---------- contiguous ("physical") memory
 

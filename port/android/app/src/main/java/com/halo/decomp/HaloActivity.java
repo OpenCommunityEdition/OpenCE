@@ -44,6 +44,9 @@ public class HaloActivity extends SDLActivity {
     private TouchControls touchControls;
     private static final int EXPORT_LAYOUT = 401, IMPORT_LAYOUT = 402;
     private String pendingLayoutExport;
+    private final Updater updater = new Updater();
+    private boolean managed;
+    private static native void setRecompSession(String session);
     // ---------- the Steam sign-in's seal (port/android/host/steam_seal.c, from the Steam client's threads):
     // an AES-GCM key of the Android Keystore, which never leaves it, seals the refresh token the host keeps in
     // the app's private storage. A copy of the file opens on no other phone, nor here once the key is gone
@@ -185,6 +188,8 @@ public class HaloActivity extends SDLActivity {
         if (savedInstanceState != null)
             pendingLayoutExport = savedInstanceState.getString("pending-layout-export");
         if (mLayout != null) {
+            if (savedInstanceState == null)
+                changeSession(getIntent());
             touchControls = new TouchControls(this);
             mLayout.addView(touchControls, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -194,8 +199,31 @@ public class HaloActivity extends SDLActivity {
         hideSystemBars();
         trackGestureInsets();
         acquireMulticastLock();
-        // a new version looked for while the game starts
-        Updater.start(this);
+        startUpdates(savedInstanceState != null && savedInstanceState.getBoolean("launcher-updates"));
+    }
+
+    private void changeSession(Intent intent) {
+        if (!Intent.ACTION_VIEW.equals(intent.getAction()))
+            setRecompSession("1".equals(intent.getStringExtra("RECOMPLAUNCHER"))
+                ? intent.getStringExtra("RL_SESSION") : null);
+        intent.removeExtra("RL_SESSION");
+    }
+
+    private void startUpdates(boolean wasManaged) {
+        managed = wasManaged || "1".equals(getIntent().getStringExtra("RECOMPLAUNCHER"));
+        if (!managed)
+            updater.start(this);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        changeSession(intent);
+        // The game has a single instance. An invite can bring it back to the front.
+        if ("1".equals(intent.getStringExtra("RECOMPLAUNCHER"))) {
+            managed = true;
+            updater.stop();
+        }
     }
 
     @Override
@@ -249,6 +277,7 @@ public class HaloActivity extends SDLActivity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putString("pending-layout-export", pendingLayoutExport);
+        state.putBoolean("launcher-updates", managed);
     }
 
     @Override
@@ -353,6 +382,7 @@ public class HaloActivity extends SDLActivity {
 
     @Override
     protected void onDestroy() {
+        updater.stop();
         if (touchControls != null)
             touchControls.stopDeviceInput();
         if (multicastLock != null && multicastLock.isHeld())

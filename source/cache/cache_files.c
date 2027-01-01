@@ -136,6 +136,7 @@ symbols in this file:
 #include "sound/sound_manager.h"
 #include "tag_schema.h"
 #include "custom_edition_cache.h" /* port: port/linux/game/custom_edition_cache.c */
+#include "recomp_achievements.h" /* port: port/linux/game/recomp_achievements.c */
 #include "mcc_cache.h" /* port: port/linux/game/mcc_cache.c */
 #include "mcc_pause_runtime.h" /* port: port/linux/game/mcc_pause_runtime.c */
 #include "cache_file_formats.h" /* port: CUSTOM_EDITION_TAG_CACHE_BYTES */
@@ -610,6 +611,7 @@ char const *cache_files_map_directory(
 void scenario_tags_unload(
 	void)
 {
+	recomp_map_unloaded(); /* port: discard the previous campaign identity */
 	/* port: the high-res HUD forgets this map's bitmaps (port/linux/game/hud_hires_tags.c) */
 	{
 		extern void hud_hires_tags_unloaded(void);
@@ -1404,6 +1406,9 @@ long scenario_tags_load(
 
 				return NONE;
 			}
+			/* port: identify the Xbox cache before validation can change its tags */
+			recomp_map_loaded(tag_cache_base_address, cache_file_globals.header.tag_data_offset,
+				cache_file_globals.header.tag_data_size, cache_file_globals.header.file_length);
 			/* port: and every tag checked against its group's schema before
 			anything reads it (port/linux/game/tag_validate.c): a map whose
 			tags' pointers cannot be trusted is refused; what can be

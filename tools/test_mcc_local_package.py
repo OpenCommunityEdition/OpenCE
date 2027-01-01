@@ -36,6 +36,7 @@ typedef int BOOL;
 static const char *data_root, *steam = "", *disabled = "", *library = "";
 static const char *platform_data_root(void) {return data_root;}
 static const char *platform_save_root(void) {return data_root;}
+static int recomplauncher_managed(void) {return getenv("TEST_MANAGED") != NULL;}
 static const char *platform_custom_edition_root(void) {return "";}
 static void make_directories(const char *p) {(void)p;}
 int config_boolean(const char *p) {
@@ -43,6 +44,7 @@ int config_boolean(const char *p) {
     return strcmp(p,disabled) && (!strcmp(p,"game.custom_edition") || !strcmp(p,"game.custom_edition_discovery"));
 }
 const char *config_string(const char *p) {
+    if(!strcmp(p,"paths.logs"))return "./logs";
     if(!strcmp(p,"paths.mcc_maps"))return library;
     if(!strcmp(p,"paths.steam"))return steam;
     return !strcmp(p,disabled) ? "manual" : "";
@@ -53,7 +55,8 @@ int steam_workshop_windows_roots(char paths[][STEAM_WORKSHOP_PATH_SIZE],int n) {
 '''
     native = (SRC / "xbox_files.c").read_text()
     driver += "\n".join(function(native, name) for name in
-                         ("trim_separators", "names_match", "translate_workshop", "translate_elsewhere", "platform_translate_path"))
+                         ("trim_separators", "names_match", "translate_workshop", "log_file", "translate_elsewhere",
+                          "platform_cache_root", "map_cache_file", "platform_translate_path"))
     sharing = (SRC.parent / "game/mcc_share.c").read_text()
     driver += r'''
 typedef union { uint64_t QuadPart; } ULARGE_INTEGER;
@@ -166,6 +169,28 @@ int main(int argc,char **argv) {
                              *map(str, sources), "-o", str(exe)], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     return exe
+
+
+def test_managed_logs_and_map_cache_keep_the_rest_of_z(local_tool, tmp_path, monkeypatch):
+    def resolve(name):
+        return subprocess.check_output([local_tool, "resolve", "", "", name],
+                                       cwd=tmp_path, text=True).strip()
+
+    monkeypatch.delenv("TEST_MANAGED", raising=False)
+    assert resolve(r"z:\cache000.map") == "./z/cache000.map"
+    assert resolve(r"d:\debug.txt") == "./logs/debug.txt"
+    assert resolve(r"d:\debug.old.txt") == "./debug.old.txt"
+    assert resolve(r"d:\gamestate.txt") == "./gamestate.txt"
+    monkeypatch.setenv("TEST_MANAGED", "1")
+    for name in ("debug.txt", "Debug.OLD.txt", "gamestate.txt", "framedump.txt", "r-prof.txt"):
+        assert resolve("d:/" + name) == "./logs/" + name
+    assert resolve("d:/debug.old.txt.bak") == "./debug.old.txt.bak"
+    assert resolve(r"z:\cache000.map") == "./cache/cache000.map"
+    assert resolve("Z:/Cache123.MAP") == "./cache/Cache123.MAP"
+    for name in ("saved/hdmu.map", "savegame.bin", "cache0.map", "cache000.map.bak", "cache1234.map",
+                 "saved/player_profiles/cache001.map", "cacheABC.map"):
+        assert resolve("z:/" + name) == "./z/" + name
+    assert resolve("u:/cache000.map") == "./u/cache000.map"
 
 
 def test_only_matching_ce_resources_can_be_shared_from_mcc(local_tool, tmp_path):

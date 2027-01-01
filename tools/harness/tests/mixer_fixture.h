@@ -14,6 +14,8 @@
 /* The platform startup's crash reporter check; this executable only tests audio. */
 int crash_reporter_process(void) { return 1; }
 void mcc_memory_log_startup(void) { }
+int recomplauncher_managed(void) { return 0; }
+void recomplauncher_start(void) { }
 #endif
 
 typedef int BOOL;

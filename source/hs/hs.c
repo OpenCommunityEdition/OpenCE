@@ -2784,6 +2784,7 @@ symbols in this file:
 #include "hs_library_internal.h"
 #include "object_lists.h"
 #include "hs_scenario_definitions.h"
+#include "recomp_achievements.h" /* port: port/linux/game/recomp_achievements.c */
 #include "hs_console_state.h" /* port: port/linux/game/hs_console_state.inl */
 #include "ai/ai.h"
 #include "ai/ai_debug.h"
@@ -15790,6 +15791,7 @@ boolean hs_compile_and_evaluate(
 	boolean result;
 
 	terminal_command_running = TRUE;
+	recomp_intervention(); /* port: console commands and cheat buttons bypass campaign rules */
 	result = hs_compile_and_evaluate_command(expression);
 	terminal_command_running = was_running;
 	return result;

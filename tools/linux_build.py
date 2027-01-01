@@ -654,6 +654,8 @@ def generate_linux_build(n: Writer, sln: Any) -> None:
                 add_object(source, f"{posix_cflags} {mbedtls_include}", posix=True)
             elif source.name == "posix_upnp.c":
                 add_object(source, f"{posix_cflags} -I{MINIUPNPC_DIR / 'include'} -DMINIUPNP_STATICLIB", posix=True)
+            elif source.name == "posix_recomp_events.c":
+                add_object(source, f"{posix_cflags} {updater_defines(getattr(sln, 'port_release', False))}", posix=True)
             elif source.name.startswith("posix_"):
                 add_object(source, posix_cflags, posix=True)
             elif source.name in ("updater.c", "server_mode.c"):

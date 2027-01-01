@@ -380,6 +380,7 @@ symbols in this file:
 #include "networking/network_game_manager.h"
 #include "networking/network_server_manager.h" /* port: a co-op game's level won */
 #include "network_coop.h"
+#include "recomp_achievements.h" /* port: port/linux/game/recomp_achievements.c */
 #include "coop_scripts.h" /* port: port/linux/game/coop_scripts.c */
 #include "network_voice.h" /* port: port/linux/game/network_voice.c */
 #include "talking_timer.h" /* port: port/linux/game/talking_timer.c */
@@ -935,6 +936,7 @@ void main_won_map(
 	void)
 {
 	main_globals.saving_map = FALSE;
+	recomp_game_won(); /* port: only a campaign script can establish a win */
 	main_globals.won_map = TRUE;
 	return;
 }
@@ -2147,7 +2149,9 @@ static void main_skip_cinematic_private(
 	}
 	else if (skippable && game_connection() == _game_connection_local)
 	{
+		recomp_skip(TRUE); /* port: the cinematic's rewind is not a player load */
 		game_state_revert();
+		recomp_skip(FALSE); /* port: subsequent reverts are checkpoints */
 		ui_widgets_disable_pause_game(30);
 		skipped = TRUE;
 	}
@@ -2366,6 +2370,9 @@ static void main_respawn_private(
 static void main_load_core_private(
 	void)
 {
+	/* port: a core can replace the whole attempt */
+	recomp_intervention();
+	recomp_abandon();
 	game_state_load_core(main_globals.core_name);
 	main_globals.load_core = FALSE;
 	return;
@@ -2539,6 +2546,9 @@ static void main_won_map_private(
 	main_globals.want_to_be_at_main_menu = TRUE;
 	main_globals.won_map = FALSE;
 	level = main_get_solo_level_from_name(main_globals.soloplayer_map_name);
+	/* port: one completion before the profile writes, never a pending restart or map change */
+	recomp_finish(next[0] || main_globals.reset_map || main_globals.defer_map_change ||
+		main_globals.lost_map || main_globals.revert_map ? NONE : level);
 	/* port: a level not in the campaign (a Custom Edition map's) has no next
 	one, rather than the first */
 	level = level == NONE ? NONE : level + 1;
@@ -2590,6 +2600,7 @@ static void main_exit(
 
 	game_dispose_from_old_map();
 	game_dispose();
+	recomp_stop(); /* port: discard any unsent results */
 	debug_keys_dispose();
 	console_dispose();
 
@@ -3602,6 +3613,9 @@ void main_loop(
 	console_initialize();
 	debug_keys_initialize();
 	game_initialize();
+	/* port: init.txt can run commands before the first campaign */
+	if (!game_in_editor() && !main_globals.playback_last_recording)
+		recomp_start();
 	console_startup();
 	main_setup_connection();
 	main_initialize_time();
@@ -3708,6 +3722,7 @@ static boolean main_loop_iteration(
 			main_reset_map_private();
 		}
 
+		recomp_frame(); /* port: service the local launcher between simulation updates */
 		profile_frame_start();
 		profile_scope_enter(main_input_section)
 		input_frame_begin();
