@@ -61,11 +61,11 @@ static int server_state;
 static word features[MAXIMUM_NETWORK_MACHINE_COUNT];
 /* the game's settings and the scenario's placements read, and the host's
 last event */
-static int settings_reads;
+static int settings_reads, vehicle_type_reads;
 static char logged[256];
 
 static struct scenario *global_scenario_get(void) { settings_reads++; return &scenario; }
-static struct game_globals *scenario_get_game_globals(void) { return &globals; }
+static struct game_globals *scenario_get_game_globals(void) { vehicle_type_reads++; return &globals; }
 static struct game_variant *game_engine_get_variant(void) { return &variant; }
 static struct game_variant_options const *game_variant_options_get(void) { settings_reads++; return &options; }
 static boolean custom_edition_cache_tags_loaded(void) { return custom_edition_map; }
@@ -211,6 +211,22 @@ int main(int argc, char **argv)
 		variant.universal_variant.teams = FALSE;
 		CHECK(placed_set() == 0x0F, "free for all placed 0x%lx", placed_set());
 		CHECK(custom_edition_vehicles_by_placement() && custom_edition_vehicle_rules(), "not by placement");
+		return 0;
+	}
+	/* later placements cannot displace the first four, even in a free for all */
+	CASE("filled-set")
+	{
+		long index;
+
+		world(6);
+		for (index = 0; index < 32; index++)
+			place(warthog, red, SLAYER);
+		options.vehicle_set[red] = ONE_TYPE_SET(_variant_vehicle_ghost);
+		CHECK(!placed(31) && vehicle_type_reads == 1, "scanned placements for an excluded type");
+		options.vehicle_set[red] = ONE_TYPE_SET(_variant_vehicle_warthog);
+		vehicle_type_reads = 0;
+		CHECK(!placed(31) && vehicle_type_reads <= 1 + VEHICLE_SET_TYPE_COUNT, "continued past the fourth warthog");
+		CHECK(placed_set() == 0x0F, "placed 0x%lx", placed_set());
 		return 0;
 	}
 	/* a set of one type: a team's first four allowed placements of it, in

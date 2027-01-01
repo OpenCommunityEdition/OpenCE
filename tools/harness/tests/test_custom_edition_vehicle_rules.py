@@ -11,7 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from harness import CHECK_FAILED, build, enum_with, function, mutated, read, run, structure
 
-CASES = ['default', 'one-type', 'custom', 'free-for-all', 'team-byte', 'none', 'pc', 'globals', 'older-host',
+CASES = ['filled-set', 'default', 'one-type', 'custom', 'free-for-all', 'team-byte', 'none', 'pc', 'globals', 'older-host',
          'other-games', 'host-decision', 'host-negotiation']
 RULES = ('default_spawn_flag_bit', 'custom_edition_multiplayer_game', 'placement_team',
          'placement_multiplayer_vehicle_type', 'vehicle_set_count', 'custom_edition_vehicle_rules_game',

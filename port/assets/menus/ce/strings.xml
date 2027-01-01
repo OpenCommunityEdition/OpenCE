@@ -1152,14 +1152,14 @@
 		<string text="Adjust vehicle placement for the Red Team." map="7"/>
 		<string text="Adjust vehicle placement for the Blue Team." map="8"/>
 		<string text="The map will contain the default vehicles specified\nin the map.  Includes Warthogs, Scorpion tanks, \nGhosts, Banshees and Covenant Gun Turrets." map="9"/>
-		<string text="No vehicles will appear anywhere on this map; you will\ntravel on foot at all times." map="10"/>
+		<string text="No vehicles at the start. Custom Edition scripts\ncan still create vehicles."/>
 		<string text="You'll traverse the map in the nimble Warthog, a\nhardy jeep with a chain gun mounted in the back." map="11"/>
 		<string text="Zip around in the Ghost, a nimble hovercraft with \npowerful energy cannons and the snazziest paint job \nin the galaxy." map="12"/>
 		<string text="Grind your way across the landscape in the Scorpion\ntank, a mighty killing machine." map="13"/>
 		<string text="You'll traverse the map in the Rocket Warthog, a\nhardy jeep with a rocket launcher mounted in the back." map="14"/>
 		<string text="Command the skies in the Banshee." map="15"/>
 		<string text="Defend the lands with the powerful Covenant Gun\nTurret." map="16"/>
-		<string text="Every vehicle the map places will spawn, as in\nHalo PC."/>
+		<string text="Use the map's default vehicle placements for\nthis game type, including custom vehicles."/>
 		<string text="Customize the set of vehicles which will spawn\nin the map." map="17"/>
 		<string text="No Warthogs will spawn in the map." map="18"/>
 		<string text="Up to one Warthog will spawn in the map." map="19"/>

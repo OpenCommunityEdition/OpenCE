@@ -1222,6 +1222,13 @@ KILL_FEED_ROWS = [
         "No kill feed for anyone. Players see only their\\nown kills and deaths."]),
 ]
 
+# Replacing a single help string keeps the other options in the map's language.
+STRING_REPLACEMENTS = {
+    f"{VEHICLE_EDIT}/cap_vehicle_options": {
+        10: "No vehicles at the start. Custom Edition scripts\\ncan still create vehicles.",
+    },
+}
+
 STRING_INSERTS = {
     f"{INDICATOR_EDIT}/var_radar display": [(3, ["IN VIEW"])],
     f"{INDICATOR_EDIT}/cap_indicator_options": [
@@ -1246,7 +1253,7 @@ STRING_INSERTS = {
     f"{VEHICLE_EDIT}/var_vehicle_set": [(8, ["PC"])],
     f"{VEHICLE_EDIT}/vehicle_options_labels": [(9, ["VEHICLE RIDING:", "ENEMY VEHICLE ENTRY:"])],
     f"{VEHICLE_EDIT}/cap_vehicle_options": [(17, [
-        "Every vehicle the map places will spawn, as in\\nHalo PC.",
+        "Use the map's default vehicle placements for\\nthis game type, including custom vehicles.",
     ]), (7, [VEHICLE_RIDING_HELP] * 2 + ENEMY_VEHICLE_ENTRY_HELP)],
     f"{SLAYER_EDIT}/cap_slayer": [(11, [
         "Seventy-five kills to win. Settle in for a long\\nfight.",

@@ -332,10 +332,10 @@ def text_value(utf16: bytes) -> str:
 
 def strings_xml(lists: dict) -> str:
     """strings.xml: the PC version's string lists (each tag's strings), with
-    the port's changes to them (port_settings.STRING_OVERRIDES and
-    STRING_INSERTS). Each list names its tag (map=) and each of its strings
-    that is the PC version's its index there (map=), which a map in another
-    language has in its language (menu_tags.c's map_strings)."""
+    the port's changes to them (port_settings.STRING_OVERRIDES,
+    STRING_REPLACEMENTS and STRING_INSERTS). Each list names its tag (map=).
+    Unchanged strings keep their original indices so map_strings in
+    menu_tags.c can use the map's language."""
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
              "<!-- The PC version's menus' text (tools/ce_menus.py) -->", "<menus>"]
     for tag in sorted(lists):
@@ -344,6 +344,13 @@ def strings_xml(lists: dict) -> str:
         if our_name(tag) in port_settings.STRING_OVERRIDES:
             strings = port_settings.STRING_OVERRIDES[our_name(tag)]
             originals = port_settings.OVERRIDE_ORIGINALS.get(our_name(tag), [None] * len(strings))
+        replacements = port_settings.STRING_REPLACEMENTS.get(our_name(tag))
+        if replacements:
+            strings = list(strings)
+            originals = list(originals)
+            for index, text in replacements.items():
+                strings[index] = text
+                originals[index] = None
         for index, texts in port_settings.STRING_INSERTS.get(our_name(tag), []):
             strings = strings[:index] + texts + strings[index:]
             originals = originals[:index] + [None] * len(texts) + originals[index:]

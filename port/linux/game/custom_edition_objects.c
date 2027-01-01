@@ -258,7 +258,6 @@ boolean custom_edition_vehicle_placement_allowed(
 	if (!custom_edition_vehicle_rules())
 		return TEST_FLAG(vehicle->multiplayer_spawn_flags, default_bit);
 	options = game_variant_options_get();
-	placements = &global_scenario_get()->vehicles;
 	teams = game_engine_get_variant()->universal_variant.teams;
 	team = placement_team(vehicle);
 	side = teams ? team : 0;
@@ -272,24 +271,32 @@ boolean custom_edition_vehicle_placement_allowed(
 	if (options->vehicle_set[side] == _game_engine_vehicles_default)
 		return TEST_FLAG(vehicle->multiplayer_spawn_flags, default_bit);
 
-	/* (its place among its team's allowed placements of its type, and how
-	many each team has) */
+	count = vehicle_set_count(options->vehicle_set[side], options->vehicle_counts[side], type);
+	if (!count)
+		return FALSE;
+
+	/* (a team cannot take more than the whole set, even if the other
+	team has no placements in a free for all) */
+	placements = &global_scenario_get()->vehicles;
 	for (index = 0; index < placements->count; index++)
 	{
 		struct custom_edition_vehicle_placement const *other =
 			TAG_BLOCK_GET_ELEMENT(placements, index, struct custom_edition_vehicle_placement);
 
 		if (other == vehicle)
+		{
+			if (teams)
+				return TRUE;
 			rank = listed[team];
+		}
 		if (TEST_FLAG(other->multiplayer_spawn_flags, allowed_bit) &&
 			placement_multiplayer_vehicle_type(&other->object) == type)
 		{
 			listed[placement_team(other)]++;
+			if (rank == NONE && listed[team] >= count)
+				return FALSE;
 		}
 	}
-	count = vehicle_set_count(options->vehicle_set[side], options->vehicle_counts[side], type);
-	if (teams)
-		return VALID_INDEX(rank, count);
 
 	/* (a free for all takes one from the team with fewer placed, red's when
 	even, else from the other) */
