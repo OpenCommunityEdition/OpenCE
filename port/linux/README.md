@@ -1322,6 +1322,11 @@ no one rides a vehicle there. At the carnage report a controller's D-pad
 Up opens the on-screen keyboard, and on Android the report's CHAT button
 brings up Android's keyboard (the lines go at the top left while you type);
 in the lobby the D-pad moves through the menus, so it opens nothing.
+Send `!help` on its own to see the commands enabled in this game.
+Everyone on your split screen can see the reply. It lists
+the votes the host allows, a dedicated server's `!switch`,
+the host's own `/mute` and `/unmute`, and an OP's commands once you are an
+OP. A host on an older build says `!help` as a line.
 `!endgame`, `!yes` and `!no` wait for the next round, and so does a
 dedicated server's `!switch`. A player on an older build sees no lines in
 the lobby, and with an older host pressing T there says "Waiting for host
