@@ -282,7 +282,7 @@ BOOL platform_sdl_initialize(void)
 	controller emulation in xinput_sdl.c) */
 	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 #endif
-#if defined(__linux__) && !defined(HALO_ANDROID)
+#if defined(__linux__) && !defined(HALO_MACOS) && !defined(HALO_ANDROID)
 	/* input.playstation_kernel_driver: a PlayStation pad through the
 	kernel's driver of it (hid-playstation's, hid-sony's: its buttons,
 	sticks, triggers and rumble) where the kernel has one, not SDL's own:
@@ -1461,10 +1461,11 @@ BOOL platform_video_initialize(unsigned long width, unsigned long height)
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
 	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
-#ifdef HALO_WEB
+#if defined(HALO_WEB) || defined(HALO_MACOS)
 	/* an opaque canvas: the game keeps scratch values in destination alpha,
 	which a page would otherwise blend the picture by (black, or the page's
-	colours through it) */
+	colours through it); so would macOS's window server, which blends the
+	window's layer by its alpha (port/macos/host/host_cocoa.m) */
 	SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
 #endif
 	if (config_boolean("debug.gl_debug"))
@@ -3050,7 +3051,7 @@ void platform_ui_pointer_set_active(BOOL active)
 	{
 		int width, height;
 
-#ifndef HALO_WEB
+#if !defined(HALO_WEB) && !defined(HALO_MACOS)
 		int count = 0, index;
 		SDL_TouchID *devices = SDL_GetTouchDevices(&count);
 

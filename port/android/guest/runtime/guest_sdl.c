@@ -102,6 +102,7 @@ bool SDL_ShowSimpleMessageBox(SDL_MessageBoxFlags flags, const char *title, cons
 	return host_sdl_show_simple_message_box((unsigned int)flags, title, message) != 0;
 }
 
+#ifndef HALO_MACOS
 /* (up to three buttons, their ids those of the guest's) */
 bool SDL_ShowMessageBox(const SDL_MessageBoxData *data, int *buttonid)
 {
@@ -127,6 +128,7 @@ bool SDL_ShowMessageBox(const SDL_MessageBoxData *data, int *buttonid)
 	return true;
 }
 
+#endif
 void SDL_Delay(Uint32 milliseconds)
 {
 	struct timespec duration;

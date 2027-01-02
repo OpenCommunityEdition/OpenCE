@@ -7,12 +7,12 @@ first context is current, so a game started later (including by the updater)
 gets its own choice.
 */
 
-#if !defined(HALO_ANDROID) && !defined(HALO_WEB)
+#if !defined(HALO_ANDROID) && !defined(HALO_WEB) && !defined(HALO_MACOS)
 #include "driver_threading.h"
 #include "port_config.h"
 
-#include <SDL3/SDL.h>
 #include <stdlib.h>
+#include <SDL3/SDL.h>
 #include <string.h>
 
 void platform_log(const char *format, ...);

@@ -4,6 +4,7 @@
 
     python tools/ci_build.py linux debug
     python tools/ci_build.py android release
+    python tools/ci_build.py macos release
     python tools/ci_build.py linux profile
     python tools/ci_build.py web release
 
@@ -16,6 +17,12 @@ configure.py --profile, so that the profiling build is built too. CI_COMPILER_LA
 passed on as --compiler-launcher. A build of the main branch gets the run's
 number (HALO_BUILD_NUMBER) for the update check and download tag. The
 workflow supplies HALO_BUILD_VERSION from the release PR for display.
+
+The macOS build (port/macos/README.md) is the app's disk image, Halo.dmg
+(the app, Halo.app, beside a link to /Applications): the workflow's
+artifacts keep neither the executable's permissions nor anything else of a
+bundle's, which a disk image keeps whole. The app carries its licences
+(Licenses.txt, in it).
 
 The web build (port/web/README.md) needs Emscripten (emcc on the PATH, as
 emsdk_env.sh puts it); dist/halo-web-<config>/ is the whole site, which a
@@ -45,6 +52,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUTS = {
     # (and the SDL3 the portable build brings, tools/linux_build.py, with its
     # zlib license, as the release carries the other libraries')
+    "macos": [],
     "linux": ["build/linux/opence", "build/linux/halo", "build/linux/libSDL3.so.0", "build/linux/SDL3-LICENSE.txt"],
     "windows": ["build/windows/OpenCE.exe", "build/windows/halo.exe", "build/windows/SDL3.dll"],
     "android": [],  # the APK, below
@@ -116,6 +124,15 @@ def main() -> int:
             shutil.rmtree(dist)
         shutil.copytree(ROOT / "build/web/site", dist)
         print(f"build/web/site -> {dist.relative_to(ROOT)}", flush=True)
+        return 0
+    if args.platform == "macos":
+        run(["ninja", "macos_dmg"])
+        dist = ROOT / "dist" / f"halo-macos-{args.config}"
+        if dist.exists():
+            shutil.rmtree(dist)
+        dist.mkdir(parents=True)
+        shutil.copy2(ROOT / "build/macos/Halo.dmg", dist)
+        print(f"build/macos/Halo.dmg -> {dist.relative_to(ROOT)}", flush=True)
         return 0
     if args.platform == "android":
         # the native part, then the app around it (Gradle's variant of the

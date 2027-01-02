@@ -60,7 +60,9 @@ void __guest_start(const struct halo_guest_boot *boot)
 	libc.auxv = (size_t *)"\0\0\0\0\0\0\0";
 	__environ = (char **)boot->environment;
 	__guest_thread_initialize_main();
+#ifdef HALO_ANDROID
 	android_render_policy_initialize();
+#endif
 
 	for (constructor = __guest_init_start; constructor < __guest_init_end; constructor++)
 		(*constructor)();
